@@ -419,6 +419,7 @@ is partial, not complete. Branded root crash recovery UI exists on Expo
 ### GM25-Q01 — What is the launch cut across Vite web, Next web, and Expo?
 
 > **Merged 22 Nov: asked once, as LAUNCH-01 in row 0.** Answer it there; this copy stays for its own evidence and is not asked again.
+> **Answered owner, 24 Nov 2026: OTHER.** Fix the known problems first; websites first for Tom and Sara; the phone app pays through a browser link and returns to the app (Pills stay in the app). See LAUNCH-01 in GM-26 section 4 and the ledger.
 
 **Plain English:** today there are three things that could "launch": the Vite
 web app, the Next public/landing site, and the Expo phone app. The Expo work

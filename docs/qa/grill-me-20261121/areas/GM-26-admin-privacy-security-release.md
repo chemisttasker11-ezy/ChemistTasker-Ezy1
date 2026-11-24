@@ -643,6 +643,7 @@ Verdict key: **V** = re-validated at head in this re-run · **A18/A17/A01** = ad
 #### GM26-Q36 — [P0 · decision] What is the launch cut for GM-26 — which release blockers must close before the first real user?
 
 > **Merged 22 Nov: asked once, as LAUNCH-01 in row 0.** Answer it there; this copy stays for its own evidence and is not asked again.
+> **Answered owner, 24 Nov 2026: OTHER.** Fix the known problems first; websites first for Tom and Sara; the phone app pays through a browser link and returns to the app (Pills stay in the app). See LAUNCH-01 in GM-26 section 4 and the ledger.
 - **ACTUAL TODAY (V, at head):** PR #200 verdict is PRODUCTION NO-GO (25 Oct 2026, frozen main `b77e9fd2…`); PR #249 is DRAFT / NOT MERGE-READY / NOT DEPLOYED; shared-core reverification on the latest head is still required (ledger: 447 passed / 1 failed on the handover head, test-only fix since; W3b exact-head CI gate open); no real SDK 58 device build, authenticated real-backend acceptance, or store readiness has been performed. Staging boards were failing / NXDOMAIN in Nov 2026 checks. **New in this re-run:** B64 (kiosk/PIN secrets in notifications) is CONFIRMED PRESENT at head, not a candidate; B63 (pairing downgrade) is CONFIRMED PRESENT; B62's mechanism has changed (see Q45) but has no negative test; B65's permission exemption is CONFIRMED. The P0 talent identity leak (Q04) is STILL VALID. No migration rehearsal or rollback test is evidenced.
 - **RECOMMENDED:** No launch (not even limited/early-access) until: (a) the P0 privacy leak (Q04) is fixed server-side and negatively tested; (b) B64 is fixed (no secrets in notifications) and B62/B63/B65 are adjudicated with negative tests, not merely listed; (c) CI is green on the exact launch head; (d) staging boards load reliably; (e) a migration rehearsal and a rollback plan exist. Legal review (Q31) and GST treatment (Q33) close before the first payment, not before the first browse.
 - **ALTERNATIVE A:** Launch browse-only (no bookings, no payments) with the NO-GO open — discovery only, talent board masked. **ALTERNATIVE B:** Launch with bookings but no cancellation charges and no sanctions (admin actions stay support-only, manual). **ALTERNATIVE C:** Hold all launch until the full S2/F12 gates in PR #200 are cleared.
@@ -751,6 +752,13 @@ Verdict key: **V** = re-validated at head in this re-run · **A18/A17/A01** = ad
 **What the answer unblocks:** the timing (A/B/C) on every LA-* question (Q04, Q05, Q29–Q35, Q47), the admin build order (Q37/Q38), and whether the 22-account testing can start on the current stack at all.
 
 **Launch-cut cross-reference (do NOT write a competing recommendation):** the launch-cut question is also asked in GM-25 (GM25-Q01) and GM-21 (Q01). Record the question identically in each area and flag it for the parent's single-launch-decision consolidation. GM-26's recommendation (A) is the admin/privacy/security view; GM-25's recommendation (B — Vite web + Next public first, Expo after Senior Package Testing) is the parity view. The owner answers once.
+
+**Owner answer (owner, 24 Nov 2026): OTHER (answered once for LAUNCH-01, GM26-Q36, GM25-Q01 and GM21-Q01).**
+- Fix the known problems before opening, because that protects bookings and payments.
+- Start with the websites, so Tom and Sara can use them. The phone app follows.
+- Payment flow on the phone: the app opens a link, the user pays in the browser, then is taken back to the mobile app. A user paying with Pills never has to leave the mobile app.
+- Not chosen: A, B, C or D as written. The exact gate list is not named; the A list in this question is the working list until the owner says otherwise.
+- **Status:** Answered: OTHER, websites first after the known problems are fixed, owner, 24 Nov 2026. Recorded only, not built. Engineering: see BL-35 (payment return-to-app flow). Ledger: LAUNCH-01.
 
 ## §5 — Code gaps vs decision gaps
 

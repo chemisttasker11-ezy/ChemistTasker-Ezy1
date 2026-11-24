@@ -39,7 +39,7 @@ This is the one page Tom (the owner) goes through. It sits on top of the 27 area
 
 | # | Area(s) | Open (22 Nov) | Added this review | First question |
 |---|---|---|---|---|
-| 0 | **LAUNCH-01** (owned by GM-26), with GM-21-W01, GM-16-W01, GM-16-W02 | 1 + 3 | marketplace switches, free trial, web-only billing | What launches, on which surfaces, after which gates? |
+| 0 | **LAUNCH-01** (owned by GM-26), with GM-21-W01, GM-16-W01, GM-16-W02 | answered 24 Nov | marketplace switches, free trial, web-only billing | What launches, on which surfaces, after which gates? |
 | 1 | GM-01 Sessions/auth | 16 | GM01-Q04 note | GM01-Q04 (re-confirm) |
 | 1 | GM-02 Worker onboarding | 17 | answered table | ON-P03: which AHPRA lookup runs at launch? |
 | 1 | GM-05 Roles/membership | 14 | W01 invitee active before password | GM-05-W01 |

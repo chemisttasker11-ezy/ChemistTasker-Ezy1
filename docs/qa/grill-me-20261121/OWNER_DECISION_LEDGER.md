@@ -36,7 +36,7 @@
 
 | Question ID | Existing approved rule / conflicts | Current actual and verified SHA | Recommended + alternatives | Owner answer verbatim, source and date | Effective surface/roles | Tests and state | Release gate |
 |---|---|---|---|---|---|---|---|
-| LAUNCH-01 | PR #200 PRODUCTION NO-GO (audit; not a substitute for owner policy) | PR #249 `97c4543e` + later PR #257 `ad01356e` not fully reconciled | A: no live transactions until gates clear; B: browse-only early access; C: limited opt-in after specific gates; D: full after proven acceptance | **UNANSWERED** | All web and Expo | EVIDENCE_OPEN | P0 |
+| LAUNCH-01 | PR #200 PRODUCTION NO-GO (audit; not a substitute for owner policy) | PR #249 `97c4543e` + later PR #257 `ad01356e` not fully reconciled | A: no live transactions until gates clear; B: browse-only early access; C: limited opt-in after specific gates; D: full after proven acceptance | **ANSWERED: OTHER**, owner, 24 Nov 2026. Fix known problems first (protects bookings and payments); websites first so Tom and Sara can use them; phone payments open a link, pay in the browser and return to the app; Pills payments stay in the app | All web and Expo (web first) | APPROVED_DIRECTION_DETAIL_REQUIRED + IMPLEMENTATION_GAP (BL-35) | P0 |
 | VERIFY-GATE-01 | existing AHPRA policy applies where required | At #249 head member/public gate differs; backend interest path inspected | Require current credential at irreversible external booking, cache policy explicit | **ANSWERED** by ON-Q03 = B, launch grill 23 Oct 2026: check on every outside booking | External bookings / verified roles | APPROVED + IMPLEMENTATION_GAP (BL-01) | P0 |
 | REFUND-01 | D01-D03 payment reservations; cancellation remuneration separate | No complete refund workflow demonstrated | Qualified legal/finance decision on refunds vs credits and timing | **UNANSWERED** | Billing, cancelled booking | OPEN_POLICY | P0 |
 | OFFER-01 | Owner decision not established | Dedicated firm offer exists; public exposure/PII risk | Enquiry first on public; trusted dedicated offer can be firm, with consent | **UNANSWERED** | Talent, booking | OPEN_POLICY | P1 |
@@ -62,3 +62,22 @@ Source: launch grill artifact database, collection `answers`, written 23 Oct 202
 | ON-Q04 pay details | B: told early, finished before accepting | APPROVED + IMPLEMENTATION_GAP (BL-03) |
 
 Also binding (owner, 13 Nov): D93 (no role change to Explorer; Explorers get no invoices) and D96 (an Explorer can never hold an admin role; built). Carried from the job memory: R1, E1, grill #9, D2, D3, E17/E18.
+
+## Row 0 launch answers (added 24 Nov 2026)
+
+Source: owner, 24 Nov 2026, Grill Me row 0. Recorded only, not built.
+
+| ID | Answer | Status |
+|---|---|---|
+| LAUNCH-01 (also GM21-Q01, GM25-Q01, GM26-Q36) | OTHER: fix the known problems first; websites first; phone payment opens a link, pays in the browser and returns to the app; Pills payments stay in the app | APPROVED_DIRECTION_DETAIL_REQUIRED + IMPLEMENTATION_GAP (BL-35) |
+| GM-16-W01 free trial | OTHER: 2-month trial, max 2 shifts a week, 6 a month, 10 in total, all features; payment step becomes the last confirmation before the worker; shifts dated within 2 months after the trial end, then off the board; trial shifts need no payment even if covered in that window | APPROVED_DIRECTION_DETAIL_REQUIRED + IMPLEMENTATION_GAP (BL-36) |
+| GM-16-W02 seats | A: buy or change seats on the website | APPROVED |
+| GM-21-W01 marketplace switches | OTHER: goods commitments, escalation and catalogue lookup on; contact by chat; S1 and regular stock for everyone, S2 for owners, no S3; no ethical marketplace for now | APPROVED_DIRECTION_DETAIL_REQUIRED + IMPLEMENTATION_GAP (BL-37) |
+
+**Points to confirm with the owner (found while recording):**
+1. Trial caps: 2 shifts a week over 2 months would allow about 17, and 6 a month would allow 12, but the total is 10. The total of 10 always binds first; the weekly and monthly caps only pace it. Confirm that is the intent, and whether the trial ends at 2 months or when the 10th shift is used, whichever comes first.
+2. Trial end vs shift window: the last allowed shift date is 2 months after the trial end, so a shift can be dated about 4 months after sign-up; the posting limit today is 4 months ahead. Confirm both limits apply together.
+3. "No payment needed" for trial shifts vs "payment step becomes the last confirmation": confirm the screen stays but no money is taken, and what happens to a trial shift still unpaid when it is covered after the 2-month window.
+4. GM-21-W01 option C also switched on ethical private browsing, inventory and transfers; the owner turned the ethical marketplace off. Confirm that ethical access applications (default on today) also close, and what S1, S2 and S3 mean for the product.
+5. LAUNCH-01 is OTHER, so no A-D gate list is chosen. Confirm whether the GM-26 option A list (PR #200 NO-GO items) is the "known problems" list, and when Expo launches after the websites.
+6. Pills in the app vs the D01 rule: confirm a Pills payment confirms the booking in-app under the same verified-payment rule.

@@ -443,7 +443,8 @@ Evidence refs: `pr257:` = `origin/agent/pr257-int` at `21add924` (Expo app + new
 - **DEFER**
 
 **Note:** Stripe live acceptance is a production checklist item (GM-26), whatever the answer here.
-**Status:** OPEN
+**Owner answer (owner, 24 Nov 2026): OTHER.** A 2-month free trial for a pharmacy, with caps: at most 2 shifts per week, 6 per month and 10 in total. The trial includes all features, including the optional pharmacy-management features (adding own staff, communicating and so on) until the trial finishes. During the trial the payment step becomes the last confirmation step before the shift is sent to the worker. The trial ends at 2 months. A time cap sits on top: every shift posted must have dates within 2 months after the trial end date (example: trial ends 1 Feb 2027, so the last shift date is at most 1 Apr 2027) and goes off the board by then. Shifts posted during the trial can still be followed up, and need no payment even if they are covered inside that 2-month window; that is part of the trial experience.
+**Status:** Answered: OTHER (2-month capped trial, not the 30-day B), owner, 24 Nov 2026. Recorded only, not built. Engineering: see BL-36. Points to confirm: see the ledger, "Row 0 launch answers".
 
 ### GM-16-W02: Subscription and seats: web only for launch? (W-07)
 **Scenario:** Tom opens the Subscription screen in the phone app to add two seats.
@@ -453,7 +454,8 @@ Evidence refs: `pr257:` = `origin/agent/pr257-int` at `21add924` (Expo app + new
 - **KEEP:** Tom can change seats from the phone. The app opens Stripe Checkout when the server returns a new session.
 - **DEFER**
 
-**Status:** OPEN
+**Owner answer (owner, 24 Nov 2026): A (recommended).** Tom sees his plan and seats on the phone and buys or changes seats on the website.
+**Status:** Answered: A, buy or change seats on the website, owner, 24 Nov 2026. Recorded only, not built. See also the payment return-to-app flow in LAUNCH-01 (BL-35).
 
 ## Added 2026-11-22: decisions the orchestrator made for you
 From the orchestrator's decision logs (`DECISIONS_FOR_OWNER.md`, `DECISIONS_2026-11-11.md`, `DECISIONS_2026-11-12.md`). Code: `origin/agent/pr257-int` `47506e67`. "Yes" keeps the recommendation. Nothing is built from your answer until the whole grill ends.

@@ -261,6 +261,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 ### GM21-Q01 — Do we launch the goods marketplace at all, and for whom? [FIRST — see Part D] — VERIFIED, recommendation strengthened
 
 > **Merged 22 Nov: asked once, as LAUNCH-01 in row 0.** Answer it there; this copy stays for its own evidence and is not asked again.
+> **Answered owner, 24 Nov 2026: OTHER.** Fix the known problems first; websites first for Tom and Sara; the phone app pays through a browser link and returns to the app (Pills stay in the app). See LAUNCH-01 in GM-26 section 4 and the ledger.
 
 **Plain English:** a whole buy/swap/free-goods marketplace is built in code — listings, reviews, buyer circles, deals, delivery, reports — plus a separate private one for medicines. Should any of that be in the first launch, or do we launch shifts and talent only and bring trading later?
 
@@ -691,4 +692,5 @@ Evidence refs: `pr257:` = `origin/agent/pr257-int` at `21add924` (Expo app + new
 - **DEFER:** Decide within LAUNCH-01.
 
 **Engineering: see BL-07.** The listing editor should explain when new listings are closed.
-**Status:** OPEN (ask together with LAUNCH-01)
+**Owner answer (owner, 24 Nov 2026): OTHER.** Ali and Nadia also get goods commitments, escalation and catalogue lookup: all the features of a real marketplace. Contact is by chat. Anyone can list S1 and regular stock for now, and S2 for owners, besides all the other categories already made. No S3 for now. No ethical marketplace at the moment; keep strengthening it first.
+**Status:** Answered: OTHER, full goods marketplace, ethical marketplace off, owner, 24 Nov 2026. Recorded only, not built. Engineering: see BL-37 (switch settings) and BL-07. Points to confirm: see the ledger, "Row 0 launch answers".
