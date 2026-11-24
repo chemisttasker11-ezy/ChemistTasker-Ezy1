@@ -424,7 +424,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **Other (describe) / Defer.**
 **Sources:** `backend/users/api_otp.py` (`RequestMobileOTPView`, `VerifyMobileOTPView`, `SkipMobileOverseasView`), `frontend_web/src/pages/MobileOTPVerify.tsx`, `frontend_mobile/app/mobile-verify.tsx`.
 **Decision status:** PARTLY ANSWERED: C. Omar keeps his old number until he confirms a new Australian number; overseas workers like Sara can show photo ID if they have no Australian number. Overseas mobile numbers via WhatsApp only: WhatsApp connection is moved to a next stage, see `../POST_GRILL_LIST.md`. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-12.
-**Owner resolution (24 Nov 2026, conflict with GM02-Q24 KEEP):** only Explorers may show photo ID instead of the Australian mobile check, as today. No photo-ID path for other roles. BL-GM01-12 builds only the change-number flow: the old number stays until the new Australian number is confirmed.
+**Owner resolution (24 Nov 2026, conflict with GM02-Q24 KEEP), owner's words "Overseas Explorers only":** only overseas Explorers may show photo ID instead of the Australian mobile check, as today. No photo-ID path for other roles. BL-GM01-12 builds only the change-number flow: the old number stays until the new Australian number is confirmed.
 
 ### GM01-Q19 — Email/mobile codes: keep 6 digits / 10 minutes / 5 tries, and is the test-mode code display safely off in production?
 
