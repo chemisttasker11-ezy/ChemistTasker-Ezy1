@@ -201,6 +201,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### ON-Q05 — What can Explorers (new to pharmacy) do with shifts?
 
+**Owner answer (24 Nov 2026):** Answered: C, paid shifts once Zoe qualifies for a role. Zoe moves from Explorer to a staff role and completes that role's checks before she goes after paid shifts. The pathway is set out and offered to her when she receives an offer. Owner, Grill Me, 24 Nov 2026. My call (confirm or change): Explorers keep applying as today; when an Explorer receives an offer or tries to accept, she gets the move-to-a-staff-role pathway instead of the dead "complete onboarding" refusal, and the manager sees "Explorer: must move to a staff role before accepting" on her interest. No role change to Explorer (D93). Engineering: BL-GM02-1.
+
 > **Also covers (22 Nov):** Q-03 (GM-05), GM-12-Q05 (GM-12), GM-24-Q01 (GM-24), GM25-C04 (GM-25). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN.**
 - **Context:** Web shows Explorers the shift boards, but they get no verification check and
@@ -234,6 +236,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 ### ON-S2 · Credentials and expiry
 
 #### ON-Q06 — How should AHPRA be re-checked after sign-up?
+
+**Owner answer (24 Nov 2026):** Answered: OTHER, as today plus an offer-time check. AHPRA registrations all expire at the end of November, so constant re-checking is a load; the number never changes. Check in the background (existing setup) when she is offered a job; if there is a problem, ask her to verify again. Owner, Grill Me, 24 Nov 2026. My call (confirm or change): the background check runs through the existing desktop queue (inert under ScrapingBee, see ON-P03); it is skipped when a confirmed check finished in the last 7 days or one is already queued; a problem result emails and notifies the worker to press Re-check. No scheduled register scan. Engineering: BL-GM02-2.
 
 > **Also covers (22 Nov):** GM26-Q10 (GM-26). Asked once, here.
 - **Validation: STILL VALID — WITH A CORRECTION.** **Decision status: OPEN.
@@ -276,6 +280,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### ON-P03 — Which AHPRA lookup should run at launch?
 
+**Owner answer (24 Nov 2026):** Answered: KEEP as today. The office (desktop) setup has proved reliable; the owner says the backup paths (Claude, and Scrapling) are still connected and asked for that to be verified. Owner, Grill Me, 24 Nov 2026. **Verification (read only, code and config at `origin/main` `1f00f6b4`, no live AHPRA call):** (1) Desktop verifier: wired. Chrome extension `scripts/ahpra_extension` is the primary reader; every desktop path is gated on `AHPRA_SOURCE == 'desktop'`. (2) Claude fallback: wired, desktop only. `scripts/ahpra_verifier/bridge.py` runs a headless Claude Code session driving Chrome when the extension can't, and a Claude repair flow (`desktop.py` repair message, `store_repair_report`) reports to admins. (3) Scrapling: **not wired**. No reference anywhere in the repository (backend, scripts, requirements, compose, docs). (4) ScrapingBee: still the code default (`settings.py:647`, staging compose `STAGING_AHPRA_SOURCE:-scrapingbee`); the staging deploy guide says ScrapingBee lookups are paused on staging. Its sign-up path writes only profile fields, not `AhpraCheck` rows, so the suspension, not-found, Re-check and offer-time protections (ON-Q06, ON-Q07, ON-P02) run only when the source is `desktop`. (5) Not checked: the live server value of `AHPRA_SOURCE` on production and staging (a server read was not permitted from this session; job memory says staging ran `desktop` from 20 Oct). Owner action: confirm production runs `AHPRA_SOURCE=desktop`, and say where Scrapling runs if it exists outside this repository.
+
 > **Also covers (22 Nov):** GM-18-Q12 (GM-18), GM26-Q11 (GM-26). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: Critical** — it decides
   whether the Q03/Q06/Q07/P02 machinery works at all. **Ask this first (see §3).**
@@ -311,6 +317,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### ON-Q07 — If current registration cannot be confirmed, what happens to future bookings?
 
+**Owner answer (24 Nov 2026):** Answered: act only on confirmed register results. If she was verified at sign-up and the register is just unavailable (renewal week), no cancellation. If the register confirms suspension, expiry or cancellation: block new public applications and review existing bookings; support checks her registration and contacts Sara and Tom. Owner, Grill Me, 24 Nov 2026. My calls (confirm or change): (a) an unreadable result or verifier failure after an earlier confirmed `ok` for the same number keeps her `ok`: nothing blocked or cancelled, the check retries in the background, and admins are told after 3 unreadable results in a row; a worker never confirmed keeps today's block. (b) Confirmed not registered / not found / rejected after an earlier `ok`: new public applications blocked (as today), bookings kept, and a support review starts: admins get the list of her future bookings, and Sara and each affected pharmacy are told support is checking. (c) Suspended or cancelled: ON-P02 KEEP (auto-cancel and notify) plus the same support review record. Engineering: BL-GM02-3.
+
 > **Also covers (22 Nov):** GM26-Q12 (GM-26). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: High.**
 - **Context:** Not-found or unreadable results block new public applications but keep
@@ -339,6 +347,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 - **Sources:** [state.py](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/97c4543e051b43fe30ec7e2e61ad3d69957a918e/backend/onboarding/verification/state.py#L239-L280).
 
 #### ON-P02 — When the register shows Suspended or Cancelled, what happens?
+
+**Owner answer (24 Nov 2026):** Answered: KEEP (recommended): auto-cancel future public bookings, pause non-members, notify pharmacies and admins. Owner, Grill Me, 24 Nov 2026. See ON-Q07 (c): support also records a review. Hold release on cancellation is BL-09.
 
 > **Also covers (22 Nov):** GM26-Q13 (GM-26). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: Critical.**
@@ -369,6 +379,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### ON-Q08 — Who must pass an ID check?
 
+**Owner answer (24 Nov 2026):** Answered: KEEP as today (ID only for overseas Explorers who skip the mobile check). Addition: the profile already shows whether ID is verified, so the owner can ask the worker to finish ID verification before the final booking step (payment, or confirmation during the trial); the worker finishes it on her profile to proceed, or declines. Owner, Grill Me, 24 Nov 2026. My call (confirm or change): Tom makes the request when sending an offer or on a pending one; it holds the worker's acceptance (the step after which payment or trial confirmation runs) until her ID is verified; she can decline the offer instead. A request is never made on a confirmed booking. Engineering: BL-GM02-4.
+
 > **Also covers (22 Nov):** Q-15 (GM-05), GM-24-Q06 (GM-24), GM26-Q07 (GM-26). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: High.**
 - **Context:** ID is only part of Verified for overseas Explorers. ID reading (OCR) already
@@ -398,6 +410,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### ON-R01 — How long should verification evidence be kept?
 
+**Owner answer (24 Nov 2026):** Answered: B, keep documents for seven years, EXCEPT ID documents: all types of ID are deleted at once. Owner, Grill Me, 24 Nov 2026. My call (confirm or change): every ID file (passport, licence, any government ID) is deleted as soon as its verification result is recorded, approved or rejected; only the result is kept (status, date, method, who checked). Existing ID files whose result is already recorded are deleted once, after a database backup. The seven-year clock for other documents starts when the account closes or the document is replaced. Engineering: BL-GM02-6, BL-GM02-7.
+
 > **Also covers (22 Nov):** GM26-Q06 (GM-26). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: Medium (legal/privacy).**
 - **Context:** Identity and qualification files are collected, but no evidence-specific
@@ -426,6 +440,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### ON-Q09 — Which workers must prove professional indemnity cover?
 
+**Owner answer (24 Nov 2026):** Answered: C, badge only. Tom sees who has shown proof of cover and can still book someone with missing or expired cover. Addition as ON-Q08: Tom can ask the worker to provide cover before the final step. Owner, Grill Me, 24 Nov 2026. My call (confirm or change): pharmacists and interns can add a certificate of currency (insurer, expiry, file) on their profile; Tom sees "Cover shown", "Missing" or "Expired"; nothing is gated except when Tom asks (same rule as ON-Q08). Not legal advice; the Pharmacy Board standard still needs counsel. Engineering: BL-GM02-5, BL-GM02-4.
+
 > **Also covers (22 Nov):** GM26-Q14 (GM-26). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: High (legal).**
 - **Context:** No insurance field, evidence or expiry gate exists (ON-03).
@@ -453,6 +469,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
   [engagement.py](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/97c4543e051b43fe30ec7e2e61ad3d69957a918e/backend/shifts/engagement.py) (no insurance in terms).
 
 #### ON-Q10 — How should super show on ABN contractor terms?
+
+**Owner answer (24 Nov 2026):** Answered: KEEP (recommended). The post already states the job offered and whether super applies. Owner, Grill Me, 24 Nov 2026.
 - **Validation: SETTLED — DO NOT RE-ASK.** **Decision status: SETTLED (keep current logic).**
 - **Context:** Engagement terms split TFN casual (Award floor) from ABN contractor. ABN
   terms were said never to mention super.
@@ -473,6 +491,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 ### ON-S4 · Pharmacy setup
 
 #### ON-Q11 — What must a pharmacy pass before posting to outside workers?
+
+**Owner answer (24 Nov 2026):** Answered: OTHER. Tom can post public shifts as soon as the pharmacy's ABN is confirmed; Sara sees them without a person reviewing the pharmacy. Owner, Grill Me, 24 Nov 2026. My call (confirm or change): public posting, and any escalation into the public tier, needs `abn_verified`; staff, chain and organisation posts are unchanged; the refusal tells Tom to finish the ABN step. Engineering: BL-GM02-8.
 
 > **Also covers (22 Nov):** GM-03-Q01 (GM-03), GM-04-Q03 (GM-04), GM-10-Q08 (GM-10), GM-24-Q07 (GM-24), GM25-C06 (GM-25). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: Critical.**
@@ -502,6 +522,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### ON-Q12 — Which site brief fields are required before the first post?
 
+**Owner answer (24 Nov 2026):** Answered: KEEP (all brief fields optional), plus helpful hints during pharmacy onboarding and shift posting saying that completing the brief makes it easier for applicants to understand the pharmacy's needs. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM02-9.
+
 > **Also covers (22 Nov):** GM-03-Q02 (GM-03). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: Medium.**
 - **Context:** The pharmacy record holds site details, hours, documents and rates.
@@ -525,6 +547,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 - **Sources:** [organizations/models.py](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/97c4543e051b43fe30ec7e2e61ad3d69957a918e/backend/organizations/models.py#L191-L197).
 
 #### ON-Q13 — Should pharmacies save a payment method during setup?
+
+**Owner answer (24 Nov 2026):** Answered: KEEP. Owner, Grill Me, 24 Nov 2026.
 
 > **Also covers (22 Nov):** GM-03-Q03 (GM-03), GM13-Q10 (GM-13), GM16-Q05 (GM-16), GM25-C07 (GM-25). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: High.**
@@ -556,6 +580,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 ### ON-S5 · Organisations and devices
 
 #### ON-Q14 — How do organisations (multi-site groups) join?
+
+**Owner answer (24 Nov 2026):** Answered: KEEP. Owner, Grill Me, 24 Nov 2026.
 
 > **Also covers (22 Nov):** GM-03-Q04 (GM-03), GM-04-Q01 (GM-04), Q-13 (GM-05). Asked once, here.
 - **Validation: STILL VALID.** **Decision status: OPEN. Severity: Medium.**
@@ -613,6 +639,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 - **Actual today:** Public counter-offer submission and acceptance already run the public verification gate. The shared guard skips non-public shifts (`pr257:backend/shifts/base.py:400`, `:462`, `pr257:backend/onboarding/verification/state.py:174`).
 
 #### GM02-Q21 — Should a manager be warned or blocked from offering a shift to an unverified or suspended worker?
+
+**Owner answer (24 Nov 2026):** Answered: OTHER, based on A. The owner believes this applies to group or chain posts: those workers belong to the pharmacy or the group, so they can stay (not public), and the owner knows. Accepted option text: "Show the check result and let Tom send: Tom sees the result and can still send an offer while Sara finishes her checks. Ben could also receive an offer he can't accept." Owner, Grill Me, 24 Nov 2026. My call (confirm or change): on every offer Tom sees the worker's check result (verified, checks incomplete, not found, suspended) and can still send it; nothing blocks sending. On staff, chain and organisation shifts the worker can accept as today. On public shifts acceptance stays gated by ON-Q03 (BL-01), so an unverified worker can receive but not accept. Engineering: BL-GM02-10.
 - **Type: decision. Severity: High. Decision status: OPEN.**
 - **ACTUAL TODAY:** Ordinary offer creation checks public shifts. Dedicated offer creation uses a different path. The shared guard skips non-public shifts (`pr257:backend/shifts/base.py:348`, `pr257:backend/shifts/posting.py:159`, `pr257:backend/onboarding/verification/state.py:174`). The booking check is settled in ON-Q03. The open detail is what the manager sees or can send before an outside worker accepts where the creation path still permits the offer.
 - **Options:** A — Show readiness and let the manager send the offer while the worker finishes checks. B — Stop the offer for a suspended or not-found worker and warn when verification is incomplete.
@@ -628,6 +656,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 - **Sources:** [assignment.py](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/97c4543e051b43fe30ec7e2e61ad3d69957a918e/backend/shifts/assignment.py#L25-L29).
 
 #### GM02-Q22 — Should a passed AHPRA expiry date itself block new public applications, even without a fresh lookup?
+
+**Owner answer (24 Nov 2026):** Answered: KEEP: a passed expiry date alone blocks nothing; the offer-time check (ON-Q06) covers it. Owner, Grill Me, 24 Nov 2026.
 - **Type: decision. Severity: High. Decision status: OPEN.**
 - **ACTUAL TODAY:** `ahpra_expiry_date` is stored (`ahpra.py:_update_ahpra_fields()`)
   but is **not** enforced at apply or accept. The apply-time gate reads the latest
@@ -654,6 +684,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
   [explorer.py](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/97c4543e051b43fe30ec7e2e61ad3d69957a918e/backend/talent/views/explorer.py#L156-L173).
 
 #### GM02-Q23 — Should intern talent posts get the same AHPRA-expiry check pharmacist posts get?
+
+**Owner answer (24 Nov 2026):** Answered: KEEP: interns publish on Verified alone. Owner, Grill Me, 24 Nov 2026.
 - **Type: decision (small). Severity: Medium. Decision status: OPEN.**
 - **ACTUAL TODAY:** Talent publish (`talent/views/explorer.py:156-173`) checks
   `ahpra_verified` + `ahpra_expiry_date` only when `user.role == "PHARMACIST"`.
@@ -673,6 +705,8 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
   [policy.py](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/97c4543e051b43fe30ec7e2e61ad3d69957a918e/backend/onboarding/verification/policy.py#L52-L78).
 
 #### GM02-Q24 — Who may skip the Australian mobile check, and what must they prove instead?
+
+**Owner answer (24 Nov 2026):** Answered: KEEP: only overseas newcomers skip the mobile check, with verified ID instead. Owner, Grill Me, 24 Nov 2026.
 - **Type: decision (small). Severity: Medium. Decision status: OPEN.**
 - **ACTUAL TODAY:** `policy.py:mobile_waived()` — only EXPLORER + `user.mobile_check_skipped`
   may skip mobile, and then `gov_id_verified` is required instead. Who sets

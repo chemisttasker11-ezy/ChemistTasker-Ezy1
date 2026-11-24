@@ -62,3 +62,27 @@ Source: launch grill artifact database, collection `answers`, written 23 Oct 202
 | ON-Q04 pay details | B: told early, finished before accepting | APPROVED + IMPLEMENTATION_GAP (BL-03) |
 
 Also binding (owner, 13 Nov): D93 (no role change to Explorer; Explorers get no invoices) and D96 (an Explorer can never hold an admin role; built). Carried from the job memory: R1, E1, grill #9, D2, D3, E17/E18.
+
+## GM-02 owner answers (Grill Me, 24 Nov 2026)
+
+Full wording, and the orchestrator's "my call: confirm or change" details, are under each question in `areas/GM-02-worker-onboarding-credentials.md`. Build rows: `BL-GM02-n` in `ENGINEERING_BACKLOG.md`.
+
+| ID | Answer | Status |
+|---|---|---|
+| ON-Q05 Explorers and shifts | C: paid shifts after moving to a staff role; pathway offered at offer time | APPROVED + IMPLEMENTATION_GAP (BL-GM02-1) |
+| ON-Q06 AHPRA re-check | Other: as today plus a background check when an offer is made; ask to re-verify on a problem | APPROVED + IMPLEMENTATION_GAP (BL-GM02-2) |
+| ON-P03 lookup source | KEEP current desktop setup. Verified: desktop and Claude fallback wired; Scrapling not in the repo; live server value not checked | APPROVED + EVIDENCE_OPEN (owner confirms production `AHPRA_SOURCE` and Scrapling) |
+| ON-Q07 unconfirmed registration | Act only on confirmed results; unavailable register never cancels; confirmed lapse blocks new and starts a support review | APPROVED + IMPLEMENTATION_GAP (BL-GM02-3) |
+| ON-P02 suspended or cancelled | KEEP: auto-cancel, pause, notify | APPROVED |
+| ON-Q08 ID check | KEEP, plus the owner can ask for ID before the final step | APPROVED + IMPLEMENTATION_GAP (BL-GM02-4) |
+| ON-R01 evidence retention | B: seven years, except ID files deleted once the result is recorded | APPROVED + IMPLEMENTATION_GAP (BL-GM02-6, BL-GM02-7) |
+| ON-Q09 indemnity cover | C: badge only, plus the owner can ask for cover before the final step | APPROVED + IMPLEMENTATION_GAP (BL-GM02-5, BL-GM02-4) |
+| ON-Q10 super on ABN terms | KEEP | APPROVED |
+| ON-Q11 pharmacy checks before posting | Other: public posting once the ABN is confirmed; no human review | APPROVED + IMPLEMENTATION_GAP (BL-GM02-8) |
+| ON-Q12 site brief | KEEP optional, plus hints in onboarding and posting | APPROVED + IMPLEMENTATION_GAP (BL-GM02-9) |
+| ON-Q13 saved payment method | KEEP | APPROVED |
+| ON-Q14 organisations join | KEEP | APPROVED |
+| GM02-Q21 offers to unverified workers | Other (A): show the check result, never block sending | APPROVED + IMPLEMENTATION_GAP (BL-GM02-10) |
+| GM02-Q22 expiry date alone | KEEP | APPROVED |
+| GM02-Q23 intern talent posts | KEEP | APPROVED |
+| GM02-Q24 mobile check skip | KEEP | APPROVED |
