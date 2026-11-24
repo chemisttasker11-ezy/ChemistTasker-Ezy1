@@ -706,7 +706,7 @@ Severity: Critical / High / Medium / Low = launch impact if decided wrong or lef
 
 #### GM02-Q24 — Who may skip the Australian mobile check, and what must they prove instead?
 
-**Owner answer (24 Nov 2026):** Answered: KEEP: only overseas newcomers skip the mobile check, with verified ID instead. Owner, Grill Me, 24 Nov 2026.
+**Owner answer (24 Nov 2026):** Answered: KEEP: only overseas newcomers skip the mobile check, with verified ID instead. Owner, Grill Me, 24 Nov 2026. Confirmed again 24 Nov when GM01-Q18 raised it: **only Explorers** may show photo ID instead of the Australian mobile check, as today; `mobile_waived()` stays unchanged and nothing new is built. This settles the GM01-Q18 conflict.
 - **Type: decision (small). Severity: Medium. Decision status: OPEN.**
 - **ACTUAL TODAY:** `policy.py:mobile_waived()` — only EXPLORER + `user.mobile_check_skipped`
   may skip mobile, and then `gov_id_verified` is required instead. Who sets

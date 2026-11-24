@@ -85,4 +85,4 @@ Full wording, and the orchestrator's "my call: confirm or change" details, are u
 | GM02-Q21 offers to unverified workers | Other (A): show the check result, never block sending | APPROVED + IMPLEMENTATION_GAP (BL-GM02-10) |
 | GM02-Q22 expiry date alone | KEEP | APPROVED |
 | GM02-Q23 intern talent posts | KEEP | APPROVED |
-| GM02-Q24 mobile check skip | KEEP | APPROVED |
+| GM02-Q24 mobile check skip | KEEP: only Explorers (reconfirmed 24 Nov over GM01-Q18) | APPROVED |
