@@ -62,3 +62,28 @@ Source: launch grill artifact database, collection `answers`, written 23 Oct 202
 | ON-Q04 pay details | B: told early, finished before accepting | APPROVED + IMPLEMENTATION_GAP (BL-03) |
 
 Also binding (owner, 13 Nov): D93 (no role change to Explorer; Explorers get no invoices) and D96 (an Explorer can never hold an admin role; built). Carried from the job memory: R1, E1, grill #9, D2, D3, E17/E18.
+
+## GM-01 owner answers (Grill Me, 24 Nov 2026)
+
+Recorded only, not built. Full wording and engineering ids (`BL-GM01-n`) are in `areas/GM-01-sessions-auth.md` and `ENGINEERING_BACKLOG.md`. Big external items: `POST_GRILL_LIST.md`.
+
+| ID | Answer | Status |
+|---|---|---|
+| ON-Q01 / GM01-Q02 sign-up tracks | KEEP (pharmacist, other staff, Explorer, owner) | APPROVED |
+| ON-Q02 before Verified / GM01-Q04 | KEEP: browse everything, only applying to public shifts needs Verified. Refinement: pharmacist hub not browsable or commentable until verified as a pharmacist (at least an AHPRA number) | APPROVED + IMPLEMENTATION_GAP (BL-GM01-3) |
+| GM01-Q01 sign-in length | Same choice on web and phone; unticked box = 2-hour session | APPROVED + IMPLEMENTATION_GAP (BL-GM01-1) |
+| GM01-Q03 unconfirmed email | C: require confirmation; correct the email on the code screen, new code | APPROVED + IMPLEMENTATION_GAP (BL-GM01-2) |
+| GM01-Q05 extra sign-in check | D: owners and org admins first (email code, authenticator app, backup codes, 30-day device); WhatsApp later; workers later | APPROVED + IMPLEMENTATION_GAP (BL-GM01-4); DEFERRED part: WhatsApp |
+| GM01-Q06 devices | D: device list and sign out everywhere | APPROVED + IMPLEMENTATION_GAP (BL-GM01-5) |
+| GM01-Q07 "keep me signed in" | C: ticking extends the sign-in | APPROVED + IMPLEMENTATION_GAP (BL-GM01-1) |
+| GM01-Q08 expired session | C: explain and save her place | APPROVED + IMPLEMENTATION_GAP (BL-GM01-6, BL-14) |
+| GM01-Q09 return after sign-in | C: linked page on the website | APPROVED + IMPLEMENTATION_GAP (BL-GM01-7) |
+| GM01-Q10 phone/web sign-in parity | A: keep all steps, check the website refresh | APPROVED + IMPLEMENTATION_GAP (BL-14) |
+| GM01-Q11 biometrics | Other: keep phone unlock, protect details like the saved sign-in; face, fingerprint and PIN; websites after launch | APPROVED + IMPLEMENTATION_GAP (BL-GM01-8) |
+| GM01-Q12 offline sign-out | C: sign out now, finish when back online | APPROVED + IMPLEMENTATION_GAP (BL-GM01-9) |
+| GM01-Q13 password reset | C: link expires; every device signed out | APPROVED + IMPLEMENTATION_GAP (BL-GM01-10) |
+| GM01-Q14 wrong passwords | Other: captcha after 3; after 5 an email code to retry, or 1-hour wait | APPROVED + IMPLEMENTATION_GAP (BL-GM01-11) |
+| GM01-Q15 page not allowed | C: brief explanation and request access | APPROVED + IMPLEMENTATION_GAP (BL-13) |
+| GM01-Q18 mobile numbers | C (partly): number change; overseas photo ID; overseas numbers via WhatsApp only, moved to a next stage | APPROVED_DIRECTION_DETAIL_REQUIRED (BL-GM01-12); DEFERRED part: WhatsApp (`POST_GRILL_LIST.md`) |
+| GM01-Q19 codes | C: keep 6 digits / 10 minutes / 5 tries; protect real accounts in test mode | APPROVED + IMPLEMENTATION_GAP (BL-17) |
+| GM01-Q16, Q17 | Asked in GM-18 (GM-18-Q13, Q14) | Not asked here |

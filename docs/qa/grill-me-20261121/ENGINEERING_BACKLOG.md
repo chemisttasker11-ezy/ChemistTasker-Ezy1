@@ -42,3 +42,22 @@ The original area backlogs still apply where they agree with this backlog. BL-04
 | BL-34 | GM-07, GM-25 | The app carries every web feature: a worker can request a swap on Expo | Web worker roster has a swap dialog (`pr257:frontend_web/src/pages/dashboard/sidebar/RosterWorkerPage.tsx:113`). Expo My Roster offers only leave, cover and claim (`pr257:frontend_mobile/app/my-roster.tsx:69-71`); Expo managers can already approve swaps (`pr257:frontend_mobile/features/parity/roster.tsx:640`). | Add the swap request to My Roster using the existing shared roster service. |
 
 Behaviour that is now built on pr257 but has no owner question, because it isn't a policy choice (from the claim check): request replay and idempotency for shift posting, pharmacy creation, counter-offers and talent pitches; account-switch guards on API responses, notification inboxes and finance exports; Explorer finance exclusion; public availability field projection; pitch-receipt expiry and removal on account deletion. Evidence: `followup/claim-check-2026-11-21.md`, "Areas touched by changed files" sections.
+
+## GM-01 owner answers of 24 Nov 2026 (sessions and sign-in)
+
+Owner answers recorded in `areas/GM-01-sessions-auth.md`. **Not approved to build until the grill ends.** IDs use the `BL-GM01-n` prefix so they do not collide with other sessions' additions. Existing items BL-13, BL-14 and BL-17 (GM-01 rows above) also apply.
+
+| ID | Area | Owner answer | Smallest build |
+|---|---|---|---|
+| BL-GM01-1 | GM-01 | Q01 recommended, unticked box = 2-hour session; Q07 ticking extends | Same "keep me signed in" choice on web and Expo. Unticked = 2-hour session (and ends when the browser closes on web); ticked = up to 90 days. Fix the 7-day/90-day inversion. Expo sends `remember_me` explicitly. Lifetime matrix tests. |
+| BL-GM01-2 | GM-01 | Q03 = C | On the sign-up code screen let Sara correct her email and request a new code. Until the code is confirmed the account is not live and the wrong address is never attached to her; changing the address must not leave a claimed duplicate. |
+| BL-GM01-3 | GM-01, GM-02 | ON-Q02 refinement, Q04 KEEP | Pharmacist hub is not browsable, and cannot be commented in, until the pharmacist is verified (at least an AHPRA number). Keep browsing of other boards; only applying to public shifts needs Verified. Check the pharmacist-only hub gate on web and Expo. |
+| BL-GM01-4 | GM-01, GM-05 | Q05 = D | Optional 2FA for owners and organisation admins first, modelled on the ChemistTasker admin board: email code now, authenticator app, backup codes, remember a device for 30 days. WhatsApp code delivery later (post-grill list). Workers later. |
+| BL-GM01-5 | GM-01 | Q06 = D | Signed-in device list (device, last active, current marked) and "sign out everywhere" on web and Expo. No device cap. |
+| BL-GM01-6 | GM-01 | Q08 = C | One central expired-session handler: save the current page/form, show why the session ended, return her to the same place after sign-in. Builds on BL-14 and the `onAuthFailure` wiring. |
+| BL-GM01-7 | GM-01 | Q09 = C | Vite web login honours the safe `?next=` link after sign-in. Expo keeps role routing for its allow-listed destinations. |
+| BL-GM01-8 | GM-01 | Q11 = OTHER (D plus all biometrics) | Move the biometric flag and saved name/email into secure storage. Support every phone option: face, fingerprint and PIN code. No website passkeys at launch. |
+| BL-GM01-9 | GM-01 | Q12 = C | On sign-out always clear the local session, queue the server sign-out for when she is online, and show one message. Same rule on web and phone. |
+| BL-GM01-10 | GM-01 | Q13 = C | Time-limited password-reset link; resetting signs out every device (already built). Add a "reset requested" email notice if not already live. |
+| BL-GM01-11 | GM-01 | Q14 = OTHER (C plus email code) | Captcha after 3 wrong passwords. After 5 wrong attempts send a code to the account email to confirm and retry, or wait 1 hour. Take care that an attacker cannot lock someone out or trigger email floods: throttle the code sends. |
+| BL-GM01-12 | GM-01 | Q18 = C (partly) | Change-number flow (old number kept until the new Australian number is confirmed); overseas workers without an Australian number show photo ID (all roles, not only Explorers). Overseas mobile numbers wait for WhatsApp, see `POST_GRILL_LIST.md`. |
