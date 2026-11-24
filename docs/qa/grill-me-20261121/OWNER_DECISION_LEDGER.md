@@ -71,11 +71,11 @@ Recorded only, not built. Full wording and engineering ids (`BL-GM01-n`) are in 
 |---|---|---|
 | ON-Q01 / GM01-Q02 sign-up tracks | KEEP (pharmacist, other staff, Explorer, owner) | APPROVED |
 | ON-Q02 before Verified / GM01-Q04 | KEEP: browse everything, only applying to public shifts needs Verified. Refinement: pharmacist hub not browsable or commentable until verified as a pharmacist (at least an AHPRA number) | APPROVED + IMPLEMENTATION_GAP (BL-GM01-3) |
-| GM01-Q01 sign-in length | Same choice on web and phone; unticked box = 2-hour session | APPROVED + IMPLEMENTATION_GAP (BL-GM01-1) |
+| GM01-Q01 sign-in length | Websites only (owner refinement 24 Nov: Expo excluded, keeps today's long session): unticked box = 2-hour session, ticked = up to 90 days | APPROVED + IMPLEMENTATION_GAP (BL-GM01-1) |
 | GM01-Q03 unconfirmed email | C: require confirmation; correct the email on the code screen, new code | APPROVED + IMPLEMENTATION_GAP (BL-GM01-2) |
 | GM01-Q05 extra sign-in check | D: owners and org admins first (email code, authenticator app, backup codes, 30-day device); WhatsApp later; workers later | APPROVED + IMPLEMENTATION_GAP (BL-GM01-4); DEFERRED part: WhatsApp |
 | GM01-Q06 devices | D: device list and sign out everywhere | APPROVED + IMPLEMENTATION_GAP (BL-GM01-5) |
-| GM01-Q07 "keep me signed in" | C: ticking extends the sign-in | APPROVED + IMPLEMENTATION_GAP (BL-GM01-1) |
+| GM01-Q07 "keep me signed in" | C: ticking extends the sign-in (websites only) | APPROVED + IMPLEMENTATION_GAP (BL-GM01-1) |
 | GM01-Q08 expired session | C: explain and save her place | APPROVED + IMPLEMENTATION_GAP (BL-GM01-6, BL-14) |
 | GM01-Q09 return after sign-in | C: linked page on the website | APPROVED + IMPLEMENTATION_GAP (BL-GM01-7) |
 | GM01-Q10 phone/web sign-in parity | A: keep all steps, check the website refresh | APPROVED + IMPLEMENTATION_GAP (BL-14) |

@@ -193,7 +193,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE C — Long sessions everywhere:** 90-day refresh on web and Expo, no checkbox. Trade-off: most convenient, weakest if a device is lost — needs "sign out everywhere" (GM01-Q06) to be safe.
 **Other (describe) / Defer:** owner may defer, but this blocks GM01-Q06/Q07 wording.
 **Sources:** `backend/users/sessions.py` (`_set_auth_cookies`), `backend/users/serializers.py` (`CustomTokenObtainPairSerializer`), `backend/core/settings.py` (`SIMPLE_JWT`, `JWT_REMEMBER_ME_REFRESH_TOKEN_LIFETIME`), `frontend_web/src/pages/login.tsx`, `frontend_mobile/utils/nativeIdentityTransport.ts`, `frontend_mobile/utils/authSession.ts`.
-**Decision status:** Answered: the recommended choice (D, the same sign-in choice on both web and phone: up to 90 days when ticked, a short sign-in when unticked), with one owner detail: when the "keep me signed in" box is unticked, the session lasts 2 hours. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-1.
+**Decision status:** Answered: the recommended choice (D, the same sign-in choice on both web and phone: up to 90 days when ticked, a short sign-in when unticked), with one owner detail: when the "keep me signed in" box is unticked, the session lasts 2 hours. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-1. **Owner refinement (24 Nov 2026):** "exclude expo from this rule if you want". Orchestrator's call: the 2-hour / "keep me signed in" rule applies to the websites only. The Expo phone app keeps today's long session (sliding 90 days), unchanged, with no box; the phone is protected by device unlock and biometrics (GM01-Q11). The server picks the lifetime from the client type it already detects (a browser Origin/Referer always counts as web), never from a client flag a browser could fake.
 
 ### GM01-Q02 — Which sign-up tracks should workers get at launch? (carried ON-Q01, corrected)
 
@@ -272,7 +272,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Remove `remember_me` entirely:** one lifetime for everyone (decide the number in GM01-Q01). Trade-off: simplest code, removes the checkbox users expect.
 **Other (describe) / Defer.**
 **Sources:** `backend/users/serializers.py`, `backend/users/sessions.py`, `backend/core/settings.py`.
-**Decision status:** Answered: C, ticking the box extends the sign-in. Owner, Grill Me, 24 Nov 2026. Lengths: see GM01-Q01 (unticked = 2 hours). Engineering: BL-GM01-1.
+**Decision status:** Answered: C, ticking the box extends the sign-in. Owner, Grill Me, 24 Nov 2026. Lengths: see GM01-Q01 (unticked = 2 hours). Engineering: BL-GM01-1. Websites only; see the owner refinement under GM01-Q01.
 
 ### GM01-Q08 — When a session expires mid-use, what should the worker see?
 
