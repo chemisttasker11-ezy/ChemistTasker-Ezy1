@@ -84,6 +84,6 @@ Recorded only, not built. Full wording and engineering ids (`BL-GM01-n`) are in 
 | GM01-Q13 password reset | C: link expires; every device signed out | APPROVED + IMPLEMENTATION_GAP (BL-GM01-10) |
 | GM01-Q14 wrong passwords | Other: captcha after 3; after 5 an email code to retry, or 1-hour wait | APPROVED + IMPLEMENTATION_GAP (BL-GM01-11) |
 | GM01-Q15 page not allowed | C: brief explanation and request access | APPROVED + IMPLEMENTATION_GAP (BL-13) |
-| GM01-Q18 mobile numbers | C (partly): number change; overseas photo ID; overseas numbers via WhatsApp only, moved to a next stage | APPROVED_DIRECTION_DETAIL_REQUIRED (BL-GM01-12); DEFERRED part: WhatsApp (`POST_GRILL_LIST.md`) |
+| GM01-Q18 mobile numbers | C (partly): number change; overseas numbers via WhatsApp only, moved to a next stage. Owner resolution 24 Nov 2026 (conflict with GM02-Q24): only Explorers may show photo ID instead of the Australian mobile check, as today; no widening to other roles | APPROVED (BL-GM01-12: change-number flow only); DEFERRED part: WhatsApp (`POST_GRILL_LIST.md`) |
 | GM01-Q19 codes | C: keep 6 digits / 10 minutes / 5 tries; protect real accounts in test mode | APPROVED + IMPLEMENTATION_GAP (BL-17) |
 | GM01-Q16, Q17 | Asked in GM-18 (GM-18-Q13, Q14) | Not asked here |
