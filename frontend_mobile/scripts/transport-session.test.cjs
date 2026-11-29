@@ -4,8 +4,25 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
-// Exercise the actual shared route contract rather than a second endpoint list.
-const { NATIVE_IDENTITY_ROUTES } = require('@chemisttasker/shared-core');
+// Exercise the real shared route modules through the same TypeScript VM
+// boundary as the other tests; the Metro ESM build is not Node-resolvable.
+function sharedSource(file, dependencies = {}) {
+  const module = { exports: {} };
+  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../../shared-core/src', file), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  vm.runInNewContext(code, { module, exports: module.exports, require: name => {
+    if (!Object.hasOwn(dependencies, name)) throw new Error('Unexpected shared dependency: ' + name);
+    return dependencies[name];
+  } });
+  return module.exports;
+}
+const sharedEndpoints = sharedSource('constants/endpoints.ts');
+const sharedSessionSecurity = sharedSource('domains/auth/sessionSecurity.ts', {
+  '../../transport/application': { fetchApi() { throw new Error('No network in route contract test'); } },
+});
+const { NATIVE_IDENTITY_ROUTES } = sharedSource('domains/auth/nativeWire.ts', {
+  '../../constants/endpoints': sharedEndpoints, './sessionSecurity': sharedSessionSecurity,
+});
 
 const root = path.resolve(__dirname, '..');
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
