@@ -45,6 +45,38 @@ class CheckoutReservationTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         return alert
 
+    def test_return_status_is_attempt_scoped_and_requires_committed_booking(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        self.assertEqual(self.charge(platform='mobile').status_code, 200)
+        attempt = self.attempt()
+        for key, expected in (('success_url', 'success'), ('cancel_url', 'cancel')):
+            query = parse_qs(urlsplit(attempt.parameters[key]).query)
+            self.assertEqual(query['payment'], [expected])
+            self.assertEqual(query['checkout_id'], [str(attempt.pk)])
+            self.assertEqual(query['shift_id'], [str(self.shift.pk)])
+        url = reverse('api_v1:billing:fulfillment_checkout_status', args=[self.shift.pk, attempt.pk])
+        self.assertEqual(client_for(self.worker).get(url).status_code, 403)
+        self.assertEqual(self.client.get(url).data['status'], 'pending')
+        self.pay()
+        response = self.client.get(url)
+        self.assertEqual(response.data['status'], 'booked')
+        self.assertEqual(response['Cache-Control'], 'no-store')
+        ShiftSlotAssignment.objects.filter(source_offer=self.offer).delete()
+        self.assertEqual(self.client.get(url).data['status'], 'reconciliation')
+        ShiftPayment.objects.update(status='refunded')
+        self.assertEqual(self.client.get(url).data['status'], 'refunded')
+
+    def test_return_status_never_claims_failed_selection_is_booked(self):
+        self.assertEqual(self.charge().status_code, 200)
+        attempt = self.attempt()
+        deadline = timezone.now() - timedelta(minutes=1)
+        ShiftOffer.objects.filter(pk=self.offer.pk).update(pay_by_at=deadline)
+        self.pay(completed_at=deadline + timedelta(seconds=5))
+        url = reverse('api_v1:billing:fulfillment_checkout_status', args=[self.shift.pk, attempt.pk])
+        self.assertEqual(self.client.get(url).data['status'], 'reconciliation')
+        self.assertFalse(ShiftSlotAssignment.objects.exists())
+
     def test_late_paid_completion_needs_refund_before_expiry_job_runs(self):
         self.assertEqual(self.charge().status_code, 200)
         deadline = timezone.now() - timedelta(minutes=1)

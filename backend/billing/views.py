@@ -238,3 +238,24 @@ def resume_fulfillment_checkout(request, shift_id, checkout_id):
         return Response({'error': 'Not authorized to pay charges for this shift.'}, status=403)
     attempt = get_object_or_404(FulfillmentCheckout, pk=checkout_id, shift=shift)
     return Response({'url': open_checkout(attempt), 'checkout_id': str(attempt.pk)})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ScopedRateThrottle])
+def fulfillment_checkout_status(request, shift_id, checkout_id):
+    from shifts.models import Shift
+    from .models import FulfillmentCheckout
+    from .paid_fulfillment import checkout_return_status
+
+    shift = get_object_or_404(Shift, pk=shift_id)
+    if not user_can_pay_shift_charge_for_pharmacy(request.user, shift.pharmacy):
+        return Response({'error': 'Not authorized to view charges for this shift.'}, status=403)
+    attempt = get_object_or_404(
+        FulfillmentCheckout.objects.select_related('payment', 'shift'),
+        pk=checkout_id, shift=shift,
+    )
+    outcome, message = checkout_return_status(attempt)
+    response = Response({'status': outcome, 'message': message})
+    response['Cache-Control'] = 'no-store'
+    return response

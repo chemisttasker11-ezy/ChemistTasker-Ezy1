@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone as datetime_timezone
 from hashlib import sha256
 import json
 import logging
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from django.db import transaction
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -152,6 +153,16 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
                 * row['quantity'] for row in parameters['line_items']
             ),
         )
+        # Bind the return UI to this exact server-side attempt, not a provider
+        # success query flag. Add after hashing the original request so retries
+        # retain the existing checkout identity and provider idempotency key.
+        for key in ("success_url", "cancel_url"):
+            url = attempt.parameters.get(key)
+            if url:
+                parts = urlsplit(url)
+                suffix = urlencode({"checkout_id": str(attempt.pk), "shift_id": shift.pk})
+                query = f"{parts.query}&{suffix}" if parts.query else suffix
+                attempt.parameters[key] = urlunsplit(parts._replace(query=query))
         attempt.parameters["metadata"]["fulfillment_checkout_id"] = str(attempt.pk)
         attempt.parameters["metadata"]["fulfillment_selection_hash"] = selection_hash
         attempt.save(update_fields=["parameters", "updated_at"])
