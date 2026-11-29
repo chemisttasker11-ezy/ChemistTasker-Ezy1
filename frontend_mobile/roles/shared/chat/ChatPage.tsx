@@ -6,6 +6,7 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import ChatSidebar from './ChatSidebar';
+import ChatMuteControl from './ChatMuteControl';
 import NewChatModal from './NewChatModal';
 import NewGroupModal from './NewGroupModal';
 import GroupManageModal from './GroupManageModal';
@@ -235,6 +236,7 @@ export default function ChatPage() {
         </View>
       ) : (
       <ChatSidebar
+        notificationControl={accountId != null ? <ChatMuteControl key={String(accountId)} /> : null}
         rooms={sortedRooms}
         search={search}
         onSearchChange={setSearch}

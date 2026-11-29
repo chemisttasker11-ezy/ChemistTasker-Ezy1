@@ -1,7 +1,7 @@
 import type { ChatRoomApi, ChatMessageApi, ChatUserApi, ChatReaction } from '../../types';
 import type { Collection } from '../../contracts/common';
 /** Domain-owned operations extracted from the established shared API. */
-import { fetchApi, performApiRequest } from '../../transport/application';
+import { fetchApi, performApiRequest, getSessionGeneration } from '../../transport/application';
 import { mapChatMessage, mapChatParticipantRecord, mapChatRoom } from './mappers';
 /** Unread-only rooms must retain the backend's query-based filter. */
 export function getUnreadRoomSummary() {
@@ -246,4 +246,10 @@ export function setChatMute(duration: ChatMuteDuration, roomId?: number) {
     return fetchApi<ChatMuteState>(chatMutePath(roomId), {
         method: 'PUT', body: JSON.stringify({ duration }),
     });
+}
+
+/** Capture the application transport's session before starting a preference interaction. */
+export function captureChatPreferenceSession(): () => boolean {
+    const generation = getSessionGeneration();
+    return () => generation === getSessionGeneration();
 }

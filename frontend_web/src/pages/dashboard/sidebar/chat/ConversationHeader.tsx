@@ -6,6 +6,7 @@ import { initialsOf } from './chatFormat';
 /** Conversation title, who is in it or who is typing, and the pin toggle. */
 export function ConversationHeader({
   title,
+  notificationControl,
   statusLine,
   statusIsTyping,
   isMobile,
@@ -14,6 +15,7 @@ export function ConversationHeader({
   onTogglePin,
 }: {
   title: string;
+  notificationControl?: React.ReactNode;
   statusLine: string;
   statusIsTyping: boolean;
   isMobile: boolean;
@@ -39,6 +41,7 @@ export function ConversationHeader({
           {statusLine}
         </Typography>
       </Box>
+      {notificationControl}
       <Tooltip title={isPinned ? 'Unpin conversation' : 'Pin conversation'}>
         <IconButton
           aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}

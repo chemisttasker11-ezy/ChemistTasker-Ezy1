@@ -28,6 +28,7 @@ type ShiftContactUser = Omit<UserLite, 'first_name' | 'last_name' | 'email'> & {
 
 type Props = {
   activeRoom: ChatRoom;
+  notificationControl?: React.ReactNode;
   pharmacies: PharmacyRef[];
   myMemberships: Membership[];
   messages: ChatMessage[];
@@ -60,6 +61,7 @@ type Props = {
  */
 export const ConversationPanel: FC<Props> = ({
   activeRoom,
+  notificationControl,
   pharmacies,
   myMemberships,
   messages,
@@ -317,6 +319,7 @@ return 'Direct Message';
 
       <ConversationHeader
         title={headerTitle}
+        notificationControl={notificationControl}
         statusLine={typingLine || (isLoadingMessages ? 'Loading messages…' : isGroupRoom ? `Group · ${memberCount} ${memberCount === 1 ? 'member' : 'members'}` : 'Direct message')}
         statusIsTyping={Boolean(typingLine)}
         isMobile={isMobile}

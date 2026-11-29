@@ -30,6 +30,7 @@ import debounce from 'lodash.debounce';
 import { triggerUnreadBump } from '@/utils/pushNotifications';
 import { getActiveRoomId, setActiveRoomId } from '../chat/activeRoomState';
 import { displayNameFromUser } from '../chat/displayName';
+import ChatMuteControl from '../chat/ChatMuteControl';
 import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
 import { isNextPageForRoom, mergeOlderMessages, shouldAutoFollowMessage } from './messageHistory';
 
@@ -890,12 +891,16 @@ const pinnedMessage = useMemo(() => {
                 },
                 headerBackTitle: 'Messages',
                 headerRight: () => (
-                    <IconButton
-                        icon={roomPinned ? 'pin' : 'pin-outline'}
-                        onPress={onPinRoom}
-                        accessibilityLabel={roomPinned ? 'Unpin conversation' : 'Pin conversation'}
-                        accessibilityRole="button"
-                    />
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {validRoomId && messagesRoomId === currentRoomId && messagesAccountId === (user?.id ?? null) && user?.id != null
+                            ? <ChatMuteControl key={currentComposerScope} roomId={currentRoomId} /> : null}
+                        <IconButton
+                            icon={roomPinned ? 'pin' : 'pin-outline'}
+                            onPress={onPinRoom}
+                            accessibilityLabel={roomPinned ? 'Unpin conversation' : 'Pin conversation'}
+                            accessibilityRole="button"
+                        />
+                    </View>
                 ),
             }} />
 

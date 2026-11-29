@@ -32,4 +32,5 @@ export {
   setChatMute,
   type ChatMuteDuration,
   type ChatMuteState,
+  captureChatPreferenceSession,
 } from './api';

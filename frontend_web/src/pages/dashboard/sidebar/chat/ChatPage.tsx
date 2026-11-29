@@ -13,6 +13,7 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { ChatRoom, ChatMessage, MemberCache, CachedMember, PharmacyRef } from './types';
 import { useWorkspace } from '../../../../contexts/WorkspaceContext';
 import { ChatSidebar } from './ChatSidebar';
+import { ChatMuteControl } from './ChatMuteControl';
 import { ConversationPanel } from './ConversationPanel';
 import { NewChatModal } from './NewChatModal';
 import './chat.css';
@@ -923,6 +924,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   return (
     <Box className={rootClassName}>
       <ChatSidebar
+        notificationControl={user?.id != null ? <ChatMuteControl key={String(user.id)} /> : null}
         rooms={rooms}
         pharmacies={pharmacies}
         myMemberships={myMemberships}
@@ -950,7 +952,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
       {showConversation ? (
         activeRoom ? (
           <ConversationPanel
-            key={activeRoom.id}
+            key={`${user?.id ?? 'signed-out'}:${activeRoom.id}`}
+            notificationControl={user?.id != null ? <ChatMuteControl key={`${user.id}:${activeRoom.id}`} roomId={activeRoom.id} /> : null}
             activeRoom={activeRoom}
             pharmacies={pharmacies}
             messages={activeRoomMessagesState.messages}

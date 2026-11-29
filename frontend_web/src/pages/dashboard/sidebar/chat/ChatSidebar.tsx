@@ -20,6 +20,7 @@ type Membership = {
 type SidebarFilter = 'all' | 'group' | 'dm' | 'shift';
 
 interface ChatSidebarProps {
+  notificationControl?: React.ReactNode;
   rooms: ChatRoom[];
   pharmacies: PharmacyRef[];
   myMemberships: Membership[];
@@ -86,6 +87,7 @@ const initialsFromParts = (first?: string | null, last?: string | null, fallback
 };
 
 export const ChatSidebar: FC<ChatSidebarProps> = ({
+  notificationControl,
   rooms,
   pharmacies,
   myMemberships,
@@ -625,6 +627,7 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
               </Typography>
             )}
         </Box>
+        {!isCollapsed && notificationControl}
         {!isCollapsed && canCreateChat && (
           <Tooltip title="Start a conversation">
             <IconButton

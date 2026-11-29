@@ -7,6 +7,7 @@ import { deleteRoomService } from '@chemisttasker/shared-core';
 import { displayNameFromUser } from './displayName';
 
 type Props = {
+  notificationControl?: React.ReactNode;
   rooms: ChatRoom[];
   search: string;
   onSearchChange: (value: string) => void;
@@ -31,6 +32,7 @@ type Props = {
 };
 
 export default function ChatSidebar({
+  notificationControl,
   rooms,
   search,
   onSearchChange,
@@ -111,6 +113,7 @@ export default function ChatSidebar({
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.headerRow}>
         <Text variant="titleMedium" style={{ fontWeight: '700' }}>Messages</Text>
+        {notificationControl}
         {canCreate ? (
           <Menu
             visible={createMenu}

@@ -130,3 +130,15 @@ describe('chat mute contract', () => {
         expect(fetchImpl).toHaveBeenCalledTimes(2);
     });
 });
+
+
+it('chat preference operations reject stale application sessions at the interaction boundary', async () => {
+    const { captureChatPreferenceSession } = await import('./api');
+    let generation = 1;
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'fixture-token', getSessionGeneration: () => generation });
+    const current = captureChatPreferenceSession();
+    expect(current()).toBe(true);
+    generation += 1;
+    expect(current()).toBe(false);
+    expect(captureChatPreferenceSession()()).toBe(true);
+});
