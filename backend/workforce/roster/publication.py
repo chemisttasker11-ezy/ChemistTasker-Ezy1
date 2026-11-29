@@ -17,21 +17,17 @@ User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
-def _notify_roster_publication(period_id, worker_ids, revision):
-    from notifications.services import notify_users
-    period = RosterPeriod.objects.select_related("pharmacy").get(pk=period_id)
+def notify_roster_publication(period_id, worker_ids, revision):
+    from notifications.alerts import emit_alert
     for worker in User.objects.filter(pk__in=worker_ids):
         role_path = {"PHARMACIST": "pharmacist", "OTHER_STAFF": "otherstaff", "EXPLORER": "explorer"}.get(worker.role, "owner")
         try:
-            notify_users([worker.pk], title="Roster published",
-                         body=f"Your roster at {period.pharmacy.name} for {period.week_start} is ready for acknowledgement.",
-                         action_url=f"/dashboard/{role_path}/roster",
-                         payload={"roster_period_id": period.pk, "revision_number": revision,
-                                  "notification_kind": "roster_published"})
+            emit_alert(event_key=f'roster:{period_id}:publication:{revision}',
+                       kind='roster_published' if revision == 1 else 'roster_republished',
+                       recipient_ids=[worker.pk], action_url=f'/dashboard/{role_path}/roster')
         except Exception:
             logger.exception('Roster publication notice failed for period %s worker %s revision %s',
-                             period.pk, worker.pk, revision)
-
+                             period_id, worker.pk, revision)
 
 def publish_roster_period(roster_period, published_by, force_warnings=False, *, acknowledged_warning_keys=None):
     """
@@ -112,7 +108,7 @@ def publish_roster_period(roster_period, published_by, force_warnings=False, *, 
         assignments = get_roster_period_assignments(period)
 
         worker_ids = list(assignments.values_list("user_id", flat=True).distinct())
-        transaction.on_commit(lambda: _notify_roster_publication(period.pk, worker_ids, rev), robust=True)
+        notify_roster_publication(period.pk, worker_ids, rev)
 
         return period, validation
 
@@ -265,7 +261,7 @@ def unpublish_roster_shift(slot, user):
 
 def republish_roster_shift(slot, user, notify="worker"):
     """Republish the locked current slot, optionally notifying worker/team."""
-    from notifications.services import notify_users
+    from notifications.alerts import emit_alert
     from shifts.models import ShiftSlot
     from workforce.models import RosterActionAudit
     from workforce.roster.revisions import bump_roster_revision
@@ -315,7 +311,7 @@ def republish_roster_shift(slot, user, notify="worker"):
             recipients = list(get_roster_period_assignments(period).values_list("user_id", flat=True).distinct())
         else:
             recipients = []
-        RosterActionAudit.objects.create(
+        audit = RosterActionAudit.objects.create(
             pharmacy=pharmacy,
             action_type=RosterActionAudit.ActionType.SHIFT_REPUBLISHED,
             performed_by=user,
@@ -338,18 +334,12 @@ def republish_roster_shift(slot, user, notify="worker"):
                 role_path = {"PHARMACIST": "pharmacist", "OTHER_STAFF": "otherstaff", "EXPLORER": "explorer"}.get(
                     worker.role, "owner"
                 )
-                body = (
-                    f"Your shift at {pharmacy.name} on {locked.date} was updated."
-                    if worker.pk in slot_workers
-                    else f"The roster at {pharmacy.name} for the week of {period.week_start} was updated."
-                )
                 try:
-                    notify_users(
-                        [worker.pk],
-                        title="Roster updated",
-                        body=body,
-                        action_url=f"/dashboard/{role_path}/roster",
-                        payload={"slot_id": locked.pk, "notification_kind": "roster_shift_republished"},
+                    emit_alert(
+                        event_key=f'roster-shift:{audit.pk}:republished',
+                        kind='roster_republished',
+                        recipient_ids=[worker.pk],
+                        action_url=f'/dashboard/{role_path}/roster',
                     )
                 except Exception:
                     logger.exception('Roster shift notice failed for slot %s worker %s', locked.pk, worker.pk)
@@ -357,3 +347,5 @@ def republish_roster_shift(slot, user, notify="worker"):
         if recipients:
             transaction.on_commit(_notify, robust=True)
         return locked
+
+

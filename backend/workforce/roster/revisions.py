@@ -252,10 +252,26 @@ def publish_period_command(*, user, period: RosterPeriod, expected_revision: int
             )
         # The underlying publication service validates the exact current warning
         # keys after acquiring the period and worker locks. No force-warnings escape.
+        already_published = locked_period.status == RosterPeriod.Status.PUBLISHED
+        previous_revision = state.published_revision
         published, validation = publish_roster_period(
             locked_period, published_by=user, acknowledged_warning_keys=keys,
         )
         validation = {**validation, "warnings": [{**w, "warning_key": warning_key(w)} for w in validation.get("warnings", [])]}
+        if already_published and state.draft_revision != previous_revision:
+            # Live-week reconciliation needs its own immutable publication ID,
+            # just as draft-to-published transitions do.
+            from workforce.models import RosterPublicationAudit
+            from workforce.roster.periods import get_roster_period_assignments
+            from workforce.roster.publication import notify_roster_publication
+            last = locked_period.publication_audits.order_by('-revision_number').first()
+            publication_revision = last.revision_number + 1 if last else 1
+            RosterPublicationAudit.objects.create(
+                roster_period=locked_period, published_by=user, revision_number=publication_revision,
+                total_assignments=validation['total_assignments'], validation_snapshot=validation,
+            )
+            workers = list(get_roster_period_assignments(locked_period).values_list('user_id', flat=True).distinct())
+            notify_roster_publication(locked_period.pk, workers, publication_revision)
         state.published_revision = state.draft_revision
         state.validated_revision = state.draft_revision
         state.validation_snapshot = validation
@@ -272,3 +288,6 @@ def publish_period_command(*, user, period: RosterPeriod, expected_revision: int
         operation.result_json = result
         operation.save(update_fields=["result_json"])
         return result
+
+
+

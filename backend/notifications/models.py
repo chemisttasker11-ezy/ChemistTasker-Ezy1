@@ -64,3 +64,24 @@ class NotificationPushPreference(models.Model):
     quiet_end = models.TimeField(default=time(7, 0))
     time_zone = models.CharField(max_length=64, default="Australia/Brisbane")
     updated_at = models.DateTimeField(auto_now=True)
+
+class AlertPreference(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='alert_preferences')
+    category = models.CharField(max_length=32)
+    app_enabled = models.BooleanField(default=True)
+    email_enabled = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'category'], name='unique_alert_preference')]
+
+
+class AlertEvent(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='alert_events')
+    event_key = models.CharField(max_length=200)
+    kind = models.CharField(max_length=64)
+    notification = models.OneToOneField(Notification, null=True, blank=True, on_delete=models.SET_NULL, related_name='alert_event')
+    email_status = models.CharField(max_length=16, default='skipped')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'event_key'], name='unique_alert_event_recipient')]

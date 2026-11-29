@@ -14,7 +14,7 @@ from workforce.roster.periods import (  # noqa: F401  (historical import path)
     validate_roster_period,
 )
 from workforce.roster.publication import (  # noqa: F401  (historical import path)
-    _notify_roster_publication,
+    notify_roster_publication,
     publish_roster_period,
     unpublish_roster_period,
     archive_roster_period,
@@ -45,3 +45,4 @@ from workforce.roster.week_templates import (  # noqa: F401  (historical import 
 from workforce.roster.bulk_edit import (  # noqa: F401  (historical import path)
     bulk_edit_roster_period,
 )
+

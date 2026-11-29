@@ -334,6 +334,11 @@ export {
   reportInvoiceIssue,
 } from './domains/invoicing/api';
 export {
+  fetchAlertsPage,
+  getAlerts,
+  markAlertsRead,
+  getAlertPreferences,
+  updateAlertPreferences,
   getNotifications,
   markNotificationsAsRead,
   fetchNotificationsPage,
@@ -514,3 +519,5 @@ export {
   expireFulfillmentCheckout,
   chargeShiftPenalty,
 } from './domains/billing/api';
+
+

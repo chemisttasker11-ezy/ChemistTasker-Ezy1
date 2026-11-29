@@ -10,9 +10,11 @@ from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Case, IntegerField, Value, When
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
-from notifications.models import Notification, NotificationPushPreference
+from notifications.models import AlertPreference, Notification, NotificationPushPreference
 from users.models import DeviceToken
 
 USER_GROUP_FMT = "user.{user_id}"
@@ -183,3 +185,41 @@ def mark_notifications_read(user, notification_ids: Optional[Sequence[int]] = No
 def _broadcast_notification_counter(user_id: int) -> None:
     unread = Notification.objects.filter(user_id=user_id, read_at__isnull=True).count()
     _broadcast(user_id, "notification.counter", {"unread": unread})
+
+
+def deliver_created_notification(notification: Notification) -> None:
+    """Deliver a committed notification through existing transports."""
+    _deliver_notification(notification)
+
+
+
+ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster')
+ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security')
+
+
+def alert_queryset(user):
+    return (Notification.objects.filter(user=user)
+            .exclude(type=Notification.Type.MESSAGE)
+            .exclude(payload__has_any_keys=['conversation_id', 'conversationId', 'roomId', 'room_id', 'chat_room_id'])
+            .annotate(alert_priority=Case(When(payload__important=True, then=Value(1)), default=Value(0), output_field=IntegerField()))
+            .order_by('-alert_priority', '-created_at', '-id'))
+
+
+def alert_preferences(user):
+    existing = {p.category: p for p in AlertPreference.objects.filter(user=user)}
+    return {
+        'categories': {category: {
+            'app_enabled': existing[category].app_enabled if category in existing else True,
+            'email_enabled': existing[category].email_enabled if category in existing else True,
+        } for category in ALERT_OPTIONAL_CATEGORIES},
+        'mandatory': list(ALERT_MANDATORY_CATEGORIES),
+    }
+
+
+def set_alert_preference(user, category, values):
+    if category not in ALERT_OPTIONAL_CATEGORIES:
+        raise ValidationError({'category': 'Select an optional alert category.'})
+    if not values or any(type(value) is not bool for value in values.values()):
+        raise ValidationError({'detail': 'Provide boolean channel preferences.'})
+    AlertPreference.objects.update_or_create(user=user, category=category, defaults=values)
+    return alert_preferences(user)

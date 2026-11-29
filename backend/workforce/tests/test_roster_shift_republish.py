@@ -53,9 +53,9 @@ class RosterShiftRepublishTests(TestCase):
         slot.end_time = time(18)
         slot.save()  # editable while unpublished
 
-        with mock.patch("notifications.services.notify_users") as notify, self.captureOnCommitCallbacks(execute=True):
+        with mock.patch("notifications.alerts.emit_alert") as notify, self.captureOnCommitCallbacks(execute=True):
             republish_roster_shift(slot, self.owner, notify="worker")
-        self.assertEqual([call.args[0] for call in notify.call_args_list], [[worker.pk]])
+        self.assertEqual([call.kwargs['recipient_ids'] for call in notify.call_args_list], [[worker.pk]])
         self.assertEqual(len(get_worker_published_roster(worker)), 1)
         with self.assertRaises(ValidationError):
             slot.refresh_from_db()
@@ -68,16 +68,30 @@ class RosterShiftRepublishTests(TestCase):
     def test_republish_can_notify_the_whole_team_or_nobody(self):
         slot = self.slots[0]
         unpublish_roster_shift(slot, self.owner)
-        with mock.patch("notifications.services.notify_users") as notify, self.captureOnCommitCallbacks(execute=True):
+        with mock.patch("notifications.alerts.emit_alert") as notify, self.captureOnCommitCallbacks(execute=True):
             republish_roster_shift(slot, self.owner, notify="team")
-        self.assertEqual({call.args[0][0] for call in notify.call_args_list}, {w.pk for w in self.workers})
+        self.assertEqual({call.kwargs['recipient_ids'][0] for call in notify.call_args_list}, {w.pk for w in self.workers})
 
         unpublish_roster_shift(slot, self.owner)
-        with mock.patch("notifications.services.notify_users") as notify, self.captureOnCommitCallbacks(execute=True):
+        with mock.patch("notifications.alerts.emit_alert") as notify, self.captureOnCommitCallbacks(execute=True):
             republish_roster_shift(slot, self.owner, notify="none")
         notify.assert_not_called()
         with self.assertRaises(ValidationError):
             republish_roster_shift(slot, self.owner)
+
+    def test_republish_alert_is_idempotent_for_the_same_audit(self):
+        from notifications.alerts import emit_alert
+        from notifications.models import AlertEvent
+
+        slot, worker = self.slots[0], self.workers[0]
+        unpublish_roster_shift(slot, self.owner)
+        with self.captureOnCommitCallbacks(execute=True):
+            republish_roster_shift(slot, self.owner, notify="worker")
+        audit = RosterActionAudit.objects.get(action_type=RosterActionAudit.ActionType.SHIFT_REPUBLISHED)
+        event_key = f'roster-shift:{audit.pk}:republished'
+        emit_alert(event_key=event_key, kind='roster_republished', recipient_ids=[worker.pk],
+                   action_url='/dashboard/pharmacist/roster')
+        self.assertEqual(AlertEvent.objects.filter(user=worker, event_key=event_key).count(), 1)
 
     def test_republish_requires_the_edited_shift_to_still_belong_to_a_published_week(self):
         slot = self.slots[0]
@@ -101,7 +115,7 @@ class RosterShiftRepublishTests(TestCase):
     def test_republish_notification_failure_is_non_fatal_after_commit(self):
         slot = self.slots[0]
         unpublish_roster_shift(slot, self.owner)
-        with mock.patch("notifications.services.notify_users", side_effect=RuntimeError("broker unavailable")):
+        with mock.patch("notifications.alerts.emit_alert", side_effect=RuntimeError("broker unavailable")):
             with self.captureOnCommitCallbacks(execute=True):
                 republish_roster_shift(slot, self.owner, notify="worker")
 

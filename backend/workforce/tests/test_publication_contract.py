@@ -88,7 +88,7 @@ class PublicationHttpContracts(PublicationFixture, TestCase):
 
     def test_cross_adapter_retry_returns_one_result_and_one_publication_audit(self):
         body = self.payload()
-        with mock.patch('workforce.roster.publication._notify_roster_publication') as notify:
+        with mock.patch('workforce.roster.publication.notify_roster_publication') as notify:
             with self.captureOnCommitCallbacks(execute=True):
                 first = self.client.post(BASES[0] + 'publish/', body, format='json')
                 retry = self.client.post(BASES[1] + 'publish/', body, format='json')
@@ -383,3 +383,4 @@ class PublicationConcurrencyContracts(PublicationFixture, TransactionTestCase):
         self.assertEqual(sorted(status for status, _ in outcomes), [200, 409], outcomes)
         self.assertEqual(RosterOperation.objects.count(), 1)
         self.assertEqual(RosterPublicationAudit.objects.count(), 1)
+

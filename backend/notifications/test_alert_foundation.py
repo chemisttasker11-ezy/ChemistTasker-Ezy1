@@ -1,0 +1,77 @@
+from unittest.mock import patch
+from django.test import TestCase
+from client_profile.characterization_support import client_for, make_user
+from notifications.alerts import emit_alert, deliver_alert_email
+from notifications.models import AlertEvent, AlertPreference, Notification
+
+
+class AlertFoundationTests(TestCase):
+    def setUp(self):
+        self.user = make_user('PHARMACIST')
+        self.client = client_for(self.user)
+
+    def test_deduplication_and_mandatory_bypass(self):
+        AlertPreference.objects.create(user=self.user, category='confirmations', app_enabled=False, email_enabled=False)
+        with self.captureOnCommitCallbacks(execute=False):
+            for _ in range(2):
+                emit_alert(event_key='payment:123', kind='booking_confirmed', recipient_ids=[self.user.pk])
+        self.assertEqual(AlertEvent.objects.count(), 1)
+        event = AlertEvent.objects.get()
+        self.assertIsNotNone(event.notification)
+        self.assertEqual(event.email_status, 'pending')
+        self.assertTrue(event.notification.payload['important'])
+        self.assertNotIn('123', event.notification.body)
+
+    def test_optional_channels_respect_preference(self):
+        AlertPreference.objects.create(user=self.user, category='offers', app_enabled=False, email_enabled=False)
+        emit_alert(event_key='offer:1', kind='offer_declined', recipient_ids=[self.user.pk])
+        event = AlertEvent.objects.get()
+        self.assertIsNone(event.notification)
+        self.assertEqual(event.email_status, 'skipped')
+
+    def test_uncertain_email_is_not_resent(self):
+        emit_alert(event_key='offer:2', kind='offer_declined', recipient_ids=[self.user.pk])
+        event = AlertEvent.objects.get()
+        with patch('notifications.alerts.send_mail', side_effect=TimeoutError) as send:
+            deliver_alert_email(event.pk)
+            deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'uncertain')
+        self.assertEqual(send.call_count, 1)
+
+    def test_alert_mark_all_does_not_mark_chat(self):
+        chat = Notification.objects.create(user=self.user, type=Notification.Type.MESSAGE, title='Chat')
+        alert = Notification.objects.create(user=self.user, type=Notification.Type.ALERT, title='Alert')
+        listing = self.client.get('/api/v1/alerts/')
+        self.assertEqual([r['id'] for r in listing.data['results']], [alert.pk])
+        self.assertEqual(self.client.post('/api/v1/alerts/mark-read/', {}, format='json').status_code, 200)
+        chat.refresh_from_db()
+        alert.refresh_from_db()
+        self.assertIsNone(chat.read_at)
+        self.assertIsNotNone(alert.read_at)
+        self.assertEqual(client_for().get('/api/v1/alerts/').status_code, 401)
+
+
+    def test_queue_failure_does_not_undo_committed_event_or_send_email(self):
+        with patch('notifications.alerts.queue_alert_email', side_effect=RuntimeError), patch('notifications.alerts.send_mail') as send:
+            with self.captureOnCommitCallbacks(execute=True):
+                emit_alert(event_key='queue:1', kind='offer_declined', recipient_ids=[self.user.pk])
+        self.assertEqual(AlertEvent.objects.get(event_key='queue:1').email_status, 'pending')
+        send.assert_not_called()
+
+    def test_priority_and_legacy_chat_payload_exclusion(self):
+        normal = Notification.objects.create(user=self.user, title='Normal')
+        important = Notification.objects.create(user=self.user, title='Important', payload={'important': True})
+        chat = Notification.objects.create(user=self.user, title='Chat', payload={'room_id': 7})
+        response = self.client.get('/api/v1/alerts/')
+        self.assertEqual([row['id'] for row in response.data['results']], [important.pk, normal.pk])
+        self.client.post('/api/v1/alerts/mark-read/', {}, format='json')
+        chat.refresh_from_db()
+        self.assertIsNone(chat.read_at)
+
+    def test_empty_ids_does_not_mark_anything(self):
+        alert = Notification.objects.create(user=self.user, type=Notification.Type.ALERT, title='Alert')
+        response = self.client.post('/api/v1/alerts/mark-read/', {'ids': []}, format='json')
+        self.assertEqual(response.data['marked'], 0)
+        alert.refresh_from_db()
+        self.assertIsNone(alert.read_at)

@@ -11,7 +11,7 @@ from notifications.models import Notification, NotificationPushPreference
 from rest_framework.response import Response
 from rest_framework.exceptions import NotAuthenticated, ValidationError
 from rest_framework.decorators import action
-from notifications.services import mark_notifications_read
+from notifications.services import alert_preferences, alert_queryset, mark_notifications_read, set_alert_preference
 from users.models import DeviceToken
 from notifications.serializers import DeviceTokenSerializer, NotificationSerializer, NotificationPushPreferenceSerializer
 
@@ -91,3 +91,46 @@ class NotificationPushPreferenceView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data)
+
+
+class AlertPagination(NotificationPagination):
+    def paginate_queryset(self, queryset, request, view=None):
+        self.unread = queryset.filter(read_at__isnull=True).count()
+        return super().paginate_queryset(queryset, request, view)
+
+    def get_paginated_response(self, data):
+        response = super().get_paginated_response(data)
+        response.data['unread_count'] = self.unread
+        return response
+
+
+class AlertViewSet(NotificationViewSet):
+    pagination_class = AlertPagination
+    """Non-chat inbox; the legacy notification endpoint remains unchanged."""
+    def get_queryset(self):
+        return alert_queryset(self.request.user)
+
+    @action(detail=False, methods=['post'], url_path='mark-read')
+    def mark_read(self, request):
+        ids = request.data.get('ids')
+        if ids is not None and (not isinstance(ids, list) or any(not isinstance(i, int) or isinstance(i, bool) for i in ids)):
+            raise ValidationError({'ids': 'Provide a list of notification IDs.'})
+        allowed = self.get_queryset().filter(read_at__isnull=True)
+        if ids is not None:
+            allowed = allowed.filter(id__in=ids)
+        selected = list(allowed.values_list('id', flat=True))
+        marked = mark_notifications_read(request.user, selected) if selected else 0
+        unread = self.get_queryset().filter(read_at__isnull=True).count()
+        return Response({'marked': marked, 'unread': unread})
+
+
+class AlertPreferenceView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response(alert_preferences(request.user))
+
+    def patch(self, request):
+        category = request.data.get('category')
+        values = {key: request.data[key] for key in ('app_enabled', 'email_enabled') if key in request.data}
+        return Response(set_alert_preference(request.user, category, values))

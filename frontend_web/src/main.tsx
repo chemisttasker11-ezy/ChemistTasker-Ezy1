@@ -17,6 +17,7 @@ import './index.css';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 
 import App from './App';
+import AlertsPage from './pages/AlertsPage';
 import ShareQrPage from './pages/ShareQrPage';
 import MobileInstallPrompt from './components/MobileInstallPrompt';
 import PublicRouteBridge from './components/PublicRouteBridge';
@@ -207,6 +208,14 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          {
+            path: 'dashboard/alerts/settings',
+            element: <AlertsPage /> ,
+          },
+          {
+            path: 'dashboard/alerts',
+            element: <AlertsPage /> ,
+          },
           {
             path: 'dashboard/workforce/timesheets',
             element: (
@@ -622,3 +631,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </AuthProvider>
   </React.StrictMode>
 );
+
+
