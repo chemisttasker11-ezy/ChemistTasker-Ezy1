@@ -41,7 +41,15 @@ Production environments and storage were not accessed. Counts overlap and must n
 | `python -m unittest attendance_tests.test_security_boundaries attendance_tests.test_worker_pin_setup -v` from `backend/` | **16 passed** |
 | `python backend/manage.py test chat.test_message_deletion --settings=core.contract_test_settings --noinput -v 2` | **5 passed**, actual commit/rollback and local storage |
 | `python backend/manage.py test worker_finance.tests --settings=worker_finance.tests.settings --noinput` | **57 run, 49 passed, 8 skipped**; skipped tests require the full project model/settings surface |
-| Previously unreachable full workforce/finance plus signal registry and persisted explorer anonymity contracts | Running at this evidence checkpoint; no pass claimed |
+| Previously unreachable full workforce/finance plus `core.test_signal_registry_contract` and `talent.test_explorer_api.ExplorerAnonymityTests` | **349 run, 299 passed, 50 explicit skips**, zero failures/errors |
+
+The latter command is the workflow's complete `Workforce and finance contracts`
+command with those two additional modules. Its 50 skips comprise 29 cases requiring
+isolated finance settings (run separately above), 19 PostgreSQL concurrency cases and
+2 cases requiring the migrated cover-acceptance fixture settings. The unchanged
+canonical suites remain responsible for those database-specific cases; SQLite is not
+claimed as row-lock evidence. Both downstream startup and persisted anonymity tests
+executed successfully.
 
 The first new PIN assertion wrongly counted the separate email-delivery notification;
 that test-fixture mistake was corrected to match the setup-notice title. An initial
