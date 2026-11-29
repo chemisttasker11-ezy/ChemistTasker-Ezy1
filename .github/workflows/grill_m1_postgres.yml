@@ -1,10 +1,11 @@
 name: Grill M1 PostgreSQL Triage
 
-# Development evidence for M1 and the combined Package A draft only. Never deploys or accesses staging.
+# Development evidence for M1 and the cumulative Package A/B drafts. Never deploys or accesses staging.
 on:
   pull_request:
     branches:
       - grill/codex-handover-20261129
+      - grill/orchestra-package-a-candidate
     paths:
       - 'backend/**'
       - '.github/workflows/grill_m1_postgres.yml'
@@ -38,7 +39,7 @@ env:
 
 jobs:
   postgres:
-    if: github.head_ref == 'grill/m01-booking-completion' || github.head_ref == 'grill/orchestra-package-a-candidate'
+    if: github.head_ref == 'grill/m01-booking-completion' || github.head_ref == 'grill/orchestra-package-a-candidate' || github.head_ref == 'grill/orchestra-package-b-candidate'
     name: M1 PG ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -95,8 +96,8 @@ jobs:
           core.test_serializer_decomposition
           core.test_backend_ownership_boundaries
           --settings=core.postgres_test_settings --verbosity=2 --noinput
-      - name: Combined Package A targeted backend contracts and migration drift
-        if: always() && steps.install.outcome == 'success' && matrix.target == 'candidate' && github.head_ref == 'grill/orchestra-package-a-candidate'
+      - name: Combined Package A/B targeted backend contracts and migration drift
+        if: always() && steps.install.outcome == 'success' && matrix.target == 'candidate' && (github.head_ref == 'grill/orchestra-package-a-candidate' || github.head_ref == 'grill/orchestra-package-b-candidate')
         run: |
           python backend/manage.py makemigrations --check --dry-run --settings=core.postgres_test_settings
           python backend/manage.py test onboarding.test_gov_id_deletion marketplace.tests workforce.tests.test_timesheets workforce.tests.test_roster_revision shifts.test_booking_reminders --settings=core.postgres_test_settings --verbosity=2 --noinput
