@@ -11,7 +11,7 @@ The owner approved committing these documents for this PR only (they were local 
   1. `Grill M14: alerts foundation candidate`: finished.
   2. `Grill M1: posted booking candidate`: **in progress at packaging time** (see below).
   3. `Grill M2: sign-in first slice candidate`: finished (native Expo evidence still to capture locally).
-  4. `Grill M3: PIN and kiosk first slice candidate`: **in progress at packaging time** (see below).
+  4. `Grill M3: PIN and kiosk first slice candidate`: finished (native Android capture still to do locally). The final M3 candidate, rechecked after its session ended, has the same source as this commit; the only later differences were build output and the restored Tauri files, which are left out.
   5. This documentation commit.
   6. Three merge commits bringing in the local-only grill docs branches `grill-answers-launch`, `grill-answers-gm01` and `grill-answers-gm02` (cut from the PR #267 docs line `f0389924`; 23, 26 and 24 commits that were in neither `main` nor the integration branch). With them comes the whole PR #267 docs line: `docs/qa/grill-me-20261121/` (question docs, `areas/`, `OWNER_GRILL.md`, `ENGINEERING_BACKLOG.md`, `POST_GRILL_LIST.md`) and the root `GLOSSARY.md`. They hold **no code**. `OWNER_DECISION_LEDGER.md` was resolved to the integration branch version, which already holds every row they add in its later form (the one older row it replaces is GM02-Q21 "never block sending", narrowed by the owner on 24 Nov to group and chain shifts, plus GM02-Q21-R1). `ENGINEERING_BACKLOG.md` keeps both the GM-01 and GM-02 sections those branches appended. The `build/*` and `fix/bl*` grill build branches are already in the integration branch and are not repeated here.
 - Each candidate commit is that candidate's source change against `baseline.tar` (= `7dd48c6b`), applied in the order m14, m1, m2, m3. Only `shared-core/src/api.ts` was changed by more than one candidate (M14, M1, M2); it merged with no conflict. Migrations are linear: `client_profile` 0095-0097 and `billing` 0006-0008 (M1), `notifications` 0006 (M14).
@@ -19,12 +19,11 @@ The owner approved committing these documents for this PR only (they were local 
 
 ### In progress at packaging time
 
-The owner asked for the push before every milestone finished.
+The owner asked for the push before every milestone finished. M3 has finished since; only M1 is still in progress.
 
 - **M1** was still running its broad PostgreSQL triage (labels `billing shifts workforce talent client_profile`, candidate against a baseline run of the same labels) on the disposable PostgreSQL service, plus an agy web visual review whose report had not arrived. The committed source is the M1 tree as it was at packaging time (78 changes), including the fee-per-booking fix, the suspension scope change and the M14 event producers. `milestones/M1_STATUS.md` is its status at that moment.
-- **M3** was waiting on the kiosk acceptance release build (`run-tauri.mjs build --no-bundle`), on restoring the Tauri files the CLI rewrote, and on the agy Expo web-export evidence. `milestones/M3_STATUS.md` still has the placeholders `RELEASE_RESULT`, `TAURI_RESTORE` and `EXPO_EVIDENCE` for those. The agy Expo report that had arrived is `milestones/agy-reports/m3-visual-expo.txt`.
 
-A later commit can replace both snapshots and status files.
+A later commit can replace the M1 snapshot and status file. M1's 39 broad PostgreSQL failures are being fixed in a separate session.
 
 ## Timeline
 

@@ -12,7 +12,7 @@ All logs named below are in this folder.
 ## Candidate identity
 
 - At the start, `m3` matched `m3-source-manifest.frozen-20261129-1234.tsv` (16 source changes, the frozen candidate).
-- After my fixes, `m3-source-manifest.tsv` lists the current files. `frontend_web/dist-kiosk/**` is build output; keep it out of integration.
+- After my fixes, `m3-source-manifest.tsv` lists 20 source files plus `frontend_web/dist-kiosk/js/kiosk.Br0RE42_.js`, which is build output; keep it out of integration.
 
 ## Gates
 
@@ -34,7 +34,7 @@ Backend runs use the env from `run-local-backend.ps1`, run from bash. The script
 | Architecture boundary / API v1 cutover audits | pass | `m3-audit-architecture-boundaries.log`, `m3-audit-api-v1-cutover.log` |
 | Shared-core boundary audit | SKIPPED by the script (the archive has no git base). By hand: the added lines in the 5 changed Vite/Expo files have no `fetch`, `axios`, `apiClient` or `/api/` calls; both clients use `attendance.getManagerWorkerPins` and `attendance.manageWorkerPin` from shared-core. The strict run is still due on the integration branch. | `m3-audit-shared-core-boundary.log` |
 | Kiosk Rust `cargo test --locked` | 5/5, including the new offline lock test | `m3-kiosk-rust-test.log` |
-| Kiosk acceptance release build (`run-tauri.mjs build --no-bundle`, as in CI) | RELEASE_RESULT | `m3-kiosk-release-build.log` |
+| Kiosk acceptance release build (`run-tauri.mjs build --no-bundle`, as in CI) | pass. `C:\dev\ctk3t\release\chemisttasker-kiosk.exe`, 22,769,152 bytes, SHA-256 `d926ac5324e0ae4abbe8c4378b0f727343894a5fb3748ecbf830847c997f8248`, built at 14:09 from the current source (the first cold build took 30 min, mostly OpenSSL). Not launched or bundled. | `m3-kiosk-release-build.log` |
 
 ## Rust build: what was blocking and how it now builds
 
@@ -43,7 +43,8 @@ Backend runs use the env from `run-local-backend.ps1`, run from bash. The script
 - A second blocker was **Windows path length**. OpenSSL's source copy under `m3/.../src-tauri/target/debug/build/openssl-sys-*/out/openssl-build/build/src/` pushes longer file names past 260 characters, so Configure reported them missing. Building with `CARGO_TARGET_DIR=C:\dev\ctk3t` fixes it. That folder is build output only.
 - Commands (bash): `PATH="<perl-portable>/perl/bin:$HOME/.cargo/bin:$PATH" CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR='C:\dev\ctk3t' cargo test --locked` in `m3/frontend_web/src-tauri`. For the release build, run `node scripts/run-tauri.mjs build --no-bundle` in `m3/frontend_web` with `KIOSK_BUILD_PROFILE=acceptance` and `VITE_API_URL=http://127.0.0.1:8000/api/v1`.
 - If the owner wants the documented setup instead: install Strawberry Perl to `C:\Strawberry` (system-wide, so it needs your approval) and keep a short target folder, or enable long-path awareness.
-- The tauri CLI rewrote `src-tauri/Cargo.toml` and `gen/schemas/*.json` to LF line endings (content identical). TAURI_RESTORE
+- The tauri CLI rewrote `src-tauri/Cargo.toml` and `gen/schemas/*.json` to LF line endings (content identical). I restored all three from `baseline.tar` after the build, so they are not in the manifest. The build also wrote `frontend_web/dist-kiosk/js/kiosk.Br0RE42_.js`; that is build output and stays out of integration.
+- Not checked: the native kiosk running offline on real hardware. On the native app the unpaired screen is `KioskSetup`, not the web pairing view, so the new warning there is web-only; pairing needs a connection anyway.
 
 ## Owner rules: confirmed
 
