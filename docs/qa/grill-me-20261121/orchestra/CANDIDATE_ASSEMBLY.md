@@ -1,4 +1,23 @@
 # Package A diagnostic integration candidate
+
+## Current status — 30 November 2026
+
+**A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the final immutable source, test evidence, ancestry and remaining gates. Local integration is continuing; no interim head in this register is the final candidate.
+
+The published remote remains `48cffdb`: automatic approval review rejected public GitHub `create_tree` publication after the original authorization was rechecked. The isolated local candidate includes the **20 previously unpublished commits plus recovered and reviewed work**; this work has not been published.
+
+Real isolated worktrees and subagents, local PostgreSQL, browser and client test lanes now exist. Earlier “no local tests/subagents” and connector-only environment statements are historical. A pass on an older source does not establish a pass on the current candidate.
+
+Open internal obligations include the part-time/full-time upfront-payment workflow, the subscriber/day-schedule interaction, and the full **379-answer requirement trace**. These are distinct from provider, hosted-environment and native-device acceptance gates.
+
+Continue assembling the existing cumulative A+B candidate and preserve its ancestry. The checkpoint, not an interim local integration head or the stale published branch, identifies the final reviewable source and its evidence.
+
+---
+
+## Historical entries — retained unchanged
+
+All entries below retain their original dates, heads and evidence for provenance. Their “current” or “latest” labels describe those earlier checkpoints; the 30 November notice and linked checkpoint govern current status. Approved business decisions remain authoritative unless explicitly superseded.
+
 29 November 2026. Not an acceptance decision, not a release branch. No deploy or protected merge. All seven existing draft lanes assembled for shared failure triage, not certified complete.
 Common ancestor 8f529acb285888b8f91483dd67dbbb82b191b907. M1 28a6e658 incorporated via M14 8c89a190416e325560fd7ca14c43c7e25e01f29e.
 - M2: 29f0f10edae79715ea297c71c91b4ac1824a9c65, 15 changed files

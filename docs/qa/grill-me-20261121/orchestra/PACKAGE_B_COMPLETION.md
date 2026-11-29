@@ -1,5 +1,24 @@
 # Package B engineering checkpoint — 29 November 2026
 
+## Current status — 30 November 2026
+
+**A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the final immutable source, test evidence, ancestry and remaining gates. Local integration is continuing; no interim head in this register is the final candidate.
+
+The published remote remains `48cffdb`: automatic approval review rejected public GitHub `create_tree` publication after the original authorization was rechecked. The isolated local candidate includes the **20 previously unpublished commits plus recovered and reviewed work**; this work has not been published.
+
+Real isolated worktrees and subagents, local PostgreSQL, browser and client test lanes now exist. Earlier “no local tests/subagents” and connector-only environment statements are historical. A pass on an older source does not establish a pass on the current candidate.
+
+Open internal obligations include the part-time/full-time upfront-payment workflow, the subscriber/day-schedule interaction, and the full **379-answer requirement trace**. These are distinct from provider, hosted-environment and native-device acceptance gates.
+
+Recovered and reviewed finance, workforce, client and shared-contract changes advance Package B. Their scoped implementation and test results do not close every B requirement or the cumulative A regressions.
+
+---
+
+## Historical entries — retained unchanged
+
+All entries below retain their original dates, heads and evidence for provenance. Their “current” or “latest” labels describe those earlier checkpoints; the 30 November notice and linked checkpoint govern current status. Approved business decisions remain authoritative unless explicitly superseded.
+
+
 ## Branch and exact source evidence
 - Candidate: [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280), `grill/orchestra-package-b-candidate`. Package A ancestor `15eb9431a761e7afede22b40fcf5bbd4f92403a5` (#279); at `9b164e63ea8b227dbb6f5f1af6da2f3ad9342221`, 9 commits ahead, zero behind, 34 changed source/workflow files, mergeable draft. No protected merges, deploys, feature flag changes, historical deletion, or production access.
 - This is partial implementation, not completion of any of the seven milestones. Test results apply only to their actual tested source; the documentation/targeted workflow commit adds no product acceptance evidence.
