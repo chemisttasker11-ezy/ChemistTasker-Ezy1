@@ -63,7 +63,7 @@ async function review(rows = [locum]) {
       fetchPharmaciesService: async () => [{ id: 9, name: 'Cover Pharmacy' }],
       formatAttendanceMinutes: minutes => `${Math.floor(minutes / 60)}h ${minutes % 60}m`,
     },
-    '../../components/ui/PageHeader': 'PageHeader', './KioskEvidenceReview': 'KioskEvidenceReview',
+    '../../components/ui/PageHeader': 'PageHeader', './KioskEvidenceReview': 'KioskEvidenceReview', './ManagerWorkerPins': 'ManagerWorkerPins',
     '../../components/dashboard/DashboardContentState': 'DashboardContentState',
     '../../components/ui/InitialsAvatar': { InitialsAvatar: 'InitialsAvatar' },
     '../../components/ui/Pill': { Pill: 'Pill' },

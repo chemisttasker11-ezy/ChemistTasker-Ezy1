@@ -178,6 +178,7 @@ async function installApiFixture(page, user) {
     }
 
     if (path.endsWith('/attendance/worker/cover-terms/') || path.endsWith('/attendance/manager/kiosk-review/pending/')) return json(route, []);
+    if (method === 'GET' && path.endsWith('/attendance/manager/worker-pins/')) return json(route, { workers: [] });
     if (method === 'GET') return json(route, { results: [], count: 0, next: null, previous: null });
     return json(route, { ok: true, id: 999 });
   });
@@ -938,6 +939,7 @@ test('attendance approval uses existing pharmacy-scoped pending and approve cont
 
   const observed = {
     pendingPharmacyId: null,
+    pinsPharmacyId: null,
     approve: null,
   };
 
@@ -973,6 +975,15 @@ test('attendance approval uses existing pharmacy-scoped pending and approve cont
     return route.fallback();
   });
 
+  await page.route('**/api/v1/attendance/manager/worker-pins/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      observed.pinsPharmacyId = new URL(request.url()).searchParams.get('pharmacy_id');
+      return json(route, { workers: [] });
+    }
+    return route.fallback();
+  });
+
   await page.route('**/api/v1/attendance/manager/approve/**', async (route) => {
     const request = route.request();
     if (request.method() === 'POST') {
@@ -988,6 +999,9 @@ test('attendance approval uses existing pharmacy-scoped pending and approve cont
 
   await page.goto('/dashboard/attendance/reviews');
   await expect(page.getByText('Smoke Pharmacist')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Manage staff PINs' })).toBeVisible();
+  await expect(page.getByText('No worker PINs configured.')).toBeVisible();
+  await expect(page.getByText('Unable to load worker PINs.', { exact: false })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByText("Approve Smoke Pharmacist's hours?")).toBeVisible();
@@ -998,6 +1012,7 @@ test('attendance approval uses existing pharmacy-scoped pending and approve cont
   );
 
   expect(observed.pendingPharmacyId).toBe('101');
+  expect(observed.pinsPharmacyId).toBe('101');
   expect(observed.approve).toEqual({
     method: 'POST',
     path: '/api/v1/attendance/manager/approve/',
