@@ -26,6 +26,40 @@ def offer_occurrence_key(offer):
     return offer.slot_id, offer.offered_slot_date
 
 
+def publish_filled_application_alerts(shift, expanded, booked):
+    """Tell applicants without offers only when their entire remaining scope is filled.
+
+    Interest is shift- or slot-scoped, not date-scoped. A partial booking must
+    not tell someone that their still-open dates have been filled. The interest
+    row provides a stable key across retries and allows a genuinely new application.
+    """
+    from shifts.emails import worker_interests_url
+    from shifts.models import ShiftInterest
+
+    zone = get_pharmacy_timezone(shift.pharmacy)
+    now = timezone.now()
+    future = {(row['slot'].pk, row['date']) for row in expanded
+              if datetime.combine(row['date'], row['start_time'], zone) > now}
+    if not future and expanded:
+        return
+    # Someone with an offer receives the offer lifecycle, not a second alert
+    # for the same application. Never put the winner or pharmacy in the alert.
+    offered_users = shift.offers.values_list('user_id', flat=True)
+    interests = ShiftInterest.objects.filter(
+        shift=shift, user__is_active=True,
+    ).exclude(user_id__in=offered_users).select_related('user').order_by('pk')
+    for interest in interests:
+        relevant = future if interest.slot_id is None else {
+            pair for pair in future if pair[0] == interest.slot_id
+        }
+        if (relevant and relevant <= booked) or (not expanded and interest.slot_id is None):
+            publish_booking_alert(
+                event_key=f'application:{interest.pk}:not-selected',
+                kind='application_not_selected', recipient_ids=[interest.user_id],
+                action_url=local_path(worker_interests_url(interest.user)),
+            )
+
+
 def expire_competing_offers(shift, offers):
     selected_ids = [offer.pk for offer in offers]
     if not shift.is_roster_container and offers:
@@ -45,6 +79,7 @@ def expire_competing_offers(shift, offers):
                     recipient_ids=[competitor.user_id],
                     action_url=local_path(worker_offer_url(competitor.user, shift, competitor)),
                 )
+        publish_filled_application_alerts(shift, expanded, booked)
         return
     for offer in offers:
         slot_id, slot_date = offer_occurrence_key(offer)
