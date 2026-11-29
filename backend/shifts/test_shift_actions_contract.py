@@ -351,15 +351,23 @@ class ExpressInterestTests(ShiftActionFixture):
         self.assertTrue(notice.body.startswith("A candidate expressed interest"))
         self.assertEqual([e["template"] for e in sent], ["emails/shift_interest.html"])
 
-    def test_unverified_favourite_is_refused_but_own_employee_can_apply(self):
-        for employment, expected in (("LOCUM", 403), ("FULL_TIME", 201)):
-            worker = self.worker(employment_type=employment, verified=False)
-            for anonymous in (False, True):
-                with self.subTest(employment=employment, anonymous=anonymous):
-                    shift = self.shift(visibility="PLATFORM", post_anonymously=anonymous)
-                    response, _ = self.post(worker, f"public-shifts/{shift.id}/express_interest/")
-                    self.assertEqual(response.status_code, expected, response.data)
-                    self.assertEqual(ShiftInterest.objects.filter(shift=shift, user=worker).exists(), expected == 201)
+    def test_public_interest_requires_verification_even_for_own_employee(self):
+        # Decision 70 (29 Nov): a public post uses public eligibility even
+        # for direct staff. Keep the internal membership exemption separately.
+        for employment in ("LOCUM", "FULL_TIME"):
+            for verified in (False, True):
+                worker = self.worker(employment_type=employment, verified=verified)
+                for anonymous in (False, True):
+                    with self.subTest(employment=employment, verified=verified, anonymous=anonymous):
+                        shift = self.shift(visibility="PLATFORM", post_anonymously=anonymous)
+                        response, _ = self.post(worker, f"public-shifts/{shift.id}/express_interest/")
+                        self.assertEqual(response.status_code, 201 if verified else 403, response.data)
+                        self.assertEqual(ShiftInterest.objects.filter(shift=shift, user=worker).exists(), verified)
+        staff = self.worker(employment_type="FULL_TIME", verified=False)
+        internal = self.shift(visibility="FULL_PART_TIME")
+        response, _ = self.post(staff, f"shifts/{internal.id}/express_interest/")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(ShiftInterest.objects.filter(shift=internal, user=staff).exists())
 
     def test_unknown_shift_is_not_found(self):
         response, _ = self.post(self.worker(), "shifts/999999/express_interest/")
