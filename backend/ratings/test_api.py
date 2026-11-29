@@ -1,8 +1,12 @@
 """Characterization of the Ratings API (/api/v1/ratings/)."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.test import TestCase
 from django.utils import timezone
+from unittest.mock import patch
+from shifts.models import ShiftOffer, ShiftSlotAssignment
+from ratings.policy import qualifies_public_reliability
 
 from ratings.models import Rating, RatingReport
 from client_profile.models import Organization, Pharmacy
@@ -20,7 +24,19 @@ class RatingsBase(TestCase):
         self.owner, self.pharmacy = make_owner_with_pharmacy()
         self.worker = make_user("PHARMACIST")
         self.stranger = make_user("PHARMACIST")
-        make_assignment(self.pharmacy, self.owner, self.worker)
+        self.assignment = self.make_posted_assignment()
+
+    def make_posted_assignment(self, *, day=None, status=ShiftOffer.Status.ACCEPTED, source='PUBLIC', visibility='PLATFORM'):
+        shift, slot, assignment = make_assignment(self.pharmacy, self.owner, self.worker, day=day)
+        terms = {'source_visibility': visibility, 'booking_source': source,
+                 'booking_site': {'timezone': 'Australia/Brisbane'}}
+        offer = ShiftOffer.objects.create(shift=shift, slot=slot, user=self.worker,
+                                          status=status, engagement_terms_snapshot=terms)
+        ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(
+            source_offer=offer, engagement_terms_snapshot=terms, is_rostered=True,
+        )
+        assignment.refresh_from_db()
+        return assignment
 
 
 class RatingsAuthTests(RatingsBase):
@@ -33,10 +49,8 @@ class RatingsAuthTests(RatingsBase):
 
 class RatingsCreateTests(RatingsBase):
     def test_future_assignment_does_not_allow_either_rating_direction(self):
-        from shifts.models import ShiftSlotAssignment
-
         ShiftSlotAssignment.objects.all().delete()
-        make_assignment(self.pharmacy, self.owner, self.worker, day=timezone.localdate() + timedelta(days=7))
+        self.make_posted_assignment(day=timezone.localdate() + timedelta(days=7))
         for user, payload in (
             (self.owner, {"direction": O2W, "ratee_user": self.worker.id}),
             (self.worker, {"direction": W2P, "ratee_pharmacy": self.pharmacy.id}),
@@ -45,6 +59,39 @@ class RatingsCreateTests(RatingsBase):
                 response = client_for(user).post(URL, {**payload, "stars": 5}, format="json")
                 self.assertEqual(response.status_code, 403)
         self.assertFalse(Rating.objects.exists())
+
+    def test_staff_unknown_and_unpaid_assignments_do_not_qualify(self):
+        self.assignment.delete()
+        self.make_posted_assignment(source='STAFF', visibility='FULL_PART_TIME')
+        self.make_posted_assignment(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        make_assignment(self.pharmacy, self.owner, self.worker)
+        for user, payload in (
+            (self.owner, {"direction": O2W, "ratee_user": self.worker.id}),
+            (self.worker, {"direction": W2P, "ratee_pharmacy": self.pharmacy.id}),
+        ):
+            self.assertEqual(client_for(user).post(URL, {**payload, "stars": 5}, format="json").status_code, 403)
+            self.assertEqual(client_for(user).get(URL + "pending/").json(),
+                             {"workers_to_rate": [], "pharmacies_to_rate": []})
+
+    def test_same_day_overnight_booking_uses_frozen_local_end(self):
+        self.assignment.delete()
+        zone = ZoneInfo('Australia/Brisbane')
+        day = datetime(2026, 11, 25, tzinfo=zone).date()
+        assignment = self.make_posted_assignment(day=day)
+        assignment.slot.start_time = time(22)
+        assignment.slot.end_time = time(6)
+        assignment.slot.save(update_fields=['start_time', 'end_time'])
+        payload = {"direction": W2P, "ratee_pharmacy": self.pharmacy.id, "stars": 5}
+        with patch('ratings.policy.timezone.now', return_value=datetime(2026, 11, 26, 5, 59, tzinfo=zone)):
+            self.assertEqual(client_for(self.worker).post(URL, payload, format="json").status_code, 403)
+        with patch('ratings.policy.timezone.now', return_value=datetime(2026, 11, 26, 6, 0, tzinfo=zone)):
+            self.assertEqual(client_for(self.worker).post(URL, payload, format="json").status_code, 201)
+
+    def test_public_reliability_uses_frozen_visibility_not_membership(self):
+        self.assertTrue(qualifies_public_reliability({'source_visibility': 'PLATFORM', 'booking_source': 'FAVOURITE'}))
+        self.assertFalse(qualifies_public_reliability({'source_visibility': 'LOCUM_CASUAL', 'booking_source': 'PUBLIC'}))
+        self.assertFalse(qualifies_public_reliability({'source_visibility': 'PLATFORM', 'booking_source': 'STAFF'}))
+        self.assertFalse(qualifies_public_reliability({'booking_source': 'PUBLIC'}))
 
     def test_owner_rates_worker_who_worked_at_their_pharmacy(self):
         res = client_for(self.owner).post(

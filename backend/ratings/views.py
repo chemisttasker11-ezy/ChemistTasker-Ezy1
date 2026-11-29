@@ -1,13 +1,12 @@
 """Ratings API: create/update, list, summary, mine, pending and report endpoints."""
 from rest_framework import permissions, status, viewsets
 from organizations.models import Pharmacy, PharmacyAdmin
-from shifts.models import ShiftSlotAssignment
 from ratings.models import Rating
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from organizations.access import is_admin_of
 from django.db.models import Avg, Count, Q
-from django.utils import timezone
+from ratings.policy import completed_posted_assignments, has_completed_posted_assignment
 from users.models import OrganizationMembership
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
 from ratings.serializers import (
@@ -76,21 +75,15 @@ class RatingViewSet(viewsets.GenericViewSet):
         if not controlled_pharmacy_ids:
             return False
 
-        return ShiftSlotAssignment.objects.filter(
-            user=worker_user,
-            shift__pharmacy_id__in=list(controlled_pharmacy_ids),
-            slot_date__lt=timezone.localdate(),
-        ).exists()
+        return has_completed_posted_assignment(
+            user=worker_user, shift__pharmacy_id__in=controlled_pharmacy_ids,
+        )
 
     def _has_completed_relationship_worker_to_pharmacy(self, worker, pharmacy: Pharmacy) -> bool:
         """
         True if the worker has at least one completed assignment at the pharmacy.
         """
-        return ShiftSlotAssignment.objects.filter(
-            user=worker,
-            shift__pharmacy=pharmacy,
-            slot_date__lt=timezone.localdate(),
-        ).exists()
+        return has_completed_posted_assignment(user=worker, shift__pharmacy=pharmacy)
 
 
     # ---------- create (upsert) ----------
@@ -114,7 +107,7 @@ class RatingViewSet(viewsets.GenericViewSet):
             # eligibility: rater controls at least one pharmacy where this worker completed >=1 assignment
             if not self._has_completed_relationship_owner_to_worker(user, worker):
                 return Response(
-                    {"detail": "You can only rate team members who completed an assignment at your pharmacy."},
+                    {"detail": "You can only rate workers who completed a confirmed posted shift at your pharmacy."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
             obj, created = Rating.objects.get_or_create(
@@ -134,7 +127,7 @@ class RatingViewSet(viewsets.GenericViewSet):
             # eligibility: worker completed >=1 assignment at this pharmacy
             if not self._has_completed_relationship_worker_to_pharmacy(user, pharm):
                 return Response(
-                    {"detail": "You can only rate pharmacies where you completed an assignment."},
+                    {"detail": "You can only rate pharmacies where you completed a confirmed posted shift."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
             obj, created = Rating.objects.get_or_create(
@@ -249,7 +242,6 @@ class RatingViewSet(viewsets.GenericViewSet):
         - pharmacies_to_rate: as a worker
         """
         user = request.user
-        today = timezone.localdate()
 
         # Pharmacies the user controls
         pharm_control = Pharmacy.objects.filter(
@@ -259,10 +251,9 @@ class RatingViewSet(viewsets.GenericViewSet):
         ).distinct()
 
         # Workers eligible to rate
-        worker_ids = ShiftSlotAssignment.objects.filter(
+        worker_ids = {assignment.user_id for assignment in completed_posted_assignments(
             shift__pharmacy__in=pharm_control,
-            slot_date__lt=today,
-        ).values_list("user_id", flat=True).distinct()
+        )}
 
         already_rated_worker_ids = Rating.objects.filter(
             direction=Rating.Direction.OWNER_TO_WORKER,
@@ -271,10 +262,7 @@ class RatingViewSet(viewsets.GenericViewSet):
         workers_to_rate_ids = set(worker_ids) - set(already_rated_worker_ids)
 
         # Pharmacies eligible to rate by this worker
-        pharm_ids = ShiftSlotAssignment.objects.filter(
-            user=user,
-            slot_date__lt=today,
-        ).values_list("shift__pharmacy_id", flat=True).distinct()
+        pharm_ids = {assignment.shift.pharmacy_id for assignment in completed_posted_assignments(user=user)}
 
         already_rated_pharm_ids = Rating.objects.filter(
             direction=Rating.Direction.WORKER_TO_PHARMACY,
