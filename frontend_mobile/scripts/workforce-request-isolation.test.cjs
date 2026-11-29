@@ -366,6 +366,66 @@ test('manager leave requests keys scoped state and enforces rejection note', () 
   assert.match(source, /loadSequence\.current \+= 1;\s*mutationSequence\.current \+= 1/, 'unmount must invalidate load and mutation sequence');
 });
 
+test('manager leave approval requires explicit choices, suppresses duplicate writes and preserves choices after failure', async () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../app/workforce/leave-requests.tsx'), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  });
+  const harness = createHarness();
+  const occurrence = { assignment_id: 42, start_at: '2026-12-03T09:00:00+10:00', end_at: '2026-12-03T17:00:00+10:00', can_request_cover: true };
+  const calls = [];
+  let rejectDecision;
+  const workforceMock = {
+    listLeave: async () => [{ id: 7, status: 'PENDING', worker_name: 'Worker', leave_type: 'ANNUAL', start_at: occurrence.start_at, end_at: occurrence.end_at, affected_assignments: [occurrence] }],
+    decideLeave: (...args) => { calls.push(args); return new Promise((_, reject) => { rejectDecision = reject; }); },
+  };
+  const exports = {};
+  vm.runInNewContext(outputText + '\nexports.__Scoped = ManagerLeaveScoped;', {
+    exports, module: { exports }, console, Date, Promise,
+    require(id) {
+      if (id === 'react') return harness.reactMock;
+      if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
+      if (id === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
+      if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
+      if (id === 'expo-router') return { useLocalSearchParams: () => ({}) };
+      if (id === '@/context/WorkspaceContext') return { useWorkspace: () => ({ selectedPharmacyId: 1 }) };
+      if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
+      if (id === '@chemisttasker/shared-core') return { workforce: workforceMock };
+      if (id === '@/features/parity/utils') return { errorMessage: e => e.message, replaceUnderscore: s => s };
+      if (id === '@/features/parity/ParityUI') return Object.fromEntries(['ActionButtons', 'ChoiceChips', 'DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'PharmacyRequired', 'Section'].map(s => [s, s]));
+      throw new Error(`Unmocked dependency ${id}`);
+    },
+  });
+  const render = () => { harness.reset(); const tree = exports.__Scoped({ accountKey: '2', pharmacyId: 1, status: 'PENDING', onStatusChange() {} }); harness.flush(); return tree; };
+  render(); await new Promise(setImmediate);
+  let tree = render();
+  findNodes(tree, 'Button').find(b => b.children === 'Approve').onPress();
+  tree = render();
+  let confirm = findNodes(tree, 'Button').filter(b => b.children === 'Approve').at(-1);
+  assert.equal(confirm.disabled, true, 'An unselected disposition must block approval');
+  confirm.onPress();
+  assert.equal(calls.length, 0, 'The handler also guards an unselected disposition');
+  const staffing = findNodes(tree, 'ChoiceChips').find(chips => chips.options.some(o => o.value === 'NEEDS_COVER'));
+  staffing.onChange('NEEDS_COVER');
+  tree = render();
+  confirm = findNodes(tree, 'Button').filter(b => b.children === 'Approve').at(-1);
+  assert.equal(confirm.disabled, false);
+  confirm.onPress(); confirm.onPress();
+  assert.equal(calls.length, 1, 'Same-tick repeated taps create only one approval');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), [7, 'APPROVED', '', [{ assignment_id: 42, start_at: occurrence.start_at, end_at: occurrence.end_at, action: 'NEEDS_COVER' }]]);
+  rejectDecision(new Error('Connection lost'));
+  await new Promise(setImmediate);
+  tree = render();
+  assert.equal(findNodes(tree, 'ChoiceChips').find(chips => chips.options.some(o => o.value === 'NEEDS_COVER')).value, 'NEEDS_COVER');
+  confirm = findNodes(tree, 'Button').filter(b => b.children === 'Approve').at(-1);
+  assert.equal(confirm.disabled, false, 'Failure unlocks an explicit retry');
+  confirm.onPress();
+  harness.unmount();
+  rejectDecision(new Error('Late old-account failure'));
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 2);
+});
+
 // 5. Workforce Settings: Multi-row draft isolation, payroll toggle draft preservation, same-tick write mutex, failure unlock, and scope change protection
 function createWorkforceHarness({ preferredPharmacyId = null, workspaceLoading = false } = {}) {
   const harness = createHarness();

@@ -10,7 +10,7 @@ import {
   rejectWorkerShiftRequestService, type OpenShift, type RosterAssignment,
   type WorkerShiftRequest, type RosterPharmacyMember,
   fetchRosterOwnerMembersService, createShiftAndAssignService,
-  approveLeaveRequestService, rejectLeaveRequestService,
+  rejectLeaveRequestService,
 } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { ContentState, BrandLoader } from '@/components/ui';
@@ -267,7 +267,7 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
               subtitle={String(row.slotDate) + ' · ' + replaceUnderscore(row.leaveRequest?.leaveType)} status="Leave pending" />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               <Button mode="contained" contentStyle={{minHeight:touch.min}} disabled={busy}
-                onPress={() => confirmDecision('Approve leave?', () => approveLeaveRequestService(row.leaveRequest!.id), 'Leave approved')}>Approve leave</Button>
+                onPress={() => router.push({ pathname: '/workforce/leave-requests', params: { pharmacy_id: String(pharmacyId) } })}>Review leave</Button>
               <Button mode="outlined" contentStyle={{minHeight:touch.min}} disabled={busy}
                 onPress={() => confirmDecision('Reject leave?', () => rejectLeaveRequestService(row.leaveRequest!.id), 'Leave rejected')}>Reject leave</Button>
             </View>

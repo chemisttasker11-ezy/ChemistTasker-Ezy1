@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Value, When
@@ -17,6 +15,7 @@ from users.task_dispatch import async_task
 from users.models import OrganizationMembership, User
 
 from .models import WorkforceLeaveRequest
+from .leave_staffing import assignment_interval, staffing_preview, record_staffing_decisions
 from .permissions import can_manage_pharmacy
 from users.presentation import user_display_name
 
@@ -43,16 +42,6 @@ def _membership_for_assignment(user, pharmacy):
         or queryset.filter(status=Membership.Status.ACCEPTED).order_by("-id").first()
         or queryset.order_by("-id").first()
     )
-
-
-def assignment_interval(assignment):
-    work_date = assignment.slot_date or assignment.slot.date
-    tz = get_booking_timezone(assignment.shift.pharmacy, assignment.engagement_terms_snapshot)
-    start = datetime.combine(work_date, assignment.slot.start_time, tzinfo=tz)
-    end_date = work_date + timedelta(days=1) if assignment.slot.end_time <= assignment.slot.start_time else work_date
-    end = datetime.combine(end_date, assignment.slot.end_time, tzinfo=tz)
-    return start, end
-
 
 
 def leave_for_assignment(assignment):
@@ -206,6 +195,8 @@ def serialize_leave(row, *, include_manager_note=False):
         "note": row.note,
         "created_at": row.created_at.isoformat(),
         "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        "affected_assignments": staffing_preview(row),
+        "staffing_decisions": row.staffing_decisions,
     }
     payload["manager_note"] = row.manager_note if include_manager_note else ""
     return payload
@@ -221,6 +212,8 @@ def serialize_legacy_leave(row):
         "status": row.status,
         "date_applied": row.created_at,
         "date_resolved": row.decided_at,
+        "affected_assignments": staffing_preview(row),
+        "staffing_decisions": row.staffing_decisions,
     }
 
 
@@ -328,7 +321,7 @@ def update_pending_leave(user, leave_id, payload):
 
 
 @transaction.atomic
-def decide_leave(actor, leave_id, decision, manager_note=""):
+def decide_leave(actor, leave_id, decision, manager_note="", *, staffing_decisions=None):
     try:
         row = WorkforceLeaveRequest.objects.select_for_update(of=("self",)).select_related(
             "pharmacy", "user", "membership", "slot_assignment__slot", "slot_assignment__shift__pharmacy"
@@ -369,11 +362,14 @@ def decide_leave(actor, leave_id, decision, manager_note=""):
         ).exclude(pk=row.pk).exists():
             raise ValidationError("This leave request overlaps another approved leave request for the worker.")
 
+    if decision == WorkforceLeaveRequest.Status.APPROVED:
+        record_staffing_decisions(row, actor, staffing_decisions)
+
     row.status = decision
     row.manager_note = str(manager_note or "").strip() if decision != WorkforceLeaveRequest.Status.CANCELLED else row.manager_note
     row.decided_by = actor
     row.decided_at = timezone.now()
-    row.save(update_fields=["status", "manager_note", "decided_by", "decided_at", "updated_at"])
+    row.save(update_fields=["status", "manager_note", "staffing_decisions", "decided_by", "decided_at", "updated_at"])
     if decision in {WorkforceLeaveRequest.Status.APPROVED, WorkforceLeaveRequest.Status.REJECTED}:
         _notify_slot_leave_decision(row)
     return row

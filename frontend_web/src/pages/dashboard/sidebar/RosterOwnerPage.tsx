@@ -61,7 +61,6 @@ import {
   deleteRosterShiftService,
   updateRosterShiftService,
   escalateRosterShiftService,
-  approveLeaveRequestService,
   rejectLeaveRequestService,
   approveWorkerShiftRequestService,
   rejectWorkerShiftRequestService,
@@ -520,19 +519,10 @@ export default function RosterOwnerPage() {
   };
 
   // --- NEW: Leave Request Handlers ---
-  const handleApproveLeave = async () => {
+  const handleApproveLeave = () => {
     if (!selectedAssignment?.leaveRequest) return;
-    setIsActionLoading(true);
-    try {
-        await approveLeaveRequestService(selectedAssignment.leaveRequest.id);
-        showSnackbar("Leave request has been approved.");
-        setIsLeaveManageDialogOpen(false);
-        reloadAssignments();
-    } catch (err: any) {
-        showSnackbar(`Failed to approve leave: ${err.response?.data?.detail || err.message}`);
-    } finally {
-        setIsActionLoading(false);
-    }
+    setIsLeaveManageDialogOpen(false);
+    navigate(`/dashboard/workforce/leave?pharmacy_id=${selectedPharmacyId ?? ''}`);
   };
 
   const handleRejectLeave = async () => {

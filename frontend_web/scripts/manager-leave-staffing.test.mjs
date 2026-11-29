@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+function harness() {
+  const state = [], cleanup = [], effects = [];
+  let cursor = 0;
+  const memo = (fn, deps) => {
+    const index = cursor++, old = state[index];
+    if (!old || deps.some((value, i) => value !== old.deps[i])) state[index] = { value: fn(), deps };
+    return state[index].value;
+  };
+  return {
+    react: {
+      useState(initial) { const index = cursor++; if (!(index in state)) state[index] = initial; return [state[index], next => { state[index] = typeof next === 'function' ? next(state[index]) : next; }]; },
+      useRef(initial) { return state[cursor++] ??= { current: initial }; },
+      useCallback(fn, deps) { return memo(() => fn, deps); },
+      useEffect(fn, deps) { const index = cursor++, old = state[index]; if (!old || deps.some((value, i) => value !== old[i])) effects.push(() => { cleanup[index]?.(); cleanup[index] = fn(); }); state[index] = deps; },
+    },
+    render(component) { cursor = 0; const tree = component({ pharmacyId: 1, status: 'PENDING' }); while (effects.length) effects.shift()(); return tree; },
+    unmount() { cleanup.forEach(fn => fn?.()); },
+  };
+}
+const nodes = (tree, type) => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(row => nodes(row, type)) : [...(tree.type === type ? [tree.props] : []), ...nodes(tree.props?.children, type)];
+
+test('real manager leave component enforces explicit staffing, online commit, retry and stale account isolation', async () => {
+  const hooks = harness(), calls = [];
+  const occurrence = { assignment_id: 11, start_at: '2026-12-03T09:00:00+10:00', end_at: '2026-12-03T17:00:00+10:00', can_request_cover: true };
+  let rejectSave;
+  const navigator = { onLine: true };
+  const source = fs.readFileSync(new URL('../src/features/workforce/ManagerLeavePage.tsx', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const exports = {};
+  vm.runInNewContext(compiled + '\nexports.Scoped = LeaveRequests;', {
+    exports, module: { exports }, navigator, window: { setTimeout, clearTimeout }, Date, console,
+    require(name) {
+      if (name === 'react') return hooks.react;
+      if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
+      if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
+      if (name === '@chemisttasker/shared-core') return {};
+      if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
+      if (name === './api') return {
+        listWorkforceLeave: async () => [{ id: 9, status: 'PENDING', leave_type: 'ANNUAL', start_at: occurrence.start_at, end_at: occurrence.end_at, affected_assignments: [occurrence] }],
+        decideWorkforceLeave: (...args) => { calls.push(args); return new Promise((_, reject) => { rejectSave = reject; }); },
+      };
+      throw new Error(`Unmocked dependency ${name}`);
+    },
+  });
+  const render = () => hooks.render(exports.Scoped);
+  render(); await new Promise(setImmediate);
+  let tree = render();
+  nodes(tree, 'Button').find(button => button.children === 'Review approval').onClick();
+  tree = render();
+  let approve = nodes(tree, 'Button').find(button => button.children === 'Approve leave');
+  assert.equal(approve.disabled, true);
+  approve.onClick();
+  assert.equal(calls.length, 0);
+  nodes(tree, 'Select')[0].onChange({ target: { value: 'NEEDS_COVER' } });
+  tree = render();
+  approve = nodes(tree, 'Button').find(button => button.children === 'Approve leave');
+  navigator.onLine = false;
+  approve.onClick();
+  assert.equal(calls.length, 0, 'Offline approval is not queued');
+  navigator.onLine = true;
+  approve.onClick(); approve.onClick();
+  assert.equal(calls.length, 1, 'Repeated clicks are fenced before rerender');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), [9, 'APPROVED', '', [{ assignment_id: 11, start_at: occurrence.start_at, end_at: occurrence.end_at, action: 'NEEDS_COVER' }]]);
+  rejectSave(new Error('Try again'));
+  await new Promise(setImmediate);
+  tree = render();
+  assert.equal(nodes(tree, 'Select')[0].value, 'NEEDS_COVER');
+  approve = nodes(tree, 'Button').find(button => button.children === 'Approve leave');
+  assert.equal(approve.disabled, false);
+  approve.onClick();
+  hooks.unmount();
+  rejectSave(new Error('Old account response'));
+  await new Promise(setImmediate);
+  assert.equal(calls.length, 2);
+});

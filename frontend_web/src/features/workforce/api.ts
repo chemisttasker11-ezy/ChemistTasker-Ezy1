@@ -1,3 +1,4 @@
+import type { LeaveStaffingChoice } from '@chemisttasker/shared-core';
 import { workforce, type WorkforceEmploymentEngagementWrite } from '@chemisttasker/shared-core';
 
 export const fetchRosterWorkspace = (pharmacyId: number, weekStart: string) => workforce.getRosterWorkspace(pharmacyId, weekStart);
@@ -28,7 +29,7 @@ export const listWorkSettings = (pharmacyId: number) => workforce.listWorkSettin
 export const saveWorkSettings = (payload: { membership_id: number; contracted_weekly_minutes: number | null; effective_from?: string | null; work_pattern?: Record<string, unknown> }) => workforce.saveWorkSettings(payload);
 export const listWorkforceLeave = (params?: { pharmacy_id?: number; status?: string }) => workforce.listLeave(params);
 export const createWorkforceLeave = (payload: { membership_id: number; leave_type: string; start_at: string; end_at: string; note?: string }) => workforce.createLeave(payload);
-export const decideWorkforceLeave = (id: number, decision: 'APPROVED' | 'REJECTED' | 'CANCELLED', managerNote = '') => workforce.decideLeave(id, decision, managerNote);
+export const decideWorkforceLeave = (id: number, decision: 'APPROVED' | 'REJECTED' | 'CANCELLED', managerNote = '', staffingDecisions?: LeaveStaffingChoice[]) => workforce.decideLeave(id, decision, managerNote, staffingDecisions);
 
 export const listEmploymentEngagements = (pharmacyId: number, membershipId?: number) => workforce.listEmploymentEngagements(pharmacyId, membershipId);
 export const previewEmploymentEngagementAward = (payload: { membership_id: number; employment_type?: string; award_classification?: string; effective_from?: string }) => workforce.previewEmploymentEngagementAward(payload);

@@ -194,9 +194,27 @@ export interface WorkforceWorkSettings {
   work_pattern: Record<string, unknown>;
 }
 
+export interface LeaveStaffingChoice {
+  assignment_id: number;
+  start_at: string;
+  end_at: string;
+  action: 'KEEP' | 'NEEDS_COVER';
+}
+
+export interface LeaveAffectedAssignment {
+  assignment_id: number;
+  shift_id: number;
+  slot_id: number;
+  start_at: string;
+  end_at: string;
+  can_request_cover: boolean;
+}
+
 export interface WorkforceLeave {
   id: number;
   pharmacy_name?: string;
+  affected_assignments?: LeaveAffectedAssignment[];
+  staffing_decisions?: LeaveStaffingChoice[];
   leave_type: WorkforceLeaveType;
   start_at: string;
   end_at: string;

@@ -124,7 +124,8 @@ class LeaveRequestViewSet(viewsets.ViewSet):
     def approve(self, request, pk=None):
         from workforce.leave_service import decide_leave
         try:
-            row = decide_leave(request.user, pk, "APPROVED", request.data.get("manager_note") or "")
+            row = decide_leave(request.user, pk, "APPROVED", request.data.get("manager_note") or "",
+                               staffing_decisions=request.data.get("staffing_decisions"))
             return Response({"status": row.status})
         except (PermissionDenied, DjangoPermissionDenied) as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)

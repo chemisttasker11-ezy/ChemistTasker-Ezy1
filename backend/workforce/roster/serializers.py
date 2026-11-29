@@ -161,6 +161,7 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
 
     def get_leave_request(self, obj):
         from workforce.leave_service import leave_for_assignment
+        from workforce.leave_staffing import assignment_staffing_action
 
         leave = leave_for_assignment(obj)
         if leave:
@@ -171,6 +172,7 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
                 "note": leave.note,
                 "date_applied": leave.created_at,
                 "date_resolved": leave.decided_at,
+                "staffing_action": assignment_staffing_action(leave, obj),
             }
         return None
 

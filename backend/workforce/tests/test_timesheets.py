@@ -192,7 +192,10 @@ class TimesheetProjectionTests(TestCase):
         leave = create_leave(self.worker, {
             "slot_assignment": self.assignment.pk, "leave_type": "ANNUAL",
         })
-        decide_leave(self.owner, leave.pk, "APPROVED")
+        from workforce.leave_staffing import staffing_preview
+        choices = [{"assignment_id": row["assignment_id"], "start_at": row["start_at"],
+                    "end_at": row["end_at"], "action": "KEEP"} for row in staffing_preview(leave)]
+        decide_leave(self.owner, leave.pk, "APPROVED", staffing_decisions=choices)
         errors, _warnings = worker_issues(
             self.pharmacy, self.worker, self.work_date,
             time(8, 0), time(16, 0), "PHARMACIST",

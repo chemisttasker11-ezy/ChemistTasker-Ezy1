@@ -1,4 +1,4 @@
-import type { WorkforceRosterWorkspace, WorkforcePayrollConfiguration, WorkforceWorkSettings, WorkforceEmploymentEngagement, WorkforceAwardPreview, WorkforceCoverageRequirement, WorkforceLeave, WorkforceTimesheetPeriod, WorkforceTimesheetSummary, WorkforceTimesheetRow, WorkforceTimesheetDetail, WorkforceMyHoursRow } from '../../contracts/workforce';
+import type { LeaveStaffingChoice, WorkforceRosterWorkspace, WorkforcePayrollConfiguration, WorkforceWorkSettings, WorkforceEmploymentEngagement, WorkforceAwardPreview, WorkforceCoverageRequirement, WorkforceLeave, WorkforceTimesheetPeriod, WorkforceTimesheetSummary, WorkforceTimesheetRow, WorkforceTimesheetDetail, WorkforceMyHoursRow } from '../../contracts/workforce';
 import type { RosterValidationResult } from '../rosterPublication';
 /** Domain-owned operations extracted from the established shared API. */
 import { API_ENDPOINTS } from '../../constants/endpoints';
@@ -21,7 +21,7 @@ export const workforce = {
     deleteCoverageRequirement: (id: number | string) => operationalRequest(API_ENDPOINTS.workforce.coverageRequirement(id), { method: 'DELETE' }),
     listLeave: (query?: Record<string, unknown>) => operationalRequest<WorkforceLeave[]>(API_ENDPOINTS.workforce.leave, { query }),
     createLeave: (body: unknown) => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leave, { method: 'POST', body }),
-    decideLeave: (id: number | string, decision: string, managerNote = '') => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leaveDecision(id), { method: 'POST', body: { decision, manager_note: managerNote } }),
+    decideLeave: (id: number | string, decision: string, managerNote = '', staffingDecisions?: LeaveStaffingChoice[]) => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leaveDecision(id), { method: 'POST', body: { decision, manager_note: managerNote, ...(staffingDecisions === undefined ? {} : { staffing_decisions: staffingDecisions }) } }),
     listTimesheetPeriods: (pharmacyId: number | string) => operationalRequest<WorkforceTimesheetPeriod[]>(API_ENDPOINTS.workforce.timesheetPeriods, { query: { pharmacy_id: pharmacyId } }),
     openTimesheetPeriod: (pharmacyId: number | string, startDate: string, endDate: string) => operationalRequest<WorkforceTimesheetPeriod>(API_ENDPOINTS.workforce.timesheetPeriods, { method: 'POST', body: { pharmacy_id: pharmacyId, start_date: startDate, end_date: endDate } }),
     getTimesheetPeriodSummary: (id: number | string) => operationalRequest<WorkforceTimesheetSummary>(API_ENDPOINTS.workforce.timesheetPeriodSummary(id)),

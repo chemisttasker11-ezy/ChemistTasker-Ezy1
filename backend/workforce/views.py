@@ -629,6 +629,7 @@ class WorkforceLeaveDecisionView(APIView):
                 pk,
                 request.data.get("decision"),
                 request.data.get("manager_note") or "",
+                staffing_decisions=request.data.get("staffing_decisions"),
             )
             return Response({"id": row.pk, "status": row.status})
         except DjangoPermissionDenied as exc:

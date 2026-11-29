@@ -260,6 +260,9 @@ class WorkforceLeaveRequest(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
     note = models.TextField(blank=True)
     manager_note = models.TextField(blank=True)
+    # Explicit manager choices captured against the exact affected roster occurrences.
+    # This never replaces the original assignments, attendance or payroll records.
+    staffing_decisions = models.JSONField(default=list, blank=True)
     decided_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
