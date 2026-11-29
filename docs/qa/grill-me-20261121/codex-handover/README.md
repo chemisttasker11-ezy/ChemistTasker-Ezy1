@@ -9,7 +9,7 @@ The owner approved committing these documents for this PR only (they were local 
 - Base: `integration/grill-20261124` at `7dd48c6b` (PR #270, not merged). It is 57+ commits of the 15 Grill Me build branches on `main` = `1f00f6b4`.
 - This branch `grill/codex-handover-20261129` stacks on it:
   1. `Grill M14: alerts foundation candidate`: finished.
-  2. `Grill M1: posted booking candidate`: **in progress at packaging time** (see below).
+  2. `Grill M1: posted booking candidate`, plus the later `Grill M1: broad PostgreSQL fixes`: backend green; web findings and Expo review open (see below).
   3. `Grill M2: sign-in first slice candidate`: finished (native Expo evidence still to capture locally).
   4. `Grill M3: PIN and kiosk first slice candidate`: finished (native Android capture still to do locally). The final M3 candidate, rechecked after its session ended, has the same source as this commit; the only later differences were build output and the restored Tauri files, which are left out.
   5. This documentation commit.
@@ -17,13 +17,9 @@ The owner approved committing these documents for this PR only (they were local 
 - Each candidate commit is that candidate's source change against `baseline.tar` (= `7dd48c6b`), applied in the order m14, m1, m2, m3. Only `shared-core/src/api.ts` was changed by more than one candidate (M14, M1, M2); it merged with no conflict. Migrations are linear: `client_profile` 0095-0097 and `billing` 0006-0008 (M1), `notifications` 0006 (M14).
 - Left out of the code commits: build output (`frontend_web/dist-kiosk/`), the Tauri CLI's line-ending-only rewrites (`src-tauri/Cargo.toml`, `src-tauri/gen/schemas/*.json`), fixtures, logs, `node_modules`, screenshots. `M2_TWO_FACTOR_ROLLOUT.md` is under `milestones/` here instead of the repo root.
 
-### In progress at packaging time
+### M1: backend green; web findings and Expo review open
 
-The owner asked for the push before every milestone finished. M3 has finished since; only M1 is still in progress.
-
-- **M1** was still running its broad PostgreSQL triage (labels `billing shifts workforce talent client_profile`, candidate against a baseline run of the same labels) on the disposable PostgreSQL service, plus an agy web visual review whose report had not arrived. The committed source is the M1 tree as it was at packaging time (78 changes), including the fee-per-booking fix, the suspension scope change and the M14 event producers. `milestones/M1_STATUS.md` is its status at that moment.
-
-A later commit can replace the M1 snapshot and status file. M1's 39 broad PostgreSQL failures are being fixed in a separate session.
+The owner asked for the push before every milestone finished. M3 and M1 have both moved on since: M3 finished, and M1's broad PostgreSQL failures were fixed in a later commit (`Grill M1: broad PostgreSQL fixes`). M1's backend is now green: broad PostgreSQL `billing shifts workforce talent client_profile` gives 1,044 tests OK with 0 failures (baseline 1,030 OK), and the focused suite gives 138/138. What M1 still has open: the agy web findings in `milestones/M1_AGY_WEB_FINDINGS.md` (web presentation, for Codex), the Expo review, and the owner questions in `milestones/M1_STATUS.md`.
 
 ## Timeline
 
