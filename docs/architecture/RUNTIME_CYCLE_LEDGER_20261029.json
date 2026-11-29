@@ -1443,7 +1443,7 @@
       "sources": [
         {
           "path": "shifts/announcements.py",
-          "line": 22,
+          "line": 24,
           "import": "talent.models",
           "kind": "module"
         }
