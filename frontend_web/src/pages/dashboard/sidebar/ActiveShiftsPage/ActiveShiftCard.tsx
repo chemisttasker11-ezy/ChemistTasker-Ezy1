@@ -304,6 +304,7 @@ export default function ActiveShiftCard({
         const effectivePaymentOfferIds = selectedPaymentOfferIds;
         const paymentUnitCount = effectivePaymentOfferIds.length;
         const bookingSelection = postedBookingSelection(shift, effectivePaymentOfferIds);
+        const waitingForRevisedDates = effectivePaymentOfferIds.some((id) => Boolean(bookingOptions.get(id)?.reducedDateProposal));
         const showPaymentRequired = paymentRequiredOffers.length > 0;
         const candidatesCount = countUniquePeople([
             ...dedupeMembers(allMembers),
@@ -599,8 +600,8 @@ export default function ActiveShiftCard({
                                         return (
                                             <Stack
                                                 key={`${shift.id}-${item.offerId}`}
-                                                direction="row"
-                                                alignItems="center"
+                                                direction={{ xs: 'column', md: 'row' }}
+                                                alignItems={{ xs: 'stretch', md: 'center' }}
                                                 justifyContent="space-between"
                                                 spacing={2}
                                                 sx={{ px: 1.25, py: 1, borderRadius: '12px', border: '1px solid var(--ct-border-color)' }}
@@ -638,10 +639,11 @@ export default function ActiveShiftCard({
                                             </Stack>
                                         );
                                     })}
+                                    {waitingForRevisedDates && <Typography role="status" variant="body2">Wait for the worker to respond to the revised dates, or select an independent accepted offer.</Typography>}
                                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="flex-end" sx={{ pt: 0.5 }}>
                                         <Button
                                             variant="contained"
-                                            disabled={paymentUnitCount === 0 || bookingSelection.mixed}
+                                            disabled={waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 void handlePayWithStripe(shift, effectivePaymentOfferIds);
@@ -652,7 +654,7 @@ export default function ActiveShiftCard({
                                         {!bookingSelection.confirmationMethod && (
                                         <Button
                                             variant="outlined"
-                                            disabled={paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
+                                            disabled={waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 void handlePayWithPills(shift, effectivePaymentOfferIds);
