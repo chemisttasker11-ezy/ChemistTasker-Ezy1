@@ -186,7 +186,10 @@ class EscalationRuleTests(TestCase):
         first = partial.slots.get()
         ShiftSlot.objects.create(shift=partial, date=first.date + timedelta(days=1),
                                  start_time=time(9), end_time=time(17))
-        ShiftSlotAssignment.objects.create(shift=partial, slot=first, slot_date=first.date, user=worker)
+        accepted = ShiftOffer.objects.create(shift=partial, slot=first, user=worker,
+                                             status=ShiftOffer.Status.ACCEPTED)
+        ShiftSlotAssignment.objects.create(shift=partial, slot=first, slot_date=first.date, user=worker,
+                                          is_rostered=True, source_offer=accepted)
         BaseShiftViewSet()._auto_escalate_shifts(now)
         for shift in (pending, partial):
             shift.refresh_from_db()

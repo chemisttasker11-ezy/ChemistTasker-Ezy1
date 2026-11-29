@@ -96,7 +96,10 @@ def _has_open_posted_work(shift, now):
         return False
     if shift.slots.filter(Q(roster_period__isnull=False) | Q(unpublished_at__isnull=False)).exists():
         return False
-    if shift.slot_assignments.filter(is_rostered=True).exists():
+    # Posted confirmations also appear in the roster (is_rostered=True).
+    # An unlinked roster assignment, not a confirmed posted occurrence,
+    # is the legacy internal-roster signal.
+    if shift.slot_assignments.filter(is_rostered=True, source_offer__isnull=True).exists():
         return False
     rows = expand_shift_slots(shift)
     if not rows:
