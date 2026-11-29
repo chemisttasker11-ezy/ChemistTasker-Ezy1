@@ -467,9 +467,30 @@ class ChatAttachmentTests(ChatBase):
         self.assertEqual(client_for(self.bob).get(protected).status_code, 404)
         self.assertEqual(client_for(self.alice).get(protected).status_code, 200)
         raw_path = f"/media/{message.attachment.name}"
-        self.assertEqual(client_for(self.alice).delete(f"{MESSAGES}{message.pk}/").status_code, 204)
-        self.assertEqual(client_for(self.alice).get(protected).status_code, 404)
-        self.assertEqual(client_for(self.alice).get(raw_path).status_code, 404)
+        message_url = f"{MESSAGES}{message.pk}/"
+        alice = client_for(self.alice)
+        bob = client_for(self.bob)
+        # Decision 36/44: losing the team relationship closes DM writes,
+        # not the remaining participant's access to their historical attachment.
+        self.assertEqual(alice.delete(message_url).status_code, 403)
+        self.assertEqual(alice.patch(message_url, {"body": "rewrite"}, format="json").status_code, 403)
+        self.assertEqual(alice.post(MESSAGES, {"conversation": self.room, "body": "new"},
+                                    format="json").status_code, 403)
+        self.assertIn(bob.delete(message_url).status_code, (403, 404))
+        self.assertEqual(alice.get(raw_path).status_code, 404)
+        message.refresh_from_db()
+        self.assertFalse(message.is_deleted)
+        self.assertEqual(alice.get(protected).status_code, 200)
+
+        # Restore a legitimate relationship to exercise sender-only deletion
+        # independently of the read-only rule. Neither permission is relaxed.
+        Membership.objects.filter(pk=self.bob_m.pk).update(is_active=True)
+        self.assertEqual(bob.get(protected).status_code, 200)
+        self.assertEqual(bob.delete(message_url).status_code, 403)
+        self.assertEqual(alice.delete(message_url).status_code, 204)
+        self.assertEqual(alice.get(protected).status_code, 404)
+        self.assertEqual(bob.get(protected).status_code, 404)
+        self.assertEqual(alice.get(raw_path).status_code, 404)
 
     def test_disguised_attachment_is_rejected_without_a_message_or_stored_file(self):
         for url in self.urls:

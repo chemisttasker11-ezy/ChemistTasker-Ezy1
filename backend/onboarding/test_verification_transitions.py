@@ -264,7 +264,7 @@ class NewcomerTransitionTests(TestCase):
             self.assertTrue(profile.referee1_rejected)
             cancel.assert_called_once_with('exploreronboarding', profile.pk, 1)
 
-    def test_under_18_name_does_not_depend_on_the_post_link(self):
+    def test_under_18_author_name_and_anonymous_badge_do_not_depend_on_post_link(self):
         user, profile, post = newcomer()
         response = client_for(user).patch(BASE + f'explorer-posts/{post.pk}/', {'explorer_profile': None}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
@@ -272,8 +272,19 @@ class NewcomerTransitionTests(TestCase):
         self.assertEqual(post.explorer_profile_id, profile.pk)  # server-owned link
         post.explorer_profile = None
         post.save(update_fields=['explorer_profile'])
-        data = client_for(make_user('OWNER')).get(BASE + f'explorer-posts/{post.pk}/').data
-        self.assertEqual((data['explorer_name'], data['verification']['under_18']), ('Sam', True))
+        url = BASE + f'explorer-posts/{post.pk}/'
+        owner_response = client_for(make_user('OWNER')).get(url)
+        self.assertEqual(owner_response.status_code, 200, owner_response.data)
+        data = owner_response.data
+        self.assertEqual((data['explorer_name'], data['verification']['under_18']),
+                         ('Anonymous candidate', True))
+        for field in ('explorer_profile', 'author_user_id', 'explorer_user_id'):
+            self.assertIsNone(data[field], field)
+        author_response = client_for(user).get(url)
+        self.assertEqual(author_response.status_code, 200, author_response.data)
+        self.assertEqual((author_response.data['explorer_name'],
+                          author_response.data['verification']['under_18']), ('Sam', True))
+        self.assertEqual(author_response.data['explorer_user_id'], user.pk)
 
     def test_upgrade_takes_the_newcomer_post_off_the_board_and_keeps_the_age_label(self):
         user, profile, post = newcomer()

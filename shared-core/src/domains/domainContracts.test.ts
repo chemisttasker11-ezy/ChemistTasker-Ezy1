@@ -51,6 +51,11 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       proposeBookedShiftChange: 'domains/shifts/api.ts',
       decideBookedShiftChange: 'domains/shifts/api.ts',
       offerShiftByTalentReference: 'domains/talent/api.ts',
+      // Decisions 7/25: repeat feedback and explicit independent listing clocks.
+      getRepeatWorkPrompt: 'domains/ratings/api.ts',
+      submitRepeatWorkResponse: 'domains/ratings/api.ts',
+      renewExplorerPost: 'domains/talent/api.ts',
+      confirmExplorerAvailability: 'domains/talent/api.ts',
     } as const;
     expect(Object.keys(exportOwners)).toHaveLength(438 - retiredExports.length + checkoutRecoveryExports.length + Object.keys(newUtilityExports).length);
     for (const [name, owner] of Object.entries(newUtilityExports)) {
@@ -81,6 +86,27 @@ describe('source-backed wire/domain contracts after extraction',()=>{
     expect(publicApi.attendance).toBe(attendance);
     expect(publicApi.financeApi).toBe(financeApi);
   });
+  it('keeps the four new ratings and talent operations on their canonical wire routes', async () => {
+    const target = { target_type: 'worker' as const, target_id: 9 };
+    const answer = { ...target, assignment_id: 17, would_work_again: false };
+    const prompt = { mode: 'followup', assignment_id: 17, date: '2026-11-29' };
+    const renewal = { id: 3, expires_at: '2026-12-29T00:00:00Z' };
+    const confirmation = { ...renewal, availability_confirmation_due_at: '2027-01-29T00:00:00Z', availability_expires_at: '2027-02-05T00:00:00Z' };
+    const calls = responses(prompt, { recorded: true }, renewal, confirmation);
+    expect(await publicApi.getRepeatWorkPrompt(target)).toEqual(prompt);
+    expect(await publicApi.submitRepeatWorkResponse(answer)).toEqual({ recorded: true });
+    expect(await publicApi.renewExplorerPost(3)).toEqual(renewal);
+    expect(await publicApi.confirmExplorerAvailability(3)).toEqual(confirmation);
+    expect(calls.map(call => call.url)).toEqual([
+      baseURL + '/ratings/work-again/?target_type=worker&target_id=9',
+      baseURL + '/ratings/work-again/',
+      baseURL + '/explorer-posts/3/renew/',
+      baseURL + '/explorer-posts/3/confirm-availability/',
+    ]);
+    expect(calls.slice(1).map(call => call.init?.method)).toEqual(['POST', 'POST', 'POST']);
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual(answer);
+  });
+
   it('downloads chat attachments only by authenticated message ID', async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     configureApi({

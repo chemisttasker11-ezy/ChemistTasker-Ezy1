@@ -175,6 +175,14 @@ class AvailabilityBoundaryContractTests(TestCase):
                                                      HTTP_IDEMPOTENCY_KEY=str(uuid4()))
                     self.assertEqual(response.status_code, 201, response.data)
                     self.assertEqual(response.data["availability_days"], slots)
+                    # Verify the one-live-listing rule separately, then use the real
+                    # owner deletion endpoint so the next wire format is a fresh create.
+                    duplicate = client_for(user).post(PUBLIC_URL, payload, format=format,
+                                                      HTTP_IDEMPOTENCY_KEY=str(uuid4()))
+                    self.assertEqual(duplicate.status_code, 400, duplicate.data)
+                    self.assertIn("already have a live talent post", str(duplicate.data))
+                    self.assertEqual(client_for(user).delete(
+                        f"{PUBLIC_URL}{response.data['id']}/").status_code, 204)
 
     def test_public_metadata_patch_keeps_authored_slots_and_notes_for_both_roles(self):
         for user in self.workers:
