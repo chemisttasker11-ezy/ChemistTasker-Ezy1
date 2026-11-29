@@ -27,7 +27,8 @@ test('scanned QR requires exact trusted HTTPS origin and bounded route',()=>{
 });
 test('scanned tokens are not permissions and remain account scoped',()=>{
  const storage=readFileSync(new URL('./savedContacts.ts',import.meta.url),'utf8');
- assert.match(storage,/encodeURIComponent\(String\(accountId\)\)/);
+ const scopedStorage=readFileSync(new URL('./privateInviteStorage.ts',import.meta.url),'utf8');
+ assert.match(scopedStorage,/encodeURIComponent\(String\(accountId\)\)/);
  assert.match(storage,/parseChemistTaskerShareCode\(row\.url\)/);
  const scan=readFileSync(new URL('../../app/share/scan.tsx',import.meta.url),'utf8');
  assert.match(scan,/No action was taken/);

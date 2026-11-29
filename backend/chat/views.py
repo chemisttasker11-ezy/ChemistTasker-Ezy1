@@ -193,6 +193,8 @@ class ConversationViewSet(mixins.ListModelMixin,
         aggregated = {}
         for c in contacts:
             user_obj = c.get("user")
+            if not user_obj or not dm_chat_pharmacy(user, user_obj, pharmacy_id=c.get('pharmacy_id')):
+                continue
             user_id = getattr(user_obj, "id", None)
             email = (getattr(user_obj, "email", "") or "").lower()
             key = f"id:{user_id}" if user_id else (f"email:{email}" if email else None)

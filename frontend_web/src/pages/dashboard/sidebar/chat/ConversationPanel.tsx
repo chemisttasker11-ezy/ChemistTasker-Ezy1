@@ -85,6 +85,7 @@ export const ConversationPanel: FC<Props> = ({
   onNotify,
   typingMembers = [],
 }) => {
+  const readOnly = activeRoom.can_write === false;
   const composerRef = useRef<MessageComposerHandle | null>(null);
   const messageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
@@ -299,7 +300,7 @@ return 'Direct Message';
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragActive(false);
-    composerRef.current?.dropFiles(Array.from(event.dataTransfer?.files || []));
+    if (!readOnly) composerRef.current?.dropFiles(Array.from(event.dataTransfer?.files || []));
   };
 
   const pinned = activeRoom.pinned_message;
@@ -308,11 +309,11 @@ return 'Direct Message';
     <Box
       className="chatpage-main"
       sx={{ position: 'relative' }}
-      onDragOver={(e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); if (!dragActive) setDragActive(true); } }}
+      onDragOver={(e) => { if (!readOnly && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); if (!dragActive) setDragActive(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragActive(false); }}
       onDrop={handleDrop}
     >
-      {dragActive && <div className="conversation-dropzone">Drop files to attach</div>}
+      {!readOnly && dragActive && <div className="conversation-dropzone">Drop files to attach</div>}
 
       <ConversationHeader
         title={headerTitle}
@@ -327,6 +328,7 @@ return 'Direct Message';
       {pinned && <PinnedMessageBar pinned={pinned} onJump={handlePinnedJump} onUnpin={() => onTogglePin('message', pinned.id)} />}
 
       <ConversationMessageList
+        readOnly={readOnly}
         title={headerTitle}
         isGroupRoom={isGroupRoom}
         messages={messages}
@@ -349,7 +351,7 @@ return 'Direct Message';
         bubbleActions={{ currentUserId, onStartDm, onReact, onTogglePin, resolveUserName }}
       />
 
-      <MessageComposer
+      {readOnly ? <Box role="status" sx={{ p: 2, color: 'var(--chat-muted)' }}>This conversation is read-only. You can still view its history.</Box> : <MessageComposer
         ref={composerRef}
         roomId={activeRoom.id}
         title={headerTitle}
@@ -362,9 +364,9 @@ return 'Direct Message';
         onEditMessage={onEditMessage}
         onTyping={onTyping}
         onNotify={onNotify}
-      />
+      />}
 
-      <DeleteMessageDialog message={deleting} onClose={() => setDeleting(null)} onDelete={onDeleteMessage} onError={(text) => onNotify('error', text)} />
+      <DeleteMessageDialog message={readOnly ? null : deleting} onClose={() => setDeleting(null)} onDelete={onDeleteMessage} onError={(text) => onNotify('error', text)} />
     </Box>
   );
 };

@@ -36,6 +36,7 @@ export const safeChatAttachmentHref = (raw: string | null | undefined, messageId
 const REACTION_NAMES: Record<string, string> = { '👍': 'Thumbs up', '❤️': 'Heart', '🔥': 'Fire', '💩': 'Poop' };
 
 type Props = {
+  readOnly?: boolean;
   msg: ChatMessage;
   isMe: boolean;
   isGroupRoom: boolean;
@@ -65,6 +66,7 @@ const ToolButton: FC<{ label: string; onClick: () => void; children: React.React
 
 export const MessageBubble: FC<Props> = ({
   msg,
+  readOnly = false,
   isMe: isMine,
   isGroupRoom,
   position,
@@ -260,7 +262,7 @@ export const MessageBubble: FC<Props> = ({
           title={fullTimestamp(msg.created_at)}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('a,button')) return;
-            setPinnedOpen((open) => !open);
+            if (!readOnly) setPinnedOpen((open) => !open);
           }}
         >
           {msg.is_deleted ? (
@@ -301,7 +303,7 @@ export const MessageBubble: FC<Props> = ({
               )}
             </Box>
           )}
-          {toolbar}
+          {!readOnly && toolbar}
         </Box>
 
         {groupedReactions.length > 0 && (
@@ -313,7 +315,8 @@ export const MessageBubble: FC<Props> = ({
                   <Box
                     component="button"
                     type="button"
-                    onClick={() => onReact(msg.id, emoji)}
+                    disabled={readOnly}
+                    onClick={() => { if (!readOnly) onReact(msg.id, emoji); }}
                     aria-pressed={info.mine}
                     aria-label={`${REACTION_NAMES[emoji] || emoji}, ${info.count}${info.mine ? ', including you' : ''}`}
                     sx={{

@@ -10,6 +10,7 @@ type BubbleActions = Pick<ComponentProps<typeof MessageBubble>, 'onStartDm' | 'o
 /** The scrolling message log: loaders, empty state, day separators, "New messages", bubbles and the typing bubble. */
 export function ConversationMessageList({
   title,
+  readOnly = false,
   isGroupRoom,
   messages,
   firstUnreadIndex,
@@ -31,6 +32,7 @@ export function ConversationMessageList({
   bubbleActions,
 }: {
   title: string;
+  readOnly?: boolean;
   isGroupRoom: boolean;
   messages: ChatMessage[];
   firstUnreadIndex: number;
@@ -86,11 +88,11 @@ export function ConversationMessageList({
             </Avatar>
             <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 20, color: 'var(--chat-text)', mt: 1 }}>{title}</Typography>
             <Typography variant="body2" sx={{ color: 'var(--chat-muted)', maxWidth: 320 }}>
-              No messages yet. Say hello to start the conversation.
+              {readOnly ? 'No messages in this conversation.' : 'No messages yet. Say hello to start the conversation.'}
             </Typography>
-            <Button variant="outlined" onClick={onWave} sx={{ mt: 1, minHeight: 40 }} startIcon={<span style={{ fontFamily: EMOJI_FONT, fontSize: 18 }}>👋</span>}>
+            {!readOnly && <Button variant="outlined" onClick={onWave} sx={{ mt: 1, minHeight: 40 }} startIcon={<span style={{ fontFamily: EMOJI_FONT, fontSize: 18 }}>👋</span>}>
               Wave
-            </Button>
+            </Button>}
           </Box>
         )}
 
@@ -104,6 +106,7 @@ export function ConversationMessageList({
             )}
             <MessageBubble
               msg={m}
+              readOnly={readOnly}
               isMe={isMessageFromMe(m)}
               isGroupRoom={isGroupRoom}
               position={position}

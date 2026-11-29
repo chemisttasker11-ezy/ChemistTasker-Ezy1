@@ -9,6 +9,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as DocumentPicker from 'expo-document-picker';
 import {
     getRoomMessages,
+    getRoomDetail,
     fetchRoomMessagesByUrl,
     sendRoomMessageService,
     downloadChatAttachment,
@@ -142,6 +143,7 @@ export default function SharedMessageDetailScreen() {
     const [menuFor, setMenuFor] = useState<number | null>(null);
     const [snackbar, setSnackbar] = useState<string | null>(null);
     const [roomPinned, setRoomPinned] = useState<boolean>(false);
+    const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean}|null>(null);
     const [typingUsernames, setTypingUsernames] = useState<string[]>([]);
     const typingSentRef = useRef(0);
     const [lastReadAt, setLastReadAt] = useState<string | null>(null);
@@ -166,6 +168,7 @@ export default function SharedMessageDetailScreen() {
     const validRoomId = Number.isSafeInteger(currentRoomId) && currentRoomId > 0;
     const currentComposerScope = `${user?.id ?? 'signed-out'}:${validRoomId ? currentRoomId : 'invalid'}`;
     const visibleNewMessage = composerScope === currentComposerScope ? newMessage : '';
+    const canWrite = writePermission?.scope === currentComposerScope && writePermission.allowed;
     useEffect(() => {
         setNewMessage('');
         setComposerScope(currentComposerScope);
@@ -321,13 +324,14 @@ export default function SharedMessageDetailScreen() {
             return;
         }
         try {
-            const data = await getRoomMessages(roomId);
+            const [data, detail] = await Promise.all([getRoomMessages(roomId), getRoomDetail(roomId)]);
             if (generation !== roomGenerationRef.current || accountRef.current !== requestedAccountId) return;
             const rows = Array.isArray((data as any)?.results) ? (data as any).results
                 : Array.isArray(data) ? data : [];
             setMessages(current => mergeOlderMessages(current, rows.map((msg: any, idx: number) => mapMessage(msg, roomId, idx))));
             setMessagesRoomId(roomId);
             setMessagesAccountId(requestedAccountId);
+            setWritePermission({scope: `${requestedAccountId}:${roomId}`, allowed: detail.can_write === true});
             const next = (data as any)?.next ?? null;
             setNextHistoryUrl(isNextPageForRoom(next, roomId) ? next : null);
             if ((data as any)?.my_last_read_at) setLastReadAt((data as any).my_last_read_at);
@@ -462,7 +466,7 @@ export default function SharedMessageDetailScreen() {
 
     const sendMessage = async () => {
         const body = visibleNewMessage.trim();
-        if (!body || sendBusyRef.current) return;
+        if (!canWrite || !body || sendBusyRef.current) return;
         const roomId = parseRoomId();
         const sendingAccountId = user?.id ?? null;
         if (!roomId || sendingAccountId == null) return;
@@ -508,7 +512,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const pickAttachment = async () => {
-        if (sendBusyRef.current) return;
+        if (!canWrite || sendBusyRef.current) return;
         const pickingAccountId = user?.id ?? null;
         const pickScope = sendScopeRef.current;
         const pickRoomId = parseRoomId();
@@ -568,7 +572,7 @@ export default function SharedMessageDetailScreen() {
 
     const sendTyping = useCallback(async () => {
         const roomId = parseRoomId();
-        if (!roomId || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+        if (!canWrite || !roomId || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
         const now = Date.now();
         if (now - typingSentRef.current < 2000) return; // throttle
         typingSentRef.current = now;
@@ -577,7 +581,7 @@ export default function SharedMessageDetailScreen() {
         } catch {
             // ignore
         }
-    }, [parseRoomId]);
+    }, [parseRoomId, canWrite]);
 
     const debouncedTyping = useMemo(() => debounce(sendTyping, 300), [sendTyping]);
 
@@ -597,6 +601,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onReact = async (messageId: number, reaction: string) => {
+        if (!canWrite) return;
         const requestedRoomId = parseRoomId();
         const requestedAccountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
@@ -623,6 +628,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onDelete = async (messageId: number) => {
+        if (!canWrite) return;
         const roomId = parseRoomId();
         const accountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
@@ -639,6 +645,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onEditStart = (message: MessageDisplay) => {
+        if (!canWrite) return;
         if (messagesAccountId !== (user?.id ?? null) || messagesRoomId !== currentRoomId) return;
         setEditingId(message.id as number);
         setComposerScope(currentComposerScope);
@@ -831,7 +838,7 @@ const pinnedMessage = useMemo(() => {
                     </Surface>
                 </TouchableOpacity>
                 <Menu
-                    visible={menuFor === item.id}
+                    visible={canWrite && menuFor === item.id}
                     onDismiss={() => setMenuFor(null)}
                     anchor={<View style={{ width: 1, height: 1 }} />}
                 >
@@ -966,7 +973,7 @@ const pinnedMessage = useMemo(() => {
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
             >
-                <Surface style={styles.inputContainer} elevation={4}>
+                {!canWrite ? <Text accessibilityRole="text" style={{padding:16}}>{loading ? 'Checking chat access…' : 'This conversation is read-only. You can still view its history.'}</Text> : <Surface style={styles.inputContainer} elevation={4}>
                     <TextInput
                         mode="outlined"
                         placeholder={editingId ? 'Edit message...' : 'Type a message...'}
@@ -996,7 +1003,7 @@ const pinnedMessage = useMemo(() => {
                             />
                         }
                     />
-                </Surface>
+                </Surface>}
             </KeyboardAvoidingView>
 
             <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3000}>
