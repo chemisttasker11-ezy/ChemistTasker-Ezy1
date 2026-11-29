@@ -90,6 +90,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
         },
       },
       '../features/nextShift/offlineConfirmedShifts': { clearConfirmedShiftSnapshot: async () => {} },
+      '../features/nextShift/offlineShiftMarkers': { clearShiftMarkers: async () => {} },
       '../features/share/privateInviteStorage': { clearPrivateInvitations: async () => {} },
       '@react-native-async-storage/async-storage': {
         getItem: async (key) => asyncStorage.get(key) ?? null,
