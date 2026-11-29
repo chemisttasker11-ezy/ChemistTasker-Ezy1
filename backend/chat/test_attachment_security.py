@@ -58,3 +58,11 @@ class ClamdProtocolTests(SimpleTestCase):
         with override_settings(CHAT_CLAMD_HOST=os.environ.get('CHAT_CLAMD_HOST', ''),
                                CHAT_CLAMD_UNIX_SOCKET=os.environ.get('CHAT_CLAMD_UNIX_SOCKET', '')):
             scan_chat_file(SimpleUploadedFile('clean.pdf', self.payload))
+            # Standard harmless antivirus test signature (not executable code).
+            signature = (
+                b'X5O!P%@AP[4\\\\PZX54(P^)7CC)7}
+
+                b'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+            )
+            with self.assertRaises(ValidationError):
+                scan_chat_file(SimpleUploadedFile('antivirus-test.txt', signature))

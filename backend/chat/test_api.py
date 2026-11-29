@@ -669,6 +669,21 @@ class ChatAttachmentTests(ChatBase):
         self.assertEqual(response.data['attachment_status'], 'pending_review')
         self.assertIsNone(response.data['attachment_url'])
         self.assertEqual(client_for(self.bob).get(f'{MESSAGES}{message.pk}/attachment/').status_code, 404)
+        from django.core.management import call_command
+        from io import StringIO
+        call_command('review_chat_attachments', stdout=StringIO())
+        message.refresh_from_db()
+        self.assertEqual(message.attachment.name, legacy)
+        self.assertEqual(message.attachment_scan_state, 'unverified')
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command('review_chat_attachments', apply=True, stdout=StringIO())
+        message.refresh_from_db()
+        self.assertEqual(message.attachment_scan_state, 'clean')
+        self.assertTrue(message.attachment.name.startswith('chat-private/'))
+        self.assertFalse(default_storage.exists(legacy))
+        downloaded = client_for(self.bob).get(f'{MESSAGES}{message.pk}/attachment/')
+        self.assertEqual(downloaded.status_code, 200)
+        self.assertEqual(b''.join(downloaded.streaming_content), b'%PDF-1.7\\n%%EOF')
 
     def test_non_participant_cannot_upload_through_either_writer(self):
         for url, denied_status in zip(self.urls, (404, 403)):

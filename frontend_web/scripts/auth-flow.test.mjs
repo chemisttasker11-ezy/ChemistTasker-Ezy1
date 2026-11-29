@@ -9,7 +9,7 @@ import { safeHubAttachmentUrl } from '../landing_next/lib/safe-hub-attachment.ts
 import { resolveDashboardPath } from '../src/utils/dashboardPath.ts';
 
 const browserSession = await import('../landing_next/shared/browser-session.ts');
-const { browserLogoutQueue } = await import('@chemisttasker/shared-core');
+const { browserLogoutQueue, chatDomain } = await import('@chemisttasker/shared-core');
 const apiRoot = 'https://example.test/api/v1';
 const { bearerBelongsToDifferentUser, safeNext, loginHref, refreshBrowserSession, logoutSession } = browserSession;
 
@@ -386,7 +386,7 @@ test('cached chat activation refreshes missed messages before marking them read'
   const output = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const calls = [];
   let state = { 11: { messages: [{ id: 20, body: 'Seen', created_at: '2026-10-26T00:00:00Z' }], nextUrl: null, hasMore: false } };
-  const context = vm.createContext({ activeRoomId: 11, messagesMap: state,
+  const context = vm.createContext({ activeRoomId: 11, messagesMap: state, chatDomain,
     useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMessages: () => {},
     setMessagesMap: update => { state = update(state); calls.push('render'); },
     fetchRoomMessagesService: async () => { calls.push('fetch'); return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' }; },
