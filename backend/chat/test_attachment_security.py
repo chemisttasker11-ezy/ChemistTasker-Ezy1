@@ -60,9 +60,9 @@ class ClamdProtocolTests(SimpleTestCase):
             scan_chat_file(SimpleUploadedFile('clean.pdf', self.payload))
             # Standard harmless antivirus test signature (not executable code).
             signature = (
-                b'X5O!P%@AP[4\\\\PZX54(P^)7CC)7}
-
+                b'X5O!P%@AP[4' + bytes([92]) + b'PZX54(P^)7CC)7}$'
                 b'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
             )
+            self.assertEqual(len(signature), 68)
             with self.assertRaises(ValidationError):
                 scan_chat_file(SimpleUploadedFile('antivirus-test.txt', signature))
