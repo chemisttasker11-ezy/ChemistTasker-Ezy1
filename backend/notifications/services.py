@@ -193,7 +193,7 @@ def deliver_created_notification(notification: Notification) -> None:
 
 
 
-ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster', 'reminders')
+ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster', 'reminders', 'hub_tags')
 ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security')
 
 
@@ -209,7 +209,7 @@ def alert_preferences(user):
     existing = {p.category: p for p in AlertPreference.objects.filter(user=user)}
     return {
         'categories': {category: {
-            'app_enabled': existing[category].app_enabled if category in existing else True,
+            'app_enabled': True if category == 'hub_tags' else (existing[category].app_enabled if category in existing else True),
             'email_enabled': existing[category].email_enabled if category in existing else True,
         } for category in ALERT_OPTIONAL_CATEGORIES},
         'mandatory': list(ALERT_MANDATORY_CATEGORIES),
@@ -221,5 +221,13 @@ def set_alert_preference(user, category, values):
         raise ValidationError({'category': 'Select an optional alert category.'})
     if not values or any(type(value) is not bool for value in values.values()):
         raise ValidationError({'detail': 'Provide boolean channel preferences.'})
+    if category == 'hub_tags':
+        if set(values) != {'email_enabled'}:
+            raise ValidationError({'detail': 'Hub tag notifications stay on in-app; only email can be changed.'})
+        values = {**values, 'app_enabled': True}
     AlertPreference.objects.update_or_create(user=user, category=category, defaults=values)
     return alert_preferences(user)
+
+
+def hub_tag_email_enabled(user_id):
+    return not AlertPreference.objects.filter(user_id=user_id, category='hub_tags', email_enabled=False).exists()

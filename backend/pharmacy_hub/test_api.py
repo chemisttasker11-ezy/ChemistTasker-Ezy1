@@ -776,3 +776,31 @@ class WiderHubVerificationTests(HubBase):
         profile.save(update_fields=["verified"])
         self.assertEqual(client.patch(post_url, {"body": "Changed"}, format="json").status_code, 403)
         self.assertEqual(client_for(self.staff).post(POSTS, {**self.scope, "body": "Internal team"}, format="json").status_code, 201)
+
+
+class HubTagEmailTests(HubBase):
+    def test_opt_out_keeps_in_app_notification_and_prevents_queued_delivery(self):
+        from unittest.mock import patch
+        from notifications.services import set_alert_preference
+        from pharmacy_hub.tasks import deliver_tag_email
+        from rest_framework.exceptions import ValidationError
+        self.assertTrue(set_alert_preference(self.other_staff, 'hub_tags', {'email_enabled': False})['categories']['hub_tags']['app_enabled'])
+        with self.assertRaises(ValidationError):
+            set_alert_preference(self.other_staff, 'hub_tags', {'app_enabled': False})
+        with patch('pharmacy_hub.posts.notify_users') as notify, patch('pharmacy_hub.posts.async_task') as enqueue:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = client_for(self.staff).post(POSTS, {**self.scope, 'body': 'Internal', 'tagged_member_ids': [self.other_m.pk]}, format='json')
+            self.assertEqual(response.status_code, 201, response.content)
+            self.assertEqual(notify.call_args.args[0], {self.other_staff.pk})
+            enqueue.assert_not_called()
+        post_id = response.data['id']
+        with patch('users.tasks.send_email_now') as send:
+            self.assertFalse(deliver_tag_email.run(post_id, self.other_staff.pk))
+            send.assert_not_called()
+            set_alert_preference(self.other_staff, 'hub_tags', {'email_enabled': True})
+            self.assertTrue(deliver_tag_email.run(post_id, self.other_staff.pk))
+            self.assertNotIn('Internal', send.call_args.kwargs['context']['post_body'])
+            send.reset_mock()
+            Membership.objects.filter(pk=self.other_m.pk).update(is_active=False)
+            self.assertFalse(deliver_tag_email.run(post_id, self.other_staff.pk))
+            send.assert_not_called()

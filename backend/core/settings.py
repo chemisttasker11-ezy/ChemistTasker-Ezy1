@@ -227,7 +227,7 @@ CELERY_TASK_TRACK_STARTED = env.bool("CELERY_TASK_TRACK_STARTED", default=True)
 CELERY_TASK_SERIALIZER = env("CELERY_TASK_SERIALIZER", default="json")
 CELERY_RESULT_SERIALIZER = env("CELERY_RESULT_SERIALIZER", default="json")
 CELERY_ACCEPT_CONTENT = _clean_env_list("CELERY_ACCEPT_CONTENT", default=["json"])
-CELERY_IMPORTS = ("team_calendar.tasks", "marketplace.tasks", "ethical_marketplace.tasks", "workforce.tasks")
+CELERY_IMPORTS = ("team_calendar.tasks", "marketplace.tasks", "ethical_marketplace.tasks", "workforce.tasks", "pharmacy_hub.tasks")
 EMAIL_TASK_RATE_LIMIT = env("EMAIL_TASK_RATE_LIMIT", default="30/m")
 
 # Marketplace capabilities are independently reversible. Public reads are safe to
@@ -256,6 +256,7 @@ ETHICAL_ESCALATION_ENABLED = env.bool("ETHICAL_ESCALATION_ENABLED", default=Fals
 ETHICAL_S8_ENABLED = env.bool("ETHICAL_S8_ENABLED", default=False)
 CELERY_TASK_ROUTES = {
     "users.tasks.send_email_task": {"queue": "email"},
+    "pharmacy_hub.tasks.deliver_tag_email": {"queue": "email"},
     "invoicing.tasks.deliver_invoice_email": {"queue": "email"},
     "client_profile.tasks.run_all_verifications": {"queue": "default"},
     "client_profile.tasks.final_evaluation": {"queue": "default"},

@@ -75,8 +75,8 @@ function AlertsContent() {
     {settingsView && <><Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
     <Typography variant="body2">Confirmations, money, and security alerts are mandatory.</Typography>
     {preferences && Object.entries(preferences.categories).map(([category, value]) => <Box key={category} sx={{ mt: 2 }}>
-      <Typography sx={{ textTransform: 'capitalize' }}>{category}</Typography>
-      <FormControlLabel label="In app" control={<Checkbox disabled={savingPreferences} checked={value.app_enabled} onChange={e => void change(category, 'app_enabled', e.target.checked)} />} />
+      <Typography sx={{ textTransform: 'capitalize' }}>{category === 'hub_tags' ? 'Hub tag emails' : category}</Typography>
+      {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={savingPreferences} checked={value.app_enabled} onChange={e => void change(category, 'app_enabled', e.target.checked)} />} />}
       <FormControlLabel label="Email" control={<Checkbox disabled={savingPreferences} checked={value.email_enabled} onChange={e => void change(category, 'email_enabled', e.target.checked)} />} />
     </Box>)}</>}
   </Box>;

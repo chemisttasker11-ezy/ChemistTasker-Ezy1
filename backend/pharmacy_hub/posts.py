@@ -1,7 +1,6 @@
 """Hub posts with their comments and reactions."""
 import logging
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
@@ -14,7 +13,7 @@ from rest_framework.exceptions import ValidationError, PermissionDenied
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from notifications.services import notify_users
+from notifications.services import notify_users, hub_tag_email_enabled
 from pharmacy_hub.models import (
     PharmacyHubComment,
     PharmacyHubCommentReaction,
@@ -147,43 +146,15 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
                 action_url=hub_path,
                 payload=notification_payload,
             )
-        email_targets = {}
-        for payload in user_payloads:
-            email = payload.get("email")
-            if not email:
-                continue
-            if email in email_targets:
-                continue
-            email_targets[email] = payload.get("name") or ""
-        if email_targets:
-            frontend_base = getattr(settings, "FRONTEND_BASE_URL", "").rstrip("/")
-            hub_url = (
-                f"{frontend_base}{hub_path}" if frontend_base else hub_path
-            )
-            for email, recipient_name in email_targets.items():
-                context = {
-                    "recipient_name": recipient_name or "there",
-                    "author_name": author_name,
-                    "context_label": context_label,
-                    "post_body": body_preview,
-                    "hub_url": hub_url,
-                    "action_url": hub_path,
-                }
-                try:
-                    async_task(
-                        "users.tasks.send_async_email",
-                        subject=title,
-                        recipient_list=[email],
-                        template_name="emails/hub_post_tagged.html",
-                        context=context,
-                        text_template="emails/hub_post_tagged.txt",
-                        suppress_auto_notification=True,
-                    )
-                except Exception as exc:
-                    logger.warning(
-                        "Failed to enqueue hub mention email (%s).",
-                        type(exc).__name__,
-                    )
+        def enqueue_tag_email(user_id):
+            try:
+                async_task("pharmacy_hub.tasks.deliver_tag_email", post.pk, user_id)
+            except Exception as exc:
+                logger.warning("Failed to enqueue hub mention email (%s).", type(exc).__name__)
+
+        for user_id in user_ids:
+            if hub_tag_email_enabled(user_id):
+                transaction.on_commit(lambda user_id=user_id: enqueue_tag_email(user_id))
 
     def list(self, request, *args, **kwargs):
         self.scope_context = self._resolve_scope_from_params(request.query_params)
