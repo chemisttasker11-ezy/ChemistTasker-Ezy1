@@ -101,7 +101,7 @@ def listing_options_for(user) -> dict:
                     pharmacy_categories.append(category_payload(category))
 
     ethical_candidate = False
-    if getattr(user, "is_authenticated", False):
+    if settings.ETHICAL_ACCESS_APPLICATIONS_ENABLED and getattr(user, "is_authenticated", False):
         if user.role == "OWNER" and access.eligible_pharmacies:
             ethical_candidate = True
         elif PharmacyAdmin.objects.filter(user=user, is_active=True, pharmacy__verified=True).exists():

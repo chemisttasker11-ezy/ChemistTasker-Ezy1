@@ -134,6 +134,27 @@ class MarketplaceTestCase(TestCase):
                 created = client.post("/api/v1/marketplace/listings/", {}, format="json")
                 self.assertEqual(created.status_code == 503, not expected, created.status_code)
 
+    def test_ethical_hold_hides_entry_and_rejects_applications(self):
+        # Owner decision 46: verified ownership cannot bypass the explicit hold.
+        from ethical_marketplace.models import EthicalPharmacyApproval
+        client = APIClient()
+        client.force_authenticate(self.user)
+        with override_settings(ETHICAL_ACCESS_APPLICATIONS_ENABLED=False):
+            options = client.get("/api/v1/marketplace/me/listing-options/")
+            self.assertEqual(options.status_code, 200, options.data)
+            self.assertFalse(options.data["ethical_entry_available"])
+            response = client.post(
+                f"/api/v1/ethical/pharmacies/{self.pharmacy.pk}/approval/",
+                {"business_phone": "0700000000", "business_email": "held@example.test"},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 503, response.data)
+            self.assertEqual(response.data["code"], "APPLICATIONS_DISABLED")
+            self.assertFalse(EthicalPharmacyApproval.objects.filter(pharmacy=self.pharmacy).exists())
+        with override_settings(ETHICAL_ACCESS_APPLICATIONS_ENABLED=True):
+            options = client.get("/api/v1/marketplace/me/listing-options/")
+            self.assertTrue(options.data["ethical_entry_available"])
+
     def test_listing_options_mobile_gate_clears_after_verification(self):
         client = APIClient(); client.force_authenticate(self.user)
         self.user.is_mobile_verified = False

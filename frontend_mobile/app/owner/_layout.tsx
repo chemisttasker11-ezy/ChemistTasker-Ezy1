@@ -23,7 +23,6 @@ import {
   Plus,
   ReceiptText,
   Search,
-  ShieldCheck,
   ShoppingBag,
   Store,
   UserCheck,
@@ -122,7 +121,6 @@ const more: MoreGroup[] = [
       { label: 'Talent Board', icon: Search, route: '/owner/talent-board' },
       { label: 'Marketplace', icon: ShoppingBag, route: '/marketplace' },
           { label: 'Learning materials', icon: BookOpen, route: '/owner/learning' },
-      { label: 'Ethical Marketplace', icon: ShieldCheck, route: '/marketplace/ethical/access' },
     ],
   },
 ];
