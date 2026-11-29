@@ -4,7 +4,7 @@ import { Button, Chip, Divider, Surface, Text } from 'react-native-paper';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { fetchPillBalanceService, fetchPillHistoryService, fetchPillReferralsService } from '@chemisttasker/shared-core';
 
 type PillBalance = {
@@ -59,6 +59,7 @@ const formatDate = (value?: string) => {
 const ACTIVITY_PAGE_SIZE = 10;
 
 export default function PillsScreen() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ pharmacyId?: string }>();
   const pharmacyId = typeof params.pharmacyId === 'string' ? params.pharmacyId : null;
   const [balance, setBalance] = useState<PillBalance>({ balance: 0, shift_post_cost: 0 });
@@ -214,6 +215,10 @@ export default function PillsScreen() {
             </Text>
           </Surface>
         </View>
+
+        <Button mode="outlined" style={styles.rewardsButton} onPress={() => router.push('/rewards/pills')}>
+          Referral code &amp; rewards
+        </Button>
 
         {error ? (
           <Surface style={styles.errorBox}>
@@ -422,6 +427,7 @@ const styles = StyleSheet.create({
   heroChipText: { color: '#FFFFFF', fontWeight: '700', fontSize: 11 },
   heroImage: { width: 136, height: 136, marginRight: -10 },
   rateRow: { flexDirection: 'row', gap: 12, marginTop: 18 },
+  rewardsButton: { alignSelf: 'flex-start', marginTop: 16 },
   rateCard: {
     flex: 1,
     borderRadius: 18,

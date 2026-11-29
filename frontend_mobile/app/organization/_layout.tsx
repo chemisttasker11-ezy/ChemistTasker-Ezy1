@@ -12,7 +12,6 @@ import {
   CalendarDays,
   ClipboardCheck,
   Clock,
-  Gift,
   HardHat,
   Landmark,
   LayoutDashboard,
@@ -283,7 +282,6 @@ export default function OrganizationLayout() {
           { label: 'Invoices', icon: ReceiptText, route: '/organization/invoice' },
           { label: 'Finance & BAS', icon: Landmark, route: '/finance' },
           { label: 'Pills', icon: Pill, route: '/organization/pills' },
-          { label: 'Pill rewards', icon: Gift, route: '/rewards/pills' },
         ],
       },
       {
