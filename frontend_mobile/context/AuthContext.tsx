@@ -443,7 +443,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const data = response.data;
     if (!data.user || !data.access || (Platform.OS !== 'web' && !data.refresh)) throw new Error('Login did not return API tokens.');
     if (String(data.user.email || '').trim().toLowerCase() !== email.trim().toLowerCase()) throw new Error('Sign-in account changed. Please sign in again.');
-    await login(data.access, Platform.OS === 'web' ? null : data.refresh, data.user);
+    await login(data.access, Platform.OS === 'web' ? null : (data.refresh ?? null), data.user);
     if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
     if (Platform.OS !== 'web' && data.trusted_device_token) {
       await nativeIdentityTransport.rememberTrustedDevice(email, data.trusted_device_token);
