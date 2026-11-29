@@ -1,6 +1,7 @@
 """Chat API: conversations, messages, reactions, participants and shift contacts."""
 import logging
 import mimetypes
+from emoji import is_emoji
 import os
 
 from django.http import FileResponse, Http404
@@ -764,8 +765,9 @@ class MessageReactionView(APIView):
             return Response({'detail': 'This message was deleted.'}, status=status.HTTP_400_BAD_REQUEST)
         reaction_char = request.data.get('reaction')
         
-        valid_reactions = [r[0] for r in MessageReaction.REACTION_CHOICES]
-        if reaction_char not in valid_reactions:
+        # Accept a single Unicode emoji (including flags, skin tones and
+        # joined sequences), never arbitrary text or a list of reactions.
+        if not isinstance(reaction_char, str) or len(reaction_char) > 32 or not is_emoji(reaction_char):
             return Response({'detail': 'Invalid reaction.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # ✨ FIX: New logic to handle changing an emoji

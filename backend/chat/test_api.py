@@ -689,6 +689,29 @@ class MessageEndpointTests(ChatBase):
         self.assertEqual(MessageReaction.objects.count(), 0)
         self.assertEqual(bob.post(url, {"reaction": "x"}, format="json").status_code, 400)
 
+    def test_full_unicode_emoji_reactions_round_trip_and_toggle(self):
+        url = f"{MESSAGES}{self.msg_id}/react/"
+        bob = client_for(self.bob)
+        for reaction in ("😂", "👍🏽", "🇦🇺", "👨‍👩‍👧‍👦", "👩🏾‍⚕️"):
+            with self.subTest(reaction=reaction):
+                response = bob.post(url, {"reaction": reaction}, format="json")
+                self.assertEqual(response.status_code, 201, response.data)
+                self.assertEqual(MessageReaction.objects.get().reaction, reaction)
+                message = bob.get(f"{MESSAGES}{self.msg_id}/")
+                self.assertEqual(message.data["reactions"], [{"reaction": reaction, "user_id": self.bob.pk}])
+        self.assertEqual(bob.post(url, {"reaction": "👩🏾‍⚕️"}, format="json").status_code, 204)
+        self.assertFalse(MessageReaction.objects.exists())
+
+    def test_rejects_non_emoji_and_overlong_reactions_without_mutation(self):
+        url = f"{MESSAGES}{self.msg_id}/react/"
+        bob = client_for(self.bob)
+        self.assertEqual(bob.post(url, {"reaction": "👍"}, format="json").status_code, 201)
+        for invalid in ("", "hello", "👍👍", "👍 text", "👍" * 33, None, 42, ["👍"]):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(bob.post(url, {"reaction": invalid}, format="json").status_code, 400)
+                self.assertEqual(MessageReaction.objects.get().reaction, "👍")
+        self.assertEqual(client_for(self.no_role).post(url, {"reaction": "👩🏾‍⚕️"}, format="json").status_code, 403)
+
     def test_reaction_requires_participation(self):
         res = client_for(self.no_role).post(f"{MESSAGES}{self.msg_id}/react/", {"reaction": "👍"}, format="json")
         self.assertEqual(res.status_code, 403)

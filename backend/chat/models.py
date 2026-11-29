@@ -131,6 +131,7 @@ class Message(models.Model):
 
 
 class MessageReaction(models.Model):
+    # Legacy quick-reaction presets remain available to existing consumers.
     REACTION_CHOICES = [
         ('👍', 'Thumbs Up'),
         ('❤️', 'Heart'),
@@ -140,7 +141,7 @@ class MessageReaction(models.Model):
 
     message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name='reactions')
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='message_reactions')
-    reaction = models.CharField(max_length=4, choices=REACTION_CHOICES)
+    reaction = models.CharField(max_length=32)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
