@@ -170,8 +170,8 @@ class WorkerShiftEvidenceTests(TestCase):
         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(source_offer=offer)
         self.assertEqual(self.send(self.payload()).status_code, 409)
         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(source_offer=None)
-        with patch.object(ShiftSlotAssignment, 'cover_released_at', self.now, create=True):
-            self.assertEqual(self.send(self.payload()).status_code, 409)
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(cover_released_at=self.now)
+        self.assertEqual(self.send(self.payload()).status_code, 409)
         self.assertFalse(WorkerShiftEvidence.objects.exists())
 
     def test_snapshot_time_authority_is_shared_with_worker_projection(self):

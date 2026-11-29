@@ -40,7 +40,8 @@ def process_attachment_deletion(receipt_id):
     try:
         ChatAttachmentStorage().delete(receipt.object_name)
     except Exception as error:
-        receipt.last_error_code = type(error).__name__[:64]
+        log.warning('Chat attachment deletion deferred (%s)', type(error).__name__)
+        receipt.last_error_code = 'storage_delete_failed'
     else:
         receipt.completed_at = timezone.now()
         receipt.last_error_code = ''

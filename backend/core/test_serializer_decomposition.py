@@ -104,6 +104,19 @@ class SerializerDecompositionContracts(SimpleTestCase):
                         self.assertEqual(actual["fields"].pop(name, None), method_field)
                     self.assertEqual(actual["fields"]["shift_detail"]["fields"].pop("booking_changes", None),
                                      method_field)
+                # Optional proprietor confirmation adds the existing business
+                # phone to the nested pharmacy projection. Pin this extension
+                # explicitly; every original serializer hash remains unchanged.
+                if qualified in ("shifts.MyShiftSerializer", "shifts.ShiftSerializer", "shifts.ShiftOfferSerializer"):
+                    shift_fields = (actual["fields"]["shift_detail"]["fields"]
+                                    if qualified == "shifts.ShiftOfferSerializer" else actual["fields"])
+                    self.assertEqual(shift_fields["pharmacy_detail"]["fields"].pop("phone", None), {
+                        "required": False, "read_only": False, "write_only": False,
+                        "allow_null": False, "type": "CharField", "source": "marketplace_business_phone",
+                        "max_length": "32", "allow_blank": "True", "default": "empty",
+                        "validators": ["MaxLengthValidator", "ProhibitNullCharactersValidator",
+                                       "ProhibitSurrogateCharactersValidator"],
+                    })
                 self.assertEqual(sorted(actual["fields"]), contract["fields"])
                 digest = hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
                 self.assertEqual(digest, contract["sha256"], "Review any intentional field-contract change explicitly.")

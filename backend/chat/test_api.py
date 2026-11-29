@@ -487,7 +487,7 @@ class ChatAttachmentTests(ChatBase):
                     }, format='multipart')
         receipt = AttachmentDeletion.objects.get()
         self.assertIsNone(receipt.completed_at)
-        self.assertEqual(receipt.last_error_code, 'OSError')
+        self.assertEqual(receipt.last_error_code, 'storage_delete_failed')
         self.assertTrue((self.media_root / receipt.object_name).exists())
         self.assertFalse(Message.objects.filter(conversation_id=self.room).exists())
         retry_attachment_deletions.run()

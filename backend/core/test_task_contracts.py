@@ -201,6 +201,10 @@ class TaskIdentityContractTests(SimpleTestCase):
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
             "expire-shift-payment-reservations": ("billing.tasks.expire_payment_reservations", {}),
             "deliver-pending-alert-emails": ("notifications.tasks.deliver_pending_alert_emails", {"queue": "notifications"}),
+            "retry-subscription-cancellations": ("billing.tasks.retry_subscription_cancellations", {}),
+            "expire-subscription-renewal-grace": ("billing.tasks.expire_subscription_grace", {}),
+            "invoice-four-day-reminders": ("worker_finance.tasks.send_due_invoice_reminders", {"queue": "email"}),
+            "retry-chat-attachment-deletions": ("chat.tasks.retry_attachment_deletions", {}),
         }
         self.assertEqual(
             {key: (entry["task"], entry.get("options", {})) for key, entry in beat.items()},
@@ -219,6 +223,14 @@ class TaskIdentityContractTests(SimpleTestCase):
         self.assertEqual(beat["booking-reminders-every-five-minutes"]["schedule"], 300.0)
         self.assertIn("shifts.tasks.send_due_booking_reminders", celery_app().tasks)
         self.assertNotIn("shift-reminders-hourly", beat)
+        for key, seconds in {
+            "retry-subscription-cancellations": 300.0,
+            "expire-subscription-renewal-grace": 3600.0,
+            "invoice-four-day-reminders": 3600.0,
+            "retry-chat-attachment-deletions": 300.0,
+        }.items():
+            self.assertEqual(beat[key]["schedule"], seconds)
+            self.assertIn(beat[key]["task"], celery_app().tasks)
 
     @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
     def test_string_dispatch_resolves_every_legacy_name(self):
