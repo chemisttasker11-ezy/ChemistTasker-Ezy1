@@ -457,6 +457,18 @@ class PostedBookingPolicyTests(TestCase):
         self.assertEqual(agreed.data['version'], version)
         self.assertEqual(agreed.data['estimated_base_pay'], '385.00')
         self.assertIsNone(agreed.data['proposal'])
+        assignment.refresh_from_db()
+        schedule = assignment.engagement_terms_snapshot['reminder_schedule']
+        self.assertEqual(schedule['version'], version)
+        self.assertIn('confirmed_at', schedule)
+        note = self.client.post(f'{endpoint}/propose-amendment/', {'notes': 'Use the side entrance.'}, format='json')
+        self.assertEqual(note.status_code, 200, note.data)
+        decided = client_for(self.worker).post(f'{endpoint}/decide-amendment/', {
+            'version': note.data['proposal']['version'], 'decision': 'accept',
+        }, format='json')
+        self.assertEqual(decided.status_code, 200, decided.data)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.engagement_terms_snapshot['reminder_schedule'], schedule)
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=False)
     def test_talent_reference_creates_offer_without_revealing_author_to_manager(self):

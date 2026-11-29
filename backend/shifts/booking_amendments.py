@@ -214,8 +214,14 @@ def decide_amendment(*, offer, actor, assignment_id, version, decision):
         occurrence_rows = [{**row, 'start_time': terms['start_time'], 'end_time': terms['end_time']}
                            if f"{row.get('slot_id')}:{row.get('date')}" == current['occurrence_id'] else row
                            for row in snapshot.get('occurrences', [])]
+        # Track when the actual reminder schedule was mutually agreed.
+        # Notes-only and end/break-only amendments preserve the start schedule.
+        reminder_schedule = snapshot.get('reminder_schedule')
+        if TimeField().run_validation(terms['start_time']) != TimeField().run_validation(current['start_time']):
+            reminder_schedule = {'version': version, 'confirmed_at': timezone.now().isoformat()}
         assignment.engagement_terms_snapshot = {
             **snapshot, 'agreed_booking_changes': {**terms, 'version': version},
+            **({'reminder_schedule': reminder_schedule} if reminder_schedule else {}),
             'occurrences': occurrence_rows,
         }
         updates.append('engagement_terms_snapshot')
