@@ -35,3 +35,9 @@ python scripts/module_import_graph.py --check --check-all-cycles --check-baselin
 ```
 
 Evidence: `/workspace/scratch/54e19c3ff692/workforce-evidence/pharmacist-hub-before.log`, `pharmacist-hub-after.log` (the intermediate stale-fixture error), and `pharmacist-hub-final.log`. The disposable SQLite database was an independent copy of this lane’s normally migrated synthetic database, updated by the real migration runner with `--keepdb`; provider HTTP was forbidden by the test harness. This is API/runtime evidence, not a claim of native-device, staging or production acceptance. Parent integration owns the PostgreSQL and broader final-candidate checks. No production gate, deployment, live record or external message was changed.
+
+## Independent review follow-up: registration number
+
+Root review identified a missing negative: a legacy true `ahpra_verified` flag with a blank or malformed number reached the canonical state reader's pending fallback. Real API regressions reproduced all four invalid cases (null, empty, arbitrary text and truncated PHA number). The read capability now also requires `full_registration_number(profile.ahpra_number)`, using the existing onboarding number validator/normalizer; a valid ten-digit form remains accepted. Publishing policy and private team scope were not changed.
+
+The final expanded six-label suite passed **123 tests, zero skips**, including the valid-number provider-failure control and current-evidence revocation. Before/after evidence is `/workspace/scratch/54e19c3ff692/workforce-evidence/pharmacist-hub-number-before.log` and `pharmacist-hub-number-final.log`. The original 121-test result above is retained as historical evidence of the earlier patch, not substituted for this follow-up.

@@ -63,6 +63,17 @@ class PharmacistHubReadAuthorizationTests(TestCase):
         self.profile(verified=True, ahpra_verified=False)
         self.assert_read_status(403)
 
+    def test_verified_flag_without_a_valid_registration_number_cannot_read(self):
+        profile = self.profile(verified=True)
+        for number in (None, "", "not-an-ahpra-number", "PHA123"):
+            with self.subTest(number=number):
+                PharmacistOnboarding.objects.filter(pk=profile.pk).update(ahpra_number=number)
+                self.assert_read_status(403)
+
+    def test_canonical_ten_digit_number_is_valid_professional_evidence(self):
+        self.profile(ahpra_number="0001234567")
+        self.assert_read_status(200)
+
     def test_professional_verification_allows_reads_without_unrelated_onboarding(self):
         profile = self.profile(verified=False)
         self.assertFalse(self.user.is_mobile_verified)

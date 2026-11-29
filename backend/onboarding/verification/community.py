@@ -18,10 +18,13 @@ def can_read_pharmacist_hub(user):
             and str(getattr(user, "role", "") or "").upper() == "PHARMACIST"):
         return False
     from onboarding.services.work_profile import current_worker_profile
+    from onboarding.verification.ahpra_numbers import full_registration_number
     from onboarding.verification.state import ahpra_state
 
     profile = current_worker_profile(user)
-    return bool(profile and profile.ahpra_verified and ahpra_state(profile)["state"] in ("ok", "pending"))
+    return bool(profile and profile.ahpra_verified
+                and full_registration_number(profile.ahpra_number)
+                and ahpra_state(profile)["state"] in ("ok", "pending"))
 
 
 def can_publish_community(user):
