@@ -7,6 +7,7 @@ from client_profile.characterization_support import (
 from chat.models import Conversation, Participant, Message, MessageReaction
 from chat.views import ChatParticipantView, MessageReactionView, MessageViewSet
 from memberships.models import Membership
+from organizations.models import PharmacyAdmin
 
 
 class ChatHttpRevocationContracts(TestCase):
@@ -79,6 +80,10 @@ class GroupAdminRevocationContracts(TestCase):
         _, self.pharmacy = make_owner_with_pharmacy("F10 chat admins")
         self.alice, self.alice_membership = make_staff_member(self.pharmacy)
         self.bob, self.bob_membership = make_staff_member(self.pharmacy)
+        self.admin_assignment = PharmacyAdmin.objects.create(
+            user=self.alice, pharmacy=self.pharmacy,
+            admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER,
+        )
         self.room = Conversation.objects.create(type=Conversation.Type.GROUP, title="Team", created_by=self.alice)
         Participant.objects.create(conversation=self.room, membership=self.alice_membership, is_admin=True)
         Participant.objects.create(conversation=self.room, membership=self.bob_membership)
@@ -114,6 +119,30 @@ class GroupAdminRevocationContracts(TestCase):
         self.room.refresh_from_db()
         self.assertEqual(self.room.title, "Renamed")
         self.assertTrue(self.room.participants.filter(membership=self.bob_membership).exists())
+
+    def test_revoked_comms_admin_keeps_legacy_history_but_cannot_manage(self):
+        PharmacyAdmin.objects.filter(pk=self.admin_assignment.pk).update(is_active=False)
+        api = client_for(self.alice)
+        detail_url = BASE + f"rooms/{self.room.pk}/"
+        detail = api.get(detail_url)
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertFalse(detail.data["can_manage"])
+        self.assertFalse(detail.data["can_delete"])
+        self.assertTrue(detail.data["can_write"])
+        self.assertEqual(self.edit([self.alice_membership.pk, self.bob_membership.pk]).status_code, 403)
+        self.assertEqual(api.patch(detail_url, {"title": "Hijack"}, format="json").status_code, 403)
+        self.assertEqual(api.delete(detail_url).status_code, 403)
+        self.assert_unchanged()
+
+    def test_legacy_staff_creator_flag_does_not_grant_comms_authority(self):
+        self.admin_assignment.delete()
+        self.assertEqual(self.edit([self.alice_membership.pk, self.bob_membership.pk]).status_code, 403)
+        self.assert_unchanged()
+        api = client_for(self.alice)
+        detail = api.get(BASE + f"rooms/{self.room.pk}/")
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertTrue(detail.data["can_write"])
+        self.assertFalse(detail.data["my_is_admin"])
 
     def test_pending_invitee_cannot_join_community_chat(self):
         invitee, _ = make_staff_member(self.pharmacy, status=Membership.Status.PENDING)
