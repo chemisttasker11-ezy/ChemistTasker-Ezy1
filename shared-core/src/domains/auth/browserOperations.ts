@@ -117,7 +117,7 @@ export async function browserCorrectRegistrationEmail(
   options: BrowserIdentityTransport, email: string, new_email: string, correction_token: string,
 ): Promise<{ email: string }> {
   const csrf = await browserCsrfToken(options);
-  return client(options, 'include').post('/users/change-registration-email/', { email, new_email, correction_token }, {
+  return client(options, 'include').post(API_ENDPOINTS.correctRegistrationEmail, { email, new_email, correction_token }, {
     ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf },
   });
 }

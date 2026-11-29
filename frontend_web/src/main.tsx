@@ -141,6 +141,15 @@ const OwnerSetupOnboardingPage = React.lazy(() => import('./pages/setup/OwnerSet
 const OwnerSetupPharmaciesPage = React.lazy(() => import('./pages/setup/OwnerSetupPharmaciesPage'));
 
 const router = createBrowserRouter([
+  // Logout is a terminal session operation, not a protected workspace. The
+  // auth provider clears private state synchronously when revocation begins;
+  // dashboard guards must not navigate away and abort the cookie logout request.
+  { path: 'dashboard/owner/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/pharmacist/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/otherstaff/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/explorer/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/organization/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/admin/:pharmacyId/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
   {
     Component: WebRoot,
     errorElement: <RouteErrorState />,
@@ -313,7 +322,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
 
         ],
       },
@@ -369,7 +377,6 @@ const router = createBrowserRouter([
           },
           { path: 'chat', element: <ChatPage /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -479,7 +486,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -529,7 +535,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -574,7 +579,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -607,7 +611,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'learning', element: <LearningMaterialsPage /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

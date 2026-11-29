@@ -649,33 +649,45 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
 function ManagerWorkerPins({pharmacyId}:{pharmacyId:number}) {
   const [workers,setWorkers]=useState<Array<{membership_id:number;name:string;locked:boolean;needs_setup:boolean}>>([]);
   const [error,setError]=useState('');
+  const [success,setSuccess]=useState('');
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [choice,setChoice]=useState<{worker:{membership_id:number;name:string;locked:boolean;needs_setup:boolean};action:'unlock'|'reset'}|null>(null);
   const [version,setVersion]=useState(0);
+  const activeScope=useRef(true),inFlight=useRef(false);
+  useEffect(()=>{activeScope.current=true;return()=>{activeScope.current=false;};},[]);
   useEffect(()=>{
-    let active=true;setLoading(true);setError('');
-    attendance.getManagerWorkerPins(pharmacyId).then(data=>{if(active)setWorkers(data.workers);})
-      .catch(()=>{if(active)setError('Unable to load worker PINs.');})
+    let active=true;setLoading(true);setError('');setWorkers([]);setChoice(null);
+    attendance.getManagerWorkerPins(pharmacyId).then(data => {
+        if (!Array.isArray(data?.workers)) throw new Error("Invalid worker PIN response");
+        if (active) setWorkers(data.workers);
+      })
+      .catch(()=>{if(active)setError('Unable to load worker PINs. Check your connection and try again.');})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[pharmacyId,version]);
   const submit=async()=>{
-    if(!choice||busy)return;
-    setBusy(true);setError('');
-    try{await attendance.manageWorkerPin(choice.worker.membership_id,choice.action);setChoice(null);setVersion(v=>v+1);}
-    catch{setError('Unable to update this PIN. Try again.');}
-    finally{setBusy(false);}
+    if(!choice||busy||inFlight.current||loading||error||!activeScope.current)return;
+    inFlight.current=true;setBusy(true);setError('');setSuccess('');
+    try{
+      await attendance.manageWorkerPin(choice.worker.membership_id,choice.action);
+      if(!activeScope.current)return;
+      setSuccess(choice.action==='reset'?'PIN reset. The worker can set a new PIN online.':'Online PIN lock cleared.');
+      setWorkers([]);setLoading(true);setChoice(null);setVersion(v=>v+1);
+    }catch{
+      if(activeScope.current){setChoice(null);setWorkers([]);setError('Unable to verify the PIN update. Refresh before trying again.');}
+    }finally{inFlight.current=false;if(activeScope.current)setBusy(false);}
   };
   return <Section title="Manage staff PINs" description="An offline terminal may retain its local PIN and lock until its offline authorization expires or the worker is re-enrolled.">
-    {loading?<Text>Loading worker PINs…</Text>:null}
-    {error?<><Text accessibilityRole="alert">{error}</Text><Button onPress={()=>setVersion(v=>v+1)}>Retry</Button></>:null}
+    {success?<InfoNote title="PIN updated" tone="success">{success}</InfoNote>:null}
+    {loading?<Text accessibilityLiveRegion="polite">Loading worker PINs…</Text>:null}
+    {error?<><Text accessibilityRole="alert">{error}</Text><Button style={{minHeight:44}} disabled={busy||loading} onPress={()=>setVersion(v=>v+1)}>Retry</Button></>:null}
     {!loading&&!error&&!workers.length?<Text>No worker PINs configured.</Text>:null}
-    {workers.map(worker=><View key={worker.membership_id} style={{gap:8,paddingVertical:12}}>
+    {!loading&&!error&&workers.map(worker=><View key={worker.membership_id} style={{gap:8,paddingVertical:12}}>
       <DataRow title={worker.name} status={worker.locked?'Locked':worker.needs_setup?'New PIN needed':'Ready'}/>
-      <ActionButtons><Button accessibilityLabel={`Unlock ${worker.name}’s PIN`} disabled={!worker.locked||busy} onPress={()=>setChoice({worker,action:'unlock'})}>Unlock</Button><Button accessibilityLabel={`Reset ${worker.name}’s PIN`} disabled={busy} onPress={()=>setChoice({worker,action:'reset'})}>Reset</Button></ActionButtons>
+      <ActionButtons><Button style={{minHeight:44}} accessibilityLabel={`Unlock ${worker.name}’s PIN`} disabled={!worker.locked||busy} onPress={()=>setChoice({worker,action:'unlock'})}>Unlock</Button><Button style={{minHeight:44}} accessibilityLabel={`Reset ${worker.name}’s PIN`} disabled={busy} onPress={()=>setChoice({worker,action:'reset'})}>Reset</Button></ActionButtons>
     </View>)}
-    {choice?<><InfoNote title={`${choice.action==='reset'?'Reset':'Unlock'} ${choice.worker.name}’s PIN?`} tone="warning">{choice.action==='reset'?'The worker must choose a new PIN in the app or at the kiosk.':'This clears the online lock.'} An offline terminal may retain its local PIN and lock until offline authorization expires or the worker is re-enrolled.</InfoNote><ActionButtons><Button mode="contained" loading={busy} disabled={busy} onPress={()=>void submit()}>Confirm</Button><Button disabled={busy} onPress={()=>setChoice(null)}>Cancel</Button></ActionButtons></>:null}
+    {choice?<><InfoNote title={`${choice.action==='reset'?'Reset':'Unlock'} ${choice.worker.name}’s PIN?`} tone="warning">{choice.action==='reset'?'The worker must choose a new PIN in the app or at the kiosk.':'This clears the online lock.'} An offline terminal may retain its local PIN and lock until offline authorization expires or the worker is re-enrolled.</InfoNote><ActionButtons><Button mode="contained" style={{minHeight:44}} loading={busy} disabled={busy||loading||!!error} onPress={()=>void submit()}>{choice.action==='reset'?'Reset PIN':'Unlock PIN'}</Button><Button style={{minHeight:44}} disabled={busy} onPress={()=>setChoice(null)}>Cancel</Button></ActionButtons></>:null}
   </Section>;
 }
 
@@ -702,7 +714,7 @@ function KioskStatus({rows,devices,canManageKiosk,pharmacyId,loading,error,onRel
 
   return <ParityPage title="Kiosk devices & PINs" subtitle="Review attendance terminals and worker PIN setup." loading={loading} error={error||localError} onRetry={onReload}>
     {success?<InfoNote title="Device updated" tone="success">{success}</InfoNote>:null}
-    {canManageKiosk&&pharmacyId?<ManagerWorkerPins pharmacyId={pharmacyId}/>:null}
+    {canManageKiosk&&pharmacyId?<ManagerWorkerPins key={pharmacyId} pharmacyId={pharmacyId}/>:null}
     {canManageKiosk?<Section title="Registered kiosk devices" description="Revocation blocks new attendance. Previously signed offline evidence can still upload for review.">
       {!pharmacyId?<PharmacyRequired onOpen={()=>router.push('/owner/dashboard' as any)}/>:devices.length?devices.map((device:any)=><View key={device.id} style={{paddingVertical:14,borderBottomWidth:1,borderBottomColor:palette.border,gap:8}}>
         <DataRow title={device.device_name||'Kiosk terminal'} subtitle={[replaceUnderscore(device.client_kind||''),device.platform||'Unknown platform',device.app_version?`v${device.app_version}`:null].filter(Boolean).join(' · ')} status={device.is_active?'Active':'Revoked'} />

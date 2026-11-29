@@ -26,7 +26,7 @@ from .models import (ListingEscalationStep, MarketplaceAuditEvent, MarketplaceCa
                      MarketplaceReport, MarketplaceRequestReceipt, MarketplaceSavedListing, MarketplaceTermsAcceptance)
 from .policy import CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pharmacy
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
-from .services import accept_exchange, assert_listing_manager, buyer_can_contact, request_receipt
+from .services import accept_exchange, assert_listing_manager, buyer_can_contact, request_receipt, public_listing_queryset
 
 
 @contextmanager
@@ -88,9 +88,7 @@ def replayable(action):
 
 
 def public_listings():
-    if not settings.MARKETPLACE_READ_ENABLED:
-        return MarketplaceListing.objects.none()
-    return MarketplaceListing.objects.filter(publication_status="PUBLISHED").exclude(availability_status__in=("WITHDRAWN", "EXPIRED")).select_related("category", "creator", "audience", "delivery").prefetch_related("images")
+    return public_listing_queryset().select_related("category", "creator", "audience", "delivery").prefetch_related("images")
 
 
 class Categories(APIView):
@@ -347,7 +345,7 @@ class ImageDetail(APIView):
     permission_classes = (AllowAny,)
     def get(self, request, pk):
         image = get_object_or_404(MarketplaceImage.objects.select_related("listing"), pk=pk)
-        public = image.moderation_status == "APPROVED" and image.listing.publication_status == "PUBLISHED"
+        public = image.moderation_status == "APPROVED" and public_listing_queryset().filter(pk=image.listing_id).exists()
         owner = request.user.is_authenticated and image.listing.creator_id == request.user.id
         if not public and not owner:
             raise Http404
@@ -378,7 +376,11 @@ class Enquiries(APIView):
     def post(self, request, pk):
         if not settings.MARKETPLACE_CONTACT_ENABLED:
             return Response({"code": "CONTACT_DISABLED"}, status=503)
-        listing = get_object_or_404(MarketplaceListing.objects.select_related("audience", "pharmacy", "pharmacy__owner"), pk=pk, publication_status="PUBLISHED", availability_status="AVAILABLE")
+        # Re-read under the listing lock after acquiring the existing request-receipt actor lock.
+        # Do not contact a private/non-discoverable listing by guessing its UUID.
+        request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+        request.user.refresh_from_db()
+        listing = get_object_or_404(public_listing_queryset().select_for_update(of=("self",)).select_related("audience", "pharmacy", "pharmacy__owner"), pk=pk, availability_status="AVAILABLE")
         buying = Pharmacy.objects.filter(pk=request.data.get("buying_pharmacy")).first()
         allowed, blocker = buyer_can_contact(request.user, listing, buying)
         if not allowed:

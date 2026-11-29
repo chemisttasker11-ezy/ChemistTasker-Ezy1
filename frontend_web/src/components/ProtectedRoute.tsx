@@ -53,8 +53,6 @@ export default function ProtectedRoute({
     return <div role="status">Opening sign in…</div>;
   }
 
-  if (location.pathname.endsWith('/logout')) return children;
-
   const isAhpraRole = user.role === 'PHARMACIST' || user.role === 'OTHER_STAFF';
   const isFrozen = isAhpraRole && ahpra.summary?.state !== 'review' && Boolean(ahpra.summary?.frozen || ahpra.refusal);
 

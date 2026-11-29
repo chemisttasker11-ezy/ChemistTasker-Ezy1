@@ -121,6 +121,31 @@ class GovIdDeletionTests(TabFixture):
         self.assert_files(files, exist=True)
         self.assertNotIn(files[0][1], " ".join(logs.output))
 
+    def test_durable_retry_deletes_failed_key_but_not_pending_replacement_or_legacy(self):
+        from django.utils import timezone
+        from onboarding.models import GovIdDeletionJob
+        from onboarding.services.gov_id import retry_due_gov_id_deletions
+        user, profile, url = self.onboarding("pharmacist", government_id_type="AUS_PASSPORT")
+        original = self.upload_ids(profile)
+        with patch.object(original[0][0], "delete", side_effect=OSError("temporary outage")), \
+                self.captureOnCommitCallbacks(execute=True):
+            record_gov_id_result(profile, False, GovIdCheckMethod.AUTOMATIC_OCR, note="Name mismatch")
+        self.assertEqual(GovIdDeletionJob.objects.count(), 2)
+        self.assert_files(original, exist=True)
+        profile.refresh_from_db()
+        response, _ = self.patch(user, url, {"tab": "identity", "government_id": png("replacement.png")}, multipart=True)
+        self.assertEqual(response.status_code, 200, response.data)
+        profile.refresh_from_db()
+        replacement = (profile.government_id.storage, profile.government_id.name)
+        _, legacy, _ = self.onboarding("explorer", gov_id_verified=True)
+        legacy_files = self.upload_ids(legacy)
+        GovIdDeletionJob.objects.update(next_attempt_at=timezone.now())
+        retry_due_gov_id_deletions()
+        self.assertFalse(original[0][0].exists(original[0][1]))
+        self.assertTrue(replacement[0].exists(replacement[1]))
+        self.assert_files(legacy_files, exist=True)
+        self.assertFalse(GovIdDeletionJob.objects.filter(key_digest=__import__("hashlib").sha256(original[0][1].encode()).hexdigest()).exists())
+
     def test_ocr_does_not_record_a_result_for_a_replacement_upload(self):
         user, profile, url = self.onboarding("pharmacist", government_id_type="AUS_PASSPORT")
         self.upload_ids(profile)

@@ -13,6 +13,27 @@ const { browserLogoutQueue } = await import('@chemisttasker/shared-core');
 const apiRoot = 'https://example.test/api/v1';
 const { bearerBelongsToDifferentUser, safeNext, loginHref, refreshBrowserSession, logoutSession } = browserSession;
 
+// Model the exclusive browser Web Locks API in plain Node, which otherwise
+// has neither Web Locks nor IndexedDB. The fallback intentionally queues
+// revocation instead of racing a cookie request without a cross-tab lock.
+function installBrowserLocks() {
+  const nav = globalThis.navigator;
+  const descriptor = Object.getOwnPropertyDescriptor(nav, 'locks');
+  const tails = new Map();
+  Object.defineProperty(nav, 'locks', { configurable: true, value: {
+    request(name, run) {
+      const result = (tails.get(name) || Promise.resolve()).then(() => run());
+      tails.set(name, result.catch(() => undefined));
+      return result;
+    },
+  } });
+  return () => {
+    if (descriptor) Object.defineProperty(nav, 'locks', descriptor);
+    else delete nav.locks;
+  };
+}
+
+
 test('Next API fences a session change during CSRF lookup', async () => {
   const ts = createRequire(import.meta.url)('typescript');
   const source = fs.readFileSync(new URL('../landing_next/lib/chemisttasker-api.ts', import.meta.url), 'utf8');
@@ -38,18 +59,23 @@ test('web transports track session generation before logout awaits and on login'
     assert.match(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), /getSessionGeneration\s*[,}]/);
   }
   const oldWindow = globalThis.window, oldStorage = globalThis.localStorage, oldFetch = globalThis.fetch;
+  const restoreLocks = installBrowserLocks();
   globalThis.window = new EventTarget();
-  globalThis.localStorage = { setItem() {} };
+  window.alert = () => {};
+  const store = new Map();
+  globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) };
   globalThis.fetch = async () => { throw Error('offline'); };
   try {
     const before = browserSession.getSessionGeneration();
     const leaving = logoutSession();
     assert.ok(browserSession.getSessionGeneration() > before);
-    await assert.rejects(leaving);
+    await leaving;
+    assert.equal(store.get('ct:signed-out'), '1');
+    assert.equal(JSON.parse(store.get('ct:pending-logout')).length, 1);
     const after = browserSession.getSessionGeneration();
     browserSession.announceSession('login');
     assert.ok(browserSession.getSessionGeneration() > after);
-  } finally { globalThis.window = oldWindow; globalThis.localStorage = oldStorage; globalThis.fetch = oldFetch; }
+  } finally { restoreLocks(); globalThis.window = oldWindow; globalThis.localStorage = oldStorage; globalThis.fetch = oldFetch; }
 });
 
 function sessionProviderHarness() {
@@ -227,15 +253,18 @@ test('concurrent consumers share one cookie refresh and failures release the pen
 
 test('logout announces locally, waits for refresh and sends once',async()=>{
  const originalFetch=globalThis.fetch,originalWindow=globalThis.window,originalStorage=globalThis.localStorage;
+ const restoreLocks=installBrowserLocks();
  const store=new Map();globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
- globalThis.window=new EventTarget();const order=[];window.addEventListener('ct:session-changed',()=>order.push('announced'));
- globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});if(String(url).includes('/refresh/')){await new Promise(r=>setTimeout(r,10));order.push('refresh');return Response.json({access:'access',refresh:'refresh'});}order.push('logout');return new Response(null,{status:204});};
- try{const refreshing=refreshBrowserSession(apiRoot);const first=logoutSession(apiRoot),second=logoutSession(apiRoot);assert.equal(first,second);assert.equal(refreshBrowserSession(apiRoot),refreshing);await assert.rejects(refreshing,/Session changed/);await first;assert.deepEqual(order,['announced','refresh','logout']);}
- finally{globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
+ globalThis.window=new EventTarget();window.alert=()=>assert.fail('successful logout must not warn');const order=[];window.addEventListener('ct:session-changed',()=>order.push('announced'));
+ let started, release;const requested=new Promise(resolve=>{started=resolve;});const pendingRefresh=new Promise(resolve=>{release=resolve;});
+ globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});if(String(url).includes('/refresh/')){started();await pendingRefresh;order.push('refresh');return Response.json({access:'access',refresh:'refresh'});}order.push('logout');return new Response(null,{status:204});};
+ try{const refreshing=refreshBrowserSession(apiRoot);await requested;const first=logoutSession(apiRoot),second=logoutSession(apiRoot);assert.equal(first,second);assert.equal(refreshBrowserSession(apiRoot),refreshing);release();await assert.rejects(refreshing,/Session changed/);await first;assert.deepEqual(order,['announced','refresh','logout']);}
+ finally{restoreLocks();globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
 });
 
 test('failed logout queues revocation and retries without restoring the session',async()=>{
  const originalFetch=globalThis.fetch,originalWindow=globalThis.window,originalStorage=globalThis.localStorage;
+ const restoreLocks=installBrowserLocks();
  const store=new Map();globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
  globalThis.window=new EventTarget();let announcements=0,alerts=0;window.alert=()=>alerts++;window.addEventListener('ct:session-changed',()=>announcements++);
  globalThis.fetch=async url=>String(url).endsWith('/csrf/')?Response.json({csrfToken:'csrf'}):Response.json({detail:'Try again'},{status:503});
@@ -247,13 +276,14 @@ test('failed logout queues revocation and retries without restoring the session'
   let revocations=0;globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});revocations++;return new Response(null,{status:204});};
   await browserLogoutQueue.retry();
   assert.equal(revocations,1);assert.equal(store.has('ct:pending-logout'),false);assert.equal(store.get('ct:signed-out'),'1');assert.equal(announcements,1);
- }finally{globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
+ }finally{restoreLocks();globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
 });
 
 test('refresh cannot signal signed-out state before the pending logout response is consumed',async()=>{
  const originalFetch=globalThis.fetch,originalWindow=globalThis.window,originalStorage=globalThis.localStorage;
+ const restoreLocks=installBrowserLocks();
  const store=new Map();globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
- globalThis.window=new EventTarget();let announcements=0;window.addEventListener('ct:session-changed',()=>announcements++);
+ globalThis.window=new EventTarget();window.alert=()=>assert.fail('successful logout must not warn');let announcements=0;window.addEventListener('ct:session-changed',()=>announcements++);
  let release,started;const response=new Promise(resolve=>{release=resolve;});const requested=new Promise(resolve=>{started=resolve;});
  let refreshRequests=0;
  globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});if(String(url).includes('/token/refresh/'))refreshRequests++;started();return response;};
@@ -267,7 +297,7 @@ test('refresh cannot signal signed-out state before the pending logout response 
   release(new Response(null,{status:204}));await leaving;
   assert.equal((await blocked).status,401);
   assert.equal(announcements,1);assert.equal(refreshRequests,0);
- }finally{release(new Response(null,{status:204}));await leaving.catch(()=>{});globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
+ }finally{release(new Response(null,{status:204}));await leaving.catch(()=>{});restoreLocks();globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
 });
 
 test('pharmacy admins inherit the owner-side workspace while capabilities remain separately enforceable',()=>{
@@ -550,4 +580,65 @@ test('resolveDashboardPath maps roles to valid dashboard routes with optional su
   assert.equal(resolveDashboardPath('PHARMACIST'), '/dashboard/pharmacist/overview');
   assert.equal(resolveDashboardPath('ORG_STAFF'), '/dashboard/organization/overview');
   assert.equal(resolveDashboardPath(null), '/dashboard');
+});
+
+
+test('explicit logout routes are terminal routes outside protected dashboard shells', () => {
+  const ts = createRequire(import.meta.url)('typescript');
+  const source = fs.readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const ast = ts.createSourceFile('main.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let router;
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText(ast) === 'createBrowserRouter') router = node.arguments[0];
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  assert.ok(router && ts.isArrayLiteralExpression(router));
+  const prop = (obj, name) => obj.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText(ast) === name);
+  const paths = ['owner', 'pharmacist', 'otherstaff', 'explorer', 'organization', 'admin/:pharmacyId'].map(role => 'dashboard/' + role + '/logout');
+  const topLevel = router.elements.filter(ts.isObjectLiteralExpression);
+  for (const path of paths) {
+    const route = topLevel.find(obj => prop(obj, 'path')?.initializer.text === path);
+    assert.ok(route, path + ' must not depend on authentication guards');
+    assert.equal(prop(route, 'element')?.initializer.getText(ast), '<LogoutPage />');
+    assert.equal(prop(route, 'children'), undefined);
+  }
+  assert.doesNotMatch(source, /path:\s*['"]logout['"]/);
+  const guard = fs.readFileSync(new URL('../src/components/ProtectedRoute.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(guard, /endsWith\(['"]\/logout['"]\)/);
+  assert.match(guard, /if \(!user\)\s*\{[\s\S]*?window\.location\.replace\(loginHref/);
+});
+
+test('logout page waits for revocation and does not navigate from a disposed effect', async () => {
+  const ts = createRequire(import.meta.url)('typescript');
+  const source = fs.readFileSync(new URL('../src/pages/dashboard/sidebar/LogoutPage.tsx', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText;
+  const module = { exports: {} };
+  let effect, resolve;
+  const pending = new Promise(r => { resolve = r; });
+  const redirects = [];
+  vm.runInNewContext(compiled, {
+    module, exports: module.exports,
+    require: id => {
+      if (id === 'react') return { useEffect: callback => { effect = callback; } };
+      if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+      if (id === '@mui/material') return { Typography: 'Typography' };
+      if (id.endsWith('/AuthContext')) return { useAuth: () => ({ logout: () => pending }) };
+      throw new Error(id);
+    },
+    window: { location: { replace: path => redirects.push(path) } },
+  });
+  const status = module.exports.default();
+  assert.equal(status.props.role, 'status');
+  const dispose = effect();
+  dispose();
+  module.exports.default();
+  effect();
+  assert.deepEqual(redirects, []);
+  resolve(true);
+  await pending;
+  await Promise.resolve();
+  assert.deepEqual(redirects, ['/login']);
 });
