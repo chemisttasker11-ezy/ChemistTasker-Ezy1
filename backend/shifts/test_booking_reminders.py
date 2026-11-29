@@ -60,6 +60,40 @@ class BookingReminderTests(TestCase):
         self.run_at(self.start)
         self.assertEqual(AlertEvent.objects.count(), 6)
 
+    def test_whole_post_reminder_uses_the_matching_frozen_occurrence_not_edited_slot(self):
+        booking = self.booking()
+        self.assertIsNone(booking.source_offer.offered_start_time)
+        snapshot = booking.engagement_terms_snapshot
+        snapshot["occurrences"] = [
+            {"slot_id": booking.slot_id, "date": "2026-10-05", "start_time": "07:00:00"},
+            {"slot_id": booking.slot_id, "date": "2026-10-04", "start_time": "09:00:00"},
+        ]
+        booking.engagement_terms_snapshot = snapshot
+        booking.save(update_fields=["engagement_terms_snapshot"])
+        # A synthetic mutation simulates later slot drift; the confirmed
+        # occurrence's accepted time, not the current listing, is authoritative.
+        ShiftSlot.objects.filter(pk=booking.slot_id).update(start_time=time(8))
+        self.run_at(self.start - timedelta(hours=26))
+        self.run_at(self.start - timedelta(hours=25))
+        self.assertFalse(AlertEvent.objects.exists())
+        self.run_at(self.start - timedelta(hours=24))
+        self.assertEqual(AlertEvent.objects.get().event_key, f"reminder:{booking.pk}:initial:24h")
+        self.run_at(self.start - timedelta(hours=3))
+        self.assertEqual(AlertEvent.objects.count(), 1)
+        self.run_at(self.start - timedelta(hours=2))
+        self.assertEqual(AlertEvent.objects.count(), 2)
+
+    def test_snapshot_with_no_matching_occurrence_does_not_guess_a_schedule(self):
+        booking = self.booking()
+        snapshot = booking.engagement_terms_snapshot
+        snapshot["occurrences"] = [
+            {"slot_id": booking.slot_id, "date": "2026-10-05", "start_time": "09:00:00"},
+        ]
+        booking.engagement_terms_snapshot = snapshot
+        booking.save(update_fields=["engagement_terms_snapshot"])
+        self.run_at(self.start - timedelta(hours=24))
+        self.assertFalse(AlertEvent.objects.exists())
+
     def test_late_confirmation_and_cancellation_skip_stale_reminders(self):
         late = self.booking(confirmed_at=self.start - timedelta(hours=8))
         cancelled = self.booking()

@@ -31,7 +31,25 @@ def reminder_due(assignment, now):
     change = snapshot.get('agreed_booking_changes') or {}
     agreed_start = change.get('start_time')
     local_start = parse_time(agreed_start) if isinstance(agreed_start, str) else None
-    local_start = local_start or offer.offered_start_time or assignment.slot.start_time
+    if not local_start:
+        # Modern accepted terms freeze each occurrence, including whole-post
+        # offers with no offered_start_time. Do not derive their reminder from
+        # a subsequently edited slot or another date in the same offer.
+        occurrences = snapshot.get('occurrences') or []
+        if occurrences:
+            occurrence = next((
+                row for row in occurrences
+                if str(row.get('slot_id')) == str(assignment.slot_id)
+                and str(row.get('date')) == str(day)
+            ), None)
+            if not occurrence or not isinstance(occurrence.get('start_time'), str):
+                return None
+            local_start = parse_time(occurrence['start_time'])
+            if not local_start:
+                return None
+        else:
+            # Pre-snapshot bookings retain their existing legacy fallback.
+            local_start = offer.offered_start_time or assignment.slot.start_time
     zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
     start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
     now = now.astimezone(dt_timezone.utc)
