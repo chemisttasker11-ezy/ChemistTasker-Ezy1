@@ -219,7 +219,7 @@ def revise_shift(
                 "slots": "Use the roster editor to update existing roster slots in place."
             })
         if slots_data is not None:
-            existing = list(instance.slots.values('date', 'is_recurring', 'recurring_end_date'))
+            existing = list(instance.slots.values('date', 'is_recurring', 'recurring_days', 'recurring_end_date'))
             date_field = serializers.DateField()
             changed_dates = []
             for field in ('date', 'recurring_end_date'):
@@ -237,6 +237,18 @@ def revise_shift(
                         old[value] -= 1
                     else:
                         changed_dates.append({'date': value})
+            from billing.posted_trial import posted_trial_cutoff, qualifies_by_publication
+
+            cutoff = posted_trial_cutoff(instance.pharmacy)
+            if cutoff and timezone.now() >= cutoff and qualifies_by_publication(instance):
+                def dates_signature(rows):
+                    return Counter((str(row['date']),
+                                    tuple(sorted(row.get('recurring_days') or [])) if row.get('is_recurring') else (),
+                                    str(row.get('recurring_end_date') or '') if row.get('is_recurring') else '')
+                                   for row in rows)
+
+                if dates_signature(existing) != dates_signature(slots_data):
+                    raise serializers.ValidationError({'slots': 'The trial ended. Post new dates as a new shift.'})
             validate_posting_window(target or instance.pharmacy, changed_dates)
         validate_posted_rates(
             validated_data.get('rate_type', instance.rate_type),

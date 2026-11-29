@@ -156,10 +156,14 @@ class AhpraApplicationGateTests(TestCase):
         self.member(self.shift.pharmacy)
         with patch('onboarding.verification.desktop.enqueue_check') as enqueue:
             with self.captureOnCommitCallbacks(execute=True):
-                require_public_ahpra(self.user, self.shift)
                 self.shift.visibility = 'FULL_PART_TIME'
                 require_public_ahpra(self.user, self.shift)
             enqueue.assert_not_called()
+            # M1 owner rule 1: a member on their own pharmacy's public post gets the public recheck, still deduplicated.
+            self.shift.visibility = 'PLATFORM'
+            with self.captureOnCommitCallbacks(execute=True):
+                require_public_ahpra(self.user, self.shift)
+        self.assertEqual(AhpraCheck.objects.filter(status='pending', reason='public_recheck').count(), 1)
 
     def test_no_periodic_registration_recheck(self):
         from django.conf import settings
@@ -260,9 +264,15 @@ class AhpraApplicationGateTests(TestCase):
         Membership.objects.create(user=self.user, pharmacy=pharmacy, invited_by=admin,
                                   role='PHARMACIST', employment_type='CASUAL')
         self.assertFalse(ahpra_frozen(self.user))
+        self.shift.visibility = 'FULL_PART_TIME'
+        require_public_ahpra(self.user, self.shift)  # member access to the org's own non-public post
+        # M1 owner rule 1: own staff booked through their pharmacy's public post use the public checks.
         self.shift.visibility = 'PLATFORM'
         self.shift.save(update_fields=['visibility'])
-        require_public_ahpra(self.user, self.shift)  # member access on the org's public shift
+        from shifts.access import ShiftActionRefused
+        with self.assertRaises(ShiftActionRefused) as refused:
+            require_public_ahpra(self.user, self.shift)
+        self.assertEqual(refused.exception.detail['code'], 'ahpra_suspended')
 
     def set_state(self, state):
         if state == 'type_not_accepted':
@@ -368,7 +378,7 @@ class AhpraApplicationGateTests(TestCase):
             self.assertFalse(ahpra_frozen(self.user))
 
     @override_settings(ADMINS=[], ADMIN_EMAILS=[])
-    def test_suspension_cancels_public_booking_and_offer_but_keeps_member_work(self):
+    def test_suspension_cancels_posted_bookings_and_offers_held_by_members(self):
         self.member(self.shift.pharmacy)
         public, _, public_assignment = make_assignment(
             self.shift.pharmacy, self.shift.created_by, self.user, self.slot.date)
@@ -376,15 +386,15 @@ class AhpraApplicationGateTests(TestCase):
         public.save(update_fields=['post_anonymously'])
         public_offer = ShiftOffer.objects.create(
             shift=public, slot=public_assignment.slot, user=self.user, status=ShiftOffer.Status.ACCEPTED)
-        kept = []
-        kept_offers = []
+        member_assignments = []
+        member_offers = []
         for visibility in ('FULL_PART_TIME', 'PLATFORM'):
             shift, slot, assignment = make_assignment(
                 self.shift.pharmacy, self.shift.created_by, self.user, self.slot.date)
             shift.role_needed, shift.visibility = 'PHARMACIST', visibility
             shift.save(update_fields=['role_needed', 'visibility'])
-            kept.append(assignment.pk)
-            kept_offers.append(ShiftOffer.objects.create(
+            member_assignments.append(assignment.pk)
+            member_offers.append(ShiftOffer.objects.create(
                 shift=shift, slot=slot, user=self.user, status=ShiftOffer.Status.ACCEPTED).pk)
         self.set_state('suspended')
         # Import the consumer before patching its source adapter; otherwise its
@@ -400,8 +410,10 @@ class AhpraApplicationGateTests(TestCase):
         self.assertFalse(ShiftSlotAssignment.objects.filter(pk=public_assignment.pk).exists())
         public_offer.refresh_from_db()
         self.assertEqual(public_offer.status, ShiftOffer.Status.DECLINED)
-        self.assertEqual(ShiftSlotAssignment.objects.filter(pk__in=kept).count(), 2)
-        self.assertEqual(ShiftOffer.objects.filter(pk__in=kept_offers, status=ShiftOffer.Status.ACCEPTED).count(), 2)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(pk__in=member_assignments).exists())
+        self.assertEqual(ShiftOffer.objects.filter(
+            pk__in=member_offers, status=ShiftOffer.Status.DECLINED,
+        ).count(), len(member_offers))
 
     def test_public_only_suspended_user_is_frozen(self):
         self.set_state('suspended')

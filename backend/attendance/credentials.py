@@ -13,7 +13,7 @@ Provides the secure credential and physical-presence verification layer:
    - Owner/manager-authorized PIN creation and toggling.
    - Kiosk-only verification looking up worker by email or ID without prefixes.
    - Cross-site PIN resolution for eligible staff under same owner or organization.
-   - Atomic row-locked attempt counting, 15-minute lockout on 5 failed attempts,
+   - Atomic row-locked attempt counting, 5-minute lockout on 5 failed attempts,
      and safe attempt resets on success.
 """
 
@@ -26,6 +26,7 @@ import uuid
 from typing import Optional, Tuple
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core import signing
 from django.core.cache import cache, caches
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -621,6 +622,19 @@ def _require_pin_eligible(membership: Membership) -> None:
         raise ValidationError("Only active, accepted staff memberships can use an attendance PIN.")
 
 
+def validate_worker_pin(raw_pin, worker):
+    """Apply the same worker PIN rules to manager, kiosk and self-service setup."""
+    pin = str(raw_pin).strip() if raw_pin is not None else ""
+    if not (4 <= len(pin) <= 6) or not pin.isascii() or not pin.isdigit():
+        raise ValidationError("PIN must be 4 to 6 numeric digits.")
+    for profile_name in ("pharmacistonboarding", "otherstaffonboarding", "exploreronboarding"):
+        profile = getattr(worker, profile_name, None)
+        dob = getattr(profile, "date_of_birth", None)
+        if dob and pin == str(dob.year):
+            raise ValidationError("PIN cannot be your birth year.")
+    return pin
+
+
 def set_worker_personal_code(
     user,
     membership: Membership,
@@ -631,10 +645,28 @@ def set_worker_personal_code(
         raise PermissionDenied("Only the pharmacy owner or manager can set a worker's personal code.")
     _require_pin_eligible(membership)
 
+    cleaned_pin = validate_worker_pin(raw_pin, membership.user)
     worker_pin, _ = WorkerPIN.objects.get_or_create(membership=membership)
-    worker_pin.set_pin(raw_pin)
+    worker_pin.set_pin(cleaned_pin)
     worker_pin.save()
     return worker_pin
+
+
+def manage_worker_pin(user, membership, action):
+    """Unlock or invalidate a PIN within the manager's pharmacy authority."""
+    if not is_authorized_kiosk_manager(user, membership.pharmacy):
+        raise PermissionDenied("Only the pharmacy owner or manager can manage a worker's PIN.")
+    _require_pin_eligible(membership)
+    if action not in ("unlock", "reset"):
+        raise ValidationError("Choose unlock or reset.")
+    with transaction.atomic():
+        pin = WorkerPIN.objects.select_for_update().get(membership=membership)
+        if action == "reset":
+            pin.pin_hash = make_password(None)
+        pin.failed_attempts = 0
+        pin.locked_until = None
+        pin.save(update_fields=["pin_hash", "failed_attempts", "locked_until", "updated_at"])
+    return pin
 
 
 def toggle_worker_personal_code(
@@ -1004,9 +1036,7 @@ def setup_worker_kiosk_pin(
             raise ValidationError("Too many verification attempts. Please retry later.")
         raise ValidationError("Invalid verification code. Please check your email and try again.")
 
-    cleaned_pin = str(new_pin).strip()
-    if not (4 <= len(cleaned_pin) <= 6) or not cleaned_pin.isdigit():
-        raise ValidationError("PIN must be 4 to 6 numeric digits.")
+    cleaned_pin = validate_worker_pin(new_pin, worker)
 
     if consume_otp:
         consume_worker_pin_otp(worker.id)
@@ -1068,9 +1098,7 @@ def worker_update_own_pin(user, new_pin: str, pharmacy_id=None) -> WorkerPIN:
     if not user or not user.is_authenticated:
         raise PermissionDenied("Authentication required.")
 
-    cleaned_pin = str(new_pin).strip()
-    if not (4 <= len(cleaned_pin) <= 6) or not cleaned_pin.isdigit():
-        raise ValidationError("PIN must be 4 to 6 numeric digits.")
+    cleaned_pin = validate_worker_pin(new_pin, user)
 
     memberships = pin_eligible_memberships().filter(user=user)
     if pharmacy_id is not None:

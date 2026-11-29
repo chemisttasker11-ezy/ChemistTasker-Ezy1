@@ -1,6 +1,6 @@
 """Attendance and kiosk: kiosk devices and pairing, pharmacy QR sessions, worker PINs, attendance sessions, append-only events, offline kiosk events, provisional approvals and corrections."""
 from django.db import models, transaction
-from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.hashers import check_password, is_password_usable, make_password
 from django.db.models import Q
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -174,13 +174,18 @@ class WorkerPIN(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     MAX_FAILED_ATTEMPTS = 5
-    LOCKOUT_DURATION = timedelta(minutes=15)
+    LOCKOUT_DURATION = timedelta(minutes=5)
 
     @property
     def is_locked(self):
         if self.locked_until and timezone.now() < self.locked_until:
             return True
         return False
+
+    @property
+    def has_usable_pin(self):
+        """False when never set or after a manager reset left an unusable hash."""
+        return bool(self.pin_hash) and is_password_usable(self.pin_hash)
 
     def set_pin(self, raw_pin):
         """Hash a code without saving; the owner-authorized service saves it."""

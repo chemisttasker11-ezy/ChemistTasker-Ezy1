@@ -72,6 +72,9 @@ apiClient.interceptors.request.use(
 // Signed-out auth calls: their 401 is the server's answer (e.g. a wrong password), not an expired session.
 const PUBLIC_AUTH_PATHS: string[] = [
     API_ENDPOINTS.login,
+    "/users/login/2fa/",
+    "/users/login/2fa/email/",
+    "/users/change-registration-email/",
     API_ENDPOINTS.register,
     API_ENDPOINTS.verifyOtp,
     API_ENDPOINTS.resendOtp,

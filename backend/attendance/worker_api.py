@@ -200,7 +200,7 @@ class WorkerUpdatePinView(APIView):
             "id": membership.pharmacy_id,
             "name": membership.pharmacy.name,
             "has_pin": bool(getattr(membership, "worker_pin", None)
-                            and membership.worker_pin.pin_hash),
+                            and membership.worker_pin.has_usable_pin),
         } for membership in memberships]})
 
     def post(self, request):

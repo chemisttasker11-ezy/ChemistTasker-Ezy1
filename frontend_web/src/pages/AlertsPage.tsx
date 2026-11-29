@@ -1,0 +1,97 @@
+import React from 'react';
+import { Alert, Box, Button, Checkbox, FormControlLabel, List, ListItem, ListItemText, Stack, Typography } from '@mui/material';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { getAlerts, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
+
+type Row = { id: number; title: string; body: string; read_at: string | null; created_at: string; action_url: string | null; payload?: Record<string, unknown> };
+type Preferences = Awaited<ReturnType<typeof getAlertPreferences>>;
+
+export default function AlertsPage() {
+  const { user } = useAuth();
+  return <AlertsContent key={String(user?.id ?? 'signed-out')} />;
+}
+
+function AlertsContent() {
+  const navigate = useNavigate();
+  const settingsView = useLocation().pathname.endsWith('/settings');
+  const active = React.useRef(true);
+  const [loading, setLoading] = React.useState(true);
+  const [rows, setRows] = React.useState<Row[]>([]);
+  const [page, setPage] = React.useState(1);
+  const [more, setMore] = React.useState(false);
+  const [savingPreferences, setSavingPreferences] = React.useState(false);
+  const [preferences, setPreferences] = React.useState<Preferences | null>(null);
+  const [error, setError] = React.useState('');
+  const generation = React.useRef(0);
+  const load = React.useCallback(async (target = 1) => {
+    const request = ++generation.current;
+    if (target === 1) setLoading(true);
+    try {
+      const result = await getAlerts(target);
+      if (request !== generation.current) return;
+      const incoming = (Array.isArray(result) ? result : result.results) as Row[];
+      setRows(previous => target === 1 ? incoming : [...previous, ...incoming.filter(row => !previous.some(item => item.id === row.id))]);
+      setPage(target); setMore(Boolean(result.next)); setError('');
+    } catch { if (active.current && request === generation.current) setError('Alerts could not be loaded. Try again.'); }
+    finally { if (active.current && request === generation.current) setLoading(false); }
+  }, []);
+  React.useEffect(() => {
+    active.current = true;
+    void load();
+    void getAlertPreferences().then(value => { if (active.current) setPreferences(value); }).catch(() => { if (active.current) setError('Alert preferences could not be loaded.'); });
+    const refresh = () => { if (document.visibilityState === 'visible') void load(); };
+    window.addEventListener('chemisttasker-alert-changed', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 15000);
+    return () => { active.current = false; generation.current++; window.removeEventListener('chemisttasker-alert-changed', refresh); document.removeEventListener('visibilitychange', refresh); window.clearInterval(timer); };
+  }, [load]);
+  const read = async (ids?: number[]) => {
+    try { await markAlertsRead(ids); if (!active.current) return; await load(); if (active.current) window.dispatchEvent(new Event('chemisttasker-alert-changed')); }
+    catch { if (active.current) setError('Read status could not be saved. Try again.'); }
+  };
+  const change = async (category: string, key: 'app_enabled' | 'email_enabled', checked: boolean) => {
+    if (savingPreferences) return;
+    setSavingPreferences(true);
+    try { const result = await updateAlertPreferences(category, { [key]: checked }); if (active.current) setPreferences(result); }
+    catch { if (active.current) setError('Alert preferences could not be saved. Try again.'); }
+    finally { if (active.current) setSavingPreferences(false); }
+  };
+  return <Box sx={{ maxWidth: 850, mx: 'auto', p: { xs: 2, md: 4 } }}>
+    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+      <Typography variant="h4" component="h1">{settingsView ? "Alert settings" : "Alerts"}</Typography>
+      <Button onClick={() => settingsView ? navigate("/dashboard/alerts") : navigate("/dashboard/alerts/settings")}>{settingsView ? "Back to alerts" : "Settings"}</Button>
+    </Stack>
+    {error && <Alert severity="error" sx={{ my: 2 }}>{error} <Button onClick={() => { if (settingsView) void getAlertPreferences().then(value => { if (active.current) { setPreferences(value); setError(""); } }).catch(() => { if (active.current) setError("Alert preferences could not be loaded."); }); else void load(); }}>Retry</Button></Alert>}
+    {!settingsView && loading && !rows.length && <Typography sx={{ my: 3 }}>Loading alerts…</Typography>}
+    {!settingsView && !loading && !rows.length && !error && <Typography sx={{ my: 3 }}>No alerts yet.</Typography>}
+    {!settingsView && <Button onClick={() => void read()}>Mark all read</Button>}
+    {!settingsView && <List>{rows.map(row => <ListItem key={row.id} divider>
+      <ListItemText primary={<Stack direction="row" spacing={1}><Typography fontWeight={row.read_at ? 400 : 700}>{row.title}</Typography>{row.payload?.important === true && <Typography color="error">Important</Typography>}</Stack>} secondary={<>{row.body}<br />{new Date(row.created_at).toLocaleString()}</>} />
+      {!row.read_at && <Button onClick={() => void read([row.id])}>Mark read</Button>}
+      {safeAlertPath(row.action_url) && <Button onClick={() => { void read([row.id]); navigate(safeAlertPath(row.action_url)!); }}>Open</Button>}
+    </ListItem>)}</List>}
+    {!settingsView && more && <Button onClick={() => void load(page + 1)}>Load older alerts</Button>}
+    {settingsView && <><Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
+    <Typography variant="body2">Confirmations, money, and security alerts are mandatory.</Typography>
+    {preferences && Object.entries(preferences.categories).map(([category, value]) => <Box key={category} sx={{ mt: 2 }}>
+      <Typography sx={{ textTransform: 'capitalize' }}>{category}</Typography>
+      <FormControlLabel label="In app" control={<Checkbox disabled={savingPreferences} checked={value.app_enabled} onChange={e => void change(category, 'app_enabled', e.target.checked)} />} />
+      <FormControlLabel label="Email" control={<Checkbox disabled={savingPreferences} checked={value.email_enabled} onChange={e => void change(category, 'email_enabled', e.target.checked)} />} />
+    </Box>)}</>}
+  </Box>;
+}
+
+
+
+function safeAlertPath(value: string | null): string | null {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
+  try {
+    const target = new URL(value, window.location.origin);
+    if (target.origin !== window.location.origin || !(target.pathname.startsWith('/dashboard/') || ['/kiosk-link', '/attendance-pin'].includes(target.pathname))) return null;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch { return null; }
+}
+
+
+

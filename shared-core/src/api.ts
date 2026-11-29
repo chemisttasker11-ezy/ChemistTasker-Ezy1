@@ -93,6 +93,10 @@ export {
   acceptShiftCounterOffer,
   rejectShiftCounterOffer,
   fetchShiftOffers,
+  proposeReducedShiftDates,
+  decideReducedShiftDates,
+  proposeBookedShiftChange,
+  decideBookedShiftChange,
   acceptShiftOffer,
   activateShiftOfferPayroll,
   declineShiftOffer,
@@ -289,6 +293,7 @@ export {
   listSavedProfessionalContacts,
   saveProfessionalContact,
   deleteSavedProfessionalContact,
+  offerShiftByTalentReference,
   getExplorerPosts,
   getExplorerPostDetail,
   getExplorerPostFeed,
@@ -314,6 +319,7 @@ export {
   payShiftWithPills,
 } from './domains/rewards/api';
 export * from './domains/auth/browserOperations';
+export type { CompleteTwoFactorLogin, TwoFactorMethod } from './domains/auth/sessionSecurity';
 export * from './domains/auth/logoutQueue';
 export { refreshNativeSession } from './domains/auth/api';
 export { browserSessionIsSignedOut, markBrowserSessionSignedOut } from './domains/auth/browserSession';
@@ -334,6 +340,11 @@ export {
   reportInvoiceIssue,
 } from './domains/invoicing/api';
 export {
+  fetchAlertsPage,
+  getAlerts,
+  markAlertsRead,
+  getAlertPreferences,
+  updateAlertPreferences,
   getNotifications,
   markNotificationsAsRead,
   fetchNotificationsPage,
@@ -514,3 +525,5 @@ export {
   expireFulfillmentCheckout,
   chargeShiftPenalty,
 } from './domains/billing/api';
+
+

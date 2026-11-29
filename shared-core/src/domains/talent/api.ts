@@ -95,3 +95,11 @@ export function deleteSavedProfessionalContact(id: number) {
  if(!Number.isSafeInteger(id)||id<=0)throw new Error('Invalid saved contact ID.');
  return fetchApi('/saved-professional-contacts/'+id+'/',{method:'DELETE'});
 }
+
+
+export function offerShiftByTalentReference(referenceCode: string, shiftId: number, slotId?: number, slotDate?: string) {
+    return fetchApi<{ offerId: number; detail: string }>('/explorer-posts/offer-by-reference/', {
+        method: 'POST',
+        body: JSON.stringify({ reference_code: referenceCode, shift_id: shiftId, slot_id: slotId, slot_date: slotDate }),
+    });
+}

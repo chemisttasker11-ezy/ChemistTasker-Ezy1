@@ -1,9 +1,11 @@
 """API two-factor setup, verification, sign-in challenges and trusted devices."""
 import secrets
 from datetime import timedelta
+from hashlib import sha256
 
 from django.conf import settings
 from django.core import signing
+from django.core.cache import caches
 from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
@@ -237,7 +239,11 @@ def login_challenge(user, client_kind, trusted_token, remember_me, device_name):
     trusted = _load_token(trusted_token, TRUSTED_DEVICE_SALT, TRUSTED_DEVICE_TTL) if trusted_token else None
     if trusted and _matches_claims(trusted, user, state, client_kind):
         return None
-    claims = {**_token_claims(user, state, client_kind), "remember_me": remember_me, "device_name": device_name}
+    # The nonce keeps two challenges issued in the same second distinct, so single-use applies per challenge.
+    claims = {
+        **_token_claims(user, state, client_kind), "remember_me": remember_me, "device_name": device_name,
+        "nonce": secrets.token_urlsafe(12),
+    }
     return {
         "code": "two_factor_required",
         "methods": methods,
@@ -245,15 +251,30 @@ def login_challenge(user, client_kind, trusted_token, remember_me, device_name):
     }
 
 
+def _login_challenge_used_key(challenge_token):
+    return f"users:2fa-challenge-used:{sha256(challenge_token.encode()).hexdigest()}"
+
+
+def _invalid_login_challenge():
+    return AuthenticationFailed({"code": "invalid_two_factor_challenge", "detail": "Sign-in challenge is invalid or expired."})
+
+
 def lock_login_challenge(challenge_token, client_kind):
     claims = _load_token(challenge_token, CHALLENGE_SALT, CHALLENGE_TTL)
     if claims:
         user = User.objects.select_for_update().filter(pk=claims["uid"], is_active=True, deleted_at__isnull=True).first()
         if user and user.is_otp_verified:
+            if caches["security"].get(_login_challenge_used_key(challenge_token)):
+                raise _invalid_login_challenge()
             state = UserTwoFactor.objects.filter(user=user).first()
             if state and _matches_claims(claims, user, state, client_kind) and _configured_methods(user, state):
                 return user, state, claims
-    raise AuthenticationFailed({"code": "invalid_two_factor_challenge", "detail": "Sign-in challenge is invalid or expired."})
+    raise _invalid_login_challenge()
+
+
+def mark_login_challenge_used(challenge_token):
+    if not caches["security"].add(_login_challenge_used_key(challenge_token), True, CHALLENGE_TTL):
+        raise _invalid_login_challenge()
 
 
 def issue_trusted_device(user, state, client_kind):

@@ -2,7 +2,7 @@
 
 Refusals raise `ShiftActionRefused`, whose response body and status are those the views used to build by hand.
 """
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -16,8 +16,9 @@ from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from organizations.chains import active_owner_chains_for_pharmacy
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role, staff_membership_can_claim_role
 from shifts.emails import build_offer_shift_details, build_shift_offer_context
-from shifts.engagement import keep_accepted_terms, staff_assignment_defaults
+from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
+from shifts.payment_deadlines import posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
 
 OFFER_EXPIRY_HOURS = 48
@@ -55,7 +56,7 @@ def check_shift_offer_credentials(worker, shift, *, manager=False, schedule_rech
 
 
 @transaction.atomic
-def offer_shift(*, shift, candidate, slot_id):
+def offer_shift(*, shift, candidate, slot_id, slot_date=None):
     """Offer the shift (or one slot) to a candidate, who must confirm before any assignment exists. A pending offer
     is refreshed instead of duplicated; an expired one is closed first. Returns the response body."""
     from onboarding.verification.state import GROUP_BOOKING_TIERS
@@ -89,29 +90,38 @@ def offer_shift(*, shift, candidate, slot_id):
     slot_obj = None
     if not shift.single_user_only and slot_id is not None:
         slot_obj = get_object_or_404(shift.slots, pk=slot_id)
-        if slot_locked_for_shift_offer(shift=shift, slot=slot_obj):
+        if slot_date is not None:
+            from shifts.pricing import expand_shift_slots
+
+            if not any(row['slot'].pk == slot_obj.pk and row['date'] == slot_date for row in expand_shift_slots(shift)):
+                raise ShiftActionRefused('The selected shift date is unavailable.')
+        if slot_locked_for_shift_offer(shift=shift, slot=slot_obj, slot_date=slot_date):
             raise ShiftActionRefused('This slot is already locked or awaiting payment.')
     elif shift.single_user_only:
-        locked_slot = next(
-            (slot for slot in shift.slots.all() if slot_locked_for_shift_offer(shift=shift, slot=slot)),
-            None,
-        )
-        if locked_slot:
+        if shift.is_roster_container:
+            locked = any(slot_locked_for_shift_offer(shift=shift, slot=slot) for slot in shift.slots.all())
+        else:
+            from shifts.pricing import expand_shift_slots
+
+            locked = shift.slots.exists() and not open_posted_occurrences(shift, expand_shift_slots(shift))
+        if locked:
             raise ShiftActionRefused('This shift is already locked or awaiting payment.')
 
     now = timezone.now()
-    existing_offer = ShiftOffer.objects.filter(
-        shift=shift,
-        user=candidate,
-        slot=slot_obj,
-        status=ShiftOffer.Status.PENDING,
-    ).first()
+    existing_offers = ShiftOffer.objects.filter(
+        shift=shift, user=candidate, slot=slot_obj, status=ShiftOffer.Status.PENDING,
+    )
+    if slot_date is not None and slot_obj is not None:
+        existing_offers = existing_offers.filter(offered_slot_date=slot_date)
+    existing_offer = existing_offers.first()
     if existing_offer and existing_offer.expires_at and existing_offer.expires_at <= now:
         existing_offer.status = ShiftOffer.Status.EXPIRED
         existing_offer.save(update_fields=["status", "updated_at"])
+        from shifts.events import publish_offer_expired
+        publish_offer_expired(existing_offer)
         existing_offer = None
 
-    offered_slot_date = slot_obj.date if slot_obj else None
+    offered_slot_date = (slot_date or slot_obj.date) if slot_obj else None
     offered_start_time = slot_obj.start_time if slot_obj else None
     offered_end_time = slot_obj.end_time if slot_obj else None
     offered_rate = slot_obj.rate if slot_obj else (shift.fixed_rate or shift.max_hourly_rate or shift.min_hourly_rate)
@@ -145,7 +155,8 @@ def offer_shift(*, shift, candidate, slot_id):
             offered_start_time=offered_start_time,
             offered_end_time=offered_end_time,
             offered_rate=offered_rate,
-            expires_at=now + timedelta(hours=OFFER_EXPIRY_HOURS),
+            expires_at=posted_offer_deadline(shift, now, slot_id=slot_obj.pk if slot_obj else None,
+                                              work_date=offered_slot_date, start_time=offered_start_time),
         )
 
     if candidate.email:
@@ -207,7 +218,11 @@ def roster_direct_staff(*, shift, candidate, assignments):
     # from the same request persisted.
     with transaction.atomic():
         # Match offer finalization's Shift -> Slot order; an insert's deferred Shift FK otherwise deadlocks.
-        get_object_or_404(Shift.objects.select_for_update(), pk=shift.pk)
+        shift = get_object_or_404(Shift.objects.select_for_update(), pk=shift.pk)
+        # Attendance backfills record worked time and use the default visibility.
+        if (shift.visibility == 'PLATFORM' and not shift.is_roster_container
+                and not shift.provisional_backfills.exists()):
+            raise ShiftActionRefused('Send a public shift offer so the worker can agree before you confirm.')
         for entry in assignments:
             slot_id = entry.get('slot_id')
             slot_date = entry.get('slot_date')
@@ -278,7 +293,7 @@ def guard_roster_assignment(*, shift, slot, slot_date, candidate=None):
         raise DjangoValidationError('This shift occurrence is already assigned or awaiting payment.')
 
 
-def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None):
+def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None, include_pending=False):
     if not slot:
         return False
     target_date = slot_date or getattr(slot, "date", None)
@@ -288,10 +303,12 @@ def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None
     if assignment_qs.exists():
         return True
     pending_qs = ShiftOffer.objects.filter(
-        Q(slot=slot) | Q(slot__isnull=True),   # a whole-shift offer awaiting payment holds every slot
+        Q(slot=slot) | Q(slot__isnull=True),
         shift=shift,
         status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
     )
+    if not include_pending and not shift.is_roster_container:
+        pending_qs = pending_qs.exclude(engagement_terms_snapshot__has_key='booking_occurrence_ids')
     if ignore_user is not None:
         ignore_user_id = getattr(ignore_user, "id", ignore_user)
         pending_qs = pending_qs.exclude(user_id=ignore_user_id)
@@ -314,7 +331,7 @@ def offer_dedicated_shift(shift, dedicated_user):
             offered_start_time=None,
             offered_end_time=None,
             offered_rate=shift.fixed_rate or shift.max_hourly_rate or shift.min_hourly_rate,
-            expires_at=now + timedelta(hours=OFFER_EXPIRY_HOURS),
+            expires_at=posted_offer_deadline(shift, now),
         ))
     else:
         for slot in shift.slots.all():
@@ -326,7 +343,7 @@ def offer_dedicated_shift(shift, dedicated_user):
                 offered_start_time=slot.start_time,
                 offered_end_time=slot.end_time,
                 offered_rate=slot.rate,
-                expires_at=now + timedelta(hours=OFFER_EXPIRY_HOURS),
+                expires_at=posted_offer_deadline(shift, now, slot_id=slot.pk, work_date=slot.date),
             ))
 
     if offers and dedicated_user.email:

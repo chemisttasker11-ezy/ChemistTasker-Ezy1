@@ -1,3 +1,4 @@
+import type { ShiftBookingChangeStateApi, ShiftBookingChangeTerms } from '../../types';
 import type { ShiftUserApi } from '../../types';
 import type { ShiftCounterOfferPayload } from '../../types';
 interface SlotSelection {
@@ -107,6 +108,36 @@ export function acceptShiftOffer(offerId: number | string, data: ShiftOfferAccep
         method: 'POST',
         body: JSON.stringify(body),
     });
+}
+export function proposeReducedShiftDates(offerId: number, occurrenceIds: string[]) {
+    return fetchApi<ShiftOfferApi>(`/shift-offers/${offerId}/propose-reduced-dates/`, {
+        method: 'POST',
+        body: JSON.stringify({ occurrence_ids: occurrenceIds }),
+    });
+}
+export function decideReducedShiftDates(offerId: number, version: string, decision: 'accept' | 'decline') {
+    return fetchApi<ShiftOfferApi>(`/shift-offers/${offerId}/decide-reduced-dates/`, {
+        method: 'POST',
+        body: JSON.stringify({ version, decision }),
+    });
+}
+export async function proposeBookedShiftChange(offerId: number, assignmentId: number, terms: ShiftBookingChangeTerms) {
+    return camelCaseKeysDeep(await fetchApi<ShiftBookingChangeStateApi>(
+        `/shift-offers/${offerId}/booked-occurrences/${assignmentId}/propose-amendment/`, {
+            method: 'POST',
+            body: JSON.stringify({
+                start_time: terms.startTime, end_time: terms.endTime, break_minutes: terms.breakMinutes, notes: terms.notes,
+            }),
+        },
+    ));
+}
+export async function decideBookedShiftChange(offerId: number, assignmentId: number, version: string, decision: 'accept' | 'decline') {
+    return camelCaseKeysDeep(await fetchApi<ShiftBookingChangeStateApi>(
+        `/shift-offers/${offerId}/booked-occurrences/${assignmentId}/decide-amendment/`, {
+            method: 'POST',
+            body: JSON.stringify({ version, decision }),
+        },
+    ));
 }
 export function activateShiftOfferPayroll(offerId: number | string) {
     return fetchApi(`/shift-offers/${offerId}/activate-payroll/`, { method: 'POST' });

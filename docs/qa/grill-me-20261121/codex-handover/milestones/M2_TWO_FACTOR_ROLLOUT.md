@@ -1,0 +1,5 @@
+# M2 two-factor rollout plan
+
+The current slice supports sign-in for accounts that already have email, authenticator or backup-code two-factor configured. New enrolment remains disabled by the server default; do not change `APP_TWO_FACTOR_ENROLLMENT_ENABLED` as part of this slice. Deployment configuration has not been checked.
+
+Before enabling enrolment, confirm the Vite, Next and Expo sign-in and recovery journeys on the same server: codes expire and resend correctly, backup codes work once, trusted devices last 30 days and can be revoked, sign-out everywhere invalidates sessions, and an account change or stale challenge cannot sign in the wrong user. Complete setup, recovery and device-management settings on all three clients, with accessible native-device checks. Connect account and security events to M14's mandatory app and email delivery with retries and deduplication. Review those results and deployment configuration together before enabling the flag; retain rollback and existing enrolled-user access.

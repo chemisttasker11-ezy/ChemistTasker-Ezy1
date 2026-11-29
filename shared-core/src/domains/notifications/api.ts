@@ -69,3 +69,27 @@ export function updateNotificationPushPreferences(data: Partial<NotificationPush
     body: JSON.stringify(data),
   });
 }
+
+export function getAlerts(page = 1) {
+  return fetchApi<Collection<NotificationApi>>(`/alerts/?page=${page}`);
+}
+export function markAlertsRead(ids?: number[]) {
+  return fetchApi<{ marked: number; unread: number }>('/alerts/mark-read/', {
+    method: 'POST', body: JSON.stringify(ids ? { ids } : {}),
+  });
+}
+export interface AlertPreferences {
+  categories: Record<string, { app_enabled: boolean; email_enabled: boolean }>;
+  mandatory: string[];
+}
+export function getAlertPreferences() { return fetchApi<AlertPreferences>('/alert-preferences/'); }
+export function updateAlertPreferences(category: string, values: { app_enabled?: boolean; email_enabled?: boolean }) {
+  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) });
+}
+
+export async function fetchAlertsPage(page = 1) {
+  const data = await getAlerts(page);
+  const list = Array.isArray(data) ? data : data.results;
+  return { results: list.map(mapNotification), next: data.next ?? null,
+    unread: !Array.isArray(data) && typeof (data as any).unread_count === 'number' ? (data as any).unread_count as number : undefined };
+}

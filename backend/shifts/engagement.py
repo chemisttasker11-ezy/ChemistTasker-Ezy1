@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from memberships.models import FAVORITE_STAFF_EMPLOYMENT_TYPES, Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
@@ -310,6 +311,19 @@ def _external_payment_profile(user):
     return onboarding, pref
 
 
+def open_posted_occurrences(shift, rows):
+    from organizations.timezone import get_pharmacy_timezone
+
+    now = timezone.now()
+    zone = get_pharmacy_timezone(shift.pharmacy)
+    assigned = set(shift.slot_assignments.values_list('slot_id', Coalesce('slot_date', 'slot__date')))
+    return [
+        row for row in rows
+        if datetime.combine(row['date'], row['start_time'], zone) > now
+        and (row['slot'].pk, row['date']) not in assigned
+    ]
+
+
 def _offer_occurrences(shift, offer=None):
     if offer and offer.slot_id:
         return [{
@@ -328,13 +342,18 @@ def _offer_occurrences(shift, offer=None):
                 or getattr(shift, "fixed_rate", None) is not None
             ) else None,
         }]
+    from shifts.pricing import expand_shift_slots
+
+    rows = expand_shift_slots(shift)
+    if offer and not shift.is_roster_container:
+        rows = open_posted_occurrences(shift, rows)
     return [{
-        "slot_id": slot.id,
-        "date": str(slot.date),
-        "start_time": str(slot.start_time),
-        "end_time": str(slot.end_time),
-        "agreed_rate": str(getattr(shift, "fixed_rate", None)) if getattr(shift, "fixed_rate", None) is not None else None,
-    } for slot in shift.slots.all()]
+        "slot_id": row['slot'].pk,
+        "date": str(row['date']),
+        "start_time": str(row['start_time']),
+        "end_time": str(row['end_time']),
+        "agreed_rate": _money(row['slot'].rate if row['slot'].rate is not None else shift.fixed_rate),
+    } for row in rows]
 
 
 
@@ -615,7 +634,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
         engagement_public_ids = []
         routed_occurrences = []
         for occurrence in occurrences:
-            routed = dict(occurrence)
+            routed = {**occurrence, "agreed_rate": None}
             if payroll_enabled:
                 assignment_defaults = staff_assignment_defaults(
                     user=user,

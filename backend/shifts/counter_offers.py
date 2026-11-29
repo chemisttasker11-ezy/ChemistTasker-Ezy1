@@ -2,7 +2,6 @@
 
 Refusals raise `ShiftActionRefused`, whose response body and status are those the views used to build by hand.
 """
-from datetime import timedelta
 
 from django.db import transaction
 from django.db.models import Count
@@ -10,7 +9,8 @@ from django.utils import timezone
 
 from users.task_dispatch import async_task
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role
-from shifts.assignment import OFFER_EXPIRY_HOURS, lock_shift_offer_credentials, slot_locked_for_shift_offer
+from shifts.payment_deadlines import posted_offer_deadline
+from shifts.assignment import lock_shift_offer_credentials, slot_locked_for_shift_offer
 from shifts.emails import (
     build_counter_offer_shift_details,
     build_offer_shift_details,
@@ -188,7 +188,8 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
                 offered_end_time=effective_end,
                 offered_rate=effective_rate,
                 counter_offer=offer,
-                expires_at=now + timedelta(hours=OFFER_EXPIRY_HOURS),
+                expires_at=posted_offer_deadline(shift, now, slot_id=slot.pk if slot else None,
+                                                  work_date=effective_date, start_time=effective_start),
             )
         created_offers.append(shift_offer)
 

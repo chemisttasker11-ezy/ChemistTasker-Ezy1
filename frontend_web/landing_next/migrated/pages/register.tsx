@@ -19,7 +19,7 @@ import { SignupRolePicker, newcomerSignupProblem, type SignupRole } from "@chemi
 import AuthLayout from "../layouts/AuthLayout"; // Import the new layout
 import PublicLogoTopBar from "../components/PublicLogoTopBar";
 import { API_BASE_URL } from "../constants/api";
-import { browserRegisterAccount } from '@chemisttasker/shared-core';
+import { browserRegisterAccount, rememberRegistrationCorrection } from '@chemisttasker/shared-core';
 import { setRobotsMeta } from "../utils/seo";
 
 type Role = SignupRole;
@@ -93,7 +93,8 @@ export default function Register() {
           ? parsedReferralEventId
           : undefined,
       };
-      await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
+      const result = await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
+      rememberRegistrationCorrection(formData.email, result.correction_token);
 
       navigate("/otp-verify", { state: { email: formData.email.toLowerCase() } });
     } catch (err: any) {

@@ -61,6 +61,16 @@ import KioskBreakDialog from "./KioskBreakDialog";
 
 export default function KioskPage() {
   const desktopRuntime = isDesktopKiosk();
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
   // Device state
   const [deviceToken, setDeviceToken] = useState<string | null>(
     localStorage.getItem(KIOSK_TOKEN_KEY)
@@ -941,8 +951,18 @@ export default function KioskPage() {
     }} />;
   }
 
+  const offlineNotice = !online && (
+    <Alert severity="warning" role="alert" sx={{ position: "relative", zIndex: 1 }}>
+      {desktopRuntime
+        ? "No internet connection. Enrolled workers can use their PIN while offline authorization remains valid."
+        : "No internet connection. Reconnect to use this kiosk."}
+    </Alert>
+  );
+
   if (!deviceToken) {
     return (
+      <>
+      {offlineNotice}
       <KioskActivationView
         pairingMode={pairingMode}
         setPairingMode={setPairingMode}
@@ -968,6 +988,7 @@ export default function KioskPage() {
         handleRequestPairingNotification={handleRequestPairingNotification}
         handleActivate={handleActivate}
       />
+      </>
     );
   }
 
@@ -987,6 +1008,8 @@ export default function KioskPage() {
         fontFamily: "'Inter', sans-serif",
       }}
     >
+      {offlineNotice}
+
       {/* Subtle decorative background ambient glow */}
       <Box
         sx={{
@@ -1539,6 +1562,7 @@ export default function KioskPage() {
                     <Grid size={{ xs: 6 }}>
                       <TextField
                         label="New PIN (4-6 digits)"
+                        helperText="Do not use your birth year."
                         placeholder="Type PIN"
                         type="password"
                         value={setupNewPin}

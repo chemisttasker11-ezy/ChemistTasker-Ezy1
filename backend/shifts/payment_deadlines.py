@@ -29,3 +29,16 @@ def offer_payment_deadline(offer, reserved_at):
     starts = (datetime.combine(row['date'], offer.offered_start_time or row['start_time'], zone)
               for row in accepted_occurrences(offer, expand_shift_slots(offer.shift)))
     return payment_deadline(reserved_at, min(starts, default=None))
+
+
+def posted_offer_deadline(shift, proposed_at, *, slot_id=None, work_date=None, start_time=None):
+    zone = get_pharmacy_timezone(shift.pharmacy)
+    starts = [
+        datetime.combine(row['date'], start_time or row['start_time'], zone)
+        for row in expand_shift_slots(shift)
+        if (slot_id is None or row['slot'].pk == slot_id)
+        and (work_date is None or row['date'] == work_date)
+        and datetime.combine(row['date'], start_time or row['start_time'], zone) > proposed_at
+    ]
+    deadline = proposed_at + timedelta(hours=48)
+    return min(deadline, min(starts, default=deadline))

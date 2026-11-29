@@ -1,5 +1,6 @@
 import * as React from "react";
 import Stack from "@mui/material/Stack";
+import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import Badge from "@mui/material/Badge";
@@ -257,7 +258,7 @@ export default function TopBarActions({
       const list = rawList.filter((item) => !isMessageNotification(item));
       setNotifications(list);
       setNotificationOwner(accountKey);
-      setUnreadNotifications(list.filter((item) => !item.readAt).length);
+      setUnreadNotifications(response.unread ?? list.filter((item) => !item.readAt).length);
     } catch (error) {
       if (!isCurrent()) return;
       console.error("Failed to load notifications", error);
@@ -579,6 +580,7 @@ export default function TopBarActions({
           const payload = JSON.parse(event.data);
           switch (payload.type) {
             case "notification.counter":
+              window.dispatchEvent(new Event("chemisttasker-alert-changed"));
               // Backend counter includes message notifications.
               // Web bell excludes chat notifications, so refresh the filtered list/count.
               loadNotifications({ showLoading: false }).then(() => null);
@@ -1022,6 +1024,7 @@ export default function TopBarActions({
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         PaperProps={{ sx: { width: { xs: "calc(100vw - 24px)", sm: 360 }, maxWidth: 360, maxHeight: 420, p: 0.5 } }}
       >
+        <Button onClick={() => { handleCloseNotifications(); navigate("/dashboard/alerts"); }}>See all alerts</Button>
         {notificationsLoading ? (
           <Box sx={{ p: 2, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <CircularProgress size={20} />
@@ -1278,3 +1281,6 @@ export default function TopBarActions({
     </Stack>
   );
 }
+
+
+

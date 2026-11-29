@@ -260,7 +260,10 @@ class BookingLockOrderTests(TransactionTestCase):
                     or (table == worker_table and not before and PharmacistOnboarding._meta.db_table not in seen)):
                 together.wait(timeout=6)
 
-        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+        slot = pending.slot or pending.shift.slots.get()
+        dated_terms = {'occurrences': [{'slot_id': slot.pk, 'date': str(slot.date),
+                                       'start_time': str(slot.start_time), 'end_time': str(slot.end_time)}]}
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value=dated_terms), \
                 mock.patch('billing.utils.get_billing_state_for_pharmacy', return_value=BILLING_STATE_PAYMENT_REQUIRED), \
                 mock.patch('shifts.offers.notify_shift_users'), mock.patch('shifts.offers.async_task'):
             (response, accept_queries), (result, finalize_queries) = self.race(

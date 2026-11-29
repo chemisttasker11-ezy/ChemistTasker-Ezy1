@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DeviceEventEmitter } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect, usePathname } from 'expo-router';
-import { getNotifications } from '@chemisttasker/shared-core';
+import { getAlerts } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { NOTIFICATIONS_READ_EVENT } from '@/features/notifications/events';
 
@@ -35,7 +35,7 @@ export function useShellChrome(notificationsRoute: string, navigate: (route: str
     if (user?.id == null || scopeRef.current !== accountKey) return;
     const id = ++generation.current;
     try {
-      const res: any = await getNotifications();
+      const res: any = await getAlerts();
       if (id !== generation.current || scopeRef.current !== accountKey) return;
       const count = typeof res?.unread_count === 'number'
         ? res.unread_count
@@ -97,3 +97,4 @@ export function useShellChrome(notificationsRoute: string, navigate: (route: str
 
   return { unreadCount: badgeAccount === accountKey ? unreadCount : 0, photoUrl, openNotifications };
 }
+

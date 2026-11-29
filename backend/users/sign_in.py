@@ -12,8 +12,8 @@ from users.models import User
 from users.sessions import build_authenticated_user_payload, issue_session_tokens
 from users.tokens import RefreshToken
 from users.two_factor import (
-    issue_trusted_device, lock_login_challenge, login_challenge, send_login_two_factor_email,
-    verify_two_factor_code,
+    issue_trusted_device, lock_login_challenge, login_challenge, mark_login_challenge_used,
+    send_login_two_factor_email, verify_two_factor_code,
 )
 
 
@@ -58,6 +58,7 @@ def complete_two_factor_login(request, *, client_kind, challenge_token, method, 
     if not verify_two_factor_code(user, state, method, code):
         return record_two_factor_failure(request, user)
 
+    mark_login_challenge_used(challenge_token)
     response = _issue_login(request, user, claims["remember_me"], claims["device_name"])
     if remember_device:
         response.data["trusted_device_token"] = issue_trusted_device(user, state, client_kind)

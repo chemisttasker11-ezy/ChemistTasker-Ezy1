@@ -23,6 +23,8 @@ from attendance.credentials import (
     get_pairing_notice_code,
     get_pin_notice_code,
     is_authorized_kiosk_manager,
+    manage_worker_pin,
+    pin_eligible_memberships,
     redeem_kiosk_pairing_code,
     revoke_kiosk_device,
     revoke_kiosk_device_by_credential,
@@ -355,6 +357,36 @@ class ManagerKioskDevicesView(APIView):
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
 
 
+class ManagerWorkerPinsView(APIView):
+    """Manage PINs only for eligible members at an authorized pharmacy."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        pharmacy_id = request.query_params.get("pharmacy_id", "")
+        if not str(pharmacy_id).isdigit():
+            return Response({"error": "A valid pharmacy_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        pharmacy = get_object_or_404(Pharmacy, pk=pharmacy_id)
+        if not is_authorized_kiosk_manager(request.user, pharmacy):
+            raise PermissionDenied("You are not authorized to manage PINs for this pharmacy.")
+        pins = WorkerPIN.objects.filter(membership__in=pin_eligible_memberships().filter(pharmacy=pharmacy)).select_related("membership__user")
+        return Response({"workers": [{"membership_id": p.membership_id,
+            "name": p.membership.user.get_full_name() or p.membership.user.username,
+            "locked": p.is_locked, "needs_setup": not p.has_usable_pin} for p in pins]})
+
+    def post(self, request):
+        membership_id = request.data.get("membership_id", "")
+        if not str(membership_id).isdigit():
+            return Response({"error": "A valid membership_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        membership = get_object_or_404(Membership.objects.select_related("pharmacy"), pk=membership_id)
+        try:
+            manage_worker_pin(request.user, membership, request.data.get("action"))
+        except DjangoPermissionDenied as exc:
+            raise PermissionDenied(str(exc))
+        except (DjangoValidationError, WorkerPIN.DoesNotExist) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"status": "ok"})
+
+
 class KioskWorkerEnrolView(APIView):
     """Verify an established worker PIN without creating attendance."""
 
@@ -606,7 +638,7 @@ class KioskWorkerPinStatusView(APIView):
                 }, status=status.HTTP_404_NOT_FOUND)
 
             worker = membership.user
-            has_pin = hasattr(membership, "worker_pin") and membership.worker_pin and bool(membership.worker_pin.pin_hash)
+            has_pin = hasattr(membership, "worker_pin") and membership.worker_pin and membership.worker_pin.has_usable_pin
             force_reset = bool(request.data.get("reset") or request.data.get("force_reset"))
             resend = bool(request.data.get("resend") or request.data.get("force_new"))
 
@@ -815,7 +847,7 @@ class KioskActiveStaffView(APIView):
                     "is_on_break": is_on_break,
                     "break_started_at": break_started_at,
                     "break_elapsed_seconds": break_elapsed_seconds,
-                    "has_pin": bool(wpin and wpin.pin_hash),
+                    "has_pin": bool(wpin and wpin.has_usable_pin),
                 })
 
             return Response({
@@ -886,7 +918,7 @@ class KioskStaffBreakActionView(APIView):
                     is_active=True,
                 ).first()
             )
-            has_pin = hasattr(membership, "worker_pin") and membership.worker_pin and bool(membership.worker_pin.pin_hash)
+            has_pin = hasattr(membership, "worker_pin") and membership.worker_pin and membership.worker_pin.has_usable_pin
 
             if has_pin:
                 if not pin:

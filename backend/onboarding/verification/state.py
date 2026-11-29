@@ -209,9 +209,10 @@ def require_ahpra_application(user):
 
 
 def require_public_ahpra(user, shift, *, schedule_recheck=True):
-    """Require booking credentials for workers outside the posting pharmacy's own staff, at every visibility."""
+    """Require public credentials for every public post and for other work outside the worker's own pharmacy."""
     features = verification_features()
-    if features.is_shift_pharmacy_employee(user, shift):
+    public_post = getattr(shift, 'visibility', None) == 'PLATFORM' and not getattr(shift, 'is_roster_container', False)
+    if not public_post and features.is_shift_pharmacy_employee(user, shift):
         return
     require_ahpra_application(user)
     features.require_shift_booking_onboarding(user)

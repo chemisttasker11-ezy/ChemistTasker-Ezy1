@@ -1,0 +1,81 @@
+"""Catalogue and idempotent entry point for domain alert producers.
+
+A producer supplies the same opaque event_key for every retry and only supplies
+recipient IDs it has already authorized. Content is intentionally generic.
+"""
+from django.contrib.auth import get_user_model
+from django.core.mail import send_mail
+from django.db import transaction
+
+from notifications.models import AlertEvent, AlertPreference, Notification
+from notifications.services import deliver_created_notification
+
+# kind: (category, mandatory, title)
+CATALOGUE = {
+    'offer_withdrawn': ('offers', False, 'An offer was withdrawn'),
+    'offer_declined': ('offers', False, 'An offer was declined'),
+    'offer_expired': ('offers', False, 'An offer expired'),
+    'acceptance_awaiting_payment': ('money', True, 'Payment is needed to confirm a booking'),
+    'booking_confirmed': ('confirmations', True, 'A booking was confirmed'),
+    'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
+    'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
+    'suspension_cancellation_confirmed': ('confirmations', True, 'A booking cancellation was confirmed'),
+    'duplicate_payment_refund': ('money', True, 'A duplicate payment refund was initiated'),
+    'reduced_date_proposed': ('offers', False, 'A booking date change needs your response'),
+    'reduced_date_accepted': ('offers', False, 'A booking date change was accepted'),
+    'reduced_date_declined': ('offers', False, 'A booking date change was declined'),
+    'roster_published': ('roster', False, 'Your roster was published'),
+    'roster_republished': ('roster', False, 'Your roster was updated'),
+}
+
+
+def emit_alert(*, event_key, kind, recipient_ids, action_url=''):
+    if kind not in CATALOGUE or not isinstance(event_key, str) or not event_key or len(event_key) > 200:
+        raise ValueError('A catalogue kind and stable event key are required')
+    # Only local paths are allowed; authorization is enforced by the destination.
+    if action_url and (not action_url.startswith('/') or action_url.startswith('//') or '\\' in action_url):
+        raise ValueError('Alert action URL must be a local path')
+    category, mandatory, title = CATALOGUE[kind]
+    for user in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True):
+        with transaction.atomic():
+            event, created = AlertEvent.objects.get_or_create(user=user, event_key=event_key, defaults={'kind': kind})
+            if not created:
+                if event.kind != kind:
+                    raise ValueError('Event key already used for another alert kind')
+                continue
+            pref = AlertPreference.objects.filter(user=user, category=category).first()
+            app_enabled = mandatory or pref is None or pref.app_enabled
+            email_enabled = mandatory or pref is None or pref.email_enabled
+            if app_enabled:
+                event.notification = Notification.objects.create(
+                    user=user, type=Notification.Type.ALERT, title=title,
+                    body='Open ChemistTasker for details.', action_url=action_url,
+                    payload={'kind': kind, 'category': category, 'important': mandatory},
+                )
+                transaction.on_commit(lambda n=event.notification: deliver_created_notification(n), robust=True)
+            event.email_status = 'pending' if email_enabled and user.email else 'skipped'
+            event.save(update_fields=['notification', 'email_status'])
+            if event.email_status == 'pending':
+                transaction.on_commit(lambda pk=event.pk: queue_alert_email(pk), robust=True)
+
+
+def deliver_alert_email(event_id):
+    # Claim before sending. A crash or transport exception leaves 'uncertain',
+    # never automatically resent: SMTP cannot guarantee exactly-once delivery.
+    claimed = AlertEvent.objects.filter(pk=event_id, email_status='pending').update(email_status='uncertain')
+    if not claimed:
+        return
+    event = AlertEvent.objects.select_related('user').get(pk=event_id)
+    try:
+        sent = send_mail(CATALOGUE[event.kind][2], 'Open ChemistTasker for details.', None, [event.user.email])
+    except Exception:
+        return
+    if sent:
+        AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='sent')
+
+
+
+def queue_alert_email(event_id):
+    from notifications.tasks import deliver_alert_email_task
+    deliver_alert_email_task.delay(event_id)
+

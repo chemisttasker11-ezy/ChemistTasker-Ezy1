@@ -1,9 +1,9 @@
-import React, { useRef, useState, useCallback } from 'react';
-import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitter } from 'react-native';
-import { Text, Surface, Icon, IconButton, Badge, Button } from 'react-native-paper';
+import React, { useRef, useState, useCallback, useEffect } from 'react';
+import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitter, AppState } from 'react-native';
+import { Text, Surface, Icon, IconButton, Badge, Button, Switch } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getNotifications, markNotificationsAsRead } from '@chemisttasker/shared-core';
+import { getAlerts, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -18,6 +18,7 @@ import {
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { NOTIFICATIONS_READ_EVENT } from './events';
+import { fetchWsTicket } from '@/utils/apiClient';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
 
 type Notification = {
@@ -35,15 +36,20 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { user, hasCapability } = useAuth();
   // /admin/notifications opens admin routes even though a delegated admin's role is PHARMACIST, OWNER etc.
-  const persona = shiftPersonaFromPath(usePathname());
+  const pathname = usePathname();
+  const settingsView = pathname === '/alert-settings';
+  const persona = shiftPersonaFromPath(pathname);
   const adminCan = useAdminCan();
   const accountId = String(user?.id ?? 'signed-out');
   const visibleAccount = useRef(accountId);
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [preferences, setPreferences] = useState<Awaited<ReturnType<typeof getAlertPreferences>> | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [readError, setReadError] = useState('');
+  const [preferenceError, setPreferenceError] = useState('');
   const [olderError, setOlderError] = useState('');
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -81,7 +87,7 @@ export default function NotificationsScreen() {
       moreLoadingRef.current = false;
       setLoadingMore(false);
       setRefreshing(false);
-      if (user?.id != null) void fetchNotifications(true, 1);
+      if (user?.id != null) void fetchNotifications(false, 1);
       else { setNotifications([]); setLoading(false); }
       return () => {
         generation.current += 1;
@@ -122,7 +128,7 @@ export default function NotificationsScreen() {
       setOlderError('');
     }
     try {
-      const response = await getNotifications(page);
+      const response = await getAlerts(page);
       if (request !== generation.current || !currentAccount()) return;
       if (!Array.isArray(response) && !Array.isArray((response as any)?.results)) {
         throw new Error('Unexpected notifications response.');
@@ -142,7 +148,7 @@ export default function NotificationsScreen() {
           // Do not tell the shell or the user that a read was recorded until
           // the server actually confirms the mutation.
           try {
-            await markNotificationsAsRead(unreadIds);
+            await markAlertsRead(unreadIds);
             if (request !== generation.current || !currentAccount()) return;
             unreadIds.forEach(id => locallyReadIds.current.add(id));
             setNotifications(previous => previous.map(row =>
@@ -167,11 +173,73 @@ export default function NotificationsScreen() {
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    let socket: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const connect = async () => {
+      const ticket = await fetchWsTicket();
+      if (!active) return;
+      if (!ticket) { retry = setTimeout(connect, 15000); return; }
+      const base = process.env.EXPO_PUBLIC_WS_URL || process.env.EXPO_PUBLIC_API_URL || '';
+      const wsBase = (base.endsWith('/api') ? base.slice(0, -4) : base).replace(/^http/, 'ws').replace(/\/$/, '');
+      try {
+        socket = new WebSocket(`${wsBase}/ws/notifications/?ticket=${encodeURIComponent(ticket)}`);
+        socket.onopen = () => { if (active) void fetchNotifications(false, 1); };
+        socket.onmessage = event => {
+          try {
+            const data = JSON.parse(event.data);
+            if (active && ['notification.created', 'notification.updated', 'notification.counter'].includes(data.type)) void fetchNotifications(false, 1);
+          } catch { /* Ignore malformed transport events. */ }
+        };
+        socket.onclose = () => { if (active) retry = setTimeout(connect, 5000); };
+      } catch { if (active) retry = setTimeout(connect, 15000); }
+    };
+    setPreferences(null);
+    if (user?.id != null) {
+      void getAlertPreferences().then(value => { if (active) setPreferences(value); }).catch(() => { if (active) setPreferenceError('Could not load alert preferences.'); });
+      void connect();
+    }
+    return () => { active = false; if (retry) clearTimeout(retry); socket?.close(); };
+  }, [accountId]);
+
+  const changePreference = async (category: string, channel: 'app_enabled' | 'email_enabled', value: boolean) => {
+    if (savingPreferences) return;
+    setSavingPreferences(true);
+    try {
+      const result = await updateAlertPreferences(category, { [channel]: value });
+      if (currentAccount()) { setPreferences(result); setPreferenceError(''); }
+    } catch { if (currentAccount()) setPreferenceError('Could not save alert preferences.'); }
+    finally { if (currentAccount()) setSavingPreferences(false); }
+  };
+  // Refresh while visible, and immediately on resume. Push or socket delivery is
+  // advisory; durable server state remains authoritative.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active' && currentAccount()) void fetchNotifications(false, 1);
+    });
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && currentAccount()) void fetchNotifications(false, 1);
+    }, 15000);
+    return () => { sub.remove(); clearInterval(timer); };
+  }, [accountId]);
+
+  const markAll = async () => {
+    try {
+      await markAlertsRead();
+      if (!currentAccount()) return;
+      locallyReadIds.current.clear();
+      await fetchNotifications(false, 1);
+      DeviceEventEmitter.emit(NOTIFICATIONS_READ_EVENT);
+    } catch (failure: any) {
+      if (currentAccount()) setReadError(failure?.message || 'Unable to mark alerts as read.');
+    }
+  };
   const onRefresh = async () => {
     const token = ++refreshGeneration.current;
     const owner = accountId;
     setRefreshing(true);
-    await fetchNotifications(true, 1);
+    await fetchNotifications(false, 1);
     if (currentAccount() && owner === accountId && token === refreshGeneration.current) {
       setRefreshing(false);
     }
@@ -182,7 +250,7 @@ export default function NotificationsScreen() {
     const owner = accountId;
     if (!currentAccount()) return;
     try {
-      await markNotificationsAsRead([id]);
+      await markAlertsRead([id]);
       if (request !== generation.current || owner !== accountId || !currentAccount()) return;
       locallyReadIds.current.add(id);
       setNotifications(previous =>
@@ -199,7 +267,7 @@ export default function NotificationsScreen() {
 
   const loadOlder = () => {
     if (nextPage == null || moreLoadingRef.current || loading || refreshing) return;
-    void fetchNotifications(true, nextPage);
+    void fetchNotifications(false, nextPage);
   };
 
   const getIconForType = (type: string) => {
@@ -218,6 +286,10 @@ export default function NotificationsScreen() {
   const handleNotificationPress = (item: Notification) => {
     if (!item.readAt) {
       void markAsRead(item.id);
+    }
+    if (item.payload?.kind === 'roster_published' || item.payload?.kind === 'roster_republished') {
+      router.push('/my-roster' as any);
+      return;
     }
     const kioskRoute = String(item.actionUrl || '');
     if (kioskRoute === '/kiosk-link?source=kiosk' || /^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(kioskRoute) || kioskRoute === '/attendance-pin?show_setup_code=1') {
@@ -309,7 +381,7 @@ export default function NotificationsScreen() {
         <View style={styles.contentContainer}>
           <View style={styles.headerRow}>
             <Text variant="titleSmall" style={styles.title}>
-              {item.title}
+              {item.title}{item.payload?.important === true ? ' · Important' : ''}
             </Text>
             <Text variant="bodySmall" style={styles.time}>
               {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}
@@ -342,33 +414,33 @@ export default function NotificationsScreen() {
         </View>
       ) : (
         <FlatList
-          data={shownNotifications}
+          data={settingsView ? [] : shownNotifications}
           renderItem={renderItem}
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContent}
           onEndReachedThreshold={0.5}
-          onEndReached={loadOlder}
+          onEndReached={settingsView ? undefined : loadOlder}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          ListHeaderComponent={loadError || readError ? <Surface elevation={0} style={styles.errorCard}>
+          ListHeaderComponent={<><Button onPress={() => settingsView ? router.back() : router.push("/alert-settings" as any)}>{settingsView ? "Back to alerts" : "Alert settings"}</Button>{!settingsView && <Button onPress={() => void markAll()}>Mark all as read</Button>}{settingsView && <><Text variant="titleMedium">Alert preferences</Text>{preferenceError ? <><Text accessibilityRole="alert">{preferenceError}</Text><Button onPress={() => void getAlertPreferences().then(value => { if (currentAccount()) { setPreferences(value); setPreferenceError(''); } }).catch(() => { if (currentAccount()) setPreferenceError('Could not load alert preferences.'); })}>Retry preferences</Button></> : null}<Text>Confirmations, money and security alerts are mandatory.</Text>{preferences && Object.entries(preferences.categories).map(([category, value]) => <View key={category}><Text variant="titleSmall">{category}</Text><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>In app</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} in app`} value={value.app_enabled} onValueChange={v => void changePreference(category, "app_enabled", v)} /></View><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>Email</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} email`} value={value.email_enabled} onValueChange={v => void changePreference(category, "email_enabled", v)} /></View></View>)}</>}{loadError || readError ? <Surface elevation={0} style={styles.errorCard}>
             {loadError ? <>
               <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
               <Text style={styles.errorBody}>{loadError}</Text>
-              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(true, 1)}>Try again</Button>
+              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Try again</Button>
             </> : null}
             {readError ? <>
               <Text accessibilityRole="alert" style={styles.errorTitle}>Read status could not be saved</Text>
               <Text style={styles.errorBody}>{readError}</Text>
-              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(true, 1)}>Retry read status</Button>
+              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Retry read status</Button>
             </> : null}
-          </Surface> : undefined}
-          ListFooterComponent={nextPage != null || olderError || loadingMore ? <View style={styles.footer}>
+          </Surface> : null}</>}
+          ListFooterComponent={!settingsView && (nextPage != null || olderError || loadingMore) ? <View style={styles.footer}>
             {olderError ? <Text accessibilityRole="alert" style={styles.errorBody}>{olderError}</Text> : null}
             <Button mode="outlined" contentStyle={styles.retryTouch} loading={loadingMore}
               disabled={loadingMore || nextPage == null} onPress={loadOlder}>
               {olderError ? 'Retry older notifications' : 'Load older notifications'}
             </Button>
           </View> : undefined}
-          ListEmptyComponent={loadError ? undefined : (
+          ListEmptyComponent={loadError || settingsView ? undefined : (
             <View style={styles.emptyState}>
               <Text variant="titleMedium" style={styles.emptyTitle}>
                 No notifications
@@ -460,3 +532,11 @@ const styles = StyleSheet.create({
   errorBody: { color: colors.textPrimary },
   retryTouch: { minHeight: touch.min },
 });
+
+
+
+
+
+
+
+

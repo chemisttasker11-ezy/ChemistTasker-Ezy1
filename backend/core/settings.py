@@ -269,6 +269,11 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'deliver-pending-alert-emails': {
+        'task': 'notifications.tasks.deliver_pending_alert_emails',
+        'schedule': 60.0,
+        'options': {'queue': 'notifications'},
+    },
     'expire-shift-payment-reservations': {
         'task': 'billing.tasks.expire_payment_reservations',
         'schedule': 60.0,
@@ -739,3 +744,4 @@ if not USE_REDIS_CHANNEL_LAYER:
 # Anonymous community publication is available in local DEBUG sessions while
 # production deployments still require an explicit opt-in.
 PUBLIC_COMMUNITY_ENABLED = env.bool("PUBLIC_COMMUNITY_ENABLED", default=DEBUG)
+

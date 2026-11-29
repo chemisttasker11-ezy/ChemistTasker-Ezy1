@@ -503,6 +503,7 @@ class ShiftSlotAssignment(models.Model):
     settlement_channel = models.CharField(max_length=16, blank=True)
     engagement_kind = models.CharField(max_length=32, blank=True)
     engagement_terms_snapshot = models.JSONField(default=dict, blank=True)
+    booking_amendment = models.JSONField(default=dict, blank=True)
     engagement_terms_accepted_at = models.DateTimeField(null=True, blank=True)
     payroll_activated_at = models.DateTimeField(null=True, blank=True)
     source_offer = models.ForeignKey(
@@ -708,6 +709,7 @@ class ShiftOffer(models.Model):
     settlement_channel = models.CharField(max_length=16, blank=True)
     engagement_kind = models.CharField(max_length=32, blank=True)
     engagement_terms_snapshot = models.JSONField(default=dict, blank=True)
+    reduced_date_proposal = models.JSONField(default=dict, blank=True)
     engagement_terms_accepted_at = models.DateTimeField(null=True, blank=True)
     payroll_activated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -906,3 +908,17 @@ class ShiftSubmissionReceipt(models.Model):
     class Meta:
         app_label = "client_profile"
         constraints = [models.UniqueConstraint(fields=["user", "operation", "key"], name="shift_submission_user_operation_key")]
+
+
+class SuspensionRepostCredit(models.Model):
+    """Keep the fee waiver for the exact occurrence withdrawn after confirmed suspension."""
+    pharmacy_id = models.PositiveBigIntegerField()
+    shift_id = models.PositiveBigIntegerField()
+    slot_id = models.PositiveBigIntegerField()
+    work_date = models.DateField()
+    cancelled_assignment_id = models.PositiveBigIntegerField(unique=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        app_label = 'client_profile'
+        indexes = [models.Index(fields=['shift_id', 'used_at'], name='shift_suspension_repost_open')]

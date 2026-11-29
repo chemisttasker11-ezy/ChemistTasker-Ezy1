@@ -1,3 +1,4 @@
+import { AwaitingBookingReview } from './AwaitingBookingReview';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Typography, Box, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -104,6 +105,7 @@ export default function CommunityShiftsPage({
     activeTabOverride ?? 'browse'
   );
   const [offers, setOffers] = useState<ShiftOffer[]>([]);
+  const [awaitingBookings, setAwaitingBookings] = useState<ShiftOffer[]>([]);
   const [offersLoading, setOffersLoading] = useState(false);
   const [termsOffers, setTermsOffers] = useState<ShiftOffer[]>([]);
   const [termsConfirming, setTermsConfirming] = useState(false);
@@ -422,7 +424,11 @@ export default function CommunityShiftsPage({
   const loadOffers = useCallback(async () => {
     setOffersLoading(true);
     try {
-      const pending = await fetchShiftOffersService({ status: 'PENDING' });
+      const [pending, awaiting] = await Promise.all([
+        fetchShiftOffersService({ status: 'PENDING' }),
+        fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT' }),
+      ]);
+      setAwaitingBookings(awaiting.filter((offer) => offer.shiftDetail?.visibility !== 'PLATFORM'));
       setOffers(pending as ShiftOffer[]);
     } catch (err) {
       console.error('Failed to load offers', err);
@@ -548,6 +554,7 @@ export default function CommunityShiftsPage({
                 border: `1px dashed ${alpha(theme.palette.divider, 0.8)}`,
               }}
             >
+              {!offersLoading && <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />}
               {offersLoading ? (
                 <Typography color="text.secondary">Loading offers...</Typography>
               ) : offerShifts.length === 0 ? (

@@ -1,0 +1,72 @@
+Waiting for the initial Playwright inspection of the Expo app (`http://127.0.0.1:5197`) to complete.
+Waiting for the Expo app diagnostic check to finish.
+Waiting for the Expo sign-in and Home inspection script to finish.
+Waiting for the Expo Notifications and Alert Settings inspection script to finish.
+Waiting for the Expo Alert Settings inspection and toggle persistence test to finish. ү
+
+Waiting for the Alert Settings toggle persistence check and Vite login inspection to finish. ү
+
+Waiting for the Vite network/console diagnostic check to finish. ү
+
+Waiting for the Vite request and reconnect diagnostic check to finish. ү
+
+Waiting for the Vite page error and console log check to finish. ү
+
+Waiting for the Vite request and DOM inspection check to finish. ү
+
+Waiting for the Vite reconnect and route check to finish. ү
+
+Waiting for the Vite initialization check to finish. ү
+
+
+Waiting for the Vite error diagnostic check to finish. ү
+
+Waiting for the mark-read, Vite check, and mark-all-read script to finish. ү
+
+### Screenshots (Expo web export, phone viewport (not native), plus Vite blocker capture)
+
+| Screenshot | Label | URL | Viewport | What it proves |
+|---|---|---|---|---|
+| [01-expo-notifications-list.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/01-expo-notifications-list.png) | Expo web export, phone viewport (not native) | `http://127.0.0.1:5197/pharmacist/notifications` | `390 x 844` | Opened via the Home header bell (`Notifications, 2 unread`). Shows `"A booking was confirmed · Important"` sorted above ordinary rows, distinct unread styling (lavender `#EFE9FD` card, `4px` purple `#5222B8` left border, red bell dot, checkmark button) vs. read styling (`"Your roster was updated"` on white `#FFFFFF` with no left border, dot, or checkmark), and confirms `"Chat stays in Messages"` is absent. |
+| [02-expo-alert-settings.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/02-expo-alert-settings.png) | Expo web export, phone viewport (not native) | `http://127.0.0.1:5197/alert-settings` | `390 x 844` | Opened via the visible `Alert settings` control. Shows `offers` and `roster` each have `In app` and `Email` switches (all initially ON) and the notice `"Confirmations, money and security alerts are mandatory."` plus visible `"Back to alerts"` control. |
+| [03-expo-alert-settings-toggled.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/03-expo-alert-settings-toggled.png) | Expo web export, phone viewport (not native) | `http://127.0.0.1:5197/alert-settings` | `390 x 844` | After toggling `offers in app` OFF (`True` → `False`), navigating back to `/pharmacist/notifications`, and reopening Alert settings: confirms the OFF state persisted across navigation. (Restored back to `True` afterward.) |
+| [04-expo-before-mark-one-read.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/04-expo-before-mark-one-read.png) | Expo web export, phone viewport (not native) | `http://127.0.0.1:5197/pharmacist/notifications` | `390 x 844` | Baseline before marking one unread alert read: both `"A booking was confirmed · Important"` and `"A booking date change needs your response"` render in the unread state with `Mark notification as read` buttons. |
+| [05-expo-after-mark-one-read.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/05-expo-after-mark-one-read.png) | Expo web export, phone viewport (not native) | `http://127.0.0.1:5197/pharmacist/notifications` | `390 x 844` | After clicking `Mark notification as read` on `"A booking date change needs your response"`: that row now renders with read styling (white background, no left purple border, no red dot, no checkmark button) while `"A booking was confirmed · Important"` remains unread. |
+| [06-vite-blocker-error.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/06-vite-blocker-error.png) | Vite web app (blocker capture — not accepted) | `http://127.0.0.1:5191/` | `1280 x 800` | Separate tab check of the Vite app fails on load (same on `/login` and `/dashboard/alerts`) with `"Unable to connect to your account. Please retry. / The request could not be completed. / RECONNECT"` before login is reachable. |
+| [07-expo-after-mark-all-read.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/07-expo-after-mark-all-read.png) | Expo web export, phone viewport (not native) | `http://127.0.0.1:5197/pharmacist/notifications` | `390 x 844` | After clicking `Mark all as read`: all three notification rows render in the read state with zero remaining per-row checkmark buttons; navigating back to Home also cleared the header bell badge (`Notifications`, no unread count). |
+
+---
+
+### Findings (Impeccable + UI/UX Pro Max Critique, max 10)
+
+1. **Touch targets below the 44×44 pt minimum on Notifications** — [01-expo-notifications-list.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/01-expo-notifications-list.png), [04-expo-before-mark-one-read.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/04-expo-before-mark-one-read.png)  
+   Each per-row `Mark notification as read` checkmark button measures `36 x 36 px`, and both `Alert settings` and `Mark all as read` measure `358 x 38 px` (38 px height < 44 pt).
+
+2. **Undersized switches with zero vertical gap on Alert Settings** — [02-expo-alert-settings.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/02-expo-alert-settings.png), [03-expo-alert-settings-toggled.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/03-expo-alert-settings-toggled.png)  
+   All four switch inputs (`offers in app`, `offers email`, `roster in app`, `roster email`) measure `40 x 20 px` (< 44 pt) and are stacked with `0 px` vertical spacing (`In app` at `y: 114, h: 20` directly above `Email` at `y: 134, h: 20`), so adjacent toggle thumbs visually touch and invite mis-taps. `Back to alerts` is also `358 x 38 px` (< 44 pt height).
+
+3. **Mandatory categories are only stated in prose, not shown as always-on rows** — [02-expo-alert-settings.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/02-expo-alert-settings.png)  
+   Instead of displaying `Confirmations`, `Money`, and `Security` as explicit locked/always-on rows alongside `Offers` and `Roster`, the screen only prints a single sentence: `"Confirmations, money and security alerts are mandatory."`
+
+4. **Unpolished Alert Settings layout, raw lowercase category keys, and inconsistent back navigation** — [02-expo-alert-settings.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/02-expo-alert-settings.png), [03-expo-alert-settings-toggled.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/03-expo-alert-settings-toggled.png)  
+   Category titles render as raw lowercase keys (`"offers"`, `"roster"`), controls use `"In app"` without cards, dividers, or section rhythm, and the screen drops the standard top header bar + `<` back icon used on Notifications in favor of a centered text-only `"Back to alerts"` button. Both Alert Settings and Notifications also fall back to browser serif typography on web export.
+
+5. **Hidden Dashboard elements leak into Notifications keyboard focus order** — [01-expo-notifications-list.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/01-expo-notifications-list.png)  
+   On `/pharmacist/notifications`, pressing `Tab` steps through 10 underlying Dashboard controls (`Open profile`, `Finish profile`, `All shifts`, `Browse shifts`, `Invoices`, `No unpaid invoices`, `New invoice`) that remain focusable in the background DOM before focus reaches the Notifications `Go back` button.
+
+6. **Notifications action stack creates dead header space and 0 px clearance above the first card** — [01-expo-notifications-list.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/01-expo-notifications-list.png), [07-expo-after-mark-all-read.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/07-expo-after-mark-all-read.png)  
+   `Alert settings` and `Mark all as read` are stacked as two full-width centered links (`y: 73` and `y: 111`), leaving `0 px` gap between `Mark all as read` (`y: 111, h: 38`) and the top notification card (`y: 149`), visible when the pill highlight appears in `07-expo-after-mark-all-read.png`. `Mark all as read` also stays visible and interactive when 0 unread alerts remain.
+
+7. **Orphaned `"· Important"` label wraps poorly and lacks visual distinction** — [01-expo-notifications-list.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/01-expo-notifications-list.png), [04-expo-before-mark-one-read.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/04-expo-before-mark-one-read.png)  
+   `"A booking was confirmed · Important"` breaks across two lines with a trailing middot (`"A booking was confirmed ·"` / `"Important"`), and `Important` uses the same `16 px` weight-500 text styling as the notification title instead of a pill or badge.
+
+8. **Misaligned active bottom tab and sub-12 px tab labels** — [01-expo-notifications-list.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/01-expo-notifications-list.png), [05-expo-after-mark-one-read.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/05-expo-after-mark-one-read.png)  
+   Even when opened from the Home bell, the bottom tab bar highlights `More`, and all five tab labels (`Home`, `Shifts`, `Invoices`, `Chat`, `More`) render at `11.5 px` (below 12 px).
+
+*(Notes that passed: text contrast on all visible Notifications and Alert Settings elements measured 7.74:1 to 18.18:1, and both screens provide a visible way back — `Go back` at `44 x 44 px` on Notifications and `Back to alerts` on Alert Settings.)*
+
+---
+
+### Blockers
+
+- **Vite web app at `http://127.0.0.1:5191` fails to initialize (blocks Steps 5 and Vite reload in Step 6):** Every route tested on `http://127.0.0.1:5191` (`/`, `/login`, `/dashboard/alerts`) throws `Error("Invalid API base URL.")` during startup/session check before issuing any network request and renders `"Unable to connect to your account. Please retry. / The request could not be completed. / RECONNECT"` ([06-vite-blocker-error.png](file:///<owner-home>/Downloads/chemisttasker-Frontend-main/playground/grill-m1-m14-approved-20261129/m14-visual-expo/06-vite-blocker-error.png)). Cross-tab sign-in, opening `/dashboard/alerts` via the Vite top-bar bell → `"See all"`, and confirming shared read state on Vite could not be completed.

@@ -50,6 +50,9 @@ from client_profile.models import (
     Membership,
     Organization,
     OwnerOnboarding,
+    PharmacistOnboarding,
+    OtherStaffOnboarding,
+    ExplorerOnboarding,
     Pharmacy,
     PharmacyAdmin,
     Shift,
@@ -71,6 +74,9 @@ SECURITY_SCHEMA_MODELS = (
     User,
     Organization,
     OwnerOnboarding,
+    PharmacistOnboarding,
+    OtherStaffOnboarding,
+    ExplorerOnboarding,
     Pharmacy,
     PharmacyAdmin,
     Chain,
@@ -126,6 +132,9 @@ class KioskQrPinSecurityTests(unittest.TestCase):
                 "client_profile_chain",
                 "client_profile_pharmacyadmin",
                 "client_profile_pharmacy",
+                "client_profile_pharmacistonboarding",
+                "client_profile_otherstaffonboarding",
+                "client_profile_exploreronboarding",
                 "client_profile_owneronboarding",
                 "client_profile_organization",
                 "users_user",
@@ -272,7 +281,7 @@ class KioskQrPinSecurityTests(unittest.TestCase):
         self.assertEqual(worker_pin.failed_attempts, 4)
         self.assertFalse(worker_pin.is_locked)
 
-        # 5th failed attempt -> locks out for 15 minutes
+        # 5th failed attempt -> locks out for 5 minutes
         valid, mem, reason = verify_kiosk_worker_pin(device, self.worker_user.email, "0000")
         self.assertFalse(valid)
         self.assertEqual(reason, "PIN_LOCKED")

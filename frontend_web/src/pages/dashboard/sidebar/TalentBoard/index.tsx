@@ -13,6 +13,7 @@ import { useTalentFeed } from "./hooks/useTalentFeed";
 import { useTalentFilters } from "./hooks/useTalentFilters";
 import PitchDialog, { PitchFormState } from "./components/PitchDialog";
 import AvailabilitySidebar from "./components/AvailabilitySidebar";
+import { TalentOfferDialog } from './components/TalentOfferDialog';
 import TalentCardV2 from "./components/TalentCardV2";
 import DashboardContentState from "../../../../components/dashboard/DashboardContentState";
 import FiltersSidebar, { TalentFilterState } from "./components/FiltersSidebar";
@@ -88,6 +89,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedCalendarCandidate, setSelectedCalendarCandidate] = useState<Candidate | null>(null);
+  const [talentOffer, setTalentOffer] = useState<{candidate: Candidate; dates: string[]} | null>(null);
   const [isPostShiftModalOpen, setIsPostShiftModalOpen] = useState(false);
   const [previousSearch, setPreviousSearch] = useState(location.search);
   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
@@ -237,8 +239,13 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     [publicMode, onRequireLogin]
   );
 
-  const handleRequestBooking = useCallback((candidate: Candidate, dates: string[]) => {
+  const handleRequestBooking = useCallback((candidate: Candidate, dates: string[], newDirect = false) => {
     if (!canRequestBooking) return;
+    if (candidate.referenceCode && !newDirect) {
+      setSelectedCalendarCandidate(null);
+      setTalentOffer({ candidate, dates });
+      return;
+    }
     const targetUserId = candidate.authorUserId ?? candidate.explorerUserId ?? null;
     if (!targetUserId) return;
     const uniqueDates = Array.from(new Set(dates)).sort();
@@ -864,6 +871,19 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
 
   return (
     <Box sx={{ width: "100%", color: "text.primary" }}>
+      {talentOffer?.candidate.referenceCode && (
+        <TalentOfferDialog
+          reference={talentOffer.candidate.referenceCode}
+          role={resolveTalentBookingRole(talentOffer.candidate.rawRoleCategory,
+            talentOffer.candidate.explorerRoleType, talentOffer.candidate.role) || undefined}
+          dates={talentOffer.dates}
+          onClose={() => setTalentOffer(null)}
+          onCreateDirect={talentOffer.candidate.authorUserId || talentOffer.candidate.explorerUserId ? () => {
+            handleRequestBooking(talentOffer.candidate, talentOffer.dates, true);
+            setTalentOffer(null);
+          } : undefined}
+        />
+      )}
       {selectedCalendarCandidate && (
         <AvailabilitySidebar
           candidate={selectedCalendarCandidate}

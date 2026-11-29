@@ -26,6 +26,7 @@ from notifications.models import Notification
 from onboarding.models import PharmacistOnboarding
 from organizations.models import Chain, Organization, Pharmacy
 from workforce.models import RosterPeriod
+from shifts.engagement import _offer_occurrences
 from shifts.models import (
     Shift,
     ShiftCounterOffer,
@@ -40,6 +41,11 @@ from shifts.models import (
 
 API = "/api/v1/"
 DAY = date.today() + timedelta(days=10)
+
+
+def occurrence_terms(*, shift, offer, **kwargs):
+    # M1 rule: Acceptance freezes the offered occurrences.
+    return {'occurrences': _offer_occurrences(shift, offer)}
 
 
 @contextmanager
@@ -155,7 +161,8 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertEqual(accepted.status_code, 200, accepted.data)
         offer.refresh_from_db()
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
-        self.assert_delivery_identity(self.candidate, "shift_confirmed", sent, "Anonymous Pharmacy")
+        # M1 rule: Acceptance awaits manager confirmation and preserves anonymity.
+        self.assert_delivery_identity(self.candidate, "shift_acceptance_awaiting_confirmation", sent, "Anonymous Pharmacy")
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_name"], self.pharmacy.name)
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_abn"], "51 824 753 556")
         snapshot = self.client.get(url).data["engagement_terms_snapshot"]
@@ -165,6 +172,9 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertEqual(owner_view["engagement_terms_snapshot"], offer.engagement_terms_snapshot)
         self.assertEqual(owner_view["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
 
+        PharmacistOnboarding.objects.filter(user=self.candidate).update(
+            gov_id_verified=True, indemnity_certificate="indemnity.pdf", indemnity_expiry=DAY,
+        )
         finalize_shift_offer(offer)
         booked = self.client.get(url).data
         self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
@@ -352,12 +362,17 @@ class ExpressInterestTests(ShiftActionFixture):
         self.assertEqual([e["template"] for e in sent], ["emails/shift_interest.html"])
 
     def test_unverified_favourite_is_refused_but_own_employee_can_apply(self):
-        for employment, expected in (("LOCUM", 403), ("FULL_TIME", 201)):
+        # M1 rule: Public posts require verification for own staff, who can still apply on own-team tiers.
+        for employment, visibility, route, expected in (
+            ("LOCUM", "PLATFORM", "public-shifts", 403),
+            ("FULL_TIME", "PLATFORM", "public-shifts", 403),
+            ("FULL_TIME", "FULL_PART_TIME", "shifts", 201),
+        ):
             worker = self.worker(employment_type=employment, verified=False)
             for anonymous in (False, True):
-                with self.subTest(employment=employment, anonymous=anonymous):
-                    shift = self.shift(visibility="PLATFORM", post_anonymously=anonymous)
-                    response, _ = self.post(worker, f"public-shifts/{shift.id}/express_interest/")
+                with self.subTest(employment=employment, visibility=visibility, anonymous=anonymous):
+                    shift = self.shift(visibility=visibility, post_anonymously=anonymous)
+                    response, _ = self.post(worker, f"{route}/{shift.id}/express_interest/")
                     self.assertEqual(response.status_code, expected, response.data)
                     self.assertEqual(ShiftInterest.objects.filter(shift=shift, user=worker).exists(), expected == 201)
 
@@ -528,8 +543,16 @@ class AcceptUserTests(ShiftActionFixture):
         ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date, user=self.worker())
         response, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {"user_id": worker.id})
         self.assertEqual((response.status_code, response.data["detail"]), (400, "This shift is already locked or awaiting payment."))
+        self.assertFalse(shift.offers.exists())
         missing, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {})
         self.assertEqual((missing.status_code, missing.data["detail"]), (400, "user_id is required"))
+        # M1 rule: Another open date still allows a whole-shift offer.
+        slot.is_recurring = True
+        slot.recurring_days = list(range(7))
+        slot.recurring_end_date = slot.date + timedelta(days=1)
+        slot.save(update_fields=["is_recurring", "recurring_days", "recurring_end_date"])
+        available, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {"user_id": worker.id})
+        self.assertEqual(available.status_code, 200, available.data)
 
     def test_a_worker_cannot_send_offers(self):
         worker = self.worker()
@@ -551,6 +574,8 @@ class CounterOfferTests(ShiftActionFixture):
         return response, sent
 
     def test_unverified_workers_can_receive_only_chain_and_organization_offers(self):
+        from shifts.finalize import finalize_shift_offer
+
         org = Organization.objects.create(name="Booking organization")
         self.pharmacy.organization = org
         self.pharmacy.save(update_fields=["organization"])
@@ -602,11 +627,15 @@ class CounterOfferTests(ShiftActionFixture):
                     self.assertEqual(notices.count(), 1)
 
                     offer = ShiftOffer.objects.get(pk=offered.data["offer_id"])
-                    with mock.patch("shifts.engagement.build_shift_engagement_terms", return_value={}), \
+                    with mock.patch("shifts.engagement.build_shift_engagement_terms", side_effect=occurrence_terms), \
                             mock.patch("billing.utils.get_billing_state_for_pharmacy", return_value="FREE"):
                         confirmed, _ = self.post(worker, f"shift-offers/{offer.pk}/accept/")
                     self.assertEqual(confirmed.status_code, 200, confirmed.data)
                     offer.refresh_from_db()
+                    # M1 rule: A posted offer awaits manager confirmation even when no fee is due.
+                    self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+                    self.assertFalse(offer.slot_assignments.exists())
+                    finalize_shift_offer(offer)
                     self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED)
                     assignment = ShiftSlotAssignment.objects.get(shift=shift, slot=slot)
                     self.assertEqual((assignment.user_id, assignment.source_offer_id), (worker.pk, offer.pk))
@@ -1219,7 +1248,7 @@ class BookingSafetyTests(ShiftActionFixture):
 
     def accept(self, offer, payment=True):
         from billing.utils import BILLING_STATE_PAYMENT_REQUIRED
-        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=occurrence_terms), \
                 mock.patch('billing.utils.get_billing_state_for_pharmacy',
                            return_value=BILLING_STATE_PAYMENT_REQUIRED if payment else 'FREE'), \
                 mock.patch('shifts.offers.notify_shift_users'), mock.patch('shifts.offers.async_task'), \
@@ -1239,13 +1268,18 @@ class BookingSafetyTests(ShiftActionFixture):
             response = self.accept(offer)
         self.assertEqual(response.status_code, 200, response.data)
         offer.refresh_from_db()
-        self.assertEqual(offer.pay_by_at, now + timedelta(hours=24))
+        # M1 rule: Posted acceptance uses the 48-hour offer window, capped at the start of work.
+        self.assertEqual(offer.pay_by_at, now + timedelta(hours=48))
         self.assertFalse(shift.fulfillment_checkouts.exists())
 
     def test_bl12_accept_rejects_a_confirmed_booking_on_another_shift(self):
+        from shifts.finalize import finalize_shift_offer
+
         worker = self.worker()
         first = self.offer(self.shift(), worker)
         self.assertEqual(self.accept(first, payment=False).status_code, 200)
+        # M1 rule: A posted acceptance creates an assignment only after booking is confirmed.
+        finalize_shift_offer(first)
         offer = self.offer(self.shift(), worker)
 
         response = self.accept(offer)
@@ -1275,21 +1309,27 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         self.assertFalse(offer.shift.slot_assignments.exists())
 
-    def test_bl12_accept_rejects_overlap_with_another_unpaid_hold(self):
+    def test_bl12_posted_acceptances_can_overlap_until_booking(self):
+        from rest_framework.exceptions import ValidationError
+        from shifts.finalize import finalize_shift_offer
+
         worker = self.worker()
         held = self.offer(self.shift(), worker)
         self.assertEqual(self.accept(held).status_code, 200)
-        ShiftOffer.objects.filter(pk=held.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
         second = self.offer(self.shift(), worker)
 
         response = self.accept(second, payment=False)
 
-        self.assertIn(response.status_code, (400, 409), response.data)
-        self.assertIn(f'{DAY} 09:00', str(response.data['detail']))
-        held.refresh_from_db()
+        # M1 rule: Unpaid posted acceptances can overlap and the first committed booking wins.
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(user=worker).exists())
+        finalize_shift_offer(held)
+        with self.assertRaisesMessage(ValidationError, f'{DAY} 09:00'):
+            finalize_shift_offer(second)
         second.refresh_from_db()
-        self.assertEqual(held.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
-        self.assertEqual(second.status, ShiftOffer.Status.PENDING)
+        self.assertEqual(held.status, ShiftOffer.Status.ACCEPTED)
+        self.assertEqual(second.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertEqual(ShiftSlotAssignment.objects.get(user=worker).source_offer_id, held.pk)
 
     def test_finalization_rejects_a_pricing_error_without_assigning(self):
         from rest_framework.exceptions import ValidationError
@@ -1315,9 +1355,13 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual((assignment.unit_rate, assignment.rate_reason), (Decimal('0'), reason))
 
     def test_bl12_touching_edges_are_allowed(self):
+        from shifts.finalize import finalize_shift_offer
+
         worker = self.worker()
         first = self.offer(self.shift(), worker)
         self.assertEqual(self.accept(first, payment=False).status_code, 200)
+        # M1 rule: Confirm the posted booking before checking overlap against it.
+        finalize_shift_offer(first)
         second = self.offer(self.shift(), worker)
         second.shift.slots.update(start_time=time(17), end_time=time(19))
 
@@ -1326,9 +1370,13 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(response.status_code, 200, response.data)
 
     def test_bl12_cancelled_assignment_and_inactive_offers_are_ignored(self):
+        from shifts.finalize import finalize_shift_offer
+
         worker = self.worker()
         booked = self.offer(self.shift(), worker)
         self.assertEqual(self.accept(booked, payment=False).status_code, 200)
+        # M1 rule: A posted acceptance creates an assignment only after booking is confirmed.
+        finalize_shift_offer(booked)
         booked.slot_assignments.get().delete()
         for state in (ShiftOffer.Status.EXPIRED, ShiftOffer.Status.DECLINED):
             self.offer(self.shift(), worker, status=state)
@@ -1337,6 +1385,8 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(response.status_code, 200, response.data)
 
     def test_bl12_accept_compares_overnight_work_in_absolute_time(self):
+        from shifts.finalize import finalize_shift_offer
+
         worker = self.worker()
         self.pharmacy.timezone = 'Australia/Perth'
         self.pharmacy.save(update_fields=['timezone'])
@@ -1345,6 +1395,8 @@ class BookingSafetyTests(ShiftActionFixture):
         # The negotiated Perth end of 07:00 is 09:00 in Brisbane.
         held = self.offer(overnight, worker, offered_end_time=time(7), offered_slot_date=DAY)
         self.assertEqual(self.accept(held).status_code, 200)
+        # M1 rule: An unpaid posted acceptance does not lock overlapping work.
+        finalize_shift_offer(held)
         _, other_pharmacy = make_owner_with_pharmacy('Brisbane overlap')
         other_pharmacy.timezone = 'Australia/Brisbane'
         other_pharmacy.save(update_fields=['timezone'])
@@ -1498,13 +1550,17 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(notice.payload["worker_id"], worker.pk)
         self.assertEqual(notice.payload["worker_credentials"], {"ok": False, "code": "booking_onboarding_required"})
 
-    def test_b54_second_confirmation_cannot_reserve_the_same_occurrence(self):
+    def test_b54_second_acceptance_is_refused_after_the_occurrence_is_booked(self):
+        from shifts.finalize import finalize_shift_offer
+
         for payment in (True, False):
             with self.subTest(payment=payment):
                 shift = self.shift(single_user_only=False)
                 first = self.offer(shift, self.worker())
                 second = self.offer(shift, self.worker())
                 self.assertEqual(self.accept(first, payment).status_code, 200)
+                # M1 rule: A posted occurrence is locked when the booking is committed.
+                finalize_shift_offer(first)
                 refused = self.accept(second, payment)
                 self.assertEqual(refused.status_code, 400, refused.data)
                 second.refresh_from_db()
@@ -1534,13 +1590,19 @@ class BookingSafetyTests(ShiftActionFixture):
         reserved.refresh_from_db()
         self.assertEqual(reserved.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
 
-    def test_b54_single_worker_shift_keeps_remaining_dates_for_the_same_worker(self):
+    def test_b54_single_worker_shift_acceptances_freeze_only_the_selected_dates(self):
         shift = self.shift(single_user_only=True, slots=3)
         worker, other = self.worker(), self.worker()
         first, second, third = shift.slots.order_by('id')
-        for candidate, slot, expected in ((worker, first, 200), (other, second, 400), (worker, third, 200)):
+        # M1 rule: Posted dates stay open until booked and each acceptance freezes its exact occurrence.
+        for candidate, slot in ((worker, first), (other, second), (worker, third)):
             offer = ShiftOffer.objects.create(shift=shift, user=candidate, slot=slot, offered_slot_date=slot.date)
-            self.assertEqual(self.accept(offer).status_code, expected)
+            response = self.accept(offer)
+            self.assertEqual(response.status_code, 200, response.data)
+            offer.refresh_from_db()
+            self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+            self.assertEqual(offer.engagement_terms_snapshot['booking_occurrence_ids'], [f'{slot.pk}:{slot.date}'])
+        self.assertFalse(shift.slot_assignments.exists())
 
     def test_b54_finalization_refuses_a_losing_offer_and_is_idempotent_for_the_winner(self):
         from shifts.finalize import finalize_shift_offer
@@ -1607,7 +1669,7 @@ class BookingSafetyTests(ShiftActionFixture):
         from billing.utils import BILLING_STATE_PAYMENT_REQUIRED
         for broken in (False, True):
             offer = self.offer(self.shift(), self.worker())
-            with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+            with mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=occurrence_terms), \
                     mock.patch('billing.utils.get_billing_state_for_pharmacy', return_value=BILLING_STATE_PAYMENT_REQUIRED), \
                     mock.patch('shifts.offers.notify_shift_users', side_effect=RuntimeError('offline') if broken else None) as notice, \
                     mock.patch('shifts.offers.async_task'), self.captureOnCommitCallbacks(execute=True):
@@ -1620,7 +1682,7 @@ class BookingSafetyTests(ShiftActionFixture):
     def test_acceptance_email_queue_failure_still_attempts_owner_confirmation(self):
         from billing.utils import BILLING_STATE_PAYMENT_REQUIRED
         offer = self.offer(self.shift(), self.worker())
-        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=occurrence_terms), \
                 mock.patch('billing.utils.get_billing_state_for_pharmacy', return_value=BILLING_STATE_PAYMENT_REQUIRED), \
                 mock.patch('shifts.offers.async_task', side_effect=[RuntimeError('queue offline'), None]) as email, \
                 self.captureOnCommitCallbacks(execute=True):
@@ -1718,7 +1780,6 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(ShiftSlotAssignment.objects.filter(shift=shift).count(), 1)
 
     def test_c020_n6_whole_shift_offer_still_books_every_recurring_date(self):
-        from shifts.engagement import _offer_occurrences
         from shifts.finalize import finalize_shift_offer
         shift = self.shift()
         slot = shift.slots.get()
@@ -1772,9 +1833,10 @@ class OfferConfirmationRaceTests(TransactionTestCase):
         period = RosterPeriod.objects.create(
             pharmacy=pharmacy, created_by=owner, week_start=DAY - timedelta(days=DAY.weekday()),
         )
+        # M1 rule: Only roster-container offers can finalize immediately on acceptance.
         shift = Shift.objects.create(
             pharmacy=pharmacy, created_by=owner, role_needed='PHARMACIST',
-            employment_type='LOCUM', visibility='LOCUM_CASUAL', single_user_only=False,
+            employment_type='LOCUM', visibility='LOCUM_CASUAL', single_user_only=False, is_roster_container=True,
         )
         slot = ShiftSlot.objects.create(
             shift=shift, date=DAY, start_time=time(9), end_time=time(17), rate=70, roster_period=period,
@@ -1848,7 +1910,7 @@ class OfferConfirmationRaceTests(TransactionTestCase):
             (f'{API}roster-shifts/{shift.pk}/', {'slots': [{'id': slot.pk, 'start_time': '10:00:00'}]})
         )
         with mock.patch('billing.utils.get_billing_state_for_pharmacy', side_effect=release_offer_after_roster_conflicts), \
-                mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+                mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=occurrence_terms), \
                 mock.patch('shifts.offers.notify_shift_users'), mock.patch('shifts.offers.async_task'), \
                 mock.patch('shifts.offers.send_shift_payment_finalized_notifications'), \
                 ThreadPoolExecutor(max_workers=2) as pool:
@@ -1953,7 +2015,7 @@ class OfferConfirmationRaceTests(TransactionTestCase):
         )
         with mock.patch.object(ShiftOfferViewSet, 'get_object', read_offer_after_manual_lock), \
                 mock.patch(guard_path, side_effect=guard_until_finalization_waits), \
-                mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+                mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=occurrence_terms), \
                 mock.patch('billing.utils.get_billing_state_for_pharmacy', return_value=BILLING_STATE_FREE_TRIAL), \
                 mock.patch('shifts.assignment.notify_shift_users'), mock.patch('shifts.offers.notify_shift_users'), \
                 mock.patch('shifts.offers.async_task'), \
@@ -1976,6 +2038,7 @@ class OfferConfirmationRaceTests(TransactionTestCase):
         from shifts.offers import ShiftOfferViewSet
 
         owner, pharmacy = make_owner_with_pharmacy('Finalize versus manual assignment')
+        # M1 rule: Only roster-container offers can finalize immediately on acceptance.
         shift = Shift.objects.create(
             pharmacy=pharmacy,
             created_by=owner,
@@ -1983,6 +2046,7 @@ class OfferConfirmationRaceTests(TransactionTestCase):
             employment_type='LOCUM',
             visibility='LOCUM_CASUAL',
             single_user_only=False,
+            is_roster_container=True,
         )
         slot = ShiftSlot.objects.create(
             shift=shift,
@@ -2051,7 +2115,7 @@ class OfferConfirmationRaceTests(TransactionTestCase):
 
         with mock.patch.object(ShiftOfferViewSet, 'get_object', read_offer_together), \
                 mock.patch('shifts.base.roster_direct_staff', side_effect=roster_together), \
-                mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+                mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=occurrence_terms), \
                 mock.patch('billing.utils.get_billing_state_for_pharmacy', return_value=BILLING_STATE_FREE_TRIAL), \
                 mock.patch('shifts.offers.notify_shift_users'), mock.patch('shifts.offers.async_task'), \
                 mock.patch('shifts.offers.send_shift_payment_finalized_notifications'), \
@@ -2070,7 +2134,8 @@ class OfferConfirmationRaceTests(TransactionTestCase):
             self.assertIsNone(assignments[0].source_offer_id)
             self.assertEqual(offer.status, ShiftOffer.Status.PENDING)
 
-    def test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence(self):
+    def test_b54_simultaneous_acceptances_leave_only_the_first_committed_booking(self):
+        from billing.fulfillment import _finalize_pending_offers_for_shift
         from billing.utils import BILLING_STATE_PAYMENT_REQUIRED
         from shifts.offers import ShiftOfferViewSet
         for payment in (True, False):
@@ -2096,17 +2161,31 @@ class OfferConfirmationRaceTests(TransactionTestCase):
                     close_old_connections()
 
             with mock.patch.object(ShiftOfferViewSet, 'get_object', read_pending_together), \
-                    mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}), \
+                    mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=occurrence_terms), \
                     mock.patch('billing.utils.get_billing_state_for_pharmacy',
                                return_value=BILLING_STATE_PAYMENT_REQUIRED if payment else 'FREE'), \
                     mock.patch('shifts.offers.notify_shift_users'), mock.patch('shifts.offers.async_task'), \
                     mock.patch('shifts.offers.send_shift_payment_finalized_notifications'), \
                     ThreadPoolExecutor(max_workers=2) as pool:
                 results = list(pool.map(confirm, offers))
-            self.assertEqual(sorted(results), [200, 400])
-            self.assertEqual(shift.offers.filter(status__in=[ShiftOffer.Status.ACCEPTED,
-                                                           ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT]).count(), 1)
-            self.assertEqual(shift.slot_assignments.count(), 0 if payment else 1)
+            # M1 rule: Both workers can accept an open occurrence and the first committed booking wins.
+            self.assertEqual(results, [200, 200])
+            self.assertEqual(shift.offers.filter(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT).count(), 2)
+            self.assertFalse(shift.slot_assignments.exists())
+            winner, loser = offers
+            with transaction.atomic():
+                self.assertEqual(_finalize_pending_offers_for_shift(shift, offer_ids=[winner.pk]), 1)
+            unbookable = []
+            with transaction.atomic():
+                self.assertEqual(_finalize_pending_offers_for_shift(
+                    shift, offer_ids=[loser.pk], unbookable=unbookable,
+                ), 0)
+            self.assertEqual(unbookable, [loser])
+            winner.refresh_from_db()
+            loser.refresh_from_db()
+            self.assertEqual(winner.status, ShiftOffer.Status.ACCEPTED)
+            self.assertEqual(loser.status, ShiftOffer.Status.EXPIRED)
+            self.assertEqual(shift.slot_assignments.get().source_offer_id, winner.pk)
 
 
 # ============================================================================

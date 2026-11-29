@@ -57,6 +57,8 @@ class ShiftSlotSerializer(serializers.ModelSerializer):
         return assignment.id if assignment else None
 
     def get_locked_by_offer_id(self, obj):
+        if not obj.shift.is_roster_container:
+            return None
         payment_offer = self._pending_payment_offer(obj)
         if payment_offer:
             return payment_offer.id

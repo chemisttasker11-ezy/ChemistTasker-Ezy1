@@ -72,6 +72,8 @@ export const attendance = {
         headers: { 'X-Client-Platform': platform },
         body: { pharmacy_id: pharmacyId, device_name: deviceName },
     }),
+    getManagerWorkerPins: (pharmacyId: number | string) => operationalRequest<{workers: Array<{membership_id: number; name: string; locked: boolean; needs_setup: boolean}>}>(API_ENDPOINTS.attendance.managerWorkerPins, { query: { pharmacy_id: pharmacyId } }),
+    manageWorkerPin: (membershipId: number, action: 'unlock' | 'reset') => operationalRequest(API_ENDPOINTS.attendance.managerWorkerPins, { method: 'POST', body: { membership_id: membershipId, action } }),
     getManagerKioskDevices: (pharmacyId: number | string) => operationalRequest(API_ENDPOINTS.attendance.managerKioskDevices, { query: { pharmacy_id: pharmacyId } }),
     revokeManagerKioskDevice: (deviceId: number | string) => operationalRequest(API_ENDPOINTS.attendance.managerKioskDevices, { method: 'POST', body: { device_id: deviceId } }),
     getManagerPendingKioskReviews: (pharmacyId: number | string) =>

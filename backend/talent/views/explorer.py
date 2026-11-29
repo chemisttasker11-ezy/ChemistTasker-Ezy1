@@ -275,6 +275,16 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
             return self.get_paginated_response(ser.data)
         return Response(ser.data)
 
+    @action(detail=False, methods=['post'], url_path='offer-by-reference')
+    def offer_by_reference(self, request):
+        from talent.booking_offers import offer_to_talent_reference
+
+        return Response(offer_to_talent_reference(
+            actor=request.user, reference=request.data.get('reference_code'),
+            shift_id=request.data.get('shift_id'), slot_id=request.data.get('slot_id'),
+            slot_date=request.data.get('slot_date'),
+        ))
+
     # --------- Lightweight counters ---------
     @action(detail=True, methods=["post"], url_path="view")
     def add_view(self, request, pk=None):

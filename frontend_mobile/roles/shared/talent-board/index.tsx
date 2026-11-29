@@ -29,6 +29,7 @@ import AvailabilitySidebar from './components/AvailabilitySidebar';
 import FiltersSidebar, { TalentFilterState } from './components/FiltersSidebar';
 import PitchDialog, { PitchFormState } from './components/PitchDialog';
 import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
+import { TalentOfferDialog } from './components/TalentOfferDialog';
 import TalentCardV2 from './components/TalentCardV2';
 import { usePublicAvailabilityEligibility } from './publicAvailabilityEligibility';
 import { mobilePendingPitchStore, submitPendingPitch } from './pendingPitch';
@@ -137,6 +138,7 @@ export function TalentBoardInner({
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedCalendarCandidate, setSelectedCalendarCandidate] = useState<Candidate | null>(null);
+  const [talentOffer, setTalentOffer] = useState<{candidate: Candidate; dates: string[]} | null>(null);
   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -332,9 +334,15 @@ export function TalentBoardInner({
     setSelectedCalendarCandidate(candidate);
   }, [onRequireLogin, publicMode]);
 
-  const handleRequestBooking = useCallback((candidate: Candidate, dates: string[]) => {
+  const handleRequestBooking = useCallback((candidate: Candidate, dates: string[], newDirect = false) => {
     if (!canRequestBooking) return;
+    if (candidate.referenceCode && !newDirect) {
+      setSelectedCalendarCandidate(null);
+      setTalentOffer({ candidate, dates });
+      return;
+    }
     const targetUserId = candidate.authorUserId ?? candidate.explorerUserId ?? null;
+    if (!targetUserId) return;
     const uniqueDates = Array.from(new Set(dates)).sort();
     const shiftRole = resolveTalentBookingRole(candidate.rawRoleCategory, candidate.explorerRoleType, candidate.role);
     const firstSlot = (candidate.availableSlots || []).find((slot: any) => uniqueDates.includes(slot.date));
@@ -1032,6 +1040,19 @@ export function TalentBoardInner({
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+      {talentOffer?.candidate.referenceCode && (
+        <TalentOfferDialog
+          reference={talentOffer.candidate.referenceCode}
+          role={resolveTalentBookingRole(talentOffer.candidate.rawRoleCategory,
+            talentOffer.candidate.explorerRoleType, talentOffer.candidate.role) || undefined}
+          dates={talentOffer.dates}
+          onClose={() => setTalentOffer(null)}
+          onCreateDirect={talentOffer.candidate.authorUserId || talentOffer.candidate.explorerUserId ? () => {
+            handleRequestBooking(talentOffer.candidate, talentOffer.dates, true);
+            setTalentOffer(null);
+          } : undefined}
+        />
+      )}
       <AvailabilitySidebar candidate={selectedCalendarCandidate} onClose={() => setSelectedCalendarCandidate(null)} canRequestBooking={canRequestBooking} onRequestBooking={handleRequestBooking} currentUserId={user?.id ?? null} />
       <FiltersSidebar
         visible={isSidebarOpen}

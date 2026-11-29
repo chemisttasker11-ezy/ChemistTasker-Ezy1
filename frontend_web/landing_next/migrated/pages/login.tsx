@@ -1,6 +1,7 @@
+import ReCAPTCHA from 'react-google-recaptcha';
 import {useSession} from '../../shared/session-provider';
 import {returnDestination, rememberDestination, finishDestination, announceSession} from '../../shared/browser-session';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link as RouterLink, useLocation } from '@/public/navigation';
 import {
   Typography,
@@ -17,7 +18,7 @@ import {
 } from '@mui/material';
 import { Visibility, VisibilityOff } from '@mui/icons-material';
 import { API_BASE_URL } from '../constants/api';
-import { browserLoginSession, SESSION_ENDED_MESSAGE } from '@chemisttasker/shared-core';
+import { browserLoginSession, browserCompleteTwoFactorLogin, browserSendTwoFactorLoginCode, rememberRegistrationCorrection, SESSION_ENDED_MESSAGE } from '@chemisttasker/shared-core';
 import { ORG_ROLES } from '../constants/roles';
 import { useAuth } from '../contexts/AuthContext';
 import AuthLayout from '../layouts/AuthLayout';
@@ -66,10 +67,35 @@ export default function Login() {
   const [error, setError]       = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [challenge, setChallenge] = useState<{ challenge_token: string; methods: ('email' | 'authenticator' | 'backup')[]; email: string } | null>(null);
+  const [method, setMethod] = useState<'email' | 'authenticator' | 'backup'>('email');
+  const [code, setCode] = useState('');
+  const codeRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (challenge) codeRef.current?.focus();
+  }, [challenge, method]);
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [codeStatus, setCodeStatus] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [locked, setLocked] = useState(false);
+  const recaptchaSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY as string | undefined;
+
+  const sendCode = async () => {
+    if (!challenge || loading) return;
+    setLoading(true); setError('');
+    try {
+      const sent = await browserSendTwoFactorLoginCode({ baseUrl: API_BASE_URL }, challenge.challenge_token);
+      setCodeStatus(`Code sent. You can request another in ${sent.resend_after_seconds} seconds.`);
+    } catch (err: any) { setError(err?.payload?.detail || 'Could not send a code. Please try again.'); }
+    finally { setLoading(false); }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) {
+    if (!challenge && (!email || !password)) {
       setError('Please enter both email and password');
       return;
     }
@@ -78,10 +104,14 @@ export default function Login() {
     setError('');
 
     try {
-      const data = await browserLoginSession(
-        { baseUrl: API_BASE_URL },
-        { email: email.toLowerCase(), password, remember_me: rememberMe },
-      );
+      const data = challenge
+        ? await browserCompleteTwoFactorLogin({ baseUrl: API_BASE_URL }, {
+            challenge_token: challenge.challenge_token, method, code, remember_device: trustDevice,
+          })
+        : await browserLoginSession(
+            { baseUrl: API_BASE_URL },
+            { email: email.toLowerCase(), password, remember_me: rememberMe, ...(captchaToken ? { captcha_token: captchaToken } : {}), ...(recoveryCode ? { recovery_code: recoveryCode } : {}) },
+          );
       const { access, refresh, user: userInfo } = data;
       if (!access || !userInfo) {
         throw new Error('Login response is missing the authenticated session');
@@ -185,6 +215,17 @@ export default function Login() {
         }
         const data = (err as any)?.payload ?? (err as any)?.response?.data;
         const code = data?.code;
+        if (data?.captcha_required) setCaptchaRequired(true);
+        if (code === 'login_locked') { setLocked(true); setChallenge(null); setCode(''); }
+        setCaptchaToken(null);
+        if (code === 'two_factor_required' && typeof data.challenge_token === 'string' && Array.isArray(data.methods) && data.methods.length) {
+          setChallenge({ challenge_token: data.challenge_token, methods: data.methods, email: email.toLowerCase() });
+          setMethod(data.methods[0]); setCode(''); setPassword(''); setCodeStatus('');
+          return;
+        }
+        if (code === 'invalid_two_factor_challenge') {
+          setChallenge(null); setCode(''); setError('Your sign-in code expired. Sign in again.'); return;
+        }
         const msg =
           data?.detail ||
           (Array.isArray(data?.email)
@@ -197,6 +238,7 @@ export default function Login() {
           code === "email_not_verified" ||
           (msg && msg.toLowerCase().includes("verify your email"))
         ) {
+          if (data?.correction_token) rememberRegistrationCorrection(email, data.correction_token);
           navigate("/otp-verify", { state: { email: email.toLowerCase() } });
         }
 
@@ -211,7 +253,7 @@ export default function Login() {
   return (
     <>
       <PublicLogoTopBar />
-      <AuthLayout title="Welcome Back">
+      <AuthLayout title={challenge ? "Verify it's you" : "Welcome Back"}>
         {new URLSearchParams(location.search).get('sessionEnded') === '1' && (
           <Alert severity="info" sx={{ mb: 2 }}>{SESSION_ENDED_MESSAGE}</Alert>
         )}
@@ -222,7 +264,7 @@ export default function Login() {
         )}
 
         <form onSubmit={handleLogin}>
-        <TextField
+        {!challenge && <><TextField
           fullWidth
           margin="normal"
           label="Email"
@@ -270,12 +312,23 @@ export default function Login() {
           sx={{ mt: 1 }}
         />
 
+        {locked && <TextField fullWidth margin="normal" label="Email recovery code" value={recoveryCode} onChange={e => setRecoveryCode(e.target.value)} autoComplete="one-time-code" helperText="Enter the code sent to your email, or wait until the temporary lock expires." />}
+        {captchaRequired && (recaptchaSiteKey ? <ReCAPTCHA key={String(captchaToken === null)} sitekey={recaptchaSiteKey} onChange={setCaptchaToken} /> : <Alert severity="error">The verification check is unavailable. Please try again later.</Alert>)}
+        </>}
+        {challenge && <Box>
+          <Typography>Confirm sign-in for {challenge.email}</Typography>
+          {challenge.methods.map(option => <Button key={option} type="button" disabled={loading} aria-pressed={method === option} variant={method === option ? 'contained' : 'text'} onClick={() => { setMethod(option); setCode(''); setError(''); }}>{option === 'email' ? 'Email code' : option === 'authenticator' ? 'Authenticator' : 'Backup code'}</Button>)}
+          {method === 'email' && <Box><Button type="button" disabled={loading} onClick={sendCode}>Send or resend email code</Button>{codeStatus && <Typography role="status">{codeStatus}</Typography>}</Box>}
+          <TextField fullWidth margin="normal" inputRef={codeRef} label={method === 'email' ? 'Email code' : method === 'authenticator' ? 'Authenticator code' : 'Backup code'} helperText={method === 'email' ? 'Enter the 6-digit code we emailed you.' : method === 'authenticator' ? 'Enter the 6-digit code from your authenticator app.' : 'Enter one of your backup codes. Each code works once.'} inputProps={method === 'backup' ? undefined : { inputMode: 'numeric' }} value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" />
+          <FormControlLabel control={<Checkbox checked={trustDevice} onChange={e => setTrustDevice(e.target.checked)} />} label="Trust this device for 30 days" />
+          <Button type="button" disabled={loading} onClick={() => { setChallenge(null); setCode(''); setError(''); setCodeStatus(''); }}>Use a different account</Button>
+        </Box>}
         <Box mt={3}>
           <Button
             fullWidth
             type="submit"
             variant="contained"
-            disabled={loading}
+            disabled={loading || Boolean(challenge && !code.trim()) || (!challenge && captchaRequired && !captchaToken)}
             sx={{ 
               py: 1.5,
               backgroundColor: '#5222B8', // Themed button color
@@ -284,12 +337,12 @@ export default function Login() {
               }
             }}
           >
-            {loading ? <CircularProgress size={24} color="inherit" /> : 'Login'}
+            {loading ? <CircularProgress size={24} color="inherit" /> : challenge ? 'Verify and sign in' : 'Login'}
           </Button>
         </Box>
         </form>
 
-        <Box mt={2} textAlign="center">
+        {!challenge && <><Box mt={2} textAlign="center">
           <Link component={RouterLink} to="/password-reset" color="#5222B8">
             Forgot Password?
           </Link>
@@ -301,6 +354,8 @@ export default function Login() {
             Register
           </Link>
         </Typography>
+
+        </>}
 
         <Typography variant="caption" mt={2} display="block" textAlign="center" color="text.secondary">
           By using ChemistTasker, you agree to the{" "}

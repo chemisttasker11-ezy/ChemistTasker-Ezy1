@@ -33,6 +33,7 @@ import { Check, ClipboardCheck, History, PencilLine, RefreshCw, X } from "lucide
 import { attendance, correctionTimestamp, fetchPharmaciesService, formatAttendanceMinutes } from "@chemisttasker/shared-core";
 import PageHeader from "../../components/ui/PageHeader";
 import KioskEvidenceReview from "./KioskEvidenceReview";
+import ManagerWorkerPins from "./ManagerWorkerPins";
 import DashboardContentState from "../../components/dashboard/DashboardContentState";
 import { InitialsAvatar } from "../../components/ui/InitialsAvatar";
 import { Pill } from "../../components/ui/Pill";
@@ -427,7 +428,7 @@ export default function ManagerAttendanceReviewPage() {
       {body}
 
       {selectedPharmacyId && !pharmaciesLoading && (
-        <KioskEvidenceReview key={selectedPharmacyId} pharmacyId={Number(selectedPharmacyId)} />
+        <><KioskEvidenceReview key={selectedPharmacyId} pharmacyId={Number(selectedPharmacyId)} /><ManagerWorkerPins key={`pins-${selectedPharmacyId}`} pharmacyId={Number(selectedPharmacyId)} /></>
       )}
 
       {/* Approval Confirmation Dialog */}

@@ -1,6 +1,7 @@
 // The worker's booked shifts (Shift Centre Confirmed and History), in the owner Shift Centre style: one card per shift
 // with the pharmacy, role, rate and dates, and the actions that fit the moment (pharmacy details before the shift;
 // invoice and rating after it). The pharmacy details dialog is shared by both.
+import { BookingChanges } from './BookingChanges';
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Pagination, Rating, Skeleton, Stack, Typography } from "@mui/material";
 import { Building2, CalendarCheck, Clock, FileText, History, MapPin, Receipt, Star, Store } from "lucide-react";
@@ -102,7 +103,9 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
 
             {slots.length > 0 && (
               <Box sx={{ px: { xs: 2, md: 3 }, pb: 2, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 1 }}>
-                {slots.map(slot => {
+                {slots.filter((slot) => mode === 'history' || !(shift.bookingChanges ?? []).some(
+                  (change) => change.occurrenceId === `${slot.id}:${slot.date}`,
+                )).map(slot => {
                   const bits = dateBits(slot.date);
                   return (
                     <Stack key={slot.id} direction="row" spacing={1.25} alignItems="center" sx={{ p: 1.25, borderRadius: "12px", border: "1px solid var(--ct-border-color)" }}>
@@ -119,6 +122,10 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
               </Box>
             )}
 
+            {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
+                    <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+                      change={change} side='worker' />
+                ))}
             <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center" justifyContent="space-between"
               sx={{ px: { xs: 2, md: 3 }, py: 1.25, borderTop: "1px solid var(--ct-border-color)", bgcolor: "var(--ct-subtle-bg)" }}>
               <Pill tone={mode === "history" ? "neutral" : "green"} icon={mode === "history" ? <History /> : <CalendarCheck />}

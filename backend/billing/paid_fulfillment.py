@@ -1,5 +1,6 @@
 """Reconcile one recorded paid selection; retry only a known payroll-lock refusal."""
 from shifts.models import ShiftOffer, ShiftSlotAssignment
+from .checkout_reservations import BOOKING_POLICY
 from .fulfillment import _finalize_pending_offers_for_shift
 
 PAYROLL_CORRECTION_PENDING = 'payroll_correction_pending'
@@ -39,7 +40,7 @@ def finalize_paid_selection(shift, payment, attempt, metadata, *, created, payme
         refusal_codes = {getattr(offer, '_fulfillment_refusal_code', '') for offer in unbookable}
         if 'payment_deadline_passed' in refusal_codes:
             payment.reconciliation_reason = 'payment_deadline_passed'
-        elif attempt is not None and 'locked_payroll_period' in refusal_codes:
+        elif attempt is not None and metadata.get('booking_policy') != BOOKING_POLICY and 'locked_payroll_period' in refusal_codes:
             payment.reconciliation_reason = 'locked_payroll_period'
         else:
             payment.reconciliation_reason = 'paid_work_unavailable'

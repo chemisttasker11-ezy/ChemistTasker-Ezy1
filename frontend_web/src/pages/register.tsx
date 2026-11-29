@@ -19,8 +19,9 @@ import { SignupRolePicker, newcomerSignupProblem, type SignupRole } from "@chemi
 import AuthLayout from "../layouts/AuthLayout"; // Import the new layout
 import PublicLogoTopBar from "../components/PublicLogoTopBar";
 import { API_BASE_URL } from "../constants/api";
-import { browserRegisterAccount } from '@chemisttasker/shared-core';
+import { browserRegisterAccount, rememberRegistrationCorrection } from '@chemisttasker/shared-core';
 import { setRobotsMeta } from "../utils/seo";
+import { rememberDestination, returnDestination } from "../../landing_next/shared/browser-session";
 
 type Role = SignupRole;
 const ROLES: Role[] = ["OWNER", "PHARMACIST", "OTHER_STAFF", "EXPLORER"];
@@ -34,6 +35,7 @@ export default function Register() {
   const parsedReferralShiftId = referralShiftId ? Number(referralShiftId) : null;
   const parsedReferralEventId = referralEventId ? Number(referralEventId) : null;
   useEffect(() => {
+    rememberDestination(returnDestination());
     setRobotsMeta("noindex,follow");
     return () => setRobotsMeta();
   }, []);
@@ -93,7 +95,8 @@ export default function Register() {
           ? parsedReferralEventId
           : undefined,
       };
-      await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
+      const result = await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
+      rememberRegistrationCorrection(formData.email, result.correction_token);
       alert("Account created successfully! Please check your email for the verification code.");
       navigate("/otp-verify", { state: { email: formData.email.toLowerCase() } });
     } catch (err: any) {

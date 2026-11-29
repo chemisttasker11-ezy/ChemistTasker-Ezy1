@@ -129,6 +129,8 @@ class PublishedRateVisibilityTests(TestCase):
 
     def test_staff_claim_without_app_payroll_never_locks_the_external_posted_rate(self):
         worker, _ = self.member()
+        # M1 rule: Own staff claims are allowed on own-team tiers.
+        Shift.objects.filter(pk=self.shift.pk).update(visibility='FULL_PART_TIME')
         response = self.claim(worker)
         self.assertEqual(response.status_code, 201, response.data)
         assignment = ShiftSlotAssignment.objects.get(shift=self.shift, user=worker)
@@ -147,6 +149,8 @@ class PublishedRateVisibilityTests(TestCase):
             role='PHARMACIST', employment_type='FULL_TIME', pay_basis='ABOVE_AWARD',
             rate_weekday='43', rate_saturday='50', rate_sunday='60', rate_public_holiday='80',
             created_by=self.owner, updated_by=self.owner)
+        # M1 rule: Own staff claims are allowed on own-team tiers.
+        Shift.objects.filter(pk=self.shift.pk).update(visibility='FULL_PART_TIME')
         response = self.claim(worker)
         self.assertEqual(response.status_code, 201, response.data)
         assignment = ShiftSlotAssignment.objects.get(shift=self.shift, user=worker)

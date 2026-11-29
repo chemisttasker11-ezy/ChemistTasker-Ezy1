@@ -60,7 +60,7 @@ export default function AttendancePinScreen() {
       <Text variant="headlineMedium">Attendance PIN</Text>
     {!!setupCode && <Text>Your kiosk verification code: {setupCode}</Text>}
     {!!codeError && <HelperText type="error">{codeError}</HelperText>}
-    <Text>Choose your pharmacy, then set a 4 to 6 digit PIN for its attendance terminal. This is separate from your account password.</Text>
+    <Text>Choose your pharmacy, then set a 4 to 6 digit PIN for its attendance terminal. Do not use your birth year. This is separate from your account password.</Text>
     {loading && <ActivityIndicator accessibilityLabel="Loading pharmacy memberships" />}
     {!!loadError && <><HelperText type="error" accessibilityLiveRegion="polite">{loadError}</HelperText><Button onPress={load}>Reload pharmacies</Button></>}
     {!loading && !loadError && !pharmacies.length && (
