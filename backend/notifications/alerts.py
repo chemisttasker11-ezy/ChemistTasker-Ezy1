@@ -4,6 +4,7 @@ A producer supplies the same opaque event_key for every retry and only supplies
 recipient IDs it has already authorized. Content is intentionally generic.
 """
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
 
@@ -43,7 +44,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url=''):
     category, mandatory, title = CATALOGUE[kind]
     for user in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True):
         with transaction.atomic():
-            event, created = AlertEvent.objects.get_or_create(user=user, event_key=event_key, defaults={'kind': kind})
+            event, created = AlertEvent.objects.get_or_create(user=user, event_key=event_key, defaults={'kind': kind, 'action_url': action_url})
             if not created:
                 if event.kind != kind:
                     raise ValueError('Event key already used for another alert kind')
@@ -72,7 +73,16 @@ def deliver_alert_email(event_id):
         return
     event = AlertEvent.objects.select_related('user').get(pk=event_id)
     try:
-        sent = send_mail(CATALOGUE[event.kind][2], 'Open ChemistTasker for details.', None, [event.user.email])
+        body = 'Open ChemistTasker for details.'
+        path = event.action_url
+        if event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due') and (
+            path.startswith('/dashboard/') and not path.startswith('//') and '\\' not in path
+            and not any(char.isspace() for char in path)
+        ):
+            # The authenticated destination rechecks the user's ownership. The
+            # link contains no post or user identifier, secret, or bearer token.
+            body += '\n\nReview your saved listing: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
+        sent = send_mail(CATALOGUE[event.kind][2], body, None, [event.user.email])
     except Exception:
         return
     if sent:

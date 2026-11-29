@@ -29,6 +29,20 @@ class AlertFoundationTests(TestCase):
         self.assertIsNone(event.notification)
         self.assertEqual(event.email_status, 'skipped')
 
+    def test_talent_email_link_survives_app_preference_opt_out(self):
+        from django.test import override_settings
+        AlertPreference.objects.create(user=self.user, category='reminders', app_enabled=False, email_enabled=True)
+        path = '/dashboard/pharmacist/interests?pitch=1'
+        emit_alert(event_key='talent:1:renew:2026-12-01', kind='talent_renewal_due',
+                   recipient_ids=[self.user.pk], action_url=path)
+        event = AlertEvent.objects.get()
+        self.assertIsNone(event.notification)
+        self.assertEqual(event.action_url, path)
+        with override_settings(FRONTEND_BASE_URL='https://example.test'), patch('notifications.alerts.send_mail', return_value=1) as send:
+            deliver_alert_email(event.pk)
+        self.assertIn('https://example.test' + path, send.call_args.args[1])
+        self.assertNotIn('talent:1', send.call_args.args[1])
+
     def test_uncertain_email_is_not_resent(self):
         emit_alert(event_key='offer:2', kind='offer_declined', recipient_ids=[self.user.pk])
         event = AlertEvent.objects.get()

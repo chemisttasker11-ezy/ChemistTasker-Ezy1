@@ -372,6 +372,8 @@ class TalentLaunchPolicyTests(TestCase):
         for event in events:
             self.assertIsNotNone(event.notification_id)
             self.assertEqual(event.email_status, 'pending')
+            self.assertEqual(event.action_url, '/dashboard/explorer/interests?pitch=1')
+            self.assertEqual(event.notification.action_url, event.action_url)
 
     def test_legacy_text_is_masked_even_without_a_new_write(self):
         post = post_for(self.author, "Contact worker@example.test", is_anonymous=False)

@@ -79,6 +79,7 @@ class AlertEvent(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='alert_events')
     event_key = models.CharField(max_length=200)
     kind = models.CharField(max_length=64)
+    action_url = models.CharField(max_length=512, blank=True, default='')
     notification = models.OneToOneField(Notification, null=True, blank=True, on_delete=models.SET_NULL, related_name='alert_event')
     email_status = models.CharField(max_length=16, default='skipped')
     created_at = models.DateTimeField(auto_now_add=True)
