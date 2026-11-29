@@ -249,13 +249,13 @@
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 287,
+          "line": 292,
           "import": "shifts.events",
           "kind": "delayed"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 289,
+          "line": 294,
           "import": "shifts.events",
           "kind": "delayed"
         },
@@ -309,13 +309,13 @@
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 88,
+          "line": 91,
           "import": "shifts.booking",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 106,
+          "line": 109,
           "import": "shifts.emails",
           "kind": "delayed"
         },
@@ -1365,7 +1365,7 @@
         },
         {
           "path": "shifts/engagement.py",
-          "line": 527,
+          "line": 540,
           "import": "workforce.award_rates",
           "kind": "delayed"
         },

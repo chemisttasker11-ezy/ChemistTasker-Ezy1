@@ -180,7 +180,9 @@ function cardFixture() {
     'react-native-paper': { Button: 'Button', Card: PaperCard, Checkbox: 'Checkbox', Divider: 'Divider', Text: 'Text' },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': icons, '@/components/ui/Pill': { Pill: 'Pill' }, '@/constants/tokens': tokens,
-    '../ShiftTermsSummary': { ShiftTermsSummary: 'ShiftTermsSummary' }, '@chemisttasker/shared-core': audienceModule.exports,
+    '../ShiftTermsSummary': { ShiftTermsSummary: 'ShiftTermsSummary' },
+    '@chemisttasker/shared-core': { ...audienceModule.exports, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
+    './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     './components/Escalation/EscalationStepper': { default: 'EscalationStepper' },
     './components/Candidates/PublicLevelView': { default: 'PublicLevelView' },
     './components/Candidates/CommunityLevelView': { default: 'CommunityLevelView' },
@@ -298,6 +300,7 @@ function mountedActive(overrides = {}) {
   const candidate = load('roles/shared/shifts/ActiveShiftsPage/utils/candidateHelpers.ts', t);
   const offerHelpers = load('roles/shared/shifts/ActiveShiftsPage/utils/offerHelpers.ts', t);
   const core = {
+    ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}),
     payShiftWithPills: overrides.pills ?? (() => new Promise(() => {})),
     chargeShiftFulfillment: async (...args) => {
       calls.checkout.push(args);
