@@ -18,6 +18,7 @@ Local paths below (`C:\dev\...`, `<owner-home>\...`, `playground\...`) are on th
 | M3 PIN and kiosk first slice | commit `Grill M3: PIN and kiosk first slice candidate` (**in progress at packaging time**) |
 | Status per milestone | `milestones/M1_STATUS.md`, `M14_STATUS.md`, `M2_STATUS.md`, `M3_STATUS.md` (+ `M14_FINDINGS_FOR_M1.md`, `M14_REMINDER_SLICE.md`, `M2_HANDOVER_2026-11-29.md`, `M2_TWO_FACTOR_ROLLOUT.md`) |
 | Owner answers | `research/answers-all-379.txt`; area write-ups `research/areas/GM-*.md` |
+| Owner decision ledger and backlog | `docs/qa/grill-me-20261121/OWNER_DECISION_LEDGER.md` (binding; integration version), `ENGINEERING_BACKLOG.md`, `POST_GRILL_LIST.md`, plus the PR #267 question docs and `areas/`, merged from the local answer branches `grill-answers-launch`, `-gm01`, `-gm02` (docs only, no code) |
 
 The four candidates were built as separate source copies of `7dd48c6b` and are committed one after another (m14, m1, m2, m3). They had **not** been tested together before this branch; section 5 lists what was run on the combined tree.
 
