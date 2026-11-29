@@ -117,6 +117,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       previewSubscriptionCancellation: 'domains/billing/api.ts',
       cancelSubscriptionRenewal: 'domains/billing/api.ts',
       previewShiftFulfillment: 'domains/billing/api.ts',
+      previewShiftPostingFee: 'domains/billing/api.ts',
     } as const;
     const newValueExports = {
       browserLogoutQueue: 'domains/auth/browserOperations.ts',

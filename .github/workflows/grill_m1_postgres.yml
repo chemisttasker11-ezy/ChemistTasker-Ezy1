@@ -109,6 +109,11 @@ jobs:
           billing.test_locum_fee_schedule
           ratings.test_api
           ratings.test_private_blocks
+          ratings.test_private_block_cover
+          shifts.test_owner_worker_offers
+          shifts.test_opportunity_delivery
+          billing.test_posting_fee_preview
+          billing.test_fulfillment_fee_preview
           organizations.test_proprietor_verification
           talent.test_explorer_api
           talent.test_newcomer_rules

@@ -267,13 +267,13 @@
         },
         {
           "path": "billing/checkout_prices.py",
-          "line": 34,
+          "line": 42,
           "import": "shifts.occurrences",
           "kind": "delayed"
         },
         {
           "path": "billing/checkout_prices.py",
-          "line": 35,
+          "line": 43,
           "import": "shifts.pricing",
           "kind": "delayed"
         },
@@ -332,6 +332,12 @@
           "kind": "delayed"
         },
         {
+          "path": "billing/posting_quotes.py",
+          "line": 38,
+          "import": "shifts.models",
+          "kind": "delayed"
+        },
+        {
           "path": "billing/shift_payments.py",
           "line": 77,
           "import": "shifts.occurrences",
@@ -357,37 +363,37 @@
         },
         {
           "path": "billing/views.py",
-          "line": 156,
+          "line": 171,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "billing/views.py",
-          "line": 177,
+          "line": 192,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "billing/views.py",
-          "line": 207,
+          "line": 222,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "billing/views.py",
-          "line": 241,
+          "line": 256,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "billing/views.py",
-          "line": 264,
+          "line": 279,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "billing/views.py",
-          "line": 278,
+          "line": 293,
           "import": "shifts.models",
           "kind": "delayed"
         }
@@ -1395,7 +1401,7 @@
       "sources": [
         {
           "path": "shifts/offers.py",
-          "line": 349,
+          "line": 359,
           "import": "billing.utils",
           "kind": "delayed"
         },
@@ -1559,6 +1565,12 @@
           "path": "users/tasks.py",
           "line": 34,
           "import": "notifications.services",
+          "kind": "delayed"
+        },
+        {
+          "path": "users/tasks.py",
+          "line": 163,
+          "import": "notifications.delivery_port",
           "kind": "delayed"
         },
         {
