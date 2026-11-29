@@ -1,0 +1,14 @@
+{
+  "answer_rows": 379,
+  "covered_rows": 379,
+  "missing": [],
+  "extra": [],
+  "errors": [],
+  "source_commit": "87d44765bd6edf42c37edb0c6d2d0993c8e867f0",
+  "files": {
+    "ANSWER_TRACE_001_130_20261130.md": "4dda8cb3b4b0c8ef44dc912bfff94468ad6f2a43bbdc85154bf3de6cfe8575c8",
+    "ANSWER_TRACE_131_260_20261130.md": "8e9bad3aa589e07a60b0c5ecea6168eeaf79a19a81f31091f2eaad88e9878bac",
+    "OWNER_ANSWER_TRACE_261_379_20261130.md": "f86fa9dbf9b56e6e1c66b9894a873d86f1d55d31665387855356b0072cd6549c"
+  },
+  "validation": "379 exact ordinals and exact source IDs, including composite IDs; no omissions or duplicates. Coverage is not whole-requirement acceptance."
+}
