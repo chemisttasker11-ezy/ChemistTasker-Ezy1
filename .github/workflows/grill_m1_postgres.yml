@@ -115,6 +115,8 @@ jobs:
           billing.test_posting_fee_preview
           billing.test_fulfillment_fee_preview
           organizations.test_proprietor_verification
+          talent.test_availability_date_validation
+          pharmacy_hub.test_professional_hub_scope
           talent.test_explorer_api
           talent.test_newcomer_rules
           talent.test_pitch_idempotency
