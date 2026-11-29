@@ -27,7 +27,7 @@ from chat.realtime import (
     broadcast_message_badge, broadcast_message_read, broadcast_room_event,
     accessible_conversations_queryset, authorized_participant, writable_participant,
 )
-from chat.policy import dm_chat_pharmacy
+from chat.policy import dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership
 from infrastructure.file_validation import ATTACHMENT_UPLOAD_POLICY, validate_uploaded_file
 from datetime import date
 from django.db import transaction
@@ -391,6 +391,7 @@ class ConversationViewSet(mixins.ListModelMixin,
 
     # --- ACTION 3: Create/Update Group or Community Chat ---
     @action(detail=False, methods=['post'], url_path='get-or-create-group')
+    @transaction.atomic
     def get_or_create_group(self, request):
         """
         Supports:
@@ -416,10 +417,11 @@ class ConversationViewSet(mixins.ListModelMixin,
                 status=Membership.Status.ACCEPTED,
                 employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
             ).first()
-            is_owner = getattr(pharmacy.owner, 'user', None) == user
-            
-            if not (requester_membership or is_owner):
-                return Response({"detail": "Not authorized to access this pharmacy's community chat."}, status=status.HTTP_403_FORBIDDEN)
+            is_admin = pharmacy.pk in communication_admin_pharmacy_ids(user)
+            if not requester_membership and is_admin:
+                requester_membership = group_admin_membership(user, {pharmacy.pk})
+            if not requester_membership:
+                raise PermissionDenied("Not authorized to access this pharmacy's community chat.")
 
             conv, created = Conversation.objects.get_or_create(
                 pharmacy=pharmacy,
@@ -429,11 +431,15 @@ class ConversationViewSet(mixins.ListModelMixin,
                     'created_by': user,
                 },
             )
-            # Ensure requester is a participant if they have a membership
-            if requester_membership:
-                Participant.objects.get_or_create(conversation=conv, membership=requester_membership, defaults={'is_admin': is_owner or has_admin_capability(user, pharmacy, CAPABILITY_MANAGE_COMMS)})
-            
-            ser = ConversationCreateSerializer(conv, context={'request': request})
+            participant, _ = Participant.objects.get_or_create(
+                conversation=conv, membership=requester_membership,
+                defaults={'is_admin': is_admin},
+            )
+            if participant.is_admin != is_admin:
+                participant.is_admin = is_admin
+                participant.save(update_fields=['is_admin'])
+
+            ser = ConversationListSerializer(conv, context={'request': request})
             return Response(ser.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
         # Case B: Update existing custom group
@@ -467,36 +473,9 @@ class ConversationViewSet(mixins.ListModelMixin,
         return Response(ConversationCreateSerializer(conv, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
     def perform_create(self, serializer):
-        # This method is now only for creating GROUP chats.
-        conv = serializer.save(created_by=self.request.user)
-        creator_membership = Membership.objects.filter(user=self.request.user, is_active=True).first()
-        if creator_membership:
-            # Normalise to a set of membership IDs (handles both Membership instances or IDs)
-            raw = serializer.validated_data.get('participants', []) or []
-            part_ids = set(
-                [m.id if hasattr(m, 'id') else int(m) for m in raw]
-            )
-            part_ids.add(creator_membership.id)
-
-            # Skip any membership already linked (prevents UNIQUE violation)
-            existing_ids = set(
-                Participant.objects.filter(conversation=conv).values_list('membership_id', flat=True)
-            )
-            new_ids = list(part_ids - existing_ids)
-
-            if new_ids:
-                new_memberships = list(Membership.objects.filter(id__in=new_ids))
-                Participant.objects.bulk_create(
-                    [
-                        Participant(
-                            conversation=conv,
-                            membership=m,
-                            is_admin=(m.id == creator_membership.id)
-                        )
-                        for m in new_memberships
-                    ],
-                    ignore_conflicts=True
-                )
+        # The shared serializer enforces scope and creates the single scoped
+        # administrator identity on both custom-group creation routes.
+        serializer.save()
 
 
     @action(detail=True, methods=['post'], url_path='toggle-pin')

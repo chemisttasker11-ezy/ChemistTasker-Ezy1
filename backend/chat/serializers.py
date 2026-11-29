@@ -1,5 +1,6 @@
 """Serializers for the chat API."""
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 
@@ -12,6 +13,7 @@ from memberships.models import Membership
 from memberships.selectors import visible_memberships
 from chat.models import Conversation, Message, MessageReaction, Participant
 from chat.realtime import authorized_participant, writable_participant
+from chat.policy import communication_admin_pharmacy_ids, group_admin_membership
 from users.presentation import _chat_member_identity
 from chat.text import chat_display_name, mask_chat_email
 
@@ -318,8 +320,8 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if 'title' in attrs:
             attrs['title'] = mask_chat_email(attrs['title'])
+        user = self.context['request'].user
         if self.instance:
-            user = self.context['request'].user
             if (
                 self.instance.type != Conversation.Type.GROUP
                 or self.instance.pharmacy_id
@@ -332,37 +334,39 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
                 )
             ):
                 raise PermissionDenied("Not authorized to modify this group.")
+        else:
+            allowed_ids = communication_admin_pharmacy_ids(user)
+            if not allowed_ids:
+                raise PermissionDenied("Only owners and communications admins can start a group.")
+            if any(
+                member.pharmacy_id not in allowed_ids or
+                member.status != Membership.Status.ACCEPTED or not member.is_active or
+                member.employment_type == 'CONTACT' or not member.user_id or not member.user.is_active
+                for member in attrs.get('participants', [])
+            ):
+                raise PermissionDenied("Group participants must be active members of pharmacies you administer.")
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         participants_data = validated_data.pop("participants", [])
-        validated_data['created_by'] = self.context['request'].user
-
+        actor = self.context['request'].user
+        # Recheck the scope at the write boundary, not just serializer validation.
+        allowed_ids = communication_admin_pharmacy_ids(actor)
+        selected_ids = {member.pharmacy_id for member in participants_data}
+        if not allowed_ids or not selected_ids.issubset(allowed_ids):
+            raise PermissionDenied("Group administration permission has changed.")
+        creator = group_admin_membership(actor, selected_ids or allowed_ids)
+        if not creator:
+            raise PermissionDenied("No current group administrator identity.")
+        validated_data['created_by'] = actor
         conv = Conversation.objects.create(**validated_data)
-
-        # Add creator + dedupe, mark creator admin
-        creator_membership = (
-            Membership.objects.filter(user=self.context['request'].user, is_active=True).first()
-        )
-        if creator_membership:
-            # Normalise & dedupe incoming participants (can be Membership instances)
-            participant_memberships = {m if isinstance(m, Membership) else None for m in participants_data}
-            participant_memberships = {m for m in participant_memberships if isinstance(m, Membership)}
-            participant_memberships.add(creator_membership)
-
-            # Insert; mark creator as admin; ignore conflicts if client sent creator too
-            Participant.objects.bulk_create(
-                [
-                    Participant(
-                        conversation=conv,
-                        membership=m,
-                        is_admin=(m.id == creator_membership.id)
-                    )
-                    for m in participant_memberships
-                    if getattr(m, "is_active", True)
-                ],
-                ignore_conflicts=True,
-            )
+        participants = {member.pk: member for member in participants_data if member.user_id != actor.pk}
+        participants[creator.pk] = creator
+        Participant.objects.bulk_create([
+            Participant(conversation=conv, membership=member, is_admin=member.pk == creator.pk)
+            for member in participants.values()
+        ])
         return conv
 
 
@@ -379,7 +383,10 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
 
             # Ensure creator is always included
             creator_user = instance.created_by
-            creator_mem = (
+            creator_participant = instance.participants.filter(
+                membership__user=creator_user, is_admin=True,
+            ).select_related('membership').first()
+            creator_mem = creator_participant.membership if creator_participant else (
                 Membership.objects.filter(user=creator_user, is_active=True).first()
                 or Membership.objects.filter(user=creator_user).first()
             )

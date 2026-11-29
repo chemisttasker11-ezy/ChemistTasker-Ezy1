@@ -7,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
 from client_profile.models import Membership
+from organizations.models import PharmacyAdmin
 from chat.models import Conversation, Message, MessageReaction, Participant
 from client_profile.characterization_support import (
     BASE, client_for, make_owner_with_pharmacy, make_staff_member, make_user,
@@ -681,9 +682,66 @@ class MessageEndpointTests(ChatBase):
 
 
 class CommunityGroupTests(ChatBase):
+    def test_regular_staff_cannot_start_custom_groups_through_either_route(self):
+        for url, field in ((ROOMS, "participants"), (ROOMS + "get-or-create-group/", "participant_ids")):
+            with self.subTest(url=url):
+                denied = client_for(self.alice).post(url, {"title": "Not allowed", field: [self.bob_m.pk]}, format="json")
+                self.assertEqual(denied.status_code, 403, denied.data)
+                self.assertFalse(Conversation.objects.filter(title="Not allowed").exists())
+        # Normal pharmacy team conversation remains available to staff.
+        opened = client_for(self.alice).post(
+            ROOMS + "get-or-create-group/", {"pharmacy_id": self.pharmacy.pk}, format="json")
+        self.assertIn(opened.status_code, (200, 201))
+        self.assertEqual(client_for(self.alice).get(f"{ROOMS}{opened.data['id']}/").status_code, 200)
+
+    def test_owner_without_employment_can_create_and_write_group(self):
+        api = client_for(self.owner)
+        for url, field in ((ROOMS, "participants"), (ROOMS + "get-or-create-group/", "participant_ids")):
+            created = api.post(url, {"title": "Owner team", field: [self.bob_m.pk]}, format="json")
+            self.assertEqual(created.status_code, 201, created.data)
+            room_id = created.data["id"]
+            creator = Participant.objects.get(conversation_id=room_id, membership__user=self.owner)
+            self.assertTrue(creator.is_admin)
+            self.assertEqual(creator.membership.pharmacy_id, self.pharmacy.pk)
+            self.assertEqual(api.get(f"{ROOMS}{room_id}/").status_code, 200)
+            self.assertEqual(api.post(f"{ROOMS}{room_id}/messages/", {"body": "Hello team"}, format="json").status_code, 201)
+            self.assertEqual(client_for(self.bob).get(f"{ROOMS}{room_id}/").status_code, 200)
+            self.assertEqual(client_for(self.no_role).get(f"{ROOMS}{room_id}/").status_code, 404)
+
+    def test_communications_admin_cannot_create_group_for_visible_but_unmanaged_pharmacy(self):
+        _, foreign = make_owner_with_pharmacy("Other workplace")
+        Membership.objects.create(user=self.alice, pharmacy=foreign, role="ASSISTANT",
+                                  employment_type="FULL_TIME")
+        _, foreign_member = make_staff_member(foreign)
+        PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
+        for url, field in ((ROOMS, "participants"), (ROOMS + "get-or-create-group/", "participant_ids")):
+            denied = client_for(self.alice).post(url, {"title": "Cross-scope", field: [foreign_member.pk]}, format="json")
+            self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertFalse(Conversation.objects.filter(title="Cross-scope").exists())
+
+    def test_revoked_contact_admin_loses_group_read_and_write(self):
+        admin = make_user("OWNER")
+        assignment = PharmacyAdmin.objects.create(user=admin, pharmacy=self.pharmacy,
+                                                  admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
+        api = client_for(admin)
+        created = api.post(ROOMS, {"title": "Scoped", "participants": [self.bob_m.pk]}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        room_id = created.data["id"]
+        identity = Membership.objects.get(user=admin, pharmacy=self.pharmacy)
+        self.assertEqual(identity.employment_type, "CONTACT")
+        self.assertFalse(identity.is_active)
+        self.assertEqual(api.get(f"{ROOMS}{room_id}/").status_code, 200)
+        PharmacyAdmin.objects.filter(pk=assignment.pk).update(is_active=False)
+        self.assertEqual(api.get(f"{ROOMS}{room_id}/").status_code, 404)
+        self.assertEqual(api.post(f"{ROOMS}{room_id}/messages/", {"body": "Denied"}, format="json").status_code, 404)
+        self.assertEqual(client_for(self.bob).get(f"{ROOMS}{room_id}/").status_code, 200)
+
     def test_custom_group_participants_must_be_visible_on_create_and_update(self):
         _, foreign_pharmacy = make_owner_with_pharmacy("Foreign")
         _, foreign_member = make_staff_member(foreign_pharmacy)
+        PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
         c = client_for(self.alice)
         for url, field in ((ROOMS, "participants"), (ROOMS + "get-or-create-group/", "participant_ids")):
             denied = c.post(url, {"title": "Foreign", field: [foreign_member.id]}, format="json")
@@ -724,6 +782,8 @@ class CommunityGroupTests(ChatBase):
         self.assertEqual(room.participants.count(), 2)
 
     def test_rename_without_participants_preserves_members_but_explicit_list_updates_them(self):
+        PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
         room = client_for(self.alice).post(ROOMS + "get-or-create-group/", {"title": "Team", "participant_ids": [self.bob_m.id]}, format="json").json()["id"]
         c = client_for(self.alice)
         renamed = c.post(ROOMS + "get-or-create-group/", {"room_id": room, "title": "New title"}, format="json")

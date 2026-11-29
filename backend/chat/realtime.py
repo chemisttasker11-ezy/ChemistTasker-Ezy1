@@ -3,7 +3,7 @@ import logging
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from typing import Optional
-from django.db.models import Q
+from django.db.models import F, Q
 from chat.models import Conversation
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from chat.models import Message, Participant
@@ -102,7 +102,14 @@ def participant_can_receive_chat_updates(participant: Participant) -> bool:
         # External contacts have intentionally inactive CONTACT memberships,
         # not the same as a revoked pharmacy staff membership.
         return True
-    if not membership.is_active:
+    if conversation.type == Conversation.Type.GROUP and participant.is_admin:
+        from chat.policy import communication_admin_pharmacy_ids
+
+        if (membership.is_active or membership.employment_type == 'CONTACT') and (
+            not conversation.pharmacy_id or conversation.pharmacy_id == membership.pharmacy_id
+        ) and membership.pharmacy_id in communication_admin_pharmacy_ids(user):
+            return True
+    if not membership.is_active or membership.employment_type == 'CONTACT':
         return False
     if conversation.type == Conversation.Type.GROUP and conversation.pharmacy_id:
         return (
@@ -142,7 +149,7 @@ def accessible_conversations_queryset(user):
         user=user, is_active=True, status=Membership.Status.ACCEPTED,
     )
     active_participants = Participant.objects.filter(
-        membership__in=active,
+        membership__in=active.exclude(employment_type='CONTACT'),
     ).values_list("conversation_id", flat=True)
     contacts = Participant.objects.filter(
         membership__user=user,
@@ -153,8 +160,18 @@ def accessible_conversations_queryset(user):
     staff_pharmacies = active.filter(
         employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
     ).values_list("pharmacy_id", flat=True)
+    from chat.policy import communication_admin_pharmacy_ids
+    scoped_admins = Participant.objects.filter(
+        membership__user=user, membership__status=Membership.Status.ACCEPTED,
+        membership__pharmacy_id__in=communication_admin_pharmacy_ids(user),
+        is_admin=True, conversation__type=Conversation.Type.GROUP,
+    ).filter(Q(membership__is_active=True) | Q(membership__employment_type='CONTACT')).filter(
+        Q(conversation__pharmacy__isnull=True) |
+        Q(conversation__pharmacy_id=F('membership__pharmacy_id')),
+    ).values_list('conversation_id', flat=True)
     return Conversation.objects.filter(
-        Q(pk__in=active_participants, pharmacy__isnull=True)
+        Q(pk__in=scoped_admins)
+        | Q(pk__in=active_participants, pharmacy__isnull=True)
         | Q(pk__in=contacts, type=Conversation.Type.DM)
         | Q(type=Conversation.Type.GROUP, pharmacy_id__in=staff_pharmacies)
     ).distinct()

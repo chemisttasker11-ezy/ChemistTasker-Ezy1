@@ -33,6 +33,51 @@ def _can_represent_pharmacy(user, pharmacy):
             or has_admin_capability(user, pharmacy, CAPABILITY_MANAGE_COMMS))
 
 
+def communication_admin_pharmacy_ids(user):
+    """Current, scoped owner/admin communications authority, never role text."""
+    if not user or not user.is_authenticated or not user.is_active or user.is_explorer():
+        return set()
+    from users.org_roles import OrgCapability, membership_capabilities, membership_visible_pharmacy_ids
+
+    ids = set(Pharmacy.objects.filter(owner__user=user).values_list('pk', flat=True))
+    for pharmacy in Pharmacy.objects.filter(
+        admin_assignments__user=user, admin_assignments__is_active=True,
+    ).distinct():
+        if has_admin_capability(user, pharmacy, CAPABILITY_MANAGE_COMMS):
+            ids.add(pharmacy.pk)
+    for membership in user.organization_memberships.all():
+        if OrgCapability.MANAGE_COMMS in membership_capabilities(membership):
+            ids.update(membership_visible_pharmacy_ids(membership))
+    return ids
+
+
+def group_admin_membership(user, pharmacy_ids):
+    """Represent existing comms authority without fabricating employment.
+
+    A CONTACT identity is inactive and usable for a group only while the
+    caller retains comms authority at its pharmacy. Never revive a revoked
+    employment membership or use an unrelated active membership.
+    """
+    ids = sorted(set(pharmacy_ids) & communication_admin_pharmacy_ids(user))
+    for pharmacy_id in ids:
+        existing = Membership.objects.filter(user=user, pharmacy_id=pharmacy_id).first()
+        if existing and existing.status == Membership.Status.ACCEPTED and (
+            existing.is_active or existing.employment_type == 'CONTACT'
+        ):
+            return existing
+    for pharmacy_id in ids:
+        membership, _ = Membership.objects.get_or_create(
+            user=user, pharmacy_id=pharmacy_id,
+            defaults={'role': 'CONTACT', 'employment_type': 'CONTACT',
+                      'is_active': False, 'invited_by': user},
+        )
+        if membership.status == Membership.Status.ACCEPTED and (
+            membership.is_active or membership.employment_type == 'CONTACT'
+        ):
+            return membership
+    return None
+
+
 def _assignment_end(assignment):
     """Use the booked local occurrence; malformed modern snapshots fail closed."""
     from organizations.timezone import get_booking_timezone
