@@ -219,7 +219,7 @@ test('R audience_pill: internal and platform labels and reach hints', () => {
 });
 test('R status_pills_collapsed: unique interested, payment and new activity', () => {
   const shown = labels(cardFixture().render());
-  for (const label of ['2 waiting for review', 'Payment required', 'New activity']) assert.ok(shown.includes(label), label);
+  for (const label of ['2 waiting for review', 'Awaiting confirmation', 'New activity']) assert.ok(shown.includes(label), label);
 });
 test('R metrics_and_hints: metric names and accessible explanations', () => {
   const tree = cardFixture().render(); const shown = texts(tree);
@@ -453,7 +453,7 @@ test('C mounted ActiveShiftsPage renders the real cards with audience, metrics a
   const h = mountedActive();
   let tree = h.render();
   assert.ok(tree.some(n => n.type === 'Text' && n.props.children === 'Active Shifts'));
-  for (const label of ['Internal · My Pharmacy', '2 waiting for review', 'Payment required']) {
+  for (const label of ['Internal · My Pharmacy', '2 waiting for review', 'Awaiting confirmation']) {
     assert.ok(tree.some(n => n.type === 'Pill' && n.props.label === label), label);
   }
   for (const label of ['Slots', 'Candidates', 'Interested']) {
@@ -487,32 +487,43 @@ test('C mounted ActiveShiftsPage renders correct empty/error/permission states w
   }
 });
 
+// M1: accepted offers can compete for the same occurrence. A manager must
+// explicitly choose between overlapping offers; do not restore auto-selection.
+function bookingOption(offerId, slotId, date, confirmationMethod = null) {
+  return { offerId, slotId, candidateName: `Worker ${offerId}`, confirmationMethod,
+    occurrences: [{ occurrenceId: `${slotId}:${date}`, slotId, date, startTime: '09:00', endTime: '17:00' }] };
+}
 // The pay controls are touchables wrapping a Text label, so match on the label they contain.
 const touchableWith = (tree, pattern) => tree.filter(n => n.type === 'TouchableOpacity' &&
   collect(n.props.children, c => c.type === 'Text' && pattern.test([].concat(c.props.children).join(''))).length);
 test('C mounted ActiveShiftsPage keeps rapid payment taps single-flight', async () => {
   const shift = { id: 12, visibility: 'FULL_PART_TIME', roleNeeded: 'PHARMACIST', employmentType: 'LOCUM',
     slots: [{ id: 34, date: '2026-11-20' }, { id: 35, date: '2026-11-21' }],
-    paymentOptions: [{ offerId: 81, slotId: 34 }, { offerId: 82, slotId: 34 }, { offerId: 83, slotId: 35 }] };
+    paymentOptions: [bookingOption(81, 34, '2026-11-20'), bookingOption(82, 34, '2026-11-20'), bookingOption(83, 35, '2026-11-21')] };
   const h = mountedActive({ shifts: [shift] });
   let tree = h.render();
   assert.ok(tree.find(n => n.type === 'Card'), 'real active card is mounted');
   tree.find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
   tree = h.render();
-  const [checkout] = touchableWith(tree, /Pay selected with Stripe/);
-  assert.ok(checkout, 'a payable shift must render the Stripe control');
+  const [unselected] = touchableWith(tree, /Pay by card/);
+  assert.ok(unselected, 'a payable shift must render the card control');
+  assert.equal(unselected.props.disabled, true, 'competing offers must not be auto-selected');
+  assert.equal(h.calls.checkout.length, 0);
+  touchableWith(tree, /Offer #81/)[0].props.onPress();
+  touchableWith(h.render(), /Offer #83/)[0].props.onPress();
+  const [checkout] = touchableWith(h.render(), /Pay by card/);
   assert.notEqual(checkout.props.disabled, true);
   const first = checkout.props.onPress(), second = checkout.props.onPress();
   assert.equal(h.calls.checkout.length, 1, 'rapid taps create one checkout attempt');
-  assert.deepEqual(JSON.parse(JSON.stringify(h.calls.checkout[0])), [12, { offerIds: [81, 83], platform: 'mobile' }],
-    'one default offer per slot is charged on the mobile platform');
+  assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: { 81: ['34:2026-11-20'], 83: ['35:2026-11-21'] }, mixed: false, platform: 'mobile' }],
+    'only the explicitly selected occurrence bundles are charged');
   h.finishCheckout();
   await Promise.all([first, second]);
   await new Promise(resolve => setImmediate(resolve));
   touchableWith(h.render(), /Offer #82/)[0].props.onPress();
-  touchableWith(h.render(), /Pay selected with Stripe/)[0].props.onPress();
+  touchableWith(h.render(), /Pay by card/)[0].props.onPress();
   assert.equal(h.calls.checkout.length, 2, 'a settled checkout releases the lock for the next payment');
-  assert.deepEqual(JSON.parse(JSON.stringify(h.calls.checkout[1])), [12, { offerIds: [83, 82], platform: 'mobile' }],
+  assert.deepEqual(plain(h.calls.checkout[1]), [12, { offerIds: [83, 82], occurrenceIds: { 83: ['35:2026-11-21'], 82: ['34:2026-11-20'] }, mixed: false, platform: 'mobile' }],
     'the row the poster picked replaces the other offer on the same slot');
 });
 
@@ -616,21 +627,25 @@ test('C escalation: locked level is refused locally, success reloads, server ref
     assert.equal(h.calls.tabLoads.length, 1);
   }
 });
-test('C payment box: Pills pays the selected offers once and each payable row shows Payment pending', async () => {
+test('C payment box: Pills pays explicit non-overlapping accepted offers once', async () => {
   let finish;
   const shift = { id: 12, visibility: 'FULL_PART_TIME', roleNeeded: 'PHARMACIST', employmentType: 'LOCUM',
     slots: [{ id: 34, date: '2026-11-20' }, { id: 35, date: '2026-11-21' }],
-    paymentOptions: [{ offerId: 81, slotId: 34 }, { offerId: 82, slotId: 34 }, { offerId: 83, slotId: 35 }] };
+    paymentOptions: [bookingOption(81, 34, '2026-11-20'), bookingOption(82, 34, '2026-11-20'), bookingOption(83, 35, '2026-11-21')] };
   const h = mountedActive({ shifts: [shift], pills: (...args) => { h.calls.pills.push(args); return new Promise(r => { finish = r; }); } });
   h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
   let tree = h.render();
-  assert.equal(tree.filter(n => n.type === 'Pill' && n.props.label === 'Payment pending').length, 3);
-  touchableWith(tree, /Offer #82/)[0].props.onPress();
+  const choices = tree.filter(n => n.type === 'TouchableOpacity' && n.props.accessibilityRole === 'checkbox');
+  assert.equal(choices.length, 3, 'all accepted offers remain available for review');
+  assert.ok(choices.every(n => n.props.accessibilityState.checked === false), 'no competing offer is selected');
+  assert.equal(touchableWith(tree, /Pay selected with Pills/)[0].props.disabled, true);
+  touchableWith(tree, /Offer #83/)[0].props.onPress();
+  touchableWith(h.render(), /Offer #82/)[0].props.onPress();
   const [pills] = touchableWith(h.render(), /Pay selected with Pills/);
   assert.ok(pills, 'Pills control rendered');
   pills.props.onPress(); pills.props.onPress();
   assert.equal(h.calls.pills.length, 1, 'single-flight');
-  assert.deepEqual(JSON.parse(JSON.stringify(h.calls.pills[0])), [12, [83, 82]], 'the selected offer per slot');
+  assert.deepEqual(plain(h.calls.pills[0]), [12, [83, 82], { 83: ['35:2026-11-21'], 82: ['34:2026-11-20'] }], 'only the selected frozen occurrences');
   finish({ detail: 'Paid' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(snackbarText(h.render()), 'Paid');
@@ -703,12 +718,12 @@ test('C deep links: dedicated shifts are listed first under Direct / Private Off
   assert.ok(heading < tree.findIndex(n => n.type === 'Card'), 'heading sits above the first (private) card');
 });
 test('C deep links: a checkout conflict keeps its three choices', async () => {
-  const shift = linkedShift({ visibility: 'FULL_PART_TIME', paymentOptions: [{ offerId: 81, slotId: 34 }] });
+  const shift = linkedShift({ visibility: 'FULL_PART_TIME', paymentOptions: [bookingOption(81, 34, '2026-11-20')] });
   const h = mountedActive({ shifts: [shift], checkout: async () => {
     throw Object.assign(new Error('conflict'), { status: 409, payload: { checkout_id: 'c1' } });
   } });
   h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
-  touchableWith(h.render(), /Pay selected with Stripe/)[0].props.onPress();
+  touchableWith(h.render(), /Pay by card/)[0].props.onPress();
   h.finishCheckout();
   for (let k = 0; k < 5; k++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.calls.alerts.length, 1);
