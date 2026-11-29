@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -14,7 +15,6 @@ from organizations.timezone import get_booking_timezone
 from shifts.emails import build_roster_email_link
 from users.task_dispatch import async_task
 from users.models import OrganizationMembership, User
-from users.org_roles import ORG_WIDE_ADMIN_ROLES
 
 from .models import WorkforceLeaveRequest
 from .permissions import can_manage_pharmacy
@@ -55,12 +55,43 @@ def assignment_interval(assignment):
 
 
 
+def leave_for_assignment(assignment):
+    """Project both a slot-specific request and overlapping dated leave.
+
+    An approved request takes precedence over a pending request. Half-open
+    intervals avoid flagging the next shift when leave ends at its start.
+    """
+    start, end = assignment_interval(assignment)
+    return WorkforceLeaveRequest.objects.filter(
+        user_id=assignment.user_id,
+        pharmacy_id=assignment.shift.pharmacy_id,
+        status__in=ACTIVE_SLOT_STATUSES,
+    ).filter(
+        Q(slot_assignment_id=assignment.pk) |
+        Q(slot_assignment__isnull=True, start_at__lt=end, end_at__gt=start)
+    ).annotate(
+        approval_priority=Case(
+            When(status=WorkforceLeaveRequest.Status.APPROVED, then=Value(0)),
+            default=Value(1),
+            output_field=IntegerField(),
+        ),
+    ).order_by("approval_priority", "-created_at", "-id").first()
+
+
+def _leave_window_label(row):
+    tz = get_booking_timezone(row.pharmacy, {})
+    start = row.start_at.astimezone(tz)
+    end = row.end_at.astimezone(tz)
+    label = str(start.date()) if start.date() == end.date() else f"{start.date()} – {end.date()}"
+    return label, f"{start:%H:%M}–{end:%H:%M}"
+
+
 def _slot_leave_recipients(row):
     return pharmacy_manager_users(row.pharmacy)
 
 
 def pharmacy_manager_users(pharmacy):
-    """The owner, org-wide admins and active pharmacy admins of the pharmacy, once each."""
+    """Active users with actual roster management authority, once each."""
     users = []
     owner_user = getattr(getattr(pharmacy, "owner", None), "user", None)
     if owner_user:
@@ -70,7 +101,6 @@ def pharmacy_manager_users(pharmacy):
             membership.user
             for membership in OrganizationMembership.objects.filter(
                 organization_id=pharmacy.organization_id,
-                role__in=ORG_WIDE_ADMIN_ROLES,
             ).select_related("user")
             if membership.user
         )
@@ -81,15 +111,12 @@ def pharmacy_manager_users(pharmacy):
     )
     unique = {}
     for user in users:
-        if getattr(user, "id", None):
+        if getattr(user, "id", None) and can_manage_pharmacy(user, pharmacy):
             unique[user.id] = user
     return list(unique.values())
 
 
 def _notify_slot_leave_created(row):
-    if not row.slot_assignment_id:
-        return
-    assignment = row.slot_assignment
     recipients = _slot_leave_recipients(row)
     emails = [user.email for user in recipients if getattr(user, "email", None)]
     if not emails:
@@ -97,14 +124,14 @@ def _notify_slot_leave_created(row):
     link_user = recipients[0] if recipients else None
     action_url = build_roster_email_link(link_user, row.pharmacy)
     worker_name = row.user.get_full_name() or row.user.email
-    work_date = assignment.slot_date or assignment.slot.date
+    work_date, work_time = _leave_window_label(row)
     context = {
         "worker_name": worker_name,
         "worker_email": row.user.email,
         "leave_type": row.get_leave_type_display(),
         "note": row.note,
         "shift_date": work_date,
-        "shift_time": f"{assignment.slot.start_time}–{assignment.slot.end_time}",
+        "shift_time": work_time,
         "pharmacy_name": row.pharmacy.name,
         "shift_link": action_url,
     }
@@ -130,10 +157,9 @@ def _notify_slot_leave_created(row):
 
 
 def _notify_slot_leave_decision(row):
-    if not row.slot_assignment_id or not row.user.email:
+    if not row.user.email:
         return
-    assignment = row.slot_assignment
-    work_date = assignment.slot_date or assignment.slot.date
+    work_date, _ = _leave_window_label(row)
     action_url = build_roster_email_link(row.user, row.pharmacy)
     approved = row.status == WorkforceLeaveRequest.Status.APPROVED
     context = {
