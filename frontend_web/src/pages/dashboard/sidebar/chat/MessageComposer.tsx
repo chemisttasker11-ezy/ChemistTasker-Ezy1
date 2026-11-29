@@ -179,7 +179,10 @@ export const MessageComposer = forwardRef<MessageComposerHandle, {
     } catch (error) {
       // Text and attachments stay in place so the person can try again.
       console.error('Failed to send message', error);
-      setSendError("Message not sent. It's still in the box below, so you can try again.");
+      const detail = error instanceof Error ? error.message : '';
+      setSendError(attachments.length > 0
+        ? (detail || 'Attachment not sent. The security check may be unavailable. Remove the file or retry.')
+        : "Message not sent. It's still in the box below, so you can try again.");
     } finally {
       setSending(false);
     }
@@ -257,6 +260,7 @@ export const MessageComposer = forwardRef<MessageComposerHandle, {
 
   return (
     <>
+      {sending && attachments.length > 0 && <Typography role="status" variant="caption" sx={{ px: 2, py: 0.5 }}>Checking attachments for malware…</Typography>}
       {(editing || sendError) && (
         <Box sx={{ px: 1.5, pt: 1, bgcolor: 'var(--chat-surface)', borderTop: '1px solid var(--chat-border)' }}>
           {editing && (

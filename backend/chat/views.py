@@ -34,7 +34,7 @@ from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
     discover_dm_contacts,
 )
-from chat.attachment_security import AttachmentScanUnavailable, validate_chat_attachments
+from chat.attachment_security import validate_chat_attachments
 from chat.attachment_storage import PRIVATE_PREFIX
 from datetime import date
 from django.db import transaction
@@ -641,9 +641,22 @@ class ConversationViewSet(mixins.ListModelMixin,
         if attachments:
             # Reject an invalid batch before saving any message, file or callback.
             validate_chat_attachments(attachments)
-            for attachment_file in attachments:
-                msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body if not created_messages else "", attachment=attachment_file, attachment_filename=attachment_file.name, attachment_scan_state='clean')
-                created_messages.append(msg)
+            try:
+                for attachment_file in attachments:
+                    msg = Message(conversation=conv, sender=sender_membership, body=body if not created_messages else "",
+                                  attachment_filename=attachment_file.name, attachment_scan_state='clean')
+                    msg.attachment.save(attachment_file.name, attachment_file, save=False)
+                    created_messages.append(msg)
+                    msg.save()
+            except Exception:
+                # File storage isn't part of the database transaction. Remove any
+                # clean but unpublished objects if the batch cannot be saved.
+                for msg in created_messages:
+                    try:
+                        msg.attachment.delete(save=False)
+                    except Exception:
+                        pass  # Private orphan remains inaccessible; reconcile via inventory.
+                raise
         elif body:
             msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body)
             created_messages.append(msg)
@@ -741,14 +754,20 @@ class MessageViewSet(viewsets.ModelViewSet):
         if attachment_file:
             validate_chat_attachments([attachment_file])
 
-        msg = Message.objects.create(
-            conversation=conversation,
-            sender=participant.membership,
-            body=body,
-            attachment=attachment_file,
-            attachment_filename=attachment_file.name if attachment_file else None,
-            attachment_scan_state='clean' if attachment_file else 'unverified',
-        )
+        msg = Message(conversation=conversation, sender=participant.membership, body=body,
+                      attachment_filename=attachment_file.name if attachment_file else None,
+                      attachment_scan_state='clean' if attachment_file else 'unverified')
+        if attachment_file:
+            msg.attachment.save(attachment_file.name, attachment_file, save=False)
+        try:
+            msg.save()
+        except Exception:
+            if msg.attachment:
+                try:
+                    msg.attachment.delete(save=False)
+                except Exception:
+                    pass  # No public object; storage reconciliation is required.
+            raise
         Conversation.objects.filter(pk=conversation.id).update(updated_at=msg.created_at)
         serializer = self.get_serializer(msg)
 

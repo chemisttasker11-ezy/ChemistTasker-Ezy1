@@ -1207,6 +1207,7 @@ export interface ChatMessageApi {
         user_id: number;
     }[];
     attachment_filename?: string | null;
+    attachment_status?: 'clean' | 'pending_review' | 'rejected' | null;
     is_pinned?: boolean;
 }
 
@@ -1276,6 +1277,7 @@ export type ChatMessage = {
     reaction_revision?: number;
     reactions?: ChatReaction[];
     attachment_filename?: string | null;
+    attachment_status?: 'clean' | 'pending_review' | 'rejected' | null;
     is_pinned?: boolean;
 };
 

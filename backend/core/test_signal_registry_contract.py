@@ -48,6 +48,7 @@ RECORDED = {
         "client_profile.ShiftSlotAssignment -> workforce.signals.assignment_before_delete",
     ],
     "post_delete": [
+        "chat.Message -> chat.signals.purge_deleted_message_attachment",
         "client_profile.ShiftSlot -> workforce.signals.roster_slot_changed",
         "client_profile.ShiftSlotAssignment -> workforce.signals.assignment_deleted",
         "workforce.WorkforceLeaveRequest -> workforce.signals.workforce_leave_changed",

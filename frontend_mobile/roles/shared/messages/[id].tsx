@@ -141,6 +141,7 @@ export default function SharedMessageDetailScreen() {
     const [editingId, setEditingId] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
+    const [scanningScope, setScanningScope] = useState<string | null>(null);
     const sendBusyRef = useRef(false);
     const sendScopeRef = useRef(0);
     const [menuFor, setMenuFor] = useState<number | null>(null);
@@ -185,6 +186,7 @@ export default function SharedMessageDetailScreen() {
         setCustomReaction(null);
         setReport(null);
         setBlock(null);
+        setScanningScope(null);
         setRoomPinned(false);
         setTypingUsernames([]);
         setSnackbar(null);
@@ -200,6 +202,7 @@ export default function SharedMessageDetailScreen() {
             created_at: msg.created_at ?? new Date().toISOString(),
             attachment_url: msg.attachment_url ?? null,
             attachment_filename: msg.attachment_filename ?? null,
+            attachment_status: msg.attachment_status ?? null,
             is_deleted: msg.is_deleted,
             is_edited: msg.is_edited,
             reaction_revision: msg.reaction_revision,
@@ -428,6 +431,7 @@ export default function SharedMessageDetailScreen() {
                 created_at: msg.created_at ?? new Date().toISOString(),
                 attachment_url: msg.attachment_url ?? null,
                 attachment_filename: msg.attachment_filename ?? null,
+                attachment_status: msg.attachment_status ?? null,
                 is_deleted: msg.is_deleted,
                 is_edited: msg.is_edited,
                 reaction_revision: msg.reaction_revision,
@@ -508,6 +512,7 @@ export default function SharedMessageDetailScreen() {
                 created_at: sentMessage.created_at ?? new Date().toISOString(),
                 attachment_url: sentMessage.attachment_url ?? null,
                 attachment_filename: sentMessage.attachment_filename ?? null,
+                attachment_status: sentMessage.attachment_status ?? null,
                 reactions: sentMessage.reactions ?? [],
                 is_me: true,
             };
@@ -547,6 +552,7 @@ export default function SharedMessageDetailScreen() {
 
         sendBusyRef.current = true;
         setSending(true);
+        setScanningScope(currentComposerScope);
         try {
             const form = new FormData();
             const body = visibleNewMessage.trim();
@@ -567,6 +573,7 @@ export default function SharedMessageDetailScreen() {
                 created_at: sent.created_at ?? new Date().toISOString(),
                 attachment_url: sent.attachment_url ?? null,
                 attachment_filename: sent.attachment_filename ?? null,
+                attachment_status: sent.attachment_status ?? null,
                 reactions: sent.reactions ?? [],
                 is_me: true,
             };
@@ -574,11 +581,12 @@ export default function SharedMessageDetailScreen() {
             shouldScrollRef.current = true;
             setNewMessage(''); // This was already correct, just ensuring it's not changed.
         } catch (err: any) {
-            if (stillCurrent()) setSnackbar(err?.message || 'Failed to send attachment');
+            if (stillCurrent()) setSnackbar(err?.message || 'Attachment not sent. Remove the file or retry when the security check is available.');
         } finally {
             if (stillCurrent()) {
                 sendBusyRef.current = false;
                 setSending(false);
+                setScanningScope(null);
             }
         }
     };
@@ -825,6 +833,8 @@ const pinnedMessage = useMemo(() => {
                             {item.is_edited ? ' (edited)' : ''}
                             </Text>
                         </View>
+                    {item.attachment_status === 'pending_review' && <Text accessibilityRole="text" style={styles.attachmentLabel}>Attachment awaiting security review.</Text>}
+                    {item.attachment_status === 'rejected' && <Text accessibilityRole="text" style={styles.attachmentLabel}>Attachment rejected by the security check.</Text>}
                     {item.attachment_url && !attachmentAvailable ? (
                         <Text accessibilityRole="alert" style={styles.attachmentLabel}>Attachment unavailable</Text>
                     ) : null}
@@ -1012,6 +1022,7 @@ const pinnedMessage = useMemo(() => {
                 keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
             >
                 {!canWrite ? <Text accessibilityRole="text" style={{padding:16}}>{loading ? 'Checking chat access…' : 'This conversation is read-only. You can still view its history.'}</Text> : <Surface style={styles.inputContainer} elevation={4}>
+                    {scanningScope === currentComposerScope && <Text accessibilityLiveRegion="polite">Checking attachment for malware…</Text>}
                     <TextInput
                         mode="outlined"
                         placeholder={editingId ? 'Edit message...' : 'Type a message...'}

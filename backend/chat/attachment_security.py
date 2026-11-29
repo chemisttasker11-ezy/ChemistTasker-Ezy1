@@ -21,11 +21,13 @@ class AttachmentScanUnavailable(APIException):
     default_code = 'attachment_scan_unavailable'
 
 
-def scan_chat_file(file):
+def scan_chat_file(file, *, batch_deadline=None):
     timeout = settings.CHAT_SCAN_TIMEOUT_SECONDS
     if not (0 < timeout <= 60):
         raise AttachmentScanUnavailable()
     deadline = time.monotonic() + timeout
+    if batch_deadline is not None:
+        deadline = min(deadline, batch_deadline)
     address = settings.CHAT_CLAMD_HOST
     unix_path = settings.CHAT_CLAMD_UNIX_SOCKET
     if not address and not unix_path:
@@ -92,5 +94,6 @@ def validate_chat_attachments(files):
         raise ValidationError({'attachment': 'Send at most 10 attachments and 45 MB in one message.'})
     for file in files:
         validate_uploaded_file(file, ATTACHMENT_UPLOAD_POLICY, 'attachment')
+    deadline = time.monotonic() + settings.CHAT_SCAN_TIMEOUT_SECONDS
     for file in files:
-        scan_chat_file(file)
+        scan_chat_file(file, batch_deadline=deadline)

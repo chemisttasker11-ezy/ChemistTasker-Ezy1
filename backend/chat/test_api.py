@@ -641,6 +641,35 @@ class ChatAttachmentTests(ChatBase):
                 self.assertEqual([p for p in self.media_root.rglob("*") if p.is_file()], [])
                 self.assertEqual(callbacks, [])
 
+    def test_scanner_failure_or_infection_aborts_the_entire_batch(self):
+        from chat.attachment_security import AttachmentScanUnavailable
+        from rest_framework.exceptions import ValidationError
+        for error, expected in [(AttachmentScanUnavailable(), 503),
+                                (ValidationError({'attachment': 'Attachment rejected by the security check.'}), 400)]:
+            self.scan.side_effect = [None, error]
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                response = client_for(self.alice).post(self.urls[0], {
+                    'body': 'Do not publish',
+                    'attachment': [SimpleUploadedFile('one.pdf', b'%PDF-1.7\\n%%EOF'),
+                                   SimpleUploadedFile('two.pdf', b'%PDF-1.7\\n%%EOF')],
+                }, format='multipart')
+            self.assertEqual(response.status_code, expected, response.data)
+            self.assertEqual(Message.objects.filter(conversation_id=self.room).count(), 0)
+            self.assertFalse(list(self.media_root.rglob('*.pdf')))
+            self.assertEqual(callbacks, [])
+
+    def test_legacy_unverified_file_has_no_download_link_until_migrated(self):
+        from django.core.files.base import ContentFile
+        from django.core.files.storage import default_storage
+        legacy = default_storage.save('chat/legacy.pdf', ContentFile(b'%PDF-1.7\\n%%EOF'))
+        message = Message.objects.create(conversation_id=self.room, sender=self.alice_m,
+                                         attachment=legacy, attachment_filename='legacy.pdf')
+        response = client_for(self.bob).get(f'{MESSAGES}{message.pk}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['attachment_status'], 'pending_review')
+        self.assertIsNone(response.data['attachment_url'])
+        self.assertEqual(client_for(self.bob).get(f'{MESSAGES}{message.pk}/attachment/').status_code, 404)
+
     def test_non_participant_cannot_upload_through_either_writer(self):
         for url, denied_status in zip(self.urls, (404, 403)):
             with self.subTest(url=url):
@@ -1476,5 +1505,3 @@ class PrivateChatBlockTests(ChatBase):
         self.assertFalse(alice.get(f'{ROOMS}{self.room}/').data['can_write'])
         self.assertEqual(bob.get(f'{ROOMS}{self.room}/').status_code, 404)
 
-
-    # Scanner behavior is tested separately with the real wire protocol.

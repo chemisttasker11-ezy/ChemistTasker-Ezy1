@@ -147,7 +147,7 @@ export const MessageBubble: FC<Props> = ({
   const startsGroup = position === 'single' || position === 'first';
   const endsGroup = position === 'single' || position === 'last';
   const showName = !isMe && (isGroupRoom || !sender) && startsGroup;
-  const emojiOnly = !msg.is_deleted && !msg.attachment_url && isEmojiOnly(msg.body);
+  const emojiOnly = !msg.is_deleted && !msg.attachment_url && !msg.attachment_status && isEmojiOnly(msg.body);
 
   // Chained corners: the side facing the sender's avatar tightens between grouped messages.
   const big = 18;
@@ -299,6 +299,8 @@ export const MessageBubble: FC<Props> = ({
             <Box sx={{ fontSize: 40, lineHeight: 1.15, fontFamily: EMOJI_FONT, py: 0.25 }}>{msg.body.trim()}</Box>
           ) : (
             <Box className={`bubble ${isMe ? 'me' : ''}`} sx={{ borderRadius: radius }}>
+              {msg.attachment_status === 'pending_review' && <Typography role="status" variant="body2">Attachment awaiting security review.</Typography>}
+              {msg.attachment_status === 'rejected' && <Typography role="status" variant="body2">Attachment rejected by the security check.</Typography>}
               {msg.attachment_url && (
                 <Box sx={{ mb: msg.body ? 1 : 0 }}>
                   {!attachmentHref ? (

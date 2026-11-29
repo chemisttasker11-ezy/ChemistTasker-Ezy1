@@ -3,7 +3,7 @@ import logging
 
 from channels.layers import get_channel_layer
 from django.db import transaction
-from django.db.models.signals import post_save
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from chat.models import Conversation, Message, Participant
@@ -156,3 +156,11 @@ def sync_membership_to_community_chat(sender, instance, created, **kwargs):
             conversation__pharmacy_id=instance.pharmacy_id,
             membership=instance,
         ).delete()
+
+
+@receiver(post_delete, sender=Message)
+def purge_deleted_message_attachment(sender, instance, **kwargs):
+    if instance.attachment:
+        name = instance.attachment.name
+        storage = instance.attachment.storage
+        transaction.on_commit(lambda: storage.delete(name), robust=True)

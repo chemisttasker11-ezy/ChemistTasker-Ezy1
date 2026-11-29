@@ -31,11 +31,12 @@ def delete_chat_message(message_id, actor):
     message.original_body = None
     message.attachment = None
     message.attachment_filename = None
+    message.attachment_scan_state = "unverified"
     if not own_message:
         message.moderated_by = actor
         message.moderated_at = timezone.now()
     message.save(update_fields=[
-        'is_deleted', 'body', 'original_body', 'attachment', 'attachment_filename',
+        'is_deleted', 'body', 'original_body', 'attachment', 'attachment_filename', 'attachment_scan_state',
         'moderated_by', 'moderated_at',
     ])
     if attachment_name:

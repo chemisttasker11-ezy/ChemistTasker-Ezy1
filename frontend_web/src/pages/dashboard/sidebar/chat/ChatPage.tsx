@@ -445,7 +445,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
               if (!targetRoomId) return prevMap;
               const roomState = prevMap[targetRoomId];
               const updatedMessages = roomState.messages.map(m =>
-                m.id === message_id ? { ...m, is_deleted: true, body: '', original_body: null, attachment_url: null, attachment_filename: null } : m
+                m.id === message_id ? { ...m, is_deleted: true, body: '', original_body: null, attachment_url: null, attachment_filename: null, attachment_status: null } : m
               );
               return { ...prevMap, [targetRoomId]: { ...roomState, messages: updatedMessages } };
             });

@@ -28,6 +28,7 @@ export const mapChatMessage = (api: ChatMessageApi) => ({
         user_id: reaction.user_id,
     })),
     attachment_filename: api.is_deleted ? null : api.attachment_filename ?? null,
+    attachment_status: api.is_deleted ? null : api.attachment_status ?? null,
     is_pinned: api.is_pinned,
 });
 export const mapChatRoom = (api: ChatRoomApi) => ({
