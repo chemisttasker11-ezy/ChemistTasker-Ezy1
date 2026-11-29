@@ -9,6 +9,9 @@ from functools import partial
 from billing import utils as billing_utils
 from marketplace import public_sitemap as marketplace_sitemap
 from notifications.receivers import receive_booking_alert
+from notifications.delivery_port import configure_alert_delivery_policy
+from pharmacy_hub import tag_alerts
+from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
@@ -33,6 +36,9 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_alert_delivery_policy('hub_tag', _live(tag_alerts, 'authorize_tag_alert'))
+    configure_alert_delivery_policy('chat_report_created', _live(moderation, 'authorize_report_alert'))
+    configure_alert_delivery_policy('chat_report_assigned', _live(moderation, 'authorize_report_alert'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )

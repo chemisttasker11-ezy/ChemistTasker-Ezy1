@@ -57,5 +57,20 @@ class ChatAttachmentStorage(Storage):
     def size(self, name):
         return self._backend(name).size(name)
 
+    def iter_private_objects(self):
+        """Inventory only the private namespace, including crash-created orphans."""
+        backend = self._backend(PRIVATE_PREFIX)
+        pending = [PRIVATE_PREFIX.rstrip('/')]
+        while pending:
+            prefix = pending.pop()
+            try:
+                directories, files = backend.listdir(prefix)
+            except FileNotFoundError:
+                continue
+            pending.extend(f'{prefix}/{directory}' for directory in directories)
+            for filename in files:
+                name = f'{prefix}/{filename}'
+                yield name, backend.get_modified_time(name)
+
     def url(self, name):
         raise NotImplementedError('Chat files are only available through the authorized message endpoint.')

@@ -7,6 +7,7 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from chat.models import Conversation, Message, Participant
+from chat.attachment_lifecycle import schedule_attachment_deletion
 from chat.realtime import (
     broadcast_room_event, broadcast_message_badge, participant_can_receive_chat_updates,
     authorized_participant,
@@ -161,6 +162,4 @@ def sync_membership_to_community_chat(sender, instance, created, **kwargs):
 @receiver(post_delete, sender=Message)
 def purge_deleted_message_attachment(sender, instance, **kwargs):
     if instance.attachment:
-        name = instance.attachment.name
-        storage = instance.attachment.storage
-        transaction.on_commit(lambda: storage.delete(name), robust=True)
+        schedule_attachment_deletion(instance.attachment.name, reason='message_purged')

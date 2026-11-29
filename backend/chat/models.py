@@ -166,6 +166,19 @@ def make_dm_key(user_id_a: int, user_id_b: int) -> str:
     return f"{a}:{b}"
 
 
+class AttachmentDeletion(models.Model):
+    """Durable cleanup intent; contains storage keys, never public URLs."""
+    object_name = models.CharField(max_length=1024, unique=True)
+    reason = models.CharField(max_length=32)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    attempts = models.PositiveIntegerField(default=0)
+    last_error_code = models.CharField(max_length=64, blank=True, default='')
+
+    class Meta:
+        indexes = [models.Index(fields=['completed_at', 'created_at'], name='chat_attachment_cleanup')]
+
+
 class ChatReport(models.Model):
     """A private moderation intake, independent of booking incidents and cancellations.
 
@@ -190,6 +203,9 @@ class ChatReport(models.Model):
     details = models.CharField(max_length=500, blank=True)
     reported_body = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    assigned_to = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                    null=True, blank=True, related_name='assigned_chat_reports')
+    assigned_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
                                     null=True, blank=True, related_name='+')
@@ -199,6 +215,14 @@ class ChatReport(models.Model):
             models.UniqueConstraint(fields=['reporter', 'subject_key'], name='uniq_chat_report_subject'),
         ]
         ordering = ['-created_at']
+
+
+class ChatReportReview(models.Model):
+    """Append-only service audit of named claims and resolutions."""
+    report = models.ForeignKey(ChatReport, on_delete=models.CASCADE, related_name='reviews')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    action = models.CharField(max_length=16, choices=[('claimed', 'Claimed'), ('resolved', 'Resolved')])
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class ChatBlock(models.Model):

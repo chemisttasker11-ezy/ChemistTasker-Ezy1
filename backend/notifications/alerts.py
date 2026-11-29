@@ -10,6 +10,7 @@ from django.db import transaction
 
 from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import deliver_created_notification
+from notifications.delivery_port import authorize_alert_delivery
 
 # kind: (category, mandatory, title)
 CATALOGUE = {
@@ -34,6 +35,9 @@ CATALOGUE = {
     'booking_reminder_2h': ('reminders', False, 'Your booking starts within 2 hours'),
     'talent_renewal_due': ('reminders', False, 'Your Talent listing expires soon'),
     'talent_availability_confirmation_due': ('reminders', False, 'Confirm your undated availability within 7 days'),
+    'hub_tag': ('hub_tags', False, 'You were mentioned in ChemistTasker'),
+    'chat_report_created': ('moderation', True, 'A chat report needs review'),
+    'chat_report_assigned': ('moderation', True, 'A chat report is assigned to you'),
 }
 
 
@@ -58,7 +62,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url=''):
                     raise ValueError('Event key already used for another alert kind')
                 continue
             pref = AlertPreference.objects.filter(user=user, category=category).first()
-            app_enabled = mandatory or pref is None or pref.app_enabled
+            app_enabled = mandatory or category == 'hub_tags' or pref is None or pref.app_enabled
             email_enabled = mandatory or pref is None or pref.email_enabled
             if app_enabled:
                 event.notification = Notification.objects.create(
@@ -97,15 +101,26 @@ def deliver_alert_email(event_id):
         AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
         return
     try:
+        authorized = authorize_alert_delivery(event)
+    except Exception:
+        # No provider call has started. A transient access-check failure is safe
+        # to retry through the existing pending-event recovery task.
+        AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='pending')
+        return
+    if not authorized:
+        AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
+        return
+    try:
         body = 'Open ChemistTasker for details.'
         path = event.action_url
-        if event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due') and (
+        if event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag') and (
             path.startswith('/dashboard/') and not path.startswith('//') and '\\' not in path
             and not any(char.isspace() for char in path)
         ):
             # The authenticated destination rechecks the user's ownership. The
             # link contains no post or user identifier, secret, or bearer token.
-            body += '\n\nReview your saved listing: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
+            label = 'Open your hub: ' if event.kind == 'hub_tag' else 'Review your saved listing: '
+            body += '\n\n' + label + settings.FRONTEND_BASE_URL.rstrip('/') + path
         sent = send_mail(title, body, None, [event.user.email])
     except Exception:
         return

@@ -4,6 +4,7 @@ import { Box } from '@mui/material';
 import { AlertColor } from '@mui/material/Alert';
 import type { ChatMessage, ChatRoom, MemberCache, PharmacyRef, UserLite } from './types';
 import { ConversationHeader, PinnedMessageBar } from './ConversationHeader';
+import { ConversationSafetyControl } from './ConversationSafetyControl';
 import { ConversationMessageList } from './ConversationMessageList';
 import { MessageComposer, ALL_MENTION_ID, type MentionOption, type MessageComposerHandle } from './MessageComposer';
 import { DeleteMessageDialog } from './DeleteMessageDialog';
@@ -323,6 +324,9 @@ return 'Direct Message';
       <ConversationHeader
         title={headerTitle}
         notificationControl={notificationControl}
+        safetyControl={<ConversationSafetyControl key={`${currentUserId}:${activeRoom.id}`} roomId={activeRoom.id}
+          currentUserId={currentUserId} isDirect={activeRoom.type === 'DM'}
+          onBlocked={() => onBlocked?.(activeRoom.id, activeRoom.type === 'DM')} />}
         statusLine={typingLine || (isLoadingMessages ? 'Loading messages…' : isGroupRoom ? `Group · ${memberCount} ${memberCount === 1 ? 'member' : 'members'}` : 'Direct message')}
         statusIsTyping={Boolean(typingLine)}
         isMobile={isMobile}

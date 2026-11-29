@@ -8,6 +8,7 @@ export {
   markNotificationsReadService,
 } from '../notifications/api';
 export {
+  getRoomDetail,
   getRoomMessages,
   sendRoomMessage,
   getChatParticipants,

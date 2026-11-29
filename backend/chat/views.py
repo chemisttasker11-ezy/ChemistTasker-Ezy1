@@ -36,6 +36,7 @@ from chat.policy import (
 )
 from chat.attachment_security import validate_chat_attachments
 from chat.attachment_storage import PRIVATE_PREFIX
+from chat.attachment_lifecycle import attachment_transaction
 from datetime import date
 from django.db import transaction
 from users.models import OrganizationMembership, User
@@ -612,65 +613,56 @@ class ConversationViewSet(mixins.ListModelMixin,
         instance.delete()
 
     @action(detail=True, methods=['get', 'post'])
-    @transaction.atomic
     def messages(self, request, pk=None):
-        conv = self.get_object()
-        my_part = authorized_participant(conv.pk, request.user.pk)
-        if not my_part:
-            return Response({"detail": "Not a participant of this conversation."}, status=status.HTTP_403_FORBIDDEN)
+        with attachment_transaction() as stored_names:
+            conv = self.get_object()
+            my_part = authorized_participant(conv.pk, request.user.pk)
+            if not my_part:
+                return Response({"detail": "Not a participant of this conversation."}, status=status.HTTP_403_FORBIDDEN)
         
-        if request.method.lower() == 'get':
-            qs = conv.messages.select_related('sender__user').order_by('-created_at')
-            page = self.paginate_queryset(qs)
-            ser = MessageSerializer(page if page is not None else qs, many=True, context={'request': request})
-            return self.get_paginated_response(ser.data) if page is not None else Response(ser.data)
+            if request.method.lower() == 'get':
+                qs = conv.messages.select_related('sender__user').order_by('-created_at')
+                page = self.paginate_queryset(qs)
+                ser = MessageSerializer(page if page is not None else qs, many=True, context={'request': request})
+                return self.get_paginated_response(ser.data) if page is not None else Response(ser.data)
 
-        if not lock_dm_write_scope(conv, request.user.pk):
-            return Response({'detail': 'This chat is read-only.'}, status=status.HTTP_403_FORBIDDEN)
-        my_part = writable_participant(conv.pk, request.user.pk)
-        if not my_part:
-            return Response({"detail": "This chat is read-only."}, status=status.HTTP_403_FORBIDDEN)
-        data = request.data or {}
-        body = sanitize_chat_text(data.get('body') or '')
-        attachments = request.FILES.getlist('attachment')
-        if not body and not attachments:
-            return Response({"detail": "Message body or attachment is required."}, status=status.HTTP_400_BAD_REQUEST)
+            if not lock_dm_write_scope(conv, request.user.pk):
+                return Response({'detail': 'This chat is read-only.'}, status=status.HTTP_403_FORBIDDEN)
+            my_part = writable_participant(conv.pk, request.user.pk)
+            if not my_part:
+                return Response({"detail": "This chat is read-only."}, status=status.HTTP_403_FORBIDDEN)
+            data = request.data or {}
+            body = sanitize_chat_text(data.get('body') or '')
+            attachments = request.FILES.getlist('attachment')
+            if not body and not attachments:
+                return Response({"detail": "Message body or attachment is required."}, status=status.HTTP_400_BAD_REQUEST)
         
-        created_messages = []
-        sender_membership = my_part.membership
-        if attachments:
-            # Reject an invalid batch before saving any message, file or callback.
-            validate_chat_attachments(attachments)
-            try:
+            created_messages = []
+            sender_membership = my_part.membership
+            if attachments:
+                # Validate the complete batch before publishing any file or message.
+                validate_chat_attachments(attachments)
                 for attachment_file in attachments:
                     msg = Message(conversation=conv, sender=sender_membership, body=body if not created_messages else "",
                                   attachment_filename=attachment_file.name, attachment_scan_state='clean')
                     msg.attachment.save(attachment_file.name, attachment_file, save=False)
-                    created_messages.append(msg)
+                    stored_names.append(msg.attachment.name)
                     msg.save()
-            except Exception:
-                # File storage isn't part of the database transaction. Remove any
-                # clean but unpublished objects if the batch cannot be saved.
-                for msg in created_messages:
-                    try:
-                        msg.attachment.delete(save=False)
-                    except Exception:
-                        pass  # Private orphan remains inaccessible; reconcile via inventory.
-                raise
-        elif body:
-            msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body)
-            created_messages.append(msg)
-        
-        if created_messages:
-            Conversation.objects.filter(pk=conv.pk).update(updated_at=created_messages[-1].created_at)
-            # Mark my read position up to my latest message so I don't badge myself
-            my_part.last_read_at = created_messages[-1].created_at
-            my_part.save(update_fields=["last_read_at"])
+                    created_messages.append(msg)
+            elif body:
+                msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body)
+                created_messages.append(msg)
 
-        http_payload = MessageSerializer(created_messages, many=True, context={'request': request}).data
-        if len(created_messages) == 1:
-            return Response(http_payload[0], status=status.HTTP_201_CREATED)
-        return Response(http_payload, status=status.HTTP_201_CREATED)
+            if created_messages:
+                Conversation.objects.filter(pk=conv.pk).update(updated_at=created_messages[-1].created_at)
+                # Mark my read position up to my latest message so I don't badge myself
+                my_part.last_read_at = created_messages[-1].created_at
+                my_part.save(update_fields=["last_read_at"])
+
+            http_payload = MessageSerializer(created_messages, many=True, context={'request': request}).data
+            if len(created_messages) == 1:
+                return Response(http_payload[0], status=status.HTTP_201_CREATED)
+            return Response(http_payload, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
     def read(self, request, pk=None):
@@ -731,48 +723,42 @@ class MessageViewSet(viewsets.ModelViewSet):
             .distinct()
         )
 
-    @transaction.atomic
     def create(self, request, *args, **kwargs):
-        user = request.user
-        body = sanitize_chat_text(request.data.get("body") or "")
-        if not body and not request.FILES.get("attachment"):
-            return Response({"detail": "Message body or attachment is required."}, status=status.HTTP_400_BAD_REQUEST)
+        with attachment_transaction() as stored_names:
+            user = request.user
+            body = sanitize_chat_text(request.data.get("body") or "")
+            attachments = request.FILES.getlist("attachment")
+            if not body and not attachments:
+                return Response({"detail": "Message body or attachment is required."}, status=400)
+            if len(attachments) > 1:
+                return Response({"detail": "Use the conversation upload to send multiple attachments."}, status=400)
 
-        conversation_id = self.kwargs.get("conversation_pk") or request.data.get("conversation") or request.data.get("conversation_id")
-        try:
-            conversation = Conversation.objects.get(pk=conversation_id)
-        except Conversation.DoesNotExist:
-            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
+            conversation_id = self.kwargs.get("conversation_pk") or request.data.get("conversation") or request.data.get("conversation_id")
+            try:
+                conversation = Conversation.objects.get(pk=conversation_id)
+            except (Conversation.DoesNotExist, TypeError, ValueError):
+                return Response({"detail": "Conversation not found."}, status=404)
 
-        if not lock_dm_write_scope(conversation, user.pk):
-            return Response({'detail': 'You are not an active participant in this conversation.'}, status=403)
-        participant = writable_participant(conversation.pk, user.pk)
-        if not participant:
-            return Response({"detail": "You are not an active participant in this conversation."}, status=status.HTTP_403_FORBIDDEN)
+            if not lock_dm_write_scope(conversation, user.pk):
+                return Response({'detail': 'You are not an active participant in this conversation.'}, status=403)
+            participant = writable_participant(conversation.pk, user.pk)
+            if not participant:
+                return Response({"detail": "You are not an active participant in this conversation."}, status=403)
 
-        attachment_file = request.FILES.get("attachment") if request.FILES else None
-        if attachment_file:
-            validate_chat_attachments([attachment_file])
-
-        msg = Message(conversation=conversation, sender=participant.membership, body=body,
-                      attachment_filename=attachment_file.name if attachment_file else None,
-                      attachment_scan_state='clean' if attachment_file else 'unverified')
-        if attachment_file:
-            msg.attachment.save(attachment_file.name, attachment_file, save=False)
-        try:
+            attachment_file = attachments[0] if attachments else None
+            if attachment_file:
+                validate_chat_attachments(attachments)
+            msg = Message(conversation=conversation, sender=participant.membership, body=body,
+                          attachment_filename=attachment_file.name if attachment_file else None,
+                          attachment_scan_state='clean' if attachment_file else 'unverified')
+            if attachment_file:
+                msg.attachment.save(attachment_file.name, attachment_file, save=False)
+                stored_names.append(msg.attachment.name)
             msg.save()
-        except Exception:
-            if msg.attachment:
-                try:
-                    msg.attachment.delete(save=False)
-                except Exception:
-                    pass  # No public object; storage reconciliation is required.
-            raise
-        Conversation.objects.filter(pk=conversation.id).update(updated_at=msg.created_at)
-        serializer = self.get_serializer(msg)
-
-        # The committed Message signal is the single delivery owner for both writers.
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+            Conversation.objects.filter(pk=conversation.id).update(updated_at=msg.created_at)
+            serializer = self.get_serializer(msg)
+            # Commit and any late representation failures are covered by cleanup.
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @transaction.atomic
     def update(self, request, *args, **kwargs):

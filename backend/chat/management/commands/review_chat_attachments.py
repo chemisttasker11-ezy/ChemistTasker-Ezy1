@@ -4,12 +4,12 @@ from django.conf import settings
 from django.core.files import File
 from django.core.files.storage import storages
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
 from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 from chat.models import Message
 from chat.attachment_security import AttachmentScanUnavailable, validate_chat_attachments
 from chat.attachment_storage import PRIVATE_PREFIX
+from chat.attachment_lifecycle import attachment_transaction, schedule_attachment_deletion
 
 
 class Command(BaseCommand):
@@ -52,40 +52,30 @@ class Command(BaseCommand):
             counts[status] += 1
         self.stdout.write(f'Completed: {counts}; last ID: {ids[-1] if ids else options["after_id"]}')
 
-    @transaction.atomic
     def review_one(self, pk):
-        message = Message.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
-        if not message or not message.attachment or message.attachment_scan_state == 'rejected':
-            return 'skipped'
-        old_name = message.attachment.name
-        if old_name.startswith(PRIVATE_PREFIX) and message.attachment_scan_state == 'clean':
-            return 'skipped'
-        storage = message.attachment.storage
-        new_name = None
-        try:
+        with attachment_transaction() as stored_names:
+            message = Message.objects.select_for_update().filter(pk=pk, is_deleted=False).first()
+            if not message or not message.attachment or message.attachment_scan_state == 'rejected':
+                return 'skipped'
+            old_name = message.attachment.name
+            if old_name.startswith(PRIVATE_PREFIX) and message.attachment_scan_state == 'clean':
+                return 'skipped'
+            storage = message.attachment.storage
+            new_name = None
             with storage.open(old_name, 'rb') as source:
                 file = File(source, name=os.path.basename(message.attachment_filename or old_name))
                 try:
                     validate_chat_attachments([file])
                 except ValidationError:
-                    # Keep the legacy reference and evidence, but never expose it
-                    # through the API. Admin inventory handles rejected copies.
                     message.attachment_scan_state = 'rejected'
                     message.save(update_fields=['attachment_scan_state'])
                     return 'rejected'
                 if not old_name.startswith(PRIVATE_PREFIX):
                     message.attachment.save(file.name, file, save=False)
                     new_name = message.attachment.name
+                    stored_names.append(new_name)
                 message.attachment_scan_state = 'clean'
                 message.save(update_fields=['attachment', 'attachment_scan_state'])
-        except Exception:
             if new_name and new_name != old_name:
-                try:
-                    storage.delete(new_name)
-                except Exception:
-                    pass
-            raise
-        if new_name and new_name != old_name:
-            # Only remove the duplicate after the row commits to the clean copy.
-            transaction.on_commit(lambda: storage.delete(old_name), robust=True)
-        return 'clean'
+                schedule_attachment_deletion(old_name, reason='legacy_migrated')
+            return 'clean'

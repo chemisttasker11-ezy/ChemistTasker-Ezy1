@@ -5,16 +5,16 @@ const room = (id, title) => ({ id, title, type: 'GROUP', pharmacy: null, partici
 const message = (id, body = `Message ${id}`) => ({ id, conversation: 11, body, sender: { id: 702, pharmacy: 101, user_details: { id: 4, username: 'pharmacist-breadth', first_name: 'Smoke', last_name: 'Worker' } }, created_at: `2026-10-10T09:${String(id % 60).padStart(2, '0')}:00Z`, attachment_url: null, is_deleted: false });
 const collection = results => ({ count: results.length, results, next: null, previous: null });
 
-async function openChat(page, { messages = [message(20, 'Original message')], failSend = false, paginate = false, pinnedMessage = null } = {}) {
-  const sends = []; const edits = []; let moreCalls = 0;
+async function openChat(page, { messages = [message(20, 'Original message')], failSend = false, paginate = false, pinnedMessage = null, readOnly = false, failReport = false } = {}) {
+  const sends = []; const edits = []; const reports = []; let moreCalls = 0;
   await installApiFixture(page, roleUsers.pharmacist, async (route, { path, method, url }) => {
     if (pinnedMessage && path.endsWith('/users/ws-ticket/')) return json(route, { ticket: 'chat-test-ticket' });
-    if (path.endsWith('/rooms/')) return json(route, collection([{ ...room(11, 'Team One'), pinned_message: pinnedMessage,
+    if (path.endsWith('/rooms/')) return json(route, collection([{ ...room(11, 'Team One'), can_write: !readOnly, pinned_message: pinnedMessage,
       last_message: messages[0] ? { ...messages[0], sender: messages[0].sender.id } : null }, room(12, 'Team Two')]));
     if (path.endsWith('/chat-participants/')) return json(route, collection([{ id: 702, user_details: { id: 4, first_name: 'Smoke', last_name: 'Worker' } }, { id: 704, user_details: { id: 8, first_name: 'Jane', last_name: 'Colleague' } }]));
     if (/\/rooms\/\d+\/$/.test(path)) {
       const id = Number(path.match(/(\d+)\/$/)[1]);
-      return json(route, { ...room(id, id === 11 ? 'Team One' : 'Team Two'), pinned_message: id === 11 ? pinnedMessage : null,
+      return json(route, { ...room(id, id === 11 ? 'Team One' : 'Team Two'), can_write: !readOnly, pinned_message: id === 11 ? pinnedMessage : null,
         last_message: id === 11 && messages[0] ? { ...messages[0], sender: messages[0].sender.id } : null });
     }
     if (path.endsWith('/rooms/11/messages/') && method === 'GET') {
@@ -31,6 +31,11 @@ async function openChat(page, { messages = [message(20, 'Original message')], fa
       if (failSend && sends.length === 1) return json(route, { detail: 'Send failed' }, 500);
       return json(route, message(91, 'Sent message'));
     }
+    if (path.endsWith('/rooms/11/report-user/') && method === 'POST') {
+      reports.push({ path, body: route.request().postDataJSON() });
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return failReport && reports.length === 1 ? json(route, { detail: 'Unavailable' }, 503) : json(route, { detail: 'Report received.' }, 201);
+    }
     if (/\/messages\/\d+\/$/.test(path) && method === 'PATCH') {
       const body = route.request().postDataJSON(); edits.push({ path, body });
       return json(route, { ...message(20, body.body), is_edited: true });
@@ -38,8 +43,9 @@ async function openChat(page, { messages = [message(20, 'Original message')], fa
     return undefined;
   });
   await page.goto('/dashboard/pharmacist/chat?conversationId=11');
-  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
-  return { sends, edits, moreCalls: () => moreCalls };
+  if (readOnly) await expect(page.getByText('This conversation is read-only. You can still view its history.')).toBeVisible();
+  else await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeVisible();
+  return { sends, edits, reports, moreCalls: () => moreCalls };
 }
 
 test('reopening a cached room fetches missed messages before marking it read', async ({ page }) => {
@@ -183,3 +189,24 @@ test('chat attachments reject raw storage origins and download via protected mes
   expect(downloads[0].url).toContain('/api/v1/messages/86/attachment/');
   expect(downloads[0].authorization).toMatch(/^Bearer /);
 });
+
+for (const readOnly of [false, true]) {
+  test(`participant reporting works in an empty ${readOnly ? 'read-only' : 'writable'} conversation with retry`, async ({ page }) => {
+    const { reports } = await openChat(page, { messages: [], readOnly, failReport: true });
+    await page.getByRole('button', { name: 'Conversation safety', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Participant', exact: true })).toContainText('Jane Colleague');
+    await page.getByRole('button', { name: 'Report participant', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Submit report', exact: true })).toBeDisabled();
+    await page.getByRole('combobox', { name: 'Reason', exact: true }).click();
+    await page.getByRole('option', { name: 'Harassment or abuse', exact: true }).click();
+    await page.getByLabel('Additional details (optional)').fill('Please review this contact');
+    await page.getByRole('button', { name: 'Submit report', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Unable to submit this report');
+    await expect(page.getByLabel('Additional details (optional)')).toHaveValue('Please review this contact');
+    await page.getByRole('button', { name: 'Submit report', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Report received');
+    expect(reports).toEqual(Array(2).fill({ path: '/api/v1/rooms/11/report-user/', body: {
+      user_id: 8, reason: 'harassment', details: 'Please review this contact',
+    } }));
+  });
+}

@@ -271,6 +271,10 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'retry-chat-attachment-deletions': {
+        'task': 'chat.tasks.retry_attachment_deletions',
+        'schedule': 300.0,
+    },
     'retry-recorded-gov-id-deletions': {
         'task': 'onboarding.tasks.retry_gov_id_deletions',
         'schedule': crontab(minute='*/15'),

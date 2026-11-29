@@ -10,5 +10,17 @@ New chat uploads keep existing file types and per-file 15 MiB limit. The HTTP up
 - Run `CHAT_CLAMD_LIVE_TEST=1 python manage.py test chat.test_attachment_security --settings=core.test_settings` with trusted scanner configuration. This runs clean and harmless EICAR positive detection tests; regular mocked protocol tests are not real scanner evidence.
 - Test both writers, real malware-check failure states, stale membership revocation, attachment download, private raw path denial, old history, client retry, account switch, and physical Expo device. Inspect live CI and provider evidence before sign-off.
 
-## Evidence limits
-No live scanner or Azure container was accessed. The actual scanner and storage infrastructure, signature monitoring, legacy cloud privacy audit and device acceptance remain release gates; the full package must not be declared complete until those gates pass.
+## Evidence and release limits
+Local recovery on 30 November used a genuine isolated ClamAV 1.4.6 daemon with verified downloaded signatures (daily 28196, main 63 and bytecode 339). All seven scanner tests passed without skips: a valid clean PDF was accepted, the harmless EICAR test signature was detected, and an encrypted PDF was rejected as `Heuristics.Encrypted.PDF`. Synthetic PDF fixtures contain no customer material. The daemon was temporary, bound to loopback, and was stopped after the checks.
+
+Twenty-eight attachment, moderation and hub-tag tests also passed against a fresh isolated PostgreSQL 17.12 database with no skips. Ten real Chromium chat journeys passed, including report intake in an empty writable room and an empty read-only room. These results establish local implementation behavior; they do not certify the deployed provider configuration.
+
+No Azure container or customer storage was accessed. Hosted PostgreSQL 16, deployed scanner connectivity/signature monitoring, private cloud storage and legacy URL privacy, Windows appearance comparison and physical Expo device acceptance remain distinct release gates. No deployment or historical storage mutation was performed.
+
+## 30 November recovery implementation
+
+Both upload writers and the legacy migration now track private writes through the complete database transaction, including late read-position/representation failures. Deletion intent is persisted before committed message removal and retried by `chat.tasks.retry_attachment_deletions` every five minutes. A retained message reference prevents deletion. Failed cleanup retains only an error class, without private file contents or provider credentials.
+
+Run `python manage.py reconcile_chat_attachments` for a dry-run inventory of private, unreferenced objects. It retains all referenced objects and uploads newer than 24 hours. `--apply --limit 100 --older-than-hours 24` records durable deletion intent; it requires the same explicit environment authorization as other operations. This also covers process crashes or database outages before an intent can be stored. The command never inventories the public/default storage namespace.
+
+DOCX pre-validation rejects encrypted entries, corrupt CRCs, more than 1,000 archive entries and more than 45 MiB expanded data before the genuine scanner is invoked. These conservative archive bounds are an engineering implementation limit; the per-file and batch limits remain unchanged. Encrypted-PDF rejection is verified locally with the genuine scanner; the deployed scanner must independently meet the same configuration and acceptance checks.

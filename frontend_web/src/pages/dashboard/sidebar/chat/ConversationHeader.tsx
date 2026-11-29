@@ -8,6 +8,7 @@ import { initialsOf } from './chatFormat';
 export function ConversationHeader({
   title,
   notificationControl,
+  safetyControl,
   statusLine,
   statusIsTyping,
   isMobile,
@@ -17,6 +18,7 @@ export function ConversationHeader({
 }: {
   title: string;
   notificationControl?: ReactNode;
+  safetyControl?: ReactNode;
   statusLine: string;
   statusIsTyping: boolean;
   isMobile: boolean;
@@ -43,6 +45,7 @@ export function ConversationHeader({
         </Typography>
       </Box>
       {notificationControl}
+      {safetyControl}
       <Tooltip title={isPinned ? 'Unpin conversation' : 'Pin conversation'}>
         <IconButton
           aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}

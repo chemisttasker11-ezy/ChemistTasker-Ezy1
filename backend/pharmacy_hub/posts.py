@@ -1,19 +1,16 @@
 """Hub posts with their comments and reactions."""
-import logging
-
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from users.task_dispatch import async_task
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from notifications.services import notify_users, hub_tag_email_enabled
+from pharmacy_hub.tag_alerts import emit_tag_alerts
 from pharmacy_hub.models import (
     PharmacyHubComment,
     PharmacyHubCommentReaction,
@@ -22,12 +19,11 @@ from pharmacy_hub.models import (
 )
 from pharmacy_hub.serializers import HubCommentSerializer, HubPostSerializer, HubReactionSerializer
 from pharmacy_hub.access import HubScopeResolver, assert_hub_poster
-from pharmacy_hub.notifications import _build_hub_post_action_params, _build_hub_post_action_url, _get_user_display_name, _notify_hub_post_owner
+from pharmacy_hub.notifications import _get_user_display_name, _notify_hub_post_owner
 from pharmacy_hub.scoping import HubAttachmentMixin, HubScopedViewSetMixin
 
 
 User = get_user_model()
-logger = logging.getLogger(__name__)
 
 
 def _identity_reactions_for_update(queryset, user):
@@ -97,64 +93,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
         return context
 
     def _notify_tagged_members(self, post, memberships):
-        if not memberships:
-            return
-        author_user = getattr(getattr(post, "author_membership", None), "user", None)
-        if not author_user:
-            author_user = getattr(post, "author_user", None)
-        author_name = ""
-        if author_user:
-            author_name = author_user.get_full_name().strip() or author_user.email or ""
-        if not author_name:
-            author_name = "A teammate"
-        if post.community_group_id and post.community_group:
-            context_label = post.community_group.name
-        elif post.pharmacy_id and post.pharmacy:
-            context_label = post.pharmacy.name
-        elif post.organization_id and post.organization:
-            context_label = post.organization.name
-        else:
-            context_label = "Pharmacy Hub"
-        title = f"{author_name} mentioned you in {context_label}"
-        body_preview = (post.body or "").strip()
-        body = body_preview[:280]
-        hub_path = _build_hub_post_action_url(post)
-        notification_payload = {
-            "post_id": post.id,
-            **_build_hub_post_action_params(post),
-        }
-        user_payloads = []
-        for membership in memberships:
-            user = getattr(membership, "user", None)
-            if not user or not user.is_active:
-                continue
-            if author_user and user.id == author_user.id:
-                continue
-            user_payloads.append(
-                {
-                    "user_id": user.id,
-                    "email": user.email,
-                    "name": user.get_full_name().strip() or user.email or "",
-                }
-            )
-        user_ids = {payload["user_id"] for payload in user_payloads if payload.get("user_id")}
-        if user_ids:
-            notify_users(
-                user_ids,
-                title=title,
-                body=body,
-                action_url=hub_path,
-                payload=notification_payload,
-            )
-        def enqueue_tag_email(user_id):
-            try:
-                async_task("pharmacy_hub.tasks.deliver_tag_email", post.pk, user_id)
-            except Exception as exc:
-                logger.warning("Failed to enqueue hub mention email (%s).", type(exc).__name__)
-
-        for user_id in user_ids:
-            if hub_tag_email_enabled(user_id):
-                transaction.on_commit(lambda user_id=user_id: enqueue_tag_email(user_id))
+        emit_tag_alerts(post, memberships)
 
     def list(self, request, *args, **kwargs):
         self.scope_context = self._resolve_scope_from_params(request.query_params)
@@ -223,11 +162,9 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
                 last_edited_by=None,
             )
             self._add_attachments(post, attachments)
-
-        self._notify_tagged_members(
-            post,
-            getattr(serializer, "_newly_tagged_members", []),
-        )
+            self._notify_tagged_members(
+                post, getattr(serializer, "_newly_tagged_members", []),
+            )
         output = self.get_serializer(post)
         return Response(output.data, status=status.HTTP_201_CREATED)
 
@@ -268,10 +205,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
             post = serializer.save(**extra)
             self._remove_attachments(post, self.request)
             self._add_attachments(post, attachments)
-
-        new_mentions = getattr(serializer, "_newly_tagged_members", [])
-        if new_mentions:
-            self._notify_tagged_members(post, new_mentions)
+            self._notify_tagged_members(post, getattr(serializer, "_newly_tagged_members", []))
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()

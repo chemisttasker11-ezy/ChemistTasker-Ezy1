@@ -5,6 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
 from chat.models import Message
+from chat.attachment_lifecycle import schedule_attachment_deletion
 from chat.private_blocks import lock_dm_write_scope
 from chat.policy import can_moderate_group_messages
 from chat.realtime import broadcast_room_event, writable_participant
@@ -25,7 +26,6 @@ def delete_chat_message(message_id, actor):
     if message.is_deleted:
         return
     attachment_name = message.attachment.name if message.attachment else None
-    storage = message.attachment.storage if attachment_name else None
     message.is_deleted = True
     message.body = ""
     message.original_body = None
@@ -40,7 +40,7 @@ def delete_chat_message(message_id, actor):
         'moderated_by', 'moderated_at',
     ])
     if attachment_name:
-        transaction.on_commit(lambda: storage.delete(attachment_name), robust=True)
+        schedule_attachment_deletion(attachment_name, reason='message_deleted')
     transaction.on_commit(lambda: broadcast_room_event(message.conversation_id, {
         'type': 'message.deleted', 'message_id': message.pk,
     }))

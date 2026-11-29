@@ -160,24 +160,25 @@ class HubPostTests(HubBase):
         for employment, status in (("LOCUM", "ACCEPTED"), ("FULL_TIME", "PENDING"), ("FULL_TIME", "REJECTED")):
             with self.subTest(employment=employment, status=status):
                 Membership.objects.filter(pk=self.other_m.pk).update(employment_type=employment, status=status)
-                with patch("pharmacy_hub.posts.notify_users") as notify, patch("pharmacy_hub.posts.async_task") as email:
+                with patch("notifications.alerts.queue_alert_email") as email:
                     response = client_for(self.staff).post(POSTS, {
                         **self.scope, "body": "Confidential", "tagged_member_ids": [self.other_m.pk],
                     }, format="json")
                 self.assertEqual(response.status_code, 400, response.data)
                 self.assertFalse(PharmacyHubPost.objects.exists())
                 self.assertFalse(Notification.objects.filter(user=self.other_staff).exists())
-                notify.assert_not_called()
                 email.assert_not_called()
 
     def test_mentions_notify_accepted_staff_who_can_read_the_post(self):
         from unittest.mock import patch
-        with patch("pharmacy_hub.posts.notify_users") as notify, patch("pharmacy_hub.posts.async_task"):
-            response = client_for(self.staff).post(POSTS, {
-                **self.scope, "body": "Confidential", "tagged_member_ids": [self.other_m.pk],
-            }, format="json")
+        from notifications.models import AlertEvent
+        response = client_for(self.staff).post(POSTS, {
+            **self.scope, "body": "Confidential", "tagged_member_ids": [self.other_m.pk],
+        }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(notify.call_args.args[0], {self.other_staff.pk})
+        event = AlertEvent.objects.get(kind='hub_tag', user=self.other_staff)
+        self.assertIsNotNone(event.notification)
+        self.assertNotIn('Confidential', event.notification.body)
         self.assertEqual(client_for(self.other_staff).get(f"{POSTS}{response.data['id']}/", self.scope).status_code, 200)
 
     def test_member_creates_post_and_response_has_exact_fields(self):
@@ -779,28 +780,129 @@ class WiderHubVerificationTests(HubBase):
 
 
 class HubTagEmailTests(HubBase):
-    def test_opt_out_keeps_in_app_notification_and_prevents_queued_delivery(self):
+    def create_mention(self):
+        response = client_for(self.staff).post(POSTS, {
+            **self.scope, 'body': 'Internal secret', 'tagged_member_ids': [self.other_m.pk],
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.data['id']
+
+    def test_opt_out_keeps_in_app_notification_and_never_revives_skipped_email(self):
         from unittest.mock import patch
+        from notifications.models import AlertEvent
         from notifications.services import set_alert_preference
         from pharmacy_hub.tasks import deliver_tag_email
         from rest_framework.exceptions import ValidationError
         self.assertTrue(set_alert_preference(self.other_staff, 'hub_tags', {'email_enabled': False})['categories']['hub_tags']['app_enabled'])
         with self.assertRaises(ValidationError):
             set_alert_preference(self.other_staff, 'hub_tags', {'app_enabled': False})
-        with patch('pharmacy_hub.posts.notify_users') as notify, patch('pharmacy_hub.posts.async_task') as enqueue:
+        with patch('notifications.alerts.queue_alert_email') as enqueue:
             with self.captureOnCommitCallbacks(execute=True):
-                response = client_for(self.staff).post(POSTS, {**self.scope, 'body': 'Internal', 'tagged_member_ids': [self.other_m.pk]}, format='json')
-            self.assertEqual(response.status_code, 201, response.content)
-            self.assertEqual(notify.call_args.args[0], {self.other_staff.pk})
+                post_id = self.create_mention()
+            event = AlertEvent.objects.get(kind='hub_tag', user=self.other_staff)
+            self.assertIsNotNone(event.notification)
+            self.assertEqual(event.email_status, 'skipped')
             enqueue.assert_not_called()
-        post_id = response.data['id']
-        with patch('users.tasks.send_email_now') as send:
+        with patch('notifications.alerts.send_mail') as send:
             self.assertFalse(deliver_tag_email.run(post_id, self.other_staff.pk))
-            send.assert_not_called()
             set_alert_preference(self.other_staff, 'hub_tags', {'email_enabled': True})
-            self.assertTrue(deliver_tag_email.run(post_id, self.other_staff.pk))
-            self.assertNotIn('Internal', send.call_args.kwargs['context']['post_body'])
-            send.reset_mock()
-            Membership.objects.filter(pk=self.other_m.pk).update(is_active=False)
             self.assertFalse(deliver_tag_email.run(post_id, self.other_staff.pk))
             send.assert_not_called()
+
+    def test_repeated_legacy_jobs_and_producer_retries_deliver_once_without_private_body(self):
+        from unittest.mock import patch
+        from notifications.models import AlertEvent, Notification
+        from pharmacy_hub.tasks import deliver_tag_email
+        post_id = self.create_mention()
+        with patch('notifications.alerts.send_mail', return_value=1) as send:
+            self.assertTrue(deliver_tag_email.run(post_id, self.other_staff.pk))
+            self.assertFalse(deliver_tag_email.run(post_id, self.other_staff.pk))
+        send.assert_called_once()
+        self.assertNotIn('Internal secret', send.call_args.args[1])
+        self.assertIn('Open your hub:', send.call_args.args[1])
+        self.assertEqual(AlertEvent.objects.filter(kind='hub_tag', user=self.other_staff).count(), 1)
+        self.assertEqual(Notification.objects.filter(user=self.other_staff, alert_event__kind='hub_tag').count(), 1)
+
+    def test_second_membership_for_same_person_reuses_existing_mention_receipt(self):
+        from organizations.models import Organization
+        from pharmacy_hub.models import PharmacyHubPostMention
+        from pharmacy_hub.tag_alerts import emit_tag_alerts
+        from notifications.models import AlertEvent
+        organization = Organization.objects.create(name='Same organisation')
+        _, second_pharmacy = make_owner_with_pharmacy('Second pharmacy')
+        for pharmacy in (self.pharmacy, second_pharmacy):
+            pharmacy.organization = organization
+            pharmacy.save(update_fields=['organization'])
+        another_membership = Membership.objects.create(user=self.other_staff, pharmacy=second_pharmacy,
+            role='ASSISTANT', employment_type='FULL_TIME', status='ACCEPTED', is_active=True)
+        post = PharmacyHubPost.objects.create(organization=organization, author_user=self.staff, body='Private')
+        PharmacyHubPostMention.objects.create(post=post, membership=self.other_m)
+        emit_tag_alerts(post, [self.other_m])
+        PharmacyHubPostMention.objects.create(post=post, membership=another_membership)
+        emit_tag_alerts(post, [another_membership])
+        self.assertEqual(AlertEvent.objects.filter(kind='hub_tag', user=self.other_staff).count(), 1)
+
+    def test_queue_failure_leaves_recoverable_pending_receipt(self):
+        from unittest.mock import patch
+        from notifications.models import AlertEvent
+        from notifications.tasks import deliver_pending_alert_emails
+        with patch('notifications.alerts.queue_alert_email', side_effect=RuntimeError('queue unavailable')):
+            with self.captureOnCommitCallbacks(execute=True):
+                self.create_mention()
+        event = AlertEvent.objects.get(kind='hub_tag')
+        self.assertEqual(event.email_status, 'pending')
+        with patch('notifications.alerts.send_mail', return_value=1) as send:
+            deliver_pending_alert_emails.run()
+            deliver_pending_alert_emails.run()
+        send.assert_called_once()
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'sent')
+
+    def test_delivery_rechecks_membership_post_and_preferences(self):
+        from unittest.mock import patch
+        from notifications.alerts import deliver_alert_email
+        from notifications.models import AlertEvent
+        from notifications.services import set_alert_preference
+        from django.utils import timezone
+        for revoked in ('membership', 'post', 'preference', 'mention'):
+            with self.subTest(revoked=revoked):
+                Membership.objects.filter(pk=self.other_m.pk).update(is_active=True)
+                set_alert_preference(self.other_staff, 'hub_tags', {'email_enabled': True})
+                post_id = self.create_mention()
+                event = AlertEvent.objects.filter(kind='hub_tag').latest('pk')
+                post = PharmacyHubPost.objects.get(pk=post_id)
+                if revoked == 'membership':
+                    Membership.objects.filter(pk=self.other_m.pk).update(is_active=False)
+                elif revoked == 'post':
+                    PharmacyHubPost.objects.filter(pk=post_id).update(deleted_at=timezone.now())
+                elif revoked == 'preference':
+                    set_alert_preference(self.other_staff, 'hub_tags', {'email_enabled': False})
+                else:
+                    post.mentions.all().delete()
+                with patch('notifications.alerts.send_mail') as send:
+                    deliver_alert_email(event.pk)
+                send.assert_not_called()
+                event.refresh_from_db()
+                self.assertEqual(event.email_status, 'skipped')
+
+    def test_uncertain_transport_is_not_retried_by_legacy_or_recovery_task(self):
+        from unittest.mock import patch
+        from notifications.models import AlertEvent
+        from notifications.tasks import deliver_pending_alert_emails
+        from pharmacy_hub.tasks import deliver_tag_email
+        post_id = self.create_mention()
+        with patch('notifications.alerts.send_mail', side_effect=TimeoutError) as send:
+            deliver_tag_email.run(post_id, self.other_staff.pk)
+            deliver_tag_email.run(post_id, self.other_staff.pk)
+            deliver_pending_alert_emails.run()
+        send.assert_called_once()
+        self.assertEqual(AlertEvent.objects.get(kind='hub_tag').email_status, 'uncertain')
+
+    def test_alert_creation_failure_rolls_back_post_and_mentions(self):
+        from unittest.mock import patch
+        from notifications.models import AlertEvent
+        with patch('pharmacy_hub.tag_alerts.emit_alert', side_effect=RuntimeError('receipt unavailable')):
+            with self.assertRaises(RuntimeError):
+                self.create_mention()
+        self.assertFalse(PharmacyHubPost.objects.exists())
+        self.assertFalse(AlertEvent.objects.filter(kind='hub_tag').exists())

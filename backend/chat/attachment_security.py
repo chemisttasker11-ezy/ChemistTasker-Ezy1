@@ -8,6 +8,7 @@ message is created until every file passes the real scanner.
 import socket
 import struct
 import time
+import zipfile
 
 from django.conf import settings
 from rest_framework.exceptions import APIException, ValidationError
@@ -94,6 +95,40 @@ def validate_chat_attachments(files):
         raise ValidationError({'attachment': 'Send at most 10 attachments and 45 MB in one message.'})
     for file in files:
         validate_uploaded_file(file, ATTACHMENT_UPLOAD_POLICY, 'attachment')
+        _validate_docx_container(file)
     deadline = time.monotonic() + settings.CHAT_SCAN_TIMEOUT_SECONDS
     for file in files:
         scan_chat_file(file, batch_deadline=deadline)
+
+
+def _validate_docx_container(file):
+    """Reject encrypted, corrupt or oversized document archives before scanning.
+
+ZIP metadata bounds extraction; reading every member also verifies CRC and
+rejects overlapping/truncated archives. ClamAV still scans all accepted bytes.
+Encrypted PDF and other nested formats additionally require AlertEncrypted and
+AlertExceedsMax on the real scanner, as documented in the deployment contract.
+"""
+    if not (getattr(file, 'name', '') or '').lower().endswith('.docx'):
+        return
+    position = file.tell()
+    try:
+        file.seek(0)
+        with zipfile.ZipFile(file) as archive:
+            entries = archive.infolist()
+            if (len(entries) > 1000 or sum(entry.file_size for entry in entries) > 45 * 1024 * 1024
+                    or any(entry.flag_bits & 1 for entry in entries)):
+                raise ValidationError({'attachment': 'Encrypted or oversized document archives cannot be inspected.'})
+            total = 0
+            for entry in entries:
+                if entry.is_dir():
+                    continue
+                with archive.open(entry) as source:
+                    while chunk := source.read(64 * 1024):
+                        total += len(chunk)
+                        if total > 45 * 1024 * 1024:
+                            raise ValidationError({'attachment': 'Document archive exceeds the inspection limit.'})
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, ValueError):
+        raise ValidationError({'attachment': 'This document archive cannot be inspected.'}) from None
+    finally:
+        file.seek(position)

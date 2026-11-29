@@ -6,7 +6,43 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
 from rest_framework.exceptions import ValidationError
 
-from chat.attachment_security import AttachmentScanUnavailable, scan_chat_file
+from chat.attachment_security import AttachmentScanUnavailable, scan_chat_file, validate_chat_attachments
+
+
+class DocumentArchiveTests(SimpleTestCase):
+    def document(self, payload=b'<document/>', *, encrypted=False, corrupt=False):
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('[Content_Types].xml', '<Types/>')
+            archive.writestr('word/document.xml', payload)
+        raw = bytearray(buffer.getvalue())
+        if encrypted or corrupt:
+            cursor = 0
+            while (cursor := raw.find(b'PK\x01\x02', cursor)) >= 0:
+                if encrypted:
+                    raw[cursor + 8] |= 1
+                else:
+                    raw[cursor + 16] ^= 1  # Wrong CRC must fail even with a clean mocked scanner.
+                cursor += 4
+        return SimpleUploadedFile('document.docx', raw)
+
+    def test_bounded_clean_document_still_requires_scanner_and_preserves_stream(self):
+        file = self.document()
+        file.seek(2)
+        with patch('chat.attachment_security.scan_chat_file') as scanner:
+            validate_chat_attachments([file])
+        scanner.assert_called_once()
+        self.assertEqual(file.tell(), 2)
+
+    def test_encrypted_corrupt_and_over_expanded_archives_fail_before_scan(self):
+        for file in (self.document(encrypted=True), self.document(corrupt=True),
+                     self.document(b'x' * (46 * 1024 * 1024))):
+            with self.subTest(size=file.size), patch('chat.attachment_security.scan_chat_file') as scanner:
+                with self.assertRaises(ValidationError):
+                    validate_chat_attachments([file])
+                scanner.assert_not_called()
 
 
 @override_settings(CHAT_CLAMD_HOST='scanner.internal', CHAT_CLAMD_UNIX_SOCKET='', CHAT_CLAMD_PORT=3310,
@@ -56,8 +92,15 @@ class ClamdProtocolTests(SimpleTestCase):
         if os.environ.get('CHAT_CLAMD_LIVE_TEST') != '1':
             self.skipTest('No real clamd configured for acceptance')
         with override_settings(CHAT_CLAMD_HOST=os.environ.get('CHAT_CLAMD_HOST', ''),
-                               CHAT_CLAMD_UNIX_SOCKET=os.environ.get('CHAT_CLAMD_UNIX_SOCKET', '')):
-            scan_chat_file(SimpleUploadedFile('clean.pdf', self.payload))
+                               CHAT_CLAMD_UNIX_SOCKET=os.environ.get('CHAT_CLAMD_UNIX_SOCKET', ''),
+                               CHAT_CLAMD_PORT=int(os.environ.get('CHAT_CLAMD_PORT', '3310'))):
+            from pathlib import Path
+            fixtures = Path(__file__).with_name('fixtures')
+            validate_chat_attachments([SimpleUploadedFile('clean.pdf', (fixtures / 'scanner_clean.pdf').read_bytes())])
+            # A real daemon must reject encrypted PDFs, even without a malware
+            # signature, because it cannot inspect their protected contents.
+            with self.assertRaises(ValidationError):
+                validate_chat_attachments([SimpleUploadedFile('encrypted.pdf', (fixtures / 'scanner_encrypted.pdf').read_bytes())])
             # Standard harmless antivirus test signature (not executable code).
             signature = (
                 b'X5O!P%@AP[4' + bytes([92]) + b'PZX54(P^)7CC)7}$'

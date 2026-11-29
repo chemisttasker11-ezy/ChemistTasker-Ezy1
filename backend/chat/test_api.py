@@ -462,6 +462,98 @@ class ChatAttachmentTests(ChatBase):
         self.room = self.dm(self.alice, self.bob).json()["id"]
         self.urls = (f"{ROOMS}{self.room}/messages/", MESSAGES)
 
+    def test_late_representation_failure_rolls_back_rows_and_private_files_for_both_writers(self):
+        from chat.models import AttachmentDeletion
+        for url in self.urls:
+            with self.subTest(url=url):
+                with patch('chat.views.MessageSerializer.to_representation', side_effect=RuntimeError('representation failed')):
+                    with self.assertRaises(RuntimeError):
+                        client_for(self.alice).post(url, {
+                            'conversation': self.room,
+                            'attachment': SimpleUploadedFile('clean.pdf', b'%PDF-1.7\nclean\n%%EOF'),
+                        }, format='multipart')
+                self.assertFalse(Message.objects.filter(conversation_id=self.room).exists())
+                self.assertEqual([p for p in self.media_root.rglob('*') if p.is_file()], [])
+                self.assertFalse(AttachmentDeletion.objects.filter(completed_at__isnull=True).exists())
+
+    def test_cleanup_failure_has_durable_receipt_and_retry(self):
+        from chat.models import AttachmentDeletion
+        from chat.tasks import retry_attachment_deletions
+        with patch('chat.views.MessageSerializer.to_representation', side_effect=RuntimeError('late failure')):
+            with patch('chat.attachment_storage.ChatAttachmentStorage.delete', side_effect=OSError('offline')):
+                with self.assertRaises(RuntimeError):
+                    client_for(self.alice).post(self.urls[0], {
+                        'attachment': SimpleUploadedFile('clean.pdf', b'%PDF-1.7\nclean\n%%EOF'),
+                    }, format='multipart')
+        receipt = AttachmentDeletion.objects.get()
+        self.assertIsNone(receipt.completed_at)
+        self.assertEqual(receipt.last_error_code, 'OSError')
+        self.assertTrue((self.media_root / receipt.object_name).exists())
+        self.assertFalse(Message.objects.filter(conversation_id=self.room).exists())
+        retry_attachment_deletions.run()
+        retry_attachment_deletions.run()
+        receipt.refresh_from_db()
+        self.assertIsNotNone(receipt.completed_at)
+        self.assertFalse((self.media_root / receipt.object_name).exists())
+
+    def test_deleted_attachment_retries_without_restoring_message_access(self):
+        from chat.models import AttachmentDeletion
+        from chat.tasks import retry_attachment_deletions
+        uploaded = client_for(self.alice).post(self.urls[0], {
+            'attachment': SimpleUploadedFile('clean.pdf', b'%PDF-1.7\nclean\n%%EOF'),
+        }, format='multipart')
+        self.assertEqual(uploaded.status_code, 201)
+        message_id = uploaded.data['id']
+        with patch('chat.attachment_storage.ChatAttachmentStorage.delete', side_effect=OSError('offline')):
+            with self.captureOnCommitCallbacks(execute=True):
+                deleted = client_for(self.alice).delete(f'{MESSAGES}{message_id}/')
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(client_for(self.bob).get(f'{MESSAGES}{message_id}/attachment/').status_code, 404)
+        receipt = AttachmentDeletion.objects.get()
+        self.assertIsNone(receipt.completed_at)
+        retry_attachment_deletions.run()
+        receipt.refresh_from_db()
+        self.assertIsNotNone(receipt.completed_at)
+        self.assertTrue(Message.objects.get(pk=message_id).is_deleted)
+
+    def test_reconciliation_is_dry_run_first_and_preserves_recent_and_referenced_files(self):
+        import os
+        from datetime import timedelta
+        from io import StringIO
+        from django.core.management import call_command
+        from django.utils import timezone
+        orphan = self.media_root / 'chat-private' / 'orphan.pdf'
+        orphan.parent.mkdir(parents=True, exist_ok=True)
+        orphan.write_bytes(b'never published')
+        recent = orphan.with_name('recent.pdf')
+        recent.write_bytes(b'upload in progress')
+        old = (timezone.now() - timedelta(days=2)).timestamp()
+        os.utime(orphan, (old, old))
+        uploaded = client_for(self.alice).post(self.urls[0], {
+            'attachment': SimpleUploadedFile('clean.pdf', b'%PDF-1.7\nclean\n%%EOF'),
+        }, format='multipart')
+        referenced = self.media_root / Message.objects.get(pk=uploaded.data['id']).attachment.name
+        os.utime(referenced, (old, old))
+        output = StringIO()
+        call_command('reconcile_chat_attachments', stdout=output)
+        self.assertIn('Dry run: eligible orphans: 1', output.getvalue())
+        self.assertTrue(orphan.exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command('reconcile_chat_attachments', apply=True, stdout=StringIO())
+        self.assertFalse(orphan.exists())
+        self.assertTrue(recent.exists())
+        self.assertTrue(referenced.exists())
+
+    def test_single_writer_refuses_extra_uninspected_attachments(self):
+        response = client_for(self.alice).post(self.urls[1], {
+            'conversation': self.room,
+            'attachment': [SimpleUploadedFile('bad.pdf', b'not PDF'),
+                           SimpleUploadedFile('clean.pdf', b'%PDF-1.7\nclean\n%%EOF')],
+        }, format='multipart')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Message.objects.filter(conversation_id=self.room).exists())
+        self.assertEqual([p for p in self.media_root.rglob('*') if p.is_file()], [])
+
     def test_valid_pdf_and_image_persist_complete_bytes_and_attachment_metadata(self):
         samples = (
             ("cover.pdf", b"%PDF-1.7\n" + b"pdf payload\n" * 900 + b"%%EOF\n", "application/pdf"),
@@ -1442,6 +1534,60 @@ class ChatReportIntakeTests(ChatBase):
                         {'reason': 'spam', 'user_id': self.no_role.pk}):
             self.assertEqual(api.post(self.message_url, payload, format='json').status_code, 400)
         self.assertFalse(ChatReport.objects.exists())
+
+    def test_empty_and_read_only_conversations_still_allow_participant_reports(self):
+        from chat.models import ChatReport
+        Message.objects.filter(conversation_id=self.room).delete()
+        # Revocation of the team relationship makes the remaining participant's
+        # history read-only; it does not prevent reporting the other participant.
+        from chat.private_blocks import block_chat_contact
+        block_chat_contact(actor_id=self.alice.pk, room_id=self.room, target_id=self.bob.pk)
+        response = client_for(self.bob).post(self.user_url, {
+            'user_id': self.alice.pk, 'reason': 'harassment',
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertIsNone(ChatReport.objects.get().message_id)
+
+    def test_review_queue_notifies_authorized_moderators_once_without_report_content(self):
+        from django.contrib.auth.models import Permission
+        from notifications.models import AlertEvent
+        from notifications.alerts import deliver_alert_email
+        reviewer = make_user('OWNER', is_staff=True)
+        reviewer.user_permissions.add(Permission.objects.get(content_type__app_label='chat', codename='change_chatreport'))
+        merely_staff = make_user('OWNER', is_staff=True)
+        for _ in range(2):
+            client_for(self.bob).post(self.message_url, {'reason': 'harassment', 'details': 'Private details'}, format='json')
+        event = AlertEvent.objects.get(kind='chat_report_created')
+        self.assertEqual(event.user_id, reviewer.pk)
+        self.assertFalse(AlertEvent.objects.filter(user=merely_staff).exists())
+        self.assertNotIn('Private details', event.notification.body)
+        self.assertNotIn('Preserve moderation evidence', event.notification.body)
+        reviewer.user_permissions.clear()
+        with patch('notifications.alerts.send_mail') as send:
+            deliver_alert_email(event.pk)
+        send.assert_not_called()
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+
+    def test_named_claim_is_authorized_idempotent_and_audited(self):
+        from chat.models import ChatReport, ChatReportReview
+        from chat.moderation import claim_chat_report, resolve_chat_report
+        from rest_framework.exceptions import PermissionDenied
+        client_for(self.bob).post(self.message_url, {'reason': 'spam'}, format='json')
+        report = ChatReport.objects.get()
+        with self.assertRaises(PermissionDenied):
+            claim_chat_report(report.pk, self.owner)
+        first = make_user('OWNER', is_staff=True, is_superuser=True)
+        second = make_user('OWNER', is_staff=True, is_superuser=True)
+        self.assertTrue(claim_chat_report(report.pk, first))
+        self.assertFalse(claim_chat_report(report.pk, second))
+        self.assertFalse(claim_chat_report(report.pk, first))
+        report.refresh_from_db()
+        self.assertEqual(report.assigned_to_id, first.pk)
+        self.assertIsNotNone(report.assigned_at)
+        self.assertTrue(resolve_chat_report(report.pk, first))
+        self.assertFalse(resolve_chat_report(report.pk, second))
+        self.assertEqual(list(ChatReportReview.objects.filter(report=report).order_by('pk').values_list('action', flat=True)), ['claimed', 'resolved'])
 
     def test_resolution_is_audited_and_does_not_replace_first_actor(self):
         from django.contrib.admin.sites import AdminSite
