@@ -765,3 +765,9 @@ def final_evaluation(model_name, object_pk, retry_count=0, is_reminder=False):
     # Only cancel reminders in a final state
     cancel_pending_reminders()
     return
+
+
+@shared_task
+def retry_gov_id_deletions():
+    from onboarding.services.gov_id import retry_due_gov_id_deletions
+    return retry_due_gov_id_deletions()

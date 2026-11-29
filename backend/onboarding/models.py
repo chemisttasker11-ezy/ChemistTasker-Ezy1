@@ -157,6 +157,23 @@ class GovIdCheckMethod(models.TextChoices):
     ADMIN_REVIEW = "admin_review", "Admin review"
 
 
+class GovIdDeletionJob(models.Model):
+    """Durable deletion intent for evidence with a newly recorded check result.
+
+    The storage key is encrypted, never sent to Celery, and removed with the
+    job after deletion. No historical documents are enrolled automatically.
+    """
+    key_digest = models.CharField(max_length=64, unique=True, editable=False)
+    source_model = models.CharField(max_length=40)
+    field_name = models.CharField(max_length=32)
+    storage_name = EncryptedTextField(editable=False)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        app_label = "client_profile"
+
+
 class GovIdResult(models.Model):
     gov_id_checked_at = models.DateTimeField(blank=True, null=True, editable=False)
     gov_id_check_method = models.CharField(
