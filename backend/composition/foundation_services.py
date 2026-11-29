@@ -20,6 +20,7 @@ from ratings import private_blocks as rating_private_blocks
 from shifts.private_block_port import PrivateBlockPolicy, configure_private_block_policy
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
+from shifts import talent_availability
 from talent import account_cleanup
 from workforce import award_rates, membership_services, permissions as workforce_permissions
 
@@ -56,6 +57,7 @@ def configure_foundation_services():
     configure_talent_booking_services(TalentBookingServices(
         lock_public_shift_for_manager=_live(assignment, 'lock_public_shift_for_manager'),
         offer_shift=_live(assignment, 'offer_shift'),
+        available_talent_ids=_live(talent_availability, 'available_talent_ids'),
     ))
     configure_user_features(UserFeatures(
         is_billing_active=_live(billing_utils, 'is_billing_active'),

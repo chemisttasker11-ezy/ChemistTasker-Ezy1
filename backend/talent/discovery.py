@@ -13,6 +13,7 @@ from rest_framework import serializers
 from onboarding.services.skill_identity import normalize_skills, registry
 from infrastructure.geography import haversine_km
 from talent.contact_privacy import mask_contact_details
+from talent.booking_port import talent_booking_services
 
 
 class QueryList(serializers.ListField):
@@ -114,6 +115,7 @@ def filter_visible_posts(posts, serializer, query):
     software_ids = {row['code'] for row in entries if row['group'] == 'Software & Digital'}
     facets = {'roles': set(), 'states': set(), 'work_types': set(), 'role_skills': {}, 'software': set()}
     matched = []
+    availability_candidates = []
     today = timezone.localdate().isoformat()
     search = query.get('search', '').strip().casefold()
     start = str(query['availability_start']) if query.get('availability_start') else None
@@ -160,9 +162,14 @@ def filter_visible_posts(posts, serializer, query):
             continue
         if query.get('saved_only') and not reader.get_is_liked_by_me(post):
             continue
-        dates = [entry if isinstance(entry, str) else entry.get('date', '') for entry in row.get('availability_days') or []]
-        if (start or end) and not any(day >= today and (not start or day >= start) and (not end or day <= end) for day in dates):
-            continue
+        selected_slots = []
+        if start or end:
+            for entry in row.get('availability_days') or []:
+                day = entry if isinstance(entry, str) else entry.get('date', '')
+                if day >= today and (not start or day >= start) and (not end or day <= end):
+                    selected_slots.append(entry)
+            if not selected_slots:
+                continue
         if any(key in query for key in ('max_distance_km', 'min_hourly_rate', 'max_hourly_rate')):
             profile = reader._profile(post)
             if not _within_distance(profile, query):
@@ -172,5 +179,14 @@ def filter_visible_posts(posts, serializer, query):
                 if rate is None or ('min_hourly_rate' in query and rate < query['min_hourly_rate']) or ('max_hourly_rate' in query and rate > query['max_hourly_rate']):
                     continue
         matched.append(post)
+        if start or end:
+            availability_candidates.append({
+                'id': post.pk, 'user_id': post.author_user_id or getattr(post.explorer_profile, 'user_id', None),
+                'slots': selected_slots,
+                'state': post.location_state, 'postcode': post.location_postcode,
+            })
+    if availability_candidates:
+        available = talent_booking_services().available_talent_ids(availability_candidates)
+        matched = [post for post in matched if post.pk in available]
     return matched, {key: ({role: sorted(skills) for role, skills in value.items()} if key == 'role_skills'
                           else sorted(value)) for key, value in facets.items()}

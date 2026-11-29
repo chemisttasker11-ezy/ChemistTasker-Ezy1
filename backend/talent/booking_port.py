@@ -1,4 +1,4 @@
-"""Shift operations needed by talent's anonymous offer journey.
+"""Shift operations needed by talent discovery and the anonymous offer journey.
 
 Configured by composition after model discovery; no feature implementation is
 imported here. The caller owns the transaction spanning the two operations.
@@ -13,6 +13,7 @@ from django.core.exceptions import ImproperlyConfigured
 class TalentBookingServices:
     lock_public_shift_for_manager: Callable
     offer_shift: Callable
+    available_talent_ids: Callable
 
 
 _services: TalentBookingServices | None = None
