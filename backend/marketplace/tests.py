@@ -162,6 +162,57 @@ class MarketplaceTestCase(TestCase):
         ListingDeliveryTerms.objects.create(listing=listing, method="POSTAGE", postage_payer="BUYER", postage_organiser="SELLER", quote_required=True)
         return listing
 
+    @override_settings(MARKETPLACE_READ_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True)
+    def test_private_discovery_and_inactive_categories_are_not_public_or_contactable(self):
+        listing = self.listing()
+        buyer, pharmacy = self.enquiry_buyer()
+        client = APIClient(); client.force_authenticate(buyer)
+        path = f"/api/v1/marketplace/listings/{listing.pk}/"
+        self.assertEqual(APIClient().get(path).status_code, 200)
+        listing.audience.public_discovery = False
+        listing.audience.save(update_fields=["public_discovery"])
+        self.assertEqual(APIClient().get(path).status_code, 404)
+        self.assertNotIn(str(listing.pk), str(APIClient().get("/api/v1/marketplace/listings/").data))
+        self.assertEqual(client.post(path + "enquiries/", {
+            "buying_pharmacy": pharmacy.pk, "client_request_id": str(uuid.uuid4()),
+        }, format="json").status_code, 404)
+        listing.audience.public_discovery = True
+        listing.audience.save(update_fields=["public_discovery"])
+        self.category.is_active = False
+        self.category.save(update_fields=["is_active"])
+        self.assertEqual(APIClient().get(path).status_code, 404)
+
+    @override_settings(MARKETPLACE_READ_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True, MARKETPLACE_NEW_COMMITMENTS_ENABLED=True)
+    def test_acceptance_rechecks_current_audience_and_buyer_eligibility(self):
+        from marketplace.models import MarketplaceExchange, MarketplaceReservation
+        listing = self.listing()
+        buyer, pharmacy = self.enquiry_buyer()
+        buyer_client = APIClient(); buyer_client.force_authenticate(buyer)
+        seller_client = APIClient(); seller_client.force_authenticate(self.user)
+        enquiry = buyer_client.post(f"/api/v1/marketplace/listings/{listing.pk}/enquiries/", {
+            "buying_pharmacy": pharmacy.pk, "client_request_id": str(uuid.uuid4()), "message": "Available?"
+        }, format="json")
+        self.assertEqual(enquiry.status_code, 201, enquiry.data)
+        exchange = MarketplaceExchange.objects.get(pk=enquiry.data["id"])
+        path = f"/api/v1/marketplace/exchanges/{exchange.pk}/accept/"
+        payload = {"expected_version": exchange.version, "client_request_id": str(uuid.uuid4())}
+        listing.audience.current_circle = "OWNED_CHAIN"
+        listing.audience.save(update_fields=["current_circle"])
+        self.assertEqual(seller_client.post(path, payload, format="json").status_code, 403)
+        self.assertFalse(MarketplaceReservation.objects.filter(listing=listing).exists())
+        listing.audience.current_circle = "PLATFORM"
+        listing.audience.save(update_fields=["current_circle"])
+        buyer.is_mobile_verified = False
+        buyer.save(update_fields=["is_mobile_verified"])
+        self.assertEqual(seller_client.post(path, payload, format="json").status_code, 403)
+        buyer.is_mobile_verified = True
+        buyer.save(update_fields=["is_mobile_verified"])
+        accepted = seller_client.post(path, payload, format="json")
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertEqual(MarketplaceReservation.objects.filter(listing=listing, active=True).count(), 1)
+        exchange.refresh_from_db()
+        self.assertEqual(exchange.state, "ACCEPTED")
+
     def test_verified_owner_has_personal_and_owned_pharmacy_access(self):
         decision = evaluate_marketplace_access(self.user)
         self.assertTrue(decision.can_trade_personally)
