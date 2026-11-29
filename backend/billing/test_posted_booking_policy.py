@@ -428,6 +428,68 @@ class PostedBookingPolicyTests(TestCase):
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED)
         self.assertFalse(SuspensionRepostCredit.objects.exists())
 
+    def test_booking_amendment_notifies_only_current_counterparty_and_deduplicates_retries(self):
+        from client_profile.characterization_support import make_user
+        from notifications.models import AlertEvent
+        from organizations.models import PharmacyAdmin
+        checkout = self.checkout_for(self.offer, session_id='cs_amendment_alerts')
+        self.paid(checkout, intent='pi_amendment_alerts')
+        assignment = self.shift.slot_assignments.get()
+        endpoint = f'/api/v1/shift-offers/{self.offer.pk}/booked-occurrences/{assignment.pk}'
+        unrelated = make_user('OWNER')
+        communications = make_user('OWNER')
+        PharmacyAdmin.objects.create(user=communications, pharmacy=self.shift.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
+
+        worker_api = client_for(self.worker)
+        with patch('notifications.alerts.queue_alert_email'), \
+                patch('notifications.alerts.deliver_created_notification'), \
+                self.captureOnCommitCallbacks(execute=True):
+            refused = client_for(unrelated).post(f'{endpoint}/propose-amendment/',
+                                                 {'notes': 'Foreign change'}, format='json')
+            self.assertIn(refused.status_code, (403, 404))
+            first = self.client.post(f'{endpoint}/propose-amendment/',
+                                     {'notes': 'Bring a badge.'}, format='json')
+            self.assertEqual(first.status_code, 200, first.data)
+            retry = self.client.post(f'{endpoint}/propose-amendment/',
+                                     {'notes': 'Bring a badge.'}, format='json')
+            self.assertEqual(retry.status_code, 200, retry.data)
+            self.assertEqual(retry.data['proposal'], first.data['proposal'])
+            version = first.data['proposal']['version']
+            refused = client_for(unrelated).post(f'{endpoint}/decide-amendment/',
+                                                  {'version': version, 'decision': 'accept'}, format='json')
+            self.assertIn(refused.status_code, (403, 404))
+            declined = worker_api.post(f'{endpoint}/decide-amendment/',
+                                       {'version': version, 'decision': 'decline'}, format='json')
+            self.assertEqual(declined.status_code, 200, declined.data)
+            replay = worker_api.post(f'{endpoint}/decide-amendment/',
+                                     {'version': version, 'decision': 'decline'}, format='json')
+            self.assertEqual(replay.status_code, 400, replay.data)
+
+        self.assertCountEqual(AlertEvent.objects.filter(kind__in=('amendment_proposed', 'amendment_declined'))
+                              .values_list('user_id', 'kind'), [
+                                  (self.worker.pk, 'amendment_proposed'),
+                                  (self.owner.pk, 'amendment_declined'),
+                              ])
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.booking_amendment, {})
+        self.assertFalse(assignment.engagement_terms_snapshot.get('agreed_booking_changes'))
+
+        with patch('notifications.alerts.queue_alert_email'), \
+                patch('notifications.alerts.deliver_created_notification'), \
+                self.captureOnCommitCallbacks(execute=True):
+            worker_proposal = worker_api.post(f'{endpoint}/propose-amendment/',
+                                              {'notes': 'Worker request'}, format='json')
+        self.assertEqual(worker_proposal.status_code, 200, worker_proposal.data)
+        version = worker_proposal.data['proposal']['version']
+        recipients = AlertEvent.objects.filter(
+            kind='amendment_proposed', event_key=f'booking:{assignment.pk}:amendment:{version}:proposed',
+        ).values_list('user_id', flat=True)
+        self.assertIn(self.owner.pk, recipients)
+        self.assertNotIn(communications.pk, recipients)
+        self.assertNotIn(unrelated.pk, recipients)
+        self.assertNotIn(self.worker.pk, recipients)
+
     def test_mutual_changes_keep_existing_terms_until_other_party_agrees(self):
         checkout = self.checkout_for(self.offer, session_id='cs_amendment')
         self.paid(checkout, intent='pi_amendment')

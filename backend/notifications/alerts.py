@@ -20,6 +20,8 @@ CATALOGUE = {
     'booking_confirmed': ('confirmations', True, 'A booking was confirmed'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
     'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
+    'amendment_proposed': ('offers', False, 'A confirmed booking change needs your response'),
+    'amendment_declined': ('offers', False, 'A proposed booking change was declined'),
     'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
     'suspension_cancellation_confirmed': ('confirmations', True, 'A booking cancellation was confirmed'),
     'duplicate_payment_refund': ('money', True, 'A duplicate payment refund was initiated'),
@@ -83,7 +85,10 @@ def deliver_alert_email(event_id):
     # The optional channel can be switched off between scheduling and dispatch.
     # Account deactivation and loss of a deliverable address apply even to
     # mandatory events. Never revive a skipped/uncertain delivery.
-    category, mandatory, title = CATALOGUE[event.kind]
+    definition = CATALOGUE.get(event.kind)
+    if definition is None:
+        return  # Unknown historical kind remains uncertain; no delivery.
+    category, mandatory, title = definition
     if (not event.user.is_active or not event.user.email or (
         not mandatory and AlertPreference.objects.filter(
             user_id=event.user_id, category=category, email_enabled=False,

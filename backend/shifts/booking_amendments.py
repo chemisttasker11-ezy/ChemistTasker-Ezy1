@@ -14,7 +14,7 @@ from rest_framework.fields import CharField, IntegerField, TimeField
 from organizations.access import user_can_manage_pharmacy
 from organizations.timezone import get_booking_timezone
 from shifts.booking import ensure_worker_booking_available, lock_booking_workers, lock_offer_for_acceptance
-from shifts.events import publish_booking_alert
+from shifts.events import publish_active_shift_alert
 from shifts.history import _protect_assignment_history
 from shifts.models import ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.occurrences import uses_posted_booking_policy
@@ -159,6 +159,24 @@ def _validate_new_terms(assignment, terms):
     return min(start_at, datetime.combine(day, old_start, zone)), timing_changes
 
 
+def _amendment_recipients(shift, offer, side):
+    """Only the booked worker or currently authorized roster managers."""
+    from shifts.notifications import shift_manager_recipients
+
+    if side == 'worker':
+        return [offer.user]
+    return [user for user in shift_manager_recipients(shift)
+            if user.pk != offer.user_id and user_can_manage_pharmacy(user, shift.pharmacy)]
+
+
+def _publish_amendment(shift, offer, assignment, version, outcome, sides):
+    users = [user for side in sides for user in _amendment_recipients(shift, offer, side)]
+    publish_active_shift_alert(
+        event_key=f'booking:{assignment.pk}:amendment:{version}:{outcome}',
+        kind=f'amendment_{outcome}', users=users, shift=shift,
+    )
+
+
 @transaction.atomic
 def propose_amendment(*, offer, actor, assignment_id, requested):
     shift, offer, assignment, side = _locked_assignment(offer, actor, assignment_id)
@@ -172,6 +190,12 @@ def propose_amendment(*, offer, actor, assignment_id, requested):
         'notes': CharField(max_length=1500, allow_blank=True).run_validation(requested.get('notes', old['notes'])),
     }
     expires_at, _ = _validate_new_terms(assignment, terms)
+    # An identical retry from the same side must retain its version and expiry,
+    # not create a fresh alert or invalidate a response already in flight.
+    pending = old['proposal']
+    if (pending and pending['proposed_by'] == side
+            and pending['base_version'] == old['version'] and pending['terms'] == terms):
+        return old
     assignment.booking_amendment = {
         'version': str(uuid4()),
         'base_version': old['version'],
@@ -180,6 +204,8 @@ def propose_amendment(*, offer, actor, assignment_id, requested):
         'expires_at': min(expires_at, timezone.now() + timedelta(hours=48)).isoformat(),
     }
     assignment.save(update_fields=['booking_amendment'])
+    _publish_amendment(shift, offer, assignment, assignment.booking_amendment['version'],
+                       'proposed', ('worker' if side == 'manager' else 'manager',))
     return amendment_terms(assignment)
 
 
@@ -225,12 +251,16 @@ def decide_amendment(*, offer, actor, assignment_id, version, decision):
             'occurrences': occurrence_rows,
         }
         updates.append('engagement_terms_snapshot')
-        from shifts.notifications import shift_manager_recipients
-        from shifts.events import publish_active_shift_alert
-        publish_active_shift_alert(
-            event_key=f'booking:{assignment.pk}:amendment:{version}', kind='amendment_confirmed',
-            users=[offer.user, *shift_manager_recipients(shift)], shift=shift,
-        )
     assignment.booking_amendment = {}
     assignment.save(update_fields=updates)
+    if decision == 'accept':
+        # Preserve existing confirmation event identity for compatibility.
+        publish_active_shift_alert(
+            event_key=f'booking:{assignment.pk}:amendment:{version}', kind='amendment_confirmed',
+            users=[*_amendment_recipients(shift, offer, 'worker'),
+                   *_amendment_recipients(shift, offer, 'manager')], shift=shift,
+        )
+    else:
+        _publish_amendment(shift, offer, assignment, version, 'declined',
+                           (proposal['proposed_by'],))
     return amendment_terms(assignment)
