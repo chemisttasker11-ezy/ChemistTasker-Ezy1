@@ -1,6 +1,6 @@
 """DRF conditional uniqueness still permits manual lines without client provenance."""
 from django.test import SimpleTestCase
-from invoicing.serializers import InvoiceLineItemSerializer
+from invoicing.serializers import InvoiceLineItemSerializer, InvoiceSerializer
 
 
 class InvoiceManualLineRuntimeTests(SimpleTestCase):
@@ -22,3 +22,12 @@ class InvoiceManualLineRuntimeTests(SimpleTestCase):
         })
         self.assertTrue(serializer.is_valid(), serializer.errors)
         self.assertNotIn('source_assignment', serializer.validated_data)
+
+    def test_invoice_patch_supplies_null_provenance_only_to_nested_validators(self):
+        serializer = InvoiceSerializer(data={'line_items': [{
+            'description': 'Manual services', 'category_code': 'ProfessionalServices',
+            'unit': 'Hours', 'quantity': '3.00', 'unit_price': '90.00',
+            'source_assignment': 123,
+        }]}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.assertNotIn('source_assignment', serializer.validated_data['line_items'][0])
