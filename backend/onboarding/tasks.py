@@ -282,6 +282,15 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     logger.info("[AHPRA TASK] Starting AHPRA lookup model=%s pk=%s", model_name, object_pk)
 
     Model = apps.get_model("client_profile", model_name)
+    # A replaced pharmacy nomination is deliberately removed. Its old task has
+    # no authority over the new row, even if the registration number is reused.
+    expected_requested_at = kwargs.get('expected_requested_at')
+    if model_name == 'PharmacyProprietor' and (not expected_requested_at or not Model.objects.filter(
+            pk=object_pk, ahpra_number=ahpra_number, ahpra_requested_at=expected_requested_at).exists()):
+        return
+    def store_result(*args, **values):
+        return _update_ahpra_fields(*args, **values,
+            expected_requested_at=expected_requested_at if model_name == 'PharmacyProprietor' else None)
     obj = fetch_instance_with_retries(Model, object_pk)
 
     # 1. Students: register is confidential; verified through education provider
@@ -289,7 +298,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     if "student" in role:
         logger.info("[AHPRA TASK] Student role pk=%s: register lookup not applicable", object_pk)
         note = "Students are verified through their education provider."
-        _update_ahpra_fields(model_name, object_pk, False, note)
+        store_result(model_name, object_pk, False, note)
         return
 
     # 2. Number format: validate full registration number
@@ -297,7 +306,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     if not full_ahpra_number:
         logger.info("[AHPRA TASK] Invalid AHPRA registration number format pk=%s", object_pk)
         note = "Invalid AHPRA registration number format."
-        _update_ahpra_fields(model_name, object_pk, False, note)
+        store_result(model_name, object_pk, False, note)
         return
 
     # 3. Skip only when a SUCCESSFUL lookup result is already stored for this same number
@@ -319,7 +328,14 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     if hasattr(obj, "ahpra_registration_status"):
         obj.ahpra_registration_status = None
         clear_fields.append("ahpra_registration_status")
-    obj.save(update_fields=clear_fields)
+    if model_name == 'PharmacyProprietor':
+        # A newer recheck can finish between the initial task guard and this
+        # clear. An old job must not erase that newer result before its lookup.
+        if not Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at).update(
+                **{field: getattr(obj, field) for field in clear_fields}):
+            return
+    else:
+        obj.save(update_fields=clear_fields)
 
     handle, output_html = tempfile.mkstemp(prefix="ahpra_", suffix=".html")
     os.close(handle)
@@ -328,7 +344,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
             ahpra_lookup(full_ahpra_number, output_html, api_key=settings.SCRAPINGBEE_API_KEY)
         except Exception as exc:
             logger.error("[verify_ahpra_task] AHPRA lookup failed for pk=%s error_type=%s", object_pk, type(exc).__name__, exc_info=(RuntimeError, RuntimeError(f"{type(exc).__name__} (details redacted)"), exc.__traceback__))
-            _update_ahpra_fields(model_name, object_pk, False, "AHPRA lookup failed. Please try again later.")
+            store_result(model_name, object_pk, False, "AHPRA lookup failed. Please try again later.")
             return
 
         ahpra_data = parse_ahpra_html(output_html)
@@ -342,7 +358,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     )
 
     if not all((ahpra_data.get(field) or '').strip() for field in ('practitioner_name', 'registration_status')):
-        _update_ahpra_fields(model_name, object_pk, False, "AHPRA lookup failed. Please try again later.")
+        store_result(model_name, object_pk, False, "AHPRA lookup failed. Please try again later.")
         return
 
     outcome, eval_note = evaluate_ahpra_record(
@@ -378,7 +394,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
         except Exception:
             pass
 
-    _update_ahpra_fields(
+    store_result(
         model_name, object_pk, is_verified, final_note,
         reg_type=registration_type, reg_status=registration_status, expiry_date=expiry_date
     )

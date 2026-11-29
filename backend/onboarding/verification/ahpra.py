@@ -273,9 +273,17 @@ def evaluate_ahpra_record(record: dict, *, first_name, last_name, role) -> tuple
     return ("verified", "AHPRA registration is valid and current.")
 
 
-def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, reg_status=None, expiry_date=None):
+def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, reg_status=None, expiry_date=None, *, expected_requested_at=None):
     note = (note or "")[:255]
     Model = apps.get_model("client_profile", model_name)
+    if model_name == 'PharmacyProprietor' and expected_requested_at is not None:
+        # A queued ScrapingBee result has authority over only the exact request
+        # that initiated it. A later recheck or nomination cannot be overwritten.
+        values = {'ahpra_verified': verified, 'ahpra_verification_note': note, 'ahpra_checked_at': timezone.now()}
+        for field, value in (('ahpra_registration_type', reg_type), ('ahpra_registration_status', reg_status), ('ahpra_expiry_date', expiry_date)):
+            if value is not None:
+                values[field] = value
+        return Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at).update(**values)
     try:
         obj = fetch_instance_with_retries(Model, object_pk)
     except Model.DoesNotExist:
@@ -294,10 +302,13 @@ def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, r
     if expiry_date is not None and (model_field_names is None or "ahpra_expiry_date" in model_field_names):
         obj.ahpra_expiry_date = expiry_date
         update_fields.append("ahpra_expiry_date")
+    if model_field_names is not None and 'ahpra_checked_at' in model_field_names:
+        obj.ahpra_checked_at = timezone.now()
+        update_fields.append('ahpra_checked_at')
     if model_field_names is not None:
         update_fields = [f for f in update_fields if f in model_field_names]
     obj.save(update_fields=update_fields)
-    if verified and model_field_names is not None:
+    if verified and model_field_names is not None and 'verified' in model_field_names:
         from onboarding.verification.policy import refresh_verified
         refresh_verified(obj)
     logger.info("[AHPRA TASK] Saved verification result for %s pk=%s verified=%s", model_name, object_pk, verified)

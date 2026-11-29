@@ -81,6 +81,8 @@ export * from './contracts/invoiceGeneration';
 export * from './skills';
 export * from './pharmacyProfile';
 export * from './domains/organizations/pharmacyMultipart';
+export * from './domains/organizations/proprietor';
+export type { PharmacyProprietorInput, PharmacyProprietorStatus } from './contracts/organizations';
 export * from './domains/shifts/skillPresets';
 export * from './domains/shifts/visibility';
 export * from './domains/shifts/postingDraft';

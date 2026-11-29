@@ -1,3 +1,4 @@
+import { ProprietorFields, ProprietorVerification } from './ProprietorVerification';
 import { PharmacyProfileFields } from './PharmacyProfileFields';
 import { PharmacySoftwareFields } from './PharmacySoftwareFields';
 // Pharmacy Form - Create/Edit Pharmacy
@@ -34,6 +35,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {
     ApiError,
+    emptyProprietorInput, proprietorInput, proprietorInputChanged, proprietorInputError,
+    type PharmacyProprietorStatus,
     createPharmacy,
     updatePharmacy,
     getPharmacyById,
@@ -90,6 +93,7 @@ export default function PharmacyForm({
         form: {
             name: '',
             email: '',
+            phone: '',
             street_address: '',
             suburb: '',
             state: 'NSW',
@@ -138,7 +142,10 @@ export default function PharmacyForm({
         rolesNeeded: [] as string[],
         software: [] as string[],
         pharmacyProfile: { services: [] as string[], weekday: '', weekend: '' },
+        proprietor: emptyProprietorInput(),
     });
+    const [proprietor, setProprietor] = useState(emptyProprietorInput);
+    const [proprietorStatus, setProprietorStatus] = useState<PharmacyProprietorStatus | null>(null);
     const [loading, setLoading] = useState(mode === 'edit');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -150,6 +157,7 @@ export default function PharmacyForm({
     const [form, setForm] = useState({
         name: '',
         email: '',
+        phone: '',
         street_address: '',
         suburb: '',
         state: 'NSW',
@@ -233,6 +241,7 @@ export default function PharmacyForm({
         setRolesNeeded(initial.rolesNeeded);
         setSoftware(initial.software);
         setPharmacyProfile(initial.pharmacyProfile);
+        setProprietor(initial.proprietor);
         setExistingFiles(initial.existingFiles);
         setFiles({ approval: null, sops: null, induction: null, sump: null });
         unsaved.markClean({
@@ -242,10 +251,11 @@ export default function PharmacyForm({
             rolesNeeded: initial.rolesNeeded,
             software: initial.software,
             pharmacyProfile: initial.pharmacyProfile,
+            proprietor: initial.proprietor,
         });
     };
     const unsaved = useUnsavedChangesGuard(
-        { form, employmentTypes, rolesNeeded, software, pharmacyProfile, files },
+        { form, employmentTypes, rolesNeeded, software, pharmacyProfile, proprietor, files },
         { enabled: !loading, onDiscard: resetToSavedState, saving }
     );
 
@@ -295,6 +305,7 @@ export default function PharmacyForm({
                 const nextForm = {
                     name: data.name || '',
                     email: data.email || '',
+                    phone: data.phone || '',
                     street_address: data.street_address || '',
                     suburb: data.suburb || '',
                     state: data.state || 'NSW',
@@ -350,6 +361,9 @@ export default function PharmacyForm({
                     sump: data.qld_sump_docs || null,
                 };
 
+                const nextProprietor = proprietorInput(data.proprietor);
+                setProprietor(nextProprietor);
+                setProprietorStatus(data.proprietor || null);
                 setForm(nextForm);
                 applyAbnMeta(data);
                 setEmploymentTypes(nextEmploymentTypes);
@@ -365,6 +379,7 @@ export default function PharmacyForm({
                     rolesNeeded: nextRolesNeeded,
                     software: data.software || [],
                     pharmacyProfile: nextProfile,
+                    proprietor: nextProprietor,
                 };
                 unsaved.markClean({
                     form: nextForm,
@@ -372,6 +387,7 @@ export default function PharmacyForm({
                     rolesNeeded: nextRolesNeeded,
                     software: data.software || [],
                     pharmacyProfile: nextProfile,
+                    proprietor: nextProprietor,
                     files: { approval: null, sops: null, induction: null, sump: null },
                 });
 
@@ -393,9 +409,10 @@ export default function PharmacyForm({
             rolesNeeded,
             software,
             pharmacyProfile,
+            proprietor,
         };
         applyAbnMeta(null);
-        unsaved.markClean({ form, employmentTypes, rolesNeeded, software, pharmacyProfile, files });
+        unsaved.markClean({ form, employmentTypes, rolesNeeded, software, pharmacyProfile, proprietor, files });
     }, []);
 
     const handlePickFile = async (key: keyof typeof files) => {
@@ -462,8 +479,15 @@ export default function PharmacyForm({
     };
 
     const canCreateDraft = Boolean(form.name && form.street_address && form.suburb && form.state && form.postcode)
+        && !proprietorInputError(proprietor)
         && form.abn.replace(/\D/g, '').length === 11;
     const validate = () => {
+        const proprietorError = proprietorInputError(proprietor);
+        const nominationChanged = proprietorInputChanged(proprietor, proprietorStatus);
+        if (proprietorError || (nominationChanged && (!form.email.trim() || !form.phone.trim()))) {
+            setError(proprietorError || 'Enter the pharmacy email and business phone.');
+            setActiveTab(0); return false;
+        }
         if (!form.name || !form.street_address || !form.suburb || !form.state || !form.postcode) {
             setError('Please fill in all required fields (Name, Address, Suburb, State, Postcode).');
             setActiveTab(0); // Jump to General
@@ -502,6 +526,7 @@ export default function PharmacyForm({
             }
             payload[k] = v;
         });
+        if (proprietorInputChanged(proprietor, proprietorStatus)) payload.proprietor_details = proprietor;
         payload.employment_types = employmentTypes;
         payload.roles_needed = rolesNeeded;
         payload.software = software;
@@ -712,6 +737,9 @@ export default function PharmacyForm({
                 induction: persisted.induction_guides ?? null,
                 sump: persisted.qld_sump_docs ?? null,
             };
+            const acceptedProprietor = proprietorInput(persisted.proprietor);
+            setProprietor(acceptedProprietor);
+            setProprietorStatus(persisted.proprietor || null);
             setExistingFiles(verifiedFiles);
             setFiles({ approval: null, sops: null, induction: null, sump: null });
             unsaved.markClean({
@@ -720,6 +748,7 @@ export default function PharmacyForm({
                 rolesNeeded,
                 software,
                 pharmacyProfile,
+                proprietor: acceptedProprietor,
                 files: { approval: null, sops: null, induction: null, sump: null },
             });
             initialStateRef.current = {
@@ -729,6 +758,7 @@ export default function PharmacyForm({
                 rolesNeeded,
                 software,
                 pharmacyProfile,
+                proprietor: acceptedProprietor,
             };
             if (acceptedAfterSave) await acceptedAfterSave();
             else if (onSuccess) onSuccess();
@@ -992,13 +1022,17 @@ export default function PharmacyForm({
                                         style={styles.input}
                                     />
                                     <TextInput
-                                        label="Email"
+                                        label="Pharmacy email"
                                         value={form.email}
                                         onChangeText={(v) => setForm(p => ({ ...p, email: v }))}
                                         mode="outlined"
                                         style={styles.input}
                                         keyboardType="email-address"
                                     />
+                                    <TextInput label="Pharmacy business phone" value={form.phone} keyboardType="phone-pad" mode="outlined" style={styles.input}
+                                        onChangeText={phone => setForm(previous => ({ ...previous, phone }))} />
+                                    <ProprietorFields value={proprietor} onChange={setProprietor} disabled={saving} />
+                                    {currentPharmacyId && !proprietorInputChanged(proprietor, proprietorStatus) && <ProprietorVerification pharmacyId={currentPharmacyId} />}
 
 
 

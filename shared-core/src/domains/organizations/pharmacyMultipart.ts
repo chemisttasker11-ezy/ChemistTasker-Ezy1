@@ -9,7 +9,7 @@ export function appendPharmacyFormFields(
 ): void {
     for (const [key, value] of Object.entries(payload)) {
         if (value === null || value === undefined) continue;
-        formData.append(key, Array.isArray(value) ? JSON.stringify(value) : String(value));
+        formData.append(key, Array.isArray(value) || (key === 'proprietor_details' && typeof value === 'object') ? JSON.stringify(value) : String(value));
     }
 }
 

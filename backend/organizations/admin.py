@@ -79,7 +79,7 @@ class PharmacyMarketplaceReviewForm(forms.ModelForm):
 @admin.register(Pharmacy)
 class PharmacyModelAdmin(admin.ModelAdmin):
     form = PharmacyMarketplaceReviewForm
-    readonly_fields = ("verified", "marketplace_reviewed_by", "marketplace_reviewed_at")
+    readonly_fields = ("verified", "marketplace_reviewed_by", "marketplace_reviewed_at", "proprietor_check")
     list_display = (
         'name',
         'owner',
@@ -118,9 +118,20 @@ class PharmacyModelAdmin(admin.ModelAdmin):
             "fields": (
                 "marketplace_approval_number", "marketplace_business_phone", "marketplace_review_status",
                 "marketplace_review_note", "marketplace_reviewed_by", "marketplace_reviewed_at",
+                "proprietor_check",
             ),
         }),
     )
+
+    @admin.display(description='Proprietor pharmacist confirmation')
+    def proprietor_check(self, obj):
+        record = getattr(obj, 'proprietor_record', None)
+        if not record:
+            return 'Not supplied. The pharmacy must name its proprietor pharmacist.'
+        return (f'{record.first_name} {record.last_name} — {record.ahpra_number}; '
+                f'confirmation: {record.confirmed_at or "pending"}; '
+                f'AHPRA: {record.ahpra_verification_note or "pending"}; '
+                f'complete: {"yes" if record.is_verified else "no"}')
 
     @transaction.atomic
     def save_model(self, request, obj, form, change):

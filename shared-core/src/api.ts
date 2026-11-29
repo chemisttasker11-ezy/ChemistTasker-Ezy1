@@ -193,6 +193,7 @@ export {
   deleteChainService,
   fetchChainPharmaciesService,
   getPharmacyById,
+  confirmPharmacyProprietor,
   getPharmacyBookingImpact,
   createPharmacy,
   updatePharmacy,

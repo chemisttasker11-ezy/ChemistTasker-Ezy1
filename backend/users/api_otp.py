@@ -87,47 +87,12 @@ def _restore_failed_mobile_otp_attempt(user_id, *, expected_code, expected_creat
 
 
 def _send_mobile_otp_sms(*, user_id, mobile_number, otp_code, action):
-    sms_payload = {
-        "enable_unicode": False,
-        "messages": [
-            {
-                "to": mobile_number,
-                "message": f"Your ChemistTasker verification code is {otp_code}",
-                "sender": settings.MOBILEMESSAGE_SENDER,
-            }
-        ],
-    }
-
-    try:
-        response = requests.post(
-            "https://api.mobilemessage.com.au/v1/messages",
-            json=sms_payload,
-            auth=HTTPBasicAuth(
-                settings.MOBILEMESSAGE_USERNAME,
-                settings.MOBILEMESSAGE_PASSWORD,
-            ),
-            timeout=20,
-        )
-    except requests.RequestException as exc:
-        logging.getLogger("users.views").warning(
-            "Mobile OTP %s failed for user %s error_type=%s",
-            action,
-            user_id,
-            type(exc).__name__,
-        )
-        return False
-
-    if response.status_code != 200:
-        # Provider bodies may echo the OTP and mobile number; log status only.
-        logging.getLogger("users.views").warning(
-            "Mobile OTP %s failed for user %s with provider status %s",
-            action,
-            user_id,
-            response.status_code,
-        )
-        return False
-
-    return True
+    from infrastructure.integrations.sms import send_sms
+    return send_sms(
+        mobile_number=mobile_number,
+        message=f"Your ChemistTasker verification code is {otp_code}",
+        event=action, subject_id=user_id, request_post=requests.post, log_channel='users.views',
+    )
 
 
 def _mobile_otp_delivery_failure_response():

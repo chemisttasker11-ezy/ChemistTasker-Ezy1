@@ -25,6 +25,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
 from django.conf import settings
 from users.task_dispatch import async_task
 from infrastructure.integrations.abr import _parse_abn_html_fields, abn_lookup
@@ -88,6 +89,13 @@ class PharmacyViewSet(viewsets.ModelViewSet):
     queryset = Pharmacy.objects.all()
     serializer_class = PharmacyWithEditSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        # Pharmacy manager responses can include private proprietor registration
+        # and mobile details. A later denial must not resurrect an old response.
+        add_never_cache_headers(response)
+        return response
 
     @transaction.atomic
     def perform_destroy(self, instance):
@@ -252,6 +260,25 @@ class PharmacyViewSet(viewsets.ModelViewSet):
         if not user_can_edit_pharmacy_record(request.user, pharmacy):
             self.permission_denied(request)
         return Response({'bookings': pharmacy_features().pharmacy_booking_impact(pharmacy)})
+
+    @action(detail=True, methods=['post'], url_path='proprietor-confirmation')
+    def proprietor_confirmation(self, request, pk=None):
+        from organizations.models import PharmacyProprietor
+        from organizations.proprietors import confirm_code, request_ahpra, send_confirmation
+        pharmacy = self.get_object()
+        if not user_can_edit_pharmacy_record(request.user, pharmacy):
+            self.permission_denied(request)
+        record_id = serializers.IntegerField(min_value=1).run_validation(request.data.get('nomination_id'))
+        if not PharmacyProprietor.objects.filter(pk=record_id, pharmacy=pharmacy).exists():
+            raise ValidationError('The proprietor details changed. Refresh before continuing.')
+        operation = serializers.ChoiceField(choices=['send_sms', 'confirm_sms', 'recheck_ahpra']).run_validation(request.data.get('operation'))
+        if operation == 'confirm_sms':
+            result = confirm_code(record_id, request.user.pk, request.data.get('code'))
+        elif operation == 'send_sms':
+            result = send_confirmation(record_id, request.user.pk)
+        else:
+            result = request_ahpra(record_id, request.user.pk)
+        return Response(result)
 
     @action(detail=False, methods=['post'], url_path='lookup-abn')
     def lookup_abn(self, request):

@@ -520,3 +520,6 @@ class Chain(models.Model):
 
     def __str__(self):
         return self.name
+
+
+from organizations.proprietor_models import PharmacyProprietor  # noqa: E402,F401
