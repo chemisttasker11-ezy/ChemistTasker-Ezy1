@@ -1,7 +1,8 @@
 """Apply a private block only to future posted opportunities.
 
-An existing assignment or worker-accepted offer remains readable/payable. This
-is not a cancellation, a public blacklist, or an employment/roster restriction.
+A current assignment or worker-accepted offer remains readable/payable. Released
+roster history is a separate read permission, never a fresh opportunity exception.
+This is not a cancellation, public blacklist, or employment/roster restriction.
 """
 from django.db.models import Q
 from rest_framework.exceptions import NotFound
@@ -10,15 +11,18 @@ from shifts.models import ShiftOffer
 from shifts.private_block_port import private_block_policy
 
 
-def filter_shift_opportunities(queryset, user, *, preserve_existing=False):
+def filter_shift_opportunities(queryset, user, *, preserve_existing=False, preserve_assignment_history=False):
     if not getattr(user, 'is_authenticated', False):
         return queryset
     allowed = (~Q(pharmacy_id__in=private_block_policy().blocked_pharmacy_ids(user))
                | Q(is_roster_container=True) | Q(visibility='FULL_PART_TIME'))
     if preserve_existing:
-        allowed |= (Q(slot_assignments__user=user)
+        allowed |= (Q(slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True)
                     | Q(offers__user=user, offers__status__in=[ShiftOffer.Status.ACCEPTED, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT])
                     | Q(pharmacy__in=managed_pharmacies(user)))
+    if preserve_assignment_history:
+        # Only an explicit historical detail reader may use retained cover rows.
+        allowed |= Q(slot_assignments__user=user)
     return queryset.filter(allowed).distinct()
 
 

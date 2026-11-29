@@ -861,13 +861,15 @@ class PharmacistDashboard(APIView):
 
         confirmed_shifts = _pharmacy_confirmed_shifts(member_pharmacy_ids).filter(slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True).distinct()
 
-        # Community shifts: future, pharmacy__isnull, NO assignments yet
+        # Retained cover history is not the worker's current assignment.
         community_shifts = Shift.objects.filter(
             pharmacy_id__in=member_pharmacy_ids,
             visibility__in=COMMUNITY_LEVELS, # Use the constant you already have
             slots__date__gte=today
         ).exclude(
-            slots__assignments__user=user # Exclude shifts they are already assigned to
+            pk__in=ShiftSlotAssignment.objects.filter(
+                user=user, cover_released_at__isnull=True,
+            ).values('shift_id')
         ).distinct()
 
 
@@ -983,7 +985,9 @@ class OtherStaffDashboard(APIView):
             visibility__in=COMMUNITY_LEVELS, # Use the constant you already have
             slots__date__gte=today
         ).exclude(
-            slots__assignments__user=user # Exclude shifts they are already assigned to
+            pk__in=ShiftSlotAssignment.objects.filter(
+                user=user, cover_released_at__isnull=True,
+            ).values('shift_id')
         ).distinct()
 
         community_shifts = filter_shift_opportunities(community_shifts, user)

@@ -121,6 +121,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
     queryset = Shift.objects.all()
     serializer_class = ShiftSerializer
     permission_classes = [permissions.IsAuthenticated]
+    preserve_assignment_history_on_retrieve = False
 
     def _receipt(self, request, operation, payload):
         key = request.headers.get('Idempotency-Key')
@@ -247,9 +248,15 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         self._auto_escalate_shifts(now)
         qs = Shift.objects.all().annotate(interested_users_count=Count('interests'))
         user = self.request.user
+        history_read = self.preserve_assignment_history_on_retrieve and getattr(self, 'action', None) == 'retrieve'
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
-            qs = qs.filter(Q(dedicated_user__isnull=True) | Q(dedicated_user=user))
-        return filter_shift_opportunities(qs, user, preserve_existing=True)
+            dedicated_scope = Q(dedicated_user__isnull=True) | Q(dedicated_user=user)
+            if history_read:
+                dedicated_scope |= Q(slot_assignments__user=user)
+            qs = qs.filter(dedicated_scope)
+        return filter_shift_opportunities(
+            qs, user, preserve_existing=True, preserve_assignment_history=history_read,
+        )
 
     def _auto_escalate_shifts(self, now):
         auto_escalate_due_shifts(now, tiers_for=self.serializer_class.build_allowed_tiers)

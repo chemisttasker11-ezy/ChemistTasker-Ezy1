@@ -196,6 +196,10 @@ class HistoryShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
 
 
 class ShiftDetailViewSet(BaseShiftViewSet):
+    # A former worker can still read their record after a same-slot cover post.
+    # Lists and all new-work actions deliberately retain the current-work filter.
+    preserve_assignment_history_on_retrieve = True
+
     @action(detail=False, methods=['post'], url_path='calculate-rates')
     def calculate_rates(self, request):
         from shifts.pricing import calculate_shift_rates
@@ -359,12 +363,15 @@ class ShiftDetailViewSet(BaseShiftViewSet):
 
         # 5. Allow workers to view dedicated shifts and shifts where they have an offer,
         # counter-offer, interest, or assignment.
+        assignment_access = Q(slot_assignments__user=user)
+        if getattr(self, 'action', None) != 'retrieve':
+            assignment_access &= Q(slot_assignments__cover_released_at__isnull=True)
         combined_filter |= (
             Q(dedicated_user=user)
             | Q(offers__user=user)
             | Q(counter_offers__user=user)
             | Q(interests__user=user)
-            | Q(slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True)
+            | assignment_access
         )
 
         return qs.filter(combined_filter).distinct()
