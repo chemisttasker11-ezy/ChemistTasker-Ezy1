@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from shifts.models import Shift, ShiftSlotAssignment
+from shifts.occurrences import assignment_occurrence
 from memberships.models import Membership
 from workforce.models import RosterPeriod
 from users.presentation import user_display_name
@@ -68,9 +69,11 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
         .order_by("slot_date", "slot__start_time")
     )
     assignments_list = list(assignments_qs)
+    occurrence_by_id = {row.pk: assignment_occurrence(row, pharmacy) for row in assignments_list}
 
     occupied = set(
         ShiftSlotAssignment.objects.filter(
+            cover_released_at__isnull=True,
             shift__pharmacy=pharmacy,
             slot_date__gte=week_start,
             slot_date__lte=week_end,
@@ -101,11 +104,12 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
             "worker_name": user_display_name(a.user),
             "worker_role": getattr(a.user, "role", ""),
             "date": str(a.slot_date),
-            "start_time": str(a.slot.start_time),
-            "end_time": str(a.slot.end_time),
+            "start_time": occurrence_by_id[a.pk]['start_time'],
+            "end_time": occurrence_by_id[a.pk]['end_time'],
             "role_needed": a.shift.role_needed,
             "is_rostered": a.is_rostered,
-            "editable": a.is_rostered,
+            "editable": a.is_rostered and not a.cover_released_at and not a.source_offer_id,
+            "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
             "planned_break_minutes": a.slot.planned_break_minutes,
             "is_unpublished": a.slot.unpublished_at is not None,
         }
@@ -148,10 +152,8 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
                 "total_hours": 0.0,
                 "shifts": [],
             }
-        st = datetime.combine(a.slot_date, a.slot.start_time)
-        et = datetime.combine(a.slot_date, a.slot.end_time)
-        if et <= st:
-            et += timedelta(days=1)
+        from workforce.leave_staffing import assignment_interval
+        st, et = assignment_interval(a)
         hours = round((et - st).total_seconds() / 3600.0, 2)
 
         workers_map[uid]["total_shifts"] += 1
@@ -160,10 +162,11 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
             "assignment_id": a.id,
             "slot_id": a.slot_id,
             "date": str(a.slot_date),
-            "start_time": str(a.slot.start_time),
-            "end_time": str(a.slot.end_time),
+            "start_time": occurrence_by_id[a.pk]['start_time'],
+            "end_time": occurrence_by_id[a.pk]['end_time'],
             "hours": hours,
-            "editable": a.is_rostered and not a.slot.is_recurring,
+            "editable": a.is_rostered and not a.slot.is_recurring and not a.cover_released_at and not a.source_offer_id,
+            "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
             "planned_break_minutes": a.slot.planned_break_minutes,
             "role": a.shift.role_needed,
             "is_unpublished": a.slot.unpublished_at is not None,
@@ -192,13 +195,14 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
             days_map[d_str]["shifts"].append({
                 "type": "ASSIGNED",
                 "slot_id": a.slot_id,
-                "editable": a.is_rostered and not a.slot.is_recurring,
+                "editable": a.is_rostered and not a.slot.is_recurring and not a.cover_released_at and not a.source_offer_id,
+                "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
                 "planned_break_minutes": a.slot.planned_break_minutes,
                 "assignment_id": a.id,
                 "worker_id": a.user_id,
                 "worker_name": user_display_name(a.user),
-                "start_time": str(a.slot.start_time),
-                "end_time": str(a.slot.end_time),
+                "start_time": occurrence_by_id[a.pk]['start_time'],
+                "end_time": occurrence_by_id[a.pk]['end_time'],
                 "role": a.shift.role_needed,
                 "is_unpublished": a.slot.unpublished_at is not None,
             })
@@ -236,6 +240,10 @@ def validate_roster_period(roster_period, *, allow_invited=False):
     assignments = list(get_roster_period_assignments(roster_period))
     errors, warnings = [], []
     for assignment in assignments:
+        # Retained sources are historical evidence; M1 already validates posted
+        # replacements. Neither is a proposed internal staff assignment.
+        if assignment.cover_released_at or assignment.source_offer_id:
+            continue
         found_errors, found_warnings = worker_issues(
             assignment.shift.pharmacy, assignment.user, assignment.slot_date or assignment.slot.date,
             assignment.slot.start_time, assignment.slot.end_time, assignment.shift.role_needed,

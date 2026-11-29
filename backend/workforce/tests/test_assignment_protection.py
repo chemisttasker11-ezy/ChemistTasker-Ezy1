@@ -231,6 +231,8 @@ class RosterAssignmentProtectionTests(TestCase):
 
     def test_single_plain_rostered_assignment_stays_editable(self):
         target = self.next_week()
+        Membership.objects.create(user=self.other, pharmacy=self.pharmacy, role='PHARMACIST',
+                                  employment_type='FULL_TIME', status='ACCEPTED', is_active=True)
         row = ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.slot, slot_date=self.day,
                                                  user=self.worker, is_rostered=True)
         url = f"/api/v1/roster-owner/{row.pk}/"
@@ -333,6 +335,9 @@ class RosterAssignmentProtectionTests(TestCase):
                                                   user=self.worker, is_rostered=True, source_offer=offer)
 
     def reset(self):
+        # Test-fixture cleanup only; production retains this protected evidence.
+        from workforce.models import RosterCoverVacancy
+        RosterCoverVacancy.objects.all().delete()
         ShiftSlotAssignment.objects.all().delete()
         ShiftOffer.objects.all().delete()
 
@@ -427,9 +432,15 @@ class RosterAssignmentProtectionTests(TestCase):
             row = self.row("plain")
             with self.subTest(action=name):
                 self.manager_actions(row)[name]()
-                remaining = ShiftSlotAssignment.objects.filter(pk=row.pk)
+                remaining = ShiftSlotAssignment.objects.filter(slot=row.slot, cover_released_at__isnull=True)
                 self.assertEqual(list(remaining.values_list("user_id", flat=True)),
                                  [] if name == "release" else [self.other.pk])
+                row.refresh_from_db()
+                if name in ('cover', 'release'):
+                    self.assertEqual(row.user_id, self.worker.pk)
+                    self.assertIsNotNone(row.cover_released_at)
+                else:
+                    self.assertEqual(row.user_id, self.other.pk)
             self.reset()
 
     def test_escalate_refuses_booked_or_pending_occurrences(self):
@@ -444,6 +455,9 @@ class RosterAssignmentProtectionTests(TestCase):
                 self.assertTrue(ShiftSlotAssignment.objects.filter(pk=row.pk).exists())
             self.reset()
         row = self.row("plain")
-        response = client_for(self.owner).post(url, {}, format="json")
+        response = client_for(self.owner).post(url, {"fixed_rate": "70.00"}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertFalse(ShiftSlotAssignment.objects.filter(pk=row.pk).exists())
+        row.refresh_from_db()
+        self.assertEqual(row.user_id, self.worker.pk)
+        self.assertIsNotNone(row.cover_released_at)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(slot=row.slot, cover_released_at__isnull=True).exists())

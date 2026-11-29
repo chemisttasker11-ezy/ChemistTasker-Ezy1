@@ -104,7 +104,7 @@ def ensure_worker_booking_available(offer, occurrences=None, *, excluding_assign
     # Allow for overnight work and local dates on either side of the date line.
     days = [row['date'] for row in occurrences]
     nearby = (min(days) - timedelta(days=3), max(days) + timedelta(days=3))
-    assignments = ShiftSlotAssignment.objects.filter(user_id=offer.user_id).filter(
+    assignments = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(user_id=offer.user_id).filter(
         Q(slot_date__range=nearby) | Q(slot_date__isnull=True, slot__date__range=nearby)
     ).select_related('shift__pharmacy', 'slot', 'source_offer')
     if excluding_assignment is not None:

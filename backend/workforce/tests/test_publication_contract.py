@@ -53,10 +53,12 @@ class PublicationHttpContracts(PublicationFixture, TestCase):
         self.period.published_at = timezone.now()
         self.period.save(update_fields=["status", "published_at"])
         assignment = SimpleNamespace(
+            cover_released_at=None,
+            pk=907, source_offer=None, engagement_terms_snapshot={},
             id=907,
             slot_date=self.period.week_start,
             shift=SimpleNamespace(pharmacy_id=self.pharmacy.pk, pharmacy=self.pharmacy, role_needed="PHARMACIST"),
-            slot=SimpleNamespace(start_time=time(9, 0), end_time=time(17, 0)),
+            slot=SimpleNamespace(id=1, pk=1, start_time=time(9, 0), end_time=time(17, 0)),
         )
         acknowledgement = RosterAcknowledgement.objects.create(roster_period=self.period, user=worker)
         before = self.period.published_at - timedelta(hours=1)

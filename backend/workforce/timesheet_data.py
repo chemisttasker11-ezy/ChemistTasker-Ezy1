@@ -137,7 +137,7 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
             is_rostered=True,
             slot_date__gte=period.start_date,
             slot_date__lte=period.end_date,
-        )
+        ).filter(Q(cover_released_at__isnull=True) | Q(cover_vacancy__leave__isnull=False))
         .select_related("slot", "shift", "shift__pharmacy")
         .order_by("slot_date", "slot__start_time", "pk")
     )
@@ -154,12 +154,8 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
             ).exists()
         if not published_week_cache[monday]:
             continue
-        start, end = work_interval(
-            period.pharmacy,
-            work_date,
-            assignment.slot.start_time,
-            assignment.slot.end_time,
-        )
+        from workforce.leave_staffing import assignment_interval
+        start, end = assignment_interval(assignment)
         rows.append({
             "assignment_id": assignment.pk,
             "shift_id": assignment.shift_id,

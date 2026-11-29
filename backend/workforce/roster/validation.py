@@ -47,7 +47,7 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
         error("ROLE_MISMATCH", f"Worker {name} role does not match required role {role}.", required_role=role)
 
     start, end = work_interval(pharmacy, work_date, start_time, end_time)
-    nearby = ShiftSlotAssignment.objects.filter(user=worker).filter(
+    nearby = ShiftSlotAssignment.objects.filter(user=worker, cover_released_at__isnull=True).filter(
         Q(slot_date__range=(work_date - timedelta(days=2), work_date + timedelta(days=2)))
         | Q(slot_date__isnull=True, slot__date__range=(work_date - timedelta(days=2), work_date + timedelta(days=2)))
     ).exclude(pk=exclude_assignment_id).select_related("slot", "shift__pharmacy")

@@ -49,7 +49,7 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
             "id", "slot_date", "unit_rate", "rate_reason", "is_rostered",
             "payment_preference_snapshot", "settlement_channel", "engagement_kind",
             "engagement_terms_accepted_at", "workforce_status",
-            "is_unpublished", "is_published_roster",
+            "is_unpublished", "is_published_roster", "cover_released_at",
             "user", "slot", "shift",
             "user_detail",
             "slot_detail",
@@ -59,6 +59,7 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
         ]
         # Routing and consent come from server-built terms and the worker's own acceptance, never a manager PATCH.
         read_only_fields = [
+            "cover_released_at",
             "payment_preference_snapshot", "settlement_channel", "engagement_kind", "engagement_terms_accepted_at",
         ]
 

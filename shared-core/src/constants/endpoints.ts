@@ -253,6 +253,7 @@ export const API_ENDPOINTS = {
         managerApproveSwap: '/attendance/roster/manager/approve-swap/',
         managerApproveReplacement: '/attendance/roster/manager/approve-replacement/',
         managerReleaseWorker: '/attendance/roster/manager/release-worker/',
+        managerOpenCover: '/attendance/roster/manager/open-cover/',
         managerRejectRequest: '/attendance/roster/manager/reject-request/',
         audits: '/attendance/roster/audits/',
     },

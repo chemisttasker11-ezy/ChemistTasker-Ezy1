@@ -245,14 +245,14 @@ class WorkerShiftRequestViewSet(viewsets.ModelViewSet):
                     req,
                     manager=request.user,
                     escalate_to_visibility="LOCUM_CASUAL",
+                    fixed_rate=request.data.get('fixed_rate'),
                 )
             except DjangoValidationError as e:
                 # the rule's own messages, not the Python repr of the error (str(e) is "['...']")
                 return Response({"detail": "; ".join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
-            # Preserve backward-compatible status
-            req.status = "AUTO_PUBLISHED"
-            req.save(update_fields=["status"])
+            # The roster publication workflow controls when this prepared
+            # same-slot vacancy becomes visible to candidates.
         else:
             with transaction.atomic():
                 # Lock and recheck: concurrent approvals must not publish this request twice.
@@ -291,7 +291,8 @@ class WorkerShiftRequestViewSet(viewsets.ModelViewSet):
                 req.resolved_by = request.user
                 req.save(update_fields=["status", "resolved_at", "resolved_by"])
 
-        approval_status_message = "approved and a new community shift has been published"
+        approval_status_message = ("approved; the original assignment is retained while the manager publishes cover"
+                                   if req.shift_id else "approved and a new community shift has been published")
 
         # Email the worker with their own, role-correct dashboard/roster link
         # This notification is sent for both auto-published and manually approved requests.

@@ -1524,6 +1524,7 @@ export interface RosterAssignmentApi {
     unit_rate?: string | number | null;
     rate_reason?: Record<string, unknown> | null;
     is_rostered?: boolean;
+    cover_released_at?: string | null;
     payment_preference_snapshot?: string | null;
     settlement_channel?: 'PAYROLL' | 'TIMESHEET_ONLY' | 'INVOICE' | string | null;
     engagement_kind?: string | null;

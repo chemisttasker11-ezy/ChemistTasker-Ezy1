@@ -220,7 +220,7 @@ def charge_penalty(user, shift, shift_id, account, sub, data):
     platform = data.get('platform', 'web')
 
     # Calculate expected wage
-    assignments = ShiftSlotAssignment.objects.filter(shift=shift)
+    assignments = ShiftSlotAssignment.objects.filter(shift=shift, cover_released_at__isnull=True)
     total_wage = Decimal('0')
 
     now = timezone.now()

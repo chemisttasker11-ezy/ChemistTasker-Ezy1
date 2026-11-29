@@ -94,7 +94,7 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None):
         else:
             unassigned_ids = [
                 s.id for s in slots_qs
-                if not ShiftSlotAssignment.objects.filter(slot=s).exists()
+                if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(slot=s).exists()
             ]
             if len(unassigned_ids) == 1:
                 slot_id = unassigned_ids[0]
@@ -259,13 +259,23 @@ def roster_direct_staff(*, shift, candidate, assignments):
                 # Re-saving that exact existing worker/occurrence is not a new
                 # public booking. Never allow a new row or a different worker
                 # through this exception (owner decision 70).
-                if not ShiftSlotAssignment.objects.filter(
+                if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
                     shift=shift, slot=slot, slot_date=slot_date, user=candidate,
                     source_offer__isnull=True, provisional_backfills__status='APPROVED',
                 ).exists():
                     raise ShiftActionRefused('Send a public shift offer so the worker can agree before you confirm.')
             try:
                 guard_roster_assignment(shift=shift, slot=slot, slot_date=slot_date, candidate=candidate)
+                from shifts.events import roster_assignment_admission
+                current = ShiftSlotAssignment.objects.filter(
+                    slot=slot, slot_date=slot_date, cover_released_at__isnull=True,
+                ).first()
+                if current is None or current.user_id != candidate.pk:
+                    roster_assignment_admission.send(
+                        sender=ShiftSlotAssignment, worker=candidate, pharmacy=shift.pharmacy,
+                        work_date=slot_date, start_time=slot.start_time, end_time=slot.end_time,
+                        role=shift.role_needed, exclude_assignment_id=current.pk if current else None,
+                    )
                 assignment_defaults = staff_assignment_defaults(
                     user=candidate,
                     pharmacy=shift.pharmacy,
@@ -273,6 +283,7 @@ def roster_direct_staff(*, shift, candidate, assignments):
                 )
                 # The published-roster guard on save refuses changes to a published roster week.
                 assn, _ = ShiftSlotAssignment.objects.update_or_create(
+                    cover_released_at__isnull=True,
                     slot=slot,
                     slot_date=slot_date,
                     defaults=keep_accepted_terms({
@@ -311,7 +322,7 @@ def guard_roster_assignment(*, shift, slot, slot_date, candidate=None):
     Offer-booked or payment-pending occurrences are never changed, not even for their own worker; with a candidate,
     another worker's rostered occurrence is refused too (only the candidate's own may be re-saved or moved)."""
     ShiftSlot.objects.select_for_update().get(pk=slot.pk)
-    held = ShiftSlotAssignment.objects.filter(slot=slot, slot_date=slot_date)
+    held = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(slot=slot, slot_date=slot_date)
     held = held.filter(source_offer__isnull=False) if candidate is None else held.exclude(user=candidate, source_offer__isnull=True)
     pending = ShiftOffer.objects.filter(
         Q(slot=slot) | Q(slot__isnull=True), Q(offered_slot_date=slot_date) | Q(offered_slot_date__isnull=True),
@@ -325,7 +336,7 @@ def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None
     if not slot:
         return False
     target_date = slot_date or getattr(slot, "date", None)
-    assignment_qs = ShiftSlotAssignment.objects.filter(shift=shift, slot=slot)
+    assignment_qs = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(shift=shift, slot=slot)
     if target_date:
         assignment_qs = assignment_qs.filter(
             Q(slot_date=target_date) | Q(slot_date__isnull=True, slot__date=target_date)

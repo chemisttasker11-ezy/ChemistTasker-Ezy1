@@ -40,7 +40,7 @@ class ShiftSlotSerializer(serializers.ModelSerializer):
         ).order_by('-updated_at').first()
 
     def _confirmed_assignment(self, obj):
-        return ShiftSlotAssignment.objects.filter(
+        return ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
             shift_id=obj.shift_id,
             slot_id=obj.id,
         ).order_by('-assigned_at').first()

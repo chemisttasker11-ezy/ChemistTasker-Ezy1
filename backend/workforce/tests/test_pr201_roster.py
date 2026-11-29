@@ -108,7 +108,7 @@ class ReplacementTermsContracts(TestCase):
         from django.core.exceptions import ValidationError
         from workforce.roster.worker_actions import approve_cover_replacement
 
-        with self.assertRaisesMessage(ValidationError, "Only direct full-time, part-time or casual pharmacy staff"):
+        with self.assertRaisesMessage(ValidationError, "Outside cover must use the posted offer and payment workflow"):
             approve_cover_replacement(self.req, self.ben, self.owner)
         self.assignment.refresh_from_db()
         self.req.refresh_from_db()
@@ -121,9 +121,13 @@ class ReplacementTermsContracts(TestCase):
 
         approve_cover_replacement(self.req, self.sara, self.owner)
         self.assignment.refresh_from_db()
-        self.assertEqual(self.assignment.user_id, self.sara.pk)
-        self.assertEqual(self.assignment.engagement_terms_snapshot["membership_id"], self.sara_membership.pk)
-        self.assertEqual(self.assignment.engagement_terms_snapshot["employment_type"], "PART_TIME")
+        self.assertEqual(self.assignment.user_id, self.omar.pk)
+        self.assertIsNotNone(self.assignment.cover_released_at)
+        self.assertEqual(self.assignment.engagement_terms_snapshot["membership_id"], self.omar_membership.pk)
+        current = ShiftSlotAssignment.objects.get(slot=self.assignment.slot, cover_released_at__isnull=True)
+        self.assertEqual(current.user_id, self.sara.pk)
+        self.assertEqual(current.engagement_terms_snapshot["membership_id"], self.sara_membership.pk)
+        self.assertEqual(current.engagement_terms_snapshot["employment_type"], "PART_TIME")
 
 
 class WorkerRosterDisclosureContracts(TestCase):

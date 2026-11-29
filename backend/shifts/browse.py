@@ -105,7 +105,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
         # NEW: Filter by 'unassigned' query parameter
         unassigned_param = self.request.query_params.get('unassigned')
         if unassigned_param and unassigned_param.lower() == 'true':
-            qs = qs.annotate(assigned_slot_count=Count('slots__assignments', distinct=True)).filter(assigned_slot_count=0)
+            qs = qs.annotate(assigned_slot_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True)).filter(assigned_slot_count=0)
 
         # Q filters for all escalation levels:
         eligible_q = community_membership_q(user)
@@ -521,7 +521,7 @@ class PublicJobBoardView(generics.ListAPIView):
         today = date.today()
         qs = qs.annotate(
             slot_count=Count('slots', distinct=True),
-            assigned_count=Count('slots__assignments', distinct=True)
+            assigned_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True)
         ).filter(
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |  # slotless FT/PT roles
             Q(assigned_count__lt=F('slot_count'))                              # open, unassigned slots
@@ -629,9 +629,9 @@ class SharedShiftDetailView(APIView):
     def get(self, request, *args, **kwargs):
         shift = None
         token = request.query_params.get('token')
-        base_qs = Shift.objects.annotate(
+        base_qs = Shift.objects.exclude(slots__unpublished_at__isnull=False).annotate(
             slot_count=Count('slots', distinct=True),
-            assigned_count=Count('slots__assignments', distinct=True),
+            assigned_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True),
         )
         from shifts.private_blocks import filter_shift_opportunities
         base_qs = filter_shift_opportunities(base_qs, request.user, preserve_existing=True)

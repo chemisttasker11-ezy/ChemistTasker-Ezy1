@@ -378,14 +378,14 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                 shift=shift, slot=slot_obj, slot_date=offer.offered_slot_date,
             )
         elif slot_obj is None:
-            locked = shift.slot_assignments.exists() or shift.offers.filter(
+            locked = shift.slot_assignments.filter(cover_released_at__isnull=True).exists() or shift.offers.filter(
                 status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
             ).exclude(pk=offer.pk).exists()
         else:
             locked = slot_locked_for_shift_offer(shift=shift, slot=slot_obj, slot_date=offer.offered_slot_date)
             if shift.single_user_only:
                 pending = shift.offers.filter(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
-                locked = (locked or shift.slot_assignments.exclude(user=offer.user).exists()
+                locked = (locked or shift.slot_assignments.filter(cover_released_at__isnull=True).exclude(user=offer.user).exists()
                           or pending.exclude(user=offer.user).exists() or pending.filter(slot__isnull=True).exists())
         if locked:
             return Response({'detail': 'This shift occurrence is already locked or awaiting payment.'}, status=status.HTTP_400_BAD_REQUEST)

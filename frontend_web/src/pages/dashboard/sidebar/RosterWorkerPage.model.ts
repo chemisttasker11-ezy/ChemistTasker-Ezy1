@@ -52,6 +52,7 @@ export interface WorkerSwapRequest {
 export interface Assignment {
   id: number | string;
   slot_date: string;
+  cover_released_at?: string | null;
   user: number | null;
   slot?: number;
   shift?: number;
@@ -91,6 +92,7 @@ export const mapAssignmentToView = (
 ): Assignment => ({
   id: assignment.id,
   slot_date: assignment.slotDate,
+  cover_released_at: assignment.coverReleasedAt,
   user: assignment.user ?? null,
   slot: assignment.slot ?? undefined,
   shift: assignment.shift ?? undefined,

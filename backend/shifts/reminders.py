@@ -20,7 +20,7 @@ OUTSIDE_KINDS = (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
 def reminder_due(assignment, now):
     """Return one due window, or None; never use current membership to infer scope."""
     offer = assignment.source_offer
-    if (assignment.shift.is_roster_container
+    if (assignment.cover_released_at or assignment.shift.is_roster_container
             or assignment.engagement_kind not in OUTSIDE_KINDS
             or not offer or offer.status != ShiftOffer.Status.ACCEPTED
             or offer.user_id != assignment.user_id or offer.shift_id != assignment.shift_id):
@@ -119,6 +119,7 @@ def emit_due_booking_reminders():
     candidates = ShiftSlotAssignment.objects.filter(
         Q(slot_date__in=nearby) | Q(slot_date__isnull=True, slot__date__in=nearby),
         shift__is_roster_container=False,
+        cover_released_at__isnull=True,
         engagement_kind__in=OUTSIDE_KINDS, source_offer__status=ShiftOffer.Status.ACCEPTED,
         user__is_active=True,
     ).order_by('pk').values_list('pk', 'source_offer_id')
@@ -132,7 +133,7 @@ def emit_due_booking_reminders():
                     continue
                 assignment = ShiftSlotAssignment.objects.select_for_update(of=('self',)).select_related(
                     'shift__pharmacy', 'slot', 'user', 'source_offer',
-                ).filter(pk=assignment_id, source_offer_id=offer_id, user__is_active=True).first()
+                ).filter(pk=assignment_id, source_offer_id=offer_id, user__is_active=True, cover_released_at__isnull=True).first()
                 if not assignment:
                     continue
                 due = reminder_due(assignment, timezone.now())

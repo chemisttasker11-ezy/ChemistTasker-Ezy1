@@ -61,7 +61,7 @@ class MyShiftSerializer(serializers.ModelSerializer):
         # Only the post's pay is redacted; the worker's own agreed line items stay intact.
         user = getattr(self.context.get('request'), 'user', None)
         data = super().to_representation(instance)
-        terms = instance.slot_assignments.filter(user_id=getattr(user, 'pk', None)).order_by(
+        terms = instance.slot_assignments.filter(cover_released_at__isnull=True).filter(user_id=getattr(user, 'pk', None)).order_by(
             'slot_date', 'slot__date', 'pk',
         ).values_list('engagement_terms_snapshot', flat=True).first()
         if terms and terms.get('booking_site'):
@@ -78,7 +78,7 @@ class MyShiftSerializer(serializers.ModelSerializer):
         user = self.context['request'].user
 
         # Show only the slots where the user has assignments
-        slot_ids = obj.slot_assignments.filter(user=user).values_list('slot_id', flat=True)
+        slot_ids = obj.slot_assignments.filter(cover_released_at__isnull=True).filter(user=user).values_list('slot_id', flat=True)
         qs = obj.slots.filter(id__in=slot_ids)
 
         return ShiftSlotSerializer(qs, many=True).data
@@ -87,7 +87,7 @@ class MyShiftSerializer(serializers.ModelSerializer):
         user = getattr(self.context.get('request'), 'user', None)
         if not user or not user.is_authenticated:
             return []
-        assignments = obj.slot_assignments.filter(
+        assignments = obj.slot_assignments.filter(cover_released_at__isnull=True).filter(
             user_id=user.pk, slot__unpublished_at__isnull=True,
         ).select_related('slot', 'source_offer').order_by('slot_date', 'pk')
         from shifts.engagement import assignment_allows_arrival_stamp, direct_pharmacy_staff_membership

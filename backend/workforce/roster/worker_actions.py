@@ -92,6 +92,8 @@ def request_direct_swap(
     CRITICAL RULE: Submitting a request PRESERVES the current assignment.
     The requesting_user remains assigned until a replacement is approved.
     """
+    if assignment.cover_released_at:
+        raise ValidationError("This assignment is retained as history and no longer needs a worker request.")
     if assignment.user_id != requesting_user.id:
         raise PermissionDenied("You can only request swaps for shifts assigned to you.")
 
@@ -250,6 +252,8 @@ def submit_cover_request(
     CRITICAL RULE: Submitting a request PRESERVES the assignment.
     Original worker remains assigned until a replacement is approved or released.
     """
+    if assignment.cover_released_at:
+        raise ValidationError("This assignment is retained as history and no longer needs a worker request.")
     if assignment.user_id != requesting_user.id:
         raise PermissionDenied("You can only request cover for shifts assigned to you.")
 
@@ -311,7 +315,7 @@ def approve_cover_replacement(
             raise ValidationError("Associated shift assignment no longer exists.")
 
         try:
-            assignment = ShiftSlotAssignment.objects.select_for_update().get(pk=req.shift_id)
+            assignment = ShiftSlotAssignment.objects.get(pk=req.shift_id)
         except ShiftSlotAssignment.DoesNotExist:
             raise ValidationError("Associated shift assignment no longer exists.")
 
@@ -334,8 +338,12 @@ def approve_cover_replacement(
 
         previous_user_id = assignment.user_id
 
-        # Atomic reassignment
-        _reassign(assignment, replacement_user)
+        # An internal replacement gets its own assignment and staff terms;
+        # the departing worker's original leave/payroll evidence stays intact.
+        _guard_booked(assignment)
+        from workforce.roster.cover_vacancies import fill_internal_roster_cover
+        assignment = fill_internal_roster_cover(manager, assignment.pk, replacement_user,
+                                                 expected_worker_id=req.requested_by_id)
 
         # Mark request approved
         req.status = "APPROVED"
@@ -356,13 +364,7 @@ def approve_cover_replacement(
             },
         )
 
-        transaction.on_commit(
-            lambda: notify_shift_change(
-                assignment.shift, kind="shift_cover_approved", title="Shift cover confirmed",
-                workers=(req.requested_by, replacement_user),
-            ),
-            robust=True,
-        )
+        # Roster publication owns the single notice to affected own staff.
 
     return assignment
 
@@ -371,88 +373,34 @@ def release_worker_from_assignment(
     request_id_or_obj,
     manager,
     escalate_to_visibility: str = None,
+    fixed_rate=None,
 ):
-    """
-    Manager explicitly releases a worker without replacement.
-    Deletes the ShiftSlotAssignment row, but REUSES the existing Shift and ShiftSlot.
-    If escalate_to_visibility is provided, updates shift.visibility directly.
-    NEVER creates duplicate marketplace shifts.
-    Rejects stale requests if the assignment was already transferred to another worker.
-    """
+    """Open a same-slot vacancy while retaining the original assignment history."""
+    from workforce.roster.cover_vacancies import open_roster_cover
     with transaction.atomic():
-        if isinstance(request_id_or_obj, WorkerShiftRequest):
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj.pk)
-        else:
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj)
-
+        request_id = getattr(request_id_or_obj, 'pk', request_id_or_obj)
+        req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id)
         if req.status != "PENDING":
             raise ValidationError(f"Request is already {req.status.lower()}.")
-
-        pharmacy = req.pharmacy
-        if not is_authorized_attendance_manager(manager, pharmacy):
+        if not is_authorized_attendance_manager(manager, req.pharmacy):
             raise PermissionDenied("You are not authorized to release workers for this pharmacy.")
-
+        if not req.shift_id:
+            raise ValidationError("Associated shift assignment no longer exists.")
         assignment = req.shift
-        released_worker = req.requested_by
-        shift = None
-
-        if assignment:
-            # Stale request protection: requester must still be the current assignee!
-            if assignment.user_id != req.requested_by_id:
-                raise ValidationError("Stale request: the requesting worker is no longer assigned to this shift.")
-            # Managers are authorized on the request's pharmacy, so it must own the assignment.
-            if assignment.shift.pharmacy_id != pharmacy.pk:
-                raise ValidationError("This request does not belong to the assignment's pharmacy.")
-
-            shift = assignment.shift
-            # Explicit deletion of the filled slot assignment
-            from workforce.roster.services import _protect_assignment_history
-            _protect_assignment_history(assignment)
-            _guard_booked(assignment)
-            assignment.delete()
-            req.shift = None
-
-        if shift and escalate_to_visibility:
-            from shifts.limits import enforce_public_shift_daily_limit
-            from shifts.escalation import PUBLIC_LEVEL, allowed_tiers, apply_escalation
-            tiers = allowed_tiers(shift.pharmacy)
-            if escalate_to_visibility not in tiers:
-                raise ValidationError("Invalid escalation visibility for this pharmacy.")
-            if escalate_to_visibility == PUBLIC_LEVEL:
-                enforce_public_shift_daily_limit(shift.pharmacy)
-            apply_escalation(shift, tiers, tiers.index(escalate_to_visibility))
-            # Released work now belongs to the established marketplace workflow.
-            shift.slots.filter(roster_period__isnull=False).update(roster_period=None)
-
+        if assignment.user_id != req.requested_by_id or assignment.shift.pharmacy_id != req.pharmacy_id:
+            raise ValidationError("Stale request: its original worker or pharmacy changed.")
+        _guard_booked(assignment)
+        if ((req.slot_date and req.slot_date != (assignment.slot_date or assignment.slot.date))
+                or (req.start_time and req.start_time != assignment.slot.start_time)
+                or (req.end_time and req.end_time != assignment.slot.end_time)):
+            raise ValidationError("The shift changed since this request. Review the current occurrence first.")
+        vacancy = open_roster_cover(manager, assignment.pk, visibility=escalate_to_visibility,
+                                   fixed_rate=fixed_rate, expected_worker_id=req.requested_by_id)
         req.status = "APPROVED"
         req.resolved_by = manager
         req.resolved_at = timezone.now()
-        req.save(update_fields=["status", "resolved_by", "resolved_at", "shift"])
-
-        audit = RosterActionAudit.objects.create(
-            pharmacy=pharmacy,
-            shift_assignment=None,
-            action_type=RosterActionAudit.ActionType.WORKER_RELEASED,
-            performed_by=manager,
-            target_user=released_worker,
-            details={
-                "request_id": req.id,
-                "released_worker_id": released_worker.id,
-                "escalate_to_visibility": escalate_to_visibility,
-                "shift_id": shift.id if shift else None,
-            },
-        )
-
-        if shift:
-            transaction.on_commit(
-                lambda: notify_shift_change(
-                    shift, kind="shift_worker_released", title="Shift updated",
-                    workers=(released_worker,),
-                ),
-                robust=True,
-            )
-
-    return shift
+        req.save(update_fields=["status", "resolved_by", "resolved_at"])
+        return vacancy.shift
 
 
 def reject_worker_shift_request(

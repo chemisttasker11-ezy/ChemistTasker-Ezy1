@@ -16,6 +16,10 @@ unpaid_offer_cancelled = Signal()
 # Sent inside the model save transaction before settlement-linked assignment inputs change.
 assignment_changing = Signal()
 
+# Workforce owns internal staffing/leave eligibility. Legacy shift transport
+# asks the installed owner before writing a direct staff roster assignment.
+roster_assignment_admission = Signal()
+
 
 # Booking-domain events consumed by optional notification transports.
 booking_alert = Signal()

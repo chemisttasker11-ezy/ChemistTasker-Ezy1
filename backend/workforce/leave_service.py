@@ -9,7 +9,7 @@ from django.utils.dateparse import parse_datetime
 from memberships.models import Membership
 from organizations.models import PharmacyAdmin
 from shifts.models import ShiftSlotAssignment
-from organizations.timezone import get_booking_timezone
+from organizations.timezone import get_booking_timezone, get_pharmacy_timezone
 from shifts.emails import build_roster_email_link
 from users.task_dispatch import async_task
 from users.models import OrganizationMembership, User
@@ -184,6 +184,7 @@ def serialize_leave(row, *, include_manager_note=False):
         "id": row.pk,
         "pharmacy_id": row.pharmacy_id,
         "pharmacy_name": row.pharmacy.name,
+        "timezone": get_pharmacy_timezone(row.pharmacy).key,
         "user_id": row.user_id,
         "worker_name": user_display_name(row.user),
         "membership_id": row.membership_id,

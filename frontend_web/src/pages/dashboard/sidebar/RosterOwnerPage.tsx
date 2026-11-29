@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { SyntheticEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -142,7 +142,6 @@ export default function RosterOwnerPage() {
   const [newShiftRoleNeeded, setNewShiftRoleNeeded] = useState<string>('');
   const [editIsOpenShift, setEditIsOpenShift] = useState(false);
   const [editOpenShiftVisibility, setEditOpenShiftVisibility] = useState<string>('LOCUM_CASUAL');
-  const [pendingDeletionShiftId, setPendingDeletionShiftId] = useState<number | null>(null);
 
   const [selectedAssignment, setSelectedAssignment] = useState<AssignmentViewModel | null>(null);
   const [selectedUserForAssignment, setSelectedUserForAssignment] = useState<number | null>(null);
@@ -169,6 +168,8 @@ export default function RosterOwnerPage() {
   } | null>(null);
   const [filteredMembers, setFilteredMembers] = useState<RosterPharmacyMember[]>([]);
   const [escalationLevel, setEscalationLevel] = useState<string>('');
+  const [outsideCoverRate, setOutsideCoverRate] = useState('');
+  const coverPending = useRef(false);
   const handleTabChange = useCallback((_: SyntheticEvent, val: number | boolean) => {
     if (scopedPharmacyId != null) return;
     if (typeof val === 'number') {
@@ -214,6 +215,7 @@ export default function RosterOwnerPage() {
   const [postAsOpenShift, setPostAsOpenShift] = useState(false);
   const [openShiftVisibility, setOpenShiftVisibility] = useState<string>('LOCUM_CASUAL');
   const [selectedCoverRequest, setSelectedCoverRequest] = useState<WorkerShiftRequest | null>(null); // NEW
+  useEffect(() => { setOutsideCoverRate(''); }, [isEscalateDialogOpen, isCoverRequestDialogOpen]);
   const [roleFilters, setRoleFilters] = useState<string[]>([ALL_STAFF]);
   // --- Snackbar ---
   const [snackbarOpen, setSnackbarOpen] = useState(false);
@@ -451,25 +453,11 @@ export default function RosterOwnerPage() {
 
   const handleSaveChanges = async () => {
     if (!shiftToEdit) return;
-    // If user chose to convert to an open shift, launch the Post Shift wizard overlay
+    // Existing work opens cover on its own shift/slot; never create-and-delete a replacement post.
     if (editIsOpenShift) {
-      const slot = shiftToEdit.slots[0];
-      const params = new URLSearchParams();
-      params.set('pharmacy', String(selectedPharmacyId ?? ''));
-      params.set('role', shiftToEdit.roleNeeded ?? '');
-      if (slot?.date) params.set('date', slot.date);
-      if (slot?.startTime) params.set('start_time', slot.startTime);
-      if (slot?.endTime) params.set('end_time', slot.endTime);
-      if (editOpenShiftVisibility) params.set('visibility', editOpenShiftVisibility);
-      params.set('from_roster', '1');
-
-      // mark existing shift for deletion once the new post is completed
-      setPendingDeletionShiftId(shiftToEdit.id);
-
-      setPreviousSearch(location.search);
       setIsEditDialogOpen(false);
-      navigate({ pathname: location.pathname, search: `?${params.toString()}` }, { replace: true });
-      setIsPostShiftModalOpen(true);
+      setEscalationLevel('');
+      setIsEscalateDialogOpen(true);
       return;
     }
 
@@ -496,6 +484,7 @@ export default function RosterOwnerPage() {
   };
 
   const handleConfirmEscalation = async () => {
+    if (coverPending.current) return;
     if (!selectedAssignment || !escalationLevel) {
       showSnackbar("Please select an escalation level.");
       return;
@@ -504,16 +493,21 @@ export default function RosterOwnerPage() {
       showSnackbar("Shift identifier missing.");
       return;
     }
+    const needsRate = !selectedAssignment.isOpenShift && selectedAssignment.shiftDetail?.roleNeeded === 'PHARMACIST';
+    if (needsRate && (!outsideCoverRate || Number(outsideCoverRate) <= 0)) { showSnackbar('Enter the hourly rate for outside cover.'); return; }
+    if (!navigator.onLine) { showSnackbar('Reconnect before opening cover. Your choices are kept.'); return; }
+    coverPending.current = true;
     setIsActionLoading(true);
     try {
-      await escalateRosterShiftService(selectedAssignment.shift, { target_visibility: escalationLevel });
-      showSnackbar(`Shift escalated to ${escalationLevel.replace(/_/g, ' ')}.`);
+      await escalateRosterShiftService(selectedAssignment.shift, { target_visibility: escalationLevel, ...(needsRate ? { fixed_rate: outsideCoverRate } : {}) });
+      showSnackbar(selectedAssignment.isOpenShift ? 'Shift visibility updated.' : 'Cover prepared on the same shift. Republish the roster change.');
       setIsEscalateDialogOpen(false);
       setEscalationLevel('');
       reloadAssignments();
     } catch (err: any) {
       showSnackbar(`Error escalating shift: ${err?.response?.data?.detail || err?.message || 'Unknown error'}`);
     } finally {
+      coverPending.current = false;
       setIsActionLoading(false);
     }
   };
@@ -546,8 +540,6 @@ export default function RosterOwnerPage() {
       showSnackbar("Please ensure role, date, and times are selected."); return;
     }
 
-    // Cancel any stale shift replacement before opening an independent post flow.
-    setPendingDeletionShiftId(null);
     setPreviousSearch(location.search);
 
     const params = new URLSearchParams();
@@ -568,40 +560,32 @@ export default function RosterOwnerPage() {
   };
 
   const handleClosePostShiftModal = useCallback(() => {
-    // Closing or cancelling the wizard abandons any pending deletion.
-    setPendingDeletionShiftId(null);
     navigate({ pathname: location.pathname, search: previousSearch || '' }, { replace: true });
     setIsPostShiftModalOpen(false);
   }, [navigate, location.pathname, previousSearch]);
 
   const handlePostShiftCompleted = useCallback(() => {
-    const shiftToDelete = pendingDeletionShiftId;
-    setPendingDeletionShiftId(null);
     handleClosePostShiftModal();
-    // delete old shift if we were replacing it via open-shift flow
-    if (shiftToDelete) {
-      deleteRosterShiftService(shiftToDelete)
-        .catch((err: any) => showSnackbar(`Failed to remove old shift: ${err?.response?.data?.detail || err?.message || 'Unknown error'}`))
-        .finally(() => {
-          reloadAssignments();
-        });
-      return;
-    }
     reloadAssignments();
-  }, [handleClosePostShiftModal, pendingDeletionShiftId, reloadAssignments]);
+  }, [handleClosePostShiftModal, reloadAssignments]);
 
   // NEW: Cover Request Handlers
   const handleApproveCoverRequest = async () => {
-    if (!selectedCoverRequest) return;
+    if (!selectedCoverRequest || coverPending.current) return;
+    const needsRate = selectedCoverRequest.role === 'PHARMACIST';
+    if (needsRate && (!outsideCoverRate || Number(outsideCoverRate) <= 0)) { showSnackbar('Enter the hourly rate for outside cover.'); return; }
+    if (!navigator.onLine) { showSnackbar('Reconnect before approving cover. Your choices are kept.'); return; }
+    coverPending.current = true;
     setIsActionLoading(true);
     try {
-      await approveWorkerShiftRequestService(selectedCoverRequest.id);
-      showSnackbar("Cover request approved successfully.");
+      await approveWorkerShiftRequestService(selectedCoverRequest.id, needsRate ? { fixed_rate: outsideCoverRate } : undefined);
+      showSnackbar("Cover request approved. Republish the roster change to share the vacancy.");
       setIsCoverRequestDialogOpen(false);
       reloadAssignments();
     } catch (err: any) {
       showSnackbar(`Failed to approve request: ${err.response?.data?.detail || err.message}`);
     } finally {
+      coverPending.current = false;
       setIsActionLoading(false);
     }
   };
@@ -1315,6 +1299,7 @@ export default function RosterOwnerPage() {
           isActionLoading,
           handleRejectCoverRequest,
           handleApproveCoverRequest,
+          outsideCoverRate, setOutsideCoverRate,
         }}
         edit={{
           open: isEditDialogOpen,
@@ -1339,6 +1324,8 @@ export default function RosterOwnerPage() {
           selectableEscalationLevels,
           isActionLoading,
           handleConfirmEscalation,
+          outsideCoverRate, setOutsideCoverRate,
+          needsRate: !selectedAssignment?.isOpenShift && selectedAssignment?.shiftDetail?.roleNeeded === 'PHARMACIST',
         }}
         postShift={{
           open: isPostShiftModalOpen,

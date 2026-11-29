@@ -59,7 +59,7 @@ class ActiveShiftViewSet(BaseShiftViewSet):
 
         assigned_pairs = {
             (assignment.slot_id, assignment.slot_date)
-            for assignment in shift.slot_assignments.all()
+            for assignment in shift.slot_assignments.filter(cover_released_at__isnull=True)
         }
         pending_pairs = {
             (offer.slot_id, offer.offered_slot_date)
@@ -364,7 +364,7 @@ class ShiftDetailViewSet(BaseShiftViewSet):
             | Q(offers__user=user)
             | Q(counter_offers__user=user)
             | Q(interests__user=user)
-            | Q(slot_assignments__user=user)
+            | Q(slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True)
         )
 
         return qs.filter(combined_filter).distinct()

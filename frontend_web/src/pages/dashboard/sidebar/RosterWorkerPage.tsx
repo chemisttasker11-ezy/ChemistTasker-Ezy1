@@ -385,6 +385,10 @@ const reloadAssignments = async () => {
   // --- UI HANDLERS ---
   const handleSelectEvent = (event: { resource: Assignment }) => {
     const assignment = event.resource;
+    if (assignment.cover_released_at) {
+      setSnackbar({ open: true, message: 'This assignment is retained as leave or cover history. It is no longer current work.', severity: 'info' });
+      return;
+    }
     const isMyShift = assignment.user === currentUserId;
     // Store the clicked assignment
     setSelectedAssignment(assignment);

@@ -392,6 +392,7 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
       if (id === '@chemisttasker/shared-core') return { workforce: workforceMock };
       if (id === '@/features/parity/utils') return { errorMessage: e => e.message, replaceUnderscore: s => s };
+      if (id === '@/features/workforce/LeaveCoverActions') return { LeaveCoverActions: 'LeaveCoverActions' };
       if (id === '@/features/parity/ParityUI') return Object.fromEntries(['ActionButtons', 'ChoiceChips', 'DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'PharmacyRequired', 'Section'].map(s => [s, s]));
       throw new Error(`Unmocked dependency ${id}`);
     },

@@ -89,6 +89,26 @@ class LeaveStaffingDecisionTests(TestCase):
         self.assertEqual([row["assignment_id"] for row in rows], [self.assignment.pk])
         self.assertNotIn(adjacent.pk, [row["assignment_id"] for row in rows])
         self.assertEqual(rows[0]["start_at"], datetime.combine(self.work_date, time(22), tzinfo=tz).isoformat())
+        self.assertEqual(rows[0]['timezone'], 'Australia/Brisbane')
+
+    def test_preview_uses_accepted_occurrence_times_and_timezone_after_slot_changes(self):
+        self.assignment.engagement_terms_snapshot = {
+            'booking_site': {'timezone': 'Australia/Perth'},
+            'occurrences': [{'slot_id': self.slot.pk, 'date': str(self.work_date),
+                             'start_time': '12:00:00', 'end_time': '20:00:00'}],
+        }
+        self.assignment.save(update_fields=['engagement_terms_snapshot'])
+        self.slot.start_time, self.slot.end_time = time(6), time(10)
+        self.slot.save(update_fields=['start_time', 'end_time'])
+        # Leave overlaps the agreed work, even though the mutable slot no longer does.
+        zone = ZoneInfo('Australia/Perth')
+        self.leave.start_at = datetime.combine(self.work_date, time(18), tzinfo=zone)
+        self.leave.end_at = datetime.combine(self.work_date, time(20), tzinfo=zone)
+        self.leave.save(update_fields=['start_at', 'end_at'])
+        [row] = staffing_preview(self.leave)
+        self.assertEqual(row['start_at'], datetime.combine(self.work_date, time(12), tzinfo=zone).isoformat())
+        self.assertEqual(row['end_at'], self.leave.end_at.isoformat())
+        self.assertEqual(row['timezone'], 'Australia/Perth')
 
     def test_new_affected_assignment_or_changed_time_rejects_stale_review_atomically(self):
         reviewed = self.choices()

@@ -198,6 +198,7 @@ def send_shift_start_work_note_notifications():
 
     assignments = (
         ShiftSlotAssignment.objects.select_related("shift", "shift__pharmacy", "slot", "user")
+        .filter(cover_released_at__isnull=True)
         .filter(Q(slot_date__in=date_window) | Q(slot_date__isnull=True))
     )
 

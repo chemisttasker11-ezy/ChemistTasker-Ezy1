@@ -40,7 +40,7 @@ def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is pau
         status__in=[ShiftOffer.Status.ACCEPTED, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT],
     ).select_related('shift__pharmacy', 'slot').order_by('pk'))
     assignments = list(ShiftSlotAssignment.objects.select_for_update(of=('self',))
-                       .filter(from_today, posted_or_public, user=user)
+                       .filter(from_today, posted_or_public, user=user, cover_released_at__isnull=True)
                        .select_related('shift__pharmacy', 'slot', 'source_offer'))
     cancelled, retained, confirmed = {}, {}, {}
     for assignment in assignments:

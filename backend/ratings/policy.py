@@ -54,6 +54,7 @@ def completed_posted_assignments(*, now=None, **scope):
     day_ceiling = now.astimezone(utc_timezone.utc).date() + timedelta(days=1)
     candidates = ShiftSlotAssignment.objects.filter(
         shift__is_roster_container=False,
+        cover_released_at__isnull=True,
         engagement_terms_snapshot__source_visibility__in=POSTED_VISIBILITIES,
         engagement_terms_snapshot__booking_source__in=OUTSIDE_SOURCES,
         **scope,

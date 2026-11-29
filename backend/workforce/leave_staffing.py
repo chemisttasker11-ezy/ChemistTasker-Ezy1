@@ -1,21 +1,24 @@
 """Manager disposition of the exact roster occurrences affected by approved leave."""
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils import timezone
 
 from shifts.models import ShiftSlotAssignment
-from organizations.timezone import get_booking_timezone
+from shifts.occurrences import assignment_occurrence
 from workforce.models import RosterActionAudit
 
 
 def assignment_interval(assignment):
-    work_date = assignment.slot_date or assignment.slot.date
-    tz = get_booking_timezone(assignment.shift.pharmacy, assignment.engagement_terms_snapshot)
-    start = datetime.combine(work_date, assignment.slot.start_time, tzinfo=tz)
-    end_date = work_date + timedelta(days=1) if assignment.slot.end_time <= assignment.slot.start_time else work_date
-    end = datetime.combine(end_date, assignment.slot.end_time, tzinfo=tz)
+    occurrence = assignment_occurrence(assignment)
+    work_date = date.fromisoformat(occurrence['date'])
+    start_time, end_time = (time.fromisoformat(occurrence[key]) for key in ('start_time', 'end_time'))
+    tz = ZoneInfo(occurrence['timezone'])
+    start = datetime.combine(work_date, start_time, tzinfo=tz)
+    end_date = work_date + timedelta(days=1) if end_time <= start_time else work_date
+    end = datetime.combine(end_date, end_time, tzinfo=tz)
     return start, end
 
 
@@ -27,7 +30,7 @@ def affected_leave_assignments(leave, *, lock=False):
     ).filter(
         Q(slot_date__range=(leave.start_at.date() - timedelta(days=2), leave.end_at.date() + timedelta(days=1)))
         | Q(slot_date__isnull=True, slot__date__range=(leave.start_at.date() - timedelta(days=2), leave.end_at.date() + timedelta(days=1)))
-    ).select_related("shift__pharmacy", "slot").order_by("pk")
+    ).select_related("shift__pharmacy", "slot", "source_offer").order_by("pk")
     if lock:
         qs = qs.select_for_update(of=("self",))
     result = []
@@ -38,7 +41,22 @@ def affected_leave_assignments(leave, *, lock=False):
     return result
 
 
+def assignment_allows_internal_cover(assignment):
+    """A historic accepted outside booking is not an internal staff vacancy."""
+    from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT, KIND_STAFF_EMPLOYMENT
+    return not (
+        assignment.source_offer_id or assignment.cover_released_at
+        or assignment.engagement_kind in (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
+        or (assignment.engagement_terms_accepted_at and assignment.engagement_kind != KIND_STAFF_EMPLOYMENT)
+    )
+
+
 def staffing_preview(leave):
+    from shifts.escalation import allowed_tiers
+    from workforce.models import RosterCoverVacancy
+    vacancies = {row.original_assignment_id: row for row in
+                 RosterCoverVacancy.objects.filter(original_assignment__user_id=leave.user_id,
+                                                  shift__pharmacy_id=leave.pharmacy_id)}
     return [
         {
             "assignment_id": assignment.pk,
@@ -46,7 +64,15 @@ def staffing_preview(leave):
             "slot_id": assignment.slot_id,
             "start_at": start.isoformat(),
             "end_at": end.isoformat(),
-            "can_request_cover": not assignment.source_offer_id and end > timezone.now(),
+            "timezone": start.tzinfo.key,
+            "can_request_cover": assignment_allows_internal_cover(assignment) and end > timezone.now(),
+            "role": assignment.shift.role_needed,
+            "cover_audiences": allowed_tiers(leave.pharmacy)[1:],
+            "cover_vacancy": ({"id": vacancies[assignment.pk].pk,
+                               "status": vacancies[assignment.pk].status,
+                               "audience": vacancies[assignment.pk].audience,
+                               "shift_id": vacancies[assignment.pk].shift_id}
+                              if assignment.pk in vacancies else None),
         }
         for assignment, start, end in affected_leave_assignments(leave)
     ]
@@ -80,12 +106,13 @@ def record_staffing_decisions(leave, actor, choices):
         choice = by_id[assignment.pk]
         if choice.get("start_at") != start.isoformat() or choice.get("end_at") != end.isoformat():
             raise ValidationError({"staffing_decisions": "A shift changed since your review. Refresh before approving leave."})
-        if choice["action"] == "NEEDS_COVER" and (assignment.source_offer_id or end <= timezone.now()):
+        if choice["action"] == "NEEDS_COVER" and (not assignment_allows_internal_cover(assignment) or end <= timezone.now()):
             raise ValidationError({"staffing_decisions": "Only current internal roster work can be marked for cover. Review booked work through its booking workflow."})
         snapshot = {
             "assignment_id": assignment.pk, "shift_id": assignment.shift_id,
             "slot_id": assignment.slot_id, "user_id": assignment.user_id,
             "start_at": start.isoformat(), "end_at": end.isoformat(),
+            "timezone": start.tzinfo.key,
             "action": choice["action"],
         }
         snapshots.append(snapshot)

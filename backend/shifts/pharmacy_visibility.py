@@ -21,7 +21,7 @@ def _mask_for(shift, user):
     if not getattr(user, "is_authenticated", False):
         return True
     return not (
-        shift.slot_assignments.filter(user_id=user.pk).exists()
+        shift.slot_assignments.filter(cover_released_at__isnull=True).filter(user_id=user.pk).exists()
         or shift.offers.filter(user_id=user.pk, status=ShiftOffer.Status.ACCEPTED).exists()
     )
 

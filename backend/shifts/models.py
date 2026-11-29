@@ -55,6 +55,9 @@ class Shift(models.Model):
         related_name='dedicated_shifts'
     )
     created_at = models.DateTimeField(auto_now_add=True, null=True)
+    # A roster container keeps its creation history when first advertised as
+    # outside cover. Billing uses the actual later publication for trial rules.
+    marketplace_posted_at = models.DateTimeField(null=True, blank=True, editable=False)
     role_needed = models.CharField(max_length=50, choices=ROLE_CHOICES)
     employment_type = models.CharField(
         max_length=20, choices=EMPLOYMENT_TYPE_CHOICES, default='LOCUM'
@@ -309,6 +312,12 @@ def _published_period_for_slot(slot):
 
 
 def _assert_roster_slot_mutable(slot):
+    if slot.pk and ShiftSlotAssignment.objects.filter(slot_id=slot.pk, cover_released_at__isnull=False).exists():
+        frozen = ('shift_id', 'date', 'start_time', 'end_time', 'is_recurring',
+                  'recurring_days', 'recurring_end_date', 'planned_break_minutes')
+        previous = ShiftSlot.objects.filter(pk=slot.pk).values(*frozen).first()
+        if previous and any(previous[field] != getattr(slot, field) for field in frozen):
+            raise ValidationError("This slot retains cover history. Its original date and times cannot be rewritten.")
     period = _published_period_for_slot(slot)
     if period:
         raise ValidationError(
@@ -317,6 +326,13 @@ def _assert_roster_slot_mutable(slot):
 
 
 def _assert_roster_shift_mutable(shift):
+    if ShiftSlotAssignment.objects.filter(shift_id=shift.pk, cover_released_at__isnull=False).exists():
+        previous = Shift.objects.filter(pk=shift.pk).values('pharmacy_id', 'role_needed').first()
+        if previous and any(previous[field] != getattr(shift, field) for field in previous):
+            raise ValidationError("The pharmacy and role of a linked cover shift cannot be rewritten.")
+        # A linked vacancy keeps its roster period while its independent posted
+        # offer/payment/audience lifecycle runs. Source assignments are frozen.
+        return
     for slot in shift.slots.all():
         period = _published_period_for_slot(slot)
         if period:
@@ -327,6 +343,20 @@ def _assert_roster_shift_mutable(shift):
 
 def _assert_roster_assignment_mutable(assignment):
     slot = assignment.slot if assignment.slot_id else None
+    if (assignment.source_offer_id and slot
+            and not assignment.shift.is_roster_container
+            and ShiftSlotAssignment.objects.filter(
+                slot_id=slot.pk, cover_released_at__isnull=False,
+            ).filter(models.Q(slot_date=assignment.slot_date) |
+                     models.Q(slot_date__isnull=True, slot__date=assignment.slot_date)).exists()):
+        # R06 retains the published roster link. The canonical M1 finalizer is
+        # the only public writer of a source_offer assignment; its payment,
+        # availability and occurrence guards still apply before this write.
+        frozen = ('shift_id', 'slot_id', 'slot_date', 'user_id', 'source_offer_id')
+        previous = ShiftSlotAssignment.objects.filter(pk=assignment.pk).values(*frozen).first() if assignment.pk else None
+        if previous and any(previous[field] != getattr(assignment, field) for field in frozen):
+            raise ValidationError("A booked cover assignment cannot be transferred through roster editing.")
+        return
     if not slot or _slot_is_unpublished(slot):
         return
     is_rostered = assignment.is_rostered
@@ -510,9 +540,15 @@ class ShiftSlotAssignment(models.Model):
         'ShiftOffer', on_delete=models.PROTECT, related_name='slot_assignments',
         null=True, blank=True,
     )
+    # A released internal assignment stays as immutable roster/payroll evidence.
+    # Current staffing, booking and attendance must ignore retained source rows.
+    cover_released_at = models.DateTimeField(null=True, blank=True)
     class Meta:
         app_label = "client_profile"
-        unique_together = ('slot', 'slot_date')
+        constraints = [models.UniqueConstraint(
+            fields=['slot', 'slot_date'], condition=models.Q(cover_released_at__isnull=True),
+            name='unique_current_slot_assignment',
+        )]
         indexes = [
             models.Index(fields=['slot', 'slot_date']),      # Fast lookup by slot and date
             models.Index(fields=['user', 'slot_date']),      # Fast lookup for all slots by user for a day
@@ -528,6 +564,8 @@ class ShiftSlotAssignment(models.Model):
         return persist_assignment(self, super().save, _assert_roster_assignment_mutable, args, kwargs)
 
     def delete(self, *args, **kwargs):
+        if self.cover_released_at:
+            raise ValidationError("Cannot remove an assignment retained as cover history.")
         _assert_roster_assignment_mutable(self)
         return super().delete(*args, **kwargs)
 

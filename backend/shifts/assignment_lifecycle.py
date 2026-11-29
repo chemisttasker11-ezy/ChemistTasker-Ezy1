@@ -1,6 +1,7 @@
 """Atomic assignment writes publish their affected source facts before persistence."""
 from datetime import timedelta
 from django.db import transaction
+from django.core.exceptions import ValidationError
 from shifts.events import assignment_changing
 
 
@@ -8,6 +9,7 @@ SETTLEMENT_FIELDS = (
     'shift_id', 'slot_id', 'slot_date', 'user_id', 'unit_rate', 'rate_reason', 'is_rostered',
     'payment_preference_snapshot', 'settlement_channel', 'engagement_kind',
     'engagement_terms_snapshot', 'engagement_terms_accepted_at', 'payroll_activated_at', 'source_offer_id',
+    'cover_released_at',
 )
 
 
@@ -57,6 +59,10 @@ def persist_assignment(instance, save, roster_guard, args, kwargs):
         roster_guard(instance)
         relevant = [field for field in SETTLEMENT_FIELDS if update_fields is None or field in update_fields
                     or (field.endswith('_id') and field[:-3] in update_fields)]
+        if previous and previous['cover_released_at'] and any(
+                _normalized(instance, field, previous[field]) != _normalized(instance, field, getattr(instance, field))
+                for field in relevant):
+            raise ValidationError("Cannot rewrite an assignment retained as cover history.")
         if payroll_booking(instance, previous) and (previous is None or any(
                 _normalized(instance, field, previous[field]) != _normalized(instance, field, getattr(instance, field))
                 for field in relevant)):

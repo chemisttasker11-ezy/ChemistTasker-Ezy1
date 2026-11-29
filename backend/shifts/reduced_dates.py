@@ -100,7 +100,7 @@ def decide_reduced_dates(*, offer, worker, version, accept):
         rows = [row for row in booking_occurrences(offer) if booking_occurrence_id(row) in selected]
         if {booking_occurrence_id(row) for row in rows} != selected:
             raise ValidationError({'detail': 'One or more proposed dates have changed.'})
-        occupied = {f'{slot_id}:{day}' for slot_id, day in shift.slot_assignments.values_list('slot_id', 'slot_date')}
+        occupied = {f'{slot_id}:{day}' for slot_id, day in shift.slot_assignments.filter(cover_released_at__isnull=True).values_list('slot_id', 'slot_date')}
         if selected & occupied:
             raise ValidationError({'detail': 'One or more proposed dates were already booked.'})
         ensure_worker_booking_available(offer, rows)

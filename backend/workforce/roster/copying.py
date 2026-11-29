@@ -100,7 +100,8 @@ def copy_roster_week(source_period, target_week_start, user, include_assignments
 
         for slot in source_slots:
             # Skip marketplace shifts/slots that have no rostered assignments
-            rostered_assignments = list(slot.assignments.filter(slot_date=slot.date, is_rostered=True))
+            rostered_assignments = list(slot.assignments.filter(slot_date=slot.date, is_rostered=True,
+                                                               cover_released_at__isnull=True, source_offer__isnull=True))
             if slot.shift.visibility == 'PLATFORM' and not rostered_assignments:
                 continue
             if slot.assignments.filter(slot_date=slot.date, is_rostered=False).exists() and not rostered_assignments:

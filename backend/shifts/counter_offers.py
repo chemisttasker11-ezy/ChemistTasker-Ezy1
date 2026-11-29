@@ -123,7 +123,7 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
         if offer_slot_ids:
             unassigned_offer_slots = [
                 sid for sid in offer_slot_ids
-                if not ShiftSlotAssignment.objects.filter(slot_id=sid).exists()
+                if not ShiftSlotAssignment.objects.filter(slot_id=sid, cover_released_at__isnull=True).exists()
             ]
             slot_id = unassigned_offer_slots[0] if unassigned_offer_slots else offer_slot_ids[0]
 

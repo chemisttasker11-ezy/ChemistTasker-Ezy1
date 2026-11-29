@@ -181,6 +181,7 @@ class ConversationViewSet(mixins.ListModelMixin,
                 ShiftSlotAssignment.objects.filter(
                     shift__pharmacy_id__in=managed_ids,
                     slot_date__gte=today,
+                    cover_released_at__isnull=True,
                 )
                 .select_related('user', 'shift__pharmacy', 'shift')
             )
@@ -206,6 +207,7 @@ class ConversationViewSet(mixins.ListModelMixin,
                 ShiftSlotAssignment.objects.filter(
                     user=user,
                     slot_date__gte=today,
+                    cover_released_at__isnull=True,
                 )
                 .select_related('shift__pharmacy', 'shift__pharmacy__owner__user')
             )

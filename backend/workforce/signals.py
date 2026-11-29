@@ -9,7 +9,7 @@ from django.db.models.signals import post_delete, post_save, pre_delete, pre_sav
 from django.dispatch import receiver
 
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
-from shifts.events import payroll_activated, assignment_changing
+from shifts.events import payroll_activated, assignment_changing, roster_assignment_admission
 from shifts.assignment_lifecycle import assignment_facts, payroll_booking
 from .assignment_freeze import protect_assignment_change
 from workforce.models import RosterPeriod
@@ -20,6 +20,14 @@ from workforce.roster.revisions import bump_for_assignment, bump_roster_revision
 from .tasks import rebuild_timesheet_task
 
 log = logging.getLogger("workforce.signals")
+
+
+@receiver(roster_assignment_admission)
+def validate_internal_roster_admission(sender, **kwargs):
+    from workforce.roster.admission import guard_internal_roster_assignment
+    guard_internal_roster_assignment(**{key: kwargs[key] for key in (
+        'worker', 'pharmacy', 'work_date', 'start_time', 'end_time', 'role', 'exclude_assignment_id',
+    )})
 
 
 def _enqueue(pharmacy_id, user_id, work_date, last_date=None):
@@ -110,6 +118,8 @@ def assignment_before_delete(sender, instance, using='default', **kwargs):
     if payroll_booking(instance):
         protect_assignment_change(assignment_facts(instance), _enqueue, using=using)
         instance._workforce_preinvalidated = True
+    from workforce.roster.cover_vacancies import assignment_cover_removed
+    assignment_cover_removed(instance)
     try:
         if instance.is_rostered:
             work_date = instance.slot_date or instance.slot.date
@@ -124,6 +134,9 @@ def assignment_before_delete(sender, instance, using='default', **kwargs):
 
 @receiver(post_save, sender=ShiftSlotAssignment)
 def assignment_saved(sender, instance, **kwargs):
+    if kwargs.get('created'):
+        from workforce.roster.cover_vacancies import complete_vacancy
+        complete_vacancy(instance)
     invalidated = instance.__dict__.pop('_workforce_preinvalidated', False)
     _assignment_changed(instance, invalidate=not invalidated)
 

@@ -101,7 +101,8 @@ def save_period_as_template(roster_period, name, user, include_users=True):
             "planned_break_minutes": slot.planned_break_minutes,
         }
         if include_users:
-            assignment = slot.assignments.filter(slot_date=slot.date, is_rostered=True).first()
+            assignment = slot.assignments.filter(slot_date=slot.date, is_rostered=True,
+                                                 cover_released_at__isnull=True, source_offer__isnull=True).first()
             if assignment:
                 item["user_id"] = assignment.user_id
 

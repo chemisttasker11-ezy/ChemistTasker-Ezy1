@@ -71,14 +71,11 @@ def _coverage_for_week(pharmacy, week_start: date, assignments: list[ShiftSlotAs
     # available staffing during the leave window.
     planned = []
     for assignment in assignments:
+        if assignment.cover_released_at:
+            continue
         work_date = assignment.slot_date or assignment.slot.date
-        start, end = work_interval(
-            assignment.shift.pharmacy,
-            work_date,
-            assignment.slot.start_time,
-            assignment.slot.end_time,
-            terms=assignment.engagement_terms_snapshot,
-        )
+        from workforce.leave_staffing import assignment_interval
+        start, end = assignment_interval(assignment)
         planned.append((assignment, work_date, start, end))
 
     leave_by_worker = defaultdict(list)

@@ -375,11 +375,11 @@ class ShiftSerializer(serializers.ModelSerializer):
         # Get all slots for this shift
         assigned_pairs = {
             (assignment.slot_id, assignment.slot_date)
-            for assignment in obj.slot_assignments.all()
+            for assignment in obj.slot_assignments.filter(cover_released_at__isnull=True).all()
         }
         assignment_by_pair = {
             (assignment.slot_id, assignment.slot_date): assignment.id
-            for assignment in obj.slot_assignments.all()
+            for assignment in obj.slot_assignments.filter(cover_released_at__isnull=True).all()
         }
         pending_payment_offers = list(obj.offers.filter(
             status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
@@ -432,7 +432,7 @@ class ShiftSerializer(serializers.ModelSerializer):
         view = self.context.get('view')
         history_view = getattr(view, 'assigned_profile_contact', True) is False
         viewer = getattr(self.context.get('request'), 'user', None)
-        visible = shift.slot_assignments.all()
+        visible = shift.slot_assignments.filter(cover_released_at__isnull=True).all()
         if not user_can_manage_pharmacy(viewer, shift.pharmacy):
             visible = visible.filter(user_id=getattr(viewer, 'pk', None))
         for assignment in visible:

@@ -451,7 +451,7 @@ def send_shift_updated_notifications(shift):
         ).values_list("user_id", flat=True)
     )
     user_ids.discard(getattr(shift, "created_by_id", None))
-    workers = [row.user for row in shift.slot_assignments.filter(user__is_active=True).select_related("user")]
+    workers = [row.user for row in shift.slot_assignments.filter(user__is_active=True, cover_released_at__isnull=True).select_related("user")]
     notify_shift_change(
         shift, kind="shift_updated", title="Shift updated",
         workers=workers, already_notified=user_ids,

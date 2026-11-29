@@ -65,7 +65,7 @@ def expire_competing_offers(shift, offers):
     selected_ids = [offer.pk for offer in offers]
     if not shift.is_roster_container and offers:
         booked = {(slot_id, day or slot_date) for slot_id, day, slot_date in
-                  shift.slot_assignments.values_list('slot_id', 'slot_date', 'slot__date')}
+                  shift.slot_assignments.filter(cover_released_at__isnull=True).values_list('slot_id', 'slot_date', 'slot__date')}
         expanded = expand_shift_slots(shift)
         for competitor in shift.offers.filter(status__in=[
             ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
@@ -164,7 +164,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
 
         new_occurrences = []
         for entry in occurrences:
-            existing = ShiftSlotAssignment.objects.filter(slot=entry['slot']).filter(
+            existing = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(slot=entry['slot']).filter(
                 Q(slot_date=entry['date']) | Q(slot_date__isnull=True, slot__date=entry['date']),
             ).first()
             if existing and existing.source_offer_id != offer.pk:

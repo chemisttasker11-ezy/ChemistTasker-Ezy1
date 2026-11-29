@@ -29,7 +29,8 @@ def posted_trial_cutoff(pharmacy):
 
 def qualifies_by_publication(shift):
     cutoff = posted_trial_cutoff(shift.pharmacy)
-    return bool(not shift.is_roster_container and cutoff and shift.created_at and shift.created_at < cutoff)
+    posted_at = shift.marketplace_posted_at or shift.created_at
+    return bool(not shift.is_roster_container and cutoff and posted_at and posted_at < cutoff)
 
 
 def uses_own_staff_fee_waiver(offer):

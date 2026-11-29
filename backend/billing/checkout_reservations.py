@@ -404,7 +404,7 @@ def assert_occurrences_open(shift, offer):
     wanted = occurrence_keys(offer)
     booked = {
         f'{shift.pk}:{row.slot_id}:{row.slot_date or row.slot.date}'
-        for row in shift.slot_assignments.select_related('slot')
+        for row in shift.slot_assignments.filter(cover_released_at__isnull=True).select_related('slot')
     }
     if wanted & booked or (f'{shift.pk}:whole' in wanted and shift.offers.filter(
         status=ShiftOffer.Status.ACCEPTED,

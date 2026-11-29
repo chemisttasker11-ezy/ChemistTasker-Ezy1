@@ -1,6 +1,4 @@
-"""Escalating a roster shift (POST roster-shifts/<id>/escalate/): the roster assignments are cleared only when the
-escalation happens. A refused escalation (invalid target, already at that level, daily public quota, published roster)
-leaves the shift and its assignments untouched."""
+"""Legacy roster escalation uses the same history-preserving cover service."""
 from datetime import datetime, time, timedelta
 from unittest import mock
 
@@ -33,20 +31,23 @@ class RosterShiftEscalationTests(TestCase):
             pharmacy=self.pharmacy, created_by=self.owner, role_needed="PHARMACIST", employment_type="LOCUM", **extra)
 
     def escalate(self, target):
-        return client_for(self.owner).post(self.url, {"target_visibility": target}, format="json")
+        return client_for(self.owner).post(self.url, {"target_visibility": target, 'fixed_rate': '70.00'}, format="json")
 
     def assert_untouched(self):
         self.shift.refresh_from_db()
         self.assertEqual(self.shift.visibility, "FULL_PART_TIME")
         self.assertTrue(ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).exists())
 
-    def test_a_valid_escalation_clears_the_assignments(self):
+    def test_a_valid_escalation_retains_original_assignment_and_prepares_same_slot_cover(self):
         res = self.escalate("LOCUM_CASUAL")
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json(), {"detail": "Shift escalated to LOCUM_CASUAL and is now unassigned."})
+        self.assertEqual(res.data['cover_vacancy']['slot_id'], self.slot.pk)
+        self.assertTrue(res.data['cover_vacancy']['requires_republish'])
         self.shift.refresh_from_db()
         self.assertEqual(self.shift.visibility, "LOCUM_CASUAL")
-        self.assertFalse(ShiftSlotAssignment.objects.filter(shift=self.shift).exists())
+        self.assignment.refresh_from_db()
+        self.assertIsNotNone(self.assignment.cover_released_at)
+        self.assertTrue(ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).exists())
 
     def test_an_invalid_or_pointless_target_keeps_the_assignments(self):
         res = self.escalate("NOWHERE")
@@ -64,18 +65,14 @@ class RosterShiftEscalationTests(TestCase):
             self.make_shift(visibility="PLATFORM")
         res = self.escalate("PLATFORM")
         self.assertEqual(res.status_code, 400)
-        self.assertEqual(
-            res.json(),
-            {"detail": f"Maximum of {MAX_PUBLIC_SHIFTS_PER_DAY} public shifts per day reached for {self.pharmacy.name}."})
+        self.assertIn(f'Maximum of {MAX_PUBLIC_SHIFTS_PER_DAY} public shifts per day', str(res.data))
         self.assert_untouched()
 
     def test_a_shift_in_a_published_roster_is_refused_with_400_and_keeps_the_assignments(self):
         RosterPeriod.objects.filter(pk=self.period.pk).update(status=RosterPeriod.Status.PUBLISHED)
         res = self.escalate("LOCUM_CASUAL")
         self.assertEqual(res.status_code, 400)
-        self.assertEqual(
-            res.json(),
-            {"detail": ["Cannot change a shift in a published roster. Unpublish the roster period before editing it."]})
+        self.assertIn('Unpublish this shift or its roster week', str(res.data))
         self.assert_untouched()
 
     def add_leave_history(self):
@@ -85,17 +82,17 @@ class RosterShiftEscalationTests(TestCase):
             pharmacy=self.pharmacy, user=self.assignment.user, slot_assignment=self.assignment,
             leave_type="SICK", start_at=start, end_at=start + timedelta(hours=8))
 
-    def test_escalation_and_removal_refuse_an_assignment_with_leave_history(self):
-        # F02-N3: neither roster path may silently drop an assignment that carries history.
+    def test_cover_preserves_leave_history_and_direct_removal_remains_refused(self):
         self.add_leave_history()
         res = self.escalate("LOCUM_CASUAL")
-        self.assertEqual(res.status_code, 400, res.content)
-        self.assert_untouched()
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assignment.refresh_from_db()
+        self.assertIsNotNone(self.assignment.cover_released_at)
         res = client_for(self.owner).delete(BASE + f"roster-owner/{self.assignment.pk}/")
         self.assertEqual(res.status_code, 400, res.content)
-        self.assert_untouched()
+        self.assertTrue(ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).exists())
 
-    def test_escalation_and_removal_tell_the_worker(self):
+    def test_removal_notifies_but_cover_preparation_waits_for_publication(self):
         with mock.patch("workforce.roster.views.notify_shift_users") as notify:
             res = client_for(self.owner).delete(BASE + f"roster-owner/{self.assignment.pk}/")
         self.assertEqual(res.status_code, 204, res.content)
@@ -105,5 +102,4 @@ class RosterShiftEscalationTests(TestCase):
         with mock.patch("workforce.roster.views.notify_shift_users") as notify:
             res = self.escalate("LOCUM_CASUAL")
         self.assertEqual(res.status_code, 200, res.content)
-        self.assertEqual(notify.call_args.args[0], [self.assignment.user])
-        self.assertEqual(notify.call_args.kwargs["kind"], "shift_unassigned")
+        notify.assert_not_called()

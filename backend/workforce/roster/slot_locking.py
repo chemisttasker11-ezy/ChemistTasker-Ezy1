@@ -18,7 +18,7 @@ from workforce.permissions import require_manage_pharmacy
 
 
 SLOT_STATE_FIELDS = ("id", "shift_id", "date", "start_time", "end_time", "roster_period_id", "unpublished_at")
-ASSIGNMENT_STATE_FIELDS = ("id", "slot_id", "user_id", "slot_date", "is_rostered")
+ASSIGNMENT_STATE_FIELDS = ("id", "slot_id", "user_id", "slot_date", "is_rostered", "cover_released_at")
 
 
 def week_start(day):

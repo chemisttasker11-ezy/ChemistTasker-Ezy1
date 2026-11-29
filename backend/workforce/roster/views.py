@@ -174,6 +174,19 @@ class RosterOwnerViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             _guard_booked_occurrences(instance, instance.slot_date, serializer.validated_data.get("slot_date", instance.slot_date))
             target_user = serializer.validated_data.get("user")
+            if (not instance.source_offer_id and not instance.cover_released_at and (
+                    (target_user is not None and target_user.pk != instance.user_id)
+                    or serializer.validated_data.get('slot_date', instance.slot_date) != instance.slot_date)):
+                from workforce.roster.admission import guard_internal_roster_assignment
+                try:
+                    guard_internal_roster_assignment(
+                        worker=target_user or instance.user, pharmacy=instance.shift.pharmacy,
+                        work_date=serializer.validated_data.get('slot_date', instance.slot_date) or instance.slot.date,
+                        start_time=instance.slot.start_time, end_time=instance.slot.end_time,
+                        role=instance.shift.role_needed, exclude_assignment_id=instance.pk,
+                    )
+                except DjangoValidationError as exc:
+                    raise DRFValidationError({'detail': exc.messages}) from exc
             if ((target_user is not None and target_user.pk != instance.user_id)
                     or serializer.validated_data.get("slot_date", instance.slot_date) != instance.slot_date):
                 _protect_removed_assignments([instance])
@@ -501,8 +514,8 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def escalate(self, request, pk=None):
         """
-        Escalate a roster-managed shift while clearing any existing assignments.
-        The request is validated first: a refused escalation leaves the assignments in place.
+        Open linked cover for internal staff without erasing the original roster.
+        Existing posted vacancies continue through the canonical escalation path.
         """
         shift = self.get_object()
 
@@ -533,23 +546,36 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'Already at the highest escalation level.'}, status=status.HTTP_400_BAD_REQUEST)
 
         next_visibility = allowed_tiers[target_index]
+        current = list(shift.slot_assignments.filter(cover_released_at__isnull=True))
+        if current:
+            from workforce.roster.cover_vacancies import open_roster_cover, serialize_vacancy
+            if len(current) != 1:
+                raise DRFValidationError({'detail': 'Review cover for each roster occurrence individually.'})
+            try:
+                vacancy = open_roster_cover(request.user, current[0].pk,
+                    visibility=next_visibility, fixed_rate=request.data.get('fixed_rate'))
+            except DjangoValidationError as exc:
+                raise DRFValidationError(getattr(exc, 'message_dict', {'detail': exc.messages})) from exc
+            return Response({'detail': 'Cover prepared on the same shift; republish the roster change.',
+                             'cover_vacancy': serialize_vacancy(vacancy)}, status=status.HTTP_200_OK)
+        if shift.roster_cover_vacancies.exists():
+            from shifts.escalation import escalate_shift
+            visibility = escalate_shift(shift, allowed_tiers=allowed_tiers, target_visibility=next_visibility)
+            return Response({'detail': f'Shift escalated to {visibility}.'}, status=status.HTTP_200_OK)
         if next_visibility == PUBLIC_LEVEL:
             enforce_public_shift_daily_limit(shift.pharmacy)
 
         try:
-            with transaction.atomic():   # the assignments are cleared together with the escalation, or not at all
-                # Lock like offer finalization (shift, then its slots) so no booking lands between guard and delete.
+            with transaction.atomic():
+                # An initially empty shift must still be empty under the booking lock.
                 Shift.objects.select_for_update(of=("self",)).get(pk=shift.pk)
                 list(ShiftSlot.objects.select_for_update(of=("self",)).filter(shift=shift).order_by("pk"))
                 removed = list(shift.slot_assignments.select_related('user', 'slot', 'shift__pharmacy'))
-                _protect_removed_assignments(removed)
-                for assignment in removed:
-                    _guard_booked_occurrences(assignment, assignment.slot_date)
-                shift.slot_assignments.all().delete()
+                if removed:
+                    raise DjangoValidationError('The assignments changed. Refresh before opening cover.')
                 visibility = apply_escalation(shift, allowed_tiers, target_index)
         except DjangoValidationError as exc:   # e.g. the shift belongs to a published roster
             raise DRFValidationError(getattr(exc, "message_dict", {"detail": exc.messages})) from exc
-        _notify_unassigned(removed)
         detail_prefix = f'Shift escalated to {visibility}'.rstrip('.')
         return Response({'detail': f'{detail_prefix} and is now unassigned.'}, status=status.HTTP_200_OK)
 
@@ -557,6 +583,7 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
 class CreateShiftAndAssignView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
         pharmacy_id = request.data.get('pharmacy_id')
         role_needed = request.data.get('role_needed')
@@ -585,6 +612,11 @@ class CreateShiftAndAssignView(APIView):
             return Response({'detail': 'Permission denied: Not authorized to create shifts for this pharmacy.'}, status=status.HTTP_403_FORBIDDEN)
 
         try:
+            from workforce.roster.admission import guard_internal_roster_assignment
+            guard_internal_roster_assignment(
+                worker=candidate_user, pharmacy=pharmacy, work_date=slot_date,
+                start_time=start_time, end_time=end_time, role=role_needed,
+            )
             assignment_defaults = staff_assignment_defaults(
                 user=candidate_user,
                 pharmacy=pharmacy,

@@ -89,7 +89,7 @@ def keep_accepted_terms(defaults, *, slot, slot_date):
     # Lock the occurrence (unfiltered by acceptance) so a concurrent acceptance commits first and is seen here;
     # the caller's transaction keeps the lock through its write. Order: slot -> assignment, as acceptance ends.
     current = ShiftSlotAssignment.objects.select_for_update(of=("self",)).filter(
-        slot=slot, slot_date=slot_date,
+        slot=slot, slot_date=slot_date, cover_released_at__isnull=True,
     ).values_list("user_id", "engagement_terms_accepted_at").first()
     user_id = getattr(defaults["user"], "pk", defaults["user"])
     if current and current[0] == user_id and current[1] is not None:
@@ -341,10 +341,11 @@ def open_posted_occurrences(shift, rows, *, now=None):
 
     now = now if now is not None else timezone.now()
     zone = get_pharmacy_timezone(shift.pharmacy)
-    assigned = set(shift.slot_assignments.values_list('slot_id', Coalesce('slot_date', 'slot__date')))
+    assigned = set(shift.slot_assignments.filter(cover_released_at__isnull=True).values_list('slot_id', Coalesce('slot_date', 'slot__date')))
     return [
         row for row in rows
-        if datetime.combine(row['date'], row['start_time'], zone) > now
+        if row['slot'].unpublished_at is None
+        and datetime.combine(row['date'], row['start_time'], zone) > now
         and (row['slot'].pk, row['date']) not in assigned
     ]
 

@@ -512,22 +512,23 @@ function MyRosterScreenInner({
       <Section title="My assigned shifts" description="Leave and cover requests are tied to the selected roster assignment, matching the web workflow.">
         {assignments.length ? assignments.map((row, index) => {
           const leave = assignmentLeave(row);
+          const retained = Boolean(row.coverReleasedAt || row.cover_released_at);
           const leaveStatus = String(leave?.status || '').toUpperCase();
           return (
             <View key={row.id ?? index} style={{ gap: 8 }}>
               <DataRow
                 title={replaceUnderscore(assignmentRole(row))}
                 subtitle={`${assignmentDate(row)} · ${assignmentStart(row)}–${assignmentEnd(row)}`}
-                status={leave ? `Leave: ${replaceUnderscore(leaveStatus)}` : 'Assigned'}
+                status={retained ? (leave ? `Leave: ${replaceUnderscore(leaveStatus)} · cover opened` : 'Released for cover · retained history') : leave ? `Leave: ${replaceUnderscore(leaveStatus)}` : 'Assigned'}
               />
-              <ActionButtons>
+              {!retained && <ActionButtons>
                 <Button compact mode="outlined" onPress={() => openLeave(row)}>
                   {leave ? 'Manage leave' : 'Request leave'}
                 </Button>
                 <Button compact mode="outlined" onPress={() => openCover(row)}>
                   Request cover
                 </Button>
-              </ActionButtons>
+              </ActionButtons>}
             </View>
           );
         }) : <EmptyState title="No assigned shifts" body="You have no assigned roster shifts at this pharmacy for the selected week." />}

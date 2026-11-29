@@ -18,6 +18,9 @@ import {
   Section,
 } from '@/features/parity/ParityUI';
 import { errorMessage, replaceUnderscore } from '@/features/parity/utils';
+import { LeaveCoverActions } from '@/features/workforce/LeaveCoverActions';
+
+const localTime = (value: string, zone?: string) => `${new Date(value).toLocaleString(undefined, { timeZone: zone || 'UTC' })} (${zone || 'UTC'})`;
 
 const statusOptions = [
   { value: 'PENDING', label: 'Pending' },
@@ -202,11 +205,12 @@ function ManagerLeaveScoped({
           <View key={row.id} style={{ gap: 8 }}>
             <DataRow
               title={row.worker_name || row.workerName || 'Worker'}
-              subtitle={`${replaceUnderscore(row.leave_type || row.leaveType || '')} · ${new Date(row.start_at || row.startAt).toLocaleString()} – ${new Date(row.end_at || row.endAt).toLocaleString()}`}
+              subtitle={`${replaceUnderscore(row.leave_type || row.leaveType || '')} · ${localTime(row.start_at || row.startAt, row.timezone)} – ${localTime(row.end_at || row.endAt, row.timezone)}`}
               status={replaceUnderscore(row.status || '')}
             />
             {row.note ? <Text variant="bodySmall">{row.note}</Text> : null}
             {row.staffing_decisions?.some((choice: LeaveStaffingChoice) => choice.action === 'NEEDS_COVER') ? <InfoNote title="Cover required">Review the affected shifts in the roster before arranging a replacement.</InfoNote> : null}
+            <LeaveCoverActions row={row} onSaved={load} />
             {String(row.status || '').toUpperCase() === 'PENDING' ? (
               <ActionButtons>
                 <Button mode="contained" disabled={busy} onPress={() => openDecision(row, 'APPROVED')}>Approve</Button>
@@ -229,7 +233,7 @@ function ManagerLeaveScoped({
             </Text>
             {decision === 'APPROVED' ? (decisionRow?.affected_assignments || []).map((row: LeaveAffectedAssignment) => (
               <View key={row.assignment_id} style={{ marginTop: 14, gap: 8 }}>
-                <Text>{new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Text>
+                <Text>{localTime(row.start_at, row.timezone)} – {localTime(row.end_at, row.timezone)}</Text>
                 <ChoiceChips value={staffingChoices[row.assignment_id] || ''}
                   options={[{ value: 'KEEP', label: 'Keep as leave' }, ...(row.can_request_cover ? [{ value: 'NEEDS_COVER', label: 'Needs cover' }] : [])]}
                   onChange={value => setStaffingChoices(current => ({ ...current, [row.assignment_id]: value as LeaveStaffingChoice['action'] }))}

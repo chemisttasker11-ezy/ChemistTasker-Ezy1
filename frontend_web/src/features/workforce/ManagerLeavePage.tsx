@@ -3,6 +3,7 @@ import { Alert, Box, Button, Chip, CircularProgress, Container, Dialog, DialogAc
 import { fetchPharmaciesService, type LeaveStaffingChoice, type WorkforceLeave } from '@chemisttasker/shared-core';
 import { useAuth } from '../../contexts/AuthContext';
 import { decideWorkforceLeave, listWorkforceLeave } from './api';
+import LeaveCoverActions from './LeaveCoverActions';
 
 const message = (error: any, fallback: string) => {
   const status = error?.response?.status;
@@ -11,6 +12,7 @@ const message = (error: any, fallback: string) => {
   const data = error?.response?.data;
   return data?.error || data?.detail || data?.staffing_decisions?.join?.(' ') || error?.message || fallback;
 };
+const localTime = (value: string, zone?: string) => `${new Date(value).toLocaleString(undefined, { timeZone: zone || 'UTC' })} (${zone || 'UTC'})`;
 
 export default function ManagerLeavePage() {
   const { user } = useAuth();
@@ -22,25 +24,33 @@ function ManagerLeaveAccount() {
   const [pharmacyId, setPharmacyId] = useState<number | null>(null);
   const [status, setStatus] = useState('PENDING');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
+    setLoading(true); setSlow(false); setError('');
+    const timer = window.setTimeout(() => current && setSlow(true), 6000);
     fetchPharmaciesService({}).then((items: any[]) => {
       if (!current) return;
       const next = (items || []).map(x => ({ id: Number(x.id), name: x.name || `Pharmacy #${x.id}` }));
       setPharmacies(next);
       const linked = Number(new URLSearchParams(window.location.search).get('pharmacy_id'));
       setPharmacyId(next.find(row => row.id === linked)?.id ?? next[0]?.id ?? null);
-    }).catch(e => current && setError(message(e, 'Unable to load pharmacies.')));
-    return () => { current = false; };
-  }, []);
+    }).catch(e => current && setError(message(e, 'Unable to load pharmacies.')))
+      .finally(() => { window.clearTimeout(timer); if (current) { setLoading(false); setSlow(false); } });
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [attempt]);
   return <Container maxWidth="lg" sx={{ py: 3 }}><Stack spacing={2}>
     <Box><Typography variant="h4" fontWeight={900}>Leave requests</Typography><Typography color="text.secondary">Review leave and choose what happens to each affected roster shift.</Typography></Box>
-    {error && <Alert severity="error">{error}</Alert>}
+    {error && <Alert severity="error" action={<Button disabled={loading} onClick={() => setAttempt(value => value + 1)}>Retry</Button>}>{error}</Alert>}
+    {loading && <Box role="status" aria-label="Loading pharmacies"><CircularProgress size={24} /></Box>}
+    {slow && <Alert severity="info">Loading pharmacies is taking longer than usual.</Alert>}
     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-      <FormControl size="small" sx={{ minWidth: 260 }}><InputLabel>Pharmacy</InputLabel><Select label="Pharmacy" value={pharmacyId ?? ''} onChange={e => setPharmacyId(Number(e.target.value))}>{pharmacies.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}</Select></FormControl>
+      <FormControl size="small" sx={{ minWidth: 260 }}><InputLabel>Pharmacy</InputLabel><Select label="Pharmacy" disabled={loading || !pharmacies.length} value={pharmacyId ?? ''} onChange={e => setPharmacyId(Number(e.target.value))}>{pharmacies.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}</Select></FormControl>
       <FormControl size="small" sx={{ minWidth: 180 }}><InputLabel>Status</InputLabel><Select label="Status" value={status} onChange={e => setStatus(String(e.target.value))}><MenuItem value="">All</MenuItem>{['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'].map(value => <MenuItem key={value} value={value}>{value}</MenuItem>)}</Select></FormControl>
     </Stack>
-    {pharmacyId ? <LeaveRequests key={`${pharmacyId}:${status}`} pharmacyId={pharmacyId} status={status} /> : <Alert severity="info">Select a pharmacy to review leave.</Alert>}
+    {pharmacyId && !loading && !error ? <LeaveRequests key={`${pharmacyId}:${status}`} pharmacyId={pharmacyId} status={status} /> : !loading && !error ? <Alert severity="info" action={<Button onClick={() => setAttempt(value => value + 1)}>Refresh</Button>}>{pharmacies.length ? 'Select a pharmacy to review leave.' : 'No pharmacies are available for leave management.'}</Alert> : null}
   </Stack></Container>;
 }
 
@@ -98,12 +108,12 @@ function LeaveRequests({ pharmacyId, status }: { pharmacyId: number; status: str
     {slow && <Alert severity="info">Loading is taking longer than usual. You can retry if the connection fails.</Alert>}
     {loading ? <Box role="status" aria-label="Loading leave requests"><CircularProgress size={24} /></Box> : !rows.length && !error ? <Alert severity="info">No leave requests match the selected filters.</Alert> : null}
     {rows.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 2, borderRadius: 3 }}><Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
-      <Box flex={1}><Typography fontWeight={900}>{String(row.worker_name || 'Worker')}</Typography><Typography variant="body2">{row.leave_type} · {new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Typography>{row.note && <Typography variant="body2" color="text.secondary">{row.note}</Typography>}{row.staffing_decisions?.some(choice => choice.action === 'NEEDS_COVER') && <Alert severity="warning">Cover required. Review the affected shifts in the roster before arranging a replacement.</Alert>}</Box>
+      <Box flex={1}><Typography fontWeight={900}>{String(row.worker_name || 'Worker')}</Typography><Typography variant="body2">{row.leave_type} · {localTime(row.start_at, row.timezone)} – {localTime(row.end_at, row.timezone)}</Typography>{row.note && <Typography variant="body2" color="text.secondary">{row.note}</Typography>}{row.staffing_decisions?.some(choice => choice.action === 'NEEDS_COVER') && <Alert severity="warning">Cover required. Review the affected shifts in the roster before arranging a replacement.</Alert>}</Box>
       <Chip label={row.status} />{row.status === 'PENDING' && <Stack direction="row" spacing={1}><Button disabled={busy || loading} color="error" onClick={() => open(row, 'REJECTED')}>Reject</Button><Button disabled={busy || loading} variant="contained" onClick={() => open(row, 'APPROVED')}>Review approval</Button></Stack>}
-    </Stack></Paper>)}
+    </Stack><LeaveCoverActions row={row} onSaved={load} /></Paper>)}
     <Dialog open={!!selected} onClose={() => !busy && setSelected(null)} maxWidth="sm" fullWidth><DialogTitle>{decision === 'APPROVED' ? 'Approve leave and review staffing' : 'Reject leave'}</DialogTitle><DialogContent dividers><Stack spacing={2}>
       {decision === 'APPROVED' && <Alert severity="info">Original assignments remain marked as leave for timesheets and payroll. Marking a shift for cover does not book a replacement.</Alert>}
-      {decision === 'APPROVED' && (selected?.affected_assignments || []).map(row => <FormControl key={row.assignment_id} fullWidth required><InputLabel id={`staffing-${row.assignment_id}`}>Shift on {new Date(row.start_at).toLocaleDateString()}</InputLabel><Select labelId={`staffing-${row.assignment_id}`} label={`Shift on ${new Date(row.start_at).toLocaleDateString()}`} disabled={busy} value={choices[row.assignment_id] || ''} onChange={e => setChoices(current => ({ ...current, [row.assignment_id]: e.target.value as LeaveStaffingChoice['action'] }))}><MenuItem value="KEEP">Keep marked as leave — no cover requested</MenuItem>{row.can_request_cover && <MenuItem value="NEEDS_COVER">Mark as needing cover</MenuItem>}</Select><Typography variant="caption">{new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Typography></FormControl>)}
+      {decision === 'APPROVED' && (selected?.affected_assignments || []).map(row => <FormControl key={row.assignment_id} fullWidth required><InputLabel id={`staffing-${row.assignment_id}`}>Shift on {new Date(row.start_at).toLocaleDateString(undefined, { timeZone: row.timezone || 'UTC' })}</InputLabel><Select labelId={`staffing-${row.assignment_id}`} label={`Shift on ${new Date(row.start_at).toLocaleDateString(undefined, { timeZone: row.timezone || 'UTC' })}`} disabled={busy} value={choices[row.assignment_id] || ''} onChange={e => setChoices(current => ({ ...current, [row.assignment_id]: e.target.value as LeaveStaffingChoice['action'] }))}><MenuItem value="KEEP">Keep marked as leave — no cover requested</MenuItem>{row.can_request_cover && <MenuItem value="NEEDS_COVER">Mark as needing cover</MenuItem>}</Select><Typography variant="caption">{localTime(row.start_at, row.timezone)} – {localTime(row.end_at, row.timezone)}</Typography></FormControl>)}
       {decision === 'APPROVED' && !selected?.affected_assignments?.length && <Typography>No existing roster shifts overlap this leave.</Typography>}
       <TextField label={decision === 'APPROVED' ? 'Manager note (optional)' : 'Rejection reason'} multiline minRows={2} disabled={busy} value={note} onChange={e => setNote(e.target.value)} />
       {error && <Alert severity="error">{error}</Alert>}

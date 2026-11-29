@@ -207,12 +207,37 @@ export interface LeaveAffectedAssignment {
   slot_id: number;
   start_at: string;
   end_at: string;
+  timezone?: string;
   can_request_cover: boolean;
+  role?: string;
+  cover_audiences?: string[];
+  cover_vacancy?: { id: number; status: 'OPEN' | 'FILLED'; shift_id: number; audience: string } | null;
+}
+
+export interface RosterCoverCommand {
+  assignment_id: number;
+  expected_start_at: string;
+  expected_end_at: string;
+  visibility: string;
+  fixed_rate?: string;
+}
+
+export interface RosterCoverVacancy {
+  id: number;
+  assignment_id: number;
+  shift_id: number;
+  slot_id: number;
+  work_date: string;
+  status: 'OPEN' | 'FILLED';
+  audience: string;
+  filled_assignment_id: number | null;
+  requires_republish: boolean;
 }
 
 export interface WorkforceLeave {
   id: number;
   pharmacy_name?: string;
+  timezone?: string;
   affected_assignments?: LeaveAffectedAssignment[];
   staffing_decisions?: LeaveStaffingChoice[];
   leave_type: WorkforceLeaveType;

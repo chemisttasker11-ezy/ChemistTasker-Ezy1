@@ -180,6 +180,7 @@ def _current_booking_pharmacies(worker, now, pharmacy_id=None):
     earliest = now.date() - timedelta(days=9)
     rows = ShiftSlotAssignment.objects.filter(
         user=worker, shift__is_roster_container=False,
+        cover_released_at__isnull=True,
         engagement_kind__in=(KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT),
         source_offer__status=ShiftOffer.Status.ACCEPTED,
         source_offer__user_id=F('user_id'), source_offer__shift_id=F('shift_id'),
@@ -348,6 +349,7 @@ def discover_dm_contacts(user, query, *, limit=50):
     earliest = now.date() - timedelta(days=9)
     possible_bookings = ShiftSlotAssignment.objects.filter(
         shift__pharmacy_id__in=represented_sites, shift__is_roster_container=False,
+        cover_released_at__isnull=True,
     ).filter(Q(slot_date__gte=earliest) | Q(slot_date__isnull=True, slot__date__gte=earliest))
     candidates |= Q(pk__in=possible_bookings.values('user_id'))
     people = User.objects.filter(candidates, is_active=True).exclude(pk=user.pk)

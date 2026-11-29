@@ -808,3 +808,6 @@ class RosterActionAudit(models.Model):
 
     def __str__(self):
         return f"[{self.action_type}] at {self.pharmacy.name} by {self.performed_by} at {self.created_at}"
+
+
+from .cover_models import RosterCoverVacancy  # noqa: E402,F401

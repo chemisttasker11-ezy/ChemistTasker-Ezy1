@@ -130,6 +130,8 @@ type CoverDialogProps = {
   isActionLoading: boolean;
   handleRejectCoverRequest: () => void | Promise<void>;
   handleApproveCoverRequest: () => void | Promise<void>;
+  outsideCoverRate: string;
+  setOutsideCoverRate: Setter<string>;
 };
 
 type EditDialogProps = {
@@ -156,6 +158,9 @@ type EscalationDialogProps = {
   selectableEscalationLevels: string[];
   isActionLoading: boolean;
   handleConfirmEscalation: () => void | Promise<void>;
+  outsideCoverRate: string;
+  setOutsideCoverRate: Setter<string>;
+  needsRate: boolean;
 };
 
 type PostShiftDialogProps = {
@@ -257,6 +262,7 @@ export default function RosterOwnerDialogs({
     selectedCoverRequest,
     handleRejectCoverRequest,
     handleApproveCoverRequest,
+    outsideCoverRate, setOutsideCoverRate,
   } = cover;
 
   const {
@@ -724,6 +730,8 @@ export default function RosterOwnerDialogs({
                             {selectedCoverRequest.note || "No note provided."}
                         </Typography>
                     </Paper>
+                    <Typography sx={{ mt: 2 }}>Unpublish the roster shift before approving cover, then republish it. Its original assignment and leave history remain.</Typography>
+                    {selectedCoverRequest.role === 'PHARMACIST' && <TextField sx={{ mt: 2 }} fullWidth required type="number" label="Outside hourly rate ($)" value={outsideCoverRate} onChange={e => setOutsideCoverRate(e.target.value)} disabled={isActionLoading} inputProps={{ min: 0, step: '0.01' }} />}
                 </Box>
             ) : <Skeleton variant="rectangular" height={200} />}
         </DialogContent>
@@ -732,7 +740,7 @@ export default function RosterOwnerDialogs({
             <Button onClick={handleRejectCoverRequest} variant="outlined" color="error" disabled={isActionLoading}>
               {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Reject Request'}
             </Button>
-            <Button onClick={handleApproveCoverRequest} variant="contained" color="success" disabled={isActionLoading}>
+            <Button onClick={handleApproveCoverRequest} variant="contained" color="success" disabled={isActionLoading || (selectedCoverRequest?.role === 'PHARMACIST' && (!outsideCoverRate || Number(outsideCoverRate) <= 0))}>
               {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Approve Request'}
             </Button>
         </DialogActions>
@@ -816,7 +824,7 @@ export default function RosterOwnerDialogs({
         fullWidth
         maxWidth="xs"
       >
-          <DialogTitle>Escalate Shift Visibility</DialogTitle>
+          <DialogTitle>{selectedAssignment?.isOpenShift ? 'Escalate Shift Visibility' : 'Open outside cover'}</DialogTitle>
           <DialogContent>
               <FormControl fullWidth sx={{mt: 1}}>
                   <InputLabel>New Visibility Level</InputLabel>
@@ -837,11 +845,13 @@ export default function RosterOwnerDialogs({
                       )}
                   </Select>
               </FormControl>
+              {!selectedAssignment?.isOpenShift && <Typography sx={{ mt: 2 }}>Unpublish this shift or its week first. Cover uses the same shift and keeps the original history. Republish the roster change to share it.</Typography>}
+              {escalation.needsRate && <TextField sx={{ mt: 2 }} fullWidth required type="number" label="Outside hourly rate ($)" value={outsideCoverRate} onChange={e => setOutsideCoverRate(e.target.value)} disabled={isActionLoading} inputProps={{ min: 0, step: '0.01' }} />}
           </DialogContent>
           <DialogActions>
               <Button onClick={() => setIsEscalateDialogOpen(false)} disabled={isActionLoading}>Cancel</Button>
-              <Button onClick={handleConfirmEscalation} variant="contained" disabled={isActionLoading || !escalationLevel}>
-                {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Confirm & Unassign'}
+              <Button onClick={handleConfirmEscalation} variant="contained" disabled={isActionLoading || !escalationLevel || (escalation.needsRate && (!outsideCoverRate || Number(outsideCoverRate) <= 0))}>
+                {isActionLoading ? <CircularProgress size={24} color="inherit" /> : selectedAssignment?.isOpenShift ? 'Update visibility' : 'Prepare cover'}
               </Button>
           </DialogActions>
       </Dialog>
