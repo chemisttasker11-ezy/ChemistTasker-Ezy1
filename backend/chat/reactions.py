@@ -5,11 +5,15 @@ from emoji import is_emoji
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from chat.models import Message, MessageReaction
+from chat.private_blocks import lock_dm_write_scope
 from chat.realtime import broadcast_room_event, writable_participant
 
 
 @transaction.atomic
 def mutate_reaction(message_id, user_id, reaction, *, toggle):
+    visible = get_object_or_404(Message.objects.select_related('conversation'), pk=message_id)
+    if not lock_dm_write_scope(visible.conversation, user_id):
+        raise PermissionDenied({'error': 'Not authorized to react to messages in this conversation.'})
     message = get_object_or_404(Message.objects.select_for_update(), pk=message_id)
     if not writable_participant(message.conversation_id, user_id):
         raise PermissionDenied({'error': 'Not authorized to react to messages in this conversation.'})

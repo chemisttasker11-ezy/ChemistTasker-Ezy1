@@ -197,3 +197,16 @@ class ChatReport(models.Model):
             models.UniqueConstraint(fields=['reporter', 'subject_key'], name='uniq_chat_report_subject'),
         ]
         ordering = ['-created_at']
+
+
+class ChatBlock(models.Model):
+    """Private account-owned DM preference; shared team conversations are unaffected."""
+    blocker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    blocked = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['blocker', 'blocked'], name='uniq_private_chat_block'),
+            models.CheckConstraint(condition=~models.Q(blocker=models.F('blocked')), name='chat_block_not_self'),
+        ]

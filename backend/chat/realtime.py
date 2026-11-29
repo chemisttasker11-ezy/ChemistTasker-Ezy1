@@ -88,7 +88,7 @@ def calculate_unread_messages(participant: Participant) -> int:
     return qs.count()
 
 
-def participant_can_receive_chat_updates(participant: Participant) -> bool:
+def participant_can_receive_chat_updates(participant: Participant, *, ignore_private_block=False) -> bool:
     """
     Keep realtime/push chat delivery aligned with ConversationViewSet visibility.
     Favorite locum memberships are intentionally not members of pharmacy community
@@ -101,6 +101,10 @@ def participant_can_receive_chat_updates(participant: Participant) -> bool:
         return False
     if membership.status != Membership.Status.ACCEPTED:
         return False
+    if conversation.type == Conversation.Type.DM and not ignore_private_block:
+        from chat.private_blocks import hidden_direct_rooms
+        if hidden_direct_rooms(user.pk).filter(pk=conversation.pk).exists():
+            return False
     if conversation.type == Conversation.Type.DM and membership.employment_type == "CONTACT":
         # External contacts have intentionally inactive CONTACT memberships,
         # not the same as a revoked pharmacy staff membership.
@@ -122,12 +126,12 @@ def participant_can_receive_chat_updates(participant: Participant) -> bool:
     return True
 
 
-def authorized_participant(conversation_id, user_id):
+def authorized_participant(conversation_id, user_id, *, ignore_private_block=False):
     """Legacy rooms may have revoked and valid memberships for the same user."""
     participants = Participant.objects.filter(
         conversation_id=conversation_id, membership__user_id=user_id,
     ).select_related("membership__user", "conversation")
-    return next((p for p in participants if participant_can_receive_chat_updates(p)), None)
+    return next((p for p in participants if participant_can_receive_chat_updates(p, ignore_private_block=ignore_private_block)), None)
 
 
 def writable_participant(conversation_id, user_id):
@@ -172,9 +176,10 @@ def accessible_conversations_queryset(user):
         Q(conversation__pharmacy__isnull=True) |
         Q(conversation__pharmacy_id=F('membership__pharmacy_id')),
     ).values_list('conversation_id', flat=True)
+    from chat.private_blocks import hidden_direct_rooms
     return Conversation.objects.filter(
         Q(pk__in=scoped_admins)
         | Q(pk__in=active_participants, pharmacy__isnull=True)
         | Q(pk__in=contacts, type=Conversation.Type.DM)
         | Q(type=Conversation.Type.GROUP, pharmacy_id__in=staff_pharmacies)
-    ).distinct()
+    ).exclude(pk__in=hidden_direct_rooms(user.pk).values('pk')).distinct()

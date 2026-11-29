@@ -46,7 +46,7 @@ def submit_chat_report(*, reporter, room_id, data, message_id=None):
         subject_key = f'message:{message.pk}'
     else:
         target_id = values.get('user_id')
-        if not target_id or not authorized_participant(room_id, target_id):
+        if not target_id or not authorized_participant(room_id, target_id, ignore_private_block=True):
             raise PermissionDenied('This chat participant is unavailable.')
         subject_key = f'room:{room_id}:user:{target_id}'
     if target_id is None or target_id == reporter.pk:

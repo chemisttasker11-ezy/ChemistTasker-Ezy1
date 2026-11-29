@@ -1407,3 +1407,63 @@ class ChatReportIntakeTests(ChatBase):
         self.assertEqual(report.resolved_by_id, first.pk)
         self.assertIsNotNone(report.resolved_at)
         self.assertEqual(LogEntry.objects.filter(user=first, object_id=str(report.pk)).count(), 1)
+
+
+class PrivateChatBlockTests(ChatBase):
+    def setUp(self):
+        super().setUp()
+        self.room = self.dm(self.alice, self.bob).data['id']
+        self.message = client_for(self.alice).post(MESSAGES, {
+            'conversation': self.room, 'body': 'Keep history',
+        }, format='json').data['id']
+        self.group = Conversation.objects.create(type='GROUP', title='Shared team')
+        Participant.objects.create(conversation=self.group, membership=self.alice_m)
+        Participant.objects.create(conversation=self.group, membership=self.bob_m)
+        self.url = f'{ROOMS}{self.room}/block-user/'
+        self.list_url = ROOMS + 'blocked-contacts/'
+
+    def test_private_block_hides_only_own_dm_and_denies_both_writers(self):
+        from chat.models import ChatBlock
+        from chat.realtime import authorized_participant, writable_participant
+
+        alice, bob = client_for(self.alice), client_for(self.bob)
+        for _ in range(2):
+            self.assertEqual(alice.post(self.url, {'user_id': self.bob.pk}, format='json').status_code, 200)
+        self.assertEqual(ChatBlock.objects.count(), 1)
+        self.assertEqual(alice.get(self.list_url).data['results'][0]['user_id'], self.bob.pk)
+        self.assertEqual(bob.get(self.list_url).data['results'], [])
+        self.assertEqual(alice.get(f'{ROOMS}{self.room}/').status_code, 404)
+        self.assertEqual(alice.get(f'{MESSAGES}{self.message}/').status_code, 404)
+        self.assertIsNone(authorized_participant(self.room, self.alice.pk))
+        self.assertIsNone(writable_participant(self.room, self.bob.pk))
+        self.assertFalse(bob.get(f'{ROOMS}{self.room}/').data['can_write'])
+        self.assertNotIn('blocked', bob.get(f'{ROOMS}{self.room}/').data)
+        self.assertEqual(bob.get(f'{MESSAGES}{self.message}/').data['body'], 'Keep history')
+        for sender, target in ((self.alice, self.bob), (self.bob, self.alice)):
+            self.assertEqual(self.dm(sender, target).status_code, 403)
+            self.assertIn(client_for(sender).post(MESSAGES, {'conversation': self.room, 'body': 'no'}, format='json').status_code, (403, 404))
+            self.assertIn(client_for(sender).post(f'{ROOMS}{self.room}/messages/', {'body': 'no'}, format='json').status_code, (403, 404))
+        self.assertEqual(bob.put(f'{MESSAGES}{self.message}/react/', {'reaction': '👍'}, format='json').status_code, 403)
+        self.assertEqual(alice.post(f'{ROOMS}{self.group.pk}/messages/', {'body': 'Team update'}, format='json').status_code, 201)
+        self.assertEqual(bob.get(f'{ROOMS}{self.group.pk}/messages/').status_code, 200)
+        self.assertEqual(bob.delete(f'{self.list_url}{self.alice.pk}/').status_code, 204)
+        self.assertEqual(ChatBlock.objects.count(), 1)
+        self.assertEqual(alice.delete(f'{self.list_url}{self.bob.pk}/').status_code, 204)
+        self.assertTrue(alice.get(f'{ROOMS}{self.room}/').data['can_write'])
+        self.assertEqual(alice.get(f'{MESSAGES}{self.message}/').data['body'], 'Keep history')
+
+    def test_block_scope_self_outsiders_and_independent_preferences(self):
+        from chat.models import ChatBlock
+        alice, bob = client_for(self.alice), client_for(self.bob)
+        self.assertEqual(alice.post(self.url, {'user_id': self.alice.pk}, format='json').status_code, 400)
+        self.assertEqual(alice.post(self.url, {'user_id': self.no_role.pk}, format='json').status_code, 403)
+        self.assertEqual(client_for(self.no_role).post(self.url, {'user_id': self.bob.pk}, format='json').status_code, 403)
+        self.assertFalse(ChatBlock.objects.exists())
+        self.assertEqual(alice.post(f'{ROOMS}{self.group.pk}/block-user/', {'user_id': self.bob.pk}, format='json').status_code, 200)
+        self.assertEqual(bob.post(f'{ROOMS}{self.group.pk}/block-user/', {'user_id': self.alice.pk}, format='json').status_code, 200)
+        self.assertEqual(ChatBlock.objects.count(), 2)
+        alice.delete(f'{self.list_url}{self.bob.pk}/')
+        self.assertEqual(ChatBlock.objects.count(), 1)
+        self.assertEqual(alice.get(f'{ROOMS}{self.room}/').status_code, 200)
+        self.assertFalse(alice.get(f'{ROOMS}{self.room}/').data['can_write'])
+        self.assertEqual(bob.get(f'{ROOMS}{self.room}/').status_code, 404)

@@ -5,12 +5,16 @@ from rest_framework.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 
 from chat.models import Message
+from chat.private_blocks import lock_dm_write_scope
 from chat.policy import can_moderate_group_messages
 from chat.realtime import broadcast_room_event, writable_participant
 
 
 @transaction.atomic
 def delete_chat_message(message_id, actor):
+    visible = get_object_or_404(Message.objects.select_related('conversation'), pk=message_id)
+    if not lock_dm_write_scope(visible.conversation, actor.pk):
+        raise PermissionDenied('This chat is read-only.')
     message = get_object_or_404(Message.objects.select_for_update(), pk=message_id)
     participant = writable_participant(message.conversation_id, actor.pk)
     if not participant:

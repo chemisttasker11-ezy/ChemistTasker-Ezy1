@@ -268,6 +268,9 @@ def dm_chat_pharmacy(user_a, user_b, *, now=None, pharmacy_id=None):
     if (not user_a or not user_b or not user_a.is_active or not user_b.is_active
             or user_a.pk == user_b.pk):
         return None
+    from chat.private_blocks import pair_blocked
+    if pair_blocked(user_a.pk, user_b.pk):
+        return None
     sites_a, sites_b = suspended_team_sites(user_a), suspended_team_sites(user_b)
     if sites_a is not None or sites_b is not None:
         return _internal_suspension_dm_site(user_a, user_b, sites_a, sites_b, pharmacy_id)

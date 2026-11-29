@@ -258,6 +258,10 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
     def _create_message(self, conversation_id: int, membership: Membership, body: str):
         from django.db import transaction
         with transaction.atomic():
+            from chat.private_blocks import lock_dm_write_scope
+            conversation = Conversation.objects.filter(pk=conversation_id).first()
+            if not conversation or not lock_dm_write_scope(conversation, membership.user_id):
+                return None
             # Serialize against an ordinary membership.save() revocation.
             locked = Membership.objects.select_for_update().filter(pk=membership.pk).first()
             participant = (

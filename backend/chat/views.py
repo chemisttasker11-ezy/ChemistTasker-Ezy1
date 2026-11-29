@@ -27,6 +27,8 @@ from chat.realtime import (
 from chat.message_actions import delete_chat_message
 from chat.reactions import mutate_reaction
 from chat.moderation import ChatReportThrottle, submit_chat_report
+from chat.private_blocks import (block_chat_contact, blocked_contacts, unblock_chat_contact,
+                                 lock_chat_pair, lock_dm_write_scope)
 from notifications.chat_preferences import chat_mute_state, set_chat_mute
 from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
@@ -128,6 +130,24 @@ class ConversationViewSet(mixins.ListModelMixin,
         if request.method == 'PUT':
             return Response(set_chat_mute(request.user.pk, conversation.pk, request.data.get('duration')))
         return Response(chat_mute_state(request.user.pk, conversation.pk))
+
+    @action(detail=False, methods=['get'], url_path='blocked-contacts')
+    def blocked_contacts(self, request):
+        return Response({'results': blocked_contacts(request.user.pk)})
+
+    @action(detail=False, methods=['delete'], url_path=r'blocked-contacts/(?P<user_id>[0-9]+)')
+    def unblock_contact(self, request, user_id=None):
+        unblock_chat_contact(request.user.pk, int(user_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['post'], url_path='block-user', throttle_classes=[ChatReportThrottle])
+    def block_user(self, request, pk=None):
+        try:
+            room_id = int(pk)
+        except (TypeError, ValueError):
+            raise ValidationError({'detail': 'This conversation is unavailable.'})
+        block_chat_contact(actor_id=request.user.pk, room_id=room_id, target_id=request.data.get('user_id'))
+        return Response({'detail': 'Direct messages blocked.'})
 
     @action(detail=True, methods=['post'], url_path='report-user', throttle_classes=[ChatReportThrottle])
     def report_user(self, request, pk=None):
@@ -308,6 +328,10 @@ class ConversationViewSet(mixins.ListModelMixin,
         if user_a.id == user_b.id:
             return None, False, Response({"detail": "Cannot create a DM with yourself."}, status=status.HTTP_400_BAD_REQUEST)
 
+        users = {user.pk: user for user in lock_chat_pair(user_a.pk, user_b.pk)}
+        if len(users) != 2:
+            return None, False, Response({'detail': 'Chat requires an active relationship.'}, status=403)
+        user_a, user_b = users[user_a.pk], users[user_b.pk]
         pharmacy_id = dm_chat_pharmacy(user_a, user_b)
         if pharmacy_id is None:
             return None, False, Response({"detail": "Chat requires an active team, favourite or confirmed booking relationship."}, status=status.HTTP_403_FORBIDDEN)
@@ -600,7 +624,10 @@ class ConversationViewSet(mixins.ListModelMixin,
             ser = MessageSerializer(page if page is not None else qs, many=True, context={'request': request})
             return self.get_paginated_response(ser.data) if page is not None else Response(ser.data)
 
-        if not writable_participant(conv.pk, request.user.pk):
+        if not lock_dm_write_scope(conv, request.user.pk):
+            return Response({'detail': 'This chat is read-only.'}, status=status.HTTP_403_FORBIDDEN)
+        my_part = writable_participant(conv.pk, request.user.pk)
+        if not my_part:
             return Response({"detail": "This chat is read-only."}, status=status.HTTP_403_FORBIDDEN)
         data = request.data or {}
         body = sanitize_chat_text(data.get('body') or '')
@@ -702,6 +729,8 @@ class MessageViewSet(viewsets.ModelViewSet):
         except Conversation.DoesNotExist:
             return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        if not lock_dm_write_scope(conversation, user.pk):
+            return Response({'detail': 'You are not an active participant in this conversation.'}, status=403)
         participant = writable_participant(conversation.pk, user.pk)
         if not participant:
             return Response({"detail": "You are not an active participant in this conversation."}, status=status.HTTP_403_FORBIDDEN)
@@ -726,7 +755,10 @@ class MessageViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def update(self, request, *args, **kwargs):
         """Serialize edits against deletion; never resurrect a tombstone."""
-        message = get_object_or_404(Message.objects.select_for_update(), pk=self.get_object().pk)
+        visible = self.get_object()
+        if not lock_dm_write_scope(visible.conversation, request.user.pk):
+            raise PermissionDenied('This chat is read-only.')
+        message = get_object_or_404(Message.objects.select_for_update(), pk=visible.pk)
         
         my_participant = writable_participant(message.conversation_id, request.user.pk)
         if not my_participant or message.sender != my_participant.membership:
