@@ -3,15 +3,19 @@
 This is deliberately separate from email-only interaction permission and from
 pharmacy/team membership. Never manufacture or promote a profile on a read.
 """
-from onboarding.models import ExplorerOnboarding, OwnerOnboarding
-from onboarding.services.work_profile import current_worker_profile
-from onboarding.verification.policy import evaluate
 
 
 def can_publish_community(user):
     if not (getattr(user, "is_authenticated", False) and user.is_active
             and getattr(user, "is_otp_verified", False)):
         return False
+    # Public readers must not load onboarding models or the qualification
+    # registry merely to learn that they cannot publish. Authenticated authors
+    # still use the canonical current-profile verification policy below.
+    from onboarding.models import ExplorerOnboarding, OwnerOnboarding
+    from onboarding.services.work_profile import current_worker_profile
+    from onboarding.verification.policy import evaluate
+
     role = (getattr(user, "role", "") or "").upper()
     if role == "OWNER":
         return OwnerOnboarding.objects.filter(user=user, verified=True).exists()

@@ -1,30 +1,10 @@
-"""Isolated tests against real platform models. Never imports deployment settings.
+"""Compatibility entry point for hermetic editorial/community integration tests.
 
-syncdb here is for ephemeral tests only, not a production migration baseline.
+Use the real application registry and verification policy. A hand-picked app
+list cannot represent cross-domain startup or the promoted account models.
+All provider transports and the database still come from the disposable
+contract settings; the public rollout flag is enabled for this test harness.
 """
-from .test_settings import *
-from django.apps import AppConfig
+from .test_settings import *  # noqa: F403
 
-
-class PlatformModels(AppConfig):
-    name = 'client_profile'
-
-
-INSTALLED_APPS = ['django.contrib.auth', 'django.contrib.contenttypes', 'django.contrib.sessions',
-                 'django.contrib.messages', 'django.contrib.admin', 'rest_framework',
-                 'users', 'public_hub.integration_settings.PlatformModels', 'billing', 'public_hub']
-AUTH_USER_MODEL = 'users.User'
-MIGRATION_MODULES = {name: None for name in ['auth', 'contenttypes', 'sessions', 'admin', 'users', 'client_profile', 'billing', 'public_hub']}
-DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}}
-ROOT_URLCONF = 'public_hub.integration_urls'
-REST_FRAMEWORK = {'DEFAULT_AUTHENTICATION_CLASSES': ['users.authentication.CookieJWTAuthentication']}
 PUBLIC_COMMUNITY_ENABLED = True
-FRONTEND_BASE_URL = 'http://testserver'
-EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
-DEFAULT_FROM_EMAIL = 'test@example.test'
-SECRET_KEY = 'integration-tests-only-never-production-at-least-32-characters'
-MEDIA_ROOT = str(__import__('tempfile').gettempdir()) + '/chemisttasker-content-tests'
-MEDIA_URL = '/media/'
-
-from pathlib import Path
-BASE_DIR = Path(__file__).resolve().parent.parent
