@@ -39,6 +39,20 @@ def create_subscription_checkout(user, account, pharmacy, staff_count, payment_m
     if subscription.status == 'active' and subscription.stripe_subscription_id:
         return Response({'error': 'An active subscription already exists for this billing account.'}, status=status.HTTP_400_BAD_REQUEST)
 
+    if subscription.stripe_subscription_id:
+        # Local grace expiry withdraws benefits, not the provider's recurring
+        # charge. Reconcile that exact plan before permitting any replacement.
+        try:
+            existing = stripe.Subscription.retrieve(subscription.stripe_subscription_id)
+        except Exception:
+            logger.exception('Existing subscription could not be reconciled before checkout')
+            return Response({'error': 'Could not verify the existing subscription. Refresh billing and try again.'}, status=503)
+        if (_stripe_object_value(existing, 'id') != subscription.stripe_subscription_id
+                or _stripe_object_value(existing, 'customer') != subscription.stripe_customer_id):
+            return Response({'error': 'The existing provider subscription could not be verified for this account.'}, status=409)
+        if _stripe_object_value(existing, 'status') not in ('canceled', 'incomplete_expired'):
+            return Response({'error': 'This account still has a subscription at the payment provider. Resolve its renewal invoice or cancel it before starting a replacement.'}, status=409)
+
     success_url, cancel_url = _subscription_return_urls(account, platform=platform)
 
     billing_contact = account.get('billing_contact') or user

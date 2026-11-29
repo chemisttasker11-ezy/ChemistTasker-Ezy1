@@ -28,6 +28,7 @@ export default function OrganizationOverviewPage() {
         : null;
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+  const [billingRetry, setBillingRetry] = useState(0);
   const [pillSummary, setPillSummary] = useState<{ balance: number; shift_post_cost: number } | null>(null);
 
   const orgMembership = getOrganizationMembership(user);
@@ -47,7 +48,7 @@ export default function OrganizationOverviewPage() {
     let isActive = true;
     const session = getSessionGeneration();
     const current = () => isActive && session === getSessionGeneration();
-    setError(null);
+    setError(null); setData(null);
     const dashboardParams =
       workspace === "internal" && selectedPharmacyId
         ? { workspace: "internal", pharmacy_id: selectedPharmacyId }
@@ -66,7 +67,7 @@ export default function OrganizationOverviewPage() {
     return () => {
       isActive = false;
     };
-  }, [orgId, selectedPharmacyId, effectivePharmacyId, workspace]);
+  }, [orgId, selectedPharmacyId, effectivePharmacyId, workspace, billingRetry]);
 
   useEffect(() => {
     let mounted = true;
@@ -159,7 +160,7 @@ export default function OrganizationOverviewPage() {
   if (searchParams.get('billing') === '1') {
     if (!canManageBilling) return <Alert severity="warning">Only an Organization Admin can manage the subscription.</Alert>;
     if (!data && !error) return <CircularProgress size={24} />;
-    if (error) return <Alert severity="error">{error}</Alert>;
+    if (error) return <Alert severity="error">{error}<Button onClick={() => setBillingRetry(value => value + 1)}>Try again</Button></Alert>;
     if (Number(data?.organization?.id) !== Number(orgId)) return <CircularProgress size={24} />;
     const pharmacyId = selectedPharmacy?.id ?? data?.claimed_pharmacies?.[0]?.pharmacy_id;
     if (!pharmacyId) return <Alert severity="info">Connect an organization pharmacy before managing its subscription.</Alert>;

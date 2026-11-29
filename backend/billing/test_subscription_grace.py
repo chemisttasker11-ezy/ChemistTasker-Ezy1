@@ -292,3 +292,32 @@ class SubscriptionRenewalGraceTests(TestCase):
             emit_alert(event_key='invalid', kind='subscription_payment_failed', recipient_ids=[self.owner.pk], deadline=datetime(2026, 12, 8))
         with self.assertRaises(ValueError):
             emit_alert(event_key='invalid', kind='booking_confirmed', recipient_ids=[self.owner.pk], deadline=self.now)
+
+    def test_expired_grace_cannot_create_another_recurring_charge_while_provider_plan_exists(self):
+        self.deliver(); self.now += timedelta(days=7)
+        with self.captureOnCommitCallbacks(execute=True): expire_subscription_grace()
+        for status in ('past_due', 'unpaid', 'active', 'incomplete', 'trialing'):
+            with self.subTest(status=status), \
+                    patch('billing.stripe_support.stripe.Subscription.retrieve', return_value=self.provider(status=status)), \
+                    patch('billing.stripe_support.stripe.checkout.Session.create') as checkout, \
+                    patch('billing.stripe_support.stripe.Subscription.create') as invoice_plan:
+                for payment_method in ('card', 'invoice'):
+                    response = self.client.post('/api/v1/billing/subscribe/', {'payment_method': payment_method}, format='json')
+                    self.assertEqual(response.status_code, 409)
+                checkout.assert_not_called(); invoice_plan.assert_not_called()
+
+    def test_terminal_verified_provider_plan_allows_a_new_paid_checkout(self):
+        self.sub.status = 'canceled'; self.sub.save(update_fields=['status'])
+        with patch('billing.stripe_support.stripe.Subscription.retrieve', return_value=self.provider(status='canceled')), \
+                patch('billing.stripe_support.stripe.checkout.Session.create', return_value=StripeObject(url='https://checkout.stripe.com/replacement')) as checkout:
+            response = self.client.post('/api/v1/billing/subscribe/', {'payment_method': 'card'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        checkout.assert_called_once()
+
+    def test_provider_reconciliation_failure_never_creates_a_replacement_subscription(self):
+        self.sub.status = 'inactive'; self.sub.save(update_fields=['status'])
+        with patch('billing.stripe_support.stripe.Subscription.retrieve', side_effect=RuntimeError('Unavailable')), \
+                patch('billing.stripe_support.stripe.checkout.Session.create') as checkout:
+            response = self.client.post('/api/v1/billing/subscribe/', {'payment_method': 'card'}, format='json')
+        self.assertEqual(response.status_code, 503)
+        checkout.assert_not_called()

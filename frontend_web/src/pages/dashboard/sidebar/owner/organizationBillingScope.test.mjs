@@ -12,7 +12,10 @@ function harness(platform, role, read) {
   const react = {
     useState(initial) { const id = cursor++; if (!(id in state)) state[id] = initial; return [state[id], next => { state[id] = typeof next === 'function' ? next(state[id]) : next; }]; },
     useRef(initial) { const id = cursor++; if (!(id in state)) state[id] = { current: initial }; return state[id]; },
-    useEffect(effect) { const id = cursor++; if (!(id in state)) { state[id] = true; effect(); } },
+    useEffect(effect, deps) { const id = cursor++; const previous = state[id];
+      if (!previous || deps.some((value, index) => value !== previous.deps[index])) {
+        previous?.cleanup?.(); state[id] = { deps, cleanup: effect() };
+      } },
     useMemo(fn) { cursor++; return fn(); },
   };
   const widgets = Object.fromEntries('Alert Box Button CircularProgress View Text'.split(' ').map(name => [name, name]));
@@ -62,5 +65,14 @@ for (const platform of ['web', 'mobile']) {
     const app = harness(platform, 'ORG_ADMIN', () => new Promise(resolve => { finish = resolve; }));
     app.switchAccount(); finish(dashboard()); await tick();
     assert.equal(app.render().filter(node => node.type === 'BillingScreen').length, 0);
+  });
+  test(`${platform}: a failed organization load can retry with the same pharmacy authority`, async () => {
+    let attempt = 0;
+    const app = harness(platform, 'ORG_ADMIN', async () => { if (++attempt === 1) throw Error('Offline'); return dashboard(); });
+    await tick();
+    const retry = app.render().find(node => node.type === 'Button' && node.props.children === 'Try again');
+    assert.ok(retry); (retry.props.onClick || retry.props.onPress)(); app.render(); await tick();
+    assert.equal(app.calls.length, 2); assert.equal(app.calls[1][1].pharmacy_id, 13);
+    assert.equal(app.render().find(node => node.type === 'BillingScreen').props.pharmacyId, 13);
   });
 }
