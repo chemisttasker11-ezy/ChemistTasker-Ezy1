@@ -34,7 +34,8 @@ from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
     discover_dm_contacts,
 )
-from infrastructure.file_validation import ATTACHMENT_UPLOAD_POLICY, validate_uploaded_file
+from chat.attachment_security import AttachmentScanUnavailable, validate_chat_attachments
+from chat.attachment_storage import PRIVATE_PREFIX
 from datetime import date
 from django.db import transaction
 from users.models import OrganizationMembership, User
@@ -639,10 +640,9 @@ class ConversationViewSet(mixins.ListModelMixin,
         sender_membership = my_part.membership
         if attachments:
             # Reject an invalid batch before saving any message, file or callback.
+            validate_chat_attachments(attachments)
             for attachment_file in attachments:
-                validate_uploaded_file(attachment_file, ATTACHMENT_UPLOAD_POLICY, "attachment")
-            for attachment_file in attachments:
-                msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body if not created_messages else "", attachment=attachment_file, attachment_filename=attachment_file.name)
+                msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body if not created_messages else "", attachment=attachment_file, attachment_filename=attachment_file.name, attachment_scan_state='clean')
                 created_messages.append(msg)
         elif body:
             msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body)
@@ -692,6 +692,8 @@ class MessageViewSet(viewsets.ModelViewSet):
         message = self.get_object()  # get_queryset enforces active room access.
         if message.is_deleted or not message.attachment:
             raise Http404
+        if message.attachment_scan_state != 'clean' or not message.attachment.name.startswith(PRIVATE_PREFIX):
+            raise Http404
         filename = os.path.basename(message.attachment_filename or message.attachment.name)
         media_type = mimetypes.guess_type(filename)[0] or 'application/octet-stream'
         inline = media_type in {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
@@ -737,7 +739,7 @@ class MessageViewSet(viewsets.ModelViewSet):
 
         attachment_file = request.FILES.get("attachment") if request.FILES else None
         if attachment_file:
-            validate_uploaded_file(attachment_file, ATTACHMENT_UPLOAD_POLICY, "attachment")
+            validate_chat_attachments([attachment_file])
 
         msg = Message.objects.create(
             conversation=conversation,
@@ -745,6 +747,7 @@ class MessageViewSet(viewsets.ModelViewSet):
             body=body,
             attachment=attachment_file,
             attachment_filename=attachment_file.name if attachment_file else None,
+            attachment_scan_state='clean' if attachment_file else 'unverified',
         )
         Conversation.objects.filter(pk=conversation.id).update(updated_at=msg.created_at)
         serializer = self.get_serializer(msg)

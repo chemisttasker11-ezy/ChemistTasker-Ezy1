@@ -567,6 +567,13 @@ CSRF_COOKIE_SAMESITE = env("CSRF_COOKIE_SAMESITE", default="Lax")
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+# Chat file release is fail-closed unless the trusted scanner and private storage are configured.
+CHAT_CLAMD_HOST = env('CHAT_CLAMD_HOST', default='').strip()
+CHAT_CLAMD_PORT = env.int('CHAT_CLAMD_PORT', default=3310)
+CHAT_CLAMD_UNIX_SOCKET = env('CHAT_CLAMD_UNIX_SOCKET', default='').strip()
+CHAT_SCAN_TIMEOUT_SECONDS = env.int('CHAT_SCAN_TIMEOUT_SECONDS', default=20)
+CHAT_PRIVATE_MEDIA_ROOT = env('CHAT_PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_chat_files'))
+CHAT_PRIVATE_AZURE_CONTAINER = env('CHAT_PRIVATE_AZURE_CONTAINER', default='').strip()
 
 _azure_storage_required = [
     env("AZURE_ACCOUNT_NAME", default="").strip(),

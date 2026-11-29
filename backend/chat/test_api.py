@@ -450,10 +450,15 @@ class ChatAttachmentTests(ChatBase):
         super().setUp()
         media = TemporaryDirectory()
         self.addCleanup(media.cleanup)
-        settings_override = override_settings(MEDIA_ROOT=media.name)
+        private = TemporaryDirectory()
+        self.addCleanup(private.cleanup)
+        settings_override = override_settings(MEDIA_ROOT=media.name, CHAT_PRIVATE_MEDIA_ROOT=private.name, USE_AZURE_STORAGE=False)
         settings_override.enable()
         self.addCleanup(settings_override.disable)
-        self.media_root = Path(media.name)
+        self.media_root = Path(private.name)
+        self.scanner = patch('chat.attachment_security.scan_chat_file', autospec=True)
+        self.scan = self.scanner.start()
+        self.addCleanup(self.scanner.stop)
         self.room = self.dm(self.alice, self.bob).json()["id"]
         self.urls = (f"{ROOMS}{self.room}/messages/", MESSAGES)
 
@@ -503,7 +508,10 @@ class ChatAttachmentTests(ChatBase):
         protected = f"{MESSAGES}{message.pk}/attachment/"
         self.assertEqual(upload.data["attachment_url"], protected)
         self.assertEqual(upload.data["attachment"], protected)
-        self.assertNotIn(message.attachment.url, str(upload.data))
+        self.assertNotIn(message.attachment.name, str(upload.data))
+        with self.assertRaises(NotImplementedError):
+            _ = message.attachment.url
+        self.assertEqual(upload.data["attachment_status"], "clean")
         for stranger in (self.no_role,):
             self.assertEqual(client_for(stranger).get(protected).status_code, 404)
         self.assertIn(client_for().get(protected).status_code, (401, 403))
@@ -1467,3 +1475,6 @@ class PrivateChatBlockTests(ChatBase):
         self.assertEqual(alice.get(f'{ROOMS}{self.room}/').status_code, 200)
         self.assertFalse(alice.get(f'{ROOMS}{self.room}/').data['can_write'])
         self.assertEqual(bob.get(f'{ROOMS}{self.room}/').status_code, 404)
+
+
+    # Scanner behavior is tested separately with the real wire protocol.

@@ -2,6 +2,7 @@
 from django.db import models
 from django.conf import settings
 from chat.uploads import chat_upload_path
+from chat.attachment_storage import ChatAttachmentStorage
 from memberships.models import Membership
 
 
@@ -106,7 +107,8 @@ class Message(models.Model):
                                null=True, blank=True,
                                related_name='sent_messages')
     body = models.TextField(blank=True)
-    attachment = models.FileField(upload_to=chat_upload_path, null=True, blank=True)
+    attachment = models.FileField(upload_to=chat_upload_path, storage=ChatAttachmentStorage(), null=True, blank=True)
+    attachment_scan_state = models.CharField(max_length=16, default='unverified', choices=[('unverified', 'Unverified'), ('clean', 'Clean'), ('rejected', 'Rejected')])
     attachment_filename = models.CharField(max_length=255, null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)

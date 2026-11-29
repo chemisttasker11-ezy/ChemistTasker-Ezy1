@@ -5,7 +5,20 @@ from django.utils import timezone
 from chat.models import ChatReport, Message
 
 
-admin.site.register(Message)
+@admin.register(Message)
+class MessageAdmin(admin.ModelAdmin):
+    # Do not let generic admin forms bypass the scanner or mutate evidence.
+    exclude = ('attachment',)
+    readonly_fields = ('attachment_scan_state', 'attachment_filename')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(ChatReport)

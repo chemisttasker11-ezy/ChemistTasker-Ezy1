@@ -19,6 +19,7 @@ from chat.policy import (
 )
 from users.presentation import _chat_member_identity
 from chat.text import chat_display_name, mask_chat_email
+from chat.attachment_storage import PRIVATE_PREFIX
 from notifications.chat_preferences import active_chat_mutes
 
 
@@ -89,12 +90,13 @@ class MessageSerializer(serializers.ModelSerializer):
     attachment_url = serializers.SerializerMethodField()
     reactions = ReactionSerializer(many=True, read_only=True)
     attachment_filename = serializers.SerializerMethodField()
+    attachment_status = serializers.SerializerMethodField()
     is_pinned = serializers.SerializerMethodField()
     class Meta:
         model = Message
         fields = [
             "id", "conversation", "sender", "body", "attachment", "attachment_url",
-            "attachment_filename", "created_at", "is_deleted", "is_edited",
+            "attachment_filename", "attachment_status", "created_at", "is_deleted", "is_edited",
             "original_body", "reactions", "reaction_revision", "is_pinned",
         ]
         read_only_fields = fields
@@ -113,9 +115,18 @@ class MessageSerializer(serializers.ModelSerializer):
             data['attachment_filename'] = mask_chat_email(data['attachment_filename'])
         return data
     def get_attachment_url(self, obj):
-        if obj.is_deleted or not obj.attachment:
+        if self.get_attachment_status(obj) != "clean":
             return None
         return reverse('api_v1:message-attachment', kwargs={'pk': obj.pk})
+
+    def get_attachment_status(self, obj):
+        if obj.is_deleted or not obj.attachment:
+            return None
+        if obj.attachment_scan_state == "rejected":
+            return "rejected"
+        if obj.attachment_scan_state == "clean" and obj.attachment.name.startswith(PRIVATE_PREFIX):
+            return "clean"
+        return "pending_review"
 
     def get_attachment(self, obj):
         return self.get_attachment_url(obj)
