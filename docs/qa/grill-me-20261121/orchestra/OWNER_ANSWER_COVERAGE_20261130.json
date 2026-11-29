@@ -4,11 +4,13 @@
   "missing": [],
   "extra": [],
   "errors": [],
-  "source_commit": "87d44765bd6edf42c37edb0c6d2d0993c8e867f0",
+  "initial_inventory_commit": "87d44765bd6edf42c37edb0c6d2d0993c8e867f0",
+  "reviewed_application_followup_commit": "6e4bdd2581a2812fdd20e9f85073516122e51ee2",
+  "answer_source_sha256": "54ec92dfe2bb1d745c158db70bcf06065f4fa51f75590719974620fa9fa6a76c",
   "files": {
-    "ANSWER_TRACE_001_130_20261130.md": "4dda8cb3b4b0c8ef44dc912bfff94468ad6f2a43bbdc85154bf3de6cfe8575c8",
+    "ANSWER_TRACE_001_130_20261130.md": "14286ae26dfc7a07f54ae7f6114f25c8767a249f5aa4bbccc7996ce635390775",
     "ANSWER_TRACE_131_260_20261130.md": "8e9bad3aa589e07a60b0c5ecea6168eeaf79a19a81f31091f2eaad88e9878bac",
     "OWNER_ANSWER_TRACE_261_379_20261130.md": "f86fa9dbf9b56e6e1c66b9894a873d86f1d55d31665387855356b0072cd6549c"
   },
-  "validation": "379 exact ordinals and exact source IDs, including composite IDs; no omissions or duplicates. Coverage is not whole-requirement acceptance."
+  "validation": "379 exact ordinals and exact original source IDs, including composite IDs; no omissions or duplicated ordinals. File hashes cover the checked-in trace content including row 126 post-reference addendum. Coverage is not whole-requirement acceptance."
 }
