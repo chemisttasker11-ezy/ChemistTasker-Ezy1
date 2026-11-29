@@ -12,6 +12,8 @@ import {
   likeExplorerPost,
   unlikeExplorerPost,
   updateExplorerPost,
+  renewExplorerPost,
+  confirmExplorerAvailability,
   updateOnboardingForm,
 } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -436,6 +438,8 @@ export function TalentBoardInner({
   }, [pendingStore]);
 
   const [existingPostId, setExistingPostId] = useState<number | null>(null);
+  const [pitchClocks, setPitchClocks] = useState<{ expiry?: string; confirmationDue?: string | null; availabilityExpiry?: string | null } | null>(null);
+  const [pitchClockNotice, setPitchClockNotice] = useState<string | null>(null);
   const [existingReferenceCode, setExistingReferenceCode] = useState<string | null>(null);
   const [deleteConfirmState, setDeleteConfirmState] = useState<{
     open: boolean;
@@ -511,6 +515,8 @@ export function TalentBoardInner({
   }, [user?.id, normalizedRole]);
 
   const resetPitchForm = useCallback(() => {
+    setPitchClocks(null);
+    setPitchClockNotice(null);
     setPitchForm({
       headline: '',
       body: '',
@@ -609,6 +615,7 @@ export function TalentBoardInner({
           mine.postKind ||
           (mine.availabilityMode === 'FULL_TIME_NOTICE' ? 'FULL_TIME_APPLICATION' : 'AVAILABILITY');
         setExistingPostId(mine.id);
+        setPitchClocks({ expiry: mine.expiresAt, confirmationDue: mine.availabilityConfirmationDueAt, availabilityExpiry: mine.availabilityExpiresAt });
         activeEditorPostIdRef.current = mine.id;
         setExistingReferenceCode(mine.referenceCode || (mine.id ? `REF-${mine.id}` : null));
         setPitchForm((prev) => ({
@@ -677,6 +684,38 @@ export function TalentBoardInner({
     if (pitchForm.googlePlaceId) form.append('google_place_id', pitchForm.googlePlaceId);
     await updateOnboardingForm(safeRole, form);
   }, [isOtherStaff, isPharmacist, pitchForm]);
+
+  const handlePitchClock = async (operation: 'renew' | 'confirm') => {
+    if (!existingPostId || !pitchClocks || saveInFlightRef.current || deleteInFlightRef.current ||
+        deleteConfirmState.open || pitchDefaultsReady.current !== `${user?.id}:${normalizedRole}`) return;
+    const generation = ++saveGeneration.current;
+    const account = pitchAccount;
+    const signal = pitchAbortRef.current.signal;
+    const isCurrent = () => isMountedRef.current && saveGeneration.current === generation &&
+      pitchAccountRef.current === account && !signal.aborted;
+    saveInFlightRef.current = true;
+    setPitchSaving(true);
+    setPitchError(null);
+    setPitchClockNotice(null);
+    try {
+      if (operation === 'confirm') {
+        const result = await confirmExplorerAvailability(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks({ expiry: result.expires_at, confirmationDue: result.availability_confirmation_due_at, availabilityExpiry: result.availability_expires_at });
+        setPitchClockNotice('Availability confirmed. Your listing renewal date is unchanged.');
+      } else {
+        const result = await renewExplorerPost(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks((prev) => ({ ...prev, expiry: result.expires_at }));
+        setPitchClockNotice('Listing renewed for 30 days. Availability confirmation is separate.');
+      }
+      await reload().catch(() => undefined);
+    } catch (err: any) {
+      if (isCurrent()) setPitchError(err?.payload?.detail || err?.message || 'Could not update your listing. Try again.');
+    } finally {
+      if (isCurrent()) { saveInFlightRef.current = false; setPitchSaving(false); }
+    }
+  };
 
   const handlePitchSave = async () => {
     if (saveInFlightRef.current || deleteInFlightRef.current || activeDeleteTokenRef.current !== null || deleteConfirmState.open) {
@@ -1164,6 +1203,10 @@ export function TalentBoardInner({
           });
         }}
         onSave={handlePitchSave}
+        pitchClocks={pitchClocks}
+        pitchClockNotice={pitchClockNotice}
+        onRenewPitch={() => void handlePitchClock('renew')}
+        onConfirmAvailability={() => void handlePitchClock('confirm')}
         isExplorer={isExplorer}
         existingPostId={existingPostId}
         existingReferenceCode={existingReferenceCode}

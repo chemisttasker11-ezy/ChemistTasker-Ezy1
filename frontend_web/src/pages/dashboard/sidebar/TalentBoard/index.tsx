@@ -36,6 +36,8 @@ import {
   unlikeExplorerPost,
   updateOnboardingForm,
   updateExplorerPost,
+  renewExplorerPost,
+  confirmExplorerAvailability,
 } from "@chemisttasker/shared-core";
 import { otherStaffRoleLabel } from "../../../../utils/roleLabels";
 
@@ -322,6 +324,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const [pitchSaving, setPitchSaving] = useState(false);
   const [pitchError, setPitchError] = useState<string | null>(null);
   const [existingPostId, setExistingPostId] = useState<number | null>(null);
+  const [pitchClocks, setPitchClocks] = useState<{ expiry?: string; confirmationDue?: string | null; availabilityExpiry?: string | null } | null>(null);
+  const [pitchClockNotice, setPitchClockNotice] = useState<string | null>(null);
   const [roleTitle, setRoleTitle] = useState<string>("New to pharmacy");
   const [explorerProfileId, setExplorerProfileId] = useState<number | null>(null);
   const [pitchForm, setPitchForm] = useState<PitchFormState>({
@@ -391,6 +395,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     (isExplorer || ((isPharmacist || isOtherStaff) && staffPublicAccess));
 
   const resetPitchForm = useCallback(() => {
+    setPitchClocks(null);
+    setPitchClockNotice(null);
       setPitchForm({
         headline: "",
         body: "",
@@ -520,6 +526,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           mine.postKind ||
           (mine.availabilityMode === "FULL_TIME_NOTICE" ? "FULL_TIME_APPLICATION" : "AVAILABILITY");
         setExistingPostId(mine.id);
+        setPitchClocks({ expiry: mine.expiresAt, confirmationDue: mine.availabilityConfirmationDueAt, availabilityExpiry: mine.availabilityExpiresAt });
         setPitchForm((prev) => ({
           ...prev,
           headline: mine.headline || prev.headline,
@@ -655,6 +662,36 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
       await loadPitchDefaults();
     } catch (err: any) {
       if (isCurrent()) setPitchError(err?.message || "Could not review your original pitch.");
+    } finally {
+      pitchSavingRef.current = false;
+      if (isCurrent()) setPitchSaving(false);
+    }
+  };
+
+  const handlePitchClock = async (operation: "renew" | "confirm") => {
+    if (!existingPostId || !pitchClocks || pitchSavingRef.current || !pitchReady || pitchNeedsRecovery || (pendingPitch && !pendingPitch.acknowledged)) return;
+    const account = pitchAccount;
+    const signal = pitchAbortRef.current.signal;
+    const isCurrent = () => pitchAccountRef.current === account && !signal.aborted;
+    pitchSavingRef.current = true;
+    setPitchSaving(true);
+    setPitchError(null);
+    setPitchClockNotice(null);
+    try {
+      if (operation === "confirm") {
+        const result = await confirmExplorerAvailability(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks({ expiry: result.expires_at, confirmationDue: result.availability_confirmation_due_at, availabilityExpiry: result.availability_expires_at });
+        setPitchClockNotice("Availability confirmed. Your listing renewal date is unchanged.");
+      } else {
+        const result = await renewExplorerPost(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks((prev) => ({ ...prev, expiry: result.expires_at }));
+        setPitchClockNotice("Listing renewed for 30 days. Availability confirmation is separate.");
+      }
+      await reload().catch(() => undefined);
+    } catch (err: any) {
+      if (isCurrent()) setPitchError(err?.payload?.detail || err?.message || "Could not update your listing. Try again.");
     } finally {
       pitchSavingRef.current = false;
       if (isCurrent()) setPitchSaving(false);
@@ -1058,6 +1095,10 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           open={pitchOpen}
           onClose={() => setPitchOpen(false)}
           onSave={handlePitchSave}
+          pitchClocks={pitchClocks}
+          pitchClockNotice={pitchClockNotice}
+          onRenewPitch={() => void handlePitchClock('renew')}
+          onConfirmAvailability={() => void handlePitchClock('confirm')}
           onDelete={async () => {
             if (!existingPostId) return;
             const account = pitchAccount;
