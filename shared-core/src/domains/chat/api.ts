@@ -305,3 +305,23 @@ export function submitChatReport(target: ChatReportTarget, reason: ChatReportRea
         body: JSON.stringify({ reason, details, ...(target.kind === 'user' ? { user_id: target.userId } : {}) }),
     });
 }
+
+export type BlockedChatContact = { user_id: number; name: string; created_at: string };
+
+export function getBlockedChatContacts() {
+    return fetchApi<{ results: BlockedChatContact[] }>('/rooms/blocked-contacts/');
+}
+
+export function blockChatContact(roomId: number, userId: number) {
+    if (![roomId, userId].every(id => Number.isSafeInteger(id) && id > 0)) {
+        throw new Error('Invalid chat block target.');
+    }
+    return fetchApi<{ detail: string }>(`/rooms/${roomId}/block-user/`, {
+        method: 'POST', body: JSON.stringify({ user_id: userId }),
+    });
+}
+
+export function unblockChatContact(userId: number) {
+    if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error('Invalid chat block target.');
+    return fetchApi<void>(`/rooms/blocked-contacts/${userId}/`, { method: 'DELETE' });
+}

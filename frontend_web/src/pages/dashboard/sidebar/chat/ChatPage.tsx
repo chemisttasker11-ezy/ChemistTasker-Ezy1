@@ -924,7 +924,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   return (
     <Box className={rootClassName}>
       <ChatSidebar
-        notificationControl={user?.id != null ? <ChatMuteControl key={String(user.id)} /> : null}
+        notificationControl={user?.id != null ? <ChatMuteControl key={String(user.id)} onBlocksChanged={() => setLoadAttempt(n => n + 1)} /> : null}
         rooms={rooms}
         pharmacies={pharmacies}
         myMemberships={myMemberships}
@@ -952,6 +952,14 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
       {showConversation ? (
         activeRoom ? (
           <ConversationPanel
+            onBlocked={(roomId, isDirect) => {
+              const directIds = new Set(rooms.filter(room => room.type === 'DM').map(room => room.id));
+              if (isDirect) { directIds.add(roomId); setActiveRoomId(null); }
+              setRooms(previous => previous.filter(room => !directIds.has(room.id)));
+              setMessagesMap(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !directIds.has(Number(id)))));
+              setLoadAttempt(n => n + 1);
+              void refreshUnreadCount();
+            }}
             key={`${user?.id ?? 'signed-out'}:${activeRoom.id}`}
             notificationControl={user?.id != null ? <ChatMuteControl key={`${user.id}:${activeRoom.id}`} roomId={activeRoom.id} /> : null}
             activeRoom={activeRoom}

@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Button, Dialog, IconButton, Portal, Text } from 'react-native-paper';
 import { chatDomain } from '@chemisttasker/shared-core';
+import { BlockedContactsPanel } from './ChatPrivacyControls';
 import { getSessionGeneration } from '@/utils/authSession';
 
 type State = Awaited<ReturnType<typeof chatDomain.getChatMute>>;
 type Duration = Parameters<typeof chatDomain.setChatMute>[0];
 
-export default function ChatMuteControl({ roomId }: { roomId?: number }) {
+export default function ChatMuteControl({ roomId, onBlocksChanged }: { roomId?: number; onBlocksChanged?: () => void }) {
   const label = roomId === undefined ? 'All chat notifications' : 'Conversation notifications';
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State | null>(null);
@@ -67,6 +68,7 @@ export default function ChatMuteControl({ roomId }: { roomId?: number }) {
             {state && chatDomain.CHAT_MUTE_CHOICES.map(choice => (
               <Button key={choice.value} disabled={busy} mode="outlined" onPress={() => void save(choice.value)}>{choice.label}</Button>
             ))}
+            {roomId === undefined && open && <BlockedContactsPanel onChanged={onBlocksChanged} />}
           </ScrollView>
         </Dialog.ScrollArea>
         <Dialog.Actions><Button disabled={busy} onPress={() => setOpen(false)}>Close</Button></Dialog.Actions>

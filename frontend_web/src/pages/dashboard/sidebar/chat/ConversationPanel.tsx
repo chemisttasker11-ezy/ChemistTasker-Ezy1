@@ -30,6 +30,7 @@ type ShiftContactUser = Omit<UserLite, 'first_name' | 'last_name' | 'email'> & {
 type Props = {
   activeRoom: ChatRoom;
   notificationControl?: ReactNode;
+  onBlocked?: (roomId: number, isDirect: boolean) => void;
   pharmacies: PharmacyRef[];
   myMemberships: Membership[];
   messages: ChatMessage[];
@@ -63,6 +64,7 @@ type Props = {
 export const ConversationPanel: FC<Props> = ({
   activeRoom,
   notificationControl,
+  onBlocked,
   pharmacies,
   myMemberships,
   messages,
@@ -353,7 +355,7 @@ return 'Direct Message';
         onRequestEdit={(message) => composerRef.current?.startEdit(message)}
         onRequestDelete={setDeleting}
         registerMessage={(id, el) => { if (el) messageRefs.current[id] = el; else delete messageRefs.current[id]; }}
-        bubbleActions={{ currentUserId, onStartDm, onReact, onTogglePin, resolveUserName }}
+        bubbleActions={{ currentUserId, onStartDm, onReact, onTogglePin, resolveUserName, onBlocked }}
       />
 
       {readOnly ? <Box role="status" sx={{ p: 2, color: 'var(--chat-muted)' }}>This conversation is read-only. You can still view its history.</Box> : <MessageComposer

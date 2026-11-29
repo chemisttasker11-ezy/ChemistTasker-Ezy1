@@ -5,7 +5,7 @@ import { MessageBubble } from './MessageBubble';
 import type { ChatMessage, UserLite } from './types';
 import { EMOJI_FONT, dayLabel, initialsOf, layoutMessages } from './chatFormat';
 
-type BubbleActions = Pick<ComponentProps<typeof MessageBubble>, 'onStartDm' | 'onReact' | 'onTogglePin' | 'resolveUserName' | 'currentUserId'>;
+type BubbleActions = Pick<ComponentProps<typeof MessageBubble>, 'onStartDm' | 'onReact' | 'onTogglePin' | 'resolveUserName' | 'currentUserId' | 'onBlocked'>;
 
 /** The scrolling message log: loaders, empty state, day separators, "New messages", bubbles and the typing bubble. */
 export function ConversationMessageList({

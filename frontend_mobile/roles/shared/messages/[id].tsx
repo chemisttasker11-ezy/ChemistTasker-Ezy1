@@ -31,6 +31,7 @@ import { getActiveRoomId, setActiveRoomId } from '../chat/activeRoomState';
 import { displayNameFromUser } from '../chat/displayName';
 import ChatMuteControl from '../chat/ChatMuteControl';
 import ChatReportDialog from '../chat/ChatReportDialog';
+import { BlockContactDialog } from '../chat/ChatPrivacyControls';
 import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
 import { isNextPageForRoom, mergeOlderMessages, shouldAutoFollowMessage } from './messageHistory';
 
@@ -144,11 +145,12 @@ export default function SharedMessageDetailScreen() {
     const sendScopeRef = useRef(0);
     const [menuFor, setMenuFor] = useState<number | null>(null);
     const [report, setReport] = useState<{ scope: string; target: chatDomain.ChatReportTarget } | null>(null);
+    const [block, setBlock] = useState<{ scope: string; userId: number } | null>(null);
     const [customReaction, setCustomReaction] = useState<{ messageId: number; scope: string; text: string } | null>(null);
     const pendingReactions = useRef(new Set<string>());
     const [snackbar, setSnackbar] = useState<string | null>(null);
     const [roomPinned, setRoomPinned] = useState<boolean>(false);
-    const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean;moderate:boolean}|null>(null);
+    const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean;moderate:boolean;direct:boolean}|null>(null);
     const [typingUsernames, setTypingUsernames] = useState<string[]>([]);
     const typingSentRef = useRef(0);
     const [lastReadAt, setLastReadAt] = useState<string | null>(null);
@@ -182,6 +184,7 @@ export default function SharedMessageDetailScreen() {
         setMenuFor(null);
         setCustomReaction(null);
         setReport(null);
+        setBlock(null);
         setRoomPinned(false);
         setTypingUsernames([]);
         setSnackbar(null);
@@ -340,7 +343,7 @@ export default function SharedMessageDetailScreen() {
             setMessages(current => mergeOlderMessages(current, rows.map((msg: any, idx: number) => mapMessage(msg, roomId, idx))));
             setMessagesRoomId(roomId);
             setMessagesAccountId(requestedAccountId);
-            setWritePermission({scope: `${requestedAccountId}:${roomId}`, allowed: detail.can_write === true, moderate: detail.can_moderate === true});
+            setWritePermission({scope: `${requestedAccountId}:${roomId}`, allowed: detail.can_write === true, moderate: detail.can_moderate === true, direct: detail.type === 'DM'});
             const next = (data as any)?.next ?? null;
             setNextHistoryUrl(isNextPageForRoom(next, roomId) ? next : null);
             if ((data as any)?.my_last_read_at) setLastReadAt((data as any).my_last_read_at);
@@ -855,6 +858,10 @@ const pinnedMessage = useMemo(() => {
                     onDismiss={() => setMenuFor(null)}
                     anchor={<View style={{ width: 1, height: 1 }} />}
                 >
+                    {mayReport && reportUserId != null && <Menu.Item leadingIcon="block-helper" onPress={() => {
+                        setMenuFor(null);
+                        setBlock({ scope: currentComposerScope, userId: reportUserId });
+                    }} title="Block direct messages" />}
                     {mayReport && <Menu.Item leadingIcon="flag-outline" onPress={() => {
                         setMenuFor(null);
                         setReport({ scope: currentComposerScope, target: { kind: 'message', messageId: Number(item.id) } });
@@ -1037,6 +1044,12 @@ const pinnedMessage = useMemo(() => {
                 </Surface>}
             </KeyboardAvoidingView>
 
+            {block?.scope === currentComposerScope && messagesAccountId === (user?.id ?? null) && messagesRoomId === currentRoomId && <BlockContactDialog key={currentComposerScope} roomId={currentRoomId} userId={block.userId} onClose={() => setBlock(null)} onBlocked={() => {
+                setBlock(null);
+                if (writePermission?.scope === currentComposerScope && writePermission.direct) {
+                    setMessages([]); setWritePermission(null); router.back();
+                } else setSnackbar('Direct messages blocked. Shared chats are unchanged.');
+            }} />}
             {report?.scope === currentComposerScope && messagesAccountId === (user?.id ?? null) && messagesRoomId === currentRoomId && <ChatReportDialog key={currentComposerScope + ':' + report.target.kind} target={report.target} onClose={() => setReport(null)} />}
             <Portal>
                 <Dialog visible={canWrite && customReaction?.scope === currentComposerScope &&

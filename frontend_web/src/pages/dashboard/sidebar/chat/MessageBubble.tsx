@@ -1,10 +1,11 @@
 import { FC, useMemo, useState } from 'react';
 import { Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, TextField, Tooltip, Typography } from '@mui/material';
-import { Copy, FileText, Flag, MessageCircle, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
+import { Ban, Copy, FileText, Flag, MessageCircle, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
 import type { ChatMessage, UserLite } from './types';
 import { API_BASE_URL } from '../../../../constants/api';
 import { downloadChatAttachment, chatDomain } from '@chemisttasker/shared-core';
 import { ChatReportDialog } from './ChatReportDialog';
+import { BlockContactDialog } from './ChatPrivacyControls';
 import {
   EMOJI_FONT,
   REACTIONS,
@@ -49,6 +50,7 @@ type Props = {
   onRequestDelete: (message: ChatMessage) => void;
   onReact: (messageId: number, reaction: string) => void;
   onTogglePin: (target: 'conversation' | 'message', messageId?: number) => void;
+  onBlocked?: (roomId: number, isDirect: boolean) => void;
   innerRef?: (node: HTMLDivElement | null) => void;
   resolveMemberDetails?: (membershipId: number | null) => UserLite | null;
   resolveUserName?: (userId: number) => string | null;
@@ -79,6 +81,7 @@ export const MessageBubble: FC<Props> = ({
   onRequestDelete,
   onReact,
   onTogglePin,
+  onBlocked,
   innerRef,
   resolveMemberDetails,
   resolveUserName,
@@ -88,6 +91,7 @@ export const MessageBubble: FC<Props> = ({
   const [customReaction, setCustomReaction] = useState<{ scope: string; text: string } | null>(null);
   const customOpen = !readOnly && !msg.is_deleted && customReaction?.scope === reactionScope;
   const [report, setReport] = useState<{ scope: string; target: chatDomain.ChatReportTarget } | null>(null);
+  const [block, setBlock] = useState<{ scope: string; userId: number } | null>(null);
   const [pinnedOpen, setPinnedOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
@@ -208,6 +212,7 @@ export const MessageBubble: FC<Props> = ({
           {mayReport && reportUserId != null && <ToolButton label="Report participant" onClick={() => setReport({ scope: reactionScope, target: { kind: 'user', roomId: msg.conversation, userId: reportUserId } })}><Flag size={16} /></ToolButton>}
         </>
       )}
+      {mayReport && reportUserId != null && <ToolButton label="Block direct messages" onClick={() => setBlock({ scope: reactionScope, userId: reportUserId })}><Ban size={16} /></ToolButton>}
       {mayReport && <ToolButton label="Report message" onClick={() => setReport({ scope: reactionScope, target: { kind: 'message', messageId: msg.id } })}><Flag size={16} /></ToolButton>}
       {!isMe && canModerate && <ToolButton label="Remove message as administrator" onClick={() => onRequestDelete(msg)}><Trash2 size={16} /></ToolButton>}
       {pickerOpen && (
@@ -323,9 +328,11 @@ export const MessageBubble: FC<Props> = ({
             </Box>
           )}
           {!readOnly && toolbar}
+          {readOnly && mayReport && reportUserId != null && <ToolButton label="Block direct messages" onClick={() => setBlock({ scope: reactionScope, userId: reportUserId })}><Ban size={16} /></ToolButton>}
           {readOnly && mayReport && <ToolButton label="Report message" onClick={() => setReport({ scope: reactionScope, target: { kind: 'message', messageId: msg.id } })}><Flag size={16} /></ToolButton>}
         </Box>
 
+        {mayReport && block?.scope === reactionScope && <BlockContactDialog key={reactionScope} roomId={msg.conversation} userId={block.userId} onClose={() => setBlock(null)} onBlocked={() => { setBlock(null); onBlocked?.(msg.conversation, !isGroupRoom); }} />}
         {mayReport && reportUserId != null && report?.scope === reactionScope && <ChatReportDialog key={reactionScope + ':' + report.target.kind} target={report.target} onClose={() => setReport(null)} />}
         {groupedReactions.length > 0 && (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: '-6px', px: 1, position: 'relative', zIndex: 1, justifyContent: isMe ? 'flex-end' : 'flex-start' }}>

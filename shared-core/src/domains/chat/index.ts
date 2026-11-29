@@ -41,4 +41,8 @@ export {
   submitChatReport,
   type ChatReportTarget,
   type ChatReportReason,
+  type BlockedChatContact,
+  getBlockedChatContacts,
+  blockChatContact,
+  unblockChatContact,
 } from './api';

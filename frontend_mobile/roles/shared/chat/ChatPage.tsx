@@ -236,7 +236,7 @@ export default function ChatPage() {
         </View>
       ) : (
       <ChatSidebar
-        notificationControl={accountId != null ? <ChatMuteControl key={String(accountId)} /> : null}
+        notificationControl={accountId != null ? <ChatMuteControl key={String(accountId)} onBlocksChanged={() => void reload()} /> : null}
         rooms={sortedRooms}
         search={search}
         onSearchChange={setSearch}

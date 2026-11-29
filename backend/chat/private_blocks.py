@@ -92,6 +92,5 @@ def block_chat_contact(*, actor_id, room_id, target_id):
 @transaction.atomic
 def unblock_chat_contact(actor_id, target_id):
     # Only the actor's own row can be removed; never disclose the other party's preference.
-    if ChatBlock.objects.filter(blocker_id=actor_id, blocked_id=target_id).exists():
-        lock_chat_pair(actor_id, target_id)
-        ChatBlock.objects.filter(blocker_id=actor_id, blocked_id=target_id).delete()
+    lock_chat_pair(actor_id, target_id)
+    ChatBlock.objects.filter(blocker_id=actor_id, blocked_id=target_id).delete()

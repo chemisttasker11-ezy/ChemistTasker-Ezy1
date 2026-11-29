@@ -189,3 +189,26 @@ describe('private chat reports', () => {
         expect(fetchImpl).toHaveBeenCalledTimes(2);
     });
 });
+
+describe('private chat blocks', () => {
+    it('uses the authenticated owner scope and validates target IDs', async () => {
+        const { getBlockedChatContacts, blockChatContact, unblockChatContact } = await import('./api');
+        const fetchImpl = vi.fn(async (_url: string, options?: RequestInit) =>
+            options?.method === 'DELETE' ? new Response(null, { status: 204 }) :
+                new Response(JSON.stringify({ results: [] }), { headers: { 'content-type': 'application/json' } }));
+        configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'fixture-token', fetchImpl });
+        expect(await getBlockedChatContacts()).toEqual({ results: [] });
+        await blockChatContact(12, 30);
+        await unblockChatContact(30);
+        const calls = fetchImpl.mock.calls as unknown as [string, RequestInit][];
+        expect(calls.map(([url]) => new URL(String(url)).pathname)).toEqual([
+            '/api/v1/rooms/blocked-contacts/', '/api/v1/rooms/12/block-user/', '/api/v1/rooms/blocked-contacts/30/',
+        ]);
+        expect(calls[1][1].method).toBe('POST');
+        expect(JSON.parse(calls[1][1].body as string)).toEqual({ user_id: 30 });
+        expect(calls[2][1].method).toBe('DELETE');
+        expect(() => blockChatContact(0, 30)).toThrow('Invalid chat block target.');
+        expect(() => unblockChatContact(-1)).toThrow('Invalid chat block target.');
+        expect(fetchImpl).toHaveBeenCalledTimes(3);
+    });
+});

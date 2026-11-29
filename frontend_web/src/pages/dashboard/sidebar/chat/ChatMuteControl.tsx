@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { Bell, BellOff } from 'lucide-react';
 import { chatDomain } from '@chemisttasker/shared-core';
+import { BlockedContactsPanel } from './ChatPrivacyControls';
 
 type State = Awaited<ReturnType<typeof chatDomain.getChatMute>>;
 type Duration = Parameters<typeof chatDomain.setChatMute>[0];
 
 /** Each mounted control belongs to one authenticated account and one scope. */
-export function ChatMuteControl({ roomId }: { roomId?: number }) {
+export function ChatMuteControl({ roomId, onBlocksChanged }: { roomId?: number; onBlocksChanged?: () => void }) {
   const label = roomId === undefined ? 'All chat notifications' : 'Conversation notifications';
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State | null>(null);
@@ -71,6 +72,7 @@ export function ChatMuteControl({ roomId }: { roomId?: number }) {
           {state && chatDomain.CHAT_MUTE_CHOICES.map(choice => (
             <Button key={choice.value} disabled={busy} variant="outlined" onClick={() => void save(choice.value)}>{choice.label}</Button>
           ))}
+          {roomId === undefined && open && <BlockedContactsPanel onChanged={onBlocksChanged} />}
         </Stack>
       </DialogContent>
       <DialogActions><Button disabled={busy} onClick={() => setOpen(false)}>Close</Button></DialogActions>
