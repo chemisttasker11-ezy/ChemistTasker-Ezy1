@@ -1211,6 +1211,11 @@ export interface ChatMessageApi {
 
 export interface ChatRoomApi {
     can_write?: boolean;
+    can_manage?: boolean;
+    can_delete?: boolean;
+    can_moderate?: boolean;
+    my_is_admin?: boolean;
+    created_by_user_id?: number | null;
     id: number;
     type: 'GROUP' | 'DM';
     title: string;
@@ -1273,6 +1278,11 @@ export type ChatMessage = {
 
 export type ChatRoom = {
     can_write?: boolean;
+    can_manage?: boolean;
+    can_delete?: boolean;
+    can_moderate?: boolean;
+    my_is_admin?: boolean;
+    created_by_user_id?: number | null;
     id: number;
     type: 'GROUP' | 'DM';
     title: string;

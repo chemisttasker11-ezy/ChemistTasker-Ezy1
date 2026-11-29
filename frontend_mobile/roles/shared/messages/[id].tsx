@@ -143,7 +143,7 @@ export default function SharedMessageDetailScreen() {
     const [menuFor, setMenuFor] = useState<number | null>(null);
     const [snackbar, setSnackbar] = useState<string | null>(null);
     const [roomPinned, setRoomPinned] = useState<boolean>(false);
-    const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean}|null>(null);
+    const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean;moderate:boolean}|null>(null);
     const [typingUsernames, setTypingUsernames] = useState<string[]>([]);
     const typingSentRef = useRef(0);
     const [lastReadAt, setLastReadAt] = useState<string | null>(null);
@@ -169,6 +169,7 @@ export default function SharedMessageDetailScreen() {
     const currentComposerScope = `${user?.id ?? 'signed-out'}:${validRoomId ? currentRoomId : 'invalid'}`;
     const visibleNewMessage = composerScope === currentComposerScope ? newMessage : '';
     const canWrite = writePermission?.scope === currentComposerScope && writePermission.allowed;
+    const canModerate = writePermission?.scope === currentComposerScope && writePermission.moderate;
     useEffect(() => {
         setNewMessage('');
         setComposerScope(currentComposerScope);
@@ -331,7 +332,7 @@ export default function SharedMessageDetailScreen() {
             setMessages(current => mergeOlderMessages(current, rows.map((msg: any, idx: number) => mapMessage(msg, roomId, idx))));
             setMessagesRoomId(roomId);
             setMessagesAccountId(requestedAccountId);
-            setWritePermission({scope: `${requestedAccountId}:${roomId}`, allowed: detail.can_write === true});
+            setWritePermission({scope: `${requestedAccountId}:${roomId}`, allowed: detail.can_write === true, moderate: detail.can_moderate === true});
             const next = (data as any)?.next ?? null;
             setNextHistoryUrl(isNextPageForRoom(next, roomId) ? next : null);
             if ((data as any)?.my_last_read_at) setLastReadAt((data as any).my_last_read_at);
@@ -843,7 +844,7 @@ const pinnedMessage = useMemo(() => {
                     anchor={<View style={{ width: 1, height: 1 }} />}
                 >
                     {isMe ? <Menu.Item leadingIcon="pencil" onPress={() => onEditStart(item)} title="Edit" /> : null}
-                    {isMe ? <Menu.Item leadingIcon="delete" onPress={() => onDelete(item.id as number)} title="Delete" /> : null}
+                    {isMe || canModerate ? <Menu.Item leadingIcon="delete" onPress={() => onDelete(item.id as number)} title={isMe ? "Delete" : "Remove as administrator"} /> : null}
                     <Divider />
                     <View style={styles.reactionPicker}>
                         {REACTION_EMOJIS.map((emoji) => (

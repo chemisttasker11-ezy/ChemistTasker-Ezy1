@@ -113,6 +113,9 @@ class Message(models.Model):
 
     is_deleted = models.BooleanField(default=False)
     is_edited = models.BooleanField(default=False)
+    moderated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                     null=True, blank=True, related_name='+')
+    moderated_at = models.DateTimeField(null=True, blank=True)
     original_body = models.TextField(blank=True, null=True, help_text="Stores the original message body before an edit.")
 
     class Meta:

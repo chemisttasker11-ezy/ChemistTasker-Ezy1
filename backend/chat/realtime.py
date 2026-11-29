@@ -52,7 +52,7 @@ def broadcast_message_badge(
     )
     sender_name = ""
     body_preview = ""
-    if latest:
+    if latest and not latest.is_deleted:
         sender_user = getattr(latest.sender, "user", None)
         if sender_user:
             sender_name = chat_display_name(sender_user)

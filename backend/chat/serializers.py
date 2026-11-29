@@ -15,7 +15,7 @@ from chat.models import Conversation, Message, MessageReaction, Participant
 from chat.realtime import authorized_participant, writable_participant
 from chat.policy import (
     communication_admin_pharmacy_ids, group_admin_membership,
-    custom_group_management_scope, can_manage_group, can_delete_group,
+    custom_group_management_scope, can_manage_group, can_delete_group, can_moderate_group_messages,
 )
 from users.presentation import _chat_member_identity
 from chat.text import chat_display_name, mask_chat_email
@@ -105,6 +105,7 @@ class MessageSerializer(serializers.ModelSerializer):
             data["attachment"] = None
             data["attachment_url"] = None
             data["attachment_filename"] = None
+            data["reactions"] = []
         else:
             data['body'] = mask_chat_email(data['body'])
             data['original_body'] = mask_chat_email(data['original_body'])
@@ -148,6 +149,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
     can_manage = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
     can_write = serializers.SerializerMethodField()
+    can_moderate = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversation
@@ -155,9 +157,14 @@ class ConversationListSerializer(serializers.ModelSerializer):
             "id", "created_by", "type", "title","pharmacy","updated_at", "last_message",
             "unread_count", "participant_ids", "my_last_read_at", "my_membership_id",
             "is_pinned", "pinned_message", "created_by_user_id",
-            "my_is_admin", "can_manage", "can_delete", "can_write",
+            "my_is_admin", "can_manage", "can_delete", "can_write", "can_moderate",
 
         ]
+
+    def get_can_moderate(self, obj):
+        user = getattr(self.context.get('request'), 'user', None)
+        return bool(user and user.is_authenticated and self._get_my_participant(obj)
+                    and can_moderate_group_messages(obj, user))
 
     def get_can_write(self, obj):
         user = getattr(self.context.get('request'), 'user', None)

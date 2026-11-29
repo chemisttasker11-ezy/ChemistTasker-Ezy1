@@ -2,6 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { configureApi } from '../../transport/application';
 import { fetchChatParticipants, reactToMessageService, startDirectMessageByMembership } from './api';
 
+describe('room authority contract', () => {
+    it('preserves explicit permissions and fails closed when missing', async () => {
+        const { mapChatRoom } = await import('./mappers');
+        const base = { id: 1, type: 'GROUP' as const, title: 'Team', participant_ids: [1, 2], is_pinned: false, pinned_message: null };
+        expect(mapChatRoom(base)).toMatchObject({ can_manage: false, can_delete: false, can_moderate: false, my_is_admin: false });
+        expect(mapChatRoom({ ...base, created_by_user_id: 99, can_write: true, can_manage: true, can_delete: false, can_moderate: true, my_is_admin: true }))
+            .toMatchObject({ created_by_user_id: 99, can_write: true, can_manage: true, can_delete: false, can_moderate: true, my_is_admin: true });
+    });
+});
+
 describe('chat reaction response contract', () => {
     it.each([
         ['add', 201, '❤️'],

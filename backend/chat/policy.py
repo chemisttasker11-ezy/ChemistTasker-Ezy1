@@ -102,6 +102,18 @@ def can_manage_group(conversation, user):
     return bool(custom_group_management_scope(conversation, user))
 
 
+def can_moderate_group_messages(conversation, user):
+    """Moderation never follows a creator flag alone or a foreign scope."""
+    if not can_manage_group(conversation, user):
+        return False
+    if conversation.pharmacy_id:
+        return True
+    allowed = custom_group_management_scope(conversation, user)
+    return not conversation.participants.exclude(
+        membership__pharmacy_id__in=allowed,
+    ).exists()
+
+
 def can_delete_group(conversation, user):
     if not can_manage_group(conversation, user):
         return False

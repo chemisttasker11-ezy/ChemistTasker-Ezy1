@@ -681,6 +681,66 @@ class MessageEndpointTests(ChatBase):
 
 
 
+class GroupMessageModerationTests(ChatBase):
+    def setUp(self):
+        super().setUp()
+        self.assignment = PharmacyAdmin.objects.create(
+            user=self.alice, pharmacy=self.pharmacy,
+            admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER,
+        )
+        response = client_for(self.alice).post(
+            ROOMS, {"title": "Moderated group", "participants": [self.bob_m.pk]}, format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.room = Conversation.objects.get(pk=response.data["id"])
+        self.message = Message.objects.create(
+            conversation=self.room, sender=self.bob_m, body="Original",
+        )
+        self.url = f"{MESSAGES}{self.message.pk}/"
+
+    def test_authorized_moderator_removes_message_but_cannot_edit_it(self):
+        api = client_for(self.alice)
+        self.assertTrue(api.get(f"{ROOMS}{self.room.pk}/").data["can_moderate"])
+        self.assertEqual(api.patch(self.url, {"body": "Changed"}, format="json").status_code, 403)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(api.delete(self.url).status_code, 204)
+        self.message.refresh_from_db()
+        self.assertTrue(self.message.is_deleted)
+        self.assertEqual(self.message.body, "")
+        self.assertEqual(self.message.moderated_by_id, self.alice.pk)
+        self.assertIsNotNone(self.message.moderated_at)
+        self.assertEqual(api.delete(self.url).status_code, 204)
+        sender = client_for(self.bob)
+        self.assertEqual(sender.patch(self.url, {"body": "Resurrected"}, format="json").status_code, 400)
+        self.assertEqual(sender.post(self.url + "react/", {"reaction": "👍"}, format="json").status_code, 400)
+
+    def test_revoked_admin_and_unrelated_user_cannot_moderate(self):
+        PharmacyAdmin.objects.filter(pk=self.assignment.pk).update(is_active=False)
+        api = client_for(self.alice)
+        self.assertFalse(api.get(f"{ROOMS}{self.room.pk}/").data["can_moderate"])
+        self.assertEqual(api.delete(self.url).status_code, 403)
+        self.assertEqual(client_for(self.no_role).delete(self.url).status_code, 404)
+        self.message.refresh_from_db()
+        self.assertFalse(self.message.is_deleted)
+
+    def test_legacy_cross_pharmacy_group_cannot_be_moderated_by_scoped_admin(self):
+        _, foreign = make_owner_with_pharmacy("Foreign moderation scope")
+        _, member = make_staff_member(foreign)
+        Participant.objects.create(conversation=self.room, membership=member)
+        api = client_for(self.alice)
+        self.assertFalse(api.get(f"{ROOMS}{self.room.pk}/").data["can_moderate"])
+        self.assertEqual(api.delete(self.url).status_code, 403)
+        self.message.refresh_from_db()
+        self.assertFalse(self.message.is_deleted)
+
+    def test_group_admin_cannot_moderate_a_direct_message(self):
+        room_id = self.dm(self.alice, self.bob).data["id"]
+        message = Message.objects.create(conversation_id=room_id, sender=self.bob_m, body="DM")
+        api = client_for(self.alice)
+        self.assertFalse(api.get(f"{ROOMS}{room_id}/").data["can_moderate"])
+        self.assertEqual(api.delete(f"{MESSAGES}{message.pk}/").status_code, 403)
+
+
 class CommunityGroupTests(ChatBase):
     def test_regular_staff_cannot_start_custom_groups_through_either_route(self):
         for url, field in ((ROOMS, "participants"), (ROOMS + "get-or-create-group/", "participant_ids")):

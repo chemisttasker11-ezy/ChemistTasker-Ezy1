@@ -27,6 +27,7 @@ from chat.realtime import (
     broadcast_message_badge, broadcast_message_read, broadcast_room_event,
     accessible_conversations_queryset, authorized_participant, writable_participant,
 )
+from chat.message_actions import delete_chat_message
 from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
 )
@@ -683,16 +684,17 @@ class MessageViewSet(viewsets.ModelViewSet):
 
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
-        """
-        Handles editing a message (PATCH request).
-        """
-        message = self.get_object()
+        """Serialize edits against deletion; never resurrect a tombstone."""
+        message = get_object_or_404(Message.objects.select_for_update(), pk=self.get_object().pk)
         
         my_participant = writable_participant(message.conversation_id, request.user.pk)
         if not my_participant or message.sender != my_participant.membership:
             raise PermissionDenied("You can only edit your own messages.")
 
+        if message.is_deleted:
+            raise ValidationError({"detail": "This message was deleted."})
         new_body = sanitize_chat_text(request.data.get("body", ""))
         if not new_body:
             raise ValidationError({"body": "Message body cannot be empty."})
@@ -704,61 +706,30 @@ class MessageViewSet(viewsets.ModelViewSet):
         message.is_edited = True
         message.save()
         
-        broadcast_room_event(
-            message.conversation_id,
-            {
-                "type": "message.updated",
-                "message": self.get_serializer(message).data,
-            },
-        )
+        event = {"type": "message.updated", "message": self.get_serializer(message).data}
+        transaction.on_commit(lambda: broadcast_room_event(message.conversation_id, event))
         
         return Response(self.get_serializer(message).data)
 
     def destroy(self, request, *args, **kwargs):
-        """
-        Handles "deleting" a message (DELETE request) by marking it as deleted.
-        """
         message = self.get_object()
-        
-        my_participant = writable_participant(message.conversation_id, request.user.pk)
-        if not my_participant or message.sender != my_participant.membership:
-            raise PermissionDenied("You can only delete your own messages.")
-
-        attachment_name = message.attachment.name if message.attachment else None
-        attachment_storage = message.attachment.storage if attachment_name else None
-        with transaction.atomic():
-            message.is_deleted = True
-            message.body = ""
-            message.original_body = None
-            message.attachment = None
-            message.attachment_filename = None
-            message.save()
-            if attachment_name:
-                transaction.on_commit(
-                    lambda: attachment_storage.delete(attachment_name), robust=True
-                )
-        
-        broadcast_room_event(
-            message.conversation_id,
-            {
-                "type": "message.deleted",
-                "message_id": message.id,
-            },
-        )
-        
+        delete_chat_message(message.pk, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class MessageReactionView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, message_id):
-        message = get_object_or_404(Message, pk=message_id)
+        message = get_object_or_404(Message.objects.select_for_update(), pk=message_id)
 
         # SECURITY FIX: Ensure the user is actually a participant in the conversation
         if not writable_participant(message.conversation_id, request.user.pk):
             return Response({'error': 'Not authorized to react to messages in this conversation.'}, status=status.HTTP_403_FORBIDDEN)
 
+        if message.is_deleted:
+            return Response({'detail': 'This message was deleted.'}, status=status.HTTP_400_BAD_REQUEST)
         reaction_char = request.data.get('reaction')
         
         valid_reactions = [r[0] for r in MessageReaction.REACTION_CHOICES]
@@ -793,14 +764,8 @@ class MessageReactionView(APIView):
         reactions = MessageReaction.objects.filter(message=message)
         reactions_data = [{'reaction': r.reaction, 'user_id': r.user_id} for r in reactions]
         
-        broadcast_room_event(
-            message.conversation_id,
-            {
-                "type": "reaction.updated",
-                "message_id": message.id,
-                "reactions": reactions_data,
-            },
-        )
+        event = {"type": "reaction.updated", "message_id": message.id, "reactions": reactions_data}
+        transaction.on_commit(lambda: broadcast_room_event(message.conversation_id, event))
         
         return Response(status=status_code)
 

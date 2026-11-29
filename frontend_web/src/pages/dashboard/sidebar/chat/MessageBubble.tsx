@@ -37,6 +37,7 @@ const REACTION_NAMES: Record<string, string> = { '👍': 'Thumbs up', '❤️': 
 
 type Props = {
   readOnly?: boolean;
+  canModerate?: boolean;
   msg: ChatMessage;
   isMe: boolean;
   isGroupRoom: boolean;
@@ -67,6 +68,7 @@ const ToolButton: FC<{ label: string; onClick: () => void; children: React.React
 export const MessageBubble: FC<Props> = ({
   msg,
   readOnly = false,
+  canModerate = false,
   isMe: isMine,
   isGroupRoom,
   position,
@@ -196,6 +198,7 @@ export const MessageBubble: FC<Props> = ({
       ) : sender && (
         <ToolButton label={`Message ${first || fullName} privately`} onClick={() => onStartDm(sender.id)}><MessageCircle size={16} /></ToolButton>
       )}
+      {!isMe && canModerate && <ToolButton label="Remove message as administrator" onClick={() => onRequestDelete(msg)}><Trash2 size={16} /></ToolButton>}
       {pickerOpen && (
         <Paper
           elevation={0}

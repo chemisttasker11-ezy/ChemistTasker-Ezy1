@@ -329,6 +329,7 @@ return 'Direct Message';
 
       <ConversationMessageList
         readOnly={readOnly}
+        canModerate={activeRoom.can_moderate === true}
         title={headerTitle}
         isGroupRoom={isGroupRoom}
         messages={messages}

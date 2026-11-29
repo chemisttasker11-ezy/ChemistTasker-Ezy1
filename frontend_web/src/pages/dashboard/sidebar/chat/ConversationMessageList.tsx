@@ -11,6 +11,7 @@ type BubbleActions = Pick<ComponentProps<typeof MessageBubble>, 'onStartDm' | 'o
 export function ConversationMessageList({
   title,
   readOnly = false,
+  canModerate = false,
   isGroupRoom,
   messages,
   firstUnreadIndex,
@@ -33,6 +34,7 @@ export function ConversationMessageList({
 }: {
   title: string;
   readOnly?: boolean;
+  canModerate?: boolean;
   isGroupRoom: boolean;
   messages: ChatMessage[];
   firstUnreadIndex: number;
@@ -107,6 +109,7 @@ export function ConversationMessageList({
             <MessageBubble
               msg={m}
               readOnly={readOnly}
+              canModerate={canModerate}
               isMe={isMessageFromMe(m)}
               isGroupRoom={isGroupRoom}
               position={position}

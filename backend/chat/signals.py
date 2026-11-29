@@ -56,6 +56,9 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                 .get(pk=instance.pk)
             )
 
+            if msg.is_deleted:
+                return
+
             # 🔄 Build payload exactly like REST does
             payload = MessageSerializer(msg).data  # matches fields: id, conversation, sender{ id, user_details{...} }, body, attachment, attachment_url, created_at
 
