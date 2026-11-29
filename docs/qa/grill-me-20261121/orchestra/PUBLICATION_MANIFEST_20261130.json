@@ -1,0 +1,6321 @@
+{
+  "schema": "chemisttasker-publication-manifest-v2",
+  "date_brisbane": "2026-11-30",
+  "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "repository_visibility": "public",
+  "target_branch": "grill/orchestra-package-b-candidate",
+  "draft_pr": 280,
+  "draft_pr_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280",
+  "draft_pr_base_branch": "grill/orchestra-package-a-candidate",
+  "published_base_sha": "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b",
+  "source_snapshot_sha": "c930903f0be34df64ccc658ecda9c39431885234",
+  "application_source_sha": "6e4bdd2581a2812fdd20e9f85073516122e51ee2",
+  "backend_test_source_sha": "b092fce4670d992025fb4e11054093a5adbef8c4",
+  "source_tree_sha": "e72d00dc26e99fe1875d37164077a09725969a3a",
+  "published_source_snapshot_sha": "5b7dea5b2872f20e19b8a8d30ae33caeb1048117",
+  "publication_status": "published_source_snapshot",
+  "ref_advanced": true,
+  "published_at_utc": "2026-11-29T16:53:32.557705+00:00",
+  "source_commit_count": 57,
+  "changed_path_count": 449,
+  "source_diff_shortstat": "449 files changed, 24258 insertions(+), 2333 deletions(-)",
+  "publication_method": "GitHub Git-data API; original ordered messages and exact tree at every commit preserved, commit metadata regenerated. Non-force expected-head update; original raw commit objects retained in the mapping.",
+  "approval_history": [
+    {
+      "phase": "earlier_attempts",
+      "outcome": "automatic_approval_review_rejected",
+      "reason_summary": "The earlier instructions were not accepted as explicit authorization to disclose the full local source/documentation payload to the named public GitHub repository.",
+      "ref_advanced": false,
+      "note": "Two synthetic PDF blobs had already been uploaded; the rejected attempts did not create a tree/commit or advance the branch."
+    },
+    {
+      "phase": "explicit_publication_approval",
+      "outcome": "approved",
+      "approved_scope": "All completed code, documentation, detailed handover and reviewed follow-ups in the named public repository/branch for draft PR 280.",
+      "selected_choice": "Approve public publication (Recommended)"
+    },
+    {
+      "phase": "approved_publication",
+      "outcome": "success",
+      "new_remote_sha": "5b7dea5b2872f20e19b8a8d30ae33caeb1048117",
+      "expected_previous_sha": "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b",
+      "force": false,
+      "ref_and_draft_pr_head_get_verified": true
+    }
+  ],
+  "commits": [
+    {
+      "local_sha": "1b086aeb73f8d167de4d28d268ddc9fceef6aed7",
+      "remote_sha": "1532edd004ce40e01342fb346f519a752fe20231",
+      "tree_sha": "c9e53f771be9d7604b6de40cccec16e665072884",
+      "parent_remote_sha": "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b",
+      "parents": [
+        "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b"
+      ],
+      "subject": "Finish durable chat cleanup, private tag delivery and moderator intake"
+    },
+    {
+      "local_sha": "a62788f8f2c796e08554722349909ecbed02ac49",
+      "remote_sha": "141dcd216b06f07bfab2bd7cb43c43b4e596c59f",
+      "tree_sha": "643f793563aea20329e5540eb41250c357bb001e",
+      "parent_remote_sha": "1532edd004ce40e01342fb346f519a752fe20231",
+      "parents": [
+        "1b086aeb73f8d167de4d28d268ddc9fceef6aed7"
+      ],
+      "subject": "Expire offline shift markers and purge all account scopes safely on logout"
+    },
+    {
+      "local_sha": "98cc6f6bc04d6ee4f2d6e24cec99138c5b8b8514",
+      "remote_sha": "c9e0436048adc25f9044027691603ba011d4a824",
+      "tree_sha": "82637965d6bb2f886a0d209d63ac4edc7810fa15",
+      "parent_remote_sha": "141dcd216b06f07bfab2bd7cb43c43b4e596c59f",
+      "parents": [
+        "a62788f8f2c796e08554722349909ecbed02ac49"
+      ],
+      "subject": "Share booked occurrence facts for worker displays and offline evidence"
+    },
+    {
+      "local_sha": "6b00cb1f90f29e5a05a12b5efbffbdd2014bad33",
+      "remote_sha": "78eece2ab537616393b85ee0846fbce1c7ae05fc",
+      "tree_sha": "47b15f5c48d402e7dd6c1fe394df19ccac119c31",
+      "parent_remote_sha": "c9e0436048adc25f9044027691603ba011d4a824",
+      "parents": [
+        "98cc6f6bc04d6ee4f2d6e24cec99138c5b8b8514"
+      ],
+      "subject": "Require explicit staffing choices when approving leave"
+    },
+    {
+      "local_sha": "9896128a1f374df9501e29af92a33173cd5c4a27",
+      "remote_sha": "390a7ae95eb54fc274cb4d6b4c45e51a3db487fc",
+      "tree_sha": "d9da38bdb75e51b57998a7f580934a259f3a1a24",
+      "parent_remote_sha": "78eece2ab537616393b85ee0846fbce1c7ae05fc",
+      "parents": [
+        "6b00cb1f90f29e5a05a12b5efbffbdd2014bad33"
+      ],
+      "subject": "fix(invoicing): retain manual lines with DRF conditional uniqueness"
+    },
+    {
+      "local_sha": "3c94720cf9e206e01da955de2805e8148ac6aab1",
+      "remote_sha": "464c4b3ce35a01acf287946ade0b5efa1b4ff587",
+      "tree_sha": "badc9b9b9baef5386bd4429d650d45ae9d0fbe7a",
+      "parent_remote_sha": "390a7ae95eb54fc274cb4d6b4c45e51a3db487fc",
+      "parents": [
+        "9896128a1f374df9501e29af92a33173cd5c4a27"
+      ],
+      "subject": "feat(finance): deliver four-day and confirmed manual invoice reminders"
+    },
+    {
+      "local_sha": "004729df249689e324b270639ecdbaa29052a440",
+      "remote_sha": "567dac1da684887b92a7b2f36c41d7e54b4e4e00",
+      "tree_sha": "b4d1c27e7dc9ac7e46e4b8989cbd33fcbbda45da",
+      "parent_remote_sha": "464c4b3ce35a01acf287946ade0b5efa1b4ff587",
+      "parents": [
+        "3c94720cf9e206e01da955de2805e8148ac6aab1"
+      ],
+      "subject": "fix(invoicing): preserve null provenance in nested partial validation"
+    },
+    {
+      "local_sha": "3efc8cb9fc5f36759a38986e4c2325ea7fa59854",
+      "remote_sha": "a7c316b0cc164e857b801f6643c6a11c2fbff375",
+      "tree_sha": "6498679a78c90757cdc639e7576a3bbe8b10d9f8",
+      "parent_remote_sha": "567dac1da684887b92a7b2f36c41d7e54b4e4e00",
+      "parents": [
+        "004729df249689e324b270639ecdbaa29052a440"
+      ],
+      "subject": "docs(qa): record migrated invoice reminder and runtime evidence"
+    },
+    {
+      "local_sha": "da88efc38c729724e287a28d789e8f84a9f7495d",
+      "remote_sha": "77d074bb685582b05dbf507f1f77b57e5caaaff2",
+      "tree_sha": "6277163376cfbf921b41779da575ac8ed3d3e692",
+      "parent_remote_sha": "a7c316b0cc164e857b801f6643c6a11c2fbff375",
+      "parents": [
+        "3efc8cb9fc5f36759a38986e4c2325ea7fa59854"
+      ],
+      "subject": "Hide reminder portal immediately across browser sessions"
+    },
+    {
+      "local_sha": "cdc89eedefbaf8fde1d16d30ee04e2e9fa57e865",
+      "remote_sha": "b18dd3fd93936eb8e1d1aa72501bbf513a4c175d",
+      "tree_sha": "11ebc1b71956393b4692c0537f8d58deee35991d",
+      "parent_remote_sha": "77d074bb685582b05dbf507f1f77b57e5caaaff2",
+      "parents": [
+        "da88efc38c729724e287a28d789e8f84a9f7495d"
+      ],
+      "subject": "Patch Next runtime advisories and verify hub posting capability boundaries"
+    },
+    {
+      "local_sha": "add16b9b1255f677f9ab0870a955b93d2d1418c3",
+      "remote_sha": "4a5c53987fd75b3ea9faf253321e37d1264493c0",
+      "tree_sha": "a04a0f6e531a8010a29cb38be1b958677f9e1fd6",
+      "parent_remote_sha": "b18dd3fd93936eb8e1d1aa72501bbf513a4c175d",
+      "parents": [
+        "cdc89eedefbaf8fde1d16d30ee04e2e9fa57e865"
+      ],
+      "subject": "Apply approved six-month posting horizon across pharmacy-local calendars"
+    },
+    {
+      "local_sha": "12d6ea06e7e9853cfefe7fe35c37626461212912",
+      "remote_sha": "8f675f9475d245aec4e3cda56d0f920011bc8907",
+      "tree_sha": "d1e527688fce6a66207a02f996d0165d8ba8c0ce",
+      "parent_remote_sha": "4a5c53987fd75b3ea9faf253321e37d1264493c0",
+      "parents": [
+        "add16b9b1255f677f9ab0870a955b93d2d1418c3"
+      ],
+      "subject": "Retain paid subscription access through seven-day renewal grace"
+    },
+    {
+      "local_sha": "f951905dac42c7838f3dcf64c6d9e9c65c52d510",
+      "remote_sha": "0c40c228cfd5b3068de257b400d691ddc48026ed",
+      "tree_sha": "bbfcfa696db788d6122b4dbd9f3e7266c63e7864",
+      "parent_remote_sha": "8f675f9475d245aec4e3cda56d0f920011bc8907",
+      "parents": [
+        "12d6ea06e7e9853cfefe7fe35c37626461212912"
+      ],
+      "subject": "Reconcile existing recurring plans before replacement checkout"
+    },
+    {
+      "local_sha": "ce6b82037cf1d71a01b779dec32081d75096713b",
+      "remote_sha": "17a4b7cec9a621913a2f0f430d1ab659e39a7f1a",
+      "tree_sha": "984ef620aa9f383d3a0596958e7b07cf9c81d4d9",
+      "parent_remote_sha": "0c40c228cfd5b3068de257b400d691ddc48026ed",
+      "parents": [
+        "f951905dac42c7838f3dcf64c6d9e9c65c52d510"
+      ],
+      "subject": "Sync permitted mobile offline actions with immutable server receipts"
+    },
+    {
+      "local_sha": "ad28d02a4df5a8b267671c1ddca0a4b877181871",
+      "remote_sha": "3d78f7f93e9fa574dcfe6f7e0eefd75b072a7631",
+      "tree_sha": "a615cd05c1d30c0a91b6a610ed9506065e05a9af",
+      "parent_remote_sha": "17a4b7cec9a621913a2f0f430d1ab659e39a7f1a",
+      "parents": [
+        "ce6b82037cf1d71a01b779dec32081d75096713b"
+      ],
+      "subject": "Route billing alerts through validated native destinations and current sessions"
+    },
+    {
+      "local_sha": "564fa3886ba7da6f6dc0b037c4af56cdaf04487b",
+      "remote_sha": "a89abaf139bd3d5f2d1fc8b05a57acf5ea377fcb",
+      "tree_sha": "17dad1737d17f251861bb5004ce15e515b57eed0",
+      "parent_remote_sha": "3d78f7f93e9fa574dcfe6f7e0eefd75b072a7631",
+      "parents": [
+        "ad28d02a4df5a8b267671c1ddca0a4b877181871"
+      ],
+      "subject": "Keep Pills return notices mandatory in app without email"
+    },
+    {
+      "local_sha": "f0b3320055e8d27c9c525893749a7943abbd8f60",
+      "remote_sha": "b2f9e9ee6007b1c91c99584aa299ade1c1d537e0",
+      "tree_sha": "01417a3bc4b7b01e8ccf9e945023210efdd723a5",
+      "parent_remote_sha": "a89abaf139bd3d5f2d1fc8b05a57acf5ea377fcb",
+      "parents": [
+        "564fa3886ba7da6f6dc0b037c4af56cdaf04487b"
+      ],
+      "subject": "Bind renewal delivery and private offline records to current account state"
+    },
+    {
+      "local_sha": "7a79f90a15b2a80be69ecd2218b058f586a5e8dc",
+      "remote_sha": "de5e0cffd5e44a68554c99563fdf0d3ca03c7879",
+      "tree_sha": "ecce9380eaa6e8c2f4b8bb21f42afd961034da46",
+      "parent_remote_sha": "b2f9e9ee6007b1c91c99584aa299ade1c1d537e0",
+      "parents": [
+        "f0b3320055e8d27c9c525893749a7943abbd8f60"
+      ],
+      "subject": "Use booked engagement provenance for optional locum arrival evidence"
+    },
+    {
+      "local_sha": "b2f80fa5f102c9e49bfc6ef4507bf3dc1c66813c",
+      "remote_sha": "d568e7428e66d1e86a8304eb526c22e5c625a0fa",
+      "tree_sha": "a11f34c23408bf064837857885331d5bbe2b986c",
+      "parent_remote_sha": "de5e0cffd5e44a68554c99563fdf0d3ca03c7879",
+      "parents": [
+        "7a79f90a15b2a80be69ecd2218b058f586a5e8dc"
+      ],
+      "subject": "Read organization billing authority from current authenticated memberships"
+    },
+    {
+      "local_sha": "5d57e9ab0142107096ddaf67639b02e59a52bbc3",
+      "remote_sha": "4de33e0f3cea550ac089f4757dcec49cd6d54c5c",
+      "tree_sha": "8f1c19af685ea3f7f8b123a78f0db773bc7fae41",
+      "parent_remote_sha": "d568e7428e66d1e86a8304eb526c22e5c625a0fa",
+      "parents": [
+        "b2f80fa5f102c9e49bfc6ef4507bf3dc1c66813c"
+      ],
+      "subject": "Verify integrated offline and billing paths with real runtime contracts"
+    },
+    {
+      "local_sha": "d7c4952444e560c07c2880be640783989642f8fc",
+      "remote_sha": "a0e3c1baba217d8d066112f5df75b7a2e13f00f1",
+      "tree_sha": "bf090c3aa081f06540942671f119a449c98f15b4",
+      "parent_remote_sha": "4de33e0f3cea550ac089f4757dcec49cd6d54c5c",
+      "parents": [
+        "5d57e9ab0142107096ddaf67639b02e59a52bbc3"
+      ],
+      "subject": "Keep ethical marketplace intake and mobile entry points disabled pending approved release"
+    },
+    {
+      "local_sha": "a71b7f411f664be819ddd39bade5c2dbbe6ef3bb",
+      "remote_sha": "36d5bf9530ca752525c67a5e07f513efa87daa65",
+      "tree_sha": "e4532c89460b69b914ea9725354b225dee025d19",
+      "parent_remote_sha": "a0e3c1baba217d8d066112f5df75b7a2e13f00f1",
+      "parents": [
+        "d7c4952444e560c07c2880be640783989642f8fc"
+      ],
+      "subject": "Apply private future-work preferences with current authority and safe booking admission"
+    },
+    {
+      "local_sha": "0665ba03c08cf33e2dc22a820fb99faa4c075a0b",
+      "remote_sha": "13c7c364008ebd650b079178d14b7b85620576ff",
+      "tree_sha": "49983f7b5977ada9f8667c121e0ea35f7e177d99",
+      "parent_remote_sha": "36d5bf9530ca752525c67a5e07f513efa87daa65",
+      "parents": [
+        "a71b7f411f664be819ddd39bade5c2dbbe6ef3bb"
+      ],
+      "subject": "Preserve roster history through leave cover and canonical booking"
+    },
+    {
+      "local_sha": "3386b822ddb118526226f9d8353984742f7f83a3",
+      "remote_sha": "809caa5009b19bc5d517141c55f686d2c01c962d",
+      "tree_sha": "3a3cfa46d894ba36a875bb1450faba9040d2bee1",
+      "parent_remote_sha": "13c7c364008ebd650b079178d14b7b85620576ff",
+      "parents": [
+        "0665ba03c08cf33e2dc22a820fb99faa4c075a0b"
+      ],
+      "subject": "Filter talent discovery before paging and keep saves private"
+    },
+    {
+      "local_sha": "a86dc4070f2f770413b6faa64f6b9815b9082250",
+      "remote_sha": "fc602eb231c7659b0e87e7a267ce717a8e2e2714",
+      "tree_sha": "1480c1c3e188fb679603014cd1ca66c15b075d7d",
+      "parent_remote_sha": "809caa5009b19bc5d517141c55f686d2c01c962d",
+      "parents": [
+        "3386b822ddb118526226f9d8353984742f7f83a3"
+      ],
+      "subject": "Exclude confirmed booking conflicts from dated talent discovery"
+    },
+    {
+      "local_sha": "ff9808fb2c32c92cf3c72189b5bd72bc4acc21a7",
+      "remote_sha": "a71fb61cba0cd6153e7d6b40b2a2f5b29f5e848c",
+      "tree_sha": "9d305451bdc5889725d61bb494d63735a78267af",
+      "parent_remote_sha": "fc602eb231c7659b0e87e7a267ce717a8e2e2714",
+      "parents": [
+        "a86dc4070f2f770413b6faa64f6b9815b9082250"
+      ],
+      "subject": "Complete optional pharmacy proprietor confirmation across clients"
+    },
+    {
+      "local_sha": "b596770985dfbe81f8f88aa63e8af1913e3de4f5",
+      "remote_sha": "9ed74fb8020fb9001a628c86d0fcd935ced85bbd",
+      "tree_sha": "2e25b0df0a8c9ca6b0736d6fe6bd55e29b724a14",
+      "parent_remote_sha": "a71fb61cba0cd6153e7d6b40b2a2f5b29f5e848c",
+      "parents": [
+        "ff9808fb2c32c92cf3c72189b5bd72bc4acc21a7"
+      ],
+      "subject": "Keep public community denials independent of onboarding startup"
+    },
+    {
+      "local_sha": "b51f7a62e7a46f590e667526fbb64c8d456fd1e1",
+      "remote_sha": "c8603476996cc40578a92692bdc998a0a0ce753d",
+      "tree_sha": "3b178d42f466d24ec13838ea5a94147e59748748",
+      "parent_remote_sha": "9ed74fb8020fb9001a628c86d0fcd935ced85bbd",
+      "parents": [
+        "b596770985dfbe81f8f88aa63e8af1913e3de4f5"
+      ],
+      "subject": "feat(billing): confirm and reconcile subscription cancellation at renewal"
+    },
+    {
+      "local_sha": "dec06f8e1f3986b9ece85b5c1c3685dafa6fe105",
+      "remote_sha": "a2ab4d74da42a22f2b6d4a8333a7e719582faa1d",
+      "tree_sha": "4462f4043ba3f793b22d936748653834f9847000",
+      "parent_remote_sha": "c8603476996cc40578a92692bdc998a0a0ce753d",
+      "parents": [
+        "b51f7a62e7a46f590e667526fbb64c8d456fd1e1"
+      ],
+      "subject": "Keep chat controls unique and visible across breakpoints"
+    },
+    {
+      "local_sha": "ac28b614b693628b62809237ce6a27d11c6b0185",
+      "remote_sha": "1a87c18cbb5577420587d8f85cd14bd39caf0ebf",
+      "tree_sha": "700ab6076470ac35b68f4309828e38e53257311c",
+      "parent_remote_sha": "a2ab4d74da42a22f2b6d4a8333a7e719582faa1d",
+      "parents": [
+        "dec06f8e1f3986b9ece85b5c1c3685dafa6fe105"
+      ],
+      "subject": "Connect cumulative acceptance gates and reconcile owned API exports"
+    },
+    {
+      "local_sha": "78513c4ecac353fdb69872fb92d6e07b12394414",
+      "remote_sha": "7396c38e792935fd8ba306beda371c55946ae4c0",
+      "tree_sha": "c695e4d2a2054c3d4a941133464deed45e54f4de",
+      "parent_remote_sha": "1a87c18cbb5577420587d8f85cd14bd39caf0ebf",
+      "parents": [
+        "ac28b614b693628b62809237ce6a27d11c6b0185"
+      ],
+      "subject": "fix(billing): finish invoice and purchase recovery with exact fee review"
+    },
+    {
+      "local_sha": "3a9a9b37e63619c22e06cc73de13e56180f26c11",
+      "remote_sha": "c590254a083939d1947e62db250eedd824bd932c",
+      "tree_sha": "14c6e85fa15387c470f781fe2670dd7f4c846f8e",
+      "parent_remote_sha": "7396c38e792935fd8ba306beda371c55946ae4c0",
+      "parents": [
+        "78513c4ecac353fdb69872fb92d6e07b12394414"
+      ],
+      "subject": "Preserve private preferences for owner pharmacists and register fee preview contract"
+    },
+    {
+      "local_sha": "1e0cfc8fe5874bfecc5b717d5b37b875b09e962a",
+      "remote_sha": "1278425e194a0d7c2c47af6110a9b994032a864b",
+      "tree_sha": "bba600a1d58b81d8edf3979bfc7761a4fb6d4f6f",
+      "parent_remote_sha": "c590254a083939d1947e62db250eedd824bd932c",
+      "parents": [
+        "3a9a9b37e63619c22e06cc73de13e56180f26c11"
+      ],
+      "subject": "Exercise recovered calendar and billing boundaries in existing client regressions"
+    },
+    {
+      "local_sha": "b0ad54f12cd115249703b426521446b4252b7462",
+      "remote_sha": "0fc9cc2e8f4ffbcaca92a7dfa4e02cdfc02cb26b",
+      "tree_sha": "67aebc850c1a82bee059a6d16ca943c690a66d66",
+      "parent_remote_sha": "1278425e194a0d7c2c47af6110a9b994032a864b",
+      "parents": [
+        "1e0cfc8fe5874bfecc5b717d5b37b875b09e962a"
+      ],
+      "subject": "Preserve cover history without restoring blocked opportunities"
+    },
+    {
+      "local_sha": "5e355efc25adaa292a6a50af49254ef88fc5935e",
+      "remote_sha": "ff5ad412a7e6ccd96f21926f4270f9803402000f",
+      "tree_sha": "d34ecb0d460e7024018aaf60b338256d7f33487e",
+      "parent_remote_sha": "0fc9cc2e8f4ffbcaca92a7dfa4e02cdfc02cb26b",
+      "parents": [
+        "b0ad54f12cd115249703b426521446b4252b7462"
+      ],
+      "subject": "Preserve owner pharmacist received offers within participant authority"
+    },
+    {
+      "local_sha": "a6e3ca87bf59ebdbf9c3c7ecda5eb085b3185f19",
+      "remote_sha": "78cd6f49becae9ee5a32321d5245b787bd92f080",
+      "tree_sha": "98f4aab2ddf8634a61861a0d707b34176f8aebcf",
+      "parent_remote_sha": "ff5ad412a7e6ccd96f21926f4270f9803402000f",
+      "parents": [
+        "5e355efc25adaa292a6a50af49254ef88fc5935e"
+      ],
+      "subject": "Exercise public talent discovery through real server feed hooks"
+    },
+    {
+      "local_sha": "946a083a4f33f50b180bc47069ccc1b959dbf27f",
+      "remote_sha": "9b15b11828998370e5ef4bfa72f2dadb6429f596",
+      "tree_sha": "04972ca5ee3bb9c2347e04068823db293df900c0",
+      "parent_remote_sha": "78cd6f49becae9ee5a32321d5245b787bd92f080",
+      "parents": [
+        "a6e3ca87bf59ebdbf9c3c7ecda5eb085b3185f19"
+      ],
+      "subject": "Recheck queued shift opportunity eligibility before email delivery"
+    },
+    {
+      "local_sha": "38982f81b9bca4c30ca8165c2304b5c2a5a5dfbc",
+      "remote_sha": "4e12810e6dfedb759a33f568f3f2cdcebc09b2ac",
+      "tree_sha": "b1fc98488d283341552a6b0e9ff00b197e90834d",
+      "parent_remote_sha": "9b15b11828998370e5ef4bfa72f2dadb6429f596",
+      "parents": [
+        "946a083a4f33f50b180bc47069ccc1b959dbf27f"
+      ],
+      "subject": "feat(billing): disclose canonical draft fees before posting"
+    },
+    {
+      "local_sha": "e45ca22154eceb8c9c04fd9f57e269f301581142",
+      "remote_sha": "b14e8476ba9755b54e11fae1116ca25bb1177e74",
+      "tree_sha": "c9669e81d1d478fae2c277d892000aecfefedb4f",
+      "parent_remote_sha": "4e12810e6dfedb759a33f568f3f2cdcebc09b2ac",
+      "parents": [
+        "38982f81b9bca4c30ca8165c2304b5c2a5a5dfbc"
+      ],
+      "subject": "Register posting fee disclosure and cumulative concurrency gates"
+    },
+    {
+      "local_sha": "e19fe76999c1dc2938a245127adaae5067f80152",
+      "remote_sha": "803a778553f8cd87dcdb1027d36eab33779a68d5",
+      "tree_sha": "434d3af36ba5983f9bd4213185df7febfebecb61",
+      "parent_remote_sha": "b14e8476ba9755b54e11fae1116ca25bb1177e74",
+      "parents": [
+        "e45ca22154eceb8c9c04fd9f57e269f301581142"
+      ],
+      "subject": "docs(orchestra): reconcile current A+B checkpoint status"
+    },
+    {
+      "local_sha": "0414515111c5816a764879540d0ee00d8d112bfe",
+      "remote_sha": "41eb6d021936633243bee43ac40edefb322f22ea",
+      "tree_sha": "27a557511550225b3614c21acd77313e69232371",
+      "parent_remote_sha": "803a778553f8cd87dcdb1027d36eab33779a68d5",
+      "parents": [
+        "e19fe76999c1dc2938a245127adaae5067f80152"
+      ],
+      "subject": "Exclude confirmed worker conflicts from availability matches"
+    },
+    {
+      "local_sha": "40694688bce42a67a32db0b40791768c40562fa4",
+      "remote_sha": "aeff025f51f91316b802b31f7b92ce117eb18a5a",
+      "tree_sha": "37be4affa167ad86dbce66d4571f0569902ebeab",
+      "parent_remote_sha": "41eb6d021936633243bee43ac40edefb322f22ea",
+      "parents": [
+        "0414515111c5816a764879540d0ee00d8d112bfe"
+      ],
+      "subject": "Reconcile runtime ledger after confirmed availability projection reuse"
+    },
+    {
+      "local_sha": "26c51fe9a72ee1cd4ff3bd1134a890fa721d895d",
+      "remote_sha": "d3e70995fb4a3346e7ab8bf086848a2654d13e1c",
+      "tree_sha": "13e25be103005ee95de77993b634fb810b8b1268",
+      "parent_remote_sha": "aeff025f51f91316b802b31f7b92ce117eb18a5a",
+      "parents": [
+        "40694688bce42a67a32db0b40791768c40562fa4"
+      ],
+      "subject": "Keep cleanup errors stable and pin reviewed cumulative contract extensions"
+    },
+    {
+      "local_sha": "b67a8d0a80cde3011fe5005d1fc52349829ba3dc",
+      "remote_sha": "3b156e896d470188f213ef29b1a0dcb32f058589",
+      "tree_sha": "bc97db85991bc15bc461d98004d0b0ac3c395531",
+      "parent_remote_sha": "d3e70995fb4a3346e7ab8bf086848a2654d13e1c",
+      "parents": [
+        "26c51fe9a72ee1cd4ff3bd1134a890fa721d895d"
+      ],
+      "subject": "fix(hubs): require pharmacist evidence for professional reads"
+    },
+    {
+      "local_sha": "950c985ef7948af78e95eaf3467efb8cde35e01f",
+      "remote_sha": "6d63169279d35251cf6ccc35568c9c353b03d08d",
+      "tree_sha": "61855fe72340e58f8bb99c8ddb7d414108d192c5",
+      "parent_remote_sha": "3b156e896d470188f213ef29b1a0dcb32f058589",
+      "parents": [
+        "b67a8d0a80cde3011fe5005d1fc52349829ba3dc"
+      ],
+      "subject": "docs(orchestra): trace owner answers 131 through 260"
+    },
+    {
+      "local_sha": "59f2638430b409e9e220c9879d8436afcbed72d8",
+      "remote_sha": "5c5f34d4e66fac1af029e8ec03c864fbf27d9b2d",
+      "tree_sha": "37fb63137cce56a919d7aa9d63dea0e422eecb01",
+      "parent_remote_sha": "6d63169279d35251cf6ccc35568c9c353b03d08d",
+      "parents": [
+        "950c985ef7948af78e95eaf3467efb8cde35e01f"
+      ],
+      "subject": "Trace owner answers 261\u2013379 against frozen A+B source"
+    },
+    {
+      "local_sha": "fd98b26c964ce6df3f7c6f99b0a89b3ebf33b52d",
+      "remote_sha": "967a82d40f14887ded5f69f47e5c27f64a4bbaf8",
+      "tree_sha": "02418603d4956b11c408b8bbc6e819284b61975a",
+      "parent_remote_sha": "5c5f34d4e66fac1af029e8ec03c864fbf27d9b2d",
+      "parents": [
+        "59f2638430b409e9e220c9879d8436afcbed72d8"
+      ],
+      "subject": "fix(talent): reject newly backdated availability"
+    },
+    {
+      "local_sha": "cfa76c990699d7efebc354a282b1f754fab2583d",
+      "remote_sha": "be341868d5cf067f4e4c71e975daf36956fc2ea3",
+      "tree_sha": "ca2f9dba26d464efc69c413e9cb901ed1f1f313d",
+      "parent_remote_sha": "967a82d40f14887ded5f69f47e5c27f64a4bbaf8",
+      "parents": [
+        "fd98b26c964ce6df3f7c6f99b0a89b3ebf33b52d"
+      ],
+      "subject": "Include professional hub and availability date checks in candidate triage"
+    },
+    {
+      "local_sha": "6e6906596d903096ddf13f02883e49a71801d845",
+      "remote_sha": "70906f391c65c8f00ed3c33b233c637739b810e0",
+      "tree_sha": "cdc1edea47070d1a49b6f4c77c383d0bddc42470",
+      "parent_remote_sha": "be341868d5cf067f4e4c71e975daf36956fc2ea3",
+      "parents": [
+        "cfa76c990699d7efebc354a282b1f754fab2583d"
+      ],
+      "subject": "Repair PostgreSQL race coordination and global mock lifetime"
+    },
+    {
+      "local_sha": "b092fce4670d992025fb4e11054093a5adbef8c4",
+      "remote_sha": "01569ba022076ab74a5fdbb5ba0e881f90e2e939",
+      "tree_sha": "a67b41d9104b612e999c0582169b9bcf3b084371",
+      "parent_remote_sha": "70906f391c65c8f00ed3c33b233c637739b810e0",
+      "parents": [
+        "6e6906596d903096ddf13f02883e49a71801d845"
+      ],
+      "subject": "fix(hubs): validate recorded pharmacist registration number"
+    },
+    {
+      "local_sha": "87d44765bd6edf42c37edb0c6d2d0993c8e867f0",
+      "remote_sha": "c09317254fe978079108243126868134b3bf74d8",
+      "tree_sha": "a9d6c25219575ae8dca8a8704105c339415bff35",
+      "parent_remote_sha": "01569ba022076ab74a5fdbb5ba0e881f90e2e939",
+      "parents": [
+        "b092fce4670d992025fb4e11054093a5adbef8c4"
+      ],
+      "subject": "docs(qa): trace owner answers 001 through 130 to evidence"
+    },
+    {
+      "local_sha": "3bb9f1609cfdf551eabd0d2a274585d9da653eb9",
+      "remote_sha": "e96b2ef5002990fd1449b27867be6bdba7873b84",
+      "tree_sha": "004bd5c63afa289abeeb45f8073a27241fcdd8dd",
+      "parent_remote_sha": "c09317254fe978079108243126868134b3bf74d8",
+      "parents": [
+        "87d44765bd6edf42c37edb0c6d2d0993c8e867f0"
+      ],
+      "subject": "Record cumulative A+B evidence and complete owner-answer inventory"
+    },
+    {
+      "local_sha": "1f9dcc771e1defa4629b4e6c16cd4e63c845830d",
+      "remote_sha": "6b984cde3db3e4bcf03b9013ec5a10bcf424f0bb",
+      "tree_sha": "8ed17b665531eb28c0c5493c6acfa0e19475b61e",
+      "parent_remote_sha": "e96b2ef5002990fd1449b27867be6bdba7873b84",
+      "parents": [
+        "3bb9f1609cfdf551eabd0d2a274585d9da653eb9"
+      ],
+      "subject": "Reconcile public publication approval and complete answer inventory status"
+    },
+    {
+      "local_sha": "a4e1a25acfddd16e04bdf0964d1aaa47232f7161",
+      "remote_sha": "b4519e4770cca7d900d05760e3b9176167cdd976",
+      "tree_sha": "fd8db8e4564074c14d5de496477f9faf58cbb45e",
+      "parent_remote_sha": "6b984cde3db3e4bcf03b9013ec5a10bcf424f0bb",
+      "parents": [
+        "1f9dcc771e1defa4629b4e6c16cd4e63c845830d"
+      ],
+      "subject": "Record exact coverage verification for all 379 owner answers"
+    },
+    {
+      "local_sha": "087b87d54311aba0dde3186b601d1938e00e294b",
+      "remote_sha": "60ae57a4d943ea067110f4f3ede753f0310d2238",
+      "tree_sha": "fcc91417575d6cf707c20458830739edad36cfc9",
+      "parent_remote_sha": "b4519e4770cca7d900d05760e3b9176167cdd976",
+      "parents": [
+        "a4e1a25acfddd16e04bdf0964d1aaa47232f7161"
+      ],
+      "subject": "Remove trailing blank lines from proprietor integration files"
+    },
+    {
+      "local_sha": "6e4bdd2581a2812fdd20e9f85073516122e51ee2",
+      "remote_sha": "bdfce3e40bc314e0613a544e1399583533fef9f7",
+      "tree_sha": "481228da96667981217f72e2727fb1fb8e5101ed",
+      "parent_remote_sha": "60ae57a4d943ea067110f4f3ede753f0310d2238",
+      "parents": [
+        "087b87d54311aba0dde3186b601d1938e00e294b"
+      ],
+      "subject": "fix(mobile): combine Pills and rewards navigation"
+    },
+    {
+      "local_sha": "c930903f0be34df64ccc658ecda9c39431885234",
+      "remote_sha": "5b7dea5b2872f20e19b8a8d30ae33caeb1048117",
+      "tree_sha": "e72d00dc26e99fe1875d37164077a09725969a3a",
+      "parent_remote_sha": "bdfce3e40bc314e0613a544e1399583533fef9f7",
+      "parents": [
+        "6e4bdd2581a2812fdd20e9f85073516122e51ee2"
+      ],
+      "subject": "Record passing integrated verification and reviewed Pills follow-up"
+    }
+  ],
+  "changes": [
+    {
+      "status": "M",
+      "path": ".gitattributes",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9558064848ea33e2edb07c51f336b0ef0934649d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a78b000cea7cbe2c1c41d4f6226604d18f8639a5"
+      }
+    },
+    {
+      "status": "M",
+      "path": ".github/workflows/backend_runtime_audit.yml",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1414a4725d090079f14b2dae3e001cbd19dc0b56"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0d5f62a954f0528845f8b99a13e512a2333c72c9"
+      }
+    },
+    {
+      "status": "M",
+      "path": ".github/workflows/frontend_e2e_manual.yml",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "afbc0a988fd74c8057722fda3dab3d1d8af453c4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "129c9091c9756017e7c18fde95f925294b5a9d56"
+      }
+    },
+    {
+      "status": "M",
+      "path": ".github/workflows/grill_m1_postgres.yml",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c19c70b0235ac479bc5fd57b9417a5f0135de5d0"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2402d844df74b26d60524eb02d50f15394df615f"
+      }
+    },
+    {
+      "status": "M",
+      "path": ".github/workflows/shared_core_consolidation_ci.yml",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ca2b7995a031a181a8a5768a709cc52855b60a4d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ced25eca730dfc9ac920477a48c4de4e108f2a4"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/attendance/account_cleanup.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "add8615e18c40ef09694958c346c2b437d1e2801"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/attendance/eligibility.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dc0abd09f368796e1d7f904497540f5ac52c5788"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d104887ccc665cb71bfb8ec8d1347e9058bbff9b"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/attendance/migrations/0008_workershiftevidence.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8ecd0b9ec77d3645ceb38c3b6680e3ad6dbe50f6"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/attendance/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6d61b74c9b3f0eb82b09d0beddee5dfa7f4d640a"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3d4dcb11ef032e7ff5e828220e9f98d9774b65d3"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/attendance/shift_evidence.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3aed9eb348e3d799902dc78014fad1f63e7f3583"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/attendance/test_offline_evidence_migrations.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "00295498e5a7caf807f5fd3ff7ba3bc5e03bd360"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/attendance/test_offline_evidence_postgres.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7aca00bc3c86a7194768328d1938c74ad3c59aa9"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/attendance/test_shift_evidence.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c4b26adce857d9d47c9c641eb956da38ae0a7d7c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/attendance/urls.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9934eb9572284a42166ee96b2cfdd5a48ffe6dea"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a0aff6ba0f60931dcb738fc1d66afe8c879103c7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/checkout_prices.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "372fe9b4bfb2b2be1c6ca3a5cefef6efac2fcd68"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8871e5b742ea227f80df051fc012a0bc16bd965a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/checkout_reservations.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cc2357e695de440f8d2fe04523e08b258e604a19"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6da535721607c1b8030641a0361e571e71bae490"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/migrations/0009_subscription_renewal_grace.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "47780c421c982a381d8e215884230732422034a1"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/migrations/0010_subscription_cancellation.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2072584a206f76ccb599b53056cae961b2a60902"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/migrations/0011_subscription_purchase_receipts.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fde72213e6a431f1a901ef4719a602a5ac4aa594"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb41136e588bde74ffb62aa26d8918cde4707319"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "409099199d41bc034aa473975f6db1f607fb38eb"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/payment_events.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be03b0af4bb1c7a036507145fa29d959b0a66bdc"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "286541d5531215cd8d95f308aa855f4912b00c17"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/platform_invoice_test_support.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f5c36748f934a7e7c47983d6aa700a26304ea307"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/platform_invoices.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5de633aeff53d55968c5c750555d6dd2e6f982e4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/posted_trial.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e69b5550411f836b66ebcc16290e79cad9486370"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2d1894a589e0dabdcf60e7a7317e20b8478ed83e"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/posting_quotes.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7c85510d936494de24f56dbcc6dc4a30519799e7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/shift_payments.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "250dc27018f626432c72a5bb558c9b13bafa6901"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a45e636a2df402ef372ca06e3879f2ac1f0a537c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/subscription_authority.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b02ed96e6635e90d31f376d764794b20cef49cf6"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/subscription_cancellation.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e839fa6061a422a3dec39495de3453bd9ed44bb9"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/subscription_events.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "016de98ade075f56d6b44378a8806128add39530"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ca14169e8760e76696058f55b3e41dc7c687a0ed"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/subscription_grace.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f22670f0da91aa720d6cc80b70082943b3220981"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/subscription_operations.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "da0968fc27c441c3cb68173a4267290ea95fa079"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f6b7f35872bfab56df35f549d8890e20b81c6935"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/subscription_purchases.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4ed5cfa3982942f67f0e388a6adc6aabbfbf7795"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/subscriptions.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "89794646d9b88bc34387372f63bf429238b40ed2"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f1f6fdf715f7ee9a5125c31906be87fb7290f77a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/tasks.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7467ae5055701c9f9277b71f46c6939738e80bee"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c4d6a33972f10d964d822e3d72df058acd0f7c12"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/test_fulfillment_confirmation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3bd4810ba4d2b9865d7cad11bfc21d98e7595463"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9ae793386755600de007567266d54968fbad2371"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_fulfillment_fee_postgres.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b16f754c467f3eccab78fee5e4139259c8579570"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_fulfillment_fee_preview.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "395642b0058b4e0d50b1a5d6875aaf7c8a076619"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_platform_invoices.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8de7bfad14370814c64f41755e40e3c8b2a72f44"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_platform_invoices_postgres.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8add1ab1cd62d1700e2a12bd8522f57f5c0b85fa"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_posting_fee_preview.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1d9ca1f27cc46708662d5700236bf6fc2808874f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/test_pr201_b01.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ca95e6172a22bd7b0aaaaf8d53ee3f7c97bd466"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fd1a0c3a4ce8251b28444750e6b9244c4f0421fc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/test_pr201_b02.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5d29bcf2f4ae0dc3ae681ebb787fcf7b53b03cab"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5381229967f2f601d13bcd4a1efeef56423bb761"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/test_pr201_checkout.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a2e270c90fee74295f877bc049e3eeb9c4e9ea6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8dec640a8494436cd72e0431b4a319fe7fff72a9"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/test_subscription_accounts.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b4611c94c57b9203bff59cd565ec6aebb965c664"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "557c602da5b68df542144334d418ee08aeb97be8"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_subscription_cancellation.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "51f07577c6efd38adfacb3cd68f079cc10c6a0b0"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_subscription_cancellation_postgres.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d4ccf26458be77b172c44ea45c370ad4281acdcc"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_subscription_grace.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a548b4047049a055169051467193b201d7c282ea"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_subscription_grace_postgres.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ec0d02c8ba75869af94c820c2b71033bb05017a2"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_subscription_purchase_postgres.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e7a27f63be56cf646cd0c4b99d01c7d15790fc41"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/billing/test_subscription_purchase_recovery.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "019d1e4839aaedc4f6ed0a138f0ef384e5f3c534"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/tests.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "554010b86f3c838237b7fa8daad97b44cdd4c84c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "25a77cfa7e97025bf530aab3866942737973b154"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/urls.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "52836c80221443db2a6d67f76df6bc3cc23ad88e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4a3801d136fdec25ee21e206cf3383d6f2f404ad"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "87354c7af3da4a921b62790ed72809795568d526"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2e04a31e9790b938f02909535175459f6d8724b4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/billing/webhooks.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6b1e6ff3434f801872989fd4c685c9c9e4b8ff5d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2b49a763e179a5393294b6a6735f5eac68c0f1b8"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/admin.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "282d529bd012e4d91f1b3fff726ded8cbbb12139"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "db1f98b0310b6d748c3a2bdc0289a77b9071179e"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/chat/attachment_lifecycle.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7250d95731abbd2afd4376038527893b7a195524"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/attachment_security.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c8b053d4e586eb129ec6418d03dd40f25ab7350c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5bbe96a886d52f41c82b705534b41c15d92c2e32"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/attachment_storage.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bb587a8c0201f3a7dcf539da43ac6f06dee8ec9b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d52eeac411a10cf6cf1051027bc9cf6afca5bd9f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/chat/fixtures/scanner_clean.pdf",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1286a217521b90e81250ef5c2dc57e80cc837948"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/chat/fixtures/scanner_encrypted.pdf",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0c0c94ae2fc32c67f6750e6b917e5af4ee3758bf"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/chat/management/commands/reconcile_chat_attachments.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "571117bd0d43fd794ba2559f65e422a456b29bcf"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/management/commands/review_chat_attachments.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b49d710f76bf7cb35a2c92aa14f633a813bb53d8"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7fb3570d6bbe40224226d638df7ce8244064e5c3"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/message_actions.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cfa3e990001662e161ce7e16b1f265d819619e6b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2a423c8fdd8d136ebd0302da537f6539b625468f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/chat/migrations/0011_durable_attachment_cleanup_and_moderation.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "738ca3db18613764f353180395937622bd680d12"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4f73c2d787925973413ae9aac8905956fd8ebf3e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6953d3ee490d05a7117c05e4eaf24bc89f04b0ed"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/moderation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "638249aaf90494cef474028bd1d49a3df1721432"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a6142d95b27f8dac12421f29c6d6859e4af58ba1"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/policy.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "73f4bf5a95d2d6ea279440e365be4adb06288221"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c11b7081da6046602129e8a7aca1e14ce17b4d6f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/signals.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "097d197d410a50e14270da38eb57555d1dc6dbb0"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "88706afc0203a00cc1d91e243361d9f2d8910c22"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/chat/tasks.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c8acdc79f7ae3e1c5723b442f2e5b06e7dd739ed"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/test_api.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "adf38c300ee576fcb9122e7ed0ca2b5af76c9cfb"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3200b57f58b4c5442539daf4e997c8a66ec41773"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/test_attachment_security.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1bedb7945664344203e975a2b7385cfa49a29f32"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "08d53b4ad7aa1931682e7159ef783ff8225fa214"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/chat/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "51d46264cc67f109d7be7d72bd634eb1206ea1ac"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "04fa690aaf8cd8bb1677fd7c41875edf4b020914"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/client_profile/migrations/0099_assignment_cover_history.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9f532588b82d3c9e7d5284ae4c53c042e714498a"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/client_profile/migrations/0100_pharmacy_proprietor.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4d5e337f50f56a6bb6e627deb024389dfb28f6ce"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/composition/foundation_services.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f61657eac41f75f731e78fdd01314955843943cb"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "73b5b387fe4ae01597e0f05d907f51035ec534b7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/core/settings.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8a92db5c6ef47aa2e8ae3409c882fc426c14c8bb"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "32146caadd9f705c6432029defa5f1f92ef5d06d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/core/test_admin_registry_contract.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f46fabbde81300573a9c18419579a5077d9c634b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "85930b21b24d587450e00a994223f075469b3fa0"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/core/test_runtime_ownership_cleanup.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "43450d40515f93ffa53a7f0e681c6eae3fced8c7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "97d0709674d5b6947f2c8e222309e9f021067460"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/core/test_serializer_decomposition.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bf4dc98fa83af1fd2f60973fa40de9cdf31cdba1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a9850954d8269109dfdf0d6cbe9be62a412eebac"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/core/test_task_contracts.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dae4f9bd5b6ff95f2dc89cd9b78d89a33995e388"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a6cde6040e39c311b0858d7188059a074f872b66"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/dashboards/test_worker_personalization.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3ba83d4c28a94614eca9e86c6bfb143196a3aca7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "deb8c756fde59d1ba3bd3081a3f9f7484ec18d7a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/dashboards/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b5249f74bd79f791056b3ae2a57a55e7fc159fac"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d90d402b05240c8eaed39f934c8ee5607971d9b0"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/infrastructure/geography.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ee9e54bd2fcd216805bcf9deb3daa542ec9e1c0"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/infrastructure/integrations/sms.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ef26bc026f4193ba10f02aa703671f1d77304f86"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/invoicing/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "165d35d5131184c5009c4e521a9123228fdc7340"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5d69cbcd161520528ffe19ca0ee5c9d296012a39"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/invoicing/serializers.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c0e4fbeaf23afda4110424d95caae331aa7688c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a3df0bb4e4eeb1ec365e9bf1053b3930ecc4f6a2"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/invoicing/test_serializer_runtime.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c7feff7341a163042339e0bbda79d0fb5f335ddb"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/invoicing/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b44b4e49f120e5faf61aa19ca757586443803f7f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "40bedaf7be688cde74d46801136738a4ce37dd00"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/marketplace/listing_policy.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "439c07ef13666cb715af73a6d797e96bce1b7845"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f8f1ad6354cd6e56f4ddae25428efd7a5e58be11"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/marketplace/tests.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8aae36067766ab4a7e4741cb5b87c4c149298a25"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3a8c059089526a19e9134781f5228581ef927a6e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/notifications/alerts.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "42c8b5ef88d6dadb64dbc85d69f55d86098385a9"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7719fb492ae8706f01268427b09b9989b97d0d03"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/notifications/delivery_port.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5031875abb75c4a7f35fbacff25d4a0c7cb3771c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/notifications/services.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ac02e077e8874acc3fcae2848ee6a0311bb111a1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8136a8fc3b6eab0b21fe08d9eb05c61f4d55c9fa"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/notifications/test_alert_foundation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0f12f4f4fa69a49d96c6a2ea1d38d97ed7febac4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e6b1f67e8970de4521e044af7e4ab75ddf96e538"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/notifications/test_delivery_isolation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c1eb6868ef985eaf2f47fb318cdf60d5fb3cc372"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a5e2441c92bf46957da0a5a3c5f4361d626438a7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/onboarding/tasks.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4312381623407246be9c1bbbbffb4c0e043dd9d8"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b460a24dfb40c2e2394af51b8977370b8d2c57ab"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/onboarding/verification/ahpra.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b7e977af231638cdcc7482ef3dd699e1a0f5ad96"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b8c2eb3f4748cf999de11264697b9716963d6a0"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/onboarding/verification/community.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fb2c14ee44dd50e26cecd6428e9587fd43c1693d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0d4c896076081c8efb6919b15749a37b167bcc5a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/onboarding/verification/desktop.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "284c0f35c7b34ccec751b51003c9eaa3938b47a4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "323215c52ca550963f6dec72a2cc9afce3bf13fa"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/organizations/admin.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3a47b0540a504c4b1c883b53a8e665902fae2b46"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "def3b54d3a12520bfbd6e1445d9acf53978bd7ac"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/organizations/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b1bad9a56c0d348f1170bcc82d44dbe6403bb9f6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e68b6ac24003cc6362fcfb668a0127847496bc84"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/organizations/proprietor_models.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9817d64a6749a6f0ea7b0c3305e871ebc90bc09c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/organizations/proprietor_test_support.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5bf76bd4370beea0a28c4f1564e847efac39ecbd"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/organizations/proprietors.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f12cfab1d871ba5831c8b36747057abc93adf951"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/organizations/serializers.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "71bc4d8f78091dd4d2d8fb6af02588759df1e1e1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "05fed31ac2df88cdef58b8a0e57d3a1ac4d241a3"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/organizations/test_proprietor_verification.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6cef597533c0455d5ee33f8609e9f8d955cc8921"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/organizations/timezone.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fb43ecb6baacd8f7eaf3516bed6f537873a88fc8"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9891f54d2dcba07b53336c12bba1903a1e3124ac"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/organizations/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "947b90467d094ed11ce56ea7c41f2f66ff211543"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b15bef040f1a69db9ce266a498f70bcd4558215"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/pharmacy_hub/access.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "514a7a18396f69183b9761481846f68d11cffdd3"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ae2ffec66f3241d2dbabb4a31da784eaee68109b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/pharmacy_hub/posts.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d299b2693b2a21cb25f25ac778ceaac1ac38f711"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c40c7903c504f24b5b46565903b2cf8833093328"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/pharmacy_hub/tag_alerts.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0b5d9a5e19155c171047d844a1dd8e6bd4a95f46"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/pharmacy_hub/tasks.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1edb285d0b4137b88e95a89dbe114be84da3485e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e28152f08e7626bb5e0d08e6f8d81a886cde2cc2"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/pharmacy_hub/test_api.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "24cd5595e2dff65ce3ad0d4f410dc62b67d82a2f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "860593afb5b7e2d94ed1b6f528c170846e8e86ea"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/pharmacy_hub/test_hub_scope_contract.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ecfe42480e0e525e76dc1d296fcd254fa67bd7fe"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c8542ae6af0ee3c67b0d93f8e51f335aef43d2c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/pharmacy_hub/test_professional_hub_scope.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0101f3cb9fabf14419505948f10d8aa99ca1a279"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/public_hub/integration_settings.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eec1d12e9798a3d00c38287b80917ff235cd4eaf"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb3c9ddd905b00eba0831b6cd80a5a33f4d2a903"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/public_hub/test_community_capability.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c62d0ec04a2ceef833e43f4817b4a0081825128e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/public_hub/test_editorial.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "036eca30eff4cd53b6f3ef20f6bf0dca6bfd6a38"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "666314af8b3e2eb7a86cba652ca21f3027926a9e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/public_hub/test_settings.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "afc55e47a610bbd7757d128f75813e72856c0b4c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "60453956abbd3024425617a20c2d4d4b4e706ff9"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/ratings/migrations/0005_pharmacyworkerblock.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cba68c3c120d3ce2df039c73cdf9fd88b763f9a3"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/ratings/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "294dbb0fb27e8fac6e98a9e329038ebf237178ef"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6ca626bd0d8111784e0c349d0bcfe7211c287380"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/ratings/policy.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "79a9d599236e78140eb62f5a10cd2392f2840623"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e111aac799fa7da68038abaceff34d82d9c9a53d"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/ratings/private_block_views.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "477c6f6742632fc3da5d9d12ee80be73a638bde8"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/ratings/private_blocks.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "21008bd64a06b9e2a080b201d478b789cc25c59e"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/ratings/test_private_block_cover.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "70457142017127d2b158a76225a6a77fa4d737cc"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/ratings/test_private_blocks.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2a1bcb531a2c22c8bf777b228465dcd92e1bb6df"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/ratings/urls.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5c6d95767328997cb46db5d2e6d70f7e2c4a5b13"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e7d18f7d0ba42ffae60d4d02db67907fcc114ca7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/announcements.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6770c737e4c523b0b41ce5d0515d508d8c99d3cb"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c04d96f0106b5711b02cedd662e4f945f47477bb"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/assignment.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "170a82ff72077150bbdc4e58837df209958e02f4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "081d8dd37c77da5f17827e5899a3d124795664b6"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/assignment_lifecycle.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "183fdce33ec33fbf03e36219ab117dd6b9245185"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a73641cad58ef0a2eaf6f119dfe920f922d0257a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/base.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c5abe77ec5e63a12aef4651edd5dd7154ace4f9"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "440e08d0e998cef56924932e36ba86058d490e42"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/booking.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c6deec31beb7ff50f30e91ee8894a177b89252c4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f3520e0ddd06021d3565d4c47cd209932275d67b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/browse.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8ac7c581934532af0bc0e2d0a07a14a0a798f5c7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "425b6399c1f837f1be8637194656c62102813a71"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/cancellation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c8e5a06943b9a6070b2ab3b01b074c9d5666514f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "41d46ef02dc4bc2e0ae12ba73ed44346f34eb91e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/candidates.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c36bd91ecf24510834f6b04a5dc23df1ad9a861d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d37cdf089a835d5d045e5364d6e0edc16f19175e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/counter_offers.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5c93e889f9915a24f83ba68e118985dc6a1c34e9"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1448c607d0911fb408ef07306497bef39abf463e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/emails.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "266d98de868ccde5bb561064465ea5eb3643184f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c027c84fbccb15d8ed5298de141487c5ef0ea5b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/engagement.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb18a9f6e64b4141d7059268da35de0109c313b6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8692ea6dc611a762a4ca18ae7f4a5b25e931cae7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/escalation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2261016038afcaea9e56213aa24fb96ff6770cbd"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "229d0fd42d64fa375ad8a47c20505fd55392a76c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/events.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2904641690baf3d2fcf0c2a3997c57783297008c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "071db15f00df4c7df5035cc2d7125a7123cd2eea"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/finalize.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e459d38aab904ea5098e6e1163a85e7b168a5538"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "96500a0970157acc9e38a10c77bea8ca6fa8588f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/history.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1efe02789c935576038cced4d5b35b4d566a5aac"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ab48228a3e9ad9d0c08db2cc590696152c8fceb4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/interest.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "476c79b10f5b5eb0ceaf564b9a79af7b7af6b893"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "df91bd6a54e9471a2ad07a753c9cdf3a63cdd150"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/leave.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3613a7bb731e4e192b2a248fa4a40fa5e860ef30"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3c5634332fb87c27d49313972b20c56b96c64102"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/lifecycle.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "57e5de1a73513f2bd48be01d5505d3c601594e05"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5e0b0756d6fa747f4777e27234cf47180dd99fbe"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ad1eba7cbf012c8302f4637fa9be710a12c20345"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bad340268997b4660b8204e45323525eac8bdfc9"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/my_shifts.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "058902cd98b5c6556942ff2a5f537964023cf178"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cb3ceb0b5f71b3e2ff35188a233c92f27be31579"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/occurrences.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "635575e67c0e4083e4f31c24b27d85faffad0382"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fde845bb223d00f95300108e882ddfcb178428f4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/offers.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ed7f4b93a3a5632029de521d40ae0005d8e6e7da"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4bb11fb63d8631bebbd79d3d8b16b554ded96166"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/opportunity_delivery.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f421c6039c5d63fef16c0182090453a0dca6fc7d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/pharmacy_changes.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a523da4a2545943f3e8daf80318d032f29ff16dd"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6bcf012a1a964f6fdc9e212140f8355ded102cb4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/pharmacy_visibility.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4388728c59bfd3a4f16d5cb7a543b8bc83619308"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "184897857e1973a8cf5b883c411023b50bd43593"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/posting.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74e249124150179df7451f945e0314db0915232d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "28fc8f78d879e1269e3b6f87e722c5d6a3770bf1"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/private_block_port.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c1d3ec62c6154360ac53a1ca9c49b504790365f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/private_blocks.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "baa2ef6adeff646a200ac7a1be89425b12463f4f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/public_sitemap.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "459219d2717bf31e8b0518bb79f4551a2e46ffb4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7f023600a740629f3a298cf432043880e1da9692"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/reduced_dates.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d79e608b2e95061f6ab30c188aea72e3495849b4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bd94dcede76c91cc6dfc0c8a291a4e6218026682"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/reminders.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b6c62cd492d8b406b682f2cb06f7858c4c77e919"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "245556cf5061bd2362551b030e70fb9168a0cf40"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/roster_cover.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "55258df85f832be9010b2e6308be48698f3d5149"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/selectors.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "848b5ccbe815a8850c22a4f2e5ebf1cb5dbd2e39"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4e14967a8515084e7c20c5e4824ef0c6d65c8bcc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/serialization/projections.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c58188831b3b3daa8c69be4305b6ef55442fb206"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "92657f66ce682d35672dca2d5cdf8d3d9dea1978"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/serialization/shifts.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8050a31d4e8febe0a460ee888015a981e154e2f4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "313d702fd971d56c77d53aa947caea50c18a720b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/serialization/slots.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9e9e37bf6b89b2d21653a9e15536c866d3c2f943"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "75510dbd403da52c3398b48ee50c1c995434486c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/talent_availability.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b2c94b7e557eb108743ce366707c84392414cf96"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/test_assignment_occurrence_projection.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74d016164633469fe4e7fe24a4c4ace677662b6f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/test_opportunity_delivery.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a4bb62dd063884fca5c6dabe6a2b51031e5590ef"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/shifts/test_owner_worker_offers.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "14709350566b441d2c3bbd79f256b53de748f84c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/test_posting_date_window.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "96e5b07bb706213764c8b3cd5912ece49adaf362"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d096bb285db640062439ac73c929c33b7e3561fb"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/test_shift_actions_contract.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a6f9fd6b00d752dd7ffea35a317c65df87491a43"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4823605d033fc4885a1dcbddd9feea1809c0048b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/test_shift_listing_contract.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c89d5d9ff4ca4aa69b4d996ed2fe393930a096e2"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6e88be5099ce5a9324fcff15fc92ed5be43970a4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/test_submission_replay_postgres.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e710a2a297fdbe86536981400a3d95f02820e2eb"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6fce2f0438c6ef43989367aced7c065338127818"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/travel.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d388759a7018b8fbb5924e77c30d992dded188fa"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "38ec3e1c1457733744b2c29e93d1519e9cb4112a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/shifts/worker_requests.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6e9e5cae9f77c99ae4bb533b0818f5f888ac5a0f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "861cabe029eaec5a474a556d66accb9bb8b35ee2"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/account_cleanup.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f2120c7d6a75a11dbc0ab702a2d05266b86068cc"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c0c868bad653d1daf9c6d9b70da65040e25f92f3"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/booking_port.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0d9383447ae0c2349c51f731fdd3321883469c03"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2aff61c61be4a35d518c13050b361e855b87550a"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/talent/discovery.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "777562e7bce89e5114cef31ecf565f6392d0ca19"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/talent/migrations/0010_availabilityofflinechange.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4731ab8f235e7c1f8081b8e9703951e37453b805"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "25494ff3bf96ebfa819a5217d30a74e5eb923819"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "55ed226caf351b39e5c68891e58e27c92da07661"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/talent/offline_availability.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "467c65c695a98c18cfe3b34036d6f6d9cf7586b8"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/serializers/availability.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b46c4985c9765324ce486f45f5f6ae74e38fa210"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0457e595ed52312da6d071baba0c9ee2076041fc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/serializers/explorer.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8197e0cffae11431f186c6092d9532969481c660"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b2f90760e9f032cdce60df870c69a6b2f36dd1ea"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/test_availability_api.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8b2919fb32c50c23a87874f63fddd806eb2d4daf"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0e2bd914da44901a1df02d009c3b1bfd1567bda4"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/talent/test_availability_date_validation.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3553243c94095924b39867648e8e8b9a530584c9"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/talent/test_discovery_booking_conflicts.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "87521acb0780252381f61e309332c5f40af397f1"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/talent/test_discovery_filters.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "78243c308768375bd1742d543906a58a21f806be"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/test_explorer_api.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7819c4fc41580e942224e6aace476bc8ff5ff831"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9259a70a5e0a3c296bba672386b9908e397370b4"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/talent/test_offline_availability.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cf320957ceb52cc771d49604d06a6fd5abbe2476"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/test_worker_availability_contract.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1acf13c4d2a994a07df40ff688e96b6e19998ffe"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb65c0a470ad07e88f9cb629f3f67c4cc90be9f0"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/views/availability.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "19c4100cef212abced62c1ad6542e4b17f38a857"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "effba18fcbe055d6b5b19a587cae793da9e41c12"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/talent/views/explorer.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5278083d7fdf457c8476ad7398e8de45e70527a7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a4340a1ced3dff8169b41f2e2a9f2c6b1d5b2d96"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/team_calendar/tasks.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dddb6380aec1ebbc344a1eeb71250cde6358bdbb"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "920a2f46a81ea5f1c83236ea1736f9a5cc594cef"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/users/account_deletion.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "191621ace9a35b2e2ae0b48c670d43667af31da2"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9b61e5b270962b562b33b1aa0fa7702d37b57f68"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/users/api_otp.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "22f144150adf1634ef606c5d21d232a990c1e070"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "067797dd2ecc38baa3e84c3339ba27c0750c6ebd"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/users/feature_port.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "96cabce280c7b363acb0cd141dd49fc8526d82f6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "58817071628175be61a8cdfbafa008f88aabee4a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/users/tasks.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "152c43bf4817987893fc48c171c43c7e1f1fbe7d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c30e981fef399d7d484abada43de5f678259d0e4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/worker_finance/delivery.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f17ee4f3fed6d05af5c7e0c434d51a74da903705"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8205d1fa7fdbbe161225c661a13baa9e925c266f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/worker_finance/migrations/0009_invoice_reminder_delivery.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9a7421cc332144a2a26d2df09bca50540729c091"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/worker_finance/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "18fa3c045197ace6aebf12dcb2be98f04e8b5b94"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e26e3d401e9b0c757729a26acdbd7cec14ba1c10"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/worker_finance/reminder_views.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "366cf05959d5abcdc7a6165ec1224af2eeccd972"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/worker_finance/reminders.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5fe1e0f553820b3d0a05b26ad996e9aa36c1cae3"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/worker_finance/services.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a60476382e62febb047d5e3a783b9830685182e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2116d89301668a04d03159bcaa417e590bfbbd8f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/worker_finance/tasks.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "48471f6acfa7a1c9b72d8ab4e6603e4bbbc35602"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/worker_finance/test_reminders.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "105cc72a4c9cced9bf7f880c4f35dbbda71550d5"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/worker_finance/urls.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a420eb888892e74780660d0b93c89ed8393c93a4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "beaf9aff67fd3a6e9b066deb7639d40b4cce9cc4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/worker_finance/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c3432391bc787c03e605dec927c247443cd8def"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b8712d549d8caad70812f19da4a7680fa6de9ce5"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/cover_models.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a7bae6686220895e8ecaca4281ff39a74aba2754"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/leave_service.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4acd85399c60d1dedc385a5fbd4e666ea4901acf"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "df4d5d5d6f0b153027d959a2bf71680a841eff33"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/leave_staffing.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "562ce879bc49ac6768b9fbbf0ae2d3d725717184"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/migrations/0011_leave_staffing_decisions.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0c9b39dd7483cf27c99140889122d4c7fd61f58e"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/migrations/0012_roster_cover_vacancy.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ee981e72e4fe52b806c1d047b0992f7d31d5c823"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/models.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9d9d48a45312f6ee818ea2a10f7316ffe46198ef"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "33b79b540d8fe40958f8efb62dbc11205d8c3564"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/roster/admission.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "99a1643d1bd35790e63f629925bb8a149032eb0a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/assignment_rates.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bdf5d53bf5b614c535c944372a1063d45debfab1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "63f640f0ea55f1da2ad70405cecd52f657677453"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/copying.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8517c7eeec257396b6a0d7519725d8477902b47b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ebdd3b04d0ead76c9e5d886adce0d796d6561403"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/roster/cover_api.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e1451971e5f873ee1d2fd5d4dca64e63a9bd3621"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/roster/cover_vacancies.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81464d6ebffead9e2306089870495d97ebb744ec"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/periods.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6265613b8d21e60b42dc056c11eabe524c85216f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5eca838114f5775d70523eb490f02fb39abf6d53"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/publication.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bd3ac2e3cb8441c8c3e0b9a242fa83689576d73e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2f0775eacd759aef97d93a305112772a30a92de9"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/revisions.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3df10ee23ab3339c16f1fc8efb540d5b8173d427"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ab749ff415c78ad3a97d39f87d4e393ef61e1cde"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/serializers.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d168bbd466110fe840a67849fbb316c03205e744"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5b4a7b4951f04bcd0fd9ed7476377bf3cb158ba8"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/slot_locking.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bbd6f161d485b67360a8f73dfe873e491a6073ca"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a8338aba14bc8b7fe213a20989c86a509248961"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/urls.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c8367a7d6ef63d1ba313ec028eafe70e28e8747b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "16e8f8c2bb6f48a8a59abb839a55c05893eb5f8d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/v2_views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4b3e95f81ad3568d545be0fd2ffa2ced4902725d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb225d10ad848418c9d46748914b1d0fca0bfc98"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/validation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a51300c7a730c425a54e27071020d2ccc9c44f79"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9fcc17af423a5c6adee6938beb9b400ddbc32360"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "427038ce54cb9a81a9d1f6ad382fa5c2e03ea21b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e65b9b46e47aaad0b5a3e2f2bbb5a575dedd3270"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/week_templates.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c6a21296c01750be4170e320ff111e00f5442cf9"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "236c2fb6eab92d7f800ba8844a09c3953eee9506"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/roster/worker_actions.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2a940fb2813abbaf2126338484a43ab7389560cd"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2f1dd766fa2532b4e08b021dbf8c5a43940e788b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/signals.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "05dae0818709f0478b29c2020809087c8827f261"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "121487f87584cf3a83fdeb37d596f67b999f985c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_assignment_freeze.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "75fb8994d12a5b3fed2d665995cc37443ca615d1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "28f66a878ee42a3f0a5fbdca2a650d81463c3220"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_assignment_protection.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b1a15b25bc751ce115463404f10a93197ef2829b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "515ce352487649031bebe3cb5ce7a5e1552e85a4"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/tests/test_cover_vacancies.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "15bfe433d87d56658a587dddaba4d14ec16a230c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/tests/test_leave_roster_concurrency.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "01e6ab95456ed639bb1c14f240d1c3598d72f422"
+      }
+    },
+    {
+      "status": "A",
+      "path": "backend/workforce/tests/test_leave_staffing.py",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be06dec411881c84ee20df051fb32b3790f6514b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_pr201_roster.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f0652ff8084d58b1fbf9fc5dbce370808314908b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f252f6df8a56e5c6c68b7137da392e67af82365f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_publication_contract.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a491d913b9269e73e010c7f71158496bacc17717"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "02c1acc9c42c143222644da9d8b8782ae5f08ba2"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_roster_escalation.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "33f43e0da9e8847484cbb4046abffe2750df3d24"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "72a5f0a03f17d61f6694c9830d897934c94653cc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_roster_escalation_lock.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "565741ac3b7337ec7d3b91eb4887327dde3d948c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c0ea8c20e5b7e65aca2d0f5f80ea649142947b9b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_sibling_posting_window.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3f6293b0a66ae35e3477c4fda15ccad55f4bab7c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ddb4c8c19e080d0c532feda74705721f15d254a4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/tests/test_timesheets.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5f693119edfa02f615df03b00d0fcf9c42136993"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5a9375982d1e2bb509e300bf61719f681bc2cb0a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/timesheet_data.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "77f3bc37ed295f0c5aa39178b3933e06dd732e37"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "40c20fbcb412a46f7553d00beb2f6bdf9f873028"
+      }
+    },
+    {
+      "status": "M",
+      "path": "backend/workforce/views.py",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "392129db2590d2c18d1ad4403194e739f7da12e1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c2c7fb9c6686d726610534dae5d8a0a47a911ecd"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b15776aaec4a3c6c88bee10cf6a5cde2fc1ad05c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "09fdcf5cee5aadbd200d2c8e32fa9b23dbf7c0bc"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/AB_COMPLETION_CHECKPOINT_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eed69835415f0c466e7fa457afada0a1ba5038cc"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/ANSWER_TRACE_001_130_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2745f37076c2063deb164ef7836ebbbc215ac3ae"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/ANSWER_TRACE_131_260_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "366b2f24ad5d4b2e070362ffbf5618d481f7337f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/CANDIDATE_ASSEMBLY.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4cc248940726a1b68fa7778e6723ea198885613f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "80e528374b1def0dc2ed8ab93401c13f07894da9"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/CHAT_ATTACHMENT_OPERATIONS.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c5e0abef88740fbbe03baba7127f35c3e887cf26"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "525b72f36cd4ea359018302997cbe85e4f0ca813"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/CI_CONTINUATION_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3de95ae44fb508362443e1c50d8afb9d3444b745"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/CI_EVIDENCE_REGISTER.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fff73d8b34c95c74c304261ed0d70ad60b52dae7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "faa4ef33d56a8db58b0e343aba1cfd8d14913adf"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/DECISION_REGISTER.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8c29ac3cc0c1f0e5e42ffba39119483328e38619"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d9afb2dcbc5d2d8202dd3869fa35a95354d446f2"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/DEPENDENCY_REGISTER.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "18b94f81dcf760e9e674f94223f8996e3d06ec1e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0a58fbc191b09432205ee79b7827fd24afe77526"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/INTEGRATION_RECOVERY_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "161f3434138ed7983b9e77fdb33903e592597763"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/INTEGRATION_REGISTER.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "da93f001e3c8592ee399c49f29bcad74649dc46c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7def2530d25b6ffc0c39e90ac2ae574904e66097"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/LOCAL_ACCEPTANCE_REGISTER.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4edc4d3acfb4e40cc01dc90f896800220d8cfa33"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b898bdbeb17c056d06b3d9624e01c9b20251b99d"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M12_AVAILABILITY_PAST_DATE_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bc69ffb4370914cb634822b26ecd19fda0e58b98"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M12_CONFIRMED_AVAILABILITY_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "043cb69be3cdbb41a79d3c4983937f6c84739bed"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M2_M15_PHARMACIST_HUB_ACCESS_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "73e64a057386dee078fa59b179bb8415f4ab22bb"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M3_PROPRIETOR_CONTINUATION_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "da948e95babf8285c47a24768063e54537b3aef2"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M4_PRIVATE_BLOCK_COVER_INTEGRATION_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "79b4ba598c9d32051aed643cf78971a110a53c3c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M5_POSTING_WINDOW_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bea3d5a785871b2f157d649e6b9d0d577f91169b"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_PILLS_NAVIGATION_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "54f589456686f23eceee648ae0b14c1476308f97"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_PLATFORM_INVOICE_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8085553f75230a10fb926d03fd9b836b0331bbec"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_PREPOST_FEE_DISCLOSURE_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "09140f9dc630128d19bd7032a5e0df583916b623"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_REMINDERS_RUNTIME_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8a8de4246a95fbc9f0a83bdef6fd3e342be296b1"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_SUBSCRIPTION_CANCELLATION_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1403f05cff1b1ee51ec218f1c1493bce14ed5856"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_SUBSCRIPTION_GRACE_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2e93fde7dce6ccf446f8e0d53332512da9562042"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/MASTER_EXECUTION_TRACKER.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3ef001a6f4520ead5370a52f5dc27b68c9823f89"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "87dacf774a7a03e13b3d77ff0765ccdc5df42535"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/NEXT_RUNTIME_RECOVERY_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0d235565688193cbc4a38263f0ebd08be4f47ecd"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/ORCHESTRA_ENGINEERING_METHOD.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a795836ef3b5bf53695e11abc827d634bdc37c7f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "867efedda895267d5bb52634553f18e84f73133b"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/OWNER_ANSWER_COVERAGE_20261130.json",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "90374c363d43df96b8d941db09a009c5b5787bb9"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/OWNER_ANSWER_TRACE_261_379_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2e757b76faa00abd0eac031b12fc25a6dcadbe37"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/PACKAGE_A_COMPLETION.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "48a575cbfafb1aaabb54339765a1868d015054a2"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3caea9a7806afcb1de6ba78e1caff5e6c0711415"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/PACKAGE_B_COMPLETION.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b54f75b885d2df040804708b7af04573213676f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bb5a4fdd9870cb2a149777ba796be243d245aad2"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/PACKAGE_B_START_PROMPT.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "886e598ad6db58691e88e5c970d660ef955e9582"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "155a52f74ffaf5854eca02728cbbdb575115428b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "docs/qa/grill-me-20261121/orchestra/PACKAGE_C_START_PROMPT.md",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0ed5b3f103cf4d8e96b788e59642a60fed5ac715"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dcc312f12741fac7b12405b08b4bfcb5bde771d1"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/PG_REPLAY_TEST_RECOVERY_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dac97915c120167f98c0bdb384f5cc594a86680a"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/QUEUED_OPPORTUNITY_DELIVERY_20261130.md",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "273e7d2b1820320fc69db5901635a33ae99286fc"
+      }
+    },
+    {
+      "status": "A",
+      "path": "docs/qa/grill-me-20261121/orchestra/VERIFICATION_MANIFEST_20261130.json",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c6048a267f1c33138306fac009787713411e321f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0e634c1aceae0a71765ad72fd24454ab4b6539e5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "317359d1ab79e1901656fe50da7074c31111627d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app/_layout.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3f4e91a6a04aeb118ff98a3e5a8f0d32b87d70f5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ac1272919709751fa4fa8f6e434d7c4b61309725"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app/explore/talent-board.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "593cb5c8c0464c6008ac1c02149fdc0a314ccd10"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6fad9778ca895c4e24e0524f54522faa6f733341"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app/my-roster.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4a569918856e0384d3656f88f5ecdcd5ae7d19b5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e4fa1742fa9f9edcedfc78cfe85d2bdafc5ce44b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app/next-shifts.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fdb96d97f96fdf7740bea1c7f47ff238748e3f6e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c87e06220fb697ba601a7a5b617487a68b9ac1e"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/app/offline-changes.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7b23b939366bc20d948cd64988c3bd1d63029edb"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app/organization/_layout.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6cfa38f4642b5021fff89ec2a9115be481e0fa33"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3d9c3196f443d168a8f57e4b0368df0b478f8733"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app/owner/_layout.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4e1a1fab55d52e26b25fec775b73d060d207e7a7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "aefd9ea11fb109ee6254005bb086e962fc9a2a89"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/app/workforce/leave-requests.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "25d13d5b5a37403df15b46cb0ef23ce46ea92b3f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "154ae42d93bc2e8f41a2c7009659b8480fed3b85"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/components/OfflineBanner.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bc99dd947c2299c31998e551ef4d33dc0b9cf51a"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "60a78a759b9663ad8bd354347dbc8656dab20a0a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/components/ParityToolsCard.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e611645e18878557d06fad0ef02e3a31198e0d6a"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "728254f30c789ac26354942be9f854511b48a4be"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/components/shell/useWorkerShell.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f929643a2b5586391335534334ef7b84c50c7222"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5da05fc326a5b39980f4df256c2a28dc2bde8616"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/nextShift/OfflineActionsPanel.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "48e395664f37e71ddcf10651e83e56f4ae1ce279"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/nextShift/ShiftEvidenceActions.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f94ece675a2709ab290b57533ef8fc87d8b287fc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/features/nextShift/nextShiftModel.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "32ad6f1412d611ef7d9af01efa60c6923719452e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "37303bfa6308058760df1836d30507387cfa3520"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/nextShift/offlineActions.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1494b0ccb7bb51be1fb3199d05a59f81429da244"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/nextShift/offlineActions.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "96e7d694b039dd7500833ad20e0a16078d2b0f41"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/features/nextShift/offlineConfirmedShifts.test.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4e8d09fa219de7aed25d7e2ea8e6998fd29a5e81"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "63082f8e42e93bcbe502e32cdbf225a9cf056a71"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/nextShift/offlineShiftMarkers.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "10c8ba2476b06514cb8c5fb4a83a98d013810724"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/nextShift/offlineShiftMarkers.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e32057f3935fa4da0e54ddaf9f52dd98970a2499"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/nextShift/useOfflineActions.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8851b2cc3a20b9cc9c388ac27b0a1b8f3a469545"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/features/notifications/NotificationsScreen.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2bcf26d41cf1b6742d439bcd0a95b066e74a2fe0"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "371b3e7868b684837fc48f6b98995de9a0785568"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/features/parity/ethicalMarketplace.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2f3602ab542b0e89b2bac5370520db6332841e1e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c6cacda7a2155788ea6536b72cc25d1a9218aa76"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/features/parity/rosterLegacy.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bf5d339175f986860824f1e4b1bfbcc540f8c743"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a774e7d25eee6f8c13146edbf2cdc7bc3c1bc6de"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/ratings/PharmacyWorkerBlockControl.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b16300c2ef90216bd055465c4866c6189bb63b34"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/features/workforce/LeaveCoverActions.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b1eec63654cd632902cc05d71c626fd8dfbdfcea"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/package-lock.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1cc42f2a62d1dbd57ce7c7a3ef70b83979bfaa94"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ce453727ad7bd59afd5750bcf3ff962832ca6be7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/package.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e70f1734750be5c1489eb455bf17ed84a2a0719a"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c9012a223b9ab62d9c6852f6671531501ad4355"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/roles/organization/billing.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e4cfb0aa1bfcfc7ef28a035050b7524148aa685a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/organization/profile.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "12fcdba477c05676e14447301df0c6b0cbc438cc"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "48eb28b926bc43105c1835f8e023b3bf593d9349"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/roles/owner/SubscriptionCancellationDialog.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9f16d28a958f8b3a8b780121b77ad77f01ca973e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/owner/subscription-seats.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cff44e4107c79e43fc7ea70016f3bca8b147a637"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "96ef3cb8910564f344f7f4eb771830bd6eb6f539"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "645901e615217b159dc8e3d52b43c5eecf1811df"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d3a973166924af70ae07de04a33f4be38e5c90c5"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/roles/shared/availability/offlineAvailability.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a1f1a06fc576af4d3246801f843fedebaf8fedf8"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c20874f304375c9045e7a6f35828cf5141d00828"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "af172c48c82627f6ebae2572bbc3e350caf4df2e"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/roles/shared/invoices/InvoiceReminderDialog.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "eb02738fdac701fddecb9206cfca03c4f30c726d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/pharmacies/PharmacyDetailView.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e65da103d639bcfe105b59e3ed0de9b8eb9c9ac6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e5e8d79be8bd61e23eb5bbf1396d68b9b64c09fa"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/pharmacies/PharmacyForm.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6f86c38178d0f190c36d67eb307dd33c5eac2623"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9bb4d2ccd88158a3367a6a698d3be41452aa6bdb"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/roles/shared/pharmacies/ProprietorVerification.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6720a32c671b8adc15f0e77947f806205f334b5b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/pills/PillsScreen.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "42b8ec350c9f3fa82cbe8aa37045821e90d2277e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "759eb9b284a44aa699fa79f12b8d7294fb6fc267"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "abe872b4882201d71c099ca267cf337540548e17"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "31757bd9faebd3b18e56db16f8d410ca807c0343"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/shifts/HistoryShiftsView.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ff69410993263e135c0b77973e88ebbf065a3d76"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "59b2ee47ca95a3c878109138ca5813b266847a47"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/roles/shared/shifts/PostShiftFeePreview.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d709a2ee905064cadd27842440d459580cbbc5cc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "02eef7e8ceac1671e0cb817cda3d7cc48cdba248"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "86323fea54a3096346a0909c2df9e2f64fac485b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4de59ccf48883aa114509362ecaaf69693a985ab"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "42638a45e15313613dff3c79e149cf76ee3af4b1"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/shifts/ShiftsBoard/hooks/useShiftPersistence.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9e10c65f752b27d41cc105eb1da7cc2ffeca8ad1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9c6635eec2dbbea6301b4cc54bcca0e95f444f40"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/shifts/WorkerProfileDialog.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ebb51d3bd7f4fd288fbf67b9d10f3a7e541db6ed"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "aca5529bb57113ddfefd349abbecd41e324dc600"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/roles/shared/talent-board/components/DiscoveryPreferences.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "53ded1ce3d2a9f6aa9f51ea0ca7f50fcae6fccff"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/talent-board/components/FiltersSidebar.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d29add442c24f700a1cac10fed2371c9a5fc9e4b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5e608a0422b0c2814e41f26ce2eef0e5a2464923"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/talent-board/components/TalentCardV2.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0c71190804851c71dd354bb6dec0d1d37a5269d7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ea7347ef8078b7d170708241e4c4604bf7beb58d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/talent-board/hooks/useTalentFeed.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "160bf85b7434a51365e83b10d9cd42cf61bf92bc"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "198951f29be4e1d2cbc418a07c46af4de8150ab1"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/talent-board/index.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "49f3615d9a5d8bb6e8d7f55368409863e573adba"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "282e869e87f4ee7425962bb2f5eddf1cd058fd2e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/roles/shared/talent-board/useTalentFeed.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b77d062ee3d29053fcf1b3b76c2b9139d0b2c886"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7cc75abaedadef1541ff2b9de2de3d32a772ba55"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/auth-startup.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1b6d4cfde368e259be2fd0615ded19c832093288"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "23b64429e61669f536b0658121d7714fb34c4d07"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/availability-delete-confirmation.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b40a92b2f8106d80ad9ac1f6b4aa576cd184112a"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0fe6aa1afff6189a028f09b0ec75b5f2711e71fa"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/availability-unsaved-guard.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "20f31d8251b4f472cc55f07691c0f2c8ad18a197"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e1107c813c987b54e047b0127027ac0ae3e98986"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/scripts/billing-notification-routing.test.cjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6c698320f94640ba1736b271033e1a9d825b63dc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/gm01-auth-clients.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "524f04768e5a30d3f1636c669b71f60af0a9361f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3319178174f4c018d46f21570bf3770a4b31b59f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m4-discovery-behaviour.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a7d7b3f9966ea54909336ad682c78a3a6e152610"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "43a5d448ee606ecd035f2ba5d616b981741f0cc5"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m4-finance.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "aa8995bc07aa0b404c8bc9b98b91139e79383b37"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d33821edc70bd73beb5f4f7aceff7362a37308cb"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m4-next-shifts-guard.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be984691224a4c4aaeae1e7d38c44f7f8585d00d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3068a6951c1b6cb67aa218a431e7741c26a26902"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m4-notification-harness.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bdb0821f80ce61feba60d87aedb11e8923c420d0"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "965303edc8294b7001b37786b1d9710dc1289fb8"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m4-notifications.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e9b57b2e653963e2902dc801126963485a6fc0ef"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d012e6e11cc772de952298a946205d2d4a6bbff7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m5-active-shifts.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ffab61181feb2c681030f08dedb7c7bf473f16d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "be42a40b25de05b1758939a40833abccbd61a38a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m5-assigned-boards.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "99cd225dff64b512985d39d747df90ef8309d6b9"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "242014c2ce1695b73cca388d39404f2fe05a872e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m5-post-shift-components.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6869e3a7fc684a960bd14715799ec525d0ed87d5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9218cd8099d46f36480a6b6e2d873cbf360cae6d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/m5-post-shift.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "67c343f07b4e11d43da28bf56ffa75401c0a8c1d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "da9e977dfae00ea041a85468e8a6a6d17fff146d"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/scripts/m6-posting-fee-preview.test.cjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5088087ec8e257cc154c1e14fa48509a6f64c046"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/parity-p2-navigation.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e1e65a2fef35a5f774dfcc13b6342af835ca8136"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ffe6277174b1b83a6bf790589e163a24fe13ce8d"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_mobile/scripts/pharmacy-worker-block.test.cjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "acaf20d22b38e4133e8e14b78e547b271182e6f8"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/public-organizations-and-talent.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c58739b5b56a59b691b3a39d891a6770c05fa595"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dc4ccb81caea783fe84e63c546a91a2ee9da2285"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/w8-effect-lifecycle.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2d23847001bd1879b88d1ad103ee6c5f8017914c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9a8ea76607568acbf8d2a47047ee7719522db6fc"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/scripts/workforce-request-isolation.test.cjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e83ae9c47702b27af3adccab9cf897534c7f89f6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c10d078691baf3727117ede5374149a69fb6cc84"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/utils/authSession.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4961aef6419e6aa0e16d87db67830e715679fca8"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "871053494bac971ef01b969b2f8134336e9552eb"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_mobile/utils/notificationNavigation.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "965cff8eae5b7a7617029cbe6dbb8332550f1bb6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2b2847a1270eb2a18432c5f0baf7cc0b418b196b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/e2e/frontend-chat.spec.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "35805e2160f5183fbe0bcaf3b19f9b199dae1a67"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "da43845cbd699d3f43d3bc77c47f8b51deb4097d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/e2e/frontend-smoke.spec.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6364b3d956f0c2395d8ff87f7085ef6c7ccbd5b9"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5cc7a2e12eca95d759d6a94d6bc11218b87bf20c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/landing_next/migrated/pages/PublicTalentBoardPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f5bd38261a647a65f310d8887576cfd443261612"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0df2b747725069cf69284e68f83c4c66f0c6c817"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/components/TalentCardV2.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "05e82fc5af3cbcf337ef307ab4a8b3894c7c6ba6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c2dd766352531c041d8d6579c658e3be71e9d953"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "59154fcd616204ccb5272dbd85ace22c8f707f53"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a2fbd18466c25a84cc2c0c0263f625161aa40563"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "62974bdb24f2077e568f555e4ff5fd7e564f5dab"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8bd15ff5f1600061c887d7a20a767d5cc75086d1"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/landing_next/package-lock.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "84698c5b6243285ac548cf8adf6460197474bf3a"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3b6e5608294ea05c854d4b5295600429fda5d46f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/landing_next/package.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5d135aca29fbb00ff0a68d01d9dfbb086c244c1c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "efbcb0cd149a017f41c7a9909870c7e4d0bdbbca"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/landing_next/shared-ui/talent/FiltersSidebar.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "586fd40403fef8e7ecfa94a160953340bfddf15b"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7e111ee06ea7c626eed4a0e3750d27d116fd0d50"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/package-lock.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "cb113b6b501df132a4368529148a743ca54d16d1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "685539ffed5d4e4611b2f4ee734bce5570077e1e"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/scripts/manager-leave-staffing.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d732e932a1b76bedf96710deadbee3c7e739c855"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/scripts/post-shift-time-validation.test.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c953c99d740af9f8802f6896f8f769bfc678dc14"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "91629242aa7fb72bf4257ed07c573f6543d41991"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/scripts/post-shift-window.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f6beaa21f51598aaded1365d1ddada47661fda85"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/scripts/roster-cover-actions.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9b33d2577045faad59c23af194a91421f98aa258"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/shared/postShift/PostShiftFeePreview.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "32975cecef2f7fbbce6c3abaf6261475ba308053"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/shared/postShift/PostShiftForm.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dda562e37f684aac63bb64b35ee90718bfd12dd8"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "884312ffed04dc2a6b03b79313327e8e505fea1f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/shared/postShift/m4CalendarPreview.test.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "73f071e02edd931fea64ec49cc39845dc0a60159"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "52a4889f216f5b0b50e2a33948f4e02bfb783147"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/shared/postShift/useShiftTimetable.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c3a6619106dc6e813bf908b6da39c0ff63135046"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "56e3094c148e4fb0cef0f6158a6bf0211ac9c115"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/features/pharmacies/ProprietorVerification.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "198a397617f43f6757f59739a254b33d1f44915d"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/features/ratings/PharmacyWorkerBlockControl.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "995d1c2a4fc61d48775f6412720cc4c696cb7477"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/features/workforce/LeaveCoverActions.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "490a6134e437143860d22bacb9380d69955ee5a0"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/features/workforce/ManagerLeavePage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "878156ac5aaf79eaaff15669013d00a9863baec6"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3828f582b23c918c4439b54cb58d9d2e05a8613e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/features/workforce/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "26a074cba9dddbca5bddf26f413eb4df4215ec4c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e0578ee8cabc22f96a3c192fb7134378e5492a38"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/PricingPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81d23085b682a50eac3b00f843b89cbda078e553"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c9cccad9f159cd64edc06a32f4d404d9c5968af3"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/PublicTalentBoardPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4fba6d9161cdbf0a5cc43927de263def4b5bc991"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "29256cc55af7266e7b1aaf0335072ebc68521dd4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/organization/OrganizationOverviewPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "834a83f9e1a6329e8b8d28daea7eedfd5d96c6a0"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "85ed1bf065add1013a884ab7bc3ab9341e8a2c12"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Dialogs/WorkerProfileDialog.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c1402bc8aed28aa0c47935ec65e7f70e674f9595"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e534de533416f14778b01cffbd768f8252dd41c5"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftPaymentActions.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3ce8d1bac86733d81ba7cecfa218d6ed0ef4b798"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bf01894230b574c061679a5bfcf6f071f5cca448"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "46cd6e59e35b3a9ebe6bed3f839913091f897155"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5d35ff375ce4bc5bd8248ed57fededb84cf222df"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c0818d42283b3da5a141374955d755fe7e99ef2d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b9a3cba3d3f3a464b5c948445d0ca4a1db28fc26"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/HistoryShiftsPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "81231de352d7e2c718ca59ada8a8418eeea9800e"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3e852cd4003732060d6a1b41d92c2afc847b4867"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/PharmacyPage.model.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "77e88983f2fea65fcd9e2c7c59ad46a907e9d30c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "02e3c5bb9529c42b8ac1c01e4ad9ec5ab1a948c6"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/PharmacyPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c6ecff18f18dc3f0c1c2ecb620b58eab44e3c24d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4c24678dd2081133d49d6d73005d9adf13c206ed"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/RosterOwnerDialogs.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "af7cf18515a9ba8ea49f9c1cb985678a5aa66497"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4ee6eef053cc91d0627cdf0385fb5517ceed9b4b"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "112c9d4dbacc9298326419867aa1e9ac70e6c842"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "342f5911c655d6d4d363f5422c8f25dac8a6ba15"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/RosterWorkerPage.model.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "07a346e7e9f88a256e287b748700581f15c922b5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b4a1431b1998d9c84dda46ee852eb2e214737bbe"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/RosterWorkerPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "386a09445f177c3a643c7a34767d99da3eb62239"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "411f248427f9ccc0572420b98dbe54d122245802"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/TalentCardV2.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "822eedd587918a6696251a0a71e23e20ea671d0d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b24192c0f2cf15199844dcc8b74a3340b013687c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "16f99d49673659d96b62724b51051d66ad99d4e1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "798080aed7adab6140a705219a23b48c780bd0ff"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0bcff5fd82a4eb6785e5c3165c545a304ea9fe99"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "99d8ae91d4ac12dd07c8205b0268afc12eae9b18"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/chat/ChatPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "8b8b6d6ac9cff184fb9838ddfbf7deef3ac5548f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f6f381ba79eea91b5b31b38a44769acb006d83e7"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/chat/ConversationHeader.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6ea3fe3174c84aaaac5d143aa3b75f74825e5082"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "78be88fea16f0097e1cd16f308e5968aae78aa46"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/chat/ConversationPanel.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9bdb60fb2d6efdc099a518cb2e1002ec88ae3fe3"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7088e988987ebc434a5c604104c495bd6c00bcc4"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/pages/dashboard/sidebar/chat/ConversationSafetyControl.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "87b9120223815f7e87105d3c39b3a638ef19d6db"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/chat/MessageComposer.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1737c820d716b94354f89d426b33248aa2513f76"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5e87ec3aaee6db3c4f515a721f67520233ac396d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/chat/chat.css",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a8da5956ecb050b5428ec49144662b5a883975c0"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "98105ecb5426789ea863ba7192f2c6f121f0a120"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/dashboard/sidebar/owner/OwnerBillingPage.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "73f2a8951688de605e090ff75841bb5ff023c58c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4a800104b88f18f5b5573549f4e3864e585ff8f0"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/pages/dashboard/sidebar/owner/SubscriptionCancellationDialog.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9a4bad7e40abbfa4395bf1edfb28ef7cc8215eda"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/pages/dashboard/sidebar/owner/organizationBillingScope.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0eff99decf3a0a812456fa7f6700652e3489d266"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/pages/dashboard/sidebar/owner/subscriptionCancellation.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "aaffcdf8435e487aae3ec3cf672e4ac4db742456"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fa765ae65423fe0db628ae8480733c304608bd15"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/finance/FinanceWorkspace.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a472b903e5943a98355d76aedd2ead175f6cdb82"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e2df6d228a3f18b21970d89aca450b0e8bca3c1c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/pages/finance/InvoiceReminderDialog.tsx",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f94d51528e9b974015c42599773ca582a219aec0"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d482ebd36edfe3697eecf647afc8c9f5b7745de5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "957ae603164448df67f8a76267d3ce4167ebc3e0"
+      }
+    },
+    {
+      "status": "A",
+      "path": "frontend_web/src/pages/finance/invoiceReminders.test.mjs",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e48a10604c4f2285864ce82117f6ca2e7ac0a7e4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/finance/m4WorksheetDownload.test.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "5c0e09eec558a77b9a2af596b669da9a57fe97c1"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2bc176d6a436321df4c12fdad85da7860378dde6"
+      }
+    },
+    {
+      "status": "M",
+      "path": "frontend_web/src/pages/m4PublicDiscovery.test.mjs",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b63404853cc6a505cb39271a55128157fecacbb7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f831f2cc2f53702f5833add2e7cf5224d009c047"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "328ec09d1a6eb062c27a99d7818957e10b305990"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "64b0b7566284fd57cd2ed552cedd926940515961"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/authApi.test.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "643dce47f99153240871f59dcd040e0589aa3dc2"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d91dd1ce856379ed03a580efd9bf219b5dd3780c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/constants/endpoints.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b9d5941cc787144ef0b08e27928ca57a1013caf9"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "49f9771f2a940df5cd4c62b6717f3423e8b69c6c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/contracts/applicationExports.json",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "06340c4f821f6d656e6301ce7d87ab02776e3b94"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9ebbcc42a3b7ad767fa1e36f48f5721f3972e82f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/contracts/offlineActions.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "44fcfd973d94be855f14678306eacaae872205e4"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/contracts/organizations.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6c2db1551cf5cb3fb60404f2c2d03263d05e55ff"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9532a6c87ff40a85bdbb6aadfa33c49f04496d5c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/contracts/workforce.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "547ee2d88b7ce76fbb3fa4d862dda7a3d111e760"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bd7a526305f2e2e4cf2cfe099117f04955676c68"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/attendance/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9bfecd3ccb56560d4d7fd7eae350a0df4120d302"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dac189a1c8457116e10a90c68e78df8ec2036fcb"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/attendance/shiftEvidence.test.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2c10e9fd4197f5e9962117515451025a3438e696"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/auth/browserOperations.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "44270be4af74d701a48d48020f520dfb46e0f641"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c85adf4ef230062478e45e9eb30a83968aaa7504"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/billing/api.fulfillment.test.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ca79a9dec9daa4405a9abf292f8ff657e9c3cb2c"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "3bcbc93d2ec627a406902318c1132610a98ebaf1"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/billing/api.test.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f2a4c9ee00ee9d06b8a1eaa1e648e314035e87dd"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "32a81282f2d27d4be690ff1081fad67c75d61dc8"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/billing/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "431f88e38ef0d6cb530676a4b8449ab3ea990959"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "924be7f894ced8a334aac74e231971319985423c"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/chat/index.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "13b68e7ba6ccaf66552204b6fa75067a4517c106"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fbee448e131aa2d6f3f276b71290a81e1df15b9d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/domainContracts.test.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6116d17cc7589c36d92abcefc813ed6cedf929f5"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bd326b20b69ad084561c1559c055a411038b687a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/finance/api.test.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d3ebc235bab7dbe3f09022241493694c4aed6667"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "949628d296fa39a73637b312606b012cd357889f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/finance/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9539995f98c7921ffef4491524c04743212a17b3"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7967620a6f258534409bbb970506dd0c951bb476"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/organizations/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "845709006eebbc405e409a07f1b7e8bc9d1a5463"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ce07c54783ce7bbb578a250bac9dc6d0eecc5d90"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/organizations/pharmacyMultipart.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0a9fd2f4dd49f2697d5f539ca67dbe7c5c09d7f7"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7f616927a1ee7f7f5ea4c8d57135d33ed594025f"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/organizations/proprietor.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "354e46f16f591ef055162de0c1fd428e7f0a0365"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/organizations/proprietorClients.test.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "f59cf902aa7e3c97a96300e8cad1120ae536465d"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/ratings/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "38633b7ba0775b097beb187c6c39b7682b2be55d"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "25ad1940011e6e1438979b783cbf07dd1b13d8f0"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/ratings/privateWorkerBlock.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "916bc602ee5e6c9d6ce3a48122b8683f75dff71e"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/roster/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4cb380371cab6e3b8423f64e7f5adbe4a59d91b4"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "efc95c325283a1c4bf1cc5453c44d0fad935d613"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/shiftRequests/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "30f457097543a772516696ca28d8d925ca28d361"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "fb79ce6917a7f2ee5991ed9524b663233d616b58"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/shifts/postingWindow.test.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1a846eb569742659c32dc88f6b7c678df18f2361"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b8a586c7bf5df4a334ce06cdcd59e9b882f9572f"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/shifts/postingWindow.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "2eb3ebc03a3c712fa601da83015b16958a4a2c19"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7ce9aaf9f6f5d8588902a608e3dd74e3a6600387"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/talent/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "72343d7362cc514ff4c87a3484020bc0187e5db0"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9d22edb7e946e61be70c1e229d2a9641a398202c"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/talent/discoveryClients.test.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9b763fb0277f094ce16fd4b1e68aa316daf30569"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/talent/discoveryControls.test.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "734ffae4e215fc650960a3f2a8e4324bb1e7b4f2"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/talent/presentation.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c01cb08922fb798403359232569c0cd1b068392f"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "4708e63accd00f0e9182254384752eab30426d8a"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/domains/workforce/api.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "680dc55d6a6771e1035e48f47b15d8a8da367121"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "9dd606903f189e198fdacba0e2ce8de55fd2887d"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/workforce/coverClients.test.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0d64278758d2f0f5f09bcb24ffcabb679763ae90"
+      }
+    },
+    {
+      "status": "A",
+      "path": "shared-core/src/domains/workforce/leaveStaffing.test.ts",
+      "before": null,
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "0e78bd9e52c7b9467558076ec75436c5fa1f26a2"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/index.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "74b009974a9c6882151363199704626270c1e743"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "dbc3979f1204b3528f7a25c353eba42bdee7c978"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/talent.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "1f523b832a1a02027f85352affa6621a8179b9ab"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "b55ae04fb551df1f403773f8cdaf23459b8d50b5"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/transport/client.test.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a449d090b5a97650bf0b8ea2c993f46777a8d338"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "7eb36d47301c6c724685c7c5e092aae3d80f4d14"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/transport/errors.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "94f9874a8292dfb1a3da239b22e41f82c0ab14f2"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "768de41f7c74ba9012f892bcd4f9998da7eb2319"
+      }
+    },
+    {
+      "status": "M",
+      "path": "shared-core/src/types.ts",
+      "before": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "44b84d9c2c84232c0ae7e3f2df33154d36191cca"
+      },
+      "after": {
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a736bee498df17a1a3ca98d51afe327fa81e5d10"
+      }
+    }
+  ],
+  "publication_map": "PUBLICATION_MAP_20261130.json",
+  "verification_manifest": "VERIFICATION_MANIFEST_20261130.json",
+  "scope_note": "This immutable manifest covers the 57 committed source changes through c930903 and their verified publication. The manifest, original-object map and detailed handover are subsequent documentation. Their final commit cannot be named recursively inside this file. Hosted acceptance and later follow-ups retain their own immutable evidence."
+}
