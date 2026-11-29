@@ -3,12 +3,12 @@ Date: 29 November 2026 (Brisbane). Mode: Light Senior Review while building; Ful
 
 **Package A is not complete.** This branch is an evidence/coordination branch on PR #271, not an integrated candidate or approval. No protected ref, deployment, live data or feature flag may be changed.
 
-## Current exact branch heads (initial connector preflight)
-| Milestone | Package | PR | Head | Classification at intake |
+## Current exact branch heads (latest observed; refresh before using)
+| Milestone | Package | PR | Head | Classification at checkpoint |
 |---|---|---|---|---|
 | M1 Booking/payment | A | #272 | 076c57ad89d9f5f054fabe293d53e4623da40ed3 | BLOCKED — diverged from #271, not mergeable, no exact-head workflow runs returned; prior code needs triage |
-| M2 Identity | A | #273 | 7a8f7cc7d1752bc7ac66cf18d0fd497173256989 | BLOCKED — authenticated logout failure and inherited gates |
-| M3 Attendance/kiosk | A | #274 | a46e575d6ecfc7ee206596a78abbb67a2d09799b | IMPLEMENTED — CI PENDING (PIN fixture batch only; remaining scope unverified) |
+| M2 Identity | A | #273 | 29f0f10edae79715ea297c71c91b4ac1824a9c65 | IMPLEMENTED — CI PENDING for logout lifecycle patch; broader milestone BLOCKED |
+| M3 Attendance/kiosk | A | #274 | a46e575d6ecfc7ee206596a78abbb67a2d09799b | IMPLEMENTED AND VERIFIED for hosted manual E2E workflow (46228989077) only; milestone BLOCKED by smoke/shared gates and remaining scope |
 | M4 Memberships | A | #276 | 54f7ee74b091f2e0e0e215105b8007730fa92932 | BLOCKED — broad gates failed; full scope unverified |
 | M5 Posting/audience | B | — | — | NOT IMPLEMENTED as an independent completion candidate; existing baseline functionality retained |
 | M6 Fees/invoices | B | — | — | NOT IMPLEMENTED as an independent completion candidate |
@@ -19,7 +19,7 @@ Date: 29 November 2026 (Brisbane). Mode: Light Senior Review while building; Ful
 | M11 Roster/cover/calendar | B | — | — | NOT IMPLEMENTED as an independent completion candidate |
 | M12 Talent/availability | B | — | — | NOT IMPLEMENTED as an independent completion candidate |
 | M13 Explorers/public/account | C | — | — | NOT IMPLEMENTED as an independent completion candidate |
-| M14 Notifications | A | #278 | b997e2c68969d6e7e1cd78843b0d2275003195e9 | BLOCKED — exact-head serializer contract errors; M1 dependency |
+| M14 Notifications | A | #278 | c42bc3d8d62b236cd06fe45473cc5fc5e2350913 | IMPLEMENTED — CI PENDING for frozen occurrence and legacy task regression batch; broader milestone BLOCKED on M1 |
 | M15 Chat/hubs | B | — | — | NOT IMPLEMENTED as an independent completion candidate |
 | M16 Personal calendar | C | — | — | NOT IMPLEMENTED as an independent completion candidate |
 | M17 Release readiness | C | — | — | NOT IMPLEMENTED as an independent completion candidate |
@@ -30,3 +30,8 @@ Date: 29 November 2026 (Brisbane). Mode: Light Senior Review while building; Ful
 - GitHub connector confirmed repository read/push permission. Terminal preflight: git 2.47.3, Node 22.16.0, Python 3.13.5; no gh, Docker, psql, Rust or cargo found; git ls-remote failed DNS resolution. No authenticated local checkout or worktrees available; no real subagents.
 - Both Library senior handbooks retrieved in full. Canonical handover, decision sources and architecture references located; exhaustive per-requirement source/research trace still outstanding. Read relevant sources before any scoped modification and do not imply complete mandatory reading.
 - See the canonical revised plan in `../codex-handover/plan/GRILL_FINAL_PLAN_2026-11-26.md`, handover, ledger, backlog and post-Grill list; do not replace them with this tracker.
+
+## Current session commits
+- M14 `c42bc3d8d62b236cd06fe45473cc5fc5e2350913` (#278): frozen occurrence reminder scheduling; retire obsolete dispatcher contract while preserving Celery identity and no-op tests.
+- M2 `29f0f10edae79715ea297c71c91b4ac1824a9c65` (#273): terminal standalone logout routes, no permission bypass, wait for revocation; structural and deferred-promise regressions.
+- Neither patch is declared runtime-verified. See CI, integration and completion registers. Never start B as though A is complete.
