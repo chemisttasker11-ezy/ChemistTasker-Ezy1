@@ -1,43 +1,66 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from "@mui/material";
 import { attendance } from "@chemisttasker/shared-core";
 
 type Worker = { membership_id: number; name: string; locked: boolean; needs_setup: boolean };
+const target = { minHeight: 44, "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 } };
+
 export default function ManagerWorkerPins({ pharmacyId }: { pharmacyId: number }) {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [choice, setChoice] = useState<{worker: Worker; action: "unlock" | "reset"} | null>(null);
   const [version, setVersion] = useState(0);
+  const activeScope = useRef(true);
+  const inFlight = useRef(false);
+  useEffect(() => {
+    activeScope.current = true;
+    return () => { activeScope.current = false; };
+  }, []);
   useEffect(() => {
     let active = true;
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setWorkers([]); setChoice(null);
     attendance.getManagerWorkerPins(pharmacyId).then(data => { if (active) setWorkers(data.workers); })
-      .catch(() => { if (active) setError("Unable to load worker PINs."); })
+      .catch(() => { if (active) setError("Unable to load worker PINs. Check your connection and try again."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [pharmacyId, version]);
   const submit = async () => {
-    if (!choice || busy) return;
-    setBusy(true); setError("");
-    try { await attendance.manageWorkerPin(choice.worker.membership_id, choice.action); setChoice(null); setVersion(v => v + 1); }
-    catch { setError("Unable to update this PIN. Try again."); }
-    finally { setBusy(false); }
+    if (!choice || busy || inFlight.current || loading || error || !activeScope.current) return;
+    inFlight.current = true;
+    setBusy(true); setError(""); setSuccess("");
+    try {
+      await attendance.manageWorkerPin(choice.worker.membership_id, choice.action);
+      if (!activeScope.current) return;
+      setSuccess(choice.action === "reset" ? "PIN reset. The worker can set a new PIN online." : "Online PIN lock cleared.");
+      setWorkers([]); setLoading(true); setChoice(null); setVersion(v => v + 1);
+    } catch {
+      if (activeScope.current) {
+        setChoice(null); setWorkers([]); setError("Unable to verify the PIN update. Refresh before trying again.");
+      }
+    } finally {
+      inFlight.current = false;
+      if (activeScope.current) setBusy(false);
+    }
   };
-  return <Box component="section" sx={{ mt: 4 }}>
+  return <Box component="section" aria-busy={loading || busy} sx={{ mt: 4 }}>
     <Typography component="h2" variant="h6">Manage staff PINs</Typography>
-    <Typography variant="body2">An offline terminal may keep its local lock or old PIN until its offline authorization expires or the worker is re-enrolled.</Typography>
-    {error && <Alert severity="error">{error} <Button onClick={() => setVersion(v => v + 1)}>Retry</Button></Alert>}
-    {loading ? <Typography>Loading worker PINs…</Typography> : !error && !workers.length ? <Typography>No worker PINs configured.</Typography> : workers.map(worker => <Stack key={worker.membership_id} direction="row" alignItems="center" flexWrap="wrap" spacing={1} sx={{ my: 1 }}>
-      <Typography sx={{ flexGrow: 1 }}>{worker.name}{worker.locked ? " · Locked" : worker.needs_setup ? " · New PIN needed" : ""}</Typography>
-      <Button aria-label={`Unlock ${worker.name}’s PIN`} disabled={!worker.locked || busy} onClick={() => setChoice({worker, action: "unlock"})}>Unlock</Button>
-      <Button aria-label={`Reset ${worker.name}’s PIN`} disabled={busy} onClick={() => setChoice({worker, action: "reset"})}>Reset</Button>
+    <Typography variant="body2" color="text.secondary">An offline terminal may keep its local lock or old PIN until its offline authorization expires or the worker is re-enrolled.</Typography>
+    {success && <Alert severity="success" role="status">{success}</Alert>}
+    {error && <Alert severity="error">{error} <Button sx={target} disabled={busy || loading} onClick={() => setVersion(v => v + 1)}>Retry</Button></Alert>}
+    {loading ? <Typography role="status">Loading worker PINs…</Typography> : error ? null : !workers.length ? <Typography>No worker PINs configured.</Typography> : workers.map(worker => <Stack key={worker.membership_id} direction={{xs:"column",sm:"row"}} alignItems={{xs:"stretch",sm:"center"}} spacing={1} sx={{ my: 1 }}>
+      <Box sx={{ flexGrow: 1 }}><Typography>{worker.name}</Typography><Typography variant="body2" color="text.secondary">{worker.locked ? "Locked" : worker.needs_setup ? "New PIN needed" : "Ready"}</Typography></Box>
+      <Stack direction="row" spacing={1}>
+        <Button sx={target} aria-label={`Unlock ${worker.name}’s PIN`} disabled={!worker.locked || busy} onClick={() => setChoice({worker, action: "unlock"})}>Unlock</Button>
+        <Button sx={target} aria-label={`Reset ${worker.name}’s PIN`} disabled={busy} onClick={() => setChoice({worker, action: "reset"})}>Reset</Button>
+      </Stack>
     </Stack>)}
     <Dialog open={!!choice} onClose={busy ? undefined : () => setChoice(null)}>
       <DialogTitle>{choice?.action === "reset" ? "Reset" : "Unlock"} {choice?.worker.name}’s PIN?</DialogTitle>
       <DialogContent><Typography>{choice?.action === "reset" ? "The worker must choose a new PIN in the app or at the kiosk." : "This clears the online lock."} An offline terminal may retain its local PIN and lock until offline authorization expires or the worker is re-enrolled.</Typography></DialogContent>
-      <DialogActions><Button disabled={busy} onClick={() => setChoice(null)}>Cancel</Button><Button disabled={busy} onClick={() => void submit()}>Confirm</Button></DialogActions>
+      <DialogActions><Button sx={target} disabled={busy} onClick={() => setChoice(null)}>Cancel</Button><Button sx={target} variant="contained" disabled={busy || loading || Boolean(error)} onClick={() => void submit()}>{choice?.action === "reset" ? "Reset PIN" : "Unlock PIN"}</Button></DialogActions>
     </Dialog>
   </Box>;
 }
