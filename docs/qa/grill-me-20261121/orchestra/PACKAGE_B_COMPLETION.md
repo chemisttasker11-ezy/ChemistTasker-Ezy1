@@ -117,3 +117,33 @@ Latest source head run discovery at checkpoint (refresh independently):
 - Shared Core Consolidation: [46236435395](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435395) — in_progress
 
 No exact-head final cumulative pass or release acceptance. Do not transfer earlier passes onto new M7 code or the later docs-only commit. Avoid cancelling more CI unnecessarily; use targeted tests while developing, Full Senior Package only on the final cumulative C candidate.
+
+
+## 29 November 2026 — cumulative M15 checkpoint (supersedes earlier M15 status)
+
+Source: [`38a7e6bc9563b89e5ab93c0776501aebfb45b9ca`](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/38a7e6bc9563b89e5ab93c0776501aebfb45b9ca), draft [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280), stacked on unchanged A head `5caa191befb3c66bf08d99a98f4a941d1c735bb2`. The branch was verified at this source head before the documentation update; fast-forward only. **A+B is not accepted; C remains on HOLD.**
+
+### Implemented source history (not yet accepted)
+
+| Commit | Change |
+|---|---|
+| 109ef976, 3e0551be | Amendment notifications; PG test isolation and kiosk coverage |
+| 7bbf5e17, bdbd9e45, bab2d388 | Scoped groups, edit/deletion/participants, revocation regression fixture |
+| 70770e96, 71757c66, 04269b6a | Admin moderation, server room permissions, unread/pin/notification corrections |
+| 6e3b0fe9, 4463a912, 610fd438 | Current authorized contact discovery and privacy; full Unicode reaction migration and clients |
+| 5da24e43, 3ed72d48 | Private mute backend and Vite/Expo controls; search-session regression harness |
+| b13d664b | Remove legacy duplicate delivery and mute bypass |
+| 1db82616 | Versioned complete reaction snapshots, retry-safe PUT, legacy toggle compatibility |
+| 64b31868 | GM20-Q14 suspended worker own-team communication policy and tests |
+| 06bda8bc | GM20-Q06 private message/user report, durable deduplicated intake, admin resolution audit and tests |
+| 504b8e49 | Shared report service and Vite/Expo report dialogs |
+| 2ba60763 | Private actor-scoped block/list/unblock; two-way DM write restriction; shared teams unaffected; pair-row locking and tests |
+| 38a7e6bc | Shared block API contracts, Vite/Expo confirmation and unblock controls, direct conversation exit/cache removal, serialized unblock |
+
+All seven source commits after 3ed72d48 were advanced together; verified comparison ahead 7, behind 0. Forward migrations include the reaction revision and chat/0008 report and chat/0009 block models; run actual migration drift and both database targets. No local execution or new-head pass is claimed.
+### Remaining M15 work and acceptance
+
+- Attachment quarantine, genuine scanner integration, private authenticated storage, fail-closed release, lifecycle, malicious-file and timeout cases, and client processing/rejection states are unfinished. No scanner is simulated as genuine.
+- Broader hub posting eligibility, GM20-Q18 tag email opt-out/preferences, public hub browser/Next routing and Expo parity remain unfinished. Prior tag-email tool operation was blocked; no implementation is claimed.
+- Verify own-team suspension exceptions, report access/denial, administrator resolution, repeated/block/unblock races, history preservation, shared-team visibility, blocked direct-room deep links, privacy of both sides, revocation and cross-account stale requests on actual clients. Participant reporting currently starts from an existing participant message; empty-conversation entry and read-only Vite participant reporting remain incomplete. Named moderation owner review/notification and user-journey acceptance remain unverified.
+- Review runtime dependency audit and four Vite visual mismatches, then re-run exact-head checks; no authenticated local checkout/native device/scanner or provider acceptance performed. Other A+B milestone obligations remain open. Do not start C, merge main, deploy or use live data/flags.

@@ -89,3 +89,16 @@ Source checkpoint [490f177c7593530876111dc0cc42429bbcd65e47](https://github.com/
 None of the seven entire milestones is signed off. The remaining internal requirements are implementation work, not external-provider blockers. Complete the ten required UI states (empty, loading, error, offline, slow, zero results, permission denied, session expiry, validation, success) on each relevant client and trace all owner decisions, including the full 379-answer corpus, before claiming complete. Existing decision records retained; full corpus trace is unfinished.
 
 All concrete commit evidence is recorded in PACKAGE_B_COMPLETION.md; CI_EVIDENCE_REGISTER.md contains exact run/job IDs. Do not mark completed until cumulative acceptance.
+
+
+## 29 November 2026 — cumulative M15 checkpoint (supersedes earlier M15 status)
+
+Source: [`38a7e6bc9563b89e5ab93c0776501aebfb45b9ca`](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/38a7e6bc9563b89e5ab93c0776501aebfb45b9ca), draft [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280), stacked on unchanged A head `5caa191befb3c66bf08d99a98f4a941d1c735bb2`. The branch was verified at this source head before the documentation update; fast-forward only. **A+B is not accepted; C remains on HOLD.**
+
+M15 implementation advanced: scoped suspension, admin moderation, private reports, blocking/unblocking, muting, notification deduplication, revisioned reactions, shared services and Vite/Expo controls. See PACKAGE_B_COMPLETION for commit history and CI_EVIDENCE_REGISTER for exact-head status.
+### Remaining M15 work and acceptance
+
+- Attachment quarantine, genuine scanner integration, private authenticated storage, fail-closed release, lifecycle, malicious-file and timeout cases, and client processing/rejection states are unfinished. No scanner is simulated as genuine.
+- Broader hub posting eligibility, GM20-Q18 tag email opt-out/preferences, public hub browser/Next routing and Expo parity remain unfinished. Prior tag-email tool operation was blocked; no implementation is claimed.
+- Verify own-team suspension exceptions, report access/denial, administrator resolution, repeated/block/unblock races, history preservation, shared-team visibility, blocked direct-room deep links, privacy of both sides, revocation and cross-account stale requests on actual clients. Participant reporting currently starts from an existing participant message; empty-conversation entry and read-only Vite participant reporting remain incomplete. Named moderation owner review/notification and user-journey acceptance remain unverified.
+- Review runtime dependency audit and four Vite visual mismatches, then re-run exact-head checks; no authenticated local checkout/native device/scanner or provider acceptance performed. Other A+B milestone obligations remain open. Do not start C, merge main, deploy or use live data/flags.

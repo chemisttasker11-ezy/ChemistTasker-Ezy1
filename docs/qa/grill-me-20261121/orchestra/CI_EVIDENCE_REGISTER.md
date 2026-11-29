@@ -87,3 +87,18 @@ Latest source head run discovery at checkpoint (refresh independently):
 - Shared Core Consolidation: [46236435395](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435395) — in_progress
 
 No exact-head final cumulative pass or release acceptance. Do not transfer earlier passes onto new M7 code or the later docs-only commit. Avoid cancelling more CI unnecessarily; use targeted tests while developing, Full Senior Package only on the final cumulative C candidate.
+
+
+## 29 November 2026 — cumulative M15 checkpoint (supersedes earlier M15 status)
+
+Source: [`38a7e6bc9563b89e5ab93c0776501aebfb45b9ca`](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/38a7e6bc9563b89e5ab93c0776501aebfb45b9ca), draft [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280), stacked on unchanged A head `5caa191befb3c66bf08d99a98f4a941d1c735bb2`. The branch was verified at this source head before the documentation update; fast-forward only. **A+B is not accepted; C remains on HOLD.**
+
+### Earlier exact-head evidence — 3ed72d48129171de512d4749d0e3be16d8c9b2a2 only
+
+- Shared Core Consolidation [46268183506](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46268183506): PG concurrency 141362924290 success, kiosk 141362924514 success, shared-core 141362924551 success, boundary 141362924650 success, architecture 141362924913 success, mobile 141363080448 success, Next 141363080463 success, Vite 141363080473 success. Backend 141362924462 was still in progress at last inspection.
+- Serializer decomposition [46268183484](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46268183484): PostgreSQL 141362895098 and SQLite 141362895368 success.
+- M1 PostgreSQL triage [46268183502](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46268183502): integration baseline 141364213428 success; candidate 141364213191 in progress at inspection.
+- Frontend manual E2E [46268183609](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46268183609): wiring 141362816938, Shift Centre snapshot capture 141362817145, Playwright 141362817166, Vite-to-Next live 141362817204 success. Appearance 141362817121 failed on four chat screenshot comparisons (390/1440 widths, light/dark). The UI changed; inspect actual images before accepting any replacement baselines. No visual threshold relaxation.
+- Backend finalization 46268183515, static/mobile lint 46268183560, public security 46268183447 and E2E smoke 46268183473 success. Runtime dependency audit 46268183476 failed; review advisories, do not waive.
+
+The source head 38a7e6bc9563b89e5ab93c0776501aebfb45b9ca was independently verified on draft PR #280. Its checks had not appeared at the first query; exact-head acceptance remains pending. Older run results are not evidence that the new report/block/reaction code passes. Superseded/cancelled runs are not passes or product failures.

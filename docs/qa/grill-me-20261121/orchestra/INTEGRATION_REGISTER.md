@@ -63,3 +63,28 @@ Source checkpoint [490f177c7593530876111dc0cc42429bbcd65e47](https://github.com/
 - `490f177c7593530876111dc0cc42429bbcd65e47`: M7 Vite/Expo first-review and repeat feedback dialogs, generation fences, single-flight saves, shared export/types and fixture changes. Direct Next history surface ownership/parity requires confirmation. No real incidents generated.
 
 Candidate contains A and B histories; no protected branch changes. Merge used exact parent blobs. Remaining behavior and migration dependencies require cumulative verification. Current candidate intentionally remains draft. Do not cherry-pick these changes back onto the parallel A branch without coordination.
+
+
+## 29 November 2026 — cumulative M15 checkpoint (supersedes earlier M15 status)
+
+Source: [`38a7e6bc9563b89e5ab93c0776501aebfb45b9ca`](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/38a7e6bc9563b89e5ab93c0776501aebfb45b9ca), draft [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280), stacked on unchanged A head `5caa191befb3c66bf08d99a98f4a941d1c735bb2`. The branch was verified at this source head before the documentation update; fast-forward only. **A+B is not accepted; C remains on HOLD.**
+
+### Implemented source history (not yet accepted)
+
+| Commit | Change |
+|---|---|
+| 109ef976, 3e0551be | Amendment notifications; PG test isolation and kiosk coverage |
+| 7bbf5e17, bdbd9e45, bab2d388 | Scoped groups, edit/deletion/participants, revocation regression fixture |
+| 70770e96, 71757c66, 04269b6a | Admin moderation, server room permissions, unread/pin/notification corrections |
+| 6e3b0fe9, 4463a912, 610fd438 | Current authorized contact discovery and privacy; full Unicode reaction migration and clients |
+| 5da24e43, 3ed72d48 | Private mute backend and Vite/Expo controls; search-session regression harness |
+| b13d664b | Remove legacy duplicate delivery and mute bypass |
+| 1db82616 | Versioned complete reaction snapshots, retry-safe PUT, legacy toggle compatibility |
+| 64b31868 | GM20-Q14 suspended worker own-team communication policy and tests |
+| 06bda8bc | GM20-Q06 private message/user report, durable deduplicated intake, admin resolution audit and tests |
+| 504b8e49 | Shared report service and Vite/Expo report dialogs |
+| 2ba60763 | Private actor-scoped block/list/unblock; two-way DM write restriction; shared teams unaffected; pair-row locking and tests |
+| 38a7e6bc | Shared block API contracts, Vite/Expo confirmation and unblock controls, direct conversation exit/cache removal, serialized unblock |
+
+All seven source commits after 3ed72d48 were advanced together; verified comparison ahead 7, behind 0. Forward migrations include the reaction revision and chat/0008 report and chat/0009 block models; run actual migration drift and both database targets. No local execution or new-head pass is claimed.
+Migrations and cumulative A+B source require runtime verification; A branch unchanged. No merge or deployment.
