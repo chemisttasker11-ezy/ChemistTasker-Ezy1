@@ -464,8 +464,22 @@ class CoverTermsExistingControls(CoverTermsFixture, TestCase):
         self.assertEqual(response.status_code, 200, response.content[:300])
         offer.refresh_from_db()
         self.assertIsNotNone(offer.engagement_terms_accepted_at)
-        # Offer acceptance reserves first; existing finalization owns assignment creation.
+        # Acceptance is not a reservation under M1. The actual booking gate
+        # requires indemnity for every posted occurrence, even if the stored
+        # profile verification decision is true.
         from shifts.finalize import finalize_shift_offer
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(source_offer=offer).exists())
+        with self.assertRaises(FinanceValidationError) as refusal:
+            finalize_shift_offer(offer)
+        self.assertEqual(str(refusal.exception.detail["code"]), "worker_indemnity_required")
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(source_offer=offer).exists())
+        self.profile.indemnity_certificate = "test-fixtures/synthetic-indemnity.pdf"
+        self.profile.indemnity_expiry = slot.date + timedelta(days=30)
+        self.profile.save(update_fields=["indemnity_certificate", "indemnity_expiry"])
+        offer.refresh_from_db()
         with self.captureOnCommitCallbacks(execute=True):
             finalize_shift_offer(offer)
         booked = ShiftSlotAssignment.objects.get(source_offer=offer)

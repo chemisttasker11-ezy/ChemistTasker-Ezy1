@@ -104,6 +104,8 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
     const [snackbarMessage, setSnackbarMessage] = useState('');
     const [pillPayingShiftId, setPillPayingShiftId] = useState<number | null>(null);
     const [paymentSlotSelection, setPaymentSlotSelection] = useState<Record<number, number[]>>({});
+    const [bookingConfirmation, setBookingConfirmation] = useState<{ shift: Shift; offerIds: number[]; context: string } | null>(null);
+    const [confirmingBooking, setConfirmingBooking] = useState(false);
     // Do not start duplicate fulfilment attempts from rapid taps. The backend
     // remains responsible for durable payment/booking idempotency.
     const paymentBusyRef = useRef(false);
@@ -234,7 +236,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         }
     }, [loadShifts, showSnackbar]);
 
-    const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
+    const submitCardPayment = useCallback(async (shift: Shift, offerIds: number[] = []) => {
         if (paymentBusyRef.current) return;
         const requestedContext = paymentContextRef.current;
         const current = () => paymentContextRef.current === requestedContext;
@@ -286,6 +288,28 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             paymentBusyRef.current = false;
         }
     }, [loadShifts, showSnackbar]);
+
+    const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
+        if (paymentBusyRef.current || !offerIds.length) return;
+        const selection = postedBookingSelection(shift, offerIds);
+        if (selection.mixed) return;
+        if (selection.confirmationMethod) {
+            setBookingConfirmation({ shift, offerIds: [...offerIds], context: paymentContextRef.current });
+            return;
+        }
+        await submitCardPayment(shift, offerIds);
+    }, [submitCardPayment]);
+    const confirmBooking = useCallback(async () => {
+        if (!bookingConfirmation || bookingConfirmation.context !== paymentContextRef.current || paymentBusyRef.current) return;
+        setConfirmingBooking(true);
+        try { await submitCardPayment(bookingConfirmation.shift, bookingConfirmation.offerIds); }
+        finally {
+            if (bookingConfirmation.context === paymentContextRef.current) {
+                setConfirmingBooking(false);
+                setBookingConfirmation(null);
+            }
+        }
+    }, [bookingConfirmation, submitCardPayment]);
 
     const {
         counterOffersByShift,
@@ -1075,6 +1099,17 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                 />
             </ScrollView>
 
+            <ConfirmDialog
+                open={Boolean(bookingConfirmation && bookingConfirmation.context === paymentContext)}
+                title="Confirm booking without a platform fee?"
+                body="This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming."
+                confirmLabel="Confirm booking"
+                busyLabel="Confirming…"
+                busy={confirmingBooking}
+                destructive={false}
+                onClose={() => { if (!paymentBusyRef.current) setBookingConfirmation(null); }}
+                onConfirm={() => void confirmBooking()}
+            />
             <ConfirmDialog
                 open={deleteConfirmDialog.open}
                 title="Delete Shift"

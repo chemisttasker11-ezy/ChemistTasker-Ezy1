@@ -17,6 +17,7 @@ import {
     EscalationLevelKey,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../../contexts/AuthContext';
+import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
 // Hooks
 import ActiveShiftsList from './ActiveShiftsList';
@@ -144,7 +145,10 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         return () => window.clearTimeout(timeout);
     }, [routeShiftId, routeSlotId, shifts]);
     const { pillPayingShiftId, paymentSlotSelection, setPaymentSlotSelection,
-        handlePayWithPills, handlePayWithStripe, checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout } = useShiftPaymentActions(loadShifts, showSnackbar);
+        handlePayWithPills, handlePayWithStripe, checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout,
+        bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation } = useShiftPaymentActions(
+            loadShifts, showSnackbar, `${user?.id ?? 'anonymous'}:${activePersona}:${scopedPharmacyId ?? 'all'}`,
+        );
     const {
         counterOffersByShift,
         counterOffersLoadingByShift,
@@ -287,6 +291,17 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                     }
                 />
 
+                <ConfirmDialog
+                    open={Boolean(bookingConfirmation)}
+                    title="Confirm booking without a platform fee?"
+                    body="This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming."
+                    confirmLabel="Confirm booking"
+                    busyLabel="Confirming…"
+                    busy={confirmingBooking}
+                    destructive={false}
+                    onClose={cancelBookingConfirmation}
+                    onConfirm={() => void confirmBooking()}
+                />
                 <Dialog open={Boolean(checkoutConflict)} onClose={() => !checkoutRecovering && setCheckoutConflict(null)}>
                     <DialogTitle>Checkout already in progress</DialogTitle>
                     <DialogContent><DialogContentText>
