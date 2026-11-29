@@ -1025,3 +1025,67 @@ class ChatContactPrivacyTests(ChatBase):
         from chat.text import sanitize_chat_text
         self.assertEqual(sanitize_chat_text('Thanks 🙂 <b>team</b> worker@example.test'),
                          'Thanks 🙂 team [email hidden]')
+
+
+class UnreadRoomSummaryTests(ChatBase):
+    def test_total_is_authorized_and_independent_of_pagination(self):
+        def make_room(title, sender, members):
+            room = Conversation.objects.create(type=Conversation.Type.GROUP, title=title)
+            for membership in members:
+                Participant.objects.create(conversation=room, membership=membership)
+            Message.objects.create(conversation=room, sender=sender, body=title)
+            return room
+
+        first = make_room("First unread", self.bob_m, [self.alice_m, self.bob_m])
+        Message.objects.create(conversation=first, sender=self.bob_m, body="another")
+        second = make_room("Second unread", self.bob_m, [self.alice_m, self.bob_m])
+        read = make_room("Read room", self.bob_m, [self.alice_m, self.bob_m])
+        own = make_room("Own message", self.alice_m, [self.alice_m, self.bob_m])
+        _, foreign = make_owner_with_pharmacy("Private pharmacy")
+        _, foreign_member = make_staff_member(foreign)
+        _, foreign_peer = make_staff_member(foreign)
+        inaccessible = make_room("Private", foreign_member, [foreign_member, foreign_peer])
+        api = client_for(self.alice)
+        self.assertEqual(api.post(f"{ROOMS}{read.pk}/read/").status_code, 200)
+        response = api.get(ROOMS, {"unread": 1, "page_size": 1})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["unread_total"], 3)
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual(len(response.data["results"]), 1)
+        other_page = api.get(ROOMS, {"unread": 1, "page_size": 1, "page": 2})
+        self.assertEqual(other_page.data["unread_total"], 3)
+        rows = response.data["results"] + other_page.data["results"]
+        self.assertEqual({row["id"]: row["unread_count"] for row in rows},
+                         {first.pk: 2, second.pk: 1})
+        ordinary = self.rows(api.get(ROOMS))
+        self.assertTrue({read.pk, own.pk}.issubset({row["id"] for row in ordinary}))
+        self.assertNotIn(inaccessible.pk, {row["id"] for row in ordinary})
+        self.assertEqual(client_for(self.no_role).get(ROOMS, {"unread": 1}).data["unread_total"], 0)
+        self.assertEqual(api.post(f"{ROOMS}{first.pk}/read/").status_code, 200)
+        self.assertEqual(api.get(ROOMS, {"unread": 1}).data["unread_total"], 1)
+
+
+class ChatNotificationRoutingTests(ChatBase):
+    def test_mixed_role_group_notifications_have_recipient_routes(self):
+        from notifications.models import Notification
+
+        created = client_for(self.owner).post(
+            ROOMS, {"title": "Team links", "participants": [self.alice_m.pk, self.bob_m.pk]},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.data)
+        room_id = created.data["id"]
+        with self.captureOnCommitCallbacks(execute=True):
+            sent = client_for(self.bob).post(
+                MESSAGES, {"conversation": room_id, "body": "Team update"}, format="json",
+            )
+        self.assertEqual(sent.status_code, 201, sent.data)
+        notifications = Notification.objects.filter(payload__message_id=sent.data["id"])
+        self.assertEqual(notifications.count(), 2)
+        self.assertEqual(
+            dict(notifications.values_list("user_id", "action_url")),
+            {
+                self.owner.pk: f"/dashboard/owner/chat?conversationId={room_id}",
+                self.alice.pk: f"/dashboard/otherstaff/chat?conversationId={room_id}",
+            },
+        )

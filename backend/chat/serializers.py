@@ -12,7 +12,7 @@ from rest_framework.exceptions import PermissionDenied
 from memberships.models import Membership
 from memberships.selectors import visible_memberships
 from chat.models import Conversation, Message, MessageReaction, Participant
-from chat.realtime import authorized_participant, writable_participant
+from chat.realtime import authorized_participant, writable_participant, calculate_unread_messages
 from chat.policy import (
     communication_admin_pharmacy_ids, group_admin_membership,
     custom_group_management_scope, can_manage_group, can_delete_group, can_moderate_group_messages,
@@ -236,15 +236,11 @@ class ConversationListSerializer(serializers.ModelSerializer):
         return MessageSerializer(pm, context=self.context).data if pm else None
 
     def get_unread_count(self, obj):
+        counts = self.context.get('unread_counts', {})
+        if obj.pk in counts:
+            return counts[obj.pk]
         my_part = self._get_my_participant(obj)
-        if not my_part: return 0
-        since = my_part.last_read_at
-        qs = obj.messages
-        # Never count my own messages as unread
-        qs = qs.exclude(sender_id=my_part.membership_id)
-        if not since:
-            return qs.count()
-        return qs.filter(created_at__gt=since).count()
+        return calculate_unread_messages(my_part) if my_part else 0
 
     def get_participant_ids(self, obj):
         return list(obj.participants.values_list("membership_id", flat=True))

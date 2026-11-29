@@ -43,3 +43,10 @@ test('mobile searches mapped participant names and email and starts DM by member
   assert.equal((await startDirectChat({ userId: 91 })).id, 13);
   assert.deepEqual(calls[1], ['user', 91]);
 });
+
+
+test('Expo chat pin gate uses the canonical OTHER_STAFF role', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../roles/shared/chat/ChatPage.tsx'), 'utf8');
+  assert.match(source, /const canPin = useMemo\([\s\S]*?role === 'OTHER_STAFF'/);
+  assert.doesNotMatch(source, /role === 'OTHERSTAFF'/);
+});

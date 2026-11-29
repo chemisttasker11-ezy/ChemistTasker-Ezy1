@@ -212,7 +212,7 @@ export default function ChatPage() {
     return role === 'OWNER' || role === 'ORG_ADMIN' || role === 'ADMIN' || role === 'SUPERUSER';
   }, [role]);
   const canPin = useMemo(() => {
-    return canCreateChat || role === 'PHARMACIST' || role === 'OTHERSTAFF' || role === 'EXPLORER';
+    return canCreateChat || role === 'PHARMACIST' || role === 'OTHER_STAFF' || role === 'EXPLORER';
   }, [canCreateChat, role]);
 
   // Live unread via sockets for current rooms: open lightweight listeners to trigger reload

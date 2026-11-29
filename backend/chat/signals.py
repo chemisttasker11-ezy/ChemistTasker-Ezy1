@@ -7,7 +7,10 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from chat.models import Conversation, Message, Participant
-from chat.realtime import broadcast_room_event, broadcast_message_badge, participant_can_receive_chat_updates
+from chat.realtime import (
+    broadcast_room_event, broadcast_message_badge, participant_can_receive_chat_updates,
+    authorized_participant,
+)
 from chat.serializers import MessageSerializer
 from chat.text import chat_display_name, mask_chat_email
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
@@ -79,6 +82,7 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                 elif getattr(conversation, "title", ""):
                     conversation_title = conversation.title
 
+            recipients_by_route = {}
             recipient_user_ids = set()
             for participant in Participant.objects.select_related("membership__user", "conversation").filter(conversation_id=msg.conversation_id):
                 if not participant_can_receive_chat_updates(participant):
@@ -88,25 +92,22 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                     continue
                 if sender_user_id and getattr(participant.membership, "user_id", None) == sender_user_id:
                     continue
-                broadcast_message_badge(participant, sender_user_id=sender_user_id)
                 participant_user = getattr(participant.membership, "user", None)
-                if participant_user and participant_user.is_active:
-                    recipient_user_ids.add(participant_user.id)
+                if not participant_user or not participant_user.is_active or participant_user.id in recipient_user_ids:
+                    continue
+                recipient_user_ids.add(participant_user.id)
+                # A legacy room can contain more than one valid membership
+                # for a user. Deliver once, using the same read position as REST.
+                current_participant = authorized_participant(msg.conversation_id, participant_user.id)
+                if current_participant is None:
+                    continue
+                broadcast_message_badge(current_participant, sender_user_id=sender_user_id)
+                route = _chat_action_url_for_user(participant_user, msg.conversation_id)
+                recipients_by_route.setdefault(route, set()).add(participant_user.id)
 
-            if recipient_user_ids:
-                action_url = None
-                if recipient_user_ids:
-                    # Use any recipient user to resolve the correct chat route; all recipients share role-based routes.
-                    sample_user = None
-                    for participant in Participant.objects.select_related("membership__user").filter(conversation_id=msg.conversation_id):
-                        participant_user = getattr(participant.membership, "user", None)
-                        if participant_user and participant_user.id in recipient_user_ids:
-                            sample_user = participant_user
-                            break
-                    if sample_user:
-                        action_url = _chat_action_url_for_user(sample_user, msg.conversation_id)
+            for action_url, user_ids in recipients_by_route.items():
                 notify_users(
-                    recipient_user_ids,
+                    user_ids,
                     title=sender_name or "New message",
                     body=(body_preview or "New message.")[:200],
                     notification_type=Notification.Type.MESSAGE,

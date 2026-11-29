@@ -26,6 +26,7 @@ from chat.text import sanitize_chat_text, mask_chat_email
 from chat.realtime import (
     broadcast_message_badge, broadcast_message_read, broadcast_room_event,
     accessible_conversations_queryset, authorized_participant, writable_participant,
+    calculate_unread_messages,
 )
 from chat.message_actions import delete_chat_message
 from chat.policy import (
@@ -80,6 +81,32 @@ class ConversationViewSet(mixins.ListModelMixin,
             Q(type="GROUP") & Q(pharmacy__isnull=True)
             & (~others_exist | Q(title__iexact="me"))
         ).order_by("-updated_at")
+
+    def list(self, request, *args, **kwargs):
+        # Preserve the normal room collection; the badge contract needs the
+        # total across ALL authorized rooms, not merely the first page.
+        if request.query_params.get('unread') != '1':
+            return super().list(request, *args, **kwargs)
+        counts = {}
+        unread_rooms = []
+        for room in self.filter_queryset(self.get_queryset()).iterator():
+            participant = authorized_participant(room.pk, request.user.pk)
+            if participant is None:
+                continue
+            count = calculate_unread_messages(participant)
+            if count:
+                counts[room.pk] = count
+                unread_rooms.append(room)
+        page = self.paginate_queryset(unread_rooms)
+        context = {**self.get_serializer_context(), 'unread_counts': counts}
+        serializer = self.get_serializer(
+            page if page is not None else unread_rooms, many=True, context=context,
+        )
+        if page is None:
+            return Response({'results': serializer.data, 'unread_total': sum(counts.values())})
+        response = self.get_paginated_response(serializer.data)
+        response.data['unread_total'] = sum(counts.values())
+        return response
 
     def get_serializer_class(self):
         # All "create DM" actions will serialize the final conversation object

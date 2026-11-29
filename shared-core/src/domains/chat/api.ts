@@ -31,9 +31,6 @@ export function getChatParticipants() {
     return fetchApi<Collection<Parameters<typeof mapChatParticipantRecord>[0]>>('/chat-participants/');
 }
 export function startDm(data: unknown) {
-    // Debug: verify DM endpoint and payload at runtime
-    // This should be hitting get-or-create-dm; if you see start-dm in the network tab, the build is stale.
-    console.debug('shared-core startDm -> POST /rooms/get-or-create-dm/', data);
     return fetchApi<ChatRoomApi>('/rooms/get-or-create-dm/', { method: 'POST', body: JSON.stringify(data) });
 }
 export function getOrCreateGroup(data: unknown) {

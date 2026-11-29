@@ -42,7 +42,7 @@ def broadcast_message_badge(
     user = getattr(participant.membership, "user", None)
     if not user or not user.is_active:
         return
-    unread = _calculate_unread_messages(participant)
+    unread = calculate_unread_messages(participant)
     latest = (
         Message.objects
         .filter(conversation_id=participant.conversation_id)
@@ -74,12 +74,15 @@ def broadcast_message_read(participant: Participant) -> None:
     if not user or not user.is_active:
         return
     _broadcast(user.id, "message.read", {"conversation_id": participant.conversation_id})
-    unread = _calculate_unread_messages(participant)
+    unread = calculate_unread_messages(participant)
     _broadcast(user.id, "message.badge", {"conversation_id": participant.conversation_id, "unread": unread})
 
 
-def _calculate_unread_messages(participant: Participant) -> int:
-    qs = Message.objects.filter(conversation_id=participant.conversation_id).exclude(sender=participant.membership)
+def calculate_unread_messages(participant: Participant) -> int:
+    """Count unread messages for the current authorized user, not a legacy membership alias."""
+    qs = Message.objects.filter(conversation_id=participant.conversation_id).exclude(
+        sender__user_id=participant.membership.user_id,
+    )
     if participant.last_read_at:
         qs = qs.filter(created_at__gt=participant.last_read_at)
     return qs.count()
