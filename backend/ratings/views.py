@@ -1,12 +1,14 @@
 """Ratings API: create/update, list, summary, mine, pending and report endpoints."""
 from rest_framework import permissions, status, viewsets
 from organizations.models import Pharmacy, PharmacyAdmin
-from ratings.models import Rating
+from ratings.models import Rating, RatingWorkAgain
+from django.db import transaction
+from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from organizations.access import is_admin_of
 from django.db.models import Avg, Count, Q
-from ratings.policy import completed_posted_assignments, has_completed_posted_assignment
+from ratings.policy import completed_posted_assignments, has_completed_posted_assignment, ordered_completed_occurrences, occurrence_key
 from users.models import OrganizationMembership
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
 from ratings.serializers import (
@@ -50,7 +52,7 @@ class RatingViewSet(viewsets.GenericViewSet):
             return True
         return False
 
-    def _has_completed_relationship_owner_to_worker(self, rater, worker_user) -> bool:
+    def _controlled_pharmacy_ids(self, rater):
         """
         True if the rater controls at least one pharmacy (as Owner, Org Admin, or Pharmacy Admin)
         where the given worker has at least one completed assignment.
@@ -72,11 +74,11 @@ class RatingViewSet(viewsets.GenericViewSet):
         ).values_list("id", flat=True)
 
         controlled_pharmacy_ids = set(owned_pharmacies) | set(pharmacy_admin_ids) | set(org_pharmacy_ids)
-        if not controlled_pharmacy_ids:
-            return False
+        return controlled_pharmacy_ids
 
+    def _has_completed_relationship_owner_to_worker(self, rater, worker_user) -> bool:
         return has_completed_posted_assignment(
-            user=worker_user, shift__pharmacy_id__in=controlled_pharmacy_ids,
+            user=worker_user, shift__pharmacy_id__in=self._controlled_pharmacy_ids(rater),
         )
 
     def _has_completed_relationship_worker_to_pharmacy(self, worker, pharmacy: Pharmacy) -> bool:
@@ -87,6 +89,7 @@ class RatingViewSet(viewsets.GenericViewSet):
 
 
     # ---------- create (upsert) ----------
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         """
         Create or update a rating:
@@ -98,6 +101,8 @@ class RatingViewSet(viewsets.GenericViewSet):
         data = ser.validated_data
         user = request.user
 
+        # Serialize legacy rating writes with occurrence-specific feedback writes.
+        type(user).objects.select_for_update().get(pk=user.pk)
         direction = data["direction"]
         stars = data["stars"]
         comment = data.get("comment", "")
@@ -117,6 +122,8 @@ class RatingViewSet(viewsets.GenericViewSet):
                 defaults={"stars": stars, "comment": comment},
             )
             if not created:
+                if len(ordered_completed_occurrences(user=worker, shift__pharmacy_id__in=self._controlled_pharmacy_ids(user))) > 1:
+                    return Response({"detail": "Repeat shifts use the would-work-again question."}, status=409)
                 obj.stars = stars
                 obj.comment = comment
                 obj.save(update_fields=["stars", "comment", "updated_at"])
@@ -137,12 +144,73 @@ class RatingViewSet(viewsets.GenericViewSet):
                 defaults={"stars": stars, "comment": comment},
             )
             if not created:
+                if len(ordered_completed_occurrences(user=user, shift__pharmacy=pharm)) > 1:
+                    return Response({"detail": "Repeat shifts use the would-work-again question."}, status=409)
                 obj.stars = stars
                 obj.comment = comment
                 obj.save(update_fields=["stars", "comment", "updated_at"])
             return Response(RatingReadSerializer(obj).data, status=201 if created else 200)
 
         return Response({"detail": "Invalid direction."}, status=400)
+
+    @action(detail=False, methods=["get", "post"], url_path="work-again")
+    @transaction.atomic
+    def work_again(self, request):
+        """Return the next eligible repeat occurrence, or submit its private answer."""
+        source = request.query_params if request.method == "GET" else request.data
+        fields = {
+            "target_type": serializers.ChoiceField(choices=["worker", "pharmacy"]),
+            "target_id": serializers.IntegerField(min_value=1),
+        }
+        if request.method == "POST":
+            fields["assignment_id"] = serializers.IntegerField(min_value=1)
+            fields["would_work_again"] = serializers.BooleanField()
+        form = serializers.Serializer(data=source)
+        for name, field in fields.items():
+            form.fields[name] = field
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+        user = request.user
+        if request.method == "POST":
+            type(user).objects.select_for_update().get(pk=user.pk)
+        if data["target_type"] == "worker":
+            rating = Rating.objects.filter(rater_user=user, direction=Rating.Direction.OWNER_TO_WORKER,
+                                           ratee_user_id=data["target_id"]).first()
+            scope = {"user_id": data["target_id"], "shift__pharmacy_id__in": self._controlled_pharmacy_ids(user)}
+        else:
+            rating = Rating.objects.filter(rater_user=user, direction=Rating.Direction.WORKER_TO_PHARMACY,
+                                           ratee_pharmacy_id=data["target_id"]).first()
+            scope = {"user": user, "shift__pharmacy_id": data["target_id"]}
+        occurrences = ordered_completed_occurrences(**scope)
+        if not occurrences:
+            return Response({"detail": "No completed posted shift for this relationship."}, status=403)
+        if rating is None:
+            if request.method == "GET":
+                return Response({"mode": "initial"})
+            return Response({"detail": "Complete the first review before repeat feedback."}, status=409)
+
+        repeats = occurrences[1:]
+        answered = set(rating.work_again_responses.values_list("occurrence_key", flat=True))
+        pending = next((row for row in repeats if occurrence_key(row) not in answered), None)
+        if request.method == "GET":
+            if pending is None:
+                return Response({"mode": "complete"})
+            return Response({"mode": "followup", "assignment_id": pending.pk,
+                             "date": (pending.slot_date or pending.slot.date).isoformat()})
+
+        requested = next((row for row in repeats if row.pk == data["assignment_id"]), None)
+        if requested is None:
+            return Response({"detail": "This occurrence is not eligible for repeat feedback."}, status=403)
+        prior = rating.work_again_responses.filter(occurrence_key=occurrence_key(requested)).first()
+        if prior is not None:
+            if prior.would_work_again != data["would_work_again"]:
+                return Response({"detail": "Feedback already recorded for this occurrence."}, status=409)
+            return Response({"recorded": True}, status=200)
+        if pending is None or pending.pk != requested.pk:
+            return Response({"detail": "Refresh the next eligible repeat occurrence."}, status=409)
+        RatingWorkAgain.objects.create(rating=rating, occurrence_key=occurrence_key(requested),
+                                       assignment_id=requested.pk, would_work_again=data["would_work_again"])
+        return Response({"recorded": True}, status=201)
 
     # ---------- list ----------
     def list(self, request, *args, **kwargs):
@@ -188,9 +256,14 @@ class RatingViewSet(viewsets.GenericViewSet):
             return Response({"detail": "Invalid target_type."}, status=400)
 
         agg = qs.aggregate(average=Avg("stars"), count=Count("id"))
+        repeats = RatingWorkAgain.objects.filter(rating__in=qs).aggregate(
+            would_work_again_yes=Count("id", filter=Q(would_work_again=True)),
+            would_work_again_no=Count("id", filter=Q(would_work_again=False)),
+        )
         data = {
             "average": float(agg["average"] or 0.0),
             "count": int(agg["count"] or 0),
+            **repeats,
         }
         return Response(RatingSummarySerializer(data).data)
 

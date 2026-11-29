@@ -65,9 +65,30 @@ def completed_posted_assignments(*, now=None, **scope):
         Q(slot_date__lte=day_ceiling) | Q(slot_date__isnull=True, slot__date__lte=day_ceiling)
     ).select_related('slot', 'shift__pharmacy', 'source_offer')
     for assignment in candidates.iterator():
-        if _assignment_end(assignment) <= now:
+        try:
+            ended = _assignment_end(assignment)
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if ended <= now:
             yield assignment
 
 
 def has_completed_posted_assignment(**scope):
     return next(completed_posted_assignments(**scope), None) is not None
+
+
+def occurrence_key(assignment):
+    return f"{assignment.shift_id}:{assignment.slot_id}:{assignment.slot_date or assignment.slot.date}"
+
+
+def ordered_completed_occurrences(**scope):
+    """Chronological, deduplicated posted occurrences, independent of roster display."""
+    ordered = sorted(completed_posted_assignments(**scope), key=lambda row: (_assignment_end(row), row.pk))
+    seen = set()
+    result = []
+    for row in ordered:
+        key = occurrence_key(row)
+        if key not in seen:
+            seen.add(key)
+            result.append(row)
+    return result

@@ -214,3 +214,37 @@ class RatingReportTests(RatingsBase):
         self.assertFalse(second.json()["created"])
         self.assertEqual(RatingReport.objects.count(), 1)
         self.assertEqual(RatingReport.objects.get().reason, "this is still unfair feedback")
+
+
+class RepeatWorkFeedbackTests(RatingsBase):
+    def test_repeat_answers_are_private_idempotent_and_not_new_stars(self):
+        c = client_for(self.owner)
+        target = {"target_type": "worker", "target_id": self.worker.id}
+        url = URL + "work-again/"
+        self.assertEqual(c.get(url, target).json(), {"mode": "initial"})
+        first = {"direction": O2W, "ratee_user": self.worker.id, "stars": 4}
+        self.assertEqual(c.post(URL, first, format="json").status_code, 201)
+        self.assertEqual(c.get(url, target).json(), {"mode": "complete"})
+        repeat = self.make_posted_assignment(day=timezone.localdate() - timedelta(days=1))
+        # Ensure chronological first and repeat are unambiguous even if fixtures share a date.
+        prompt = c.get(url, target).json()
+        self.assertEqual(prompt["mode"], "followup")
+        self.assertEqual(c.post(URL, {**first, "stars": 2}, format="json").status_code, 409)
+        response = {**target, "assignment_id": prompt["assignment_id"], "would_work_again": True}
+        self.assertEqual(c.post(url, response, format="json").status_code, 201)
+        self.assertEqual(c.post(url, response, format="json").status_code, 200)
+        self.assertEqual(c.post(url, {**response, "would_work_again": False}, format="json").status_code, 409)
+        self.assertEqual(Rating.objects.get().stars, 4)
+        self.assertEqual(c.get(url, target).json(), {"mode": "complete"})
+        self.assertEqual(client_for(self.stranger).get(url, target).status_code, 403)
+        self.assertEqual(client_for(self.stranger).post(url, response, format="json").status_code, 403)
+        totals = client_for(self.stranger).get(URL + "summary/", target).json()
+        self.assertEqual((totals["count"], totals["would_work_again_yes"], totals["would_work_again_no"]), (1, 1, 0))
+
+    def test_unpaid_and_internal_repeat_do_not_create_question(self):
+        c = client_for(self.worker)
+        target = {"target_type": "pharmacy", "target_id": self.pharmacy.id}
+        self.assertEqual(c.post(URL, {"direction": W2P, "ratee_pharmacy": self.pharmacy.id, "stars": 5}, format="json").status_code, 201)
+        self.make_posted_assignment(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.make_posted_assignment(source="STAFF", visibility="FULL_PART_TIME")
+        self.assertEqual(c.get(URL + "work-again/", target).json(), {"mode": "complete"})

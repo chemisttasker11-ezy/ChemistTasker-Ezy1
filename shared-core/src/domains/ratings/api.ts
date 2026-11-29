@@ -63,3 +63,11 @@ export async function createRatingService(payload: unknown) {
 export async function reportRatingService(ratingId: number | string, reason: string) {
     return fetchApi(`/ratings/${ratingId}/report/`, { method: 'POST', body: JSON.stringify({ reason }) });
 }
+
+export type RepeatWorkPrompt = { mode: 'initial' | 'complete' } | { mode: 'followup'; assignment_id: number; date: string };
+export function getRepeatWorkPrompt(target: { target_type: 'worker' | 'pharmacy'; target_id: number }) {
+    return fetchApi<RepeatWorkPrompt>(`/ratings/work-again/${buildQuery(target)}`);
+}
+export function submitRepeatWorkResponse(payload: { target_type: 'worker' | 'pharmacy'; target_id: number; assignment_id: number; would_work_again: boolean }) {
+    return fetchApi<{ recorded: boolean }>('/ratings/work-again/', { method: 'POST', body: JSON.stringify(payload) });
+}

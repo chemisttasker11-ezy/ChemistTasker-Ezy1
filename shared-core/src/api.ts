@@ -362,6 +362,8 @@ export {
   getRatingsSummary,
   getMyRatings,
   getPendingRatings,
+  getRepeatWorkPrompt,
+  submitRepeatWorkResponse,
   fetchRatingsSummaryService,
   fetchRatingsPageService,
   fetchMyRatingForTargetService,

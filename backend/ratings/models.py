@@ -134,3 +134,18 @@ class RatingReport(models.Model):
 
     def __str__(self):
         return f"Rating report #{self.pk} for rating #{self.rating_id}"
+
+
+class RatingWorkAgain(models.Model):
+    """Private, occurrence-specific repeat-work response; only totals are public."""
+
+    rating = models.ForeignKey(Rating, on_delete=models.CASCADE, related_name="work_again_responses")
+    # Stable occurrence identity, rather than a cascading FK to a mutable assignment.
+    occurrence_key = models.CharField(max_length=100)
+    assignment_id = models.PositiveBigIntegerField()
+    would_work_again = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["rating", "occurrence_key"],
+                                                name="uniq_rating_repeat_occurrence")]
