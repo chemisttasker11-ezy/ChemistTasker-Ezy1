@@ -13,11 +13,10 @@ type Props = {
   visible: boolean;
   onDismiss: () => void;
   onUpdated: () => void;
-  currentUserId?: number | null;
   canManage?: boolean;
 };
 
-export default function GroupManageModal({ room, visible, onDismiss, onUpdated, currentUserId, canManage = false }: Props) {
+export default function GroupManageModal({ room, visible, onDismiss, onUpdated, canManage = false }: Props) {
   const [members, setMembers] = useState<any[]>([]);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<any[]>([]);
@@ -26,9 +25,6 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
   const [error, setError] = useState<string | null>(null);
   const [selectedAdds, setSelectedAdds] = useState<Record<number, any>>({});
   const [selectedRemovals, setSelectedRemovals] = useState<Record<number, any>>({});
-  const [isAdmin, setIsAdmin] = useState<boolean>(false);
-  const [creatorId, setCreatorId] = useState<number | null>(null);
-
   useEffect(() => {
     let cancelled = false;
     const loadMembers = async () => {
@@ -39,18 +35,6 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
         const list = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
         const memberSet = new Set(room.participant_ids || []);
         const current = list.filter((p: any) => memberSet.has(p.id));
-        const myMembershipId = room.my_membership_id ?? null;
-        const myRow = myMembershipId ? current.find((m: any) => m.id === myMembershipId) : null;
-        if (!cancelled) setIsAdmin(canManage || !!myRow?.is_admin);
-        if (!cancelled) {
-          const creator =
-            (room as any).created_by_user_id ??
-            (room as any).createdByUserId ??
-            (room as any).created_by ??
-            (room as any).createdBy ??
-            null;
-          setCreatorId(creator ?? null);
-        }
         if (!cancelled) setMembers(current);
       } catch (err: any) {
         if (!cancelled) setError(err?.message || 'Failed to load members');
@@ -118,7 +102,7 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
   };
 
   const addMembers = async () => {
-    if (!room) return;
+    if (!room || !canManage || submitting) return;
     const ids = Object.keys(selectedAdds).map((k) => Number(k));
     if (ids.length === 0) {
       setError('Select members to add');
@@ -137,7 +121,7 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
   };
 
   const removeMembers = async () => {
-    if (!room) return;
+    if (!room || !canManage || submitting) return;
     const ids = Object.keys(selectedRemovals).map((k) => Number(k));
     if (ids.length === 0) {
       setError('Select members to remove');
@@ -157,14 +141,14 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
   };
 
   const confirmLeaveOrDelete = () => {
-    if (!room) return;
+    if (!room || room.pharmacy || room.can_delete !== true || submitting) return;
     Alert.alert(
-      'Leave group?',
-      'This will remove you from the group.',
+      'Delete group?',
+      'This deletes the group for everyone. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Leave',
+          text: 'Delete',
           style: 'destructive',
           onPress: async () => {
             setSubmitting(true);
@@ -173,7 +157,7 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
               onDismiss();
               onUpdated();
             } catch (err: any) {
-              setError(err?.message || 'Failed to leave group');
+              setError(err?.message || 'Failed to delete group');
             } finally {
               setSubmitting(false);
             }
@@ -206,7 +190,7 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
               ListEmptyComponent={<Text style={styles.empty}>No members</Text>}
               style={{ maxHeight: 200 }}
             />
-            {(isAdmin || (creatorId && currentUserId && creatorId === currentUserId)) ? (
+            {canManage ? (
               <Button mode="outlined" onPress={removeMembers} loading={submitting} disabled={submitting} style={{ marginBottom: 8 }}>
                 Remove Selected
               </Button>
@@ -238,14 +222,16 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
           ListEmptyComponent={<Text style={styles.empty}>{query.length >= 2 ? 'No users found' : 'Type to search'}</Text>}
           style={{ maxHeight: 200, marginBottom: 8 }}
         />
-        {(isAdmin || (creatorId && currentUserId && creatorId === currentUserId)) ? (
+        {canManage ? (
           <Button mode="contained" onPress={addMembers} loading={submitting} disabled={submitting}>
             Add Selected
           </Button>
         ) : null}
-        <Button mode="text" onPress={confirmLeaveOrDelete} disabled={submitting} style={{ marginTop: 4 }}>
-          Leave Group
-        </Button>
+        {room?.can_delete === true && !room.pharmacy ? (
+          <Button mode="text" onPress={confirmLeaveOrDelete} disabled={submitting} style={{ marginTop: 4 }}>
+            Delete group
+          </Button>
+        ) : null}
       </Modal>
     </Portal>
   );

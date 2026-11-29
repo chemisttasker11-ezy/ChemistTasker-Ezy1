@@ -11,7 +11,6 @@ type Props = {
   onDelete?: (room: ChatRoom) => void;
   onEdit?: (room: ChatRoom) => void;
   onManageMembers?: (room: ChatRoom) => void;
-  canEditDelete?: boolean;
   canPin?: boolean;
   canManageMembers?: boolean;
 };
@@ -29,7 +28,6 @@ export default function ChatListItem({
   onDelete,
   onEdit,
   onManageMembers,
-  canEditDelete,
   canPin = true,
   canManageMembers,
 }: Props) {
@@ -58,8 +56,8 @@ export default function ChatListItem({
             >
               {canPin ? <Menu.Item leadingIcon={room.is_pinned ? 'pin-off' : 'pin'} onPress={() => { setMenuVisible(false); onTogglePin(room); }} title={room.is_pinned ? 'Unpin' : 'Pin'} /> : null}
               {canManageMembers ? <Menu.Item leadingIcon="account-multiple-outline" onPress={() => { setMenuVisible(false); onManageMembers?.(room); }} title="Manage members" /> : null}
-              {canEditDelete ? <Menu.Item leadingIcon="pencil" onPress={() => { setMenuVisible(false); onEdit?.(room); }} title="Edit" /> : null}
-              {canEditDelete ? <Menu.Item leadingIcon="delete" onPress={() => { setMenuVisible(false); onDelete?.(room); }} title="Delete" /> : null}
+              {room.type === 'GROUP' && !room.pharmacy && room.can_manage === true ? <Menu.Item leadingIcon="pencil" onPress={() => { setMenuVisible(false); onEdit?.(room); }} title="Edit" /> : null}
+              {!room.pharmacy && room.can_delete === true ? <Menu.Item leadingIcon="delete" onPress={() => { setMenuVisible(false); onDelete?.(room); }} title="Delete" /> : null}
             </Menu>
           </View>
         </View>

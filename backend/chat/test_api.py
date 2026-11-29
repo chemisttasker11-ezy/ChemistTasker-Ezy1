@@ -780,6 +780,28 @@ class CommunityGroupTests(ChatBase):
             self.assertEqual(denied.status_code, 403, denied.data)
         self.assertFalse(Conversation.objects.filter(title="Cross-scope").exists())
 
+    def test_group_and_dm_mutations_return_current_room_authority(self):
+        admin = client_for(self.owner)
+        for url, field in ((ROOMS, "participants"), (ROOMS + "get-or-create-group/", "participant_ids")):
+            created = admin.post(url, {"title": "Authority", field: [self.bob_m.pk]}, format="json")
+            self.assertEqual(created.status_code, 201, created.data)
+            room_url = f"{ROOMS}{created.data['id']}/"
+            for result in (created, admin.patch(room_url, {"title": "Renamed"}, format="json"),
+                           admin.post(ROOMS + "get-or-create-group/", {"room_id": created.data["id"], "title": "Edited"}, format="json")):
+                self.assertIn(result.status_code, (200, 201), result.data)
+                self.assertTrue(result.data["can_manage"])
+                self.assertTrue(result.data["can_delete"])
+                self.assertTrue(result.data["can_moderate"])
+                self.assertTrue(result.data["can_write"])
+                self.assertIn(self.bob_m.pk, result.data["participant_ids"])
+            self.assertFalse(client_for(self.bob).get(room_url).data["can_manage"])
+        dm = self.dm(self.alice, self.bob)
+        self.assertEqual(dm.status_code, 201, dm.data)
+        self.assertTrue(dm.data["can_write"])
+        self.assertTrue(dm.data["can_delete"])
+        self.assertFalse(dm.data["can_manage"])
+        self.assertFalse(dm.data["can_moderate"])
+
     def test_revoked_contact_admin_loses_group_read_and_write(self):
         admin = make_user("OWNER")
         assignment = PharmacyAdmin.objects.create(user=admin, pharmacy=self.pharmacy,

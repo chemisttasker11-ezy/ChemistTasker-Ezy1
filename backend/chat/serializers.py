@@ -278,6 +278,10 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
         fields = ["id", "type", "title", "participants", "created_by"]
         read_only_fields = ["id", "created_by", "type"]
 
+    def to_representation(self, instance):
+        # Mutations return exactly the current list/detail capability contract.
+        return ConversationListSerializer(instance, context=self.context).data
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         allowed = Q(id__in=visible_memberships(self.context['request'].user, {}).filter(is_active=True).values('id'))

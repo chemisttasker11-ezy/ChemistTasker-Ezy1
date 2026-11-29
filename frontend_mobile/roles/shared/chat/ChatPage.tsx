@@ -10,7 +10,7 @@ import NewChatModal from './NewChatModal';
 import NewGroupModal from './NewGroupModal';
 import GroupManageModal from './GroupManageModal';
 import { useChatRooms, useShiftContacts, startDirectChat } from './hooks';
-import { createOrUpdateGroupRoom, toggleRoomPinService, fetchChatParticipants, deleteRoomService, fetchMyMemberships, getOrCreatePharmacyGroup } from '@chemisttasker/shared-core';
+import { createOrUpdateGroupRoom, toggleRoomPinService, deleteRoomService, fetchMyMemberships, getOrCreatePharmacyGroup } from '@chemisttasker/shared-core';
 import { pharmacyChatsFromMemberships } from './pharmacyChats';
 import type { ChatRoom } from './types';
 import { subscribeChatNavigation, subscribeUnreadBump, subscribeUnreadCount } from '@/utils/pushNotifications';
@@ -47,8 +47,6 @@ export default function ChatPage() {
   const [newGroupVisible, setNewGroupVisible] = useState(false);
   const [manageGroupRoom, setManageGroupRoom] = useState<ChatRoom | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
-  const [participantAdminState, setParticipantAdmins] = useState<{ accountId: number | null; rows: Record<number, boolean> }>({ accountId: null, rows: {} });
-  const participantAdmins = participantAdminState.accountId === accountId ? participantAdminState.rows : {};
   const [fabMenuVisible, setFabMenuVisible] = useState(false);
   const [editRoom, setEditRoom] = useState<ChatRoom | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -64,27 +62,6 @@ export default function ChatPage() {
     };
     return [...pinned.sort(sortByTime), ...unpinned.sort(sortByTime)];
   }, [rooms]);
-
-  useEffect(() => {
-    let alive = true;
-    // Account changes invalidate every previously fetched participant permission.
-    setParticipantAdmins({ accountId, rows: {} });
-    if (accountId != null) {
-      void fetchChatParticipants().then((data: any) => {
-        if (!alive || activeAccountRef.current !== accountId) return;
-        const list = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-        const map: Record<number, boolean> = {};
-        list.forEach((p: any) => {
-          const id = p.id ?? p.membership_id;
-          if (id) map[id] = !!(p.is_admin ?? p.isAdmin ?? false);
-        });
-        setParticipantAdmins({ accountId, rows: map });
-      }).catch(() => {
-        // The backend still enforces permissions; never reuse the previous account's map.
-      });
-    }
-    return () => { alive = false; };
-  }, [accountId]);
 
   useEffect(() => {
     let alive = true;
@@ -114,19 +91,10 @@ export default function ChatPage() {
   }, [accountId]);
 
   const canManageGroup = useCallback(
-    (room: ChatRoom) => {
-      if ((room as any)?.can_manage !== undefined) return Boolean((room as any).can_manage);
-      const myMembershipId = (room as any)?.my_membership_id;
-      const isAdmin = myMembershipId ? participantAdmins[myMembershipId] : false;
-      if ((room as any)?.pharmacy) {
-        // If backend didn't set can_manage, fall back to comms-admin approximation
-        const elevated = role === 'OWNER' || role === 'ORG_ADMIN' || role === 'ADMIN' || role === 'SUPERUSER';
-        return elevated || isAdmin;
-      }
-      return (room as any)?.created_by_user_id === user?.id || isAdmin;
-    },
-    [participantAdmins, user?.id, role],
+    (room: ChatRoom) => room.type === 'GROUP' && !room.pharmacy && room.can_manage === true,
+    [],
   );
+  const currentManageGroupRoom = rooms.find(room => room.id === manageGroupRoom?.id) ?? null;
 
   const openRoom = (room: ChatRoom, nameOverride?: string) => {
     const id = room.id;
@@ -285,7 +253,7 @@ export default function ChatPage() {
         onSelectShiftContact={handleSelectShiftContact}
         onDeleteRoom={async (room) => {
           const initiatingAccount = accountId;
-          if (initiatingAccount == null || (room as any)?.can_delete === false) return;
+          if (initiatingAccount == null || room.pharmacy || room.can_delete !== true) return;
           try {
             await deleteRoomService((room as any).id);
             if (activeAccountRef.current !== initiatingAccount) return;
@@ -296,7 +264,7 @@ export default function ChatPage() {
           }
         }}
         onEditRoom={(room) => {
-          if ((room as any)?.pharmacy) {
+          if (!canManageGroup(room)) {
             setSnackbar('Pharmacy chat names cannot be changed.');
             return;
           }
@@ -319,12 +287,11 @@ export default function ChatPage() {
         onCreated={handleChatCreated}
       />
       <GroupManageModal
-        room={manageGroupRoom}
-        visible={!!manageGroupRoom}
+        room={currentManageGroupRoom}
+        visible={!!currentManageGroupRoom}
         onDismiss={() => setManageGroupRoom(null)}
         onUpdated={reload}
-        currentUserId={user?.id ?? null}
-        canManage={manageGroupRoom ? canManageGroup(manageGroupRoom) : false}
+        canManage={currentManageGroupRoom ? canManageGroup(currentManageGroupRoom) : false}
       />
 
       <Portal>
@@ -365,7 +332,7 @@ export default function ChatPage() {
               loading={savingTitle}
               disabled={savingTitle || !editTitle.trim()}
               onPress={async () => {
-                if (!editRoom || !editTitle.trim()) return;
+                if (!editRoom || !editTitle.trim() || !rooms.some(r => r.id === editRoom.id && canManageGroup(r))) return;
                 setSavingTitle(true);
                 try {
                   const initiatingAccount = accountId;

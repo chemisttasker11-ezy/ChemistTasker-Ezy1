@@ -697,11 +697,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
       if (existing) { setActiveRoomId(existing.id); return; }
       try {
         const room = await getOrCreatePharmacyGroup(d.id);
-        const enrichedRoom = (room as any).created_by_user_id
-          ? room
-          : { ...(room as any), created_by_user_id: user?.id ?? (room as any)?.created_by ?? (room as any)?.createdBy };
-        setRooms(prev => (prev.some(r => r.id === enrichedRoom.id) ? prev : [enrichedRoom, ...prev]));
-        setActiveRoomId(enrichedRoom.id);
+        setRooms(prev => (prev.some(r => r.id === room.id) ? prev.map(r => r.id === room.id ? room : r) : [room, ...prev]));
+        setActiveRoomId(room.id);
       } catch (e) { console.error('get-or-create-group error', e); }
       return;
     }
@@ -809,13 +806,14 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   };
 
   const handleOpenEditModal = (room: ChatRoom) => {
+    if (room.type !== 'GROUP' || room.pharmacy || room.can_manage !== true) return;
     setEditingRoom(room);
     setIsModalOpen(true);
   };
 
   const handleDeleteChat = async (roomId: number, roomName: string) => {
     const target = rooms.find(r => r.id === roomId);
-    if (!target) return;
+    if (!target || target.pharmacy || target.can_delete !== true) return;
 
     const isDm = target.type === 'DM';
     const question = isDm
@@ -840,26 +838,16 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
 
 
   const handleSaveRoom = (savedRoom: ChatRoom) => {
-    // Ensure creator id is present locally when we know it (helps UI permissions)
-    const creatorId =
-      (savedRoom as any).created_by_user_id ??
-      (savedRoom as any).createdByUserId ??
-      (savedRoom as any).created_by ??
-      (savedRoom as any).createdBy ??
-      user?.id;
-    const enrichedRoom =
-      creatorId && !(savedRoom as any).created_by_user_id ? { ...(savedRoom as any), created_by_user_id: creatorId } : savedRoom;
-
     setRooms(prevRooms => {
-      const roomExists = prevRooms.some(room => room.id === enrichedRoom.id);
+      const roomExists = prevRooms.some(room => room.id === savedRoom.id);
       if (roomExists) {
-        const updatedRooms = prevRooms.map(r => (r.id === enrichedRoom.id ? enrichedRoom : r));
+        const updatedRooms = prevRooms.map(r => (r.id === savedRoom.id ? savedRoom : r));
         return [...updatedRooms].sort((a, b) => dayjs.utc(b.updated_at || 0).valueOf() - dayjs.utc(a.updated_at || 0).valueOf());
       }
-      const newRooms = [enrichedRoom, ...prevRooms];
+      const newRooms = [savedRoom, ...prevRooms];
       return newRooms.sort((a, b) => dayjs.utc(b.updated_at || 0).valueOf() - dayjs.utc(a.updated_at || 0).valueOf());
     });
-    setActiveRoomId(enrichedRoom.id);
+    setActiveRoomId(savedRoom.id);
   };
 
   const handleCloseModal = () => {
@@ -926,7 +914,6 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
         onDelete={handleDeleteChat}
         onTogglePinConversation={(roomId) => handleTogglePin(roomId, 'conversation')}
         canCreateChat={canCreateChat}
-        currentUserId={user?.id}
         initialFilter={initialFilter}
         shiftContacts={shiftContacts}
         onSelectShiftContact={handleSelectShiftContact}

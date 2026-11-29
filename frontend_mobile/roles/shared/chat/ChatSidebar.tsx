@@ -186,7 +186,6 @@ export default function ChatSidebar({
                   onEdit={onEditRoom}
                   onManageMembers={onManageGroup}
                   canManageMembers={item.type === 'GROUP' && Boolean(canManageGroup?.(item))}
-                  canEditDelete={!item.pharmacy && ((item as any).can_delete ?? true)}
                 />
               ))}
               <Divider />
@@ -207,7 +206,6 @@ export default function ChatSidebar({
                   onEdit={onEditRoom}
                   onManageMembers={onManageGroup}
                   canManageMembers={Boolean(canManageGroup?.(item))}
-                  canEditDelete={!item.pharmacy && ((item as any).can_delete ?? true)}
                 />
               ))}
               <Divider />
@@ -224,7 +222,6 @@ export default function ChatSidebar({
                   onPress={() => onSelectShiftContact?.(contact)}
                   onTogglePin={() => {}}
                   canPin={false}
-                  canEditDelete={false}
                 />
               ))}
               <Divider />
@@ -245,7 +242,6 @@ export default function ChatSidebar({
                   onEdit={onEditRoom}
                   onManageMembers={onManageGroup}
                   canManageMembers={false}
-                  canEditDelete={!item.pharmacy && ((item as any).can_delete ?? true)}
                 />
               ))}
             </View>
