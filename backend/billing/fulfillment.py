@@ -98,14 +98,19 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
             raise
         if isinstance(exc.detail, dict):
             offer._fulfillment_refusal_code = str(exc.detail.get('code', ''))
-        if (
-            getattr(offer, '_fulfillment_refusal_code', '') == 'payment_deadline_passed'
-            and not uses_posted_booking_policy(offer)
-        ):
-            from .checkout_reservations import release_expired_offer
+        if not uses_posted_booking_policy(offer):
+            refusal_code = getattr(offer, '_fulfillment_refusal_code', '')
+            keep_pending = {'checkout_reserved', 'checkout_selection_changed', 'payment_deadline_passed'}
+            if checkout_id is not None:
+                keep_pending.add('locked_payroll_period')
+            if refusal_code == 'payment_deadline_passed':
+                from .checkout_reservations import release_expired_offer
 
-            # The savepoint rolled back the selection. Release only its expired legacy hold.
-            release_expired_offer(shift, offer)
+                # The savepoint rolled back the selection. Release only its expired legacy hold.
+                release_expired_offer(shift, offer)
+            elif refusal_code not in keep_pending and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
+                offer.status = ShiftOffer.Status.EXPIRED
+                offer.save(update_fields=['status', 'updated_at'])
         unbookable.append(offer)
         return (0, []) if return_offers else 0
 

@@ -16,7 +16,7 @@ from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from organizations.chains import active_owner_chains_for_pharmacy
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role, staff_membership_can_claim_role
 from shifts.emails import build_offer_shift_details, build_shift_offer_context
-from shifts.engagement import keep_accepted_terms, staff_assignment_defaults
+from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.payment_deadlines import posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
@@ -98,11 +98,13 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None):
         if slot_locked_for_shift_offer(shift=shift, slot=slot_obj, slot_date=slot_date):
             raise ShiftActionRefused('This slot is already locked or awaiting payment.')
     elif shift.single_user_only:
-        locked_slot = next(
-            (slot for slot in shift.slots.all() if slot_locked_for_shift_offer(shift=shift, slot=slot)),
-            None,
-        )
-        if locked_slot and shift.is_roster_container:
+        if shift.is_roster_container:
+            locked = any(slot_locked_for_shift_offer(shift=shift, slot=slot) for slot in shift.slots.all())
+        else:
+            from shifts.pricing import expand_shift_slots
+
+            locked = shift.slots.exists() and not open_posted_occurrences(shift, expand_shift_slots(shift))
+        if locked:
             raise ShiftActionRefused('This shift is already locked or awaiting payment.')
 
     now = timezone.now()
@@ -217,7 +219,9 @@ def roster_direct_staff(*, shift, candidate, assignments):
     with transaction.atomic():
         # Match offer finalization's Shift -> Slot order; an insert's deferred Shift FK otherwise deadlocks.
         shift = get_object_or_404(Shift.objects.select_for_update(), pk=shift.pk)
-        if shift.visibility == 'PLATFORM' and not shift.is_roster_container:
+        # Attendance backfills record worked time and use the default visibility.
+        if (shift.visibility == 'PLATFORM' and not shift.is_roster_container
+                and not shift.provisional_backfills.exists()):
             raise ShiftActionRefused('Send a public shift offer so the worker can agree before you confirm.')
         for entry in assignments:
             slot_id = entry.get('slot_id')

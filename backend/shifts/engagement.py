@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django.core.exceptions import ValidationError
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from memberships.models import FAVORITE_STAFF_EMPLOYMENT_TYPES, Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
@@ -310,6 +311,19 @@ def _external_payment_profile(user):
     return onboarding, pref
 
 
+def open_posted_occurrences(shift, rows):
+    from organizations.timezone import get_pharmacy_timezone
+
+    now = timezone.now()
+    zone = get_pharmacy_timezone(shift.pharmacy)
+    assigned = set(shift.slot_assignments.values_list('slot_id', Coalesce('slot_date', 'slot__date')))
+    return [
+        row for row in rows
+        if datetime.combine(row['date'], row['start_time'], zone) > now
+        and (row['slot'].pk, row['date']) not in assigned
+    ]
+
+
 def _offer_occurrences(shift, offer=None):
     if offer and offer.slot_id:
         return [{
@@ -332,13 +346,7 @@ def _offer_occurrences(shift, offer=None):
 
     rows = expand_shift_slots(shift)
     if offer and not shift.is_roster_container:
-        from organizations.timezone import get_pharmacy_timezone
-
-        now = timezone.now()
-        zone = get_pharmacy_timezone(shift.pharmacy)
-        rows = [row for row in rows if datetime.combine(row['date'], row['start_time'], zone) > now]
-        assigned = set(shift.slot_assignments.values_list('slot_id', 'slot_date'))
-        rows = [row for row in rows if (row['slot'].pk, row['date']) not in assigned]
+        rows = open_posted_occurrences(shift, rows)
     return [{
         "slot_id": row['slot'].pk,
         "date": str(row['date']),

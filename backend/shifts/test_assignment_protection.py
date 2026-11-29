@@ -1,6 +1,6 @@
 """Refuse roster writes and shift deletion that would destroy booked occurrences."""
 from django.test import TestCase
-from client_profile.characterization_support import client_for, make_user
+from client_profile.characterization_support import client_for, make_user, make_verified_pharmacist
 from shifts.models import Shift
 from shifts.test_payment_edit_guards import _ShiftMixin
 
@@ -14,9 +14,9 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
         qs = ShiftSlotAssignment.objects.filter(slot=self.slot)
         return qs.filter(slot_date=day) if day else qs
 
-    def staff(self, employment_type="FULL_TIME"):
+    def staff(self, employment_type="FULL_TIME", *, verified=False):
         from client_profile.models import Membership
-        user = make_user("PHARMACIST")
+        user = make_verified_pharmacist() if verified else make_user("PHARMACIST")
         Membership.objects.create(user=user, pharmacy=self.pharmacy, role="PHARMACIST",
                                   employment_type=employment_type, status=Membership.Status.ACCEPTED, is_active=True)
         return user
@@ -30,7 +30,10 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
         staff = self.staff()
         r = client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
             "user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}]}, format="json")
-        self.assertEqual(r.status_code, 200, r.content[:300])
+        # M1 rule: Own staff must accept an offer for a public post.
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertEqual(r.data["detail"], "Send a public shift offer so the worker can agree before you confirm.")
+        self.assertFalse(self.assignments().exists())
 
     def test_i2_manual_assign_over_booked_occurrence_refused(self):
         booked = self.offer(self.day)
@@ -54,7 +57,8 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
 
     def test_i2_manual_assign_same_worker_over_own_payment_pending_occurrence_refused(self):
         from shifts.models import ShiftOffer
-        staff = self.staff()
+        # M1 rule: Own staff need public credentials on public posts.
+        staff = self.staff(verified=True)
         pending = self.offer(self.day)
         ShiftOffer.objects.filter(pk=pending.pk).update(user=staff)
         pending.refresh_from_db()
@@ -76,10 +80,19 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
     def test_i2_manually_rostered_shift_delete(self):
         staff = self.staff()
         Shift.objects.filter(pk=self.shift.pk).update(payment_status="PAID")
-        client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
-            "user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}]}, format="json")
+        client = client_for(self.owner)
+        url = f"/api/v1/shifts/{self.shift.pk}/"
+        payload = {"user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}]}
+        refused = client.post(url + "manual-assign/", payload, format="json")
+        # M1 rule: Public posts require accepted offers and own-team shifts allow direct rostering.
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertEqual(refused.data["detail"], "Send a public shift offer so the worker can agree before you confirm.")
+        self.assertFalse(self.assignments().exists())
+        Shift.objects.filter(pk=self.shift.pk).update(visibility="FULL_PART_TIME")
+        rostered = client.post(url + "manual-assign/", payload, format="json")
+        self.assertEqual(rostered.status_code, 200, rostered.data)
         self.assertEqual(self.assignments(self.day).count(), 1)
-        r = client_for(self.owner).delete(f"/api/v1/shifts/{self.shift.pk}/")
+        r = client.delete(url)
         self.assertNotEqual(r.status_code, 204, "a rostered occurrence was deleted with its shift, no refusal")
         self.assertEqual(r.status_code, 409)
         self.assertTrue(Shift.objects.filter(pk=self.shift.pk).exists())

@@ -559,7 +559,10 @@ class PaymentWebhookCommitContracts(TestCase):
         return self.client.post(reverse("api_v1:billing:stripe_webhook"), b"{}", content_type="application/json")
 
     def test_checkout_ledger_uses_decimal_before_database_conversion(self):
-        with patch.object(ShiftPayment.objects, "get_or_create", wraps=ShiftPayment.objects.get_or_create) as create:
+        # M1 rule: Paid checkout replays use the same locked payment ledger.
+        payments = ShiftPayment.objects.select_for_update()
+        with patch.object(ShiftPayment.objects, "select_for_update", return_value=payments), \
+                patch.object(payments, "get_or_create", wraps=payments.get_or_create) as create:
             response = self.deliver()
         self.assertEqual(response.status_code, 200)
         amount = create.call_args.kwargs["defaults"]["amount_aud"]
