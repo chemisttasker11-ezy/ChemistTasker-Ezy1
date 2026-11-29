@@ -39,6 +39,7 @@ export interface PublicArticle {
 }
 
 export interface PublicArticleDetail extends PublicArticle {
+  can_post?: boolean;
   body: string;
   body_document: JsonValue | null;
 }

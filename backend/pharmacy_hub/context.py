@@ -56,12 +56,14 @@ class HubContextBuilder:
             pharmacy_permissions,
             membership_by_pharmacy,
         )
+        from onboarding.verification.community import can_publish_community
+        can_post = can_publish_community(self.user)
         return {
             "pharmacies": pharmacy_data,
             "organizations": organization_data,
             "community_groups": community_groups,
             "organization_groups": org_groups,
-            "chemisttasker_hubs": get_user_chemisttasker_hubs(self.user),
+            "chemisttasker_hubs": [{**hub, "can_post": can_post} for hub in get_user_chemisttasker_hubs(self.user)],
             "default_pharmacy_id": pharmacy_data[0]["id"] if pharmacy_data else None,
             "default_organization_id": organization_data[0]["id"] if organization_data else None,
         }
