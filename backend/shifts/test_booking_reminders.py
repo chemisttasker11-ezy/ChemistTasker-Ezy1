@@ -19,9 +19,10 @@ class BookingReminderTests(TestCase):
         self.start = datetime(2026, 10, 3, 22, tzinfo=dt_timezone.utc)
 
     def booking(self, *, kind=KIND_INDEPENDENT_CONTRACTOR, status=ShiftOffer.Status.ACCEPTED,
-                visibility="PLATFORM", confirmed_at=None):
+                visibility="PLATFORM", confirmed_at=None, roster_container=False):
         shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
-            role_needed="PHARMACIST", employment_type="LOCUM", visibility=visibility)
+            role_needed="PHARMACIST", employment_type="LOCUM", visibility=visibility,
+            is_roster_container=roster_container)
         slot = ShiftSlot.objects.create(shift=shift, date=date(2026, 10, 4),
             start_time=time(9), end_time=time(17))
         offer = ShiftOffer.objects.create(shift=shift, user=self.worker, slot=slot, status=status)
@@ -92,6 +93,26 @@ class BookingReminderTests(TestCase):
         booking.engagement_terms_snapshot = snapshot
         booking.save(update_fields=["engagement_terms_snapshot"])
         self.run_at(self.start - timedelta(hours=24))
+        self.assertFalse(AlertEvent.objects.exists())
+
+    def test_internal_roster_container_never_sends_posted_reminders(self):
+        booking = self.booking(roster_container=True)
+        # Legacy rows can carry outside engagement kinds; the actual roster
+        # container still belongs to the roster-publication notification flow.
+        from shifts.reminders import reminder_due
+        self.assertIsNone(reminder_due(booking, self.start - timedelta(hours=24)))
+        self.run_at(self.start - timedelta(hours=24))
+        self.run_at(self.start - timedelta(hours=2))
+        self.assertFalse(AlertEvent.objects.exists())
+
+    def test_explicit_empty_or_invalid_occurrences_do_not_use_legacy_fallback(self):
+        for occurrences in ([], None, [None], {"slot_id": 1}):
+            with self.subTest(occurrences=occurrences):
+                booking = self.booking()
+                booking.engagement_terms_snapshot["occurrences"] = occurrences
+                booking.save(update_fields=["engagement_terms_snapshot"])
+        self.run_at(self.start - timedelta(hours=24))
+        self.run_at(self.start - timedelta(hours=2))
         self.assertFalse(AlertEvent.objects.exists())
 
     def test_late_confirmation_and_cancellation_skip_stale_reminders(self):

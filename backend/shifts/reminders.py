@@ -20,7 +20,8 @@ OUTSIDE_KINDS = (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
 def reminder_due(assignment, now):
     """Return one due window, or None; never use current membership to infer scope."""
     offer = assignment.source_offer
-    if (assignment.engagement_kind not in OUTSIDE_KINDS
+    if (assignment.shift.is_roster_container
+            or assignment.engagement_kind not in OUTSIDE_KINDS
             or not offer or offer.status != ShiftOffer.Status.ACCEPTED
             or offer.user_id != assignment.user_id or offer.shift_id != assignment.shift_id):
         return None
@@ -35,11 +36,14 @@ def reminder_due(assignment, now):
         # Modern accepted terms freeze each occurrence, including whole-post
         # offers with no offered_start_time. Do not derive their reminder from
         # a subsequently edited slot or another date in the same offer.
-        occurrences = snapshot.get('occurrences') or []
-        if occurrences:
+        if 'occurrences' in snapshot:
+            occurrences = snapshot['occurrences']
+            if not isinstance(occurrences, list):
+                return None
             occurrence = next((
                 row for row in occurrences
-                if str(row.get('slot_id')) == str(assignment.slot_id)
+                if isinstance(row, dict)
+                and str(row.get('slot_id')) == str(assignment.slot_id)
                 and str(row.get('date')) == str(day)
             ), None)
             if not occurrence or not isinstance(occurrence.get('start_time'), str):
@@ -82,6 +86,7 @@ def emit_due_booking_reminders():
     nearby = [now.date() + timedelta(days=d) for d in (-1, 0, 1, 2)]
     candidates = ShiftSlotAssignment.objects.filter(
         Q(slot_date__in=nearby) | Q(slot_date__isnull=True, slot__date__in=nearby),
+        shift__is_roster_container=False,
         engagement_kind__in=OUTSIDE_KINDS, source_offer__status=ShiftOffer.Status.ACCEPTED,
         user__is_active=True,
     ).order_by('pk').values_list('pk', 'source_offer_id')
