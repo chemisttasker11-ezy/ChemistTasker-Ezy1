@@ -945,10 +945,10 @@ export default function PostShiftScreen() {
         // Today is read at call time: a wizard left open past midnight must not accept yesterday.
         const { valid, past, late } = splitPostableDates(incomingDates, pharmacyToday());
         if (!valid.length) {
-            if (past.length || late.length) setError('That date has passed. Pick today or later.');
+            if (past.length || late.length) setError(past.length ? 'That date has passed. Pick today or later.' : 'Choose a date within the next six months.');
             return;
         }
-        if (past.length || late.length) setToast('Past dates were left out.');
+        if (past.length || late.length) setToast(late.length ? 'Dates outside the six-month posting window were left out.' : 'Past dates were left out.');
         setSelectedDates((prev) => Array.from(new Set([...prev, ...valid])).sort());
         setSelectedDateTimes((prev) => {
             const next = { ...prev };
@@ -1172,7 +1172,7 @@ export default function PostShiftScreen() {
         }
         const { valid, past, late } = splitPostableDates(selectedDates, pharmacyToday());
         if (!valid.length) {
-            setError('That date has passed. Pick today or later.');
+            setError(past.length ? 'That date has passed. Pick today or later.' : 'Choose a date within the next six months.');
             return false;
         }
         const added = addSlotEntries(
@@ -1361,11 +1361,10 @@ export default function PostShiftScreen() {
             if (!pending || pending.resultId) {
                 const validation = validateShiftPostingDraft(draft);
                 if (validation) { setError(validation); return; }
-                if (!editingId && draft.slots.some((slot) => {
-                    const dates = [slot.date, ...(slot.isRecurring ? [slot.recurringEndDate || ''] : [])];
-                    return splitPostableDates(dates, pharmacyToday()).valid.length !== new Set(dates).size;
-                })) {
-                    setError('That date has passed. Pick today or later.');
+                const { past, late } = splitPostableDates(draft.slots.flatMap(slot =>
+                    [slot.date, ...(slot.isRecurring ? [slot.recurringEndDate || ''] : [])]), pharmacyToday());
+                if (!editingId && (past.length || late.length)) {
+                    setError(past.length ? 'That date has passed. Pick today or later.' : 'Choose a date within the next six months.');
                     return;
                 }
             }

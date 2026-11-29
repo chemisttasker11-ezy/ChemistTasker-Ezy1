@@ -124,7 +124,7 @@ test('R window_range: mounted posting screen passes the window to its multiple p
   const picker = nodes(module.exports.default()).find(n => n.type === 'DatePickerModal' && n.props.mode === 'multiple');
   assert.ok(picker);
   assert.equal(picker.props.validRange.startDate.getTime(), new Date('2026-11-07T00:00:00+11:00').getTime());
-  assert.equal(picker.props.validRange.endDate.getTime(), new Date('2027-03-31T23:59:59+11:00').getTime());
+  assert.equal(picker.props.validRange.endDate.getTime(), new Date('2027-05-31T23:59:59+10:00').getTime());
 });
 
 test('R midnight rollover: mounted Post Shift picker must advance its minimum day on rerender', () => {

@@ -74,7 +74,8 @@ def validate_posted_rates(rate_type, fixed_rate, employment_type, slots_data):
 
 def validate_posting_window(pharmacy, slots_data):
     today = timezone.now().astimezone(get_pharmacy_timezone(pharmacy)).date()
-    year, month = divmod(today.year * 12 + today.month - 1 + 4, 12)
+    # GM-23-14 / final decision 55 extends the existing calendar-month window.
+    year, month = divmod(today.year * 12 + today.month - 1 + 6, 12)
     last_day = date(year, month + 1, monthrange(year, month + 1)[1])
     date_field = serializers.DateField()
     for slot in slots_data:
@@ -85,8 +86,10 @@ def validate_posting_window(pharmacy, slots_data):
                 day = date_field.run_validation(value)
             except serializers.ValidationError as exc:
                 raise serializers.ValidationError({'slots': exc.detail}) from exc
-            if not today <= day <= last_day:
+            if day < today:
                 raise serializers.ValidationError({'slots': ['That date has passed. Pick today or later.']})
+            if day > last_day:
+                raise serializers.ValidationError({'slots': ['Choose a date within the next six months.']})
 
 
 def post_shift(

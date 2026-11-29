@@ -1321,6 +1321,7 @@ export type ChatParticipant = {
 export type PharmacySummary = {
     id: number;
     name: string;
+    timezone?: string | null;
     /** Registry IDs: software (one per category) and services offered; script bands are registry codes. */
     software?: string[];
     services?: string[];
