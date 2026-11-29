@@ -872,18 +872,23 @@ for (const role of ['owner', 'organization']) {
         Content: 'Content', Title: 'Title', Actions: 'Actions', Image: 'Image', Text: 'AvatarText', Item: 'Item', Icon: 'Icon',
       });
       const paper = Object.fromEntries(['Text','Avatar','List','Button','Surface','Divider','Switch','IconButton','Card','Portal','Dialog','TextInput'].map(n => [n, component(n)]));
-      const core = { createFriendPillReferralService: () => ++calls === 1 ? pending.promise : Promise.resolve({ referral_code: 'NEW' }),
+      const core = { ...compile('shared-core/src/policy/accessPolicy.ts', {
+        '../constants/capabilities': compile('shared-core/src/constants/capabilities.ts', {}),
+        '../constants/roles': compile('shared-core/src/constants/roles.ts', {}),
+      }),
+        createFriendPillReferralService: () => ++calls === 1 ? pending.promise : Promise.resolve({ referral_code: 'NEW' }),
         getOnboarding: async () => ({ first_name: 'A', last_name: 'B' }), getCurrentSubscription: async () => ({}), fetchPillBalanceService: async () => ({}) };
       const auth = { useAuth: () => ({ user: { id: 1 }, logout() {} }) };
       const page = compile(`frontend_mobile/roles/${role}/profile.tsx`, {
         react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         'react-native': { View:'View', ScrollView:'ScrollView', StyleSheet: { create: x => x }, Alert: { alert() {} }, Share: { share: async x => shares.push(x) } },
         'react-native-paper': paper, 'react-native-safe-area-context': { SafeAreaView:'SafeAreaView' },
-        'expo-router': { useRouter: () => ({}) }, 'expo-constants': { default: {} },
+        'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}) }, 'expo-constants': { default: {} },
         '@chemisttasker/shared-core': core, '../../context/AuthContext': auth, '@/context/AuthContext': auth,
         '@/components/ui/BrandLoader': { BrandLoader:'Loader' }, '@/features/explore/webLinks': {},
         'expo-image-picker': { MediaTypeOptions: { Images: 'Images' } }, 'expo-linear-gradient': { LinearGradient:'Gradient' },
         '../../utils/apiClient': {}, '@/utils/apiClient': {}, '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({}) },
+        './billing': { __esModule: true, default: () => { throw Error('Referral profile must not mount billing.'); } },
       });
       return { h, render: () => h.settled(page.default, {}) };
     }
