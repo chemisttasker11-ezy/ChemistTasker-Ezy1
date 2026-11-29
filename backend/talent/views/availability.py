@@ -1,5 +1,7 @@
 """Users' own availability slots API."""
 from rest_framework import permissions, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
 from talent.models import UserAvailability
 from talent.serializers.availability import UserAvailabilitySerializer
 
@@ -15,3 +17,8 @@ class UserAvailabilityViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+    @action(detail=False, methods=['post'], url_path='offline-change')
+    def offline_change(self, request):
+        from talent.offline_availability import apply_offline_availability
+        return Response(apply_offline_availability(request.user, request.data))

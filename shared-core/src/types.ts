@@ -866,6 +866,8 @@ export interface ShiftApi {
     slots?: ShiftSlotApi[];
     /** Authorised worker-specific assigned dates, distinct from recurring slot templates. */
     assigned_occurrences?: Array<{
+        assignment_id?: number;
+        arrival_stamp_available?: boolean;
         slot_id: number;
         date: string;
         start_time: string;
@@ -1612,6 +1614,7 @@ export interface UserAvailabilityApi {
     recurring_end_date?: string | null;
     notify_new_shifts?: boolean;
     notes?: string | null;
+    updated_at?: string;
 }
 
 export type UserAvailability = CamelCasedPropertiesDeep<UserAvailabilityApi>;

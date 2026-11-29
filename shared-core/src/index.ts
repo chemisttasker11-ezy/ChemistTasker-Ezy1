@@ -27,6 +27,7 @@ export * from './contracts/publicContent';
 export * from './contracts/marketplace';
 export * from './contracts/ethicalMarketplace';
 export * from './contracts/attendanceRoster';
+export * from './contracts/offlineActions';
 export * from './contracts/workforce';
 
 // Re-export all types

@@ -55,6 +55,8 @@ function mount(role, loading = false) {
     '@/features/nextShift/offlineConfirmedShifts': { readConfirmedShiftSnapshot: async () => {
       snapshots++; return null; }, saveConfirmedShiftSnapshot: async () => {} },
     '@/roles/shared/shifts/shiftSurface': shiftExports.exports,
+    '@/features/nextShift/OfflineActionsPanel': { default: () => null },
+    '@/features/nextShift/ShiftEvidenceActions': { ShiftEvidenceActions: () => null, PrivateShiftEvidenceHistory: () => null },
   };
   const module = { exports: {} };
   vm.runInNewContext(compiled, {

@@ -15,6 +15,17 @@ import type {
 /** Domain-owned operations extracted from the established shared API. */
 import { API_ENDPOINTS } from '../../constants/endpoints';
 import { operationalRequest } from '../../transport/operational';
+import type { ShiftEvidencePayload, WorkerShiftEvidence } from '../../contracts/offlineActions';
+
+export function recordWorkerShiftEvidence(payload: ShiftEvidencePayload) {
+    return operationalRequest<WorkerShiftEvidence>('/attendance/worker/shift-evidence/', {
+        method: 'POST', body: payload,
+    });
+}
+
+export function listWorkerShiftEvidence() {
+    return operationalRequest<WorkerShiftEvidence[]>('/attendance/worker/shift-evidence/');
+}
 export const attendance = {
     getNoticeCode: (kind: 'pairing' | 'pin', authorizationId?: string) => operationalRequest<{
         code: string; pharmacy_id: number; device_name?: string; expires_at?: string;

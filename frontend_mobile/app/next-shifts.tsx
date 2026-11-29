@@ -12,6 +12,8 @@ import { colors, radius, space } from '@/constants/tokens';
 import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type OfflineShift } from '@/features/nextShift/nextShiftModel';
 import { readConfirmedShiftSnapshot, saveConfirmedShiftSnapshot } from '@/features/nextShift/offlineConfirmedShifts';
 import { getSessionGeneration } from '@/utils/authSession';
+import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
+import { ShiftEvidenceActions, PrivateShiftEvidenceHistory } from '@/features/nextShift/ShiftEvidenceActions';
 
 export async function loadNextShiftsSequence({
  userId,
@@ -190,9 +192,12 @@ function ScopedNextShifts({userId}:{userId?:number}) {
        {opening?<Text accessibilityRole="alert" style={styles.muted}>Checking your current booking…</Text>:null}
       </View>
       {offline?<Text style={styles.warning}>Saved information may be outdated. Do not assume this shift is still booked until you reconnect.</Text>:null}
+      <ShiftEvidenceActions row={row} />
      </Card.Content>
    </Card>)}
    <Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>
+   <OfflineActionsPanel />
+   <PrivateShiftEvidenceHistory />
   </ScrollView>
  </SafeAreaView>;
 }

@@ -243,3 +243,17 @@ class SavedProfessionalContact(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "kind", "reference"], name="talent_saved_contact_unique")]
         indexes = [models.Index(fields=["user", "-created_at"], name="talent_saved_contact_user_date")]
+
+
+class AvailabilityOfflineChange(models.Model):
+    """Permanent replay key; response contains only identifiers, never the private notes."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['user', 'request_id'], name='talent_offline_change_user_key',
+        )]

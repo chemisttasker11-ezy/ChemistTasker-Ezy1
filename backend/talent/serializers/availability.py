@@ -10,9 +10,9 @@ class UserAvailabilitySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'date', 'start_time', 'end_time',
             'is_all_day', 'is_recurring', 'recurring_days',
-            'recurring_end_date', 'notify_new_shifts', 'notes'
+            'recurring_end_date', 'notify_new_shifts', 'notes', 'updated_at'
         ]
-        read_only_fields = ['id']
+        read_only_fields = ['id', 'updated_at']
 
     def validate(self, attrs):
         scheduling_fields = (

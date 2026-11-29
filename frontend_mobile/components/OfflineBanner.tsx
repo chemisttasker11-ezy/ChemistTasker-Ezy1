@@ -1,18 +1,22 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { Icon, Text } from 'react-native-paper';
+import { Button, Icon, Text } from 'react-native-paper';
 import { useNetInfo } from '@react-native-community/netinfo';
+import { router } from 'expo-router';
+import { useOfflineActions } from '../features/nextShift/useOfflineActions';
 
 export default function OfflineBanner() {
   const netInfo = useNetInfo();
-  const isOffline = netInfo.isConnected === false;
+  const { drafts, error } = useOfflineActions(true);
+  const isOffline = netInfo.isConnected === false || netInfo.isInternetReachable === false;
 
-  if (!isOffline) return null;
+  if (!isOffline && !drafts.length && !error) return null;
 
   return (
     <View style={styles.banner} accessibilityRole="alert">
-      <Icon source="wifi-off" size={20} color="#7C2D12" />
-      <Text style={styles.text}>You&apos;re offline. Some features are unavailable until your connection returns.</Text>
+      <Icon source={isOffline ? 'wifi-off' : 'cloud-upload-outline'} size={20} color="#7C2D12" />
+      <Text style={styles.text}>{isOffline ? 'You are offline. Saved drafts will sync when your connection returns.' : error || `${drafts.length} saved changes on this phone.`}</Text>
+      {drafts.length || error ? <Button compact onPress={() => router.push('/offline-changes')}>Review</Button> : null}
     </View>
   );
 }
@@ -28,6 +32,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   text: {
+    flex: 1,
     color: '#92400E',
     fontSize: 13,
     fontWeight: '700',

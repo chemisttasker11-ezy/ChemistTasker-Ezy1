@@ -59,6 +59,7 @@ function loadSequenceModule() {
         };
       }
       if (id === '@/roles/shared/shifts/shiftSurface') return shiftSurfacePolicy;
+      if (id === '@/features/nextShift/OfflineActionsPanel' || id === '@/features/nextShift/ShiftEvidenceActions') return {};
       if (id === '@/features/nextShift/offlineConfirmedShifts') {
         return { readConfirmedShiftSnapshot: async () => null, saveConfirmedShiftSnapshot: async () => {} };
       }

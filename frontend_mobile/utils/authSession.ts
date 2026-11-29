@@ -9,6 +9,7 @@ import { secureGet, secureRemove, secureSet } from './secureStorage';
 import { clearConfirmedShiftSnapshot } from '../features/nextShift/offlineConfirmedShifts';
 import { clearShiftMarkers } from '../features/nextShift/offlineShiftMarkers';
 import { clearPrivateInvitations } from '../features/share/privateInviteStorage';
+import { clearOfflineActions } from '../features/nextShift/offlineActions';
 
 type StoredUserSession = {
   access?: string | null;
@@ -301,6 +302,7 @@ export async function clearStoredSession(userId = (inMemorySession?.user as { id
       userId == null ? undefined : clearConfirmedShiftSnapshot(userId).catch(() => undefined),
       userId == null ? undefined : clearShiftMarkers(userId).catch(() => undefined),
       userId == null ? undefined : clearPrivateInvitations(userId).catch(() => undefined),
+      userId == null ? undefined : clearOfflineActions(userId).catch(() => undefined),
     ]);
   });
   await storageWrite;

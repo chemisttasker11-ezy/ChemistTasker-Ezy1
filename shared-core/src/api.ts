@@ -4,6 +4,8 @@ export {
 } from "./transport/application";
 export {
   attendance,
+  recordWorkerShiftEvidence,
+  listWorkerShiftEvidence,
 } from './domains/attendance/api';
 export {
   rosterV2,
@@ -282,6 +284,7 @@ export {
 } from './domains/shiftRequests/api';
 export {
   getUserAvailability,
+  submitOfflineAvailabilityChange,
   getUserAvailabilityDetail,
   createUserAvailability,
   updateUserAvailability,

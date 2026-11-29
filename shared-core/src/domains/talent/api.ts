@@ -4,6 +4,13 @@ import type { Collection } from '../../contracts/common';
 import { fetchApi } from '../../transport/application';
 import { asList, buildQuery, fetchAllPages } from '../../utils/serialization';
 import { mapUserAvailability } from './mappers';
+import type { OfflineAvailabilityChange, OfflineAvailabilityResult } from '../../contracts/offlineActions';
+
+export function submitOfflineAvailabilityChange(change: OfflineAvailabilityChange) {
+    return fetchApi<OfflineAvailabilityResult>('/user-availability/offline-change/', {
+        method: 'POST', body: JSON.stringify(change),
+    });
+}
 export function getUserAvailability() {
     return fetchApi<Collection<UserAvailabilityApi>>('/user-availability/');
 }
