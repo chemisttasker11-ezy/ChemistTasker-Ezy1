@@ -7,6 +7,7 @@ membership as authority.
 """
 from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_time
@@ -193,11 +194,83 @@ def _current_booking_pharmacies(worker, now, pharmacy_id=None):
             yield assignment.shift.pharmacy
 
 
+def suspended_team_sites(user):
+    """GM20-Q14: a suspended worker retains current internal-team communication.
+
+    The account-level freeze is broader and lives in onboarding. Do not treat
+    a favourite, external booking or historic CONTACT membership as employment.
+    Owners retain their existing manager/owner authority.
+    """
+    if (not settings.AHPRA_ENFORCEMENT_ENABLED or user.is_staff
+            or str(user.role).upper() == 'OWNER'):
+        return None
+    from onboarding.verification.state import ahpra_profile, ahpra_state
+
+    if ahpra_state(ahpra_profile(user))['state'] != 'suspended':
+        return None
+    return set(_active_memberships(user).filter(
+        employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
+    ).values_list('pharmacy_id', flat=True))
+
+
+def _internal_suspension_dm_site(user_a, user_b, sites_a, sites_b, pharmacy_id):
+    # If either person is suspended, both endpoints must represent the same
+    # current pharmacy team; a locum relationship alone cannot qualify.
+    scope = sites_a if sites_b is None else sites_b if sites_a is None else sites_a & sites_b
+    if pharmacy_id is not None:
+        scope = scope & {pharmacy_id}
+    if not scope:
+        return None
+    for pharmacy in Pharmacy.objects.filter(pk__in=scope).select_related('owner').order_by('pk'):
+        def is_team_contact(user, restricted):
+            if restricted is not None:
+                return pharmacy.pk in restricted
+            return (_active_memberships(user).filter(
+                pharmacy=pharmacy, employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
+            ).exists() or _can_represent_pharmacy(user, pharmacy))
+        if is_team_contact(user_a, sites_a) and is_team_contact(user_b, sites_b):
+            return pharmacy.pk
+    return None
+
+
+def _suspended_group_write_allowed(conversation, actor_id):
+    from users.models import User
+
+    actor = User.objects.filter(pk=actor_id, is_active=True).first()
+    if not actor:
+        return False
+    sites = suspended_team_sites(actor)
+    if sites is None:
+        return True
+    if conversation.pharmacy_id:
+        return conversation.pharmacy_id in sites
+    # For a custom group, require a common current pharmacy team for every
+    # participant, not a matching organisation or a stale membership alias.
+    from chat.realtime import participant_can_receive_chat_updates
+
+    participants = list(conversation.participants.select_related('membership__user', 'conversation'))
+    if not participants:
+        return False
+    for pharmacy_id in sites:
+        if all(
+            part.membership_id and part.membership.pharmacy_id == pharmacy_id
+            and participant_can_receive_chat_updates(part)
+            and (part.membership.employment_type in PHARMACY_STAFF_EMPLOYMENT_TYPES
+                 or (part.is_admin and pharmacy_id in communication_admin_pharmacy_ids(part.membership.user)))
+            for part in participants
+        ):
+            return True
+    return False
+
+
 def dm_chat_pharmacy(user_a, user_b, *, now=None, pharmacy_id=None):
     """Return one currently authorised pharmacy for this pair, else None."""
     if (not user_a or not user_b or not user_a.is_active or not user_b.is_active
             or user_a.pk == user_b.pk):
         return None
+    sites_a, sites_b = suspended_team_sites(user_a), suspended_team_sites(user_b)
+    if sites_a is not None or sites_b is not None:
+        return _internal_suspension_dm_site(user_a, user_b, sites_a, sites_b, pharmacy_id)
     now = timezone.now() if now is None else now
     a = _active_memberships(user_a)
     b = _active_memberships(user_b)
@@ -295,7 +368,7 @@ def discover_dm_contacts(user, query, *, limit=50):
 
 def dm_is_writable(conversation, actor_id):
     if conversation.type != Conversation.Type.DM:
-        return True
+        return _suspended_group_write_allowed(conversation, actor_id)
     from users.models import User
 
     participant_ids = set(conversation.participants.exclude(

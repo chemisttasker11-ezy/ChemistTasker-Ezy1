@@ -1274,3 +1274,70 @@ class ChatMuteTests(ChatBase):
             room_event.assert_called_once()
             badge.assert_called_once()
         self.assertEqual(Notification.objects.filter(user=self.bob, payload__message_id=response.data['id']).count(), 1)
+
+
+@override_settings(AHPRA_ENFORCEMENT_ENABLED=True)
+class ChatSuspendedTeamTests(ChatBase):
+    """Suspension limits current communication, not historical evidence."""
+
+    def setUp(self):
+        super().setUp()
+        from onboarding.models import OtherStaffOnboarding
+        self.profile = OtherStaffOnboarding.objects.get(user=self.alice)
+        self.profile.role_type = 'INTERN'
+        self.profile.save(update_fields=['role_type'])
+        self.outside_owner, self.outside_pharmacy = make_owner_with_pharmacy('Outside')
+        self.outside_contact = Membership.objects.create(
+            user=self.alice, pharmacy=self.outside_pharmacy, role='INTERN',
+            employment_type='LOCUM', status=Membership.Status.ACCEPTED, is_active=True,
+        )
+        self.team = self.dm(self.alice, self.bob).data['id']
+        self.team_admin = self.dm(self.alice, self.owner).data['id']
+        self.outside = self.dm(self.alice, self.outside_owner).data['id']
+        response = client_for(self.alice).post(MESSAGES, {
+            'conversation': self.outside, 'body': 'Existing history',
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.old_message = response.data['id']
+
+    def state_for(self, profile):
+        return {'state': 'suspended' if profile is not None and profile.user_id == self.alice.pk else 'ok'}
+
+    def test_suspension_keeps_own_team_and_owner_but_not_external_favourite(self):
+        api = client_for(self.alice)
+        with patch('onboarding.verification.state.ahpra_state', side_effect=self.state_for):
+            for room in (self.team, self.team_admin):
+                self.assertTrue(api.get(f'{ROOMS}{room}/').data['can_write'])
+                self.assertEqual(api.post(f'{ROOMS}{room}/messages/', {'body': 'Team update'}, format='json').status_code, 201)
+            self.assertEqual(self.dm(self.alice, self.outside_owner).status_code, 403)
+            self.assertEqual(self.dm(self.outside_owner, self.alice).status_code, 403)
+            for user in (self.alice, self.outside_owner):
+                client = client_for(user)
+                self.assertFalse(client.get(f'{ROOMS}{self.outside}/').data['can_write'])
+                self.assertEqual(client.get(f'{ROOMS}{self.outside}/messages/').status_code, 200)
+                self.assertEqual(client.post(MESSAGES, {
+                    'conversation': self.outside, 'body': 'Outside message',
+                }, format='json').status_code, 403)
+                self.assertEqual(client.post(f'{ROOMS}{self.outside}/messages/', {
+                    'body': 'Outside message',
+                }, format='json').status_code, 403)
+                self.assertEqual(client.put(f'{MESSAGES}{self.old_message}/react/', {
+                    'reaction': '👍',
+                }, format='json').status_code, 403)
+            self.assertEqual(Message.objects.get(pk=self.old_message).body, 'Existing history')
+
+    def test_custom_group_must_be_a_current_internal_team(self):
+        from chat.realtime import writable_participant
+
+        inside = Conversation.objects.create(type='GROUP', title='Team')
+        Participant.objects.create(conversation=inside, membership=self.alice_m)
+        Participant.objects.create(conversation=inside, membership=self.bob_m)
+        outside_member, outside_membership = make_staff_member(self.outside_pharmacy)
+        mixed = Conversation.objects.create(type='GROUP', title='Cross pharmacy')
+        Participant.objects.create(conversation=mixed, membership=self.alice_m)
+        Participant.objects.create(conversation=mixed, membership=outside_membership)
+        with patch('onboarding.verification.state.ahpra_state', side_effect=self.state_for):
+            self.assertIsNotNone(writable_participant(inside.pk, self.alice.pk))
+            self.assertIsNone(writable_participant(mixed.pk, self.alice.pk))
+            Membership.objects.filter(pk=self.alice_m.pk).update(is_active=False)
+            self.assertIsNone(writable_participant(inside.pk, self.alice.pk))
