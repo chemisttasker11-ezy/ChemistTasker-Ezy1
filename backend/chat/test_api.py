@@ -755,16 +755,25 @@ class CommunityGroupTests(ChatBase):
             self.assertTrue(Participant.objects.filter(conversation_id=room_id, membership=self.bob_m).exists())
 
     def test_group_edit_may_resend_existing_members_the_editor_cannot_see(self):
+        PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
         _, foreign_pharmacy = make_owner_with_pharmacy("Foreign")
         _, foreign_member = make_staff_member(foreign_pharmacy)
         room = Conversation.objects.create(type="GROUP", title="Team", created_by=self.alice)
         Participant.objects.create(conversation=room, membership=self.alice_m, is_admin=True)
         Participant.objects.create(conversation=room, membership=foreign_member)
-        res = client_for(self.alice).post(ROOMS + "get-or-create-group/", {"room_id": room.id, "title": "Team", "participant_ids": [foreign_member.id, self.bob_m.id]}, format="json")
+        api = client_for(self.alice)
+        res = api.post(ROOMS + "get-or-create-group/", {"room_id": room.id, "title": "Renamed", "participant_ids": [foreign_member.id]}, format="json")
         self.assertEqual(res.status_code, 200, res.content)
-        self.assertEqual(room.participants.count(), 3)
+        self.assertEqual(room.participants.count(), 2)
+        denied = api.post(ROOMS + "get-or-create-group/", {"room_id": room.id, "participant_ids": [foreign_member.id, self.bob_m.id]}, format="json")
+        self.assertEqual(denied.status_code, 403, denied.content)
+        self.assertEqual(room.participants.count(), 2)
+        self.assertEqual(api.delete(f"{ROOMS}{room.id}/").status_code, 403)
 
     def test_plain_room_update_requires_custom_group_creator_or_admin(self):
+        PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
         room = Conversation.objects.create(type="GROUP", title="Team", created_by=self.alice)
         Participant.objects.create(conversation=room, membership=self.alice_m, is_admin=True)
         Participant.objects.create(conversation=room, membership=self.bob_m)
@@ -780,6 +789,62 @@ class CommunityGroupTests(ChatBase):
         denied = client_for(self.alice).patch(f"{ROOMS}{room.id}/", {"participants": [self.alice_m.id]}, format="json")
         self.assertEqual(denied.status_code, 403, denied.content)
         self.assertEqual(room.participants.count(), 2)
+
+    def test_owner_contact_identity_can_edit_and_remove_members(self):
+        api = client_for(self.owner)
+        created = api.post(ROOMS, {"title": "Team", "participants": [self.bob_m.pk]}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        room_id = created.data["id"]
+        url = f"{ROOMS}{room_id}/"
+        self.assertTrue(api.get(url).data["can_manage"])
+        for method, endpoint, payload in (
+            ("patch", url, {"title": "New", "participants": [self.alice_m.pk, self.bob_m.pk]}),
+            ("post", ROOMS + "get-or-create-group/", {"room_id": room_id, "participant_ids": [self.bob_m.pk]}),
+        ):
+            result = getattr(api, method)(endpoint, payload, format="json")
+            self.assertEqual(result.status_code, 200, result.data)
+        self.assertSetEqual(set(Participant.objects.filter(conversation_id=room_id).values_list("membership__user_id", flat=True)), {self.owner.pk, self.bob.pk})
+        self.assertEqual(api.delete(url).status_code, 204)
+
+    def test_revoked_active_staff_admin_retains_history_not_management(self):
+        assignment = PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,
+                                                  admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
+        api = client_for(self.alice)
+        created = api.post(ROOMS, {"title": "Team", "participants": [self.bob_m.pk]}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        room_id = created.data["id"]
+        url = f"{ROOMS}{room_id}/"
+        PharmacyAdmin.objects.filter(pk=assignment.pk).update(is_active=False)
+        data = api.get(url).data
+        self.assertFalse(data["can_manage"])
+        self.assertFalse(data["can_delete"])
+        self.assertFalse(data["my_is_admin"])
+        self.assertTrue(data["can_write"])
+        self.assertEqual(api.patch(url, {"title": "Hijack"}, format="json").status_code, 403)
+        self.assertEqual(api.post(ROOMS + "get-or-create-group/", {"room_id": room_id, "participant_ids": []}, format="json").status_code, 403)
+        self.assertEqual(api.delete(url).status_code, 403)
+        self.assertEqual(Conversation.objects.get(pk=room_id).title, "Team")
+        self.assertEqual(Participant.objects.filter(conversation_id=room_id).count(), 2)
+
+    def test_visible_unmanaged_pharmacy_cannot_be_added_on_either_edit_route(self):
+        _, foreign = make_owner_with_pharmacy("Other workplace")
+        Membership.objects.create(user=self.alice, pharmacy=foreign, role="ASSISTANT",
+                                  employment_type="FULL_TIME")
+        _, foreign_member = make_staff_member(foreign)
+        PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
+        api = client_for(self.alice)
+        created = api.post(ROOMS, {"title": "Scoped", "participants": [self.bob_m.pk]}, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        room_id = created.data["id"]
+        for method, endpoint, payload in (
+            ("patch", f"{ROOMS}{room_id}/", {"participants": [self.bob_m.pk, foreign_member.pk]}),
+            ("post", ROOMS + "get-or-create-group/", {"room_id": room_id, "participant_ids": [self.bob_m.pk, foreign_member.pk]}),
+        ):
+            result = getattr(api, method)(endpoint, payload, format="json")
+            self.assertEqual(result.status_code, 403, result.data)
+        self.assertEqual(Participant.objects.filter(conversation_id=room_id).count(), 2)
+        self.assertFalse(Participant.objects.filter(conversation_id=room_id, membership=foreign_member).exists())
 
     def test_rename_without_participants_preserves_members_but_explicit_list_updates_them(self):
         PharmacyAdmin.objects.create(user=self.alice, pharmacy=self.pharmacy,

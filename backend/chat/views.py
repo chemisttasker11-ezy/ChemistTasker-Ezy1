@@ -27,7 +27,9 @@ from chat.realtime import (
     broadcast_message_badge, broadcast_message_read, broadcast_room_event,
     accessible_conversations_queryset, authorized_participant, writable_participant,
 )
-from chat.policy import dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership
+from chat.policy import (
+    dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
+)
 from infrastructure.file_validation import ATTACHMENT_UPLOAD_POLICY, validate_uploaded_file
 from datetime import date
 from django.db import transaction
@@ -517,52 +519,22 @@ class ConversationViewSet(mixins.ListModelMixin,
 
         return Response({'detail': 'Invalid target specified.'}, status=status.HTTP_400_BAD_REQUEST)
 
+    @transaction.atomic
     def perform_destroy(self, instance):
+        instance = Conversation.objects.select_for_update().get(pk=instance.pk)
         user = self.request.user
-        my_participant = instance.participants.filter(membership__user=user).first()
-
-        if not my_participant:
-            # Allow the creator to delete even if their participant row is missing (legacy rooms)
-            if instance.created_by_id == user.id and (instance.type == 'GROUP' and not instance.pharmacy):
-                instance.delete()
-                return
-            raise PermissionDenied("You are not a member of this conversation.")
-
-        # Case 1: Community Chat (linked to a pharmacy)
-        if instance.type == 'GROUP' and instance.pharmacy:
-            # Only pharmacy admins can delete the main community chat
-            if not has_admin_capability(user, instance.pharmacy, CAPABILITY_MANAGE_COMMS):
-                raise PermissionDenied("Only pharmacy admins can delete this community chat.")
-        
-        # Case 2: Custom Group Chat (not linked to a pharmacy)
-        elif instance.type == 'GROUP' and not instance.pharmacy:
-            # The creator can always delete their custom group
-            if instance.created_by_id == user.id:
-                pass
-            elif not my_participant.is_admin:
-                # Allow deletion when this is a self-only group ("me")
-                if instance.participants.count() == 1 and instance.participants.filter(membership__user=user).exists():
-                    pass  # allow delete
-                else:
-                    raise PermissionDenied("Only group admins can delete this conversation.")
-            # Only the creator can delete a custom group.
-            if instance.created_by_id != user.id:
-                raise PermissionDenied("Only the creator can delete this group.")
-        
-        # Case 3: Direct Messages (DMs) can always be deleted by participants
-        if instance.type == 'DM':
-            # Delete-for-me ONLY: remove my participant row so the DM disappears for me,
-            # but remains for the other subject.
+        if instance.type == Conversation.Type.DM:
+            if not authorized_participant(instance.pk, user.pk):
+                raise PermissionDenied("You are not a member of this conversation.")
+            # Delete-for-me only; preserve the other participant's history.
             instance.participants.filter(membership__user=user).delete()
-
-            # Optional safety: if no participants remain (edge case), clean up the convo.
             if not instance.participants.exists():
                 instance.delete()
             return
-
-        # Default (after passing the GROUP checks above): hard delete conversation
+        if not can_delete_group(instance, user):
+            raise PermissionDenied("You are not authorized to delete this group.")
         instance.delete()
-            
+
     @action(detail=True, methods=['get', 'post'])
     def messages(self, request, pk=None):
         conv = self.get_object()

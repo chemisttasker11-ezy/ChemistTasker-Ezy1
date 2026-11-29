@@ -13,7 +13,10 @@ from memberships.models import Membership
 from memberships.selectors import visible_memberships
 from chat.models import Conversation, Message, MessageReaction, Participant
 from chat.realtime import authorized_participant, writable_participant
-from chat.policy import communication_admin_pharmacy_ids, group_admin_membership
+from chat.policy import (
+    communication_admin_pharmacy_ids, group_admin_membership,
+    custom_group_management_scope, can_manage_group, can_delete_group,
+)
 from users.presentation import _chat_member_identity
 from chat.text import chat_display_name, mask_chat_email
 
@@ -240,60 +243,19 @@ class ConversationListSerializer(serializers.ModelSerializer):
         return list(obj.participants.values_list("membership_id", flat=True))
 
     def get_my_is_admin(self, obj):
-        my_part = self._get_my_participant(obj)
-        return bool(getattr(my_part, "is_admin", False)) if my_part else False
+        return self.get_can_manage(obj)
 
     def get_can_manage(self, obj):
-        """
-        Match ConversationViewSet logic:
-        - Pharmacy chat: require comms admin capability.
-        - Custom group: creator or participant admin.
-        """
-        request = self.context.get("request")
-        user = getattr(request, "user", None)
-        if not user or not getattr(user, "is_authenticated", False):
-            return False
-        my_part = self._get_my_participant(obj)
-        if obj.pharmacy_id:
-            try:
-                from organizations.access import has_admin_capability, CAPABILITY_MANAGE_COMMS
-                return has_admin_capability(user, obj.pharmacy, CAPABILITY_MANAGE_COMMS)
-            except Exception:
-                return False
-        if obj.created_by_id == user.id:
-            return True
-        return bool(getattr(my_part, "is_admin", False))
+        user = getattr(self.context.get('request'), 'user', None)
+        return bool(user and user.is_authenticated and can_manage_group(obj, user))
 
     def get_can_delete(self, obj):
-        """
-        Align with perform_destroy:
-        - Pharmacy chat: comms admin only.
-        - Custom group: creator or admin (or self-only group).
-        - DM: participants can delete-for-me (handled server-side); expose true so client can show delete-for-me.
-        """
-        request = self.context.get("request")
-        user = getattr(request, "user", None)
-        if not user or not getattr(user, "is_authenticated", False):
+        user = getattr(self.context.get('request'), 'user', None)
+        if not user or not user.is_authenticated:
             return False
-        my_part = self._get_my_participant(obj)
         if obj.type == Conversation.Type.DM:
-            return True
-        if obj.pharmacy_id:
-            try:
-                from organizations.access import has_admin_capability, CAPABILITY_MANAGE_COMMS
-                return has_admin_capability(user, obj.pharmacy, CAPABILITY_MANAGE_COMMS)
-            except Exception:
-                return False
-        if obj.created_by_id == user.id:
-            return True
-        if my_part and getattr(my_part, "is_admin", False):
-            return True
-        try:
-            if obj.participants.count() == 1 and my_part:
-                return True
-        except Exception:
-            pass
-        return False
+            return self._get_my_participant(obj) is not None
+        return can_delete_group(obj, user)
 
 
 class ConversationCreateSerializer(serializers.ModelSerializer):
@@ -322,17 +284,7 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
             attrs['title'] = mask_chat_email(attrs['title'])
         user = self.context['request'].user
         if self.instance:
-            if (
-                self.instance.type != Conversation.Type.GROUP
-                or self.instance.pharmacy_id
-                or not (
-                    self.instance.created_by_id == user.id
-                    or self.instance.participants.filter(
-                        membership__user=user, membership__is_active=True,
-                        membership__status=Membership.Status.ACCEPTED, is_admin=True,
-                    ).exists()
-                )
-            ):
+            if not custom_group_management_scope(self.instance, user):
                 raise PermissionDenied("Not authorized to modify this group.")
         else:
             allowed_ids = communication_admin_pharmacy_ids(user)
@@ -370,52 +322,47 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
         return conv
 
 
+    @transaction.atomic
     def update(self, instance, validated_data):
+        # Both editing routes share this locked, current-scope write path.
+        instance = Conversation.objects.select_for_update().get(pk=instance.pk)
+        user = self.context['request'].user
+        allowed_ids = custom_group_management_scope(instance, user)
+        if not allowed_ids:
+            raise PermissionDenied("Group administration permission has changed.")
         if 'participants' in validated_data:
-            # Incoming can be a queryset or list of Membership objects
-            new_participants_qs = validated_data.pop('participants')
-            new_participant_ids = {p.id for p in new_participants_qs}
-
-            # Current links
-            current_participant_ids = set(
-                instance.participants.values_list('membership_id', flat=True)
-            )
-
-            # Ensure creator is always included
-            creator_user = instance.created_by
-            creator_participant = instance.participants.filter(
-                membership__user=creator_user, is_admin=True,
-            ).select_related('membership').first()
-            creator_mem = creator_participant.membership if creator_participant else (
-                Membership.objects.filter(user=creator_user, is_active=True).first()
-                or Membership.objects.filter(user=creator_user).first()
-            )
-            if creator_mem:
-                new_participant_ids.add(creator_mem.id)
-
-            # Add missing memberships (keep creator admin)
-            ids_to_add = new_participant_ids - current_participant_ids
-            if ids_to_add:
-                memberships_to_add = list(Membership.objects.filter(id__in=ids_to_add))
-                Participant.objects.bulk_create(
-                    [
-                        Participant(
-                            conversation=instance,
-                            membership=m,
-                            is_admin=(creator_mem and m.id == creator_mem.id)
-                        )
-                        for m in memberships_to_add
-                    ],
-                    ignore_conflicts=True,
-                )
-
-            # Remove those no longer present (but never remove creator)
-            if creator_mem:
-                current_participant_ids.discard(creator_mem.id)
-            ids_to_remove = current_participant_ids - new_participant_ids
-            if ids_to_remove:
-                instance.participants.filter(membership_id__in=ids_to_remove).delete()
-
+            requested = validated_data.pop('participants')
+            current = list(instance.participants.select_related('membership'))
+            current_ids = {p.membership_id for p in current if p.membership_id}
+            # Keep actual creator identities; never recreate an unrelated one.
+            creator_ids = {
+                p.membership_id for p in current if p.membership_id
+                and p.membership.user_id == instance.created_by_id
+            }
+            requested_ids = {m.pk for m in requested} | creator_ids
+            add_ids = requested_ids - current_ids
+            remove_ids = current_ids - requested_ids
+            if add_ids or remove_ids:
+                # An unchanged legacy audience can be retained, but changing
+                # it could expose history or alter access outside this scope.
+                if any(
+                    not p.membership_id or p.membership.pharmacy_id not in allowed_ids
+                    for p in current
+                ):
+                    raise PermissionDenied("Cannot change a group outside your current pharmacy scope.")
+                additions = list(Membership.objects.select_related('user').filter(pk__in=add_ids))
+                if len(additions) != len(add_ids) or any(
+                    m.pharmacy_id not in allowed_ids
+                    or not m.is_active or m.status != Membership.Status.ACCEPTED
+                    or m.employment_type == 'CONTACT' or not m.user_id or not m.user.is_active
+                    for m in additions
+                ):
+                    raise PermissionDenied("New group participants must be active members of pharmacies you administer.")
+                Participant.objects.bulk_create([
+                    Participant(conversation=instance, membership=m, is_admin=False)
+                    for m in additions
+                ], ignore_conflicts=True)
+                instance.participants.filter(membership_id__in=remove_ids).delete()
         return super().update(instance, validated_data)
 
 

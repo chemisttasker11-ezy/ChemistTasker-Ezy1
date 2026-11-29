@@ -78,6 +78,44 @@ def group_admin_membership(user, pharmacy_ids):
     return None
 
 
+def custom_group_management_scope(conversation, user):
+    """A creator id or stale admin flag cannot confer current authority."""
+    if conversation.type != Conversation.Type.GROUP or conversation.pharmacy_id:
+        return set()
+    allowed = communication_admin_pharmacy_ids(user)
+    if not allowed:
+        return set()
+    participant = conversation.participants.filter(
+        membership__user=user, membership__status=Membership.Status.ACCEPTED,
+        membership__pharmacy_id__in=allowed,
+    ).filter(
+        Q(membership__is_active=True) | Q(membership__employment_type='CONTACT'),
+    ).filter(Q(is_admin=True) | Q(conversation__created_by=user)).exists()
+    return allowed if participant else set()
+
+
+def can_manage_group(conversation, user):
+    if conversation.type != Conversation.Type.GROUP:
+        return False
+    if conversation.pharmacy_id:
+        return conversation.pharmacy_id in communication_admin_pharmacy_ids(user)
+    return bool(custom_group_management_scope(conversation, user))
+
+
+def can_delete_group(conversation, user):
+    if not can_manage_group(conversation, user):
+        return False
+    if conversation.pharmacy_id:
+        return True
+    # Preserve creator-only deletion, but protect another pharmacy's history.
+    if conversation.created_by_id != user.pk:
+        return False
+    allowed = custom_group_management_scope(conversation, user)
+    return not conversation.participants.exclude(
+        membership__pharmacy_id__in=allowed,
+    ).exists()
+
+
 def _assignment_end(assignment):
     """Use the booked local occurrence; malformed modern snapshots fail closed."""
     from organizations.timezone import get_booking_timezone
