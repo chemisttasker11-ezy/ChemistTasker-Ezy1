@@ -25,6 +25,8 @@ class HubTests(TestCase):
                 member.role = 'EXPLORER'
                 member.is_otp_verified = True
                 member.save()
+                from onboarding.models import ExplorerOnboarding
+                ExplorerOnboarding.objects.create(user=member, verified=True, role_type='JUNIOR')
         self.api = APIClient()
         self.article = Article.objects.create(title='A thoughtful handover', slug='thoughtful-handover', kind='blog', topic='practice',
             excerpt='Practical perspectives.', body='## A shared plan\n\nMake time for a conversation.', status='published', published_at=timezone.now())
@@ -95,6 +97,14 @@ class HubTests(TestCase):
         self.login()
         self.assertEqual(self.api.post('/api/v1/public-hub/articles/', {'title': 'Unauthorised'}).status_code, 405)
         self.assertEqual(self.api.patch(self.url, {'status': 'published'}).status_code, 405)
+
+    def test_unverified_email_member_can_react_but_cannot_post(self):
+        from onboarding.models import ExplorerOnboarding
+        ExplorerOnboarding.objects.filter(user=self.user).update(verified=False)
+        self.login()
+        self.assertEqual(self.api.get(self.url).status_code, 200)
+        self.assertEqual(self.api.post(self.url + 'comments/', {'body': 'Not verified'}).status_code, 403)
+        self.assertEqual(self.api.put(self.url + 'reaction/', {'kind': 'like'}).status_code, 200)
 
     def test_comments_and_replies_validate_and_do_not_leak_identity(self):
         self.login()

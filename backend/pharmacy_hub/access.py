@@ -64,6 +64,13 @@ def _org_hub_memberships(user, organization_id=None):
         yield membership, full_access, visible_ids
 
 
+def assert_hub_poster(user, scope):
+    if scope.get("scope_type") == "platform":
+        from onboarding.verification.community import can_publish_community
+        if not can_publish_community(user):
+            raise PermissionDenied("Complete profile verification before posting in wider community hubs.")
+
+
 def get_user_chemisttasker_hubs(user):
     hubs = [CHEMISTTASKER_HUB_DEFINITIONS[PharmacyHubPost.PlatformHub.PUBLIC]]
     top_role = (getattr(user, "role", "") or "").upper()

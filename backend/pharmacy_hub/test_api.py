@@ -597,6 +597,8 @@ class HubPollTests(HubBase):
 
     def test_membershipless_user_cannot_modify_another_users_platform_poll(self):
         author = make_user("PHARMACIST", is_otp_verified=True)
+        from onboarding.models import PharmacistOnboarding
+        PharmacistOnboarding.objects.create(user=author, verified=True, ahpra_verified=True)
         other = make_user("PHARMACIST", is_otp_verified=True)
         created = client_for(author).post(
             POLLS,
@@ -715,6 +717,8 @@ class HubPollTests(HubBase):
         outsider = self.outsider
         outsider.is_otp_verified = True
         outsider.save(update_fields=["is_otp_verified"])
+        from onboarding.models import PharmacistOnboarding
+        PharmacistOnboarding.objects.create(user=outsider, verified=True, ahpra_verified=True)
         create = client_for(outsider).post(
             POLLS,
             {
@@ -752,3 +756,23 @@ class HubPollTests(HubBase):
         self.assertEqual(len(self.rows(client_for(self.other_staff).get(POLLS + f"?scope=pharmacy&pharmacy_id={self.pharmacy.id}"))), 1)
         self.assertEqual(client_for(self.other_staff).get(POLLS).status_code, 400)
         self.assertEqual(client_for(self.outsider).get(POLLS + f"?scope=pharmacy&pharmacy_id={self.pharmacy.id}").status_code, 403)
+
+
+class WiderHubVerificationTests(HubBase):
+    def test_wider_authorship_requires_verified_profile_but_team_post_does_not(self):
+        from onboarding.models import PharmacistOnboarding
+        self.outsider.is_otp_verified = True
+        self.outsider.save(update_fields=["is_otp_verified"])
+        client = client_for(self.outsider)
+        public = {"scope": "platform", "platform_hub": "public"}
+        self.assertEqual(client.get(POSTS, public).status_code, 200)
+        self.assertEqual(client.post(POSTS, {**public, "body": "Not verified"}, format="json").status_code, 403)
+        self.assertEqual(client.post(POLLS, {**public, "question": "Not verified", "choices": ["Yes", "No"]}, format="json").status_code, 403)
+        profile = PharmacistOnboarding.objects.create(user=self.outsider, verified=True, ahpra_verified=True)
+        response = client.post(POSTS, {**public, "body": "Verified"}, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        post_url = POSTS + str(response.json()["id"]) + "/"
+        profile.verified = False
+        profile.save(update_fields=["verified"])
+        self.assertEqual(client.patch(post_url, {"body": "Changed"}, format="json").status_code, 403)
+        self.assertEqual(client_for(self.staff).post(POSTS, {**self.scope, "body": "Internal team"}, format="json").status_code, 201)

@@ -22,7 +22,7 @@ from pharmacy_hub.models import (
     PharmacyHubReaction,
 )
 from pharmacy_hub.serializers import HubCommentSerializer, HubPostSerializer, HubReactionSerializer
-from pharmacy_hub.access import HubScopeResolver
+from pharmacy_hub.access import HubScopeResolver, assert_hub_poster
 from pharmacy_hub.notifications import _build_hub_post_action_params, _build_hub_post_action_url, _get_user_display_name, _notify_hub_post_owner
 from pharmacy_hub.scoping import HubAttachmentMixin, HubScopedViewSetMixin
 
@@ -210,6 +210,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
     def create(self, request, *args, **kwargs):
         data = self._normalize_params(request.data)
         self.scope_context = self._resolve_scope_from_params(data)
+        assert_hub_poster(request.user, self.scope_context)
         attachments = self._validate_attachments(
             request.FILES.getlist("attachments")
         )
@@ -266,6 +267,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
             raise PermissionDenied("Use the publishing workspace to revise or archive editorial content.")
         resolver = HubScopeResolver(self.request.user)
         scope = resolver.from_post(instance)
+        assert_hub_poster(self.request.user, scope)
         self._prepare_serializer_context(scope)
         membership = scope.get("request_membership")
         is_author = False
@@ -417,6 +419,7 @@ class HubCommentViewSet(
 
     def create(self, request, *args, **kwargs):
         post = self._get_post()
+        assert_hub_poster(request.user, self.scope_context)
         if not post.allow_comments:
             raise ValidationError({"detail": "Comments are disabled for this post."})
         resolver = getattr(self, "resolver", HubScopeResolver(request.user))
@@ -449,6 +452,7 @@ class HubCommentViewSet(
 
     def perform_update(self, serializer):
         comment = self.get_object()
+        assert_hub_poster(self.request.user, self.scope_context)
         membership = self.scope_context.get("request_membership")
         can_manage = self.scope_context.get("has_admin_permissions")
         is_author = (

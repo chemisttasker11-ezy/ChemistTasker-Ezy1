@@ -67,7 +67,8 @@ class MemberView(APIView):
     permission_classes = [VerifiedMember]
 
     def get(self, request):
-        return Response({'name': public_name(request.user)})
+        from onboarding.verification.community import can_publish_community
+        return Response({'name': public_name(request.user), 'can_post': can_publish_community(request.user)})
 
 
 class CommentList(generics.ListAPIView):
@@ -92,6 +93,9 @@ class CommentList(generics.ListAPIView):
         article = get_object_or_404(Article.objects.published().select_for_update(), slug=slug)
         if not article.comments_open:
             raise PermissionDenied('Discussion is closed for this article.')
+        from onboarding.verification.community import can_publish_community
+        if not can_publish_community(request.user):
+            raise PermissionDenied('Complete profile verification before posting in wider community hubs.')
         data = CommentInput(data=request.data)
         data.is_valid(raise_exception=True)
         parent_id = data.validated_data.get('parent')

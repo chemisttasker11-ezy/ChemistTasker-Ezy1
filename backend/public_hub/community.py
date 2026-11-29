@@ -50,6 +50,7 @@ class PublicPost(serializers.Serializer):
     comment_count = serializers.SerializerMethodField()
     reactions = serializers.SerializerMethodField()
     can_interact = serializers.SerializerMethodField()
+    can_post = serializers.SerializerMethodField()
     can_edit = serializers.SerializerMethodField()
     editorial = serializers.SerializerMethodField()
 
@@ -70,6 +71,12 @@ class PublicPost(serializers.Serializer):
 
     def get_can_interact(self, obj):
         return obj.platform_hub in member_hubs(self.context['request'].user)
+
+    def get_can_post(self, obj):
+        from onboarding.verification.community import can_publish_community
+        if 'community_can_post' not in self.context:
+            self.context['community_can_post'] = can_publish_community(self.context['request'].user)
+        return self.get_can_interact(obj) and self.context['community_can_post']
 
     def get_can_edit(self, obj):
         user = self.context['request'].user
@@ -108,7 +115,10 @@ class Hubs(APIView):
     def get(self, request):
         ensure_public()
         own = member_hubs(request.user)
-        return Response([{'key': key, 'label': label, 'can_interact': key in own} for key, label in HUBS.items()])
+        from onboarding.verification.community import can_publish_community
+        can_post = can_publish_community(request.user)
+        return Response([{'key': key, 'label': label, 'can_interact': key in own,
+                          'can_post': key in own and can_post} for key, label in HUBS.items()])
 
 
 class PostList(generics.ListAPIView):
