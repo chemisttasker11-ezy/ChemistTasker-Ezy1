@@ -12,7 +12,7 @@
 
 **Area:** GM-01 Sessions/auth (Issue #250, area 1 of 26)
 **Method:** Issue #250 interview rules + PR #184 format; Web (Vite + Next) and Expo traced together in every question, side by side, including parity gaps.
-**Status:** TRACED + VALIDATED. Decision status per question in Part C. No owner decision recorded yet. No code changed in this phase — documentation and decisions only.
+**Status:** TRACED + VALIDATED. Decision status per question in Part C. Owner answers recorded 24 Nov 2026 (Grill Me); Q16 and Q17 are asked in GM-18. No code changed in this phase — documentation and decisions only.
 
 ## Web and Expo today, side by side (pr257 `21add924`)
 
@@ -193,7 +193,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE C — Long sessions everywhere:** 90-day refresh on web and Expo, no checkbox. Trade-off: most convenient, weakest if a device is lost — needs "sign out everywhere" (GM01-Q06) to be safe.
 **Other (describe) / Defer:** owner may defer, but this blocks GM01-Q06/Q07 wording.
 **Sources:** `backend/users/sessions.py` (`_set_auth_cookies`), `backend/users/serializers.py` (`CustomTokenObtainPairSerializer`), `backend/core/settings.py` (`SIMPLE_JWT`, `JWT_REMEMBER_ME_REFRESH_TOKEN_LIFETIME`), `frontend_web/src/pages/login.tsx`, `frontend_mobile/utils/nativeIdentityTransport.ts`, `frontend_mobile/utils/authSession.ts`.
-**Decision status:** OPEN.
+**Decision status:** Answered: the recommended choice (D, the same sign-in choice on both web and phone: up to 90 days when ticked, a short sign-in when unticked), with one owner detail: when the "keep me signed in" box is unticked, the session lasts 2 hours. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-1. **Owner refinement (24 Nov 2026):** "exclude expo from this rule if you want". Orchestrator's call: the 2-hour / "keep me signed in" rule applies to the websites only. The Expo phone app keeps today's long session (sliding 90 days), unchanged, with no box; the phone is protected by device unlock and biometrics (GM01-Q11). The server picks the lifetime from the client type it already detects (a browser Origin/Referer always counts as web), never from a client flag a browser could fake.
 
 ### GM01-Q02 — Which sign-up tracks should workers get at launch? (carried ON-Q01, corrected)
 
@@ -202,6 +202,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ACTUAL TODAY — Web:** `frontend_web/src/pages/register.tsx` — four role choices, reCAPTCHA, terms required; role-specific fields NOT on this screen. **ACTUAL TODAY — Expo:** `frontend_mobile/app/register.tsx` — same four roles, same reCAPTCHA (`EXPO_PUBLIC_RECAPTCHA_SITE_KEY`), Explorer asks `newcomer_type` + date of birth (min age 15). **Backend:** role must be in `SELF_REGISTRATION_ROLES` (`backend/users/models.py`); duplicate email rejected; no auto-login — email OTP first (F02).
 **Sources:** `backend/users/models.py` (`SELF_REGISTRATION_ROLES`), `backend/users/serializers.py` (`UserRegistrationSerializer`), `frontend_web/src/pages/register.tsx`, `frontend_mobile/app/register.tsx`, `frontend_web/src/pages/onboarding/onboarding_staff/RegulatoryV2.tsx`.
 **Decision status:** Answered: KEEP the existing sign-up tracks, launch grill, 23 Oct 2026 - see ON-Q01.
+**Owner re-confirmation (24 Nov 2026):** ON-Q01 is KEEP again (pharmacist, other staff, Explorer, owner). ON-Q02 is KEEP as today: Sara browses everything and only applying to public shifts needs Verified. Refinement: until verified she cannot take part in the pharmacist hub (comment etc.), and the pharmacist hub is not browsable until she is verified as a pharmacist, at least with an AHPRA number. See BL-GM01-3.
 
 ### GM01-Q03 — Should an unverified email block sign-in entirely, or let the worker in to finish verifying?
 
@@ -214,7 +215,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Limited shell:** let unverified users sign in but only to the verification screen and account settings (no boards, no applying). Trade-off: friendlier recovery, more code, and a half-signed-in state to maintain on both clients.
 **Other (describe) / Defer.**
 **Sources:** `backend/users/serializers.py` (`CustomTokenObtainPairSerializer`), `backend/users/api_otp.py` (`VerifyOTPView`), `frontend_web/src/pages/login.tsx`, `frontend_mobile/context/AuthContext.tsx` (`verifyOTP`).
-**Decision status:** OPEN.
+**Decision status:** Answered: C, require email confirmation and let Sara correct her email on the code screen and ask for a new code. Owner clarification: this is first-time sign-up. Email confirmation is the first step, so if she cannot get the code she is not signed up yet; she enters the right email, and the wrong address is never connected to her. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-2.
 
 ### GM01-Q04 — Must a worker verify their mobile before they can browse anything? (carried ON-Q02, re-asked — FIRST QUESTION, see Part D)
 
@@ -231,7 +232,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Nothing until Verified:** also require full Verified status (AHPRA etc.) before browsing. Trade-off: strictest; many workers leave before finishing (GM-02 owns the Verified definition).
 **Other (describe) / Defer.**
 **Sources:** `frontend_web/src/components/ProtectedRoute.tsx`, `frontend_web/src/pages/login.tsx`, `frontend_mobile/app/login.tsx`, `frontend_mobile/app/_layout.tsx`, `backend/users/api_otp.py`.
-**Decision status:** OPEN — **ask first (Part D)**.
+**Decision status:** Answered: KEEP as today (recommended), re-confirming ON-Q02. Owner, Grill Me, 24 Nov 2026. Refinement recorded under ON-Q02: until verified as a pharmacist (at least an AHPRA number) Sara cannot browse or take part in the pharmacist hub. Engineering: BL-GM01-3.
 
 ### GM01-Q05 — Should sign-in get a second factor (authenticator app), or is email code + mobile check enough?
 
@@ -245,7 +246,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE C — 2FA mandatory for everyone:** Trade-off: safest, highest drop-off for locums signing in on shift.
 **Other (describe) / Defer.**
 **Sources:** `backend/core/settings.py` (`django-otp`, `two_factor`, `OTPMiddleware`), `backend/users/api_auth.py` (`CustomLoginView` — no 2FA step), `backend/users/login_security.py`.
-**Decision status:** OPEN.
+**Decision status:** Answered: D, offer extra protection to owners and organisation admins first. It is 2FA like the ChemistTasker admin board: code by email, WhatsApp later, authenticator app; backup codes; remember a device for 30 days; workers later. Owner, Grill Me, 24 Nov 2026. WhatsApp delivery is on the post-grill list. Engineering: BL-GM01-4.
 
 ### GM01-Q06 — How many devices can stay signed in, and should there be a "sign out everywhere" button?
 
@@ -259,7 +260,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE C — Cap of 5 sessions, oldest evicted:** Trade-off: middle ground, needs eviction rules and messaging.
 **Other (describe) / Defer.**
 **Sources:** `backend/users/tokens.py`, `backend/users/api_auth.py` (`LogoutView`), `backend/users/account_deletion.py` (`_revoke_user_tokens`, `_revoke_user_sessions`).
-**Decision status:** OPEN.
+**Decision status:** Answered: D, show signed-in devices and offer sign-out everywhere. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-5.
 
 ### GM01-Q07 — Fix the "Keep me signed in" inversion? (ticked = 7 days, unticked = 90 days)
 
@@ -271,7 +272,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Remove `remember_me` entirely:** one lifetime for everyone (decide the number in GM01-Q01). Trade-off: simplest code, removes the checkbox users expect.
 **Other (describe) / Defer.**
 **Sources:** `backend/users/serializers.py`, `backend/users/sessions.py`, `backend/core/settings.py`.
-**Decision status:** OPEN. (Code gap if the owner confirms the inversion is a bug: the fix is small and touches no UI wording beyond the checkbox behaviour.)
+**Decision status:** Answered: C, ticking the box extends the sign-in. Owner, Grill Me, 24 Nov 2026. Lengths: see GM01-Q01 (unticked = 2 hours). Engineering: BL-GM01-1. Websites only; see the owner refinement under GM01-Q01.
 
 ### GM01-Q08 — When a session expires mid-use, what should the worker see?
 
@@ -284,7 +285,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Silent background re-login only:** keep retrying refresh forever. Trade-off: worse — masks revoked sessions and hammers the backend.
 **Other (describe) / Defer.**
 **Sources:** `shared-core/src/transport/client.ts` (`createApiClient`, `onAuthFailure`), `frontend_web/src/config/api.ts`, `frontend_mobile/config/api.ts`, `frontend_web/src/contexts/AuthContext.tsx` (`synchronizeSession`), `frontend_mobile/context/AuthContext.tsx`.
-**Decision status:** OPEN.
+**Decision status:** Answered: C, explain the expiry and save her place. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-6 (builds on BL-14).
 
 ### GM01-Q09 — After sign-in, should the worker return to the page that sent them there? (Web parity)
 
@@ -297,7 +298,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Return-to on all three clients:** including Expo deep links. Trade-off: most consistent, more work, deep-link handling on Expo was not traced.
 **Other (describe) / Defer.**
 **Sources:** `frontend_web/src/pages/login.tsx`, `frontend_web/landing_next/migrated/pages/login.tsx`, `frontend_web/landing_next/shared/browser-session.ts` (`safeNext`, `loginHref`, `returnDestination`), `frontend_web/src/components/ProtectedRoute.tsx`.
-**Decision status:** OPEN. (Code gap if the owner confirms Vite should honour `?next=` — the helper already exists.)
+**Decision status:** Answered: C, take Sara to her linked page on the website (not on the phone app). Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-7.
 
 ### GM01-Q10 — Should every onboarding/auth step work on mobile, including the password and OTP screens?
 
@@ -311,7 +312,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Mobile basics, rest links to web:** auth on mobile, the rest of onboarding on the web. Trade-off: less to build, phone users switch devices mid-onboarding (the old ON-Q15 option B).
 **Other (describe) / Defer.**
 **Sources:** `frontend_mobile/app/_layout.tsx`, `frontend_web/landing_next/migrated/config/api.ts`, `frontend_web/src/config/api.ts`, `frontend_web/landing_next/shared/browser-session.ts` (`browserRequest`).
-**Decision status:** OPEN. (Carried in part from ON-Q15; the Next refresh callback is a code gap to verify first.)
+**Decision status:** Answered: A, keep all sign-in steps and check the website (verify the Next refresh path before launch). Owner, Grill Me, 24 Nov 2026. Engineering: BL-14.
 
 ### GM01-Q11 — Biometrics on the phone: keep it, and should the web get passkeys? (Expo-only feature)
 
@@ -325,7 +326,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE C — Add web passkeys now:** Trade-off: best long-term, large work across all three clients before launch.
 **Other (describe) / Defer.**
 **Sources:** `frontend_mobile/utils/biometricAuth.ts`, `frontend_mobile/app/login.tsx`, `frontend_mobile/context/AuthContext.tsx`, `frontend_mobile/utils/secureStorage.ts`.
-**Decision status:** OPEN. (Moving the flag to SecureStore is a code gap once the owner confirms biometrics stays.)
+**Decision status:** Answered: OTHER, based on D: keep phone unlock and better protect Sara's details (unlock preference and account details get the same protection as her saved sign-in); websites wait until after launch. Owner addition: support all phone biometrics, i.e. face, fingerprint and PIN code options. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-8.
 
 ### GM01-Q12 — If sign-out fails (offline), should the app sign you out anyway or stay signed in?
 
@@ -338,7 +339,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Never clear locally until the server confirms:** safest server state, worst UX offline (user stuck signed in on a shared device).
 **Other (describe) / Defer.**
 **Sources:** `frontend_mobile/context/AuthContext.tsx` (`logout`), `frontend_web/src/contexts/AuthContext.tsx` (`logout`), `frontend_web/landing_next/shared/browser-session.ts` (`logoutSession`), `backend/users/api_auth.py` (`LogoutView`).
-**Decision status:** OPEN.
+**Decision status:** Answered: C, sign out now and finish when back online. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-9.
 
 ### GM01-Q13 — Password reset signs every device out — keep that, and should the reset link expire?
 
@@ -351,7 +352,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Revoke only the current device:** Trade-off: friendlier, but a stolen password stays usable on the attacker's device.
 **Other (describe) / Defer.**
 **Sources:** `backend/users/api_passwords.py`, `backend/users/account_deletion.py`, `frontend_web/src/pages/ResetPasswordPage.tsx`, `frontend_mobile/app/reset-password.tsx`.
-**Decision status:** OPEN.
+**Decision status:** Answered: C, expire the link and sign out every device. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-10.
 
 ### GM01-Q14 — Login defences: keep 5-fails / 1-hour lockout, and should sign-in get a CAPTCHA?
 
@@ -364,7 +365,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Softer lockout (10 fails / 15 min):** Trade-off: fewer support calls, weaker brute-force defence.
 **Other (describe) / Defer.**
 **Sources:** `backend/core/settings.py` (Axes), `backend/users/login_security.py`, `backend/users/api_auth.py` (`CustomLoginView`), `frontend_web/src/pages/login.tsx`, `frontend_mobile/app/login.tsx`.
-**Decision status:** OPEN.
+**Decision status:** Answered: OTHER, based on C: a captcha after three wrong passwords; after five wrong attempts a code is sent to the person's email to confirm and retry, or a 1-hour wait. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-11.
 
 ### GM01-Q15 — When a worker opens a page they are not allowed to see, should the app say so or silently send them home?
 
@@ -377,7 +378,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Show a full 403 page with the reason:** Trade-off: clearest, but reveals which pages exist to users who should not know (minor information leak; keep the message generic).
 **Other (describe) / Defer.**
 **Sources:** `frontend_web/src/components/ProtectedRoute.tsx`, `frontend_mobile/app/_layout.tsx`, `backend/core/settings.py` (default `IsAuthenticated`).
-**Decision status:** OPEN.
+**Decision status:** Answered: C, explain briefly and let people ask for access. Owner, Grill Me, 24 Nov 2026. Engineering: BL-13 (already listed).
 
 ### GM01-Q16 — Should a signed-in worker be able to see an anonymous talent poster's real name? (carried LA-Q12)
 
@@ -422,7 +423,8 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Accept international numbers:** Trade-off: widest access; SMS costs and fraud risk rise, and the "Australian mobile" identity signal weakens.
 **Other (describe) / Defer.**
 **Sources:** `backend/users/api_otp.py` (`RequestMobileOTPView`, `VerifyMobileOTPView`, `SkipMobileOverseasView`), `frontend_web/src/pages/MobileOTPVerify.tsx`, `frontend_mobile/app/mobile-verify.tsx`.
-**Decision status:** OPEN.
+**Decision status:** PARTLY ANSWERED: C. Omar keeps his old number until he confirms a new Australian number; overseas workers like Sara can show photo ID if they have no Australian number. Overseas mobile numbers via WhatsApp only: WhatsApp connection is moved to a next stage, see `../POST_GRILL_LIST.md`. Owner, Grill Me, 24 Nov 2026. Engineering: BL-GM01-12.
+**Owner resolution (24 Nov 2026, conflict with GM02-Q24 KEEP), owner's words "Overseas Explorers only":** only overseas Explorers may show photo ID instead of the Australian mobile check, as today. No photo-ID path for other roles. BL-GM01-12 builds only the change-number flow: the old number stays until the new Australian number is confirmed.
 
 ### GM01-Q19 — Email/mobile codes: keep 6 digits / 10 minutes / 5 tries, and is the test-mode code display safely off in production?
 
@@ -435,7 +437,7 @@ Per-question format: plain-English explanation first, then ACTUAL TODAY with **W
 **ALTERNATIVE B — Longer codes / authenticator instead:** 8 digits or TOTP (see GM01-Q05). Trade-off: more secure, more friction.
 **Other (describe) / Defer.**
 **Sources:** `backend/users/api_otp.py`, `backend/users/otp.py:14,17`, `backend/core/settings.py:654-658` (`MOBILE_OTP_DISPLAY_IN_APP`).
-**Decision status:** OPEN. (Verifying the staging setting value is a code gap, not a decision.)
+**Decision status:** Answered: C, keep the code rules (6 digits, 10 minutes, 5 tries) and protect real accounts (test-mode code display never with real account data). Owner, Grill Me, 24 Nov 2026. Engineering: BL-17 (existing).
 
 ---
 
