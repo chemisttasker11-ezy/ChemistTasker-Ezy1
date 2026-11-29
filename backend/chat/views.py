@@ -26,6 +26,7 @@ from chat.realtime import (
 )
 from chat.message_actions import delete_chat_message
 from chat.reactions import mutate_reaction
+from chat.moderation import ChatReportThrottle, submit_chat_report
 from notifications.chat_preferences import chat_mute_state, set_chat_mute
 from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
@@ -127,6 +128,12 @@ class ConversationViewSet(mixins.ListModelMixin,
         if request.method == 'PUT':
             return Response(set_chat_mute(request.user.pk, conversation.pk, request.data.get('duration')))
         return Response(chat_mute_state(request.user.pk, conversation.pk))
+
+    @action(detail=True, methods=['post'], url_path='report-user', throttle_classes=[ChatReportThrottle])
+    def report_user(self, request, pk=None):
+        conversation = self.get_object()
+        created = submit_chat_report(reporter=request.user, room_id=conversation.pk, data=request.data)
+        return Response({'detail': 'Report received.'}, status=201 if created else 200)
 
     @action(detail=False, methods=['get'], url_path='dm-contacts')
     def dm_contacts(self, request):
@@ -640,6 +647,13 @@ class ConversationViewSet(mixins.ListModelMixin,
 class MessageViewSet(viewsets.ModelViewSet):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    @action(detail=True, methods=['post'], url_path='report', throttle_classes=[ChatReportThrottle])
+    def report(self, request, pk=None):
+        message = self.get_object()
+        created = submit_chat_report(reporter=request.user, room_id=message.conversation_id,
+                                     message_id=message.pk, data=request.data)
+        return Response({'detail': 'Report received.'}, status=201 if created else 200)
 
     @action(detail=True, methods=['get'], url_path='attachment')
     def attachment(self, request, pk=None):

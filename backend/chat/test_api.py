@@ -1341,3 +1341,69 @@ class ChatSuspendedTeamTests(ChatBase):
             self.assertIsNone(writable_participant(mixed.pk, self.alice.pk))
             Membership.objects.filter(pk=self.alice_m.pk).update(is_active=False)
             self.assertIsNone(writable_participant(inside.pk, self.alice.pk))
+
+
+class ChatReportIntakeTests(ChatBase):
+    def setUp(self):
+        super().setUp()
+        self.room = self.dm(self.alice, self.bob).data['id']
+        self.message = client_for(self.alice).post(MESSAGES, {
+            'conversation': self.room, 'body': 'Preserve moderation evidence',
+        }, format='json').data['id']
+        self.message_url = f'{MESSAGES}{self.message}/report/'
+        self.user_url = f'{ROOMS}{self.room}/report-user/'
+
+    def test_message_report_is_private_retry_safe_and_survives_chat_deletion(self):
+        from chat.models import ChatReport
+        api = client_for(self.bob)
+        self.assertEqual(api.post(self.message_url, {'reason': 'harassment'}, format='json').status_code, 201)
+        self.assertEqual(api.post(self.message_url, {'reason': 'privacy'}, format='json').status_code, 200)
+        report = ChatReport.objects.get()
+        self.assertEqual((report.reporter_id, report.reported_user_id, report.message_id, report.reason),
+                         (self.bob.pk, self.alice.pk, self.message, 'harassment'))
+        self.assertEqual(report.reported_body, 'Preserve moderation evidence')
+        # The report doesn't alter the message or reveal a reporter to the sender.
+        self.assertFalse(Message.objects.get(pk=self.message).is_deleted)
+        sender_view = client_for(self.alice).get(f'{MESSAGES}{self.message}/').data
+        self.assertNotIn('reports', sender_view)
+        self.assertNotIn('reported', sender_view)
+        Conversation.objects.filter(pk=self.room).delete()
+        report.refresh_from_db()
+        self.assertEqual(report.reported_body, 'Preserve moderation evidence')
+
+    def test_report_user_is_limited_to_current_participants(self):
+        from chat.models import ChatReport
+        api = client_for(self.bob)
+        payload = {'user_id': self.alice.pk, 'reason': 'spam', 'details': 'Unwanted messages'}
+        self.assertEqual(api.post(self.user_url, payload, format='json').status_code, 201)
+        self.assertEqual(api.post(self.user_url, payload, format='json').status_code, 200)
+        self.assertEqual(api.post(self.user_url, {**payload, 'user_id': self.no_role.pk}, format='json').status_code, 403)
+        self.assertEqual(api.post(self.user_url, {**payload, 'user_id': self.bob.pk}, format='json').status_code, 400)
+        self.assertEqual(ChatReport.objects.count(), 1)
+
+    def test_outsider_and_malformed_reports_do_not_create_intake(self):
+        from chat.models import ChatReport
+        self.assertIn(client_for(self.no_role).post(self.message_url, {'reason': 'spam'}, format='json').status_code, (403, 404))
+        self.assertIn(client_for().post(self.message_url, {'reason': 'spam'}, format='json').status_code, (401, 403))
+        api = client_for(self.bob)
+        for payload in ({}, {'reason': 'unknown'}, {'reason': 'privacy', 'details': 'x' * 501},
+                        {'reason': 'spam', 'user_id': self.no_role.pk}):
+            self.assertEqual(api.post(self.message_url, payload, format='json').status_code, 400)
+        self.assertFalse(ChatReport.objects.exists())
+
+    def test_resolution_is_audited_and_does_not_replace_first_actor(self):
+        from django.contrib.admin.sites import AdminSite
+        from django.contrib.admin.models import LogEntry
+        from types import SimpleNamespace
+        from chat.admin import ChatReportAdmin
+        from chat.models import ChatReport
+        client_for(self.bob).post(self.message_url, {'reason': 'harassment'}, format='json')
+        admin = ChatReportAdmin(ChatReport, AdminSite())
+        first = make_user('OWNER', is_staff=True, is_superuser=True)
+        second = make_user('OWNER', is_staff=True, is_superuser=True)
+        admin.resolve_reports(SimpleNamespace(user=first), ChatReport.objects.all())
+        admin.resolve_reports(SimpleNamespace(user=second), ChatReport.objects.all())
+        report = ChatReport.objects.get()
+        self.assertEqual(report.resolved_by_id, first.pk)
+        self.assertIsNotNone(report.resolved_at)
+        self.assertEqual(LogEntry.objects.filter(user=first, object_id=str(report.pk)).count(), 1)

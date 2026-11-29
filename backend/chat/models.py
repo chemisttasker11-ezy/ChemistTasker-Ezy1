@@ -162,3 +162,38 @@ def make_dm_key(user_id_a: int, user_id_b: int) -> str:
     """
     a, b = sorted([int(user_id_a), int(user_id_b)])
     return f"{a}:{b}"
+
+
+class ChatReport(models.Model):
+    """A private moderation intake, independent of booking incidents and cancellations.
+
+    Numeric room/message references survive ordinary conversation deletion.
+    Account references are nullable to respect existing account-erasure policy.
+    """
+    class Reason(models.TextChoices):
+        HARASSMENT = 'harassment', 'Harassment or abuse'
+        SPAM = 'spam', 'Spam or scam'
+        PRIVACY = 'privacy', 'Privacy or confidential information'
+        INAPPROPRIATE = 'inappropriate', 'Offensive or inappropriate'
+        OTHER = 'other', 'Something else'
+
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                 null=True, related_name='+')
+    reported_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                      null=True, related_name='+')
+    room_id = models.PositiveBigIntegerField()
+    message_id = models.PositiveBigIntegerField(null=True, blank=True)
+    subject_key = models.CharField(max_length=80)
+    reason = models.CharField(max_length=24, choices=Reason.choices)
+    details = models.CharField(max_length=500, blank=True)
+    reported_body = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                    null=True, blank=True, related_name='+')
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['reporter', 'subject_key'], name='uniq_chat_report_subject'),
+        ]
+        ordering = ['-created_at']
