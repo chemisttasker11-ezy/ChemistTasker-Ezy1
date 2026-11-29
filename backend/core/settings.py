@@ -258,6 +258,7 @@ CELERY_TASK_ROUTES = {
     "users.tasks.send_email_task": {"queue": "email"},
     "pharmacy_hub.tasks.deliver_tag_email": {"queue": "email"},
     "invoicing.tasks.deliver_invoice_email": {"queue": "email"},
+    "worker_finance.tasks.send_due_invoice_reminders": {"queue": "email"},
     "client_profile.tasks.run_all_verifications": {"queue": "default"},
     "client_profile.tasks.final_evaluation": {"queue": "default"},
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
@@ -271,6 +272,15 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'expire-subscription-renewal-grace': {
+        'task': 'billing.tasks.expire_subscription_grace',
+        'schedule': 3600.0,
+    },
+    'invoice-four-day-reminders': {
+        'task': 'worker_finance.tasks.send_due_invoice_reminders',
+        'schedule': 3600.0,
+        'options': {'queue': 'email'},
+    },
     'retry-chat-attachment-deletions': {
         'task': 'chat.tasks.retry_attachment_deletions',
         'schedule': 300.0,

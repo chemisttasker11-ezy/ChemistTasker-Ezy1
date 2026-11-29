@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.dateparse import parse_datetime
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
@@ -140,6 +141,12 @@ def record_shift_evidence(user, payload):
 
 class WorkerShiftEvidenceView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response['Cache-Control'] = 'private, no-store'
+        patch_vary_headers(response, ('Authorization', 'Cookie'))
+        return response
 
     def get(self, request):
         # This private projection never discloses a colleague's notes or coordinates.

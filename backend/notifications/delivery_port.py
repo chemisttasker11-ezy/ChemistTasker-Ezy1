@@ -8,7 +8,8 @@ from collections.abc import Callable
 
 
 _policies: dict[str, Callable] = {}
-GUARDED_KINDS = frozenset({'hub_tag', 'chat_report_created', 'chat_report_assigned'})
+GUARDED_KINDS = frozenset({'hub_tag', 'chat_report_created', 'chat_report_assigned',
+                           'subscription_payment_failed', 'subscription_grace_ended'})
 
 
 def configure_alert_delivery_policy(kind, policy):

@@ -321,3 +321,84 @@ class SubscriptionRenewalGraceTests(TestCase):
             response = self.client.post('/api/v1/billing/subscribe/', {'payment_method': 'card'}, format='json')
         self.assertEqual(response.status_code, 503)
         checkout.assert_not_called()
+
+    def test_queued_renewal_warning_is_skipped_after_payment_recovers(self):
+        with patch('notifications.alerts.queue_alert_email'):
+            self.deliver()
+        event = AlertEvent.objects.get(kind='subscription_payment_failed')
+        self.assertEqual(event.email_status, 'pending')
+        paid = self.invoice(); paid['status'] = 'paid'
+        self.deliver('invoice.paid', invoice=paid, provider=self.provider(status='active', invoice=paid))
+        deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_delayed_failure_is_skipped_at_deadline_and_only_current_expiry_is_sent(self):
+        with patch('notifications.alerts.queue_alert_email'):
+            self.deliver()
+        failed = AlertEvent.objects.get(kind='subscription_payment_failed')
+        self.now += timedelta(days=7)
+        deliver_alert_email(failed.pk)
+        with self.captureOnCommitCallbacks(execute=True): expire_subscription_grace()
+        failed.refresh_from_db()
+        self.assertEqual(failed.email_status, 'skipped')
+        self.assertEqual(AlertEvent.objects.get(kind='subscription_grace_ended').email_status, 'sent')
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_queued_expiry_notice_is_skipped_when_payment_recovers_before_delivery(self):
+        with patch('notifications.alerts.queue_alert_email'):
+            self.deliver()
+            self.now += timedelta(days=7)
+            with self.captureOnCommitCallbacks(execute=True): expire_subscription_grace()
+        paid = self.invoice(); paid['status'] = 'paid'
+        self.deliver('invoice.paid', invoice=paid, provider=self.provider(status='active', invoice=paid))
+        for event in AlertEvent.objects.all():
+            deliver_alert_email(event.pk)
+            event.refresh_from_db()
+            self.assertEqual(event.email_status, 'skipped')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_queued_organization_warning_does_not_email_a_revoked_billing_admin(self):
+        organization, admin, _chief = self.organization()
+        self.sub.owner = None; self.sub.organization = organization
+        self.sub.save(update_fields=['owner', 'organization'])
+        with patch('notifications.alerts.queue_alert_email'):
+            self.deliver()
+        event = AlertEvent.objects.get()
+        OrganizationMembership.objects.filter(organization=organization, user=admin).update(role='CHIEF_ADMIN')
+        deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_warning_for_replaced_plan_or_missing_app_receipt_never_reaches_email(self):
+        with patch('notifications.alerts.queue_alert_email'):
+            self.deliver()
+        event = AlertEvent.objects.get()
+        self.sub.stripe_subscription_id = 'sub_replacement'
+        self.sub.save(update_fields=['stripe_subscription_id'])
+        deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        self.sub.stripe_subscription_id = 'sub_grace'; self.sub.save(update_fields=['stripe_subscription_id'])
+        event.notification.delete()
+        AlertEvent.objects.filter(pk=event.pk).update(email_status='pending')
+        deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_authorization_read_failure_retries_before_smtp_but_never_marks_false_success(self):
+        with patch('notifications.alerts.queue_alert_email'):
+            self.deliver()
+        event = AlertEvent.objects.get()
+        with patch('billing.subscription_grace.authorize_renewal_alert', side_effect=RuntimeError('Temporary database outage')):
+            deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'pending')
+        self.assertEqual(len(mail.outbox), 0)
+        deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'sent')
+        self.assertEqual(len(mail.outbox), 1)

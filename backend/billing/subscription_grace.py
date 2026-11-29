@@ -98,9 +98,7 @@ def _recipients(subscription):
     return [subscription.owner_id] if subscription.owner_id else []
 
 
-def warn(grace, *, ended=False):
-    from notifications.alerts import emit_alert
-    subscription = grace.subscription
+def _billing_path(subscription):
     path = '/dashboard/owner/overview?view=billing'
     if subscription.organization_id:
         from organizations.models import Pharmacy
@@ -108,9 +106,41 @@ def warn(grace, *, ended=False):
         path = '/dashboard/organization/overview?billing=1'
         if pharmacy_id:
             path += f'&pharmacy_id={pharmacy_id}'
+    return path
+
+
+def authorize_renewal_alert(event):
+    """A queued warning must still describe this recipient's current unpaid plan."""
+    suffix = {'subscription_payment_failed': 'failed', 'subscription_grace_ended': 'ended'}.get(event.kind)
+    parts = event.event_key.split(':')
+    if (suffix is None or len(parts) != 3 or parts[0] != 'subscription-renewal'
+            or not parts[1].isascii() or not parts[1].isdecimal() or parts[2] != suffix):
+        return False
+    grace = SubscriptionRenewalGrace.objects.select_related('subscription').filter(pk=parts[1]).first()
+    if (grace is None or event.event_key != f'subscription-renewal:{grace.pk}:{suffix}'
+            or grace.state not in ('pending', 'expired')):
+        return False
+    subscription = grace.subscription
+    provider_id = (subscription.stripe_subscription_id if grace.component == 'base'
+                   else subscription.stripe_extra_seat_subscription_id)
+    if (provider_id != grace.provider_subscription_id or event.user_id not in _recipients(subscription)
+            or event.action_url != _billing_path(subscription) or event.notification_id is None):
+        return False
+    notification = event.notification
+    if (notification.user_id != event.user_id or notification.action_url != event.action_url
+            or notification.payload.get('kind') != event.kind):
+        return False
+    if suffix == 'failed':
+        return grace.state == 'pending' and timezone.now() < grace.grace_until
+    return timezone.now() >= grace.grace_until
+
+
+def warn(grace, *, ended=False):
+    from notifications.alerts import emit_alert
+    subscription = grace.subscription
     emit_alert(event_key=f'subscription-renewal:{grace.pk}:{"ended" if ended else "failed"}',
         kind='subscription_grace_ended' if ended else 'subscription_payment_failed',
-        recipient_ids=_recipients(subscription), action_url=path, deadline=grace.grace_until)
+        recipient_ids=_recipients(subscription), action_url=_billing_path(subscription), deadline=grace.grace_until)
 
 
 def register_renewal_grace(subscription, provider, component, invoice=None):

@@ -117,3 +117,11 @@ class OfflineAvailabilityTests(TestCase):
                 self.send(payload)
         self.assertFalse(UserAvailability.objects.exists())
         self.assertEqual(self.send(payload).status_code, 200)
+
+    def test_private_availability_and_offline_responses_disable_caching_including_errors(self):
+        responses = [self.send(self.payload()), self.client.get(BASE + 'user-availability/'),
+                     self.send({}), client_for().post(URL, self.payload(), format='json')]
+        self.assertEqual([response.status_code for response in responses], [200, 200, 400, 401])
+        for response in responses:
+            self.assertEqual(response['Cache-Control'], 'private, no-store')
+            self.assertTrue({'authorization', 'cookie'} <= {part.strip().lower() for part in response['Vary'].split(',')})

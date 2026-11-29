@@ -148,3 +148,22 @@ class WorkerShiftEvidenceTests(TestCase):
         self.assertEqual(self.send(payload).data, first.data)
         self.assertEqual(self.send(self.payload()).status_code, 404)
         self.assertFalse(ShiftSlotAssignment.objects.exists())
+
+    def test_private_evidence_success_refusal_and_anonymous_responses_are_not_cacheable(self):
+        responses = [self.send(self.payload()), client_for(self.user).get(URL),
+                     self.send(self.payload(), self.other), self.send({}), client_for().get(URL)]
+        self.assertEqual([response.status_code for response in responses], [200, 200, 404, 400, 401])
+        for response in responses:
+            self.assertEqual(response['Cache-Control'], 'private, no-store')
+            self.assertTrue({'authorization', 'cookie'} <= {part.strip().lower() for part in response['Vary'].split(',')})
+
+    def test_real_account_erasure_removes_private_evidence_without_deleting_booking_history(self):
+        self.assertEqual(self.send(self.payload()).status_code, 200)
+        self.assertTrue(WorkerShiftEvidence.objects.filter(user=self.user).exists())
+        with patch('users.api_account.async_task'):
+            response = client_for(self.user).delete('/api/v1/account/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_active)
+        self.assertFalse(WorkerShiftEvidence.objects.filter(user=self.user).exists())
+        self.assertTrue(ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).exists())

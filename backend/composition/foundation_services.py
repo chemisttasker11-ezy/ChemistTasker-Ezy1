@@ -6,7 +6,9 @@ Business transactions, exception handling and callback timing stay in the caller
 """
 from functools import partial
 
+from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
+from billing import subscription_grace
 from marketplace import public_sitemap as marketplace_sitemap
 from notifications.receivers import receive_booking_alert
 from notifications.delivery_port import configure_alert_delivery_policy
@@ -39,6 +41,8 @@ def configure_foundation_services():
     configure_alert_delivery_policy('hub_tag', _live(tag_alerts, 'authorize_tag_alert'))
     configure_alert_delivery_policy('chat_report_created', _live(moderation, 'authorize_report_alert'))
     configure_alert_delivery_policy('chat_report_assigned', _live(moderation, 'authorize_report_alert'))
+    configure_alert_delivery_policy('subscription_payment_failed', _live(subscription_grace, 'authorize_renewal_alert'))
+    configure_alert_delivery_policy('subscription_grace_ended', _live(subscription_grace, 'authorize_renewal_alert'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )
@@ -53,6 +57,7 @@ def configure_foundation_services():
         member_hubs=_live(content_permissions, 'member_hubs'),
         claim_signup_referral=_live(registration, 'claim_signup_referral'),
         delete_talent_posts=_live(account_cleanup, 'delete_user_posts'),
+        delete_private_shift_evidence=_live(attendance_account_cleanup, 'delete_private_shift_evidence'),
     ))
     configure_pharmacy_features(PharmacyFeatures(
         full_day_public_holidays=_live(holidays, 'full_day_public_holidays'),
