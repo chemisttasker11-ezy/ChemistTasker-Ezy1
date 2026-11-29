@@ -63,7 +63,8 @@ class WorkerDashboardPersonalizationTests(TestCase):
             user=self.worker,
         )
 
-        recommended, _ = self.shift(start=time(11, 0), end=time(15, 0))
+        conflicted, _ = self.shift(start=time(11, 0), end=time(15, 0))
+        recommended, _ = self.shift(start=time(14, 0), end=time(17, 0))
 
         response = client_for(self.worker).get(API, {"workspace": "platform"})
         self.assertEqual(response.status_code, 200, response.data)
@@ -75,6 +76,8 @@ class WorkerDashboardPersonalizationTests(TestCase):
         self.assertEqual(my_shifts[interested.id]["status"], "Interested")
         self.assertEqual(my_shifts[confirmed.id]["status"], "Confirmed")
         self.assertNotIn(recommended.id, my_shifts)
+        self.assertNotIn(conflicted.id, my_shifts)
+        self.assertNotIn(conflicted.id, recommendations)
         self.assertIn(recommended.id, recommendations)
         self.assertEqual(recommendations[recommended.id]["status"], "Recommended")
         self.assertEqual(

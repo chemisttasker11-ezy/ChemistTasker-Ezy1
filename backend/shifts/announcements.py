@@ -18,6 +18,8 @@ from shifts.emails import build_shift_email_context
 from shifts.pharmacy_visibility import project_shift_pharmacy, shift_pharmacy_name
 from shifts.pricing import expand_shift_slots
 from shifts.access import _user_can_perform_shift_role
+from shifts.engagement import open_posted_occurrences
+from shifts.talent_availability import unbooked_shift_occurrences
 from shifts.travel import haversine_km
 from talent.models import UserAvailability
 
@@ -302,10 +304,7 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
         if not _user_can_travel_to_shift(pref_row, shift):
             continue
 
-        entries = expand_shift_slots(shift)
-        if notification_only:
-            from shifts.engagement import open_posted_occurrences
-            entries = open_posted_occurrences(shift, entries)
+        entries = open_posted_occurrences(shift, expand_shift_slots(shift))
         slot_entries = [
             entry
             for entry in entries
@@ -314,16 +313,13 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
         if not slot_entries:
             continue
 
-        if any(
-            _availability_matches_slot(
-                availability,
-                entry.get("date"),
-                entry.get("start_time"),
-                entry.get("end_time"),
-            )
-            for availability in availabilities
+        matched_entries = [
+            entry
             for entry in slot_entries
-        ):
+            if any(_availability_matches_slot(availability, entry.get("date"),
+                       entry.get("start_time"), entry.get("end_time")) for availability in availabilities)
+        ]
+        if unbooked_shift_occurrences(user, shift, matched_entries):
             matches.append(shift)
             if len(matches) >= limit:
                 break
@@ -473,7 +469,7 @@ def announce_availability_matches(shift):
         return
     if shift.visibility != "PLATFORM":
         return
-    slot_entries = expand_shift_slots(shift)
+    slot_entries = open_posted_occurrences(shift, expand_shift_slots(shift))
     if not slot_entries:
         return
 
@@ -540,21 +536,12 @@ def announce_availability_matches(shift):
         if not _user_can_travel_to_shift(pref_row, shift):
             continue
 
-        matched = False
-        for availability in availabilities:
-            for entry in slot_entries:
-                if _availability_matches_slot(
-                    availability,
-                    entry.get("date"),
-                    entry.get("start_time"),
-                    entry.get("end_time"),
-                ):
-                    matched = True
-                    break
-            if matched:
-                break
-
-        if not matched:
+        matched_entries = [
+            entry for entry in slot_entries
+            if any(_availability_matches_slot(availability, entry.get("date"),
+                       entry.get("start_time"), entry.get("end_time")) for availability in availabilities)
+        ]
+        if not unbooked_shift_occurrences(user, shift, matched_entries):
             continue
 
         ctx = build_shift_email_context(shift, user=user, role=user.role.lower())

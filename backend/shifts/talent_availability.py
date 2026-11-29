@@ -1,4 +1,4 @@
-"""Read confirmed commitments without exposing them to talent readers.
+"""Read confirmed commitments without exposing them to opportunity or talent readers.
 
 Public listing dates are claims in the listing's location time zone. Confirmed
 assignment occurrences remain authoritative for busy time; their frozen booking
@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from django.db.models import Q
 
-from organizations.timezone import get_location_timezone
+from organizations.timezone import get_location_timezone, get_pharmacy_timezone
 from shifts.models import ShiftSlotAssignment
 from shifts.occurrences import assignment_occurrence
 
@@ -63,6 +63,31 @@ def available_talent_ids(candidates):
             days.append(day)
         if intervals:
             claims.append((candidate['id'], candidate['user_id'], intervals))
+    return _available_claim_ids(claims, days)
+
+
+def unbooked_shift_occurrences(user, shift, rows):
+    """Keep proposed pharmacy-local occurrences free of this worker's commitments.
+
+    Use the same frozen assignment read projection as talent discovery. Pending
+    offers do not reserve work, and released cover remains historical evidence.
+    """
+    rows = list(rows)
+    claims, days = [], []
+    zone = get_pharmacy_timezone(shift.pharmacy)
+    for index, row in enumerate(rows):
+        try:
+            interval = _interval(row['date'], row['start_time'], row['end_time'], zone)
+            day = date.fromisoformat(str(row['date']))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        claims.append((index, user.pk, [interval]))
+        days.append(day)
+    available = _available_claim_ids(claims, days)
+    return [row for index, row in enumerate(rows) if index in available]
+
+
+def _available_claim_ids(claims, days):
     if not claims:
         return set()
 

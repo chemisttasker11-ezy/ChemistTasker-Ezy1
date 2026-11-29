@@ -52,3 +52,17 @@ Local reproduction used an isolated file-backed SQLite test database with `--kee
 Raw local logs are under `/workspace/scratch/54e19c3ff692/lanes/opportunity/evidence-opportunities/`: `before.log` contains the two original failures; `open-work-before.log` contains the five review failures; `verified.log` contains final verification. Intermediate logs are retained: an ineligible-role fixture initially used an OWNER, which legitimately can cover pharmacist work; the permanent-ad positive control initially omitted its required pay band. Those fixtures were corrected to the existing business contracts without weakening production policies or assertions.
 
 No provider request, publication, deployment, or merge was performed. Integrated PostgreSQL and hosted final-candidate gates remain the integration lane's responsibility.
+
+## M5 follow-up: confirmed-worker availability
+
+GM-19-Q05 (ex AV-Q05) explicitly says to skip new shifts that clash with a booking; the revised plan narrows this to confirmed bookings. The original A+B assignment repeats this as M5 confirmed-booking conflict exclusion. A read of the current match producer found that declared availability and travel were checked, but the worker's confirmed assignments were not.
+
+Three new tests reproduced this against `b14939fa9b7f60f420b9f1cbefb81a8e50420ab9`: a worker confirmed elsewhere from 09:00 to 17:00 still received a matching recommendation, a newly enqueued announcement, and an older queued match email. `booked-before.log` records all three failures.
+
+The correction shares the confirmed-assignment read projection already used by M12 talent discovery. `unbooked_shift_occurrences` maps proposed pharmacy-local occurrences into that projection; the existing `assignment_occurrence` owns frozen booked times and location. Both recommendation selection and announcement enqueue now require at least one matching, open occurrence free of confirmed work. The existing queued delivery check calls that same match function again. No booking is reserved, deleted, modified, cancelled, or re-priced.
+
+Controls preserve pending and unpaid offers, released-cover history, an adjacent non-overlapping booking, and a multi-date post with one free matching day. Frozen booking times survive later template/store edits. Overnight commitments and an explicit posting-pharmacy time zone are checked in UTC. Existing M12 discovery controls are included in the regression run.
+
+The old dashboard personalization fixture expected an 11:00–15:00 recommendation despite a confirmed 10:00–14:00 booking. That conflicting fixture is now an explicit negative assertion, alongside a 14:00–17:00 adjacent positive recommendation. Existing dashboard status, count, and ownership assertions remain.
+
+The follow-up command adds `talent.test_discovery_booking_conflicts` and `dashboards.test_worker_personalization` to the shift/startup/ownership/size subjects above: **117 tests passed in 19.256 seconds**, including all 33 queued-delivery cases. No new module, schema, settings, workflow, or architecture allowance is introduced. `python scripts/module_import_graph.py --check --check-baseline` passes with 117 module-level edges, 60 delayed edges, and zero mutual pairs. Raw final evidence is `booked-verified.log` in the same local evidence directory.

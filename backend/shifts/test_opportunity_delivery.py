@@ -13,7 +13,7 @@ from notifications.alerts import deliver_alert_email, emit_alert
 from notifications.models import AlertEvent
 from onboarding.models import PharmacistOnboarding
 from ratings.private_blocks import set_private_worker_block
-from shifts.announcements import announce_availability_matches, announce_posted_shift
+from shifts.announcements import announce_availability_matches, announce_posted_shift, find_availability_matched_shifts
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from talent.models import UserAvailability
 from users.tasks import send_email_now, send_email_task
@@ -29,7 +29,7 @@ class QueuedOpportunityDeliveryTests(TestCase):
         self.worker = make_user('PHARMACIST')
         self.day = timezone.localdate() + timedelta(days=14)
 
-    def queued(self, kind, *, staff=False, permanent=False):
+    def queued(self, kind, *, staff=False, permanent=False, extra_day=False):
         shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
             role_needed='PHARMACIST', employment_type='FULL_TIME' if permanent else 'LOCUM',
             min_hourly_rate='50.00' if permanent else None,
@@ -37,12 +37,14 @@ class QueuedOpportunityDeliveryTests(TestCase):
             visibility='PLATFORM' if kind == 'availability' else 'FULL_PART_TIME' if staff else 'LOCUM_CASUAL')
         slots_data = []
         if not permanent:
-            slot = ShiftSlot.objects.create(shift=shift, date=self.day, start_time=time(9), end_time=time(17))
-            slots_data = [{'date': slot.date, 'start_time': slot.start_time, 'end_time': slot.end_time}]
+            for day in ([self.day, self.day + timedelta(days=1)] if extra_day else [self.day]):
+                slot = ShiftSlot.objects.create(shift=shift, date=day, start_time=time(9), end_time=time(17))
+                slots_data.append({'date': slot.date, 'start_time': slot.start_time, 'end_time': slot.end_time})
         if kind == 'availability':
             PharmacistOnboarding.objects.create(user=self.worker, open_to_travel=True, travel_states=['NSW'])
-            UserAvailability.objects.create(user=self.worker, date=self.day, start_time=time(8), end_time=time(18),
-                                            notify_new_shifts=True)
+            for slot in slots_data:
+                UserAvailability.objects.create(user=self.worker, date=slot['date'], start_time=time(8), end_time=time(18),
+                                                notify_new_shifts=True)
         else:
             Membership.objects.create(user=self.worker, pharmacy=self.pharmacy, role='PHARMACIST',
                 employment_type='FULL_TIME' if staff else 'LOCUM', status=Membership.Status.ACCEPTED, is_active=True)
@@ -70,6 +72,104 @@ class QueuedOpportunityDeliveryTests(TestCase):
         offer = ShiftOffer.objects.create(shift=shift, slot=slot, user=worker, status=ShiftOffer.Status.ACCEPTED)
         return ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date,
             user=worker, source_offer=offer, is_rostered=True)
+
+    def book_worker_elsewhere(self):
+        owner, pharmacy = make_owner_with_pharmacy('Existing commitment')
+        pharmacy.state = 'NSW'
+        pharmacy.save(update_fields=['state'])
+        shift = Shift.objects.create(pharmacy=pharmacy, created_by=owner,
+                                    role_needed='PHARMACIST', employment_type='LOCUM')
+        slot = ShiftSlot.objects.create(shift=shift, date=self.day, start_time=time(9), end_time=time(17))
+        offer = ShiftOffer.objects.create(shift=shift, slot=slot, user=self.worker, status=ShiftOffer.Status.ACCEPTED)
+        return ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=self.day,
+            user=self.worker, source_offer=offer, is_rostered=True, engagement_terms_snapshot={
+                'booking_site': {'timezone': 'Australia/Sydney'},
+                'occurrences': [{'slot_id': slot.pk, 'date': str(self.day),
+                                 'start_time': '09:00:00', 'end_time': '17:00:00'}],
+            })
+
+    def test_availability_recommendations_exclude_confirmed_worker_conflicts(self):
+        shift, _job = self.queued('availability')
+        self.book_worker_elsewhere()
+        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [])
+
+    def test_availability_announcements_exclude_confirmed_worker_conflicts(self):
+        shift, _job = self.queued('availability')
+        self.book_worker_elsewhere()
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            announce_availability_matches(shift)
+        queue.assert_not_called()
+
+    def test_queued_availability_match_rechecks_confirmed_worker_conflicts(self):
+        _shift, job = self.queued('availability')
+        self.book_worker_elsewhere()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_pending_or_unpaid_offer_does_not_reserve_an_availability_match(self):
+        shift, job = self.queued('availability')
+        assignment = self.book_worker_elsewhere()
+        offer = assignment.source_offer
+        assignment.delete()
+        for status in (ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT):
+            ShiftOffer.objects.filter(pk=offer.pk).update(status=status)
+            self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_released_cover_history_does_not_reserve_an_availability_match(self):
+        shift, job = self.queued('availability')
+        assignment = self.book_worker_elsewhere()
+        ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(cover_released_at=timezone.now())
+        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertTrue(ShiftSlotAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_one_unbooked_matching_date_preserves_partial_opportunity(self):
+        shift, job = self.queued('availability', extra_day=True)
+        self.book_worker_elsewhere()
+        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_frozen_booking_times_survive_template_and_pharmacy_edits(self):
+        _shift, job = self.queued('availability')
+        assignment = self.book_worker_elsewhere()
+        ShiftSlot.objects.filter(pk=assignment.slot_id).update(start_time=time(18), end_time=time(20))
+        type(assignment.shift.pharmacy).objects.filter(pk=assignment.shift.pharmacy_id).update(timezone='Australia/Perth')
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_adjacent_frozen_booking_is_not_a_conflict(self):
+        _shift, job = self.queued('availability')
+        assignment = self.book_worker_elsewhere()
+        snapshot = deepcopy(assignment.engagement_terms_snapshot)
+        snapshot['occurrences'][0].update(start_time='08:00:00', end_time='09:00:00')
+        ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(engagement_terms_snapshot=snapshot)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_previous_day_overnight_booking_blocks_the_matching_morning(self):
+        _shift, job = self.queued('availability')
+        assignment = self.book_worker_elsewhere()
+        previous_day = self.day - timedelta(days=1)
+        snapshot = deepcopy(assignment.engagement_terms_snapshot)
+        snapshot['occurrences'][0].update(date=str(previous_day), start_time='22:00:00', end_time='10:00:00')
+        ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(slot_date=previous_day, engagement_terms_snapshot=snapshot)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_posting_pharmacy_explicit_timezone_controls_overlap(self):
+        _shift, job = self.queued('availability')
+        assignment = self.book_worker_elsewhere()
+        snapshot = deepcopy(assignment.engagement_terms_snapshot)
+        snapshot['occurrences'][0].update(start_time='17:00:00', end_time='18:00:00')
+        ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(engagement_terms_snapshot=snapshot)
+        # 17:00 Sydney overlaps 09:00–17:00 Perth, despite adjacent wall times.
+        type(self.pharmacy).objects.filter(pk=self.pharmacy.pk).update(timezone='Australia/Perth')
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_posted_email_queued_before_private_block_is_not_sent(self):
         _shift, job = self.queued('posted')
