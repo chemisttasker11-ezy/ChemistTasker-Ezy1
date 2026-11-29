@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
+// Exercise the actual shared route contract rather than a second endpoint list.
+const { NATIVE_IDENTITY_ROUTES } = require('@chemisttasker/shared-core');
+
 const root = path.resolve(__dirname, '..');
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -277,7 +280,7 @@ test('queued Axios resend may retry only once even when its refreshed token is r
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
     const imports = {
       axios, 'react-native': { Platform: { OS: 'android' } },
-      '@chemisttasker/shared-core': { API_ENDPOINTS: {}, reportAhpraError() {} },
+      '@chemisttasker/shared-core': { API_ENDPOINTS: {}, NATIVE_IDENTITY_ROUTES, reportAhpraError() {} },
       './authSession': { getSessionGeneration: () => 0, getValidAccessToken: async () => 'token', clearStoredSession: async () => {},
         refreshAccessToken: async () => { refreshes++; await gate.promise; return 'fresh'; } },
       './browserAuth': {}, './apiUrl': { resolveApiBaseUrl: () => 'https://example.test/api/v1' },
@@ -321,7 +324,7 @@ test('Axios 404s with DRF default text get the shared plain copy; other details 
   });
   const client = load('utils/apiClient.ts', {
     axios, 'react-native': { Platform: { OS: 'android' } },
-    '@chemisttasker/shared-core': { API_ENDPOINTS: {}, reportAhpraError() {}, plainNotFoundMessage: errors.plainNotFoundMessage },
+    '@chemisttasker/shared-core': { API_ENDPOINTS: {}, NATIVE_IDENTITY_ROUTES, reportAhpraError() {}, plainNotFoundMessage: errors.plainNotFoundMessage },
     './authSession': { getSessionGeneration: () => 0, getValidAccessToken: async () => 'token', clearStoredSession: async () => {}, refreshAccessToken: async () => null },
     './browserAuth': {}, './apiUrl': { resolveApiBaseUrl: () => 'https://example.test/api/v1' },
   }).default;
