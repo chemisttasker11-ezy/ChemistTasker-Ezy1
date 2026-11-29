@@ -2281,8 +2281,6 @@ class OfferConfirmationRaceTests(TransactionTestCase):
 # ============================================================================
 # B21 / B55: Worker cover request scope & unlinked concurrency contracts
 # ============================================================================
-from queue import Queue
-from threading import Barrier, Thread
 from unittest import skipUnless
 from django.db import close_old_connections, connection
 from django.test import TransactionTestCase
@@ -2357,31 +2355,36 @@ class UnlinkedCoverApprovalTests(UnlinkedCoverFixture, TestCase):
 @skipUnless(connection.vendor == "postgresql", "Requires independent PostgreSQL transactions and row locks.")
 class UnlinkedCoverApprovalPostgresTests(UnlinkedCoverFixture, TransactionTestCase):
     def test_concurrent_approvals_publish_one_vacancy(self):
+        from shifts import worker_requests
+
         barrier = Barrier(2)
-        results = Queue()
+        canonical_dispatch = worker_requests.async_task
+        permissions = worker_requests.WorkerShiftRequestViewSet._assert_decider_permissions
+
+        def synchronized_permissions(view, req):
+            permissions(view, req)
+            barrier.wait(timeout=10)
 
         def approve():
             close_old_connections()
             try:
                 manager = User.objects.get(pk=self.owner.pk)
-                with mock.patch("shifts.worker_requests.async_task"), mock.patch(
-                    "shifts.worker_requests.WorkerShiftRequestViewSet._assert_decider_permissions",
-                    side_effect=lambda req: barrier.wait(timeout=10),
-                ):
-                    res = client_for(manager).post(f"{WORKER_REQUEST_URL}{self.req.pk}/approve/")
-                results.put(res.status_code)
-            except Exception as exc:
-                results.put(repr(exc))
+                return client_for(manager).post(f"{WORKER_REQUEST_URL}{self.req.pk}/approve/").status_code
             finally:
                 connection.close()
 
-        threads = [Thread(target=approve, daemon=True) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=30)
-        outcomes = sorted(str(results.get(timeout=2)) for _ in threads)
-        self.assertEqual(outcomes, ["200", "400"])
+        # These are process-wide attributes: overlapping per-thread patches
+        # can restore the other thread's mock and leak it into later tests.
+        # Keep one patch owner until both independent DB connections finish.
+        with mock.patch.object(worker_requests, "async_task") as dispatch, mock.patch.object(
+            worker_requests.WorkerShiftRequestViewSet, "_assert_decider_permissions", synchronized_permissions,
+        ), ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(approve) for _ in range(2)]
+            outcomes = [future.result(timeout=30) for future in futures]
+        self.assertEqual(sorted(outcomes), [200, 400])
+        self.assertEqual(dispatch.call_count, 1)
+        self.assertIs(worker_requests.async_task, canonical_dispatch)
+        self.assertIs(worker_requests.WorkerShiftRequestViewSet._assert_decider_permissions, permissions)
         self.assertEqual(Shift.objects.filter(pharmacy=self.pharmacy).count(), 1)
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, "AUTO_PUBLISHED")
