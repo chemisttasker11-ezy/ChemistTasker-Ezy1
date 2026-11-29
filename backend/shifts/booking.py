@@ -7,7 +7,7 @@ from django.http import Http404
 from rest_framework.exceptions import ValidationError
 
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
-from shifts.occurrences import accepted_occurrences
+from shifts.occurrences import accepted_occurrences, uses_posted_booking_policy
 from shifts.pricing import expand_shift_slots
 from organizations.timezone import get_booking_timezone
 
@@ -125,3 +125,49 @@ def ensure_worker_booking_available(offer, occurrences=None, *, excluding_assign
     for hold in holds:
         for row in accepted_occurrences(hold, expand_shift_slots(hold.shift)):
             check(_booking_interval(hold.shift.pharmacy, row['slot'], row['date'], hold), 'an unpaid booking')
+
+
+def validate_posted_booking_credentials(offer, occurrences=None):
+    """Final-booking eligibility, also enforced before creating a provider checkout.
+
+    Caller owns the booking locks and performs the AHPRA gate. Reuse the
+    same ID, cover, role, required skills and membership checks at payment
+    preparation and fulfillment so a known refusal is not charged first.
+    """
+    from shifts.access import _user_can_perform_shift_role
+    from shifts.engagement import KIND_STAFF_EMPLOYMENT
+
+    if occurrences is None:
+        occurrences = list(accepted_occurrences(offer, expand_shift_slots(offer.shift)))
+    shift = offer.shift
+    if shift.is_roster_container:
+        return
+    if not offer.user.is_active or not _user_can_perform_shift_role(offer.user, shift.role_needed):
+        raise ValidationError({'code': 'worker_ineligible', 'detail': 'The worker can no longer perform this role.'})
+
+    if shift.visibility == 'PLATFORM' and uses_posted_booking_policy(offer):
+        from onboarding.services.indemnity import indemnity_status
+        from onboarding.services.skill_identity import evaluate_match
+        from onboarding.services.work_profile import current_worker_profile
+        from shifts.engagement import direct_pharmacy_staff_membership
+
+        profile = current_worker_profile(offer.user)
+        if not profile and offer.user.role in ('EXPLORER', 'OWNER'):
+            from onboarding.models import ExplorerOnboarding, OwnerOnboarding
+
+            model = ExplorerOnboarding if offer.user.role == 'EXPLORER' else OwnerOnboarding
+            profile = model.objects.filter(user=offer.user).first()
+        if not profile or not profile.gov_id_verified:
+            raise ValidationError({'code': 'worker_id_required', 'detail': 'The worker must have verified identity.'})
+        if any(indemnity_status(profile, row['date']) in ('missing', 'expired') for row in occurrences
+               if hasattr(profile, 'indemnity_certificate')):
+            raise ValidationError({'code': 'worker_indemnity_required',
+                                   'detail': 'The worker must have current indemnity for the booked dates.'})
+        if shift.must_have and not evaluate_match(shift.must_have, [], getattr(profile, 'skills', []))['matches_required']:
+            raise ValidationError({'code': 'worker_requirements_unmet',
+                                   'detail': 'The worker no longer meets the required skills.'})
+        is_own_staff = bool(direct_pharmacy_staff_membership(user=offer.user, pharmacy=shift.pharmacy))
+        if (offer.engagement_kind == KIND_STAFF_EMPLOYMENT) != is_own_staff:
+            raise ValidationError({'code': 'staff_membership_changed',
+                                   'detail': 'The worker’s employment relationship changed. Review new terms.'})
+

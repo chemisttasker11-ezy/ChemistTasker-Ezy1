@@ -73,7 +73,10 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
         raise ValidationError({'detail': 'Select accepted offers before confirming a booking.'})
     from shifts.occurrences import uses_posted_booking_policy
 
-    modern = any(uses_posted_booking_policy(offer) for offer in selected_offers)
+    modern_flags = [uses_posted_booking_policy(offer) for offer in selected_offers]
+    modern = any(modern_flags)
+    if modern and not all(modern_flags):
+        raise ValidationError({'detail': 'Confirm legacy reserved work separately from new posted bookings.'})
     if modern and method and confirmation_method is None:
         raise ValidationError({
             'code': 'explicit_booking_confirmation_required',

@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
 from shifts.assignment import check_shift_offer_credentials
-from shifts.booking import ensure_worker_booking_available, lock_booking_offers, lock_booking_workers
+from shifts.booking import ensure_worker_booking_available, lock_booking_offers, lock_booking_workers, validate_posted_booking_credentials
 from shifts.engagement import shift_engagement_terms_version
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers, resolve_current_index
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
@@ -96,7 +96,10 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             raise CheckoutConflict("The payment deadline has passed. Refresh the shift.")
         explicit_occurrences = parameters.pop('booking_occurrences', None)
         validate_full_booking_selection(offers, explicit_occurrences)
-        posted = all(uses_posted_booking_policy(offer) for offer in offers)
+        modern_flags = [uses_posted_booking_policy(offer) for offer in offers]
+        if any(modern_flags) and not all(modern_flags):
+            raise ValidationError({'detail': 'Confirm legacy reserved work separately from new posted bookings.'})
+        posted = all(modern_flags)
         if posted:
             parameters['metadata']['booking_policy'] = BOOKING_POLICY
         price_locum_days = parameters.pop('price_locum_days', False)
@@ -105,6 +108,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         for offer in offers:
             if posted:
                 check_shift_offer_credentials(offer.user, shift, manager=True, schedule_recheck=False)
+                validate_posted_booking_credentials(offer)
                 ensure_worker_booking_available(offer)
                 assert_occurrences_open(shift, offer)
             keys = occurrence_keys(offer)
@@ -133,7 +137,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             if (attempt.offer_ids == sorted(offer_ids) and attempt.parameter_hash == fingerprint
                     and old_hash == selection_hash):
                 return attempt
-            if posted:
+            if (posted and attempt.parameters.get('metadata', {}).get('booking_policy') == BOOKING_POLICY
+                    and attempt.state != FulfillmentCheckout.State.COMPLETE):
                 continue
             raise CheckoutConflict({
                 "detail": "An overlapping checkout already exists. Complete or explicitly expire it before changing the selection or platform.",

@@ -232,6 +232,30 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
 
+    def test_public_missing_identity_is_refused_before_any_provider_charge(self):
+        self.shift.visibility = 'PLATFORM'
+        self.shift.save(update_fields=['visibility'])
+        response = self.client.post(self.url, {'offer_ids': [self.offer.pk]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data['code'], 'worker_id_required')
+        self.checkout.assert_not_called()
+        self.assertFalse(FulfillmentCheckout.objects.filter(shift=self.shift).exists())
+        self.assertFalse(self.shift.slot_assignments.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_mixed_legacy_and_modern_selection_is_refused_without_charge(self):
+        later = self.next_slot()
+        legacy = ShiftOffer.objects.create(
+            shift=self.shift, slot=later, user=make_verified_pharmacist(),
+            status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT, offered_slot_date=later.date,
+        )
+        response = self.client.post(self.url, {'offer_ids': [legacy.pk, self.offer.pk]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('separately', str(response.data))
+        self.checkout.assert_not_called()
+        self.assertFalse(self.shift.slot_assignments.exists())
+
     def test_changed_frozen_occurrence_is_refused_before_checkout_even_with_smaller_request(self):
         later = self.next_slot()
         self.shift.single_user_only = True

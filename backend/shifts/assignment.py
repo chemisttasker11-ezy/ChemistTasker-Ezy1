@@ -239,8 +239,6 @@ def roster_direct_staff(*, shift, candidate, assignments):
     with transaction.atomic():
         # Match offer finalization's Shift -> Slot order; an insert's deferred Shift FK otherwise deadlocks.
         shift = get_object_or_404(Shift.objects.select_for_update(), pk=shift.pk)
-        if shift.visibility == 'PLATFORM' and not shift.is_roster_container:
-            raise ShiftActionRefused('Send a public shift offer so the worker can agree before you confirm.')
         for entry in assignments:
             slot_id = entry.get('slot_id')
             slot_date = entry.get('slot_date')
@@ -254,6 +252,16 @@ def roster_direct_staff(*, shift, candidate, assignments):
             except ValueError:
                 raise ShiftActionRefused('Invalid slot_date format, use YYYY-MM-DD')
 
+            if shift.visibility == 'PLATFORM' and not shift.is_roster_container:
+                # An approved attendance backfill records work already performed.
+                # Re-saving that exact existing worker/occurrence is not a new
+                # public booking. Never allow a new row or a different worker
+                # through this exception (owner decision 70).
+                if not ShiftSlotAssignment.objects.filter(
+                    shift=shift, slot=slot, slot_date=slot_date, user=candidate,
+                    source_offer__isnull=True, provisional_backfills__status='APPROVED',
+                ).exists():
+                    raise ShiftActionRefused('Send a public shift offer so the worker can agree before you confirm.')
             try:
                 guard_roster_assignment(shift=shift, slot=slot, slot_date=slot_date, candidate=candidate)
                 assignment_defaults = staff_assignment_defaults(

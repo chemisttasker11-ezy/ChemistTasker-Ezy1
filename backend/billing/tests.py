@@ -559,7 +559,11 @@ class PaymentWebhookCommitContracts(TestCase):
         return self.client.post(reverse("api_v1:billing:stripe_webhook"), b"{}", content_type="application/json")
 
     def test_checkout_ledger_uses_decimal_before_database_conversion(self):
-        with patch.object(ShiftPayment.objects, "get_or_create", wraps=ShiftPayment.objects.get_or_create) as create:
+        # The ledger now locks the queryset before get_or_create. Spy on
+        # that real locked queryset, not the manager's unused delegation.
+        locked = ShiftPayment.objects.select_for_update()
+        with patch.object(ShiftPayment.objects, "select_for_update", return_value=locked), \
+                patch.object(locked, "get_or_create", wraps=locked.get_or_create) as create:
             response = self.deliver()
         self.assertEqual(response.status_code, 200)
         amount = create.call_args.kwargs["defaults"]["amount_aud"]
