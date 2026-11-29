@@ -1846,7 +1846,7 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(ShiftSlotAssignment.objects.filter(shift=shift).count(), 1)
 
     def test_c020_n6_whole_shift_offer_still_books_every_recurring_date(self):
-        from shifts.engagement import _offer_occurrences
+        from shifts.engagement import offer_occurrence_terms
         from shifts.finalize import finalize_shift_offer
         shift = self.shift()
         slot = shift.slots.get()
@@ -1854,7 +1854,7 @@ class BookingSafetyTests(ShiftActionFixture):
         slot.recurring_days = list(range(7))
         slot.recurring_end_date = slot.date + timedelta(days=2)
         slot.save()
-        offer = self.offer(shift, self.worker(), engagement_terms_snapshot={'occurrences': _offer_occurrences(shift)})
+        offer = self.offer(shift, self.worker(), engagement_terms_snapshot={'occurrences': offer_occurrence_terms(shift)})
         with mock.patch('shifts.finalize.get_locked_rate_for_slot', return_value=(Decimal('70'), {})):
             ids, _ = finalize_shift_offer(offer)
         self.assertEqual(len(ids), 3)
