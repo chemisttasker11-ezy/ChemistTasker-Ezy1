@@ -524,14 +524,18 @@ class LeaveOverlapApprovalPostgresTests(LeaveOverlapFixture, TransactionTestCase
         # B60: each approval locks only its own row; both must not pass the overlap check.
         barrier = Barrier(2)
         results = Queue()
+        from workforce.leave_service import can_manage_pharmacy as real_can_manage_pharmacy
+
+        def synchronize_permission(*args, **kwargs):
+            allowed = real_can_manage_pharmacy(*args, **kwargs)
+            barrier.wait(timeout=10)
+            return allowed
 
         def approve(leave_id):
             close_old_connections()
             try:
                 manager = get_user_model().objects.get(pk=self.owner.pk)
-                with patch("workforce.leave_service.can_manage_pharmacy",
-                           side_effect=lambda *args: barrier.wait(timeout=10) is not None):
-                    decide_leave(manager, leave_id, "APPROVED")
+                decide_leave(manager, leave_id, "APPROVED")
                 results.put("approved")
             except ValidationError:
                 results.put("refused")
@@ -541,9 +545,18 @@ class LeaveOverlapApprovalPostgresTests(LeaveOverlapFixture, TransactionTestCase
                 connection.close()
 
         threads = [Thread(target=approve, args=(pk,), daemon=True) for pk in (self.first.pk, self.second.pk)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=30)
+        # A single patch encloses both threads. Thread-local patch contexts on
+        # the same module attribute can restore one another's mocks and leak
+        # the barrier into subsequent PostgreSQL tests.
+        with patch("workforce.leave_service.can_manage_pharmacy",
+                   side_effect=synchronize_permission) as permission_check:
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=30)
+            self.assertFalse(any(thread.is_alive() for thread in threads))
+            self.assertEqual(permission_check.call_count, 2)
+        self.assertIs(import_module("workforce.leave_service").can_manage_pharmacy,
+                      real_can_manage_pharmacy)
         self.assertEqual(sorted(results.get(timeout=2) for _ in threads), ["approved", "refused"])
         self.assertEqual(WorkforceLeaveRequest.objects.filter(user=self.worker, status="APPROVED").count(), 1)
