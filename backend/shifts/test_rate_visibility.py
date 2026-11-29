@@ -128,6 +128,8 @@ class PublishedRateVisibilityTests(TestCase):
             return client_for(worker).post(f'/api/v1/community-shifts/{self.shift.id}/claim-shift/', {}, format='json')
 
     def test_staff_claim_without_app_payroll_never_locks_the_external_posted_rate(self):
+        self.shift.visibility = 'FULL_PART_TIME'
+        self.shift.save(update_fields=['visibility'])
         worker, _ = self.member()
         response = self.claim(worker)
         self.assertEqual(response.status_code, 201, response.data)
@@ -138,6 +140,8 @@ class PublishedRateVisibilityTests(TestCase):
         self.assertEqual(assignment.rate_reason['source'], 'StaffEmployment')
 
     def test_payroll_claim_uses_dated_employment_agreement(self):
+        self.shift.visibility = 'FULL_PART_TIME'
+        self.shift.save(update_fields=['visibility'])
         worker, membership = self.member()
         self.pharmacy.use_chemisttasker_payroll = True
         self.pharmacy.save()
@@ -158,12 +162,56 @@ class PublishedRateVisibilityTests(TestCase):
         self.assertNotEqual(assignment.unit_rate, self.slot.rate)
 
     def test_missing_staff_payroll_terms_refuses_atomically_instead_of_using_external_pay(self):
+        self.shift.visibility = 'FULL_PART_TIME'
+        self.shift.save(update_fields=['visibility'])
         worker, _ = self.member()
         self.pharmacy.use_chemisttasker_payroll = True
         self.pharmacy.save()
         response = self.claim(worker)
         self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(ShiftSlotAssignment.objects.filter(shift=self.shift).exists())
+
+    def test_public_own_staff_requires_manager_confirmation_without_fee_or_external_rate(self):
+        from billing.models import PostedTrialUsage
+        from shifts.models import ShiftOffer
+
+        worker, _ = self.member()
+        PharmacistOnboarding.objects.create(user=worker, verified=True, gov_id_verified=True,
+            indemnity_certificate='test-cover.pdf', indemnity_expiry=self.slot.date + timedelta(days=30),
+            payment_preference='TFN')
+        self.pharmacy.abn_verified = True
+        self.pharmacy.save(update_fields=['abn_verified'])
+        refusal = self.claim(worker)
+        self.assertIn(refusal.status_code, (400, 403, 409), refusal.data)
+        self.assertFalse(self.shift.slot_assignments.exists())
+        with patch('shifts.assignment.async_task'), self.captureOnCommitCallbacks(execute=True):
+            offered = client_for(self.owner).post(f'/api/v1/shifts/{self.shift.pk}/accept_user/',
+                                                 {'user_id': worker.pk, 'slot_id': self.slot.pk}, format='json')
+        self.assertEqual(offered.status_code, 200, offered.data)
+        offer = ShiftOffer.objects.get(shift=self.shift, user=worker)
+        detail = client_for(worker).get(f'/api/v1/shift-offers/{offer.pk}/')
+        self.assertEqual(detail.status_code, 200, detail.data)
+        preview = detail.data['engagement_terms_preview']
+        self.assertTrue(all(row.get('agreed_rate') is None for row in preview['occurrences']))
+        with patch('notifications.alerts.queue_alert_email'), self.captureOnCommitCallbacks(execute=True):
+            accepted = client_for(worker).post(f'/api/v1/shift-offers/{offer.pk}/accept/', {}, format='json')
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(self.shift.slot_assignments.exists())
+        with patch('billing.views.get_billing_state_for_account', return_value='PAYMENT_REQUIRED'), \
+                patch('billing.stripe_support.stripe.checkout.Session.create') as stripe, \
+                patch('notifications.alerts.queue_alert_email'), self.captureOnCommitCallbacks(execute=True):
+            booked = client_for(self.owner).post(f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/',
+                {'offer_ids': [offer.pk], 'confirmation_method': 'own_staff'}, format='json')
+        self.assertEqual(booked.status_code, 200, booked.data)
+        stripe.assert_not_called()
+        self.assertFalse(PostedTrialUsage.objects.filter(pharmacy=self.pharmacy).exists())
+        assignment = self.shift.slot_assignments.get()
+        self.assertEqual(assignment.user_id, worker.pk)
+        self.assertEqual(assignment.unit_rate, Decimal('0'))
+        self.assertEqual(assignment.settlement_channel, 'TIMESHEET_ONLY')
+        self.assertEqual(assignment.payment_preference_snapshot, 'TFN')
 
 
 class StaffAgreementPricingTests(SimpleTestCase):

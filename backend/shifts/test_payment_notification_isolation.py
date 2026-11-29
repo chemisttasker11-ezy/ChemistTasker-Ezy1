@@ -13,6 +13,13 @@ from shifts.models import Shift, ShiftOffer, ShiftInterest, ShiftSlot
 
 class PaymentNotificationIsolationTests(TestCase):
     def setUp(self):
+        # Preserve the original delivery contracts for installations using the
+        # legacy notifier. Catalogue delivery is tested with its real receiver below.
+        from shifts.events import booking_alert
+        from notifications.receivers import receive_booking_alert
+        uid = 'notifications.booking_alert'
+        self.assertTrue(booking_alert.disconnect(dispatch_uid=uid))
+        self.addCleanup(booking_alert.connect, receive_booking_alert, dispatch_uid=uid, weak=False)
         self.owner, pharmacy = make_owner_with_pharmacy("Payment notices")
         self.shift = Shift.objects.create(pharmacy=pharmacy, created_by=self.owner, role_needed="PHARMACIST",
                                           employment_type="LOCUM", single_user_only=False)
@@ -98,4 +105,51 @@ class PaymentNotificationIsolationTests(TestCase):
         self.assertEqual(ShiftOffer.objects.filter(pk__in=[o.pk for o in self.offers], status=ShiftOffer.Status.ACCEPTED).count(), 2)
         self.assertEqual(email.call_count, 4)
         self.assertEqual(Notification.objects.count(), 4)
+        stripe.assert_not_called()
+
+
+class CataloguePaymentNotificationIsolationTests(TestCase):
+    def test_free_checkout_survives_socket_and_individual_email_failure_without_duplicate_messages(self):
+        from notifications.models import AlertEvent
+        from shifts.models import ShiftSlotAssignment
+
+        owner, pharmacy = make_owner_with_pharmacy("Catalogue payment notices")
+        shift = Shift.objects.create(pharmacy=pharmacy, created_by=owner, role_needed="PHARMACIST",
+                                     employment_type="LOCUM", visibility="LOCUM_CASUAL", single_user_only=False)
+        workers = [make_verified_pharmacist(), make_verified_pharmacist()]
+        offers = []
+        for i, worker in enumerate(workers):
+            slot = ShiftSlot.objects.create(shift=shift, date=date.today() + timedelta(days=14+i),
+                                            start_time=time(9), end_time=time(17), rate="70.00")
+            offers.append(ShiftOffer.objects.create(shift=shift, slot=slot, user=worker,
+                                                   status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT))
+        other = make_user("PHARMACIST")
+        ShiftInterest.objects.create(shift=shift, slot=offers[0].slot, user=other)
+
+        def enqueue(event_id):
+            if AlertEvent.objects.get(pk=event_id).user_id in (workers[0].pk, other.pk):
+                raise RuntimeError("queue offline")
+
+        with mock.patch("billing.views.get_billing_state_for_account", return_value="PRE_LIVE"), \
+                mock.patch("shifts.finalize.get_locked_rate_for_slot", return_value=(Decimal("70.00"), {})), \
+                mock.patch("notifications.alerts.deliver_created_notification", side_effect=RuntimeError("socket offline")), \
+                mock.patch("notifications.alerts.queue_alert_email", side_effect=enqueue) as queued, \
+                mock.patch("shifts.emails.async_task") as legacy, \
+                mock.patch("billing.stripe_support.stripe.checkout.Session.create") as stripe, \
+                self.captureOnCommitCallbacks(execute=True):
+            response = client_for(owner).post(f"/api/v1/billing/charge-fulfillment/{shift.pk}/",
+                                              {"offer_ids": [offer.pk for offer in offers]}, format="json")
+            self.assertFalse(AlertEvent.objects.exists())
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["finalized_offers"], 2)
+        self.assertEqual(ShiftSlotAssignment.objects.filter(source_offer__in=offers).count(), 2)
+        events = AlertEvent.objects.filter(kind__in=("booking_confirmed", "application_not_selected"))
+        self.assertCountEqual(events.values_list('user_id', 'kind'), [
+            (owner.pk, 'booking_confirmed'), (owner.pk, 'booking_confirmed'),
+            (workers[0].pk, 'booking_confirmed'), (workers[1].pk, 'booking_confirmed'),
+            (other.pk, 'application_not_selected'),
+        ])
+        self.assertCountEqual([c.args[0] for c in queued.call_args_list], list(events.values_list('pk', flat=True)))
+        self.assertEqual(events.filter(notification__isnull=False, email_status='pending').count(), 5)
+        legacy.assert_not_called()
         stripe.assert_not_called()

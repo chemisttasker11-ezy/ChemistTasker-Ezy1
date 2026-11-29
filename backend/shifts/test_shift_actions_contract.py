@@ -143,8 +143,11 @@ class PharmacyAnonymityTests(ShiftActionFixture):
 
     def test_terms_and_snapshot_stay_masked_until_the_worker_is_booked(self):
         from billing.utils import BILLING_STATE_PAYMENT_REQUIRED
-        from shifts.finalize import finalize_shift_offer
+        from notifications.models import AlertEvent
 
+        PharmacistOnboarding.objects.filter(user=self.candidate).update(
+            gov_id_verified=True, indemnity_certificate='test-cover.pdf', indemnity_expiry=DAY + timedelta(days=30),
+        )
         shift = self.shift_post
         offer = ShiftOffer.objects.create(shift=shift, user=self.candidate, offered_rate=Decimal("70"))
         url = f"{API}shift-offers/{offer.id}/"
@@ -169,7 +172,14 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertEqual(accepted.status_code, 200, accepted.data)
         offer.refresh_from_db()
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
-        self.assert_delivery_identity(self.candidate, "shift_confirmed", sent, "Anonymous Pharmacy")
+        self.assertTrue(AlertEvent.objects.filter(user=self.owner, kind='acceptance_awaiting_payment',
+                                                  event_key=f'offer:{offer.pk}:accepted').exists())
+        self.assertFalse(AlertEvent.objects.filter(user=self.candidate, kind='booking_confirmed').exists())
+        self.assertFalse(notifications_for(self.candidate, 'shift_confirmed'))
+        for content in sent:
+            if self.candidate.email in content['to']:
+                self.assertNotIn(self.pharmacy.name, str(content))
+                self.assertNotIn(self.pharmacy.street_address, str(content))
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_name"], self.pharmacy.name)
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_abn"], "51 824 753 556")
         snapshot = self.client.get(url).data["engagement_terms_snapshot"]
@@ -179,7 +189,13 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertEqual(owner_view["engagement_terms_snapshot"], offer.engagement_terms_snapshot)
         self.assertEqual(owner_view["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
 
-        finalize_shift_offer(offer)
+        with mock.patch('notifications.alerts.queue_alert_email') as queued, \
+                self.captureOnCommitCallbacks(execute=True):
+            response = confirm_free_booking(self.owner, offer)
+        self.assertEqual(response.status_code, 200, response.data)
+        confirmation = AlertEvent.objects.get(user=self.candidate, kind='booking_confirmed')
+        self.assertIn(confirmation.pk, [call.args[0] for call in queued.call_args_list])
+        self.assertIsNotNone(confirmation.notification_id)
         booked = self.client.get(url).data
         self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
         self.assertIn(self.pharmacy.street_address, booked["shift_detail"]["ui_address_line"])
@@ -229,8 +245,8 @@ class PharmacyAnonymityTests(ShiftActionFixture):
                 )
 
     def test_filled_notices_mask_the_loser_and_reveal_the_pharmacy_to_the_winner(self):
-        from shifts.emails import send_shift_payment_finalized_notifications
-        from shifts.finalize import finalize_shift_offer
+        from notifications.models import AlertEvent
+        from shifts.engagement import offer_occurrence_terms
 
         shift = self.shift_post
         other_shift = self.shift(visibility="PLATFORM")
@@ -238,14 +254,36 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         ShiftSlotAssignment.objects.create(
             shift=other_shift, slot=other_slot, slot_date=other_slot.date, user=self.candidate,
         )
-        ShiftInterest.objects.create(shift=shift, user=self.candidate)
+        interest = ShiftInterest.objects.create(shift=shift, user=self.candidate)
         winner = self.worker(employment_type=None)
-        offer = ShiftOffer.objects.create(shift=shift, user=winner, offered_rate=Decimal("70"))
-        finalize_shift_offer(offer)
-        with queued_emails() as sent:
-            send_shift_payment_finalized_notifications(shift=shift, offers=[offer])
-        self.assert_delivery_identity(self.candidate, "shift_not_selected_after_payment", sent, "Anonymous Pharmacy")
-        self.assert_delivery_identity(winner, "shift_payment_finalized_worker", sent, self.pharmacy.name)
+        PharmacistOnboarding.objects.filter(user=winner).update(
+            gov_id_verified=True, indemnity_certificate='test-cover.pdf', indemnity_expiry=DAY + timedelta(days=30),
+        )
+        offer = ShiftOffer.objects.create(shift=shift, user=winner, offered_rate=Decimal("70"),
+                                         status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        offer.engagement_terms_snapshot = {
+            'booking_occurrence_ids': [f'{row["slot_id"]}:{row["date"]}'
+                                       for row in offer_occurrence_terms(shift, offer)],
+        }
+        offer.save(update_fields=['engagement_terms_snapshot'])
+        with mock.patch('notifications.alerts.queue_alert_email') as queued, \
+                self.captureOnCommitCallbacks(execute=True):
+            response = confirm_free_booking(self.owner, offer)
+        self.assertEqual(response.status_code, 200, response.data)
+        lost = AlertEvent.objects.get(user=self.candidate, kind='application_not_selected',
+                                      event_key=f'application:{interest.pk}:not-selected')
+        won = AlertEvent.objects.get(user=winner, kind='booking_confirmed')
+        self.assertIn(lost.pk, [c.args[0] for c in queued.call_args_list])
+        self.assertIn(won.pk, [c.args[0] for c in queued.call_args_list])
+        self.assertFalse(notifications_for(self.candidate, 'shift_not_selected_after_payment'))
+        self.assertFalse(notifications_for(winner, 'shift_payment_finalized_worker'))
+        for notice in (lost.notification, won.notification):
+            for value in (self.pharmacy.name, self.pharmacy.street_address, self.pharmacy.email):
+                self.assertNotIn(value, str((notice.title, notice.body, notice.payload)))
+        booked = client_for(winner).get(f"{API}shift-offers/{offer.pk}/")
+        self.assertEqual(booked.status_code, 200)
+        self.assertEqual(booked.data["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
+        self.assertEqual(shift.slot_assignments.get().user_id, winner.pk)
 
     def test_counter_offer_responses_mask_notices_and_emails(self):
         shift = self.shift_post
