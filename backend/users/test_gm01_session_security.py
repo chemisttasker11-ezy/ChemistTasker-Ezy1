@@ -201,13 +201,48 @@ class SessionSecurityTests(TestCase):
         self.enable_email(access)
         old_codes = self.post("2fa/backup-codes/regenerate/", access=access).data["backup_codes"]
         self.assertEqual(len(set(old_codes)), 10)
-        challenge = self.challenge()
-        self.assertEqual(self.complete(challenge, old_codes[0], method="backup").status_code, 200)
-        self.assertEqual(self.complete(challenge, old_codes[0], method="backup").status_code, 401)
+        self.assertEqual(self.complete(self.challenge(), old_codes[0], method="backup").status_code, 200)
+        self.assertEqual(self.complete(self.challenge(), old_codes[0], method="backup").status_code, 401)
         new_codes = self.post("2fa/backup-codes/regenerate/", access=access).data["backup_codes"]
-        self.assertEqual(self.complete(challenge, old_codes[1], method="backup").status_code, 401)
+        self.assertEqual(self.complete(self.challenge(), old_codes[1], method="backup").status_code, 401)
         with patch("django_otp.models.timezone.now", return_value=timezone.now() + timedelta(seconds=2)):
-            self.assertEqual(self.complete(challenge, new_codes[0], method="backup").status_code, 200)
+            self.assertEqual(self.complete(self.challenge(), new_codes[0], method="backup").status_code, 200)
+
+    def test_used_challenge_leaves_other_backup_code_usable(self):
+        access = self.login().data["access"]
+        self.enable_email(access)
+        codes = self.post("2fa/backup-codes/regenerate/", access=access).data["backup_codes"]
+        challenge = self.challenge()
+        self.assertEqual(self.complete(challenge, codes[0], method="backup").status_code, 200)
+
+        replay = self.complete(challenge, codes[1], method="backup")
+        self.assertEqual(replay.status_code, 401, replay.data)
+        self.assertEqual(replay.data["code"], "invalid_two_factor_challenge")
+        fresh_challenge = self.challenge(device_name="Another device")
+        self.assertEqual(self.complete(fresh_challenge, codes[1], method="backup").status_code, 200)
+
+    def test_used_challenge_cannot_send_another_email_code(self):
+        self.enable_email(self.login().data["access"])
+        challenge = self.challenge()
+        code = self.email_challenge_code(challenge)
+        self.assertEqual(self.complete(challenge, code).status_code, 200)
+
+        with patch("users.two_factor.timezone.now", return_value=timezone.now() + timedelta(seconds=122)), patch(
+            "users.tasks.send_async_email",
+        ) as send:
+            replay = self.post("login/2fa/email/", {"challenge_token": challenge})
+        self.assertEqual(replay.status_code, 401, replay.data)
+        self.assertEqual(replay.data["code"], "invalid_two_factor_challenge")
+        send.assert_not_called()
+
+    def test_wrong_code_leaves_challenge_usable(self):
+        self.enable_email(self.login().data["access"])
+        challenge = self.challenge()
+        with patch("users.two_factor.generate_otp", return_value="123456"):
+            code = self.email_challenge_code(challenge)
+
+        self.assertEqual(self.complete(challenge, "654321").status_code, 401)
+        self.assertEqual(self.complete(challenge, code).status_code, 200)
 
     def test_native_trust_skips_two_factor_and_password_reset_revokes_it_and_sessions(self):
         self.enable_email(self.login().data["access"])

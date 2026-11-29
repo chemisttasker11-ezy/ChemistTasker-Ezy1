@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { sanitizeReturnTo } from '@/utils/authReturnRoute';
 import { WebView } from 'react-native-webview';
 import { GuardedDatePickerModal as DatePickerModal } from '@/components/security/GuardedModal';
 import { NEWCOMER_MINIMUM_AGE, NEWCOMER_TYPES, ageFromBirthDate } from '@chemisttasker/shared-core';
@@ -95,9 +96,11 @@ export default function RegisterScreen() {
     referral_shift_id?: string | string[];
     referral_event_id?: string | string[];
     role?: string | string[];
+    returnTo?: string | string[];
   }>();
 
   const referralParams: Record<string, string> = {};
+  const returnTo = sanitizeReturnTo(params.returnTo);
   const refCode = Array.isArray(params.referral_code) ? params.referral_code[0] : params.referral_code;
   const refEventId = Array.isArray(params.referral_event_id) ? params.referral_event_id[0] : params.referral_event_id;
   const refShiftId = Array.isArray(params.referral_shift_id) ? params.referral_shift_id[0] : params.referral_shift_id;
@@ -254,7 +257,7 @@ export default function RegisterScreen() {
           ? parsedReferralEventId
           : undefined,
       });
-      router.replace({ pathname: '/verify-otp', params: { email: formData.email, ...referralParams } } as any);
+      router.replace({ pathname: '/verify-otp', params: { email: formData.email, ...referralParams, ...(returnTo ? { returnTo } : {}) } } as any);
     } catch (err: any) {
       setError(err.message);
       // A reCAPTCHA token is single-use; the next attempt needs a fresh check.

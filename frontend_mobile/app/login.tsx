@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
+import { Alert, Modal, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { WebView } from 'react-native-webview';
 import { Fingerprint } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import AuthLayout, { AuthLink, AuthNotice, AuthPrompt } from '../components/AuthLayout';
@@ -8,7 +9,8 @@ import { Button, TextField } from '@/components/ui';
 import { colors, font, space, type } from '@/constants/tokens';
 import { openWebPage } from '@/features/explore/webLinks';
 import { sanitizeReturnTo } from '@/utils/authReturnRoute';
-import { SESSION_ENDED_MESSAGE } from '@chemisttasker/shared-core';
+import { SESSION_ENDED_MESSAGE, rememberRegistrationCorrection, type TwoFactorMethod } from '@chemisttasker/shared-core';
+import { nativeIdentityTransport } from '../utils/nativeIdentityTransport';
 import { getOwnerSetupStatus } from '../utils/ownerSetup';
 import { hasOrganizationAccess, resolveInitialWorkspace, selectRolePersona } from '../utils/mobilePersona';
 import {
@@ -33,7 +35,7 @@ export default function LoginScreen() {
     sessionEnded?: string;
   }>();
 
-  const { expiredSession, loginWithCredentials, loginWithStoredSession } = useAuth();
+  const { expiredSession, loginWithCredentials, completeTwoFactor, loginWithStoredSession } = useAuth();
   const returnParam = Array.isArray(params.returnTo) ? params.returnTo[0] : params.returnTo;
   const fromExpiredSession = params.sessionEnded === '1' || Boolean(expiredSession);
   const returnTo = sanitizeReturnTo(returnParam, fromExpiredSession ? 'session' : undefined) ?? expiredSession?.returnTo;
@@ -47,6 +49,18 @@ export default function LoginScreen() {
 
   const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : '');
   const [password, setPassword] = useState('');
+  const [challenge, setChallenge] = useState<{ token: string; email: string; methods: TwoFactorMethod[] } | null>(null);
+  const [method, setMethod] = useState<TwoFactorMethod>('email');
+  const [securityCode, setSecurityCode] = useState('');
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [codeStatus, setCodeStatus] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaOpen, setCaptchaOpen] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const recaptchaSiteKey = process.env.EXPO_PUBLIC_RECAPTCHA_SITE_KEY?.trim() || '';
+  const captchaHtml = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><script src="https://www.google.com/recaptcha/api.js" async defer></script></head><body><div class="g-recaptcha" data-sitekey="${recaptchaSiteKey}" data-callback="done"></div><script>function done(token){window.ReactNativeWebView.postMessage(JSON.stringify({token:token}))}</script></body></html>`;
   const [loading, setLoading] = useState(false);
   const [biometricLoading, setBiometricLoading] = useState(false);
   const [error, setError] = useState('');
@@ -72,7 +86,7 @@ export default function LoginScreen() {
 
   const routeAfterLogin = async (userData: any) => {
     if (!userData.is_mobile_verified && !userData.mobile_check_skipped) {
-      router.replace({ pathname: '/mobile-verify', params: returnTo && fromExpiredSession ? { returnTo } : {} });
+      router.replace({ pathname: '/mobile-verify', params: returnTo ? { returnTo } : {} });
       return;
     }
 
@@ -135,14 +149,17 @@ export default function LoginScreen() {
     if (loading || biometricLoading) return;
     setError('');
 
-    if (!email || !password) {
+    if (!challenge && (!email || !password)) {
       setError('Please enter both email and password');
       return;
     }
 
+    if (!challenge && captchaRequired && !captchaToken) { setError('Complete the verification check first.'); return; }
     setLoading(true);
     try {
-      const userData = await loginWithCredentials(email, password);
+      const userData = challenge
+        ? await completeTwoFactor({ challenge_token: challenge.token, method, code: securityCode, remember_device: trustDevice }, challenge.email)
+        : await loginWithCredentials(email, password, { ...(captchaToken ? { captcha_token: captchaToken } : {}), ...(recoveryCode ? { recovery_code: recoveryCode } : {}) });
       if (!userData.is_mobile_verified && !userData.mobile_check_skipped) {
         await routeAfterLogin(userData);
         return;
@@ -150,15 +167,37 @@ export default function LoginScreen() {
       await promptForBiometricEnable(userData);
       await routeAfterLogin(userData);
     } catch (err: any) {
-      setError(err.message);
+      const problem = err?.payload ?? err?.response?.data;
+      if (problem?.captcha_required) setCaptchaRequired(true);
+      if (problem?.code === 'login_locked') { setLocked(true); setChallenge(null); setSecurityCode(''); }
+      setCaptchaToken(null);
+      if (problem?.code === 'two_factor_required' && typeof problem.challenge_token === 'string' && Array.isArray(problem.methods) && problem.methods.length) {
+        setChallenge({ token: problem.challenge_token, email: email.toLowerCase(), methods: problem.methods });
+        setMethod(problem.methods[0]); setPassword(''); setSecurityCode(''); setCodeStatus(''); return;
+      }
+      if (problem?.code === 'invalid_two_factor_challenge') {
+        setChallenge(null); setSecurityCode(''); setError('Your sign-in code expired. Sign in again.'); return;
+      }
+      setError(problem?.detail || err.message || 'Sign in failed.');
       // Web parity (login.tsx): an unverified email goes to the code screen. AuthContext keeps only the
       // detail text, so match backend login_security.py's "email address is not verified" as well.
-      if (/verify your email|email address is not verified/i.test(String(err?.message || ''))) {
+      if (/verify your email|email address is not verified/i.test(String(problem?.detail || err?.message || ''))) {
+        if (problem?.correction_token) rememberRegistrationCorrection(email, problem.correction_token);
         router.push({ pathname: '/verify-otp', params: { email: email.toLowerCase(), ...referralParams, ...(returnTo ? { returnTo } : {}) } } as never);
       }
     } finally {
       setLoading(false);
     }
+  };
+
+  const sendSecurityCode = async () => {
+    if (!challenge || loading) return;
+    setLoading(true); setError('');
+    try {
+      const result = await nativeIdentityTransport.sendTwoFactorCode(challenge.token);
+      setCodeStatus(`Code sent. You can request another in ${result.resend_after_seconds} seconds.`);
+    } catch (err: any) { setError(err?.response?.data?.detail || err?.payload?.detail || 'Could not send a code. Please try again.'); }
+    finally { setLoading(false); }
   };
 
   const handleBiometricLogin = async () => {
@@ -181,33 +220,38 @@ export default function LoginScreen() {
   };
 
   const passwordRef = useRef<TextInputInstance>(null);
+  const codeRef = useRef<TextInputInstance>(null);
+
+  useEffect(() => {
+    if (challenge) codeRef.current?.focus();
+  }, [challenge, method]);
   const busy = loading || biometricLoading;
   const showError = error && !(params.sessionEnded === '1' && error.toLowerCase().includes('saved session'));
 
   return (
     <AuthLayout
-      title="Welcome back"
-      subtitle="Sign in to manage shifts, people and your pharmacy work."
+      title={challenge ? "Verify it's you" : "Welcome back"}
+      subtitle={challenge ? "Enter your security code to finish signing in." : "Sign in to manage shifts, people and your pharmacy work."}
       onBack={router.canGoBack() ? () => router.back() : undefined}
       backDisabled={busy}
       footer={
         <>
-          <AuthPrompt
+          {!challenge && <AuthPrompt
             text="New to ChemistTasker?"
             action={
               <AuthLink
                 label="Create account"
                 onPress={() =>
                   router.push(
-                    Object.keys(referralParams).length > 0
-                      ? ({ pathname: '/register', params: referralParams } as any)
+                    (Object.keys(referralParams).length > 0 || returnTo)
+                      ? ({ pathname: '/register', params: { ...referralParams, ...(returnTo ? { returnTo } : {}) } } as any)
                       : '/register',
                   )
                 }
                 disabled={busy}
               />
             }
-          />
+          />}
           <Text style={styles.terms}>By using ChemistTasker, you agree to the</Text>
           {/* 44pt AuthLinks: inline Text links are too small to tap. */}
           <View style={styles.legalLinks}>
@@ -226,7 +270,7 @@ export default function LoginScreen() {
         <AuthNotice tone="success" message="Email verified. Sign in with your password to continue." />
       ) : null}
 
-      <TextField
+      {!challenge && <><TextField
         label="Email"
         value={email}
         onChangeText={(value) => setEmail(value.toLowerCase())}
@@ -271,16 +315,37 @@ export default function LoginScreen() {
       </View>
 
 
+      {locked && <TextField label="Email recovery code" value={recoveryCode} onChangeText={setRecoveryCode} autoComplete="one-time-code" disabled={busy} />}
+      {captchaRequired && (recaptchaSiteKey ? <AuthLink label={captchaToken ? 'Verification complete' : 'Complete verification check'} onPress={() => setCaptchaOpen(true)} disabled={busy} /> : <AuthNotice tone="error" message="The verification check is unavailable. Please try again later." />)}
+      </>}
+      {challenge && <>
+        <Text>Confirm sign-in for {challenge.email}</Text>
+        {challenge.methods.map(option => <Button key={option} selected={method === option} variant={method === option ? 'primary' : 'outlined'} label={option === 'email' ? 'Email code' : option === 'authenticator' ? 'Authenticator' : 'Backup code'} onPress={() => { setMethod(option); setSecurityCode(''); setError(''); }} disabled={busy} />)}
+        {method === 'email' && <AuthLink label="Send or resend email code" onPress={() => void sendSecurityCode()} disabled={busy} />}
+        {codeStatus ? <AuthNotice tone="info" message={codeStatus} /> : null}
+        <TextField ref={codeRef} label={method === 'email' ? 'Email code' : method === 'authenticator' ? 'Authenticator code' : 'Backup code'} hint={method === 'email' ? 'Enter the 6-digit code we emailed you.' : method === 'authenticator' ? 'Enter the 6-digit code from your authenticator app.' : 'Enter one of your backup codes. Each code works once.'} keyboardType={method === 'backup' ? 'default' : 'number-pad'} value={securityCode} onChangeText={setSecurityCode} autoComplete="one-time-code" autoCapitalize="none" disabled={busy} />
+        <AuthLink label={trustDevice ? 'Trusted device: on (30 days)' : 'Trust this device for 30 days'} onPress={() => setTrustDevice(!trustDevice)} disabled={busy} />
+        <AuthLink label="Use a different account" onPress={() => { setChallenge(null); setSecurityCode(''); setError(''); setCodeStatus(''); }} disabled={busy} />
+      </>}
       <Button
-        label="Sign in"
+        label={challenge ? "Verify and sign in" : "Sign in"}
         busyLabel="Signing in"
         onPress={() => void handleLogin()}
         busy={loading}
-        disabled={biometricLoading}
+        disabled={biometricLoading || Boolean(challenge && !securityCode.trim())}
         haptic="light"
       />
 
-      {biometricUser ? (
+      <Modal visible={captchaOpen} onRequestClose={() => setCaptchaOpen(false)} animationType="slide">
+        <View style={{ flex: 1, padding: 20 }} accessibilityViewIsModal>
+          <AuthLink label="Close verification" onPress={() => setCaptchaOpen(false)} />
+          <WebView source={{ html: captchaHtml, baseUrl: 'https://www.chemisttasker.com.au' }} javaScriptEnabled originWhitelist={['*']} onMessage={event => {
+            try { const result = JSON.parse(event.nativeEvent.data); if (typeof result.token === 'string' && result.token) { setCaptchaToken(result.token); setCaptchaOpen(false); } }
+            catch { setError('Verification failed. Please try again.'); }
+          }} />
+        </View>
+      </Modal>
+      {biometricUser && !challenge ? (
         <Button
           variant="outlined"
           icon={<Fingerprint />}

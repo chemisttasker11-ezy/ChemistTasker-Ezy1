@@ -102,7 +102,24 @@ export async function browserResendEmailOtp(options: BrowserIdentityTransport, e
   });
 }
 export async function browserRegisterAccount(options: BrowserIdentityTransport, payload: unknown) {
-  return client(options).post(API_ENDPOINTS.register, payload as object, publicRequest);
+  return client(options).post<{ correction_token: string }>(API_ENDPOINTS.register, payload as object, publicRequest);
+}
+let registrationCorrection: { email: string; token: string } | null = null;
+export function rememberRegistrationCorrection(email: string, token: string) {
+  registrationCorrection = { email: email.trim().toLowerCase(), token };
+}
+export function getRegistrationCorrection(email: string) {
+  return registrationCorrection?.email === email.trim().toLowerCase() ? registrationCorrection.token : null;
+}
+export function clearRegistrationCorrection() { registrationCorrection = null; }
+
+export async function browserCorrectRegistrationEmail(
+  options: BrowserIdentityTransport, email: string, new_email: string, correction_token: string,
+): Promise<{ email: string }> {
+  const csrf = await browserCsrfToken(options);
+  return client(options, 'include').post('/users/change-registration-email/', { email, new_email, correction_token }, {
+    ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf },
+  });
 }
 export async function browserRequestPasswordReset(options: BrowserIdentityTransport, email: string) {
   return client(options).post(API_ENDPOINTS.passwordReset, { email }, publicRequest);

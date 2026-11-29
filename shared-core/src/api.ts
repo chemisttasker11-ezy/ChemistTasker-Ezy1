@@ -319,6 +319,7 @@ export {
   payShiftWithPills,
 } from './domains/rewards/api';
 export * from './domains/auth/browserOperations';
+export type { CompleteTwoFactorLogin, TwoFactorMethod } from './domains/auth/sessionSecurity';
 export * from './domains/auth/logoutQueue';
 export { refreshNativeSession } from './domains/auth/api';
 export { browserSessionIsSignedOut, markBrowserSessionSignedOut } from './domains/auth/browserSession';

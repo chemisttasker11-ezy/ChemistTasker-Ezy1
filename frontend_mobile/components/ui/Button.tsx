@@ -27,6 +27,7 @@ export type ButtonProps = {
   busy?: boolean;
   busyLabel?: string;
   disabled?: boolean;
+  selected?: boolean;
   /** DD1 §5: `medium` for workflow CTAs (post shift, reveal, assign, clock in). */
   haptic?: HapticFeedbackType;
   accessibilityLabel?: string;
@@ -43,6 +44,7 @@ export function Button({
   busy = false,
   busyLabel,
   disabled = false,
+  selected,
   haptic = 'none',
   accessibilityLabel,
   accessibilityHint,
@@ -61,7 +63,7 @@ export function Button({
       haptic={haptic}
       accessibilityLabel={accessibilityLabel ?? text}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: disabled || busy, busy }}
+      accessibilityState={{ disabled: disabled || busy, busy, selected }}
       style={[
         styles.base,
         { backgroundColor: off ? colors.disabledBg : p.bg, borderColor: off ? colors.disabledBg : p.border },

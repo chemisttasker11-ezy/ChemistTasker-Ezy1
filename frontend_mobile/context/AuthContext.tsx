@@ -4,11 +4,13 @@ import { Alert, AppState, Platform } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import {
   getOnboarding,
+  rememberRegistrationCorrection,
   hasAdminCapability,
   LOGOUT_QUEUED_MESSAGE,
   normalizeAdminCapability,
   login as sharedLogin,
   startBrowserLogoutRetry,
+  type CompleteTwoFactorLogin,
   type AuthorityMembership,
   type AuthorityAdminAssignment,
 } from '@chemisttasker/shared-core';
@@ -69,8 +71,9 @@ type AuthContextType = {
   user: User | null;
   hasCapability: (capability: string, pharmacyId?: number | string | null) => boolean;
   login: (access: string, refresh: string | null, user: User) => Promise<void>;
-  loginWithCredentials: (email: string, password: string) => Promise<User>;
+  loginWithCredentials: (email: string, password: string, options?: { captcha_token?: string; recovery_code?: string }) => Promise<User>;
   loginWithStoredSession: () => Promise<User>;
+  completeTwoFactor: (payload: CompleteTwoFactorLogin, email: string) => Promise<User>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
   verifyOTP: (code: string, email?: string) => Promise<void>;
@@ -91,6 +94,7 @@ const AuthContext = createContext<AuthContextType>({
   hasCapability: () => false,
   login: async () => { },
   loginWithCredentials: async () => ({ id: 0, username: '', role: '' }),
+  completeTwoFactor: async () => ({ id: 0, username: '', role: '' }),
   loginWithStoredSession: async () => ({ id: 0, username: '', role: '' }),
   register: async () => { },
   logout: async () => { },
@@ -329,7 +333,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const getLoginErrorMessage = (error: any) => {
-    const data = error?.response?.data ?? error?.data;
+    const data = error?.response?.data ?? error?.payload ?? error?.data;
     const detail = data?.detail || data?.message;
     if (typeof detail === 'string' && detail.trim()) return detail;
     if (Array.isArray(data?.non_field_errors) && data.non_field_errors[0]) return data.non_field_errors[0];
@@ -367,11 +371,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   };
 
-  const loginWithCredentials = async (email: string, password: string) => {
+  const loginWithCredentials = async (email: string, password: string, options: { captcha_token?: string; recovery_code?: string } = {}) => {
     const generation = invalidateSessionGeneration();
     try {
       addNetworkDiagnostic('login-attempt', { api: process.env.EXPO_PUBLIC_API_URL });
-      const response: any = await nativeIdentityTransport.login(email, password);
+      const response: any = await nativeIdentityTransport.login(email, password, options);
       if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
       const payload = response?.data ?? response;
       const userData = payload.user || payload.userData || payload.profile;
@@ -388,14 +392,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } catch (directError: any) {
       if (generation !== getSessionGeneration()) throw directError;
       addNetworkDiagnostic('login-axios-error', describeRequestError('axios', directError));
-      const status = directError?.response?.status;
+      const status = directError?.response?.status ?? directError?.status;
       if ([400, 401, 403, 429].includes(status)) {
-        throw new Error(getLoginErrorMessage(directError));
+        const problem = directError?.response?.data ?? directError?.payload;
+        const error = new Error(getLoginErrorMessage(directError));
+        Object.assign(error, { payload: problem });
+        throw error;
       }
       if (Platform.OS === 'web') {
         // Shared-core's native fallback does not carry the browser cookie/CSRF session.
         throw new Error(getLoginErrorMessage(directError));
       }
+      if (options.captcha_token || options.recovery_code) throw new Error(getLoginErrorMessage(directError));
       try {
         // Fallback to shared-core login shape
         const response: any = await sharedLogin({ email, password });
@@ -411,6 +419,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return userData;
       } catch (error: any) {
         addNetworkDiagnostic('login-shared-core-error', describeRequestError('shared-core', error));
+        if (error?.payload) {
+          const structured = new Error(error?.payload?.detail || error.message || 'Sign-in failed.');
+          Object.assign(structured, { payload: error.payload });
+          throw structured;
+        }
         if (networkDiagnosticsEnabled) {
           throw new Error([
             error?.message || directError?.message || 'Login failed',
@@ -421,6 +434,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
         throw new Error(error?.message || directError?.message || 'Login failed');
       }
     }
+  };
+
+  const completeTwoFactor = async (payload: CompleteTwoFactorLogin, email: string) => {
+    const generation = getSessionGeneration();
+    const response = await nativeIdentityTransport.completeTwoFactor(payload);
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    const data = response.data;
+    if (!data.user || !data.access || (Platform.OS !== 'web' && !data.refresh)) throw new Error('Login did not return API tokens.');
+    if (String(data.user.email || '').trim().toLowerCase() !== email.trim().toLowerCase()) throw new Error('Sign-in account changed. Please sign in again.');
+    await login(data.access, Platform.OS === 'web' ? null : data.refresh, data.user);
+    if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
+    if (Platform.OS !== 'web' && data.trusted_device_token) {
+      await nativeIdentityTransport.rememberTrustedDevice(email, data.trusted_device_token);
+    }
+    return data.user as User;
   };
 
   const loginWithStoredSession = async () => {
@@ -460,7 +488,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const register = async (data: RegisterData) => {
     try {
-      await nativeIdentityTransport.register(data);
+      const response = await nativeIdentityTransport.register(data);
+      if (response.data?.correction_token) rememberRegistrationCorrection(data.email, response.data.correction_token);
     } catch (error: any) {
       const duplicateEmailMessage =
         'There is already an account registered with this email. Please log in or reset your password.';
@@ -613,6 +642,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         hasCapability,
         login,
         loginWithCredentials,
+        completeTwoFactor,
         loginWithStoredSession,
         register,
         logout,

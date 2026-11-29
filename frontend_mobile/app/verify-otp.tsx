@@ -2,6 +2,9 @@ import React, { useState, useRef } from 'react';
 import { Platform, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
+import { getRegistrationCorrection, rememberRegistrationCorrection, clearRegistrationCorrection } from '@chemisttasker/shared-core';
+import { nativeIdentityTransport } from '../utils/nativeIdentityTransport';
+import { sanitizeReturnTo } from '@/utils/authReturnRoute';
 import AuthLayout, { AuthLink, AuthNotice, AuthPrompt, OtpCodeInput } from '../components/AuthLayout';
 import { Button, TextField } from '@/components/ui';
 import { colors, font, space, type } from '@/constants/tokens';
@@ -22,6 +25,8 @@ export default function VerifyOTPScreen() {
     const [email, setEmail] = useState(initialEmail);
 
     const [otp, setOtp] = useState('');
+    const [correcting, setCorrecting] = useState(false);
+    const [newEmail, setNewEmail] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [status, setStatus] = useState('');
@@ -55,6 +60,7 @@ export default function VerifyOTPScreen() {
 
         try {
             await verifyOTP(code, email);
+            clearRegistrationCorrection();
 
             // Mirror web flow: after email OTP -> go to mobile verification step
             if (Platform.OS === 'web') {
@@ -67,7 +73,8 @@ export default function VerifyOTPScreen() {
                 return;
             }
 
-            router.replace('/mobile-verify' as any);
+            const destination = sanitizeReturnTo(params.returnTo);
+            router.replace({ pathname: '/mobile-verify', params: destination ? { returnTo: destination } : {} } as any);
         } catch (err: any) {
             setError(err.message);
             // Clear OTP on error
@@ -76,6 +83,21 @@ export default function VerifyOTPScreen() {
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleCorrection = async () => {
+        const token = getRegistrationCorrection(email);
+        if (!token || busy || !newEmail.trim()) return;
+        setLoading(true); setError(''); setStatus('');
+        try {
+            const result = await nativeIdentityTransport.correctRegistrationEmail(email, newEmail.trim(), token);
+            rememberRegistrationCorrection(result.email, token);
+            setEmail(result.email); setNewEmail(''); setOtp(''); setCorrecting(false);
+            setStatus('A new code has been sent to the corrected email address.');
+        } catch (err: any) {
+            const data = err?.response?.data ?? err?.payload;
+            setError(data?.new_email?.[0] || data?.new_email || data?.detail || 'Could not change email. Please try again.');
+        } finally { setLoading(false); }
     };
 
     // No client cooldown (web parity): the server throttles resends and its refusal shows as the error.
@@ -170,6 +192,11 @@ export default function VerifyOTPScreen() {
                 />
             </View>
 
+            {getRegistrationCorrection(email) && (correcting ? <>
+                <TextField label="Correct email address" value={newEmail} onChangeText={setNewEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} disabled={busy} />
+                <Button label="Send code to corrected email" onPress={() => void handleCorrection()} disabled={busy || !newEmail.trim()} />
+                <AuthLink label="Cancel" onPress={() => setCorrecting(false)} disabled={busy} />
+            </> : <AuthLink label="Change email address" onPress={() => setCorrecting(true)} disabled={busy} />)}
             <Text style={styles.why}>
                 We ask for this after you register, or when you sign in before your email is verified.
             </Text>
