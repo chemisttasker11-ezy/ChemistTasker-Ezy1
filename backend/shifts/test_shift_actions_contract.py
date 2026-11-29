@@ -531,6 +531,18 @@ class AcceptUserTests(ShiftActionFixture):
         missing, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {})
         self.assertEqual((missing.status_code, missing.data["detail"]), (400, "user_id is required"))
 
+    def test_posted_whole_shift_with_open_dates_can_receive_competing_offers(self):
+        shift = self.shift(slots=2)
+        first, second = shift.slots.order_by("id")
+        ShiftSlotAssignment.objects.create(shift=shift, slot=first, slot_date=first.date, user=self.worker())
+        for worker in (self.worker(), self.worker()):
+            response, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {"user_id": worker.id})
+            self.assertEqual(response.status_code, 200, response.data)
+            offer = ShiftOffer.objects.get(pk=response.data["offer_id"])
+            self.assertEqual(offer.status, ShiftOffer.Status.PENDING)
+        self.assertEqual(shift.slot_assignments.count(), 1)
+        self.assertFalse(shift.slot_assignments.filter(slot=second).exists())
+
     def test_a_worker_cannot_send_offers(self):
         worker = self.worker()
         shift = self.shift()

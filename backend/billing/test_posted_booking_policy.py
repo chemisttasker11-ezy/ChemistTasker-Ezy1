@@ -353,3 +353,19 @@ class PostedBookingPolicyTests(TestCase):
         self.assertEqual(offer.user_id, candidate.pk)
         self.assertEqual(offer.offered_slot_date, self.slot.date)
         self.assertEqual(offer.status, ShiftOffer.Status.PENDING)
+        replay = self.client.post(endpoint, body, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['offer_id'], offer.pk)
+        self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)
+
+        post.hidden_at = timezone.now()
+        post.save(update_fields=['hidden_at'])
+        hidden = self.client.post(endpoint, body, format='json')
+        self.assertEqual(hidden.status_code, 404)
+        self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)
+
+        self.shift.visibility = 'LOCUM_CASUAL'
+        self.shift.save(update_fields=['visibility'])
+        denied_non_public = self.client.post(endpoint, body, format='json')
+        self.assertEqual(denied_non_public.status_code, 403)
+        self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)

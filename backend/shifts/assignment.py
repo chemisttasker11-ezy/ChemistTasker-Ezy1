@@ -55,6 +55,20 @@ def check_shift_offer_credentials(worker, shift, *, manager=False, schedule_rech
     )
 
 
+def lock_public_shift_for_manager(*, actor, shift_id):
+    """Lock a public posted shift in the caller's transaction, before resolving a candidate."""
+    from organizations.access import user_can_manage_pharmacy
+    from rest_framework.exceptions import PermissionDenied
+
+    shift = Shift.objects.select_for_update().filter(
+        pk=shift_id, is_roster_container=False, visibility='PLATFORM',
+        dedicated_user__isnull=True, public_hidden_at__isnull=True,
+    ).first()
+    if not shift or not user_can_manage_pharmacy(actor, shift.pharmacy):
+        raise PermissionDenied('Choose a public shift at a pharmacy you manage.')
+    return shift
+
+
 @transaction.atomic
 def offer_shift(*, shift, candidate, slot_id, slot_date=None):
     """Offer the shift (or one slot) to a candidate, who must confirm before any assignment exists. A pending offer
@@ -98,12 +112,20 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None):
         if slot_locked_for_shift_offer(shift=shift, slot=slot_obj, slot_date=slot_date):
             raise ShiftActionRefused('This slot is already locked or awaiting payment.')
     elif shift.single_user_only:
-        locked_slot = next(
-            (slot for slot in shift.slots.all() if slot_locked_for_shift_offer(shift=shift, slot=slot)),
-            None,
-        )
-        if locked_slot and shift.is_roster_container:
-            raise ShiftActionRefused('This shift is already locked or awaiting payment.')
+        if shift.is_roster_container:
+            locked_slot = next(
+                (slot for slot in shift.slots.all() if slot_locked_for_shift_offer(shift=shift, slot=slot)),
+                None,
+            )
+            if locked_slot:
+                raise ShiftActionRefused('This shift is already locked or awaiting payment.')
+        elif shift.slots.exists():
+            from shifts.pricing import expand_shift_slots
+
+            booked = {(slot_id, day or original_day) for slot_id, day, original_day in
+                      shift.slot_assignments.values_list('slot_id', 'slot_date', 'slot__date')}
+            if not any((row['slot'].pk, row['date']) not in booked for row in expand_shift_slots(shift)):
+                raise ShiftActionRefused('This shift is already locked or awaiting payment.')
 
     now = timezone.now()
     existing_offers = ShiftOffer.objects.filter(
