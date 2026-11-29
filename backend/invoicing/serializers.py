@@ -6,6 +6,10 @@ from decimal import Decimal
 
 # === Invoice ===
 class InvoiceLineItemSerializer(serializers.ModelSerializer):
+    # Generated source provenance is server-owned. DRF's conditional-unique
+    # validator still needs its null default when validating a manual line.
+    source_assignment = serializers.PrimaryKeyRelatedField(read_only=True, default=None)
+
     class Meta:
         model = InvoiceLineItem
         fields = [
