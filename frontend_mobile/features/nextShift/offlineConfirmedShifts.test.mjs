@@ -43,7 +43,7 @@ function loadShiftSurfacePolicy() {
 }
 const shiftSurfacePolicy = loadShiftSurfacePolicy();
 
-function loadSequenceHelper() {
+function loadSequenceModule() {
   const source = readFileSync(new URL('../../app/next-shifts.tsx', import.meta.url), 'utf8');
   const js = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -53,8 +53,8 @@ function loadSequenceHelper() {
     require: (id) => {
       if (id === '@/features/nextShift/nextShiftModel') {
         return {
-          calendarEditorUrl: () => '', directionsUrl: () => null, offlineShiftKey: (r) => `${r.shiftId}:${r.slotId}:${r.wallStart}`,
-          sanitizeConfirmedShifts: (shifts) => shifts.map((s) => ({ shiftId: s.id, slotId: 10, wallStart: '2027-01-01T09:00:00' })),
+          calendarEditorUrl: (r) => 'calendar:'+r.address, directionsUrl: (r) => r.address ? 'maps:'+r.address : null, offlineShiftKey: (r) => `${r.shiftId}:${r.slotId}:${r.wallStart}`,
+          sanitizeConfirmedShifts: (shifts) => shifts.map((s) => ({ shiftId: s.id, slotId: 10, wallStart: s.wallStart || '2027-01-01T09:00:00', address: s.address })),
           upcomingShifts: (r) => r,
         };
       }
@@ -76,8 +76,9 @@ function loadSequenceHelper() {
     Date, Promise, Array,
   };
   runInNewContext(js, scope);
-  return scope.exports.loadNextShiftsSequence;
+  return scope.exports;
 }
+function loadSequenceHelper() { return loadSequenceModule().loadNextShiftsSequence; }
 
 test('readConfirmedShiftSnapshot returns null on storage rejection without throwing', async () => {
   const storageMock = { getItem: async () => { throw new Error('Simulated AsyncStorage rejection'); } };
@@ -146,4 +147,43 @@ test('stale user completion rejected when user changes mid-flight', async () => 
     onError: () => {},
   });
   assert.equal(liveCalled, false);
+});
+
+const displayed = { shiftId: 77, slotId: 10, wallStart: '2027-01-01T09:00:00', address: 'Stale address' };
+const liveBooking = { id: 77, assignedOccurrences: [{ slotId: 10 }], address: 'Current address' };
+
+for (const kind of ['calendar', 'directions']) {
+  test(kind+' uses the freshly verified booking, never the cached address', async () => {
+    const { openVerifiedShiftLink } = loadSequenceModule();
+    const opened = [];
+    const result = await openVerifiedShiftLink({
+      row: displayed, kind, userId: 42, isCurrent: () => true,
+      fetchLive: async () => [liveBooking], openLink: async url => opened.push(url),
+    });
+    assert.equal(result, 'opened');
+    assert.deepEqual(opened, [(kind === 'calendar' ? 'calendar:' : 'maps:')+'Current address']);
+  });
+}
+
+test('cancelled, changed-date and legacy incomplete bookings cannot launch external links', async () => {
+  const { openVerifiedShiftLink } = loadSequenceModule();
+  for (const rows of [[], [{...liveBooking, wallStart: '2027-01-02T09:00:00'}], [{ id: 77 }]]) {
+    const result = await openVerifiedShiftLink({
+      row: displayed, kind: 'directions', userId: 42, isCurrent: () => true,
+      fetchLive: async () => rows, openLink: async () => assert.fail('stale booking opened'),
+    });
+    assert.equal(result, 'unavailable');
+  }
+});
+
+test('offline failure and account changes fail closed before any external handoff', async () => {
+  const { openVerifiedShiftLink } = loadSequenceModule();
+  let current = true;
+  const options = {
+    row: displayed, kind: 'calendar', userId: 42, isCurrent: () => current,
+    openLink: async () => assert.fail('unverified booking opened'),
+  };
+  assert.equal(await openVerifiedShiftLink({...options, fetchLive: async () => { throw Error('offline'); }}), 'failed');
+  assert.equal(await openVerifiedShiftLink({...options, fetchLive: async () => { current = false; return [liveBooking]; }}), 'stale-session');
+  assert.equal(await openVerifiedShiftLink({...options, fetchLive: async () => assert.fail('old session fetched')}), 'stale-session');
 });
