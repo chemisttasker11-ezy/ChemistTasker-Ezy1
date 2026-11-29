@@ -38,7 +38,7 @@ export function ReducedDatesReview({ option, onSaved }: {
                         : [...current, row.occurrenceId])}
                 />
             ))}
-            {option.reducedDateProposal && <Text>Waiting for the worker to agree to the revised dates.</Text>}
+            {option.reducedDateProposal && <Text accessibilityLiveRegion="polite">Waiting for the worker to agree to the revised dates. Respond by {new Date(option.reducedDateProposal.expiresAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })} (your local time).</Text>}
             {error && <Text accessibilityRole="alert">{error}</Text>}
             <Button onPress={() => void submit()} loading={saving}
                 disabled={saving || selected.length === 0 || selected.length >= option.occurrences.length}>

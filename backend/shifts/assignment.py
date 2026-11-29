@@ -55,6 +55,20 @@ def check_shift_offer_credentials(worker, shift, *, manager=False, schedule_rech
     )
 
 
+def lock_public_shift_for_manager(*, actor, shift_id):
+    """Lock a public posted shift in the caller's transaction, before resolving a candidate."""
+    from organizations.access import user_can_manage_pharmacy
+    from rest_framework.exceptions import PermissionDenied
+
+    shift = Shift.objects.select_for_update().filter(
+        pk=shift_id, is_roster_container=False, visibility='PLATFORM',
+        dedicated_user__isnull=True, public_hidden_at__isnull=True,
+    ).first()
+    if not shift or not user_can_manage_pharmacy(actor, shift.pharmacy):
+        raise PermissionDenied('Choose a public shift at a pharmacy you manage.')
+    return shift
+
+
 @transaction.atomic
 def offer_shift(*, shift, candidate, slot_id, slot_date=None):
     """Offer the shift (or one slot) to a candidate, who must confirm before any assignment exists. A pending offer
@@ -99,13 +113,17 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None):
             raise ShiftActionRefused('This slot is already locked or awaiting payment.')
     elif shift.single_user_only:
         if shift.is_roster_container:
-            locked = any(slot_locked_for_shift_offer(shift=shift, slot=slot) for slot in shift.slots.all())
-        else:
+            locked_slot = next(
+                (slot for slot in shift.slots.all() if slot_locked_for_shift_offer(shift=shift, slot=slot)),
+                None,
+            )
+            if locked_slot:
+                raise ShiftActionRefused('This shift is already locked or awaiting payment.')
+        elif shift.slots.exists():
             from shifts.pricing import expand_shift_slots
 
-            locked = shift.slots.exists() and not open_posted_occurrences(shift, expand_shift_slots(shift))
-        if locked:
-            raise ShiftActionRefused('This shift is already locked or awaiting payment.')
+            if not open_posted_occurrences(shift, expand_shift_slots(shift)):
+                raise ShiftActionRefused('This shift is already locked or awaiting payment.')
 
     now = timezone.now()
     existing_offers = ShiftOffer.objects.filter(
@@ -219,10 +237,6 @@ def roster_direct_staff(*, shift, candidate, assignments):
     with transaction.atomic():
         # Match offer finalization's Shift -> Slot order; an insert's deferred Shift FK otherwise deadlocks.
         shift = get_object_or_404(Shift.objects.select_for_update(), pk=shift.pk)
-        # Attendance backfills record worked time and use the default visibility.
-        if (shift.visibility == 'PLATFORM' and not shift.is_roster_container
-                and not shift.provisional_backfills.exists()):
-            raise ShiftActionRefused('Send a public shift offer so the worker can agree before you confirm.')
         for entry in assignments:
             slot_id = entry.get('slot_id')
             slot_date = entry.get('slot_date')
@@ -236,6 +250,16 @@ def roster_direct_staff(*, shift, candidate, assignments):
             except ValueError:
                 raise ShiftActionRefused('Invalid slot_date format, use YYYY-MM-DD')
 
+            if shift.visibility == 'PLATFORM' and not shift.is_roster_container:
+                # An approved attendance backfill records work already performed.
+                # Re-saving that exact existing worker/occurrence is not a new
+                # public booking. Never allow a new row or a different worker
+                # through this exception (owner decision 70).
+                if not ShiftSlotAssignment.objects.filter(
+                    shift=shift, slot=slot, slot_date=slot_date, user=candidate,
+                    source_offer__isnull=True, provisional_backfills__status='APPROVED',
+                ).exists():
+                    raise ShiftActionRefused('Send a public shift offer so the worker can agree before you confirm.')
             try:
                 guard_roster_assignment(shift=shift, slot=slot, slot_date=slot_date, candidate=candidate)
                 assignment_defaults = staff_assignment_defaults(
@@ -299,7 +323,9 @@ def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None
     target_date = slot_date or getattr(slot, "date", None)
     assignment_qs = ShiftSlotAssignment.objects.filter(shift=shift, slot=slot)
     if target_date:
-        assignment_qs = assignment_qs.filter(slot_date=target_date)
+        assignment_qs = assignment_qs.filter(
+            Q(slot_date=target_date) | Q(slot_date__isnull=True, slot__date=target_date)
+        )
     if assignment_qs.exists():
         return True
     pending_qs = ShiftOffer.objects.filter(

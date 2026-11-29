@@ -45,6 +45,42 @@ class CheckoutReservationTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         return alert
 
+    def test_return_status_is_attempt_scoped_and_requires_committed_booking(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        self.assertEqual(self.charge(platform='mobile').status_code, 200)
+        attempt = self.attempt()
+        for key, expected in (('success_url', 'success'), ('cancel_url', 'cancel')):
+            query = parse_qs(urlsplit(attempt.parameters[key]).query)
+            self.assertEqual(query['payment'], [expected])
+            self.assertEqual(query['checkout_id'], [str(attempt.pk)])
+            self.assertEqual(query['shift_id'], [str(self.shift.pk)])
+        url = reverse('api_v1:billing:fulfillment_checkout_status', args=[self.shift.pk, attempt.pk])
+        self.assertEqual(client_for(self.worker).get(url).status_code, 403)
+        wrong_shift = reverse('api_v1:billing:fulfillment_checkout_status', args=[self.shift.pk + 100000, attempt.pk])
+        self.assertEqual(self.client.get(wrong_shift).status_code, 404)
+        self.assertEqual(self.client.get(url).data['status'], 'pending')
+        self.assertEqual(ShiftPayment.objects.count(), 0)
+        self.checkout.assert_called_once()
+        self.pay()
+        response = self.client.get(url)
+        self.assertEqual(response.data['status'], 'booked')
+        self.assertEqual(response['Cache-Control'], 'no-store')
+        ShiftSlotAssignment.objects.filter(source_offer=self.offer).delete()
+        self.assertEqual(self.client.get(url).data['status'], 'reconciliation')
+        ShiftPayment.objects.update(status='refunded')
+        self.assertEqual(self.client.get(url).data['status'], 'refunded')
+
+    def test_return_status_never_claims_failed_selection_is_booked(self):
+        self.assertEqual(self.charge().status_code, 200)
+        attempt = self.attempt()
+        deadline = timezone.now() - timedelta(minutes=1)
+        ShiftOffer.objects.filter(pk=self.offer.pk).update(pay_by_at=deadline)
+        self.pay(completed_at=deadline + timedelta(seconds=5))
+        url = reverse('api_v1:billing:fulfillment_checkout_status', args=[self.shift.pk, attempt.pk])
+        self.assertEqual(self.client.get(url).data['status'], 'reconciliation')
+        self.assertFalse(ShiftSlotAssignment.objects.exists())
+
     def test_late_paid_completion_needs_refund_before_expiry_job_runs(self):
         self.assertEqual(self.charge().status_code, 200)
         deadline = timezone.now() - timedelta(minutes=1)
@@ -139,7 +175,7 @@ class CheckoutReservationTests(TestCase):
 
     def test_deadline_expiry_reopens_only_to_existing_audience_and_notifies_once(self):
         from billing.tasks import expire_payment_reservations
-        from notifications.models import Notification
+        from notifications.models import AlertEvent, Notification
         from shifts.assignment import slot_locked_for_shift_offer
         from shifts.escalation import auto_escalate_due_shifts
 
@@ -154,12 +190,15 @@ class CheckoutReservationTests(TestCase):
         ShiftOffer.objects.filter(pk=self.offer.pk).update(pay_by_at=now + timedelta(minutes=1))
         self.assertTrue(slot_locked_for_shift_offer(shift=self.shift, slot=self.slot))
         expired = fixtures._StripeObject(id='cs_test', status='expired', payment_status='unpaid')
-        with patch('billing.stripe_support.stripe.checkout.Session.retrieve', return_value=expired) as retrieve:
+        with patch('billing.stripe_support.stripe.checkout.Session.retrieve', return_value=expired) as retrieve, \
+                patch('notifications.alerts.queue_alert_email') as queued, \
+                self.captureOnCommitCallbacks(execute=True):
             expire_payment_reservations.run()
             retrieve.assert_not_called()
             ShiftOffer.objects.filter(pk=self.offer.pk).update(pay_by_at=now - timedelta(minutes=1))
             expire_payment_reservations.run()
             expire_payment_reservations.run()
+            self.assertFalse(AlertEvent.objects.filter(kind='offer_expired').exists())
         retrieve.assert_called_once_with('cs_test')
         auto_escalate_due_shifts(timezone.now())
         self.shift.refresh_from_db()
@@ -170,8 +209,12 @@ class CheckoutReservationTests(TestCase):
         self.assertEqual(self.offer.status, ShiftOffer.Status.EXPIRED)
         self.assertEqual(self.shift.payment_status, 'NOT_REQUIRED')
         self.assertEqual((self.shift.visibility, self.shift.escalation_level), ('LOCUM_CASUAL', 1))
-        self.assertCountEqual(Notification.objects.filter(payload__notification_kind='shift_payment_expired')
-                              .values_list('user_id', flat=True), [self.owner.pk, self.worker.pk])
+        events = AlertEvent.objects.filter(kind='offer_expired')
+        self.assertCountEqual(events.values_list('user_id', flat=True), [self.owner.pk, self.worker.pk])
+        self.assertCountEqual(Notification.objects.filter(payload__kind='offer_expired').values_list('user_id', flat=True),
+                              [self.owner.pk, self.worker.pk])
+        self.assertCountEqual([c.args[0] for c in queued.call_args_list], list(events.values_list('pk', flat=True)))
+        self.assertFalse(Notification.objects.filter(payload__notification_kind='shift_payment_expired').exists())
         self.assertFalse(ShiftPayment.objects.exists())
 
     def test_due_offer_expires_without_ever_starting_checkout(self):

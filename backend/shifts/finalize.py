@@ -5,13 +5,14 @@ from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from datetime import datetime, timedelta
 from decimal import Decimal
 from django.db import OperationalError, transaction
+from django.db.models import Q
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from organizations.timezone import get_pharmacy_timezone
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role
 from shifts.assignment import check_shift_offer_credentials
-from shifts.booking import ensure_worker_booking_available, lock_booking_profiles, lock_booking_workers
+from shifts.booking import ensure_worker_booking_available, lock_booking_profiles, lock_booking_workers, validate_posted_booking_credentials
 from shifts.engagement import KIND_STAFF_EMPLOYMENT, staff_assignment_defaults, shift_engagement_terms_version
 from shifts.events import before_fulfillment, publish_booking_alert, publish_active_shift_alert, local_path
 from shifts.notifications import notify_worker_credentials
@@ -24,6 +25,40 @@ class BookingRosterBusy(ValidationError):
 
 def offer_occurrence_key(offer):
     return offer.slot_id, offer.offered_slot_date
+
+
+def publish_filled_application_alerts(shift, expanded, booked):
+    """Tell applicants without offers only when their entire remaining scope is filled.
+
+    Interest is shift- or slot-scoped, not date-scoped. A partial booking must
+    not tell someone that their still-open dates have been filled. The interest
+    row provides a stable key across retries and allows a genuinely new application.
+    """
+    from shifts.emails import worker_interests_url
+    from shifts.models import ShiftInterest
+
+    zone = get_pharmacy_timezone(shift.pharmacy)
+    now = timezone.now()
+    future = {(row['slot'].pk, row['date']) for row in expanded
+              if datetime.combine(row['date'], row['start_time'], zone) > now}
+    if not future and expanded:
+        return
+    # Someone with an offer receives the offer lifecycle, not a second alert
+    # for the same application. Never put the winner or pharmacy in the alert.
+    offered_users = shift.offers.values_list('user_id', flat=True)
+    interests = ShiftInterest.objects.filter(
+        shift=shift, user__is_active=True,
+    ).exclude(user_id__in=offered_users).select_related('user').order_by('pk')
+    for interest in interests:
+        relevant = future if interest.slot_id is None else {
+            pair for pair in future if pair[0] == interest.slot_id
+        }
+        if (relevant and relevant <= booked) or (not expanded and interest.slot_id is None):
+            publish_booking_alert(
+                event_key=f'application:{interest.pk}:not-selected',
+                kind='application_not_selected', recipient_ids=[interest.user_id],
+                action_url=local_path(worker_interests_url(interest.user)),
+            )
 
 
 def expire_competing_offers(shift, offers):
@@ -45,6 +80,7 @@ def expire_competing_offers(shift, offers):
                     recipient_ids=[competitor.user_id],
                     action_url=local_path(worker_offer_url(competitor.user, shift, competitor)),
                 )
+        publish_filled_application_alerts(shift, expanded, booked)
         return
     for offer in offers:
         slot_id, slot_date = offer_occurrence_key(offer)
@@ -89,38 +125,7 @@ def _check_fulfillment_credentials(offer, occurrences):
         # Paid fulfillment reconciles a refused booking through its existing validation path.
         raise ValidationError(exc.detail) from exc
     notify_worker_credentials(offer.shift, offer.user, credentials)
-    shift = offer.shift
-    if shift.is_roster_container:
-        return
-    if not offer.user.is_active or not _user_can_perform_shift_role(offer.user, shift.role_needed):
-        raise ValidationError({'code': 'worker_ineligible', 'detail': 'The worker can no longer perform this role.'})
-
-    if shift.visibility == 'PLATFORM' and uses_posted_booking_policy(offer):
-        from onboarding.services.indemnity import indemnity_status
-        from onboarding.services.skill_identity import evaluate_match
-        from onboarding.services.work_profile import current_worker_profile
-        from shifts.engagement import direct_pharmacy_staff_membership
-
-        profile = current_worker_profile(offer.user)
-        if not profile and offer.user.role in ('EXPLORER', 'OWNER'):
-            from onboarding.models import ExplorerOnboarding, OwnerOnboarding
-
-            model = ExplorerOnboarding if offer.user.role == 'EXPLORER' else OwnerOnboarding
-            profile = model.objects.filter(user=offer.user).first()
-        if not profile or not profile.gov_id_verified:
-            raise ValidationError({'code': 'worker_id_required', 'detail': 'The worker must have verified identity.'})
-        if any(indemnity_status(profile, row['date']) in ('missing', 'expired') for row in occurrences
-               if hasattr(profile, 'indemnity_certificate')):
-            raise ValidationError({'code': 'worker_indemnity_required',
-                                   'detail': 'The worker must have current indemnity for the booked dates.'})
-        if shift.must_have and not evaluate_match(shift.must_have, [], getattr(profile, 'skills', []))['matches_required']:
-            raise ValidationError({'code': 'worker_requirements_unmet',
-                                   'detail': 'The worker no longer meets the required skills.'})
-        is_own_staff = bool(direct_pharmacy_staff_membership(user=offer.user, pharmacy=shift.pharmacy))
-        if (offer.engagement_kind == KIND_STAFF_EMPLOYMENT) != is_own_staff:
-            raise ValidationError({'code': 'staff_membership_changed',
-                                   'detail': 'The worker’s employment relationship changed. Review new terms.'})
-
+    validate_posted_booking_credentials(offer, occurrences)
 
 
 def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_completed_at=None):
@@ -149,7 +154,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         occurrences = list(accepted_occurrences(offer, expand_shift_slots(shift)))
         accepted_pairs = accepted_occurrence_pairs(offer)
         matched_pairs = {(str(row['slot'].pk), str(row['date'])) for row in occurrences}
-        if shift.slots.exists() and (not matched_pairs or (accepted_pairs and accepted_pairs != matched_pairs)):
+        if (accepted_pairs and accepted_pairs != matched_pairs) or (shift.slots.exists() and not matched_pairs):
             raise ValidationError({'detail': 'The accepted shift occurrences are no longer available.'})
 
         if not shift.is_roster_container and not occurrences and shift.offers.filter(
@@ -159,7 +164,9 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
 
         new_occurrences = []
         for entry in occurrences:
-            existing = ShiftSlotAssignment.objects.filter(slot=entry['slot'], slot_date=entry['date']).first()
+            existing = ShiftSlotAssignment.objects.filter(slot=entry['slot']).filter(
+                Q(slot_date=entry['date']) | Q(slot_date__isnull=True, slot__date=entry['date']),
+            ).first()
             if existing and existing.source_offer_id != offer.pk:
                 raise ValidationError({'code': 'booking_selection_unavailable',
                                        'detail': 'This shift occurrence is already assigned.'})

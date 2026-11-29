@@ -6,7 +6,7 @@ from notifications.models import Notification
 from shifts.models import ShiftInterest, ShiftOffer, ShiftProfileAccessAudit
 from shifts.test_shift_actions_contract import ShiftActionFixture, DAY
 from workforce.models import RosterPeriod
-from workforce.roster.publication import _notify_roster_publication
+from workforce.roster.publication import notify_roster_publication
 
 
 class OperationalOutageContracts(ShiftActionFixture):
@@ -15,16 +15,19 @@ class OperationalOutageContracts(ShiftActionFixture):
         monday = DAY - timedelta(days=DAY.weekday())
         period = RosterPeriod.objects.create(pharmacy=self.pharmacy, week_start=monday,
             created_by=self.owner)
-        from notifications.services import notify_users
-        def deliver(ids, **kwargs):
-            if ids == [workers[0].pk]:
+        from notifications.alerts import emit_alert
+        from notifications.models import AlertEvent
+        def deliver(**kwargs):
+            if kwargs['recipient_ids'] == [workers[0].pk]:
                 raise RuntimeError('first recipient unavailable')
-            return notify_users(ids, **kwargs)
-        with patch('notifications.services.notify_users', side_effect=deliver) as notify, patch(
-                'notifications.services._broadcast'), patch('notifications.services._send_expo_push'):
-            _notify_roster_publication(period.pk, [worker.pk for worker in workers], 3)
+            return emit_alert(**kwargs)
+        with patch('notifications.alerts.emit_alert', side_effect=deliver) as notify:
+            notify_roster_publication(period.pk, [worker.pk for worker in workers], 3)
         self.assertEqual(notify.call_count, 2)
-        self.assertTrue(Notification.objects.filter(user=workers[1], payload__revision_number=3).exists())
+        event = AlertEvent.objects.get(user=workers[1], event_key=f'roster:{period.pk}:publication:3')
+        self.assertEqual(event.kind, 'roster_republished')
+        self.assertEqual(event.notification.user_id, workers[1].pk)
+        self.assertEqual(event.email_status, 'pending')
 
     def test_buzz_uncertain_queue_failure_keeps_existing_cooldown_for_decision(self):
         shift = self.shift()

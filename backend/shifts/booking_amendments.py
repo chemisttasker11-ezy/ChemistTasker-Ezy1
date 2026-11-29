@@ -1,5 +1,6 @@
 """Versioned consent for amendments to already confirmed posted work."""
 from datetime import datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -19,12 +20,36 @@ from shifts.models import ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.occurrences import uses_posted_booking_policy
 
 
+def agreed_pay_estimate(assignment, terms):
+    """Estimate base pay at the frozen hourly rate, not a payroll calculation.
+
+    The plan's agreed rate stays fixed. Taxes, award adjustments, allowances,
+    super and invoice GST are not calculated here. Do not invent a rate when
+    the assignment has none. Planned breaks are excluded from the estimate.
+    """
+    if assignment.unit_rate is None or assignment.unit_rate <= 0:
+        return None
+    day = assignment.slot_date or assignment.slot.date
+    start = TimeField().run_validation(terms['start_time'])
+    end = TimeField().run_validation(terms['end_time'])
+    start_at = datetime.combine(day, start)
+    end_at = datetime.combine(day, end)
+    if end_at <= start_at:
+        end_at += timedelta(days=1)
+    seconds = Decimal(str((end_at - start_at).total_seconds())) - Decimal(terms['break_minutes']) * 60
+    if seconds <= 0:
+        return None
+    return str((assignment.unit_rate * seconds / Decimal(3600)).quantize(
+        Decimal('0.01'), rounding=ROUND_HALF_UP,
+    ))
+
+
 def amendment_terms(assignment):
     slot = assignment.slot
     proposal = assignment.booking_amendment or {}
     current = (assignment.engagement_terms_snapshot or {}).get('agreed_booking_changes') or {}
     offer = assignment.source_offer
-    return {
+    state = {
         'occurrence_id': f'{slot.pk}:{assignment.slot_date or slot.date}',
         'start_time': current.get('start_time') or str((offer and offer.offered_start_time) or slot.start_time),
         'end_time': current.get('end_time') or str((offer and offer.offered_end_time) or slot.end_time),
@@ -33,6 +58,13 @@ def amendment_terms(assignment):
         'version': current.get('version', ''),
         'proposal': proposal if proposal and parse_datetime(proposal['expires_at']) > timezone.now() else None,
     }
+    state['estimated_base_pay'] = agreed_pay_estimate(assignment, state)
+    if state['proposal']:
+        state['proposal'] = {
+            **state['proposal'],
+            'estimated_base_pay': agreed_pay_estimate(assignment, state['proposal']['terms']),
+        }
+    return state
 
 
 def upcoming_booking_changes(shift, viewer):
@@ -182,8 +214,14 @@ def decide_amendment(*, offer, actor, assignment_id, version, decision):
         occurrence_rows = [{**row, 'start_time': terms['start_time'], 'end_time': terms['end_time']}
                            if f"{row.get('slot_id')}:{row.get('date')}" == current['occurrence_id'] else row
                            for row in snapshot.get('occurrences', [])]
+        # Track when the actual reminder schedule was mutually agreed.
+        # Notes-only and end/break-only amendments preserve the start schedule.
+        reminder_schedule = snapshot.get('reminder_schedule')
+        if TimeField().run_validation(terms['start_time']) != TimeField().run_validation(current['start_time']):
+            reminder_schedule = {'version': version, 'confirmed_at': timezone.now().isoformat()}
         assignment.engagement_terms_snapshot = {
             **snapshot, 'agreed_booking_changes': {**terms, 'version': version},
+            **({'reminder_schedule': reminder_schedule} if reminder_schedule else {}),
             'occurrences': occurrence_rows,
         }
         updates.append('engagement_terms_snapshot')

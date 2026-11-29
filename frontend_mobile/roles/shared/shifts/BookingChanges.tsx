@@ -26,6 +26,7 @@ export function BookingChanges({ change, side }: Props) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const proposal = version.proposal;
+    const expiredProposal = proposal && Date.parse(proposal.expiresAt) <= Date.now();
     const date = new Date(`${version.date}T00:00:00`).toLocaleDateString('en-AU', {
         weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
     });
@@ -37,7 +38,7 @@ export function BookingChanges({ change, side }: Props) {
     }
 
     async function send(decision?: 'accept' | 'decline') {
-        if (busy || (decision && !proposal)) return;
+        if (busy || (decision && (!proposal || expiredProposal))) return;
         setBusy(true);
         setError('');
         try {
@@ -63,15 +64,22 @@ export function BookingChanges({ change, side }: Props) {
         <View style={{ gap: space.xs, padding: space.sm }}>
             <Text>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Text>
             <Text>{timed(version)}</Text>
+            {version.estimatedBasePay != null && <Text>Estimated base pay (AUD): ${version.estimatedBasePay}</Text>}
             {version.notes && <Text>{version.notes}</Text>}
             {proposal ? (
                 <>
                     <Text>Proposed change · {timed(proposal.terms)}</Text>
+                    <Text>Respond by {new Date(proposal.expiresAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })} (your local time).</Text>
+                    {expiredProposal && <Text>This proposal expired. Refresh the booking to see current terms.</Text>}
+                    <Text>{proposal.estimatedBasePay != null
+                        ? `Revised estimated base pay (AUD): ${proposal.estimatedBasePay}`
+                        : 'Revised base pay is unavailable. Confirm the pay implications before agreeing.'}</Text>
+                    <Text>Based on the agreed hourly rate and planned hours less breaks; excludes payroll adjustments, super and GST.</Text>
                     {proposal.terms.notes && <Text>{proposal.terms.notes}</Text>}
                     {proposal.proposedBy !== side ? (
                         <>
-                            <Button disabled={busy} onPress={() => void send('accept')}>Agree to change</Button>
-                            <Button disabled={busy} onPress={() => void send('decline')}>Keep agreed terms</Button>
+                            <Button disabled={busy || Boolean(expiredProposal)} onPress={() => void send('accept')}>Agree to change</Button>
+                            <Button disabled={busy || Boolean(expiredProposal)} onPress={() => void send('decline')}>Keep agreed terms</Button>
                         </>
                     ) : <Text>Waiting for the other party to respond.</Text>}
                 </>

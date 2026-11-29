@@ -260,6 +260,7 @@ CELERY_TASK_ROUTES = {
     "client_profile.tasks.run_all_verifications": {"queue": "default"},
     "client_profile.tasks.final_evaluation": {"queue": "default"},
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
+    "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
     "client_profile.tasks.run_referee_reminder": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_submitted": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_approved": {"queue": "notifications"},
@@ -269,6 +270,10 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'retry-recorded-gov-id-deletions': {
+        'task': 'onboarding.tasks.retry_gov_id_deletions',
+        'schedule': crontab(minute='*/15'),
+    },
     'deliver-pending-alert-emails': {
         'task': 'notifications.tasks.deliver_pending_alert_emails',
         'schedule': 60.0,
@@ -305,9 +310,9 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute=10),
         "options": {"queue": "notifications"},
     },
-    "shift-reminders-hourly": {
-        "task": "client_profile.tasks.send_shift_reminders",
-        "schedule": crontab(minute=15),
+    "booking-reminders-every-five-minutes": {
+        "task": "shifts.tasks.send_due_booking_reminders",
+        "schedule": 300.0,
         "options": {"queue": "notifications"},
     },
 }

@@ -79,9 +79,12 @@ class SerializerValuesOwnershipTests(SimpleTestCase):
 
         self.assertIs(async_task, canonical)
         for module in ('announcements', 'assignment', 'base', 'browse', 'cancellation', 'candidates',
-                       'counter_offers', 'emails', 'interest', 'offers', 'tasks', 'worker_requests'):
+                       'counter_offers', 'emails', 'interest', 'offers', 'worker_requests'):
             with self.subTest(module=module):
                 self.assertIs(importlib.import_module(f'shifts.{module}').async_task, canonical)
+        # Decision 51 deliberately retires the last legacy dispatch in tasks.
+        # Its deployed task identity/no-op behavior has its own regression test.
+        self.assertFalse(hasattr(importlib.import_module('shifts.tasks'), 'async_task'))
 
     def test_historical_parser_facade_owns_no_duplicate_implementation(self):
         from core import serializer_values as legacy

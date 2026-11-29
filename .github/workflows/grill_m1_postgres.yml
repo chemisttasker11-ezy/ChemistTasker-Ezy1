@@ -1,0 +1,108 @@
+name: Grill M1 PostgreSQL Triage
+
+# Development evidence for M1 and the combined Package A draft only. Never deploys or accesses staging.
+on:
+  pull_request:
+    branches:
+      - grill/codex-handover-20261129
+    paths:
+      - 'backend/**'
+      - '.github/workflows/grill_m1_postgres.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grill-m1-postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_ENV: test
+  SECRET_KEY: ci-only-grill-contract-key
+  ADMIN_URL: admin/
+  EMAIL_HOST_USER: ci@example.test
+  EMAIL_HOST_PASSWORD: ci-placeholder
+  DEFAULT_FROM_EMAIL: ci@example.test
+  RECAPTCHA_SECRET_KEY: ci-placeholder
+  AZURE_OCR_ENDPOINT: https://example.test
+  AZURE_OCR_KEY: ci-placeholder
+  SCRAPINGBEE_API_KEY: ci-placeholder
+  MOBILEMESSAGE_USERNAME: ci-placeholder
+  MOBILEMESSAGE_PASSWORD: ci-placeholder
+  MOBILEMESSAGE_SENDER: ChemistTasker
+  LOCAL_DB_NAME: chemisttasker_ci
+  LOCAL_DB_USER: postgres
+  LOCAL_DB_PASSWORD: postgres
+  LOCAL_DB_HOST: 127.0.0.1
+  LOCAL_DB_PORT: '5432'
+
+jobs:
+  postgres:
+    if: github.head_ref == 'grill/m01-booking-completion' || github.head_ref == 'grill/orchestra-package-a-candidate'
+    name: M1 PG ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: integration-baseline
+            ref: 7dd48c6b75bf96a37f8c7efbea01db5a365ba32c
+          - target: candidate
+            ref: ${{ github.event.pull_request.head.sha }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: chemisttasker_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d chemisttasker_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - name: Record tested commit
+        run: git rev-parse HEAD
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install pinned dependencies
+        id: install
+        run: pip install -r backend/requirements.txt
+      - name: M1 focused booking, refund, permission and alert contracts
+        if: matrix.target == 'candidate'
+        run: >-
+          python backend/manage.py test
+          billing.test_posted_booking_policy
+          billing.test_checkout_reservations_postgres
+          billing.test_checkout_reservations
+          billing.test_fulfillment_confirmation
+          shifts.test_claim_eligibility
+          shifts.test_assignment_protection
+          shifts.test_ahpra_application_gates
+          notifications.test_alert_foundation
+          workforce.tests.test_assignment_freeze
+          core.test_serializer_decomposition
+          core.test_backend_ownership_boundaries
+          --settings=core.postgres_test_settings --verbosity=2 --noinput
+      - name: Combined Package A targeted backend contracts and migration drift
+        if: always() && steps.install.outcome == 'success' && matrix.target == 'candidate' && github.head_ref == 'grill/orchestra-package-a-candidate'
+        run: |
+          python backend/manage.py makemigrations --check --dry-run --settings=core.postgres_test_settings
+          python backend/manage.py test onboarding.test_gov_id_deletion marketplace.tests workforce.tests.test_timesheets workforce.tests.test_roster_revision shifts.test_booking_reminders --settings=core.postgres_test_settings --verbosity=2 --noinput
+      - name: Identical broad PostgreSQL suite for baseline comparison
+        if: always() && steps.install.outcome == 'success'
+        run: >-
+          python backend/manage.py test
+          billing shifts workforce talent client_profile
+          --settings=core.postgres_test_settings --verbosity=2 --noinput

@@ -1075,6 +1075,7 @@ export interface ShiftBookingChangeTermsApi {
     notes: string;
 }
 export interface ShiftBookingChangeStateApi extends ShiftBookingChangeTermsApi {
+    estimated_base_pay?: string | null;
     occurrence_id: string;
     version: string;
     proposal?: {
@@ -1082,6 +1083,7 @@ export interface ShiftBookingChangeStateApi extends ShiftBookingChangeTermsApi {
         expires_at: string;
         proposed_by: 'manager' | 'worker';
         terms: ShiftBookingChangeTermsApi;
+        estimated_base_pay?: string | null;
     } | null;
 }
 export interface ShiftBookingChangeApi extends ShiftBookingChangeStateApi {

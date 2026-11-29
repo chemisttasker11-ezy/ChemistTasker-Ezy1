@@ -15,11 +15,12 @@ def accepted_occurrence_pairs(offer):
 
 def accepted_occurrences(offer, expanded):
     accepted = accepted_occurrence_pairs(offer)
+    explicitly_selected = 'booking_occurrence_ids' in (offer.engagement_terms_snapshot or {})
     for row in expanded:
         slot_id, work_date = row['slot'].pk, row['date']
         if offer.slot_id and slot_id != offer.slot_id:
             continue
-        if accepted and (str(slot_id), str(work_date)) not in accepted:
+        if (explicitly_selected or accepted) and (str(slot_id), str(work_date)) not in accepted:
             continue
         if offer.slot_id and offer.offered_slot_date and work_date != offer.offered_slot_date:
             continue

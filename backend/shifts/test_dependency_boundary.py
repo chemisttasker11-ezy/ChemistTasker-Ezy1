@@ -16,7 +16,7 @@ from shifts.context import json_list
 DISPATCH_MODULES = (
     'announcements', 'assignment', 'base', 'browse', 'cancellation',
     'candidates', 'counter_offers', 'emails', 'interest', 'offers',
-    'tasks', 'worker_requests',
+    'worker_requests',
 )
 
 
@@ -107,6 +107,23 @@ class ShiftQueueBoundaryTests(TestCase):
                 self.assertEqual(len(callbacks), 1)
                 callbacks[0]()
                 self.assertEqual(notice.call_args.args[0]['action_url'], '/shift/7')
+
+    def test_retired_shift_reminder_keeps_registration_without_dispatching_legacy_email(self):
+        from client_profile.tasks import send_shift_reminders as legacy
+        from shifts import tasks
+
+        self.assertIs(legacy, tasks.send_shift_reminders)
+        self.assertEqual(legacy.name, 'client_profile.tasks.send_shift_reminders')
+        self.assertFalse(hasattr(tasks, 'async_task'))
+        with mock.patch.object(current_app, 'send_task') as send, mock.patch(
+            'users.tasks._dispatch_notification',
+        ) as notice, mock.patch('shifts.reminders.emit_due_booking_reminders') as modern:
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                self.assertIsNone(legacy.run())
+            self.assertEqual(callbacks, [])
+            send.assert_not_called()
+            notice.assert_not_called()
+            modern.assert_not_called()
 
     def test_queue_outage_keeps_exception_and_existing_callback_order_for_every_binding(self):
         for module in DISPATCH_MODULES:

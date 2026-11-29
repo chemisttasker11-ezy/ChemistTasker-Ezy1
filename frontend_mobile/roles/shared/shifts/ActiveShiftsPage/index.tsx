@@ -22,6 +22,7 @@ import {
     postedBookingSelection,
     resumeFulfillmentCheckout,
     expireFulfillmentCheckout,
+    getFulfillmentCheckoutStatus,
     buzzShiftOffer,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
@@ -104,6 +105,8 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
     const [snackbarMessage, setSnackbarMessage] = useState('');
     const [pillPayingShiftId, setPillPayingShiftId] = useState<number | null>(null);
     const [paymentSlotSelection, setPaymentSlotSelection] = useState<Record<number, number[]>>({});
+    const [bookingConfirmation, setBookingConfirmation] = useState<{ shift: Shift; offerIds: number[]; context: string } | null>(null);
+    const [confirmingBooking, setConfirmingBooking] = useState(false);
     // Do not start duplicate fulfilment attempts from rapid taps. The backend
     // remains responsible for durable payment/booking idempotency.
     const paymentBusyRef = useRef(false);
@@ -234,7 +237,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         }
     }, [loadShifts, showSnackbar]);
 
-    const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
+    const submitCardPayment = useCallback(async (shift: Shift, offerIds: number[] = []) => {
         if (paymentBusyRef.current) return;
         const requestedContext = paymentContextRef.current;
         const current = () => paymentContextRef.current === requestedContext;
@@ -286,6 +289,28 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             paymentBusyRef.current = false;
         }
     }, [loadShifts, showSnackbar]);
+
+    const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
+        if (paymentBusyRef.current || !offerIds.length) return;
+        const selection = postedBookingSelection(shift, offerIds);
+        if (selection.mixed) return;
+        if (selection.confirmationMethod) {
+            setBookingConfirmation({ shift, offerIds: [...offerIds], context: paymentContextRef.current });
+            return;
+        }
+        await submitCardPayment(shift, offerIds);
+    }, [submitCardPayment]);
+    const confirmBooking = useCallback(async () => {
+        if (!bookingConfirmation || bookingConfirmation.context !== paymentContextRef.current || paymentBusyRef.current) return;
+        setConfirmingBooking(true);
+        try { await submitCardPayment(bookingConfirmation.shift, bookingConfirmation.offerIds); }
+        finally {
+            if (bookingConfirmation.context === paymentContextRef.current) {
+                setConfirmingBooking(false);
+                setBookingConfirmation(null);
+            }
+        }
+    }, [bookingConfirmation, submitCardPayment]);
 
     const {
         counterOffersByShift,
@@ -1076,6 +1101,17 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             </ScrollView>
 
             <ConfirmDialog
+                open={Boolean(bookingConfirmation && bookingConfirmation.context === paymentContext)}
+                title="Confirm booking without a platform fee?"
+                body="This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming."
+                confirmLabel="Confirm booking"
+                busyLabel="Confirming…"
+                busy={confirmingBooking}
+                destructive={false}
+                onClose={() => { if (!paymentBusyRef.current) setBookingConfirmation(null); }}
+                onConfirm={() => void confirmBooking()}
+            />
+            <ConfirmDialog
                 open={deleteConfirmDialog.open}
                 title="Delete Shift"
                 body="Are you sure you want to delete this shift? This action cannot be undone."
@@ -1139,25 +1175,55 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
     );
 };
 
+function CheckoutReturnNotice({ shiftId, checkoutId }: { shiftId: number | null; checkoutId: string | null }) {
+    const [revision, setRevision] = useState(0);
+    const [message, setMessage] = useState('Checking recorded booking status…');
+    useEffect(() => {
+        let current = true;
+        if (!shiftId || !checkoutId) {
+            setMessage('Checkout returned without a reference. Review confirmed bookings before taking further payment action.');
+            return;
+        }
+        setMessage('Checking recorded booking status…');
+        getFulfillmentCheckoutStatus(shiftId, checkoutId).then(result => {
+            if (current) setMessage(result.message);
+        }).catch(() => {
+            if (current) setMessage('Unable to verify this checkout. Refresh its status before paying again.');
+        });
+        return () => { current = false; };
+    }, [shiftId, checkoutId, revision]);
+    return <View style={styles.stateCard}>
+        <Text accessibilityLiveRegion="polite">{message}</Text>
+        {shiftId && checkoutId ? <ScalePressable accessibilityRole="button" accessibilityLabel="Refresh checkout status"
+            onPress={() => setRevision(v => v + 1)}><Text style={{ padding: 12 }}>Refresh status</Text></ScalePressable> : null}
+    </View>;
+}
+
 // GAP 1 FIX: Key the whole centre by surface.scopeKey + shiftId so cards and dialogs never survive scope/shift changes
 const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, title = 'Active Shifts' }) => {
     const surface = useShiftSurface();
-    const params = useLocalSearchParams<{ shift_id?: string; slot_id?: string; notification_id?: string; _ntf?: string }>();
+    const { user } = useAuth();
+    const params = useLocalSearchParams<{ shift_id?: string; slot_id?: string; notification_id?: string; _ntf?: string; payment?: string; checkout_id?: string }>();
     const activeShiftId = positiveShiftLinkId(params.shift_id) ?? shiftId;
     const slotId = positiveShiftLinkId(params.slot_id);
     const notificationKey = params.notification_id ?? params._ntf ?? null;
     const centreKey = buildActiveShiftsScopeKey(surface.scopeKey, activeShiftId);
 
-    return (
-        <ActiveShiftsCentre
-            key={centreKey}
-            surface={surface}
-            shiftId={activeShiftId}
-            routeSlotId={slotId}
-            notificationKey={notificationKey}
-            title={title}
-        />
-    );
+    const centre = <ActiveShiftsCentre
+        key={centreKey}
+        surface={surface}
+        shiftId={activeShiftId}
+        routeSlotId={slotId}
+        notificationKey={notificationKey}
+        title={title}
+    />;
+    if (surface.ready && surface.canManageShifts && ['success', 'cancel', 'cancelled'].includes(params.payment ?? '')) {
+        return <View style={{ flex: 1 }}>
+            <CheckoutReturnNotice key={`${user?.id}:${centreKey}:${params.checkout_id}`} shiftId={activeShiftId} checkoutId={params.checkout_id ?? null} />
+            {centre}
+        </View>;
+    }
+    return centre;
 };
 
 export default ActiveShiftsPage;

@@ -442,13 +442,14 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                         work_date=offer.offered_slot_date, start_time=offer.offered_start_time)
                     offer.pay_by_at = min(deadline, offer.expires_at or deadline)
                 offer.save(update_fields=['status', 'pay_by_at', 'updated_at'])
-                from shifts.notifications import shift_manager_recipients
+                if not shift.is_roster_container:
+                    from shifts.notifications import shift_manager_recipients
+                    from shifts.events import publish_active_shift_alert
 
-                from shifts.events import publish_active_shift_alert
-                publish_active_shift_alert(
-                    event_key=f'offer:{offer.pk}:accepted', kind='acceptance_awaiting_payment',
-                    users=shift_manager_recipients(shift), shift=shift,
-                )
+                    publish_active_shift_alert(
+                        event_key=f'offer:{offer.pk}:accepted', kind='acceptance_awaiting_payment',
+                        users=shift_manager_recipients(shift), shift=shift,
+                    )
                 if shift.payment_status != 'PENDING':
                     shift.payment_status = 'PENDING'
                     shift.save(update_fields=['payment_status'])
@@ -473,7 +474,8 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         def send_acceptance_notifications():
             from shifts.events import booking_catalogue_handles_delivery
 
-            if requires_manager_confirmation and booking_catalogue_handles_delivery():
+            if (requires_manager_confirmation and not shift.is_roster_container
+                    and booking_catalogue_handles_delivery()):
                 return
             def enqueue_confirmation_email(**kwargs):
                 def enqueue():

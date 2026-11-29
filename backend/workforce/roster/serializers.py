@@ -160,16 +160,9 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
         }
 
     def get_leave_request(self, obj):
-        from workforce.models import WorkforceLeaveRequest
+        from workforce.leave_service import leave_for_assignment
 
-        leave = WorkforceLeaveRequest.objects.filter(
-            slot_assignment=obj,
-            user_id=obj.user_id,
-            status__in=[
-                WorkforceLeaveRequest.Status.PENDING,
-                WorkforceLeaveRequest.Status.APPROVED,
-            ],
-        ).order_by("-created_at", "-id").first()
+        leave = leave_for_assignment(obj)
         if leave:
             return {
                 "id": leave.id,

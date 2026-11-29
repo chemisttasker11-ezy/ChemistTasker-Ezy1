@@ -6,6 +6,7 @@ export const API_ENDPOINTS = {
     // Auth
     login: '/users/login/',
     register: '/users/register/',
+    correctRegistrationEmail: '/users/change-registration-email/',
     refresh: '/users/token/refresh/',
     verifyOtp: "/users/verify-otp/",
     resendOtp: "/users/resend-otp/",

@@ -18,6 +18,7 @@ CATALOGUE = {
     'acceptance_awaiting_payment': ('money', True, 'Payment is needed to confirm a booking'),
     'booking_confirmed': ('confirmations', True, 'A booking was confirmed'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
+    'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
     'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
     'suspension_cancellation_confirmed': ('confirmations', True, 'A booking cancellation was confirmed'),
     'duplicate_payment_refund': ('money', True, 'A duplicate payment refund was initiated'),
@@ -26,6 +27,8 @@ CATALOGUE = {
     'reduced_date_declined': ('offers', False, 'A booking date change was declined'),
     'roster_published': ('roster', False, 'Your roster was published'),
     'roster_republished': ('roster', False, 'Your roster was updated'),
+    'booking_reminder_24h': ('reminders', False, 'Your booking starts within 24 hours'),
+    'booking_reminder_2h': ('reminders', False, 'Your booking starts within 2 hours'),
 }
 
 

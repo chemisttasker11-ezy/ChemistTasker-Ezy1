@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone as datetime_timezone
 from hashlib import sha256
 import json
 import logging
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from django.db import transaction
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -10,14 +11,14 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
 from shifts.assignment import check_shift_offer_credentials
-from shifts.booking import ensure_worker_booking_available, lock_booking_offers, lock_booking_workers
+from shifts.booking import ensure_worker_booking_available, lock_booking_offers, lock_booking_workers, validate_posted_booking_credentials
 from shifts.engagement import shift_engagement_terms_version
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers, resolve_current_index
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import notify_shift_users, shift_manager_recipients
 from shifts.payment_deadlines import offer_payment_deadline
 from shifts.pricing import expand_shift_slots
-from shifts.occurrences import accepted_occurrences, booking_occurrence_id, uses_posted_booking_policy
+from shifts.occurrences import accepted_occurrence_pairs, accepted_occurrences, booking_occurrence_id, uses_posted_booking_policy
 from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
@@ -96,7 +97,10 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             raise CheckoutConflict("The payment deadline has passed. Refresh the shift.")
         explicit_occurrences = parameters.pop('booking_occurrences', None)
         validate_full_booking_selection(offers, explicit_occurrences)
-        posted = all(uses_posted_booking_policy(offer) for offer in offers)
+        modern_flags = [uses_posted_booking_policy(offer) for offer in offers]
+        if any(modern_flags) and not all(modern_flags):
+            raise ValidationError({'detail': 'Confirm legacy reserved work separately from new posted bookings.'})
+        posted = all(modern_flags)
         if posted:
             parameters['metadata']['booking_policy'] = BOOKING_POLICY
         price_locum_days = parameters.pop('price_locum_days', False)
@@ -105,6 +109,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         for offer in offers:
             if posted:
                 check_shift_offer_credentials(offer.user, shift, manager=True, schedule_recheck=False)
+                validate_posted_booking_credentials(offer)
                 ensure_worker_booking_available(offer)
                 assert_occurrences_open(shift, offer)
             keys = occurrence_keys(offer)
@@ -133,7 +138,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             if (attempt.offer_ids == sorted(offer_ids) and attempt.parameter_hash == fingerprint
                     and old_hash == selection_hash):
                 return attempt
-            if posted:
+            if (posted and attempt.parameters.get('metadata', {}).get('booking_policy') == BOOKING_POLICY
+                    and attempt.state != FulfillmentCheckout.State.COMPLETE):
                 continue
             raise CheckoutConflict({
                 "detail": "An overlapping checkout already exists. Complete or explicitly expire it before changing the selection or platform.",
@@ -147,6 +153,16 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
                 * row['quantity'] for row in parameters['line_items']
             ),
         )
+        # Bind the return UI to this exact server-side attempt, not a provider
+        # success query flag. Add after hashing the original request so retries
+        # retain the existing checkout identity and provider idempotency key.
+        for key in ("success_url", "cancel_url"):
+            url = attempt.parameters.get(key)
+            if url:
+                parts = urlsplit(url)
+                suffix = urlencode({"checkout_id": str(attempt.pk), "shift_id": shift.pk})
+                query = f"{parts.query}&{suffix}" if parts.query else suffix
+                attempt.parameters[key] = urlunsplit(parts._replace(query=query))
         attempt.parameters["metadata"]["fulfillment_checkout_id"] = str(attempt.pk)
         attempt.parameters["metadata"]["fulfillment_selection_hash"] = selection_hash
         attempt.save(update_fields=["parameters", "updated_at"])
@@ -356,13 +372,26 @@ def expire_unreconciled_checkout(attempt):
 
 
 def validate_full_booking_selection(offers, occurrence_ids):
-    if occurrence_ids is None:
-        return
-    if not isinstance(occurrence_ids, dict) or set(occurrence_ids) != {str(offer.pk) for offer in offers}:
+    if occurrence_ids is not None and (
+        not isinstance(occurrence_ids, dict) or set(occurrence_ids) != {str(offer.pk) for offer in offers}
+    ):
         raise ValidationError({'occurrence_ids': 'Choose exact occurrences for every selected offer.'})
     for offer in offers:
+        modern = uses_posted_booking_policy(offer)
+        if occurrence_ids is None and not modern:
+            continue
+        expanded = list(expand_shift_slots(offer.shift))
+        accepted = {booking_occurrence_id(row) for row in accepted_occurrences(offer, expanded)}
+        if modern:
+            frozen = {f'{slot_id}:{day}' for slot_id, day in accepted_occurrence_pairs(offer)}
+            if frozen != accepted or (expanded and not frozen):
+                raise ValidationError({
+                    'code': 'booking_selection_unavailable',
+                    'detail': 'The accepted shift occurrences changed. Review the booking before confirming.',
+                })
+        if occurrence_ids is None:
+            continue
         selected = occurrence_ids[str(offer.pk)]
-        accepted = {booking_occurrence_id(row) for row in accepted_occurrences(offer, expand_shift_slots(offer.shift))}
         if (not isinstance(selected, list) or any(not isinstance(value, str) for value in selected)
                 or len(selected) != len(set(selected)) or set(selected) != accepted):
             raise ValidationError({

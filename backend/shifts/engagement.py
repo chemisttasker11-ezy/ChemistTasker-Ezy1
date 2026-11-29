@@ -312,6 +312,7 @@ def _external_payment_profile(user):
 
 
 def open_posted_occurrences(shift, rows):
+    """Return future unbooked occurrences; share the same filter at offer and acceptance."""
     from organizations.timezone import get_pharmacy_timezone
 
     now = timezone.now()
@@ -324,8 +325,21 @@ def open_posted_occurrences(shift, rows):
     ]
 
 
-def _offer_occurrences(shift, offer=None):
+def offer_occurrence_terms(shift, offer=None):
     if offer and offer.slot_id:
+        if not shift.is_roster_container and offer.status == 'PENDING':
+            from shifts.pricing import expand_shift_slots
+            from organizations.timezone import get_pharmacy_timezone
+
+            work_date = offer.offered_slot_date or offer.slot.date
+            # An explicit occurrence may have disappeared from a recurrence,
+            # or started, since the offer was created. Do not freeze it.
+            if not any(row['slot'].pk == offer.slot_id and row['date'] == work_date
+                       for row in expand_shift_slots(shift)):
+                return []
+            zone = get_pharmacy_timezone(shift.pharmacy)
+            if datetime.combine(work_date, offer.offered_start_time or offer.slot.start_time, zone) <= timezone.now():
+                return []
         return [{
             "slot_id": offer.slot_id,
             "date": str(offer.offered_slot_date or offer.slot.date),
@@ -616,7 +630,7 @@ def _build_tfn_award_terms(*, shift, onboarding, occurrences):
 
 def build_shift_engagement_terms(*, shift, user, offer=None):
     staff_membership = direct_pharmacy_staff_membership(user=user, pharmacy=shift.pharmacy)
-    occurrences = _offer_occurrences(shift, offer)
+    occurrences = offer_occurrence_terms(shift, offer)
     pharmacy = shift.pharmacy
 
     if staff_membership:

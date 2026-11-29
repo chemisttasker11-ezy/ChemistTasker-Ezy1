@@ -16,6 +16,32 @@ def _selection_is_fulfilled(shift, attempt):
     return bool(reserved) and actual == reserved
 
 
+def checkout_return_status(attempt):
+    """Read the recorded checkout outcome; a return URL never finalizes work.
+
+    A completed payment is distinct from an exact committed booking. Do not
+    present a partial/cancelled selection or a refund as a successful booking.
+    """
+    payment = attempt.payment
+    if payment and payment.status == "refunded":
+        return "refunded", "The payment has been refunded. Review your bookings before taking further action."
+    if payment and (payment.reconciliation_required or payment.status != "paid"):
+        return "reconciliation", "Payment requires reconciliation. Do not pay again until it is resolved."
+    if attempt.state == "expired" and payment is None:
+        return "expired", "This checkout expired unpaid. Review current availability before starting another checkout."
+    if attempt.state != "complete" or payment is None:
+        if attempt.state == "complete":
+            return "reconciliation", "The booking outcome could not be verified. Do not pay again until it is resolved."
+        return "pending", "Booking is not yet confirmed. Refresh this status before taking further payment action."
+    # Every original occurrence must still belong to the selected offers.
+    # Released reservations must not turn a partially cancelled booking into
+    # an apparent complete selection.
+    if attempt.shift_id and not attempt.reservations.filter(active=False).exists():
+        if _selection_is_fulfilled(attempt.shift, attempt):
+            return "booked", "Booking confirmed for the selected dates."
+    return "reconciliation", "Payment was recorded, but the complete current booking could not be verified. Review bookings before paying again."
+
+
 def finalize_paid_selection(shift, payment, attempt, metadata, *, created, payment_completed_at,
                             finalize=_finalize_pending_offers_for_shift, log=None):
     previous_reason = payment.reconciliation_reason

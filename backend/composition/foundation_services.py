@@ -8,9 +8,10 @@ from functools import partial
 
 from billing import utils as billing_utils
 from marketplace import public_sitemap as marketplace_sitemap
+from notifications.receivers import receive_booking_alert
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services
-from shifts import access, cancellation, deletion, engagement, holidays, interest, pharmacy_changes, pricing_data
+from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
 from talent import account_cleanup
 from workforce import award_rates, membership_services, permissions as workforce_permissions
@@ -20,6 +21,7 @@ from memberships.employment_port import EmploymentServices, configure_employment
 from onboarding.feature_port import VerificationFeatures, configure_verification_features
 from organizations.feature_port import PharmacyFeatures, configure_pharmacy_features
 from users.feature_port import UserFeatures, configure_user_features
+from talent.booking_port import TalentBookingServices, configure_talent_booking_services
 
 
 def _call(module, name, *args, **kwargs):
@@ -31,6 +33,13 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    events.booking_alert.connect(
+        receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
+    )
+    configure_talent_booking_services(TalentBookingServices(
+        lock_public_shift_for_manager=_live(assignment, 'lock_public_shift_for_manager'),
+        offer_shift=_live(assignment, 'offer_shift'),
+    ))
     configure_user_features(UserFeatures(
         is_billing_active=_live(billing_utils, 'is_billing_active'),
         is_in_free_trial=_live(billing_utils, 'is_in_free_trial'),
