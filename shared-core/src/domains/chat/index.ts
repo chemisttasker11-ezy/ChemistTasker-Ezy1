@@ -25,4 +25,6 @@ export {
   updateMessageService,
   deleteMessageService,
   reactToMessageService,
+  reactToMessageOutcome,
+  applyOwnReactionOutcome,
 } from './api';

@@ -34,7 +34,8 @@ import {
   fetchMembershipsByPharmacy,
   updateMessageService,
   deleteMessageService,
-  reactToMessageService,
+  reactToMessageOutcome,
+  applyOwnReactionOutcome,
 } from '@chemisttasker/shared-core';
 
 dayjs.extend(utc);
@@ -102,6 +103,11 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const reactionScope = useRef({ key: '', epoch: 0 });
+  const reactionKey = `${user?.id ?? 'signed-out'}:${activeRoomId ?? 'none'}`;
+  if (reactionScope.current.key !== reactionKey) reactionScope.current = { key: reactionKey, epoch: reactionScope.current.epoch + 1 };
+  const pendingReactions = useRef(new Set<string>());
+  const reactionEvents = useRef(new Map<number, number>());
   const isMobile = useIsMobile();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -452,6 +458,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
           }
           if (payload.type === 'reaction.updated') {
             const { message_id, reactions } = payload;
+            reactionEvents.current.set(message_id, (reactionEvents.current.get(message_id) ?? 0) + 1);
             setMessagesMap(prevMap => {
               let targetRoomId: number | null = null;
               for (const roomId in prevMap) {
@@ -463,7 +470,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
               if (!targetRoomId) return prevMap;
               const roomState = prevMap[targetRoomId];
               const updatedMessages = roomState.messages.map(m =>
-                m.id === message_id ? { ...m, reactions: reactions } : m
+                m.id === message_id && !m.is_deleted ? { ...m, reactions: reactions } : m
               );
               return {
                 ...prevMap,
@@ -748,11 +755,27 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   };
 
   const handleReact = async (messageId: number, reaction: string) => {
+    const actorId = user?.id;
+    const roomId = activeRoomId;
+    const epoch = reactionScope.current.epoch;
+    if (actorId == null || roomId == null || !rooms.some(r => r.id === roomId && r.can_write === true)
+        || !messagesMap[roomId]?.messages.some(m => m.id === messageId && !m.is_deleted)) return;
+    const key = `${epoch}:${messageId}`;
+    if (pendingReactions.current.has(key)) return;
+    pendingReactions.current.add(key);
+    const revision = reactionEvents.current.get(messageId) ?? 0;
     try {
-      await reactToMessageService(messageId, reaction);
+      const active = await reactToMessageOutcome(messageId, reaction);
+      if (reactionScope.current.epoch !== epoch || (reactionEvents.current.get(messageId) ?? 0) !== revision) return;
+      setMessagesMap(prev => {
+        if (reactionScope.current.epoch !== epoch || (reactionEvents.current.get(messageId) ?? 0) !== revision || !prev[roomId]) return prev;
+        return { ...prev, [roomId]: { ...prev[roomId], messages: prev[roomId].messages.map(m =>
+          m.id === messageId && !m.is_deleted ? { ...m, reactions: applyOwnReactionOutcome(m.reactions, actorId, reaction, active) } : m) } };
+      });
     } catch (e) {
-      console.error('Failed to send reaction', e);
-      pushToast("We couldn't add that reaction. Try again.", 'error');
+      if (reactionScope.current.epoch === epoch) pushToast("We couldn't update that reaction. Use one emoji and try again.", 'error');
+    } finally {
+      pendingReactions.current.delete(key);
     }
   };
 

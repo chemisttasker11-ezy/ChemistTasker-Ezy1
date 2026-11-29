@@ -1,4 +1,4 @@
-import type { ChatRoomApi, ChatMessageApi, ChatUserApi } from '../../types';
+import type { ChatRoomApi, ChatMessageApi, ChatUserApi, ChatReaction } from '../../types';
 import type { Collection } from '../../contracts/common';
 /** Domain-owned operations extracted from the established shared API. */
 import { fetchApi, performApiRequest } from '../../transport/application';
@@ -179,8 +179,23 @@ export async function updateMessageService(messageId: number | string, body: unk
 export async function deleteMessageService(messageId: number | string) {
     await deleteMessage(messageId);
 }
+/** The existing empty 201/204 response is an authoritative add/remove acknowledgement. */
+export async function reactToMessageOutcome(messageId: number | string, reaction: string): Promise<boolean> {
+    const response = await performApiRequest(`/messages/${messageId}/react/`, {
+        method: 'POST', body: JSON.stringify({ reaction }),
+    }, { jsonContentTypeWithoutBody: true });
+    if (response.status === 201) return true;
+    if (response.status === 204) return false;
+    throw new Error('Unexpected reaction response.');
+}
+
+export function applyOwnReactionOutcome(reactions: readonly ChatReaction[] | undefined, userId: number, reaction: string, active: boolean): ChatReaction[] {
+    const other = (reactions ?? []).filter(item => item.user_id !== userId);
+    return active ? [...other, { user_id: userId, reaction }] : other;
+}
+
 export async function reactToMessageService(messageId: number | string, reaction: string) {
-    // The API returns an empty success response; WebSocket events update reactions.
+    // Keep the legacy void contract for existing consumers.
     await reactToMessage(messageId, { reaction });
 }
 export async function deleteRoomService(roomId: number | string) {

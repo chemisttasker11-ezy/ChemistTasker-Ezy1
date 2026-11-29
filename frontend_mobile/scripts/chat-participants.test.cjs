@@ -57,3 +57,13 @@ test('Expo chat pin gate uses the canonical OTHER_STAFF role', () => {
   assert.match(source, /const canPin = useMemo\([\s\S]*?role === 'OTHER_STAFF'/);
   assert.doesNotMatch(source, /role === 'OTHERSTAFF'/);
 });
+
+test('Expo reaction picker accepts custom emoji and trusts the acknowledged state instead of toggling twice', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, '../roles/shared/messages/[id].tsx'), 'utf8');
+  assert.match(src, /Choose any emoji/);
+  assert.match(src, /await reactToMessageOutcome\(messageId, reaction\)/);
+  assert.match(src, /applyOwnReactionOutcome\(message.reactions, requestedAccountId, reaction, active\)/);
+  assert.match(src, /pendingReactions.current.has\(key\)/);
+  assert.match(src, /reactionEvents.current.get\(messageId\)/);
+  assert.doesNotMatch(src, /mine\?\.reaction === reaction \? remaining/);
+});

@@ -1,5 +1,5 @@
 import { FC, useMemo, useState } from 'react';
-import { Avatar, Box, IconButton, Paper, Tooltip, Typography } from '@mui/material';
+import { Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, TextField, Tooltip, Typography } from '@mui/material';
 import { Copy, FileText, MessageCircle, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
 import type { ChatMessage, UserLite } from './types';
 import { API_BASE_URL } from '../../../../constants/api';
@@ -83,6 +83,9 @@ export const MessageBubble: FC<Props> = ({
   resolveUserName,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const reactionScope = `${currentUserId ?? 'signed-out'}:${msg.id}`;
+  const [customReaction, setCustomReaction] = useState<{ scope: string; text: string } | null>(null);
+  const customOpen = !readOnly && !msg.is_deleted && customReaction?.scope === reactionScope;
   const [pinnedOpen, setPinnedOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
@@ -227,6 +230,11 @@ export const MessageBubble: FC<Props> = ({
               {emoji}
             </IconButton>
           ))}
+          <IconButton aria-label="Choose another emoji" onClick={(event) => {
+            event.stopPropagation();
+            setPickerOpen(false);
+            setCustomReaction({ scope: reactionScope, text: '' });
+          }}><SmilePlus size={20} /></IconButton>
         </Paper>
       )}
     </Paper>
@@ -352,6 +360,23 @@ export const MessageBubble: FC<Props> = ({
           </Box>
         )}
       </Box>
+      <Dialog open={customOpen} onClose={() => setCustomReaction(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Choose any emoji</DialogTitle>
+        <DialogContent>
+          <TextField autoFocus fullWidth label="Emoji" value={customReaction?.scope === reactionScope ? customReaction.text : ''}
+            onChange={event => setCustomReaction({ scope: reactionScope, text: event.target.value })}
+            inputProps={{ maxLength: 64 }}
+            helperText="Use your device emoji keyboard or paste one emoji, including flags and skin tones." />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCustomReaction(null)}>Cancel</Button>
+          <Button disabled={!customOpen || !customReaction?.text.trim()} onClick={() => {
+            if (!customOpen || !customReaction?.text.trim()) return;
+            onReact(msg.id, customReaction.text.trim());
+            setCustomReaction(null);
+          }}>React</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

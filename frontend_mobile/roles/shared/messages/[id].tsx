@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
-import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon } from 'react-native-paper';
+import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon, Button, Dialog, Portal } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -14,7 +14,8 @@ import {
     sendRoomMessageService,
     downloadChatAttachment,
     markRoomAsRead,
-    reactToMessageService,
+    reactToMessageOutcome,
+    applyOwnReactionOutcome,
     updateMessageService,
     deleteMessageService,
     toggleRoomPinService,
@@ -141,6 +142,9 @@ export default function SharedMessageDetailScreen() {
     const sendBusyRef = useRef(false);
     const sendScopeRef = useRef(0);
     const [menuFor, setMenuFor] = useState<number | null>(null);
+    const [customReaction, setCustomReaction] = useState<{ messageId: number; scope: string; text: string } | null>(null);
+    const pendingReactions = useRef(new Set<string>());
+    const reactionEvents = useRef(new Map<number, number>());
     const [snackbar, setSnackbar] = useState<string | null>(null);
     const [roomPinned, setRoomPinned] = useState<boolean>(false);
     const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean;moderate:boolean}|null>(null);
@@ -175,6 +179,7 @@ export default function SharedMessageDetailScreen() {
         setComposerScope(currentComposerScope);
         setEditingId(null);
         setMenuFor(null);
+        setCustomReaction(null);
         setRoomPinned(false);
         setTypingUsernames([]);
         setSnackbar(null);
@@ -443,8 +448,9 @@ export default function SharedMessageDetailScreen() {
         } else if (payload.type === 'reaction.updated') {
             const messageId = payload.message_id;
             if (messageId) {
+                reactionEvents.current.set(messageId, (reactionEvents.current.get(messageId) ?? 0) + 1);
                 setMessages((prev) =>
-                    updateMessageById(prev, messageId, (m) => ({ ...m, reactions: payload.reactions ?? [] }))
+                    updateMessageById(prev, messageId, (m) => m.is_deleted ? m : ({ ...m, reactions: payload.reactions ?? [] }))
                 );
             }
         } else if (payload.type === 'typing') {
@@ -606,25 +612,25 @@ export default function SharedMessageDetailScreen() {
         const requestedRoomId = parseRoomId();
         const requestedAccountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
-        const stillCurrent = () => generation === roomGenerationRef.current && accountRef.current === requestedAccountId && parseRoomId() === requestedRoomId;
-        if (requestedAccountId == null || !validRoomId || messagesAccountId !== requestedAccountId || messagesRoomId !== requestedRoomId) return;
+        const sessionGeneration = getSessionGeneration();
+        const stillCurrent = () => generation === roomGenerationRef.current && accountRef.current === requestedAccountId && parseRoomId() === requestedRoomId && sessionGeneration === getSessionGeneration();
+        if (requestedAccountId == null || !validRoomId || messagesAccountId !== requestedAccountId || messagesRoomId !== requestedRoomId
+            || !messages.some(message => message.id === messageId && !message.is_deleted)) return;
+        const key = `${generation}:${messageId}`;
+        if (pendingReactions.current.has(key)) return;
+        pendingReactions.current.add(key);
+        const revision = reactionEvents.current.get(messageId) ?? 0;
         try {
-            // Wait for server confirmation rather than retaining an unverified optimistic
-            // reaction when the backend rejects the change.
-            await reactToMessageService(messageId, reaction);
-            if (!stillCurrent()) return;
+            const active = await reactToMessageOutcome(messageId, reaction);
+            if (!stillCurrent() || (reactionEvents.current.get(messageId) ?? 0) !== revision) return;
             setMessages(prev => prev.map(message => {
-                if (message.id !== messageId) return message;
-                const reactions = message.reactions || [];
-                const mine = reactions.find(item => item.user_id === requestedAccountId);
-                const remaining = reactions.filter(item => item.user_id !== requestedAccountId);
-                return {
-                    ...message,
-                    reactions: mine?.reaction === reaction ? remaining : [...remaining, { user_id: requestedAccountId, reaction }],
-                };
+                if (!stillCurrent() || (reactionEvents.current.get(messageId) ?? 0) !== revision || message.id !== messageId || message.is_deleted) return message;
+                return { ...message, reactions: applyOwnReactionOutcome(message.reactions, requestedAccountId, reaction, active) };
             }));
         } catch (err: any) {
-            if (stillCurrent()) setSnackbar(err?.response?.data?.detail || 'Reaction failed');
+            if (stillCurrent()) setSnackbar(err?.response?.data?.detail || 'Use one emoji and try again.');
+        } finally {
+            pendingReactions.current.delete(key);
         }
     };
 
@@ -839,7 +845,7 @@ const pinnedMessage = useMemo(() => {
                     </Surface>
                 </TouchableOpacity>
                 <Menu
-                    visible={canWrite && menuFor === item.id}
+                    visible={canWrite && !item.is_deleted && menuFor === item.id}
                     onDismiss={() => setMenuFor(null)}
                     anchor={<View style={{ width: 1, height: 1 }} />}
                 >
@@ -850,13 +856,17 @@ const pinnedMessage = useMemo(() => {
                         {REACTION_EMOJIS.map((emoji) => (
                             <TouchableOpacity
                                 key={emoji}
-                                onPress={() => onReact(item.id as number, emoji)}
+                                onPress={() => { setMenuFor(null); void onReact(item.id as number, emoji); }}
                                 style={styles.reactionOption}
                             >
                                 <Text style={styles.reactionEmoji}>{emoji}</Text>
                             </TouchableOpacity>
                         ))}
                     </View>
+                    <Menu.Item leadingIcon="emoticon-outline" onPress={() => {
+                        setMenuFor(null);
+                        setCustomReaction({ messageId: item.id as number, scope: currentComposerScope, text: '' });
+                    }} title="Choose any emoji" />
                     <Divider />
                     {viewerReaction(item) ? (
                         <Menu.Item leadingIcon="close" onPress={() => onReact(item.id as number, viewerReaction(item) as string)} title="Remove reaction" />
@@ -1007,6 +1017,27 @@ const pinnedMessage = useMemo(() => {
                 </Surface>}
             </KeyboardAvoidingView>
 
+            <Portal>
+                <Dialog visible={canWrite && customReaction?.scope === currentComposerScope &&
+                    messages.some(m => m.id === customReaction.messageId && !m.is_deleted)}
+                    onDismiss={() => setCustomReaction(null)}>
+                    <Dialog.Title>Choose any emoji</Dialog.Title>
+                    <Dialog.Content>
+                        <Text>Use your emoji keyboard or paste one emoji.</Text>
+                        <TextInput mode="outlined" label="Emoji" value={customReaction?.scope === currentComposerScope ? customReaction.text : ''}
+                            onChangeText={text => setCustomReaction(current => current ? { ...current, text } : null)}
+                            maxLength={64} autoCorrect={false} autoCapitalize="none" />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setCustomReaction(null)}>Cancel</Button>
+                        <Button disabled={!customReaction?.text.trim()} onPress={() => {
+                            if (!canWrite || customReaction?.scope !== currentComposerScope || !customReaction.text.trim()) return;
+                            void onReact(customReaction.messageId, customReaction.text.trim());
+                            setCustomReaction(null);
+                        }}>React</Button>
+                    </Dialog.Actions>
+                </Dialog>
+            </Portal>
             <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3000}>
                 {snackbar}
             </Snackbar>

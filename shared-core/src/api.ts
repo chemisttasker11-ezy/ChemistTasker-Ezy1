@@ -480,6 +480,8 @@ export {
   updateMessageService,
   deleteMessageService,
   reactToMessageService,
+  reactToMessageOutcome,
+  applyOwnReactionOutcome,
   deleteRoomService,
   toggleRoomPinService,
 } from './domains/chat/api';

@@ -96,3 +96,19 @@ describe('current DM discovery contract', () => {
         expect(JSON.parse((fetchImpl.mock.calls[1] as unknown as [string, RequestInit])[1].body as string)).toEqual({ partner_user_id: 91 });
     });
 });
+
+describe('full emoji acknowledgement contract', () => {
+    it.each([[201, true], [204, false]] as const)('uses HTTP %s rather than locally toggling a live result', async (status, active) => {
+        const { reactToMessageOutcome, applyOwnReactionOutcome } = await import('./api');
+        const fetchImpl = vi.fn(async () => new Response(null, { status }));
+        configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'fixture-token', fetchImpl });
+        const emoji = '👩🏾‍⚕️';
+        expect(await reactToMessageOutcome(448, emoji)).toBe(active);
+        const other = [{ user_id: 19, reaction: '🇦🇺' }];
+        const alreadyApplied = active ? [...other, { user_id: 7, reaction: emoji }] : other;
+        expect(applyOwnReactionOutcome(alreadyApplied, 7, emoji, active)).toEqual(alreadyApplied);
+        expect(applyOwnReactionOutcome([...other, { user_id: 7, reaction: '👍' }], 7, emoji, active)).toEqual(alreadyApplied);
+        const [, options] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+        expect(JSON.parse(options.body as string)).toEqual({ reaction: emoji });
+    });
+});
