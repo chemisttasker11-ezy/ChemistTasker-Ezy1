@@ -43,6 +43,43 @@ class AlertFoundationTests(TestCase):
         self.assertIn('https://example.test' + path, send.call_args.args[1])
         self.assertNotIn('talent:1', send.call_args.args[1])
 
+    def test_queued_optional_email_respects_current_preference_and_is_not_revived(self):
+        emit_alert(event_key='late-pref:1', kind='offer_declined', recipient_ids=[self.user.pk])
+        event = AlertEvent.objects.get()
+        preference = AlertPreference.objects.create(user=self.user, category='offers', email_enabled=False)
+        with patch('notifications.alerts.send_mail', return_value=1) as send:
+            deliver_alert_email(event.pk)
+            preference.email_enabled = True
+            preference.save(update_fields=['email_enabled'])
+            deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        send.assert_not_called()
+
+    def test_queued_mandatory_email_ignores_optional_preference_but_not_deactivation(self):
+        emit_alert(event_key='money:1', kind='booking_confirmed', recipient_ids=[self.user.pk])
+        emit_alert(event_key='money:2', kind='booking_confirmed', recipient_ids=[self.user.pk])
+        AlertPreference.objects.create(user=self.user, category='confirmations', email_enabled=False)
+        first, second = AlertEvent.objects.order_by('pk')
+        with patch('notifications.alerts.send_mail', return_value=1) as send:
+            deliver_alert_email(first.pk)
+            self.user.is_active = False
+            self.user.save(update_fields=['is_active'])
+            deliver_alert_email(second.pk)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual((first.email_status, second.email_status), ('sent', 'skipped'))
+        send.assert_called_once()
+
+    def test_invalid_action_paths_cannot_be_persisted_to_any_channel(self):
+        for path in ('//example.test', '/\\\\example.test', '/\t/example.test',
+                     '/\x00example.test', '/\x7fexample.test', '/a b', '/' + 'x' * 512):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                emit_alert(event_key='bad-link', kind='booking_confirmed',
+                           recipient_ids=[self.user.pk], action_url=path)
+        self.assertFalse(AlertEvent.objects.exists())
+        self.assertFalse(Notification.objects.exists())
+
     def test_uncertain_email_is_not_resent(self):
         emit_alert(event_key='offer:2', kind='offer_declined', recipient_ids=[self.user.pk])
         event = AlertEvent.objects.get()

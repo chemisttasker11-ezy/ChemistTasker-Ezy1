@@ -38,8 +38,14 @@ CATALOGUE = {
 def emit_alert(*, event_key, kind, recipient_ids, action_url=''):
     if kind not in CATALOGUE or not isinstance(event_key, str) or not event_key or len(event_key) > 200:
         raise ValueError('A catalogue kind and stable event key are required')
-    # Only local paths are allowed; authorization is enforced by the destination.
-    if action_url and (not action_url.startswith('/') or action_url.startswith('//') or '\\' in action_url):
+    # Reject ambiguous/browser-normalized paths before persisting to any channel.
+    # Authorization is still enforced by the destination.
+    if not isinstance(action_url, str) or len(action_url) > 512 or (
+        action_url and (
+            not action_url.startswith('/') or action_url.startswith('//')
+            or '\\' in action_url or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in action_url)
+        )
+    ):
         raise ValueError('Alert action URL must be a local path')
     category, mandatory, title = CATALOGUE[kind]
     for user in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True):
@@ -71,7 +77,20 @@ def deliver_alert_email(event_id):
     claimed = AlertEvent.objects.filter(pk=event_id, email_status='pending').update(email_status='uncertain')
     if not claimed:
         return
-    event = AlertEvent.objects.select_related('user').get(pk=event_id)
+    event = AlertEvent.objects.select_related('user').filter(pk=event_id).first()
+    if event is None:
+        return
+    # The optional channel can be switched off between scheduling and dispatch.
+    # Account deactivation and loss of a deliverable address apply even to
+    # mandatory events. Never revive a skipped/uncertain delivery.
+    category, mandatory, title = CATALOGUE[event.kind]
+    if (not event.user.is_active or not event.user.email or (
+        not mandatory and AlertPreference.objects.filter(
+            user_id=event.user_id, category=category, email_enabled=False,
+        ).exists()
+    )):
+        AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
+        return
     try:
         body = 'Open ChemistTasker for details.'
         path = event.action_url
@@ -82,7 +101,7 @@ def deliver_alert_email(event_id):
             # The authenticated destination rechecks the user's ownership. The
             # link contains no post or user identifier, secret, or bearer token.
             body += '\n\nReview your saved listing: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
-        sent = send_mail(CATALOGUE[event.kind][2], body, None, [event.user.email])
+        sent = send_mail(title, body, None, [event.user.email])
     except Exception:
         return
     if sent:

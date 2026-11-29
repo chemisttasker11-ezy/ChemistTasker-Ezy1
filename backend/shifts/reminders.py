@@ -25,14 +25,31 @@ def reminder_due(assignment, now):
             or not offer or offer.status != ShiftOffer.Status.ACCEPTED
             or offer.user_id != assignment.user_id or offer.shift_id != assignment.shift_id):
         return None
-    snapshot = assignment.engagement_terms_snapshot or {}
+    snapshot = assignment.engagement_terms_snapshot
+    # Only the absence of a legacy snapshot permits fallback. Explicitly
+    # malformed modern values must not silently schedule an incorrect time.
+    if snapshot is None:
+        snapshot = {}
+    if not isinstance(snapshot, dict):
+        return None
+    if 'booking_site' in snapshot and not isinstance(snapshot['booking_site'], dict):
+        return None
     day = assignment.slot_date or assignment.slot.date
     if not day:
         return None
-    change = snapshot.get('agreed_booking_changes') or {}
-    agreed_start = change.get('start_time')
-    local_start = parse_time(agreed_start) if isinstance(agreed_start, str) else None
-    if not local_start:
+    change = snapshot.get('agreed_booking_changes', {})
+    if not isinstance(change, dict):
+        return None
+    local_start = None
+    if 'start_time' in change:
+        agreed_start = change['start_time']
+        try:
+            local_start = parse_time(agreed_start) if isinstance(agreed_start, str) else None
+        except ValueError:
+            return None
+        if local_start is None:
+            return None
+    if local_start is None:
         # Modern accepted terms freeze each occurrence, including whole-post
         # offers with no offered_start_time. Do not derive their reminder from
         # a subsequently edited slot or another date in the same offer.
@@ -48,21 +65,36 @@ def reminder_due(assignment, now):
             ), None)
             if not occurrence or not isinstance(occurrence.get('start_time'), str):
                 return None
-            local_start = parse_time(occurrence['start_time'])
-            if not local_start:
+            try:
+                local_start = parse_time(occurrence['start_time'])
+            except ValueError:
+                return None
+            if local_start is None:
                 return None
         else:
             # Pre-snapshot bookings retain their existing legacy fallback.
             local_start = offer.offered_start_time or assignment.slot.start_time
+    if local_start is None:
+        return None
     zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
     start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
     now = now.astimezone(dt_timezone.utc)
     if start <= now:
         return None
-    schedule = snapshot.get('reminder_schedule') or {}
-    version = schedule.get('version') or 'initial'
-    raw_confirmed = schedule.get('confirmed_at')
-    confirmed_at = parse_datetime(raw_confirmed) if isinstance(raw_confirmed, str) else assignment.assigned_at
+    schedule = snapshot.get('reminder_schedule', {})
+    if not isinstance(schedule, dict):
+        return None
+    version = schedule.get('version', 'initial')
+    if not isinstance(version, str) or not version or len(version) > 100:
+        return None
+    if 'confirmed_at' in schedule:
+        raw_confirmed = schedule['confirmed_at']
+        try:
+            confirmed_at = parse_datetime(raw_confirmed) if isinstance(raw_confirmed, str) else None
+        except ValueError:
+            return None
+    else:
+        confirmed_at = assignment.assigned_at
     if not confirmed_at or timezone.is_naive(confirmed_at):
         return None
     # When a late confirmation misses its due time, do not send it immediately.
