@@ -287,10 +287,10 @@ class PitchPostgresConcurrencyTests(TransactionTestCase):
         self.assertEqual(sorted(s for s, _ in outcomes), [201, 400], outcomes)
         self.assertEqual(ExplorerPost.objects.count(), 1)
 
-    def test_professional_different_keys_still_create_twice(self):
+    def test_professional_different_keys_create_only_one_live_post(self):
         outcomes = self.race([(self.user, str(uuid4()), PAYLOAD) for _ in range(2)])
-        self.assertEqual([s for s, _ in outcomes], [201, 201], outcomes)
-        self.assertEqual(ExplorerPost.objects.count(), 2)
+        self.assertEqual(sorted(s for s, _ in outcomes), [201, 400], outcomes)
+        self.assertEqual(ExplorerPost.objects.count(), 1)
 
     def race_with_replay(self, command):
         submit(self.user, self.key)

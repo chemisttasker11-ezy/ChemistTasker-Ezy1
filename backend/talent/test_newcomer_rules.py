@@ -87,12 +87,13 @@ class NewcomerTalentPostTests(TestCase):
         fresh = self.post(user)
         self.assertGreater(ExplorerPost.objects.get(pk=fresh.data["id"]).created_at, original)
 
-    def test_under_eighteen_shows_first_name_only(self):
+    def test_under_eighteen_identity_is_masked_at_launch(self):
         user = self.newcomer(date_of_birth=date.fromisoformat(years_ago(16)))
         post_id = self.post(user, is_anonymous=False).data["id"]
         viewer = make_user("OWNER")
         detail = client_for(viewer).get(f"{self.URL}{post_id}/").data
-        self.assertEqual(detail["explorer_name"], "Sam")
+        self.assertEqual(detail["explorer_name"], "Anonymous candidate")
+        self.assertIsNone(detail["author_user_id"])
         self.assertTrue(detail["verification"]["under_18"])
 
 

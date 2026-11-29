@@ -9,6 +9,11 @@ from drf_spectacular.utils import extend_schema_field
 from onboarding.verification.policy import under_18, verification_summary
 from onboarding.verification.schema import VerificationSummarySerializer
 from talent.post_visibility import ANONYMOUS_NAME, reader_sees_author
+from talent.contact_privacy import mask_contact_details
+
+
+CONTACT_TEXT_FIELDS = ('headline', 'body', 'role_title', 'availability_summary', 'availability_notice',
+                       'location_suburb', 'location_state', 'location_postcode')
 
 
 class PublicAvailabilityDaysField(serializers.JSONField):
@@ -43,7 +48,7 @@ class PublicAvailabilityDaysField(serializers.JSONField):
                     if not sanitize or name == "date":
                         raise
                     continue
-                result[name] = value
+                result[name] = mask_contact_details(value) if name == 'notes' else value
         return result
 
     def to_internal_value(self, data):
@@ -70,6 +75,7 @@ class PublicAvailabilityDaysField(serializers.JSONField):
 
 class ExplorerPostReadSerializer(serializers.ModelSerializer):
     availability_days = PublicAvailabilityDaysField(read_only=True)
+    expires_at = serializers.DateTimeField(read_only=True)
     explorer_name = serializers.SerializerMethodField()
     explorer_user_id = serializers.SerializerMethodField()
     explorer_role_type = serializers.SerializerMethodField()
@@ -120,6 +126,7 @@ class ExplorerPostReadSerializer(serializers.ModelSerializer):
             "rating_count",
             "created_at",
             "updated_at",
+            "expires_at",
             "explorer_name",
             # --- ADD THE NEW FIELDS TO THE LIST ---
             "explorer_user_id",
@@ -131,6 +138,10 @@ class ExplorerPostReadSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        data["is_anonymous"] = True
+        for field in CONTACT_TEXT_FIELDS:
+            if field in data:
+                data[field] = mask_contact_details(data[field])
         if not reader_sees_author(instance, self._reader()):
             for field in ("explorer_profile", "author_user_id", "explorer_user_id"):
                 data[field] = None
@@ -295,6 +306,11 @@ class ExplorerPostWriteSerializer(serializers.ModelSerializer):
         Ensure the creator owns the explorer_profile.
         (We re-check in perform_create too, but this gives nice 400s earlier.)
         """
+        # Decision 23: a legacy or modified client cannot publish a named listing.
+        attrs['is_anonymous'] = True
+        for field in CONTACT_TEXT_FIELDS:
+            if field in attrs:
+                attrs[field] = mask_contact_details(attrs[field])
         # Normalize JSON fields coming from multipart/form-data
         work_types = attrs.get("work_types")
         if isinstance(work_types, str):

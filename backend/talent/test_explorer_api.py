@@ -13,7 +13,7 @@ from client_profile.characterization_support import (
 )
 
 URL = BASE + "explorer-posts/"
-PUBLIC_KEYS = ['ahpra_years_since_first_registration', 'author_user_id', 'availability_days', 'availability_mode', 'availability_notice', 'availability_summary', 'body', 'coverage_radius_km', 'created_at', 'explorer_name', 'explorer_profile', 'explorer_role_type', 'explorer_user_id', 'headline', 'id', 'is_anonymous', 'is_liked_by_me', 'like_count', 'location_postcode', 'location_state', 'location_suburb', 'open_to_travel', 'post_kind', 'rating_average', 'rating_count', 'reference_code', 'reply_count', 'role_category', 'role_title', 'skills', 'software', 'travel_states', 'updated_at', 'verification', 'view_count', 'work_types', 'years_experience']
+PUBLIC_KEYS = ['ahpra_years_since_first_registration', 'author_user_id', 'availability_days', 'availability_mode', 'availability_notice', 'availability_summary', 'body', 'coverage_radius_km', 'created_at', 'explorer_name', 'explorer_profile', 'explorer_role_type', 'explorer_user_id', 'expires_at', 'headline', 'id', 'is_anonymous', 'is_liked_by_me', 'like_count', 'location_postcode', 'location_state', 'location_suburb', 'open_to_travel', 'post_kind', 'rating_average', 'rating_count', 'reference_code', 'reply_count', 'role_category', 'role_title', 'skills', 'software', 'travel_states', 'updated_at', 'verification', 'view_count', 'work_types', 'years_experience']
 
 
 def post_for(user, headline="Available", **kw):
@@ -71,13 +71,14 @@ class ExplorerAnonymityTests(TestCase):
                     self.assertEqual(response.status_code, 200)
                     rows = {row["id"]: row for row in response.json()["results"]}
                     self.assert_identity(rows[self.anonymous.pk], masked=reader != self.author or path == "public-feed/")
-                    self.assert_identity(rows[self.named.pk])
+                    self.assert_identity(rows[self.named.pk], masked=reader != self.author or path == "public-feed/")
+                    self.assertTrue(rows[self.named.pk]['is_anonymous'])
                     self.assertIn("no-store", response["Cache-Control"])
             for post in (self.anonymous, self.named):
                 with self.subTest(reader=reader.role, post=post.headline):
                     response = client.get(f"{URL}{post.pk}/")
                     self.assertEqual(response.status_code, 200)
-                    self.assert_identity(response.json(), masked=post.is_anonymous and reader != self.author)
+                    self.assert_identity(response.json(), masked=reader != self.author)
 
     def test_profile_lookup_omits_other_readers_anonymous_posts_from_results_and_count(self):
         for reader in (*self.readers, self.author):
@@ -85,7 +86,7 @@ class ExplorerAnonymityTests(TestCase):
                 response = client_for(reader).get(f"{URL}by-profile/{self.profile.pk}/")
                 self.assertEqual(response.status_code, 200)
                 data = response.json()
-                expected = {self.named.pk, self.anonymous.pk} if reader == self.author else {self.named.pk}
+                expected = {self.named.pk, self.anonymous.pk} if reader == self.author else set()
                 self.assertEqual(data["count"], len(expected))
                 self.assertEqual({row["id"] for row in data["results"]}, expected)
                 for row in data["results"]:
@@ -180,8 +181,12 @@ class ExplorerVisibilityTests(TestCase):
             response = client_for(user).get(URL + "?mine=true")
             self.assertEqual(response.status_code, 200)
             self.assertEqual({row["id"] for row in response.data["results"]}, expected)
-        response = client_for(self.author).patch(
-            f"{URL}{self.expired.pk}/", {"availability_days": [str(timezone.localdate() + timedelta(days=7))]}, format="json")
+        payload = {"availability_days": [str(timezone.localdate() + timedelta(days=7))]}
+        response = client_for(self.author).patch(f"{URL}{self.expired.pk}/", payload, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        ExplorerPost.objects.filter(pk__in=[self.live.pk, self.undated.pk, self.fulltime_old.pk]).update(
+            renewed_at=timezone.now() - timedelta(days=31))
+        response = client_for(self.author).patch(f"{URL}{self.expired.pk}/", payload, format="json")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertIn("expired", self._headlines("feed/"))
 
@@ -261,3 +266,55 @@ class ExplorerCountersTests(TestCase):
 
     def test_like_requires_authentication(self):
         self.assertIn(client_for().post(f"{URL}{self.post.id}/like/").status_code, (401, 403))
+
+
+class TalentLaunchPolicyTests(TestCase):
+    def setUp(self):
+        self.author = make_user("EXPLORER")
+        ExplorerOnboarding.objects.create(user=self.author, verified=True)
+        self.viewer = make_user("PHARMACIST")
+        self.client = client_for(self.author)
+
+    def create(self, **payload):
+        return self.client.post(URL, {"headline": "Available", "body": "Available for shifts",
+                                      "post_kind": "AVAILABILITY", **payload},
+                                format="json", HTTP_IDEMPOTENCY_KEY=str(uuid4()))
+
+    def test_named_and_contact_payload_is_anonymous_and_masked(self):
+        first = self.create(is_anonymous=False, headline="Email worker@example.test",
+                            body="Call 0412 345 678 or https://example.com/worker")
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertTrue(first.data["is_anonymous"])
+        self.assertNotIn("worker@example.test", first.data["headline"])
+        self.assertNotIn("0412", first.data["body"])
+        self.assertNotIn("https://", first.data["body"])
+        detail = client_for(self.viewer).get(f"{URL}{first.data['id']}/").data
+        self.assertIsNone(detail["author_user_id"])
+        self.assertEqual(detail["explorer_name"], "Anonymous candidate")
+        self.assertEqual(self.create().status_code, 400)
+
+    def test_30_day_clock_renew_and_authorization(self):
+        first = self.create()
+        post = ExplorerPost.objects.get(pk=first.data["id"])
+        ExplorerPost.objects.filter(pk=post.pk).update(renewed_at=timezone.now() - timedelta(days=30))
+        self.assertEqual(client_for(self.viewer).get(f"{URL}{post.pk}/").status_code, 404)
+        self.assertEqual(client_for(self.viewer).post(f"{URL}{post.pk}/renew/").status_code, 404)
+        self.assertEqual(self.client.patch(f"{URL}{post.pk}/", {"headline": "Edited"}, format="json").status_code, 200)
+        self.assertEqual(client_for(self.viewer).get(f"{URL}{post.pk}/").status_code, 404)
+        renewed = self.client.post(f"{URL}{post.pk}/renew/")
+        self.assertEqual(renewed.status_code, 200, renewed.data)
+        self.assertEqual(client_for(self.viewer).get(f"{URL}{post.pk}/").status_code, 200)
+        post.refresh_from_db()
+        self.assertEqual(post.expires_at - post.renewed_at, timedelta(days=30))
+        ExplorerPost.objects.filter(pk=post.pk).update(hidden_at=timezone.now())
+        self.assertEqual(self.client.post(f"{URL}{post.pk}/renew/").status_code, 403)
+
+    def test_legacy_text_is_masked_even_without_a_new_write(self):
+        post = post_for(self.author, "Contact worker@example.test", is_anonymous=False)
+        ExplorerPost.objects.filter(pk=post.pk).update(body="See www.example.com")
+        detail = client_for(self.viewer).get(f"{URL}{post.pk}/").data
+        self.assertTrue(detail["is_anonymous"])
+        self.assertNotIn("worker@example.test", detail["headline"])
+        self.assertNotIn("www.example.com", detail["body"])
+        post.refresh_from_db()
+        self.assertEqual(post.body, "See www.example.com")

@@ -1,4 +1,4 @@
-"""Who may see the author of an anonymous talent post."""
+"""Launch talent privacy: named listings are reserved for a later paid feature."""
 
 from django.db.models import Q
 
@@ -10,16 +10,12 @@ def _author_id(post):
 
 
 def reader_sees_author(post, user):
-    """Named posts show their author to everyone; anonymous ones only to the author."""
-    if not post.is_anonymous:
-        return True
+    """Even legacy named posts are anonymous to every non-author at launch."""
     return bool(user and user.is_authenticated and user.pk == _author_id(post))
 
 
 def visible_profile_posts(queryset, user):
-    """A profile's posts without other authors' anonymous ones, so they cannot be linked to the profile."""
-    return queryset.filter(
-        Q(is_anonymous=False)
-        | Q(author_user=user)
-        | Q(author_user__isnull=True, explorer_profile__user=user)
-    )
+    """Profile lookup must not link another person's anonymous listings."""
+    if not user or not user.is_authenticated:
+        return queryset.none()
+    return queryset.filter(Q(author_user=user) | Q(author_user__isnull=True, explorer_profile__user=user))

@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from talent.post_visibility import visible_profile_posts
 from talent.serializers.explorer import (
     ExplorerPostReadSerializer,
@@ -80,7 +81,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(reference_code=public_reference)
         if self.action == "list" and self.request.query_params.get("mine") == "true":
             qs = qs.filter(Q(author_user=self.request.user) | Q(explorer_profile__user=self.request.user))
-        elif self.action not in ("update", "partial_update", "destroy"):
+        elif self.action not in ("update", "partial_update", "destroy", "renew"):
             qs = qs.filter(pk__in=[post.pk for post in self._visible_posts(qs)])
         return qs.annotate(
             rating_average=Avg(
@@ -176,19 +177,18 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         explorer_profile = serializer.validated_data.get("explorer_profile")
         if explorer_profile is not None and explorer_profile.user_id != self.request.user.id:
             raise PermissionDenied("You can only post from your own explorer profile.")
+        self._require_no_other_live_post()
         if self.request.user.is_explorer():
             self._create_newcomer_post(serializer)
             return
-        serializer.save(author_user=self.request.user)
+        serializer.save(author_user=self.request.user, renewed_at=timezone.now())
 
     @transaction.atomic
     def _create_newcomer_post(self, serializer):
         """New to pharmacy: one active post; a re-post within 7 days keeps the previous post's place in the feed."""
         profile = ExplorerOnboarding.objects.select_for_update().get(user=self.request.user)
-        if ExplorerPost.objects.filter(Q(author_user=self.request.user) | Q(explorer_profile=profile)).exists():
-            raise ValidationError({"detail": "You already have a post on the talent hub. Edit it, or delete it to post again."})
         previous = profile.last_talent_post_at
-        post = serializer.save(author_user=self.request.user, explorer_profile=profile)
+        post = serializer.save(author_user=self.request.user, explorer_profile=profile, renewed_at=timezone.now())
         if previous and timezone.now() - previous < NEWCOMER_REPOST_WINDOW:
             ExplorerPost.objects.filter(pk=post.pk).update(created_at=previous)
             post.created_at = previous
@@ -196,12 +196,50 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
             profile.last_talent_post_at = post.created_at
             profile.save(update_fields=["last_talent_post_at"])
 
+    def _require_no_other_live_post(self, exclude_id=None):
+        # Caller holds the author row lock for create, update and renew.
+        posts = ExplorerPost.objects.filter(
+            Q(author_user=self.request.user)
+            | Q(author_user__isnull=True, explorer_profile__user=self.request.user)
+        ).exclude(pk=exclude_id)
+        if any(post.is_talent_board_visible() for post in posts):
+            raise ValidationError({"detail": "You already have a live talent post. Edit it or wait until it expires."})
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        # Do not allow concurrent edits/renewals to revive two expired listings.
+        request.user = type(request.user).objects.select_for_update().get(pk=request.user.pk)
+        return super().update(request, *args, **kwargs)
+
     def perform_update(self, serializer):
-        # Only owner can update (object-level)
         instance = self.get_object()
         self.check_object_permissions_for_write(instance)
         self._require_public_staff_access()
-        serializer.save()
+        post = serializer.save()
+        if post.is_talent_board_visible():
+            self._require_no_other_live_post(exclude_id=post.pk)
+
+    @action(detail=True, methods=["post"], url_path="renew")
+    @transaction.atomic
+    def renew(self, request, pk=None):
+        request.user = type(request.user).objects.select_for_update().get(pk=request.user.pk)
+        self._require_create_access()
+        post = get_object_or_404(
+            ExplorerPost.objects.select_for_update(of=("self",)).filter(
+                Q(author_user=request.user)
+                | Q(author_user__isnull=True, explorer_profile__user=request.user)
+            ), pk=pk,
+        )
+        if post.hidden_at:
+            raise PermissionDenied("A moderated listing cannot be renewed.")
+        self._require_no_other_live_post(exclude_id=post.pk)
+        latest = post.latest_availability_date()
+        if post.post_kind != "FULL_TIME_APPLICATION" and latest and latest < timezone.localdate():
+            raise ValidationError({"detail": "Update your availability dates before renewing."})
+        post.renewed_at = timezone.now()
+        post.is_anonymous = True
+        post.save(update_fields=["renewed_at", "is_anonymous", "updated_at"])
+        return Response({"id": post.pk, "expires_at": post.expires_at.isoformat(), "is_anonymous": True})
 
     def _require_public_staff_access(self):
         """An owner invitation grants internal membership, not public Talent access."""
