@@ -12,7 +12,7 @@ function harness(platform, send) {
   const file = platform === 'web' ? './InvoiceReminderDialog.tsx'
     : '../../../../frontend_mobile/roles/shared/invoices/InvoiceReminderDialog.tsx';
   let generation = 1, cursor = 0;
-  const state = [], cleanup = [], calls = [], sent = [];
+  const state = [], cleanup = [], calls = [], sent = [], listeners = new Set();
   let closed = 0;
   const react = {
     useState(initial) { const id = cursor++; if (!(id in state)) state[id] = initial;
@@ -25,7 +25,8 @@ function harness(platform, send) {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': widgets,
     'react-native': widgets, 'react-native-paper': { ...widgets, useTheme: () => ({ colors: { background: '#fff', error: '#c00' } }) },
     'react-native-safe-area-context': widgets, '@/components/security/GuardedModal': widgets,
-    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => generation },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => generation,
+      watchSession: listener => { listeners.add(listener); return () => listeners.delete(listener); } },
     '@/utils/authSession': { getSessionGeneration: () => generation },
     '@chemisttasker/shared-core': { finance: { remind: (...args) => { calls.push(args); return send(...args); } } },
   };
@@ -44,7 +45,7 @@ function harness(platform, send) {
     enter(value) { const input = note(); if (platform === 'web') input.props.onChange({ target: { value } }); else input.props.onChangeText(value); },
     submit() { const control = button(); (control.props.onClick || control.props.onPress)(); },
     cancel() { const control = render().find(node => node.type === 'Button' && node.props.children === 'Cancel'); (control.props.onClick || control.props.onPress)(); },
-    switchAccount() { generation++; }, unmount() { cleanup.forEach(fn => fn?.()); } };
+    switchAccount() { generation++; listeners.forEach(listener => listener('login', true)); }, unmount() { cleanup.forEach(fn => fn?.()); } };
 }
 
 for (const platform of ['web', 'mobile']) {
@@ -83,8 +84,11 @@ for (const platform of ['web', 'mobile']) {
   test(`${platform}: cancel makes no request and a changed session cannot submit`, () => {
     const app = harness(platform, async () => ({ status: 'sent', detail: 'Accepted' }));
     app.cancel(); assert.equal(app.closed, 1); assert.equal(app.calls.length, 0);
-    app.switchAccount(); app.submit();
-    assert.equal(app.calls.length, 0); assert.equal(app.button().props.disabled, true);
+    const previousSend = app.button().props.onClick || app.button().props.onPress;
+    app.switchAccount(); previousSend();
+    assert.equal(app.calls.length, 0);
+    if (platform === 'web') assert.equal(app.render().length, 0);
+    else assert.equal(app.button().props.disabled, true);
   });
 
   for (const boundary of ['switchAccount', 'unmount']) {
@@ -97,3 +101,12 @@ for (const platform of ['web', 'mobile']) {
     });
   }
 }
+
+test('web: remote account change immediately removes portal invoice, recipient and private note while identity is pending', () => {
+  const app = harness('web', async () => ({ status: 'sent', detail: 'Accepted' }));
+  app.enter('Private recipient note');
+  assert.ok(app.note());
+  app.switchAccount();
+  assert.deepEqual(app.render(), []);
+  assert.equal(app.calls.length, 0);
+});
