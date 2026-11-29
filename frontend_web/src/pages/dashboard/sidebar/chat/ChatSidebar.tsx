@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FC, useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Box, Typography, Button, Divider, IconButton, Tooltip, TextField, InputAdornment } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -20,7 +21,7 @@ type Membership = {
 type SidebarFilter = 'all' | 'group' | 'dm' | 'shift';
 
 interface ChatSidebarProps {
-  notificationControl?: React.ReactNode;
+  notificationControl?: ReactNode;
   rooms: ChatRoom[];
   pharmacies: PharmacyRef[];
   myMemberships: Membership[];

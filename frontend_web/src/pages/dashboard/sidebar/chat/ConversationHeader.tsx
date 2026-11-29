@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Avatar, Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { ArrowLeft, Pin, PinOff } from 'lucide-react';
 import type { ChatRoom } from './types';
@@ -15,7 +16,7 @@ export function ConversationHeader({
   onTogglePin,
 }: {
   title: string;
-  notificationControl?: React.ReactNode;
+  notificationControl?: ReactNode;
   statusLine: string;
   statusIsTyping: boolean;
   isMobile: boolean;

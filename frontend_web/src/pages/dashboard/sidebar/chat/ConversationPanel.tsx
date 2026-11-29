@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FC, useRef, useState, useMemo, useCallback, type DragEvent } from 'react';
 import { Box } from '@mui/material';
 import { AlertColor } from '@mui/material/Alert';
@@ -28,7 +29,7 @@ type ShiftContactUser = Omit<UserLite, 'first_name' | 'last_name' | 'email'> & {
 
 type Props = {
   activeRoom: ChatRoom;
-  notificationControl?: React.ReactNode;
+  notificationControl?: ReactNode;
   pharmacies: PharmacyRef[];
   myMemberships: Membership[];
   messages: ChatMessage[];

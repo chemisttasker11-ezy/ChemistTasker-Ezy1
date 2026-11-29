@@ -1226,3 +1226,29 @@ class ChatMuteTests(ChatBase):
         self.assertEqual(sent.status_code, 201, sent.data)
         self.assertEqual(Notification.objects.filter(user=self.bob, payload__message_id=sent.json()['id']).count(), 1)
         self.assertEqual(calculate_unread_messages(authorized_participant(self.room, self.bob.pk)), 2)
+
+
+    def test_legacy_message_writer_uses_single_muting_aware_committed_delivery(self):
+        from notifications.models import Notification
+        from chat.realtime import authorized_participant, calculate_unread_messages
+
+        bob = client_for(self.bob)
+        alice = client_for(self.alice)
+        bob.put(self.url, {'duration': 'indefinite'}, format='json')
+        with patch('chat.signals.broadcast_room_event') as room_event, patch('chat.signals.broadcast_message_badge') as badge:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = alice.post(MESSAGES, {'conversation': self.room, 'body': 'muted legacy writer'}, format='json')
+            self.assertEqual(response.status_code, 201, response.data)
+            room_event.assert_called_once()
+            badge.assert_not_called()
+        self.assertFalse(Notification.objects.filter(user=self.bob, payload__message_id=response.data['id']).exists())
+        self.assertEqual(calculate_unread_messages(authorized_participant(self.room, self.bob.pk)), 1)
+
+        bob.put(self.url, {'duration': 'off'}, format='json')
+        with patch('chat.signals.broadcast_room_event') as room_event, patch('chat.signals.broadcast_message_badge') as badge:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = alice.post(MESSAGES, {'conversation': self.room, 'body': 'normal legacy writer'}, format='json')
+            self.assertEqual(response.status_code, 201, response.data)
+            room_event.assert_called_once()
+            badge.assert_called_once()
+        self.assertEqual(Notification.objects.filter(user=self.bob, payload__message_id=response.data['id']).count(), 1)

@@ -1,13 +1,9 @@
 """Chat API: conversations, messages, reactions, participants and shift contacts."""
-import logging
 import mimetypes
 from emoji import is_emoji
 import os
 
 from django.http import FileResponse, Http404
-
-log = logging.getLogger(__name__)
-
 
 from rest_framework import generics, mixins, permissions, status, viewsets
 from rest_framework.pagination import PageNumberPagination
@@ -25,7 +21,7 @@ from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from chat.text import sanitize_chat_text, mask_chat_email
 from chat.realtime import (
-    broadcast_message_badge, broadcast_message_read, broadcast_room_event,
+    broadcast_message_read, broadcast_room_event,
     accessible_conversations_queryset, authorized_participant, writable_participant,
     calculate_unread_messages,
 )
@@ -40,8 +36,6 @@ from datetime import date
 from django.db import transaction
 from users.models import OrganizationMembership, User
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
-from channels.layers import get_channel_layer
-from asgiref.sync import async_to_sync
 from chat.serializers import (
     ChatParticipantSerializer,
     ConversationCreateSerializer,
@@ -586,6 +580,7 @@ class ConversationViewSet(mixins.ListModelMixin,
         instance.delete()
 
     @action(detail=True, methods=['get', 'post'])
+    @transaction.atomic
     def messages(self, request, pk=None):
         conv = self.get_object()
         my_part = authorized_participant(conv.pk, request.user.pk)
@@ -680,6 +675,7 @@ class MessageViewSet(viewsets.ModelViewSet):
             .distinct()
         )
 
+    @transaction.atomic
     def create(self, request, *args, **kwargs):
         user = request.user
         body = sanitize_chat_text(request.data.get("body") or "")
@@ -710,27 +706,7 @@ class MessageViewSet(viewsets.ModelViewSet):
         Conversation.objects.filter(pk=conversation.id).update(updated_at=msg.created_at)
         serializer = self.get_serializer(msg)
 
-        # Broadcast immediately so clients see the message without waiting for the signal
-        try:
-            layer = get_channel_layer()
-            if layer:
-                payload = serializer.data
-                async_to_sync(layer.group_send)(
-                    f"room.{msg.conversation_id}",
-                    {
-                        "type": "message.created",
-                        "message": payload,
-                    },
-                )
-                sender_user_id = getattr(msg.sender, "user_id", None)
-                for participant in Participant.objects.select_related("membership__user", "conversation").filter(conversation_id=msg.conversation_id):
-                    # Skip notifying the sender
-                    if sender_user_id and getattr(participant.membership, "user_id", None) == sender_user_id:
-                        continue
-                    broadcast_message_badge(participant, sender_membership_id=msg.sender_id, sender_user_id=sender_user_id)
-        except Exception:
-            log.exception("Error while broadcasting message from view")
-
+        # The committed Message signal is the single delivery owner for both writers.
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @transaction.atomic
