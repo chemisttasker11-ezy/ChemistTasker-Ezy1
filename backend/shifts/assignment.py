@@ -16,7 +16,7 @@ from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from organizations.chains import active_owner_chains_for_pharmacy
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role, staff_membership_can_claim_role
 from shifts.emails import build_offer_shift_details, build_shift_offer_context
-from shifts.engagement import keep_accepted_terms, staff_assignment_defaults
+from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.payment_deadlines import posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
@@ -122,9 +122,7 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None):
         elif shift.slots.exists():
             from shifts.pricing import expand_shift_slots
 
-            booked = {(slot_id, day or original_day) for slot_id, day, original_day in
-                      shift.slot_assignments.values_list('slot_id', 'slot_date', 'slot__date')}
-            if not any((row['slot'].pk, row['date']) not in booked for row in expand_shift_slots(shift)):
+            if not open_posted_occurrences(shift, expand_shift_slots(shift)):
                 raise ShiftActionRefused('This shift is already locked or awaiting payment.')
 
     now = timezone.now()

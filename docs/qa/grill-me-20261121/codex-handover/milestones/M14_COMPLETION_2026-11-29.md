@@ -10,3 +10,6 @@ Dependency: M1 PR #272, exact starting head 3c6cb3868947e6ed3fd4aa7f5c94e7e96bee
 - Finish M14 mandatory catalogue/Next route and inbox visual/push/read-state acceptance; final exact head Full Senior Package plus local native and agy evidence.
 
 My call: confirm or change: Reminders on by default for outside workers, no manager duplicate, retire legacy 12-hour reminders. No deployment or merge.
+
+## Orchestra dependency reconciliation
+Draft-only integration of M1 28a6e65806b2786185920702a4dc3b092fd8bd6f with M14 c42bc3d8d62b236cd06fe45473cc5fc5e2350913; common ancestor 3c6cb3868947e6ed3fd4aa7f5c94e7e96bee9865. The complete branch comparisons contain 11 and 10 changed paths respectively, with no overlaps. Preserve both parents, exact M14 application blobs and M1 occurrence/assignment changes. M14 prior serializer PG job 141241783104: 1047 tests OK, not proof of the combined head. No protected merge or release. Combined gates required.
