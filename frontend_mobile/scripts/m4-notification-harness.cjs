@@ -63,7 +63,7 @@ function createHookScheduler() {
       const idx = hookIndex++, fiber = active, old = fiber.effects.get(idx);
       if (!old || !same(old.deps, deps)) afterRender.push(() => {
         old?.cleanup?.();
-        fiber.effects.set(idx, { deps, cleanup: effect() });
+        fiber.effects.set(idx, { deps, effect, cleanup: effect() });
       });
     },
   };
@@ -148,7 +148,12 @@ function createHookScheduler() {
     for (const fiber of fibers.values()) free(fiber);
     fibers.clear();
   }
-  return { react, useFocusEffect, render, settle, flush, focus, blur, unmount };
+  function replayEffects() {
+    // React StrictMode repeats effect setup after cleanup while retaining hooks.
+    for (const fiber of fibers.values()) for (const value of fiber.effects.values()) value.cleanup?.();
+    for (const fiber of fibers.values()) for (const value of fiber.effects.values()) value.cleanup = value.effect();
+  }
+  return { react, useFocusEffect, render, settle, flush, focus, blur, unmount, replayEffects };
 }
 
 const text = node => typeof node === 'string' || typeof node === 'number' ? String(node)

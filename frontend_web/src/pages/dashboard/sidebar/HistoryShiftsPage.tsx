@@ -29,6 +29,8 @@ import {
 } from '@chemisttasker/shared-core';
 import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
+import PharmacyWorkerBlockControl from '../../../features/ratings/PharmacyWorkerBlockControl';
+import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
 
 const gradientButtonSx = {
   borderRadius: 999,
@@ -39,20 +41,42 @@ const gradientButtonSx = {
   '&:hover': { background: '#40168F' },
 };
 
+function bookingPharmacyId(shift: Shift): number | null {
+  const legacy = shift as Shift & { pharmacy_id?: unknown; pharmacyId?: unknown };
+  const raw: unknown = shift.pharmacyDetail?.id ?? legacy.pharmacy_id ?? legacy.pharmacyId ?? shift.pharmacy;
+  const value = typeof raw === 'object' && raw !== null && 'id' in raw ? raw.id : raw;
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 export default function HistoryShiftsPage() {
   const { user, activePersona, activeAdminPharmacyId } = useAuth();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
       : null;
+  const session = getSessionGeneration();
+  const scope = `${user?.id}:${activePersona}:${scopedPharmacyId}:${session}`;
+  const liveScope = useRef(scope);
+  liveScope.current = scope;
+  const mounted = useRef(true);
+  const profileGeneration = useRef(0);
 
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const [shiftsScope, setShiftsScope] = useState(scope);
   const [loading, setLoading] = useState(true);
   const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string }>({ open: false, msg: '' });
   const [profile, setProfile] = useState<ShiftUser | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [profileContext, setProfileContext] = useState<{
+    scope: string; pharmacyId: number | null; pharmacyName: string; workerId: number;
+  } | null>(null);
+  const visibleShifts = shiftsScope === scope ? shifts : [];
+  const showProfile = dialogOpen && profileContext?.scope === scope;
 
   const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [ratingScope, setRatingScope] = useState<string | null>(null);
   const [selectedWorkerId, setSelectedWorkerId] = useState<number | null>(null);
   const [currentStars, setCurrentStars] = useState<number>(0);
   const [currentComment, setCurrentComment] = useState<string>('');
@@ -62,46 +86,73 @@ export default function HistoryShiftsPage() {
   const [repeatAnswer, setRepeatAnswer] = useState<boolean | null>(null);
   const ratingGeneration = useRef(0);
   const savingRef = useRef(false);
-  const closeRateWorker = () => { ratingGeneration.current++; setRateModalOpen(false); setRepeatPrompt(null); };
-  useEffect(() => { closeRateWorker(); return () => { ratingGeneration.current++; }; }, [user?.id, scopedPharmacyId]);
+  const scopeCurrent = () => mounted.current && liveScope.current === scope && session === getSessionGeneration();
+  const closeRateWorker = () => { ratingGeneration.current++; setRateModalOpen(false); setRatingScope(null); setRepeatPrompt(null); };
+  useEffect(() => { closeRateWorker(); savingRef.current = false; setSavingWorkerRating(false);
+    return () => { ratingGeneration.current++; }; }, [scope]);
 
   useEffect(() => {
+    mounted.current = true;
+    let active = true;
+    const current = () => active && liveScope.current === scope && session === getSessionGeneration();
+    setShifts([]);
+    setShiftsScope(scope);
     setLoading(true);
     fetchHistoryShifts()
       .then((data) => {
+        if (!current()) return;
         const filtered =
           scopedPharmacyId != null
-            ? data.filter((shift: Shift) => {
-                const targetId =
-                  shift.pharmacyDetail?.id ?? (shift as any).pharmacyId ?? shift.pharmacy ?? null;
-                return Number(targetId ?? NaN) === scopedPharmacyId;
-              })
+            ? data.filter((shift: Shift) => bookingPharmacyId(shift) === scopedPharmacyId)
             : data;
         setShifts(filtered);
       })
-      .catch(() => setSnackbar({ open: true, msg: 'Failed to load history shifts' }))
-      .finally(() => setLoading(false));
-  }, [scopedPharmacyId]);
+      .catch(() => { if (current()) setSnackbar({ open: true, msg: 'Failed to load history shifts' }); })
+      .finally(() => { if (current()) setLoading(false); });
+    return () => { active = false; mounted.current = false; profileGeneration.current++; };
+  }, [scopedPharmacyId, scope, session]);
 
   const closeSnackbar = () => setSnackbar((s) => ({ ...s, open: false }));
-  const closeDialog = () => setDialogOpen(false);
+  const closeDialog = () => {
+    profileGeneration.current++;
+    setDialogOpen(false);
+    setProfile(null);
+    setProfileContext(null);
+  };
 
   const openProfile = (shiftId: number, slotId: number | null, userId: number) => {
-    viewAssignedShiftProfileService({
+    if (!mounted.current || liveScope.current !== scope || session !== getSessionGeneration()) return;
+    const shift = visibleShifts.find(row => row.id === shiftId);
+    if (!shift) return;
+    const pharmacyId = bookingPharmacyId(shift);
+    const generation = ++profileGeneration.current;
+    const current = () => mounted.current && generation === profileGeneration.current
+      && liveScope.current === scope && session === getSessionGeneration();
+    setProfile(null);
+    setProfileContext(null);
+    return viewAssignedShiftProfileService({
       type: 'history',
       shiftId,
       slotId: slotId ?? undefined,
       userId,
     })
       .then((result) => {
+        if (!current()) return;
+        if (result.id !== userId) throw new Error('The selected worker profile could not be confirmed.');
         setProfile(result);
+        setProfileContext({ scope, workerId: userId,
+          pharmacyId,
+          pharmacyName: shift.pharmacyDetail?.name || '' });
         setDialogOpen(true);
       })
-      .catch((err: any) => setSnackbar({ open: true, msg: err?.response?.data?.detail || 'Failed to load profile' }));
+      .catch(() => { if (current()) setSnackbar({ open: true, msg: 'Failed to load profile' }); });
   };
 
   const openRateWorker = async (workerUserId: number) => {
+    if (!scopeCurrent()) return;
     const generation = ++ratingGeneration.current;
+    const current = () => scopeCurrent() && generation === ratingGeneration.current;
+    setRatingScope(scope);
     setRepeatPrompt(null);
     setRepeatAnswer(null);
     setSelectedWorkerId(workerUserId);
@@ -109,8 +160,9 @@ export default function HistoryShiftsPage() {
     setLoadingExistingWorkerRating(true);
     try {
       const prompt = await getRepeatWorkPrompt({ target_type: 'worker', target_id: workerUserId });
+      if (!current()) return;
       const existing = prompt.mode === 'initial' ? await fetchMyRatingForTargetService({ targetType: 'worker', targetId: workerUserId }) : null;
-      if (generation !== ratingGeneration.current) return;
+      if (!current()) return;
       setRepeatPrompt(prompt);
       if (existing) {
         setCurrentStars(existing.stars || 0);
@@ -120,12 +172,12 @@ export default function HistoryShiftsPage() {
         setCurrentComment('');
       }
     } catch {
-      if (generation !== ratingGeneration.current) return;
+      if (!current()) return;
       setSnackbar({ open: true, msg: 'Could not load review eligibility. Close and try again.' });
       setCurrentStars(0);
       setCurrentComment('');
     } finally {
-      if (generation === ratingGeneration.current) setLoadingExistingWorkerRating(false);
+      if (current()) setLoadingExistingWorkerRating(false);
     }
   };
 
@@ -135,8 +187,8 @@ export default function HistoryShiftsPage() {
 
       <OwnerAssignedShiftBoard
         title="Shift History"
-        shifts={shifts}
-        loading={loading}
+        shifts={visibleShifts}
+        loading={loading || shiftsScope !== scope}
         emptyText="Finished shifts show here, so you can check them and rate the team."
         mode="history"
         onViewAssigned={openProfile}
@@ -155,7 +207,7 @@ export default function HistoryShiftsPage() {
         }
       />
 
-      <Dialog open={rateModalOpen} onClose={() => !savingWorkerRating && closeRateWorker()} fullWidth maxWidth="sm">
+      <Dialog open={rateModalOpen && ratingScope === scope} onClose={() => !savingWorkerRating && closeRateWorker()} fullWidth maxWidth="sm">
         <DialogTitle>Review Assigned Team Member</DialogTitle>
         <DialogContent>
           {loadingExistingWorkerRating ? (
@@ -196,6 +248,7 @@ export default function HistoryShiftsPage() {
           <Button onClick={closeRateWorker} disabled={savingWorkerRating}>Cancel</Button>
           <Button
             onClick={async () => {
+              if (!scopeCurrent() || ratingScope !== scope) return;
               if (!selectedWorkerId || !repeatPrompt || repeatPrompt.mode === 'complete' || savingRef.current) return;
               if (repeatPrompt.mode === 'followup' ? repeatAnswer === null : currentStars === 0) return;
               const generation = ratingGeneration.current;
@@ -210,14 +263,13 @@ export default function HistoryShiftsPage() {
                   stars: currentStars,
                   comment: currentComment,
                 });
-                if (generation !== ratingGeneration.current) return;
+                if (!scopeCurrent() || generation !== ratingGeneration.current) return;
                 setSnackbar({ open: true, msg: 'Feedback saved successfully!' });
                 closeRateWorker();
               } catch {
-                if (generation === ratingGeneration.current) setSnackbar({ open: true, msg: 'Failed to save feedback. Try again.' });
+                if (scopeCurrent() && generation === ratingGeneration.current) setSnackbar({ open: true, msg: 'Failed to save feedback. Try again.' });
               } finally {
-                savingRef.current = false;
-                setSavingWorkerRating(false);
+                if (scopeCurrent()) { savingRef.current = false; setSavingWorkerRating(false); }
               }
             }}
             variant="contained"
@@ -229,7 +281,10 @@ export default function HistoryShiftsPage() {
         </DialogActions>
       </Dialog>
 
-      <WorkerProfileDialog open={dialogOpen} loading={false} profile={profile} onClose={closeDialog} />
+      <WorkerProfileDialog open={showProfile} loading={false} profile={profile} onClose={closeDialog}
+        privateControls={showProfile && profileContext?.pharmacyId ? <PharmacyWorkerBlockControl
+          pharmacyId={profileContext.pharmacyId} workerId={profileContext.workerId}
+          pharmacyName={profileContext.pharmacyName} /> : null} />
     </Container>
   );
 }

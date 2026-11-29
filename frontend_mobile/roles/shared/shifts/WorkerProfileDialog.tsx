@@ -30,6 +30,7 @@ export function WorkerProfileDialog({
   onDismiss,
   canMessage = false,
   persona,
+  privateControls,
 }: {
   visible: boolean;
   loading: boolean;
@@ -37,6 +38,7 @@ export function WorkerProfileDialog({
   onDismiss: () => void;
   canMessage?: boolean;
   persona?: ShiftPersona | null;
+  privateControls?: React.ReactNode;
 }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -98,6 +100,7 @@ export function WorkerProfileDialog({
             {loading ? <ActivityIndicator style={{ marginVertical: space.xl }} accessibilityLabel="Loading profile" color={colors.primary} /> : p ? (
               <>
                 <CandidateWorkProfile name={name} bio={p.shortBio} profile={p as unknown as ShiftWorkProfile} />
+                {privateControls}
                 {p.bookingDocumentsUrl ? (
                   <Button mode="outlined" style={styles.actionBtn} onPress={() => {
                     void Share.share({ message: p.bookingDocumentsUrl! }).catch(() => {

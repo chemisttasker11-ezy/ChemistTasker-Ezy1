@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
-from django.db.models import Avg
+from django.db.models import Avg, Q
 from django.utils import timezone
 from shifts.pricing import expand_shift_slots
 from shifts.booking import ensure_worker_booking_available, lock_booking_workers, lock_offer_for_acceptance
@@ -33,6 +33,7 @@ from users.role_labels import user_work_role_label
 from shifts.notifications import notify_shift_users, notify_worker_credentials
 from users.task_dispatch import async_task
 from shifts.access import Http400
+from shifts.private_blocks import filter_shift_opportunities, require_new_work_allowed
 from django.db import transaction
 from decimal import Decimal
 from organizations.access import managed_pharmacies as managed_pharmacies_for, user_can_manage_pharmacy
@@ -151,10 +152,19 @@ class ShiftSavedViewSet(viewsets.ModelViewSet):
         shift_id = self.request.query_params.get('shift')
         if shift_id is not None:
             qs = qs.filter(shift_id=shift_id)
-        return qs
+        allowed = filter_shift_opportunities(Shift.objects.all(), self.request.user)
+        return qs.filter(shift__in=allowed)
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        # Keep the canonical shift -> worker order. The saved row's shift FK
+        # also takes a lock, so worker-first admission can deadlock acceptance.
+        shift = get_object_or_404(
+            Shift.objects.select_for_update(), pk=serializer.validated_data['shift'].pk,
+        )
+        lock_booking_workers([self.request.user.pk])
+        require_new_work_allowed(shift, self.request.user)
+        serializer.save(user=self.request.user, shift=shift)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -176,7 +186,8 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             qs = qs.filter(status=status_param)
 
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
-            return qs.filter(user=user)
+            allowed = filter_shift_opportunities(Shift.objects.all(), user)
+            return qs.filter(user=user).filter(Q(shift__in=allowed) | ~Q(status=ShiftOffer.Status.PENDING))
 
         managed = managed_pharmacies_for(user)
         return qs.filter(shift__pharmacy__in=managed)
@@ -347,6 +358,7 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             return Response({'detail': 'Offer is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
         shift = offer.shift
         lock_booking_workers([offer.user_id])
+        require_new_work_allowed(shift, request.user)
         credentials = check_shift_offer_credentials(request.user, shift)
         list(ShiftSlot.objects.select_for_update().filter(shift=shift).order_by('pk'))
 

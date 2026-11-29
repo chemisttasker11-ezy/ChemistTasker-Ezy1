@@ -149,3 +149,21 @@ class RatingWorkAgain(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["rating", "occurrence_key"],
                                                 name="uniq_rating_repeat_occurrence")]
+
+
+class PharmacyWorkerBlock(models.Model):
+    """A private pharmacy preference for future posted work, never a rating."""
+
+    pharmacy = models.ForeignKey("client_profile.Pharmacy", on_delete=models.CASCADE,
+                                 related_name="private_worker_blocks")
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                               related_name="private_pharmacy_blocks")
+    blocked = models.BooleanField(default=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                   null=True, related_name="pharmacy_blocks_managed")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["pharmacy", "worker"],
+                                                name="uniq_private_pharmacy_worker_block")]

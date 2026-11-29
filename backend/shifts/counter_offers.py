@@ -19,6 +19,8 @@ from shifts.emails import (
 )
 from shifts.models import Shift, ShiftCounterOffer, ShiftInterest, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import notify_shift_managers, notify_shift_users, notify_worker_credentials
+from shifts.booking import lock_booking_workers
+from shifts.private_blocks import require_new_work_allowed
 
 
 def visible_counter_offers_for_shift(*, shift, user, can_manage_pharmacy: bool):
@@ -111,6 +113,8 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
     must confirm. Returns the response body."""
     shift = Shift.objects.select_for_update().get(pk=shift.pk)
     credentials = lock_shift_offer_credentials(offer.user, shift, manager=True)
+    lock_booking_workers([offer.user_id])
+    require_new_work_allowed(shift, offer.user)
     if not _user_can_perform_shift_role(offer.user, shift.role_needed):
         raise ShiftActionRefused('The candidate role does not cover this shift.')
     offer_slot_ids = list(offer.slots.values_list('slot_id', flat=True))

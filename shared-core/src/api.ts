@@ -367,6 +367,8 @@ export {
   getPendingRatings,
   getRepeatWorkPrompt,
   submitRepeatWorkResponse,
+  getPharmacyWorkerBlock,
+  setPharmacyWorkerBlock,
   fetchRatingsSummaryService,
   fetchRatingsPageService,
   fetchMyRatingForTargetService,

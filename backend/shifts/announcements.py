@@ -272,6 +272,8 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
     cannot drift from notification behaviour. The worker does not need to opt into notifications for the dashboard
     to use availability they have already declared.
     """
+    from shifts.private_blocks import filter_shift_opportunities
+    shifts_qs = filter_shift_opportunities(shifts_qs, user)
     availabilities = list(
         UserAvailability.objects.filter(user=user).select_related("user")
     )
@@ -403,7 +405,9 @@ def announce_posted_shift(
     if not recipient_map:
         return
 
-    recipients = sorted(recipient_map.values(), key=lambda user: user.id)
+    from shifts.private_blocks import blocked_workers_for_shift
+    blocked_ids = set(blocked_workers_for_shift(shift))
+    recipients = sorted((user for user in recipient_map.values() if user.pk not in blocked_ids), key=lambda user: user.id)
     if len(recipients) > SHIFT_EMAIL_RECIPIENT_CAP:
         logger.warning(
             "Shift %s posted notification recipient cap hit: sending %s of %s recipients.",
@@ -467,6 +471,8 @@ def announce_availability_matches(shift):
         UserAvailability.objects.filter(notify_new_shifts=True, user__is_active=True)
         .select_related("user")
     )
+    from shifts.private_blocks import blocked_workers_for_shift
+    user_availabilities = user_availabilities.exclude(user_id__in=blocked_workers_for_shift(shift))
     if shift.created_by_id:
         user_availabilities = user_availabilities.exclude(user_id=shift.created_by_id)
     if not user_availabilities.exists():

@@ -615,7 +615,8 @@ class PublicJobBoardView(generics.ListAPIView):
             except ValueError:
                 pass
 
-        return qs.distinct().order_by('-created_at')
+        from shifts.private_blocks import filter_shift_opportunities
+        return filter_shift_opportunities(qs, self.request.user).order_by('-created_at')
 
 
 class SharedShiftDetailView(APIView):
@@ -632,6 +633,8 @@ class SharedShiftDetailView(APIView):
             slot_count=Count('slots', distinct=True),
             assigned_count=Count('slots__assignments', distinct=True),
         )
+        from shifts.private_blocks import filter_shift_opportunities
+        base_qs = filter_shift_opportunities(base_qs, request.user, preserve_existing=True)
 
         if token:
             try:

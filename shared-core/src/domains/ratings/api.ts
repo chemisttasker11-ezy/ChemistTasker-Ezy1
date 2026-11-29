@@ -71,3 +71,13 @@ export function getRepeatWorkPrompt(target: { target_type: 'worker' | 'pharmacy'
 export function submitRepeatWorkResponse(payload: { target_type: 'worker' | 'pharmacy'; target_id: number; assignment_id: number; would_work_again: boolean }) {
     return fetchApi<{ recorded: boolean }>('/ratings/work-again/', { method: 'POST', body: JSON.stringify(payload) });
 }
+
+export type PharmacyWorkerBlock = { pharmacy_id: number; worker_id: number; blocked: boolean };
+export function getPharmacyWorkerBlock(pharmacyId: number, workerId: number) {
+    return fetchApi<PharmacyWorkerBlock>(`/ratings/pharmacy-worker-blocks/${pharmacyId}/${workerId}/`);
+}
+export function setPharmacyWorkerBlock(pharmacyId: number, workerId: number, blocked: boolean) {
+    return fetchApi<PharmacyWorkerBlock>(`/ratings/pharmacy-worker-blocks/${pharmacyId}/${workerId}/`, {
+        method: 'PUT', body: JSON.stringify({ blocked }),
+    });
+}

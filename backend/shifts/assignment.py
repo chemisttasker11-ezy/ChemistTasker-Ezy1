@@ -20,6 +20,8 @@ from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staf
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.payment_deadlines import posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
+from shifts.booking import lock_booking_workers
+from shifts.private_blocks import require_new_work_allowed
 
 OFFER_EXPIRY_HOURS = 48
 
@@ -80,6 +82,8 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None):
     if original_visibility in GROUP_BOOKING_TIERS and shift.visibility not in GROUP_BOOKING_TIERS:
         raise ShiftActionRefused('The shift audience changed. Refresh before sending this offer.', 409)
     credentials = lock_shift_offer_credentials(candidate, shift, manager=True)
+    lock_booking_workers([candidate.pk])
+    require_new_work_allowed(shift, candidate)
     if not _user_can_perform_shift_role(candidate, shift.role_needed):
         raise ShiftActionRefused('The candidate role does not cover this shift.')
     # For multi-slot shifts, auto-pick when possible (prefer unassigned)
@@ -343,9 +347,13 @@ def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None
             Q(offered_slot_date=target_date) | Q(offered_slot_date__isnull=True)
         )
     return pending_qs.exists()
+@transaction.atomic
 def offer_dedicated_shift(shift, dedicated_user):
     """A shift posted for one worker: offer them the whole shift (single-user or slotless) or each slot, and after
     commit send one offer e-mail with its notification."""
+    shift = Shift.objects.select_for_update().get(pk=shift.pk)
+    lock_booking_workers([dedicated_user.pk])
+    require_new_work_allowed(shift, dedicated_user)
     offers = []
     now = timezone.now()
     if shift.single_user_only or not shift.slots.exists():

@@ -16,6 +16,8 @@ from pharmacy_hub import tag_alerts
 from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services
+from ratings import private_blocks as rating_private_blocks
+from shifts.private_block_port import PrivateBlockPolicy, configure_private_block_policy
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
 from talent import account_cleanup
@@ -38,6 +40,11 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_private_block_policy(PrivateBlockPolicy(
+        blocked_pharmacy_ids=_live(rating_private_blocks, 'blocked_pharmacy_ids'),
+        blocked_worker_ids=_live(rating_private_blocks, 'blocked_worker_ids'),
+        is_worker_blocked=_live(rating_private_blocks, 'is_worker_blocked'),
+    ))
     configure_alert_delivery_policy('hub_tag', _live(tag_alerts, 'authorize_tag_alert'))
     configure_alert_delivery_policy('chat_report_created', _live(moderation, 'authorize_report_alert'))
     configure_alert_delivery_policy('chat_report_assigned', _live(moderation, 'authorize_report_alert'))
