@@ -136,8 +136,9 @@ class Review183Repro(TestCase):
                                           offered_slot_date=today, offered_start_time=time(14),
                                           offered_end_time=time(18))
         ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(source_offer=offer)
-        noon = timezone.make_aware(datetime.combine(today, time(12)))
-        with patch('shifts.cancellation.timezone', SimpleNamespace(localtime=lambda: noon)), \
+        from organizations.timezone import get_booking_timezone
+        noon = datetime.combine(today, time(12), tzinfo=get_booking_timezone(pharmacy, {}))
+        with patch('shifts.cancellation.timezone.now', return_value=noon), \
                 patch('shifts.cancellation.notify_shift_managers', return_value=[]):
             outcome = cancel_upcoming_assignments(self.user)
         offer.refresh_from_db()

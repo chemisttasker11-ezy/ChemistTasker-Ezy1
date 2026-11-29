@@ -187,3 +187,28 @@ test('offline failure and account changes fail closed before any external handof
   assert.equal(await openVerifiedShiftLink({...options, fetchLive: async () => { current = false; return [liveBooking]; }}), 'stale-session');
   assert.equal(await openVerifiedShiftLink({...options, fetchLive: async () => assert.fail('old session fetched')}), 'stale-session');
 });
+
+test('confirmed offline snapshot expires at fourteen days and rejects future dates', async () => {
+  const storage = new Map();
+  const mock = { getItem: async k => storage.get(k) ?? null, setItem: async (k,v) => {storage.set(k,v);}, removeItem: async k => {storage.delete(k);} };
+  const api = loadOfflineShifts(mock);
+  const k = 'ct.offline.confirmed-shifts.v2.42';
+  const snapshot = await api.saveConfirmedShiftSnapshot(42,[{id:7}]);
+  storage.set(k, JSON.stringify({...snapshot,savedAt:new Date(Date.now()-13*86400000).toISOString()}));
+  assert.equal((await api.readConfirmedShiftSnapshot(42)).rows[0].shiftId,7);
+  storage.set(k, JSON.stringify({...snapshot,savedAt:new Date(Date.now()-14*86400000).toISOString()}));
+  assert.equal(await api.readConfirmedShiftSnapshot(42),null);
+  assert.equal(storage.has(k),false);
+  storage.set(k,JSON.stringify({...snapshot,savedAt:new Date(Date.now()+86400000).toISOString()}));
+  assert.equal(await api.readConfirmedShiftSnapshot(42),null);
+});
+
+test('failed cache deletion overwrites old data and cannot resurrect it', async () => {
+  const storage = new Map();
+  const api = loadOfflineShifts({getItem:async k=>storage.get(k)??null,setItem:async(k,v)=>{storage.set(k,v);},removeItem:async()=>{throw Error('storage deletion failed');}});
+  await api.saveConfirmedShiftSnapshot(42,[{id:7}]);
+  await api.clearConfirmedShiftSnapshot(42);
+  assert.equal(await api.readConfirmedShiftSnapshot(42),null);
+  const restarted = loadOfflineShifts({getItem:async k=>storage.get(k)??null,removeItem:async k=>{storage.delete(k);}});
+  assert.equal(await restarted.readConfirmedShiftSnapshot(42),null);
+});

@@ -128,6 +128,10 @@ class Review183FixTests(TestCase):
         self.assertEqual(refused.exception.detail['code'], 'ahpra_rejected')
         Membership.objects.create(user=self.profile.user, pharmacy=pharmacy, invited_by=owner, role='PHARMACIST',
                                   employment_type='FULL_TIME', is_active=True)
+        with self.assertRaises(ShiftActionRefused) as refused:
+            require_public_ahpra(self.profile.user, shift)
+        self.assertEqual(refused.exception.detail["code"], "ahpra_rejected")
+        shift.visibility = "FULL_PART_TIME"
         require_public_ahpra(self.profile.user, shift)
         self.assertFalse(ahpra_frozen(self.profile.user))
 

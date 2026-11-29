@@ -152,6 +152,8 @@ class AhpraAccessTests(TestCase):
         with patch('notifications.services.notify_users') as notify, \
                 patch('shifts.cancellation.notify_shift_managers', return_value=[owner]) as managers, \
                 patch('users.task_dispatch.async_task') as email, patch('shifts.cancellation.async_task', new=email), \
+                patch('notifications.alerts.queue_alert_email') as queued, \
+                patch('notifications.alerts.deliver_created_notification'), \
                 patch('onboarding.verification.state.close_chat_sockets') as close:
             with self.captureOnCommitCallbacks(execute=True):
                 check = check_fixture(self.profile)
@@ -167,9 +169,14 @@ class AhpraAccessTests(TestCase):
                 apply_ahpra_result(repeat, result(repeat.pk, registration_type='Non Practising'))
             notify.assert_called_once()
             self.assertEqual(notify.call_args.kwargs['payload']['code'], 'ahpra_type_not_accepted')
-            managers.assert_called_once()
-            self.assertIn('registration type is not accepted', managers.call_args.kwargs['body'])
-            self.assertEqual(len(email.call_args_list), 2)
+            managers.assert_not_called()  # M14 catalogue owns confirmed cancellation delivery.
+            from notifications.models import AlertEvent
+            events = AlertEvent.objects.filter(event_key=f'assignment:{public.pk}:suspension-cancelled',
+                                               kind='suspension_cancellation_confirmed')
+            self.assertEqual(set(events.values_list('user_id', flat=True)), {owner.pk, self.user.pk})
+            self.assertEqual(events.filter(email_status='pending', notification__isnull=False).count(), 2)
+            self.assertEqual(queued.call_count, 2)
+            email.assert_called_once()
             self.assertEqual(len(mail.outbox), 1)
             self.assertIn('AHPRA support review', mail.outbox[0].subject)
             self.assertIn('Type: Non Practising', mail.outbox[0].body)
@@ -594,7 +601,9 @@ class AhpraAccessTests(TestCase):
         with patch('notifications.services.notify_users') as notify, \
                 patch('shifts.cancellation.notify_shift_managers', return_value=[owner]) as managers, \
                 patch('users.task_dispatch.async_task') as email, \
-                patch('shifts.cancellation.async_task', new=email):
+                patch('shifts.cancellation.async_task', new=email), \
+                patch('notifications.alerts.queue_alert_email') as queued, \
+                patch('notifications.alerts.deliver_created_notification'):
             with self.captureOnCommitCallbacks(execute=True):
                 self.assertTrue(apply_ahpra_result(check, payload))
                 self.assertFalse(apply_ahpra_result(check, payload))
@@ -602,10 +611,16 @@ class AhpraAccessTests(TestCase):
             self.assertFalse(ShiftSlotAssignment.objects.filter(pk=future.pk).exists())
             self.assertTrue(ShiftSlotAssignment.objects.filter(pk=past.pk).exists())
             notify.assert_called_once()
-            managers.assert_called_once()
+            managers.assert_not_called()
+            from notifications.models import AlertEvent
+            events = AlertEvent.objects.filter(event_key=f'assignment:{future.pk}:suspension-cancelled',
+                                               kind='suspension_cancellation_confirmed')
+            self.assertEqual(set(events.values_list('user_id', flat=True)), {owner.pk, self.user.pk})
+            self.assertEqual(events.filter(email_status='pending', notification__isnull=False).count(), 2)
+            self.assertEqual(queued.call_count, 2)
             messages = [call.kwargs for call in email.call_args_list
                         if call.args[0] == 'users.tasks.send_async_email']
-            self.assertEqual(len(messages), 2)  # worker + pharmacy
+            self.assertEqual(len(messages), 1)  # Separate registration email; catalogue sends booking notices.
             self.assertEqual(len(mail.outbox), 1)
             self.assertIn('AHPRA support review', mail.outbox[0].subject)
             self.assertIn(f'User id: {self.user.pk}', mail.outbox[0].body)
@@ -617,6 +632,8 @@ class AhpraAccessTests(TestCase):
                 repeat = check_fixture(self.profile)
                 apply_ahpra_result(repeat, result(repeat.pk, registration_status='Suspended'))
             notify.assert_called_once()
+            self.assertEqual(events.count(), 2)
+            self.assertEqual(queued.call_count, 2)
             self.assertEqual(len(mail.outbox), 1)
 
     def test_rollback_never_announces_suspension(self):
