@@ -2,9 +2,9 @@
 
 ## Current status — 30 November 2026
 
-**A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the final immutable source, test evidence, ancestry and remaining gates. Local integration is continuing; no interim head in this register is the final candidate.
+**A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the verified implementation source, test evidence, published ancestry and remaining gates. This implementation batch is frozen; its publication records and handover are documentation follow-ups.
 
-The previously published baseline was `48cffdb`. The owner has now explicitly approved public publication to `chemisttasker11-ezy/ChemistTasker-Ezy1` on the draft #280 candidate branch, including the detailed handover and reviewed follow-up commits. The candidate preserves the **20 previously unpublished commits plus recovered and reviewed work**. The linked checkpoint and handover record the observed publication result and local-to-remote source mapping.
+The candidate branch was advanced without force from `48cffdb` to **`5b7dea5`**, publishing all **57 commits** through local source/documentation snapshot `c930903`, including the **20 recovered unpublished commits**. Independent public Git fetch confirmed identical file trees and zero content differences. The owner explicitly approved this public publication, the detailed handover and reviewed follow-ups. [PUBLICATION_MAP_20261130.json](PUBLICATION_MAP_20261130.json) maps original to published SHAs and preserves the original commit objects; use the published ancestry for new work.
 
 Real isolated worktrees and subagents, local PostgreSQL, browser and client test lanes now exist. Earlier “no local tests/subagents” and connector-only environment statements are historical. A pass on an older source does not establish a pass on the current candidate.
 

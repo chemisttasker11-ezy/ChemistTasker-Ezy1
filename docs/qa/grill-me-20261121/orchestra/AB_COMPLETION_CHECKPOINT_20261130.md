@@ -4,15 +4,16 @@
 
 **A+B acceptance remains incomplete. Package C remains on HOLD. This is a reviewed implementation and verification checkpoint, not a release certificate.**
 
-The owner explicitly approved public publication of the completed code, documentation, detailed handover and reviewed follow-up commits to `chemisttasker11-ezy/ChemistTasker-Ezy1`, branch `grill/orchestra-package-b-candidate`, for draft [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280). The approval named the public repository and payload after automatic approval review rejected broader instructions. Publication is now proceeding through the GitHub connector. A successful blob/tree/commit creation is not a branch update; the publication journal and final handover must record the actual remote ref outcome.
+**The source publication succeeded.** Branch `grill/orchestra-package-b-candidate` in `chemisttasker11-ezy/ChemistTasker-Ezy1` advanced without force from `48cffdb0693f4f501e44cb34ea1d85dfc9234d6b` to **`5b7dea5b2872f20e19b8a8d30ae33caeb1048117`**, publishing all **57 commits** through local source/documentation snapshot `c930903f0be34df64ccc658ecda9c39431885234` and its 449 changed paths. A separate public Git fetch confirmed the complete tree `e72d00dc26e99fe1875d37164077a09725969a3a`, zero content differences and the prior remote head as an ancestor. Independent PR metadata confirmed [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280) remains open/draft against the unchanged Package A base. The owner explicitly approved this public payload, the detailed handover and reviewed follow-ups after automatic approval review rejected broader instructions. The handover and publication-record documentation follow the published source snapshot.
 
-This checkpoint supersedes older claims that no local checkout, PostgreSQL tests, browser work or independent agents were available. Historical records remain intact. Read `DETAILED_HANDOVER_20261130.md` for the full continuation narrative and publication mapping when that companion document is integrated.
+This checkpoint supersedes older claims that no local checkout, PostgreSQL tests, browser work or independent agents were available. Historical records remain intact. Read [DETAILED_HANDOVER_20261130.md](DETAILED_HANDOVER_20261130.md) for the continuation narrative and [PUBLICATION_MAP_20261130.json](PUBLICATION_MAP_20261130.json) for the verified source mapping and preserved original commit objects.
 
 ## Immutable source anchors
 
 | Anchor | Local commit / meaning |
 | --- | --- |
 | Last remote head verified before this publication | `48cffdb0693f4f501e44cb34ea1d85dfc9234d6b` |
+| Published source/documentation snapshot | Local `c930903f0be34df64ccc658ecda9c39431885234` → GitHub `5b7dea5b2872f20e19b8a8d30ae33caeb1048117`; 57 commits, 449 changed paths; handover records follow this snapshot |
 | Recovered prior work | Twenty previously unpublished commits through `5d57e9ab0142107096ddaf67639b02e59a52bbc3`; preserved in the candidate ancestry |
 | Verified backend application source | `b092fce4670d992025fb4e11054093a5adbef8c4` |
 | Fully checked client source | `40694688bce42a67a32db0b40791768c40562fa4` |
