@@ -88,3 +88,19 @@ Source: [`38a7e6bc9563b89e5ab93c0776501aebfb45b9ca`](https://github.com/chemistt
 
 All seven source commits after 3ed72d48 were advanced together; verified comparison ahead 7, behind 0. Forward migrations include the reaction revision and chat/0008 report and chat/0009 block models; run actual migration drift and both database targets. No local execution or new-head pass is claimed.
 Migrations and cumulative A+B source require runtime verification; A branch unchanged. No merge or deployment.
+
+
+## 29 November 2026 — next M15 source batch (supersedes earlier implementation-gap descriptions)
+
+Candidate source head: `8e023112fce9ad1ed2ea9dde46f4aa77b95fb881`, draft PR #280 on `grill/orchestra-package-b-candidate`; prior head `bae1b390cfc0f5433506ca4a659802ba0319de08`; Package A remains unchanged. Eight source commits prepared, compared ahead 8 / behind 0. No acceptance, merge, deployment, production migration, flag activation, or Package C start.
+
+- `ac755709`: actual ClamAV INSTREAM integration, fail-closed scanning before publication, private chat storage and migration 0010; no fake scanner in runtime.
+- `5a55aeca`: scanner protocol, batch rejection, cleanup, and client processing/rejection coverage; genuine scanner acceptance is opt-in, not run here.
+- `94942d66`: guarded legacy attachment inventory/migration, operations instructions, live EICAR acceptance test, and Vite cached-activation regression VM missing chatDomain fix.
+- `1a7fc535`: verified-profile wider-hub creation/editing gate (GM20-Q16); team scopes and email-verified reactions/votes/reports remain independent.
+- `8ecdbf50`: GM20-Q18 tag-email-only preference on web/native, existing in-app alerts retained; enqueue after commit, delivery-time opt-out, access, recipient, and tag recheck. Generic email instead of private post body.
+- `496dbfb1`: wider hub/post/article server capabilities and Next composers; backend is authoritative. Vite internal hub capability consumption needs end-to-end verification.
+- `821f4d60`: nine runtime dependency pin changes based on previous hosted audit; installation, compatibility and advisory rescans required. Twisted CVE-2026-106454 had no reported fix. Do not waive this gate.
+- `8e023112`: GM20-Q19 browser handoff for public community on mobile Explore, direct links and platform hub selection. Internal pharmacy/org/team hubs stay native. Native public hub source retained for post-Grill delivery; path safety and retained behavior regression tests added/updated.
+
+Remaining: new-head CI/migration drift/concurrency/security/visual review; genuine scanner and private Azure/legacy storage provider configuration and isolated validation per CHAT_ATTACHMENT_OPERATIONS.md; verify rejected/migrated files, cleanup retries and provider error behavior; full auth and UI journeys including report entry without existing message, read-only Vite reporting, named moderation ownership, cross-account and stale-session cases; Vite/Next/native parity, physical browser launch and session continuity; complete other A+B milestones, full 379-answer trace and release gates. The configured scanner is required for attachment uploads, otherwise they fail closed. No historical data has been changed. Decisions not explicitly specified: bounded scan batch 10 files / 45 MiB / 20 seconds by default, explicit inventory/apply legacy migration, generic tag email without post body, browser sign-in independent of app tokens, default tag email enabled (existing behavior). These require review where appropriate.
