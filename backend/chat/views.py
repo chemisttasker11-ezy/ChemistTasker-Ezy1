@@ -31,6 +31,7 @@ from chat.realtime import (
 from chat.message_actions import delete_chat_message
 from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
+    discover_dm_contacts,
 )
 from infrastructure.file_validation import ATTACHMENT_UPLOAD_POLICY, validate_uploaded_file
 from datetime import date
@@ -115,6 +116,10 @@ class ConversationViewSet(mixins.ListModelMixin,
         if self.action in ['retrieve']:
             return ConversationDetailSerializer
         return ConversationListSerializer
+
+    @action(detail=False, methods=['get'], url_path='dm-contacts')
+    def dm_contacts(self, request):
+        return Response({'results': discover_dm_contacts(request.user, request.query_params.get('q', ''))})
 
     @action(detail=False, methods=['get'], url_path='shift-contacts')
     def shift_contacts(self, request):

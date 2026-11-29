@@ -17,6 +17,7 @@ type Props = {
   refreshing: boolean;
   onRefresh: () => void;
   canCreate: boolean;
+  canStartDm: boolean;
   canPin: boolean;
   pharmacyTeams?: Array<{ id: number; name: string }>;
   onOpenPharmacyTeam?: (pharmacyId: number) => void;
@@ -40,6 +41,7 @@ export default function ChatSidebar({
   refreshing,
   onRefresh,
   canCreate,
+  canStartDm,
   canPin,
   pharmacyTeams = [],
   onOpenPharmacyTeam,
@@ -127,14 +129,16 @@ export default function ChatSidebar({
         style={styles.search}
         inputStyle={styles.searchInput}
       />
-      {canCreate ? (
+      {canStartDm ? (
         <View style={styles.actions}>
           <Button mode="contained" onPress={onNewChat} style={styles.button}>
             New Chat
           </Button>
-          <Button mode="outlined" onPress={onNewGroup} style={styles.button}>
-            New Group
-          </Button>
+          {canCreate && (
+            <Button mode="outlined" onPress={onNewGroup} style={styles.button}>
+              New Group
+            </Button>
+          )}
         </View>
       ) : null}
 

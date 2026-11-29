@@ -162,6 +162,55 @@ class DirectMessageTests(ChatBase):
         self.assertEqual(self.dm(self.owner, self.alice).status_code, 201)
         self.assertEqual(self.dm(self.alice, self.bob).status_code, 403)
 
+    def test_dm_discovery_finds_new_team_and_favourite_contacts_without_email(self):
+        self.alice.first_name, self.alice.last_name = 'Nora', 'Example'
+        self.alice.save(update_fields=['first_name', 'last_name'])
+        self.bob.first_name, self.bob.last_name = 'Nora', 'Favourite'
+        self.bob.save(update_fields=['first_name', 'last_name'])
+        Membership.objects.filter(pk=self.bob_m.pk).update(employment_type='LOCUM')
+        foreign = self.no_role
+        foreign.first_name, foreign.last_name = 'Nora', 'Foreign'
+        foreign.save(update_fields=['first_name', 'last_name'])
+        api = client_for(self.owner)
+        url = ROOMS + 'dm-contacts/'
+        response = api.get(url, {'q': 'nora'})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual({row['id'] for row in response.data['results']}, {self.alice.pk, self.bob.pk})
+        for row in response.data['results']:
+            self.assertEqual(set(row), {'id', 'first_name', 'last_name'})
+        self.assertFalse(Conversation.objects.filter(type='DM').exists())
+        self.assertEqual(api.get(url, {'q': self.alice.email}).data['results'], [])
+        self.assertEqual(api.get(url, {'q': 'n'}).data['results'], [])
+        self.assertEqual(client_for(foreign).get(url, {'q': 'nora'}).data['results'], [])
+        # A favourite is eligible to the representative, not another worker.
+        self.assertEqual(client_for(self.alice).get(url, {'q': 'nora'}).data['results'], [])
+        Membership.objects.filter(pk=self.bob_m.pk).update(is_active=False)
+        self.assertEqual([row['id'] for row in api.get(url, {'q': 'nora'}).data['results']], [self.alice.pk])
+        self.assertEqual(self.dm(self.owner, self.bob).status_code, 403)
+
+    def test_dm_discovery_requires_confirmed_booking_and_expires_without_history_loss(self):
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        from django.utils import timezone
+        from shifts.models import ShiftOffer
+
+        self.no_role.first_name, self.no_role.last_name = 'Booked', 'Worker'
+        self.no_role.save(update_fields=['first_name', 'last_name'])
+        day = timezone.localdate()
+        self.booked_assignment(paid=False, day=day)
+        url = ROOMS + 'dm-contacts/'
+        api = client_for(self.owner)
+        end = datetime.combine(day, datetime.min.time(), ZoneInfo('Australia/Brisbane')).replace(hour=17)
+        with patch('chat.policy.timezone.now', return_value=end + timedelta(days=6)):
+            self.assertEqual(api.get(url, {'q': 'Booked'}).data['results'], [])
+            ShiftOffer.objects.filter(user=self.no_role).update(status=ShiftOffer.Status.ACCEPTED)
+            self.assertEqual([row['id'] for row in api.get(url, {'q': 'Booked'}).data['results']], [self.no_role.pk])
+            self.assertEqual(self.dm(self.owner, self.no_role).status_code, 201)
+        with patch('chat.policy.timezone.now', return_value=end + timedelta(days=7)):
+            self.assertEqual(api.get(url, {'q': 'Booked'}).data['results'], [])
+            self.assertEqual(self.dm(self.owner, self.no_role).status_code, 403)
+        self.assertTrue(Conversation.objects.filter(type='DM').exists())
+
     def test_rest_and_socket_choose_valid_participant_after_legacy_revoked_row(self):
         from asgiref.sync import async_to_sync
         from chat.consumers import RoomConsumer

@@ -475,6 +475,7 @@ export {
   getOrCreatePharmacyGroup,
   startDirectMessageByUser,
   fetchChatParticipants,
+  searchDirectMessageContacts,
   fetchRoomMessages,
   updateMessageService,
   deleteMessageService,

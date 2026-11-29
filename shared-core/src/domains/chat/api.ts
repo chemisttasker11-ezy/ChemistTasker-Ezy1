@@ -30,6 +30,17 @@ export function markRoomAsRead(id: number | string) {
 export function getChatParticipants() {
     return fetchApi<Collection<Parameters<typeof mapChatParticipantRecord>[0]>>('/chat-participants/');
 }
+/** Discovery is separate from the history participant cache. IDs are user IDs. */
+export async function searchDirectMessageContacts(query: string) {
+    const q = query.trim();
+    if (q.length < 2) return [];
+    const data = await fetchApi<{ results: Array<{ id: number; first_name: string; last_name: string }> }>(
+        '/rooms/dm-contacts/?q=' + encodeURIComponent(q),
+    );
+    return (data?.results ?? []).map(person => ({
+        id: person.id, first_name: person.first_name, last_name: person.last_name,
+    }));
+}
 export function startDm(data: unknown) {
     return fetchApi<ChatRoomApi>('/rooms/get-or-create-dm/', { method: 'POST', body: JSON.stringify(data) });
 }

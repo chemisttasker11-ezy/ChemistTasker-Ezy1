@@ -11,6 +11,7 @@ export {
   getRoomMessages,
   sendRoomMessage,
   getChatParticipants,
+  searchDirectMessageContacts,
   updateMessage,
   deleteMessage,
   reactToMessage,

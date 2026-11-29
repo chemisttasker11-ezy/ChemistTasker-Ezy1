@@ -234,6 +234,65 @@ def dm_chat_pharmacy(user_a, user_b, *, now=None, pharmacy_id=None):
     return None
 
 
+def discover_dm_contacts(user, query, *, limit=50):
+    """Discover only current relationship candidates; history is not entitlement.
+
+    Search the names that may actually be displayed, never email or a global
+    directory. The canonical DM policy is the final authority for every result.
+    """
+    from users.models import OrganizationMembership, User
+    from shifts.models import ShiftSlotAssignment
+    from chat.text import mask_chat_email
+
+    query = " ".join(query.split())
+    if len(query) < 2 or len(query) > 100 or "@" in query or not user.is_active:
+        return []
+    now = timezone.now()
+    staff_types = PHARMACY_STAFF_EMPLOYMENT_TYPES
+    permitted_types = staff_types + FAVORITE_STAFF_EMPLOYMENT_TYPES
+    active = _active_memberships(user)
+    staff_sites = set(active.filter(employment_type__in=staff_types).values_list('pharmacy_id', flat=True))
+    member_sites = set(active.filter(employment_type__in=permitted_types).values_list('pharmacy_id', flat=True))
+    represented_sites = communication_admin_pharmacy_ids(user)
+    booking_sites = {pharmacy.pk for pharmacy in _current_booking_pharmacies(user, now)}
+    representative_sites = member_sites | booking_sites | represented_sites
+
+    peers = Membership.objects.filter(is_active=True, status=Membership.Status.ACCEPTED).filter(
+        Q(pharmacy_id__in=staff_sites, employment_type__in=staff_types)
+        | Q(pharmacy_id__in=represented_sites, employment_type__in=permitted_types)
+    )
+    pharmacies = Pharmacy.objects.filter(pk__in=representative_sites)
+    # These are candidate IDs only; neither an organisation membership nor
+    # an assignment alone grants permission to discover a person.
+    candidates = Q(pk__in=peers.values('user_id')) | Q(pk__in=pharmacies.values('owner__user_id'))
+    candidates |= Q(pk__in=pharmacies.filter(admin_assignments__is_active=True).values('admin_assignments__user_id'))
+    candidates |= Q(pk__in=OrganizationMembership.objects.filter(
+        organization_id__in=pharmacies.exclude(organization_id=None).values('organization_id'),
+    ).values('user_id'))
+    earliest = now.date() - timedelta(days=9)
+    possible_bookings = ShiftSlotAssignment.objects.filter(
+        shift__pharmacy_id__in=represented_sites, shift__is_roster_container=False,
+    ).filter(Q(slot_date__gte=earliest) | Q(slot_date__isnull=True, slot__date__gte=earliest))
+    candidates |= Q(pk__in=possible_bookings.values('user_id'))
+    people = User.objects.filter(candidates, is_active=True).exclude(pk=user.pk)
+    for token in query.split():
+        people = people.filter(Q(first_name__icontains=token) | Q(last_name__icontains=token))
+    results = []
+    for person in people.order_by('first_name', 'last_name', 'pk').iterator():
+        # Filter again against the redacted projection; a malformed profile
+        # containing an email must not become an email-discovery oracle.
+        first = mask_chat_email(person.first_name or '')
+        last = mask_chat_email(person.last_name or '')
+        if query.casefold() not in f"{first} {last}".strip().casefold():
+            continue
+        if dm_chat_pharmacy(user, person, now=now) is None:
+            continue
+        results.append({'id': person.pk, 'first_name': first, 'last_name': last})
+        if len(results) >= limit:
+            break
+    return results
+
+
 def dm_is_writable(conversation, actor_id):
     if conversation.type != Conversation.Type.DM:
         return True

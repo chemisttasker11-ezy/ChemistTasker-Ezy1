@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { Modal, Portal, Text, TextInput, Button, Avatar, useTheme, HelperText } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
@@ -19,25 +19,38 @@ export default function NewChatModal({ visible, onDismiss, onCreated }: Props) {
   const [loading, setLoading] = useState(false);
   const [submittingId, setSubmittingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [resultQuery, setResultQuery] = useState('');
+  const alive = useRef(true);
+  const submitting = useRef(false);
+  const sessionGeneration = useRef(getSessionGeneration()).current;
+  const current = () => alive.current && sessionGeneration === getSessionGeneration();
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    const sessionGeneration = getSessionGeneration();
+    const valid = () => !cancelled && alive.current && sessionGeneration === getSessionGeneration();
     const run = async () => {
-      if (cancelled || sessionGeneration !== getSessionGeneration()) return;
-      if (!query || query.length < 2) {
+      if (!valid()) return;
+      const q = query.trim();
+      if (q.length < 2) {
         setResults([]);
+        setResultQuery(q);
+        setLoading(false);
+        setError(null);
         return;
       }
       setLoading(true);
       setError(null);
       try {
-        const people = await searchParticipants(query);
-        if (!cancelled) setResults(people);
+        const people = await searchParticipants(q);
+        if (valid()) { setResults(people); setResultQuery(q); }
       } catch (err: any) {
-        if (!cancelled) setError(err?.message || 'Search failed');
+        if (valid()) { setResults([]); setResultQuery(q); setError(err?.message || 'Search failed'); }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (valid()) setLoading(false);
       }
     };
     const handle = setTimeout(run, 250);
@@ -45,24 +58,23 @@ export default function NewChatModal({ visible, onDismiss, onCreated }: Props) {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [query]);
+  }, [query, sessionGeneration]);
 
   const displayName = (u: UserLite) => {
     const first = (u as any).first_name || (u as any).firstName || '';
     const last = (u as any).last_name || (u as any).lastName || '';
     const full = `${first} ${last}`.trim();
-    return full || u.email || 'Unknown';
+    return full || 'Chat participant';
   };
 
   const startChat = async (user: UserLite) => {
-    if (!user?.id) return;
-    setSubmittingId(user.id as number);
+    if (!user?.id || !current() || submitting.current || resultQuery !== query.trim()) return;
+    submitting.current = true;
+    setSubmittingId(user.id);
     setError(null);
     try {
-        // prefer membership id if present
-      const res: any = await startDirectChat(
-        (user as any).membership_id ? { membershipId: (user as any).membership_id } : { userId: user.id as number },
-      );
+      const res: any = await startDirectChat({ userId: user.id });
+      if (!current()) return;
       const roomId = res?.id ?? res?.room?.id ?? res?.room_id;
       if (roomId) {
         onCreated(roomId, displayName(user));
@@ -71,9 +83,10 @@ export default function NewChatModal({ visible, onDismiss, onCreated }: Props) {
         setError('Chat created but no room id returned');
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to start chat');
+      if (current()) setError(err?.message || 'Failed to start chat');
     } finally {
-      setSubmittingId(null);
+      submitting.current = false;
+      if (current()) setSubmittingId(null);
     }
   };
 
@@ -85,26 +98,28 @@ export default function NewChatModal({ visible, onDismiss, onCreated }: Props) {
         </Text>
         <TextInput
           mode="outlined"
-          label="Search by name or email"
+          label="Search eligible people by name"
           value={query}
-          onChangeText={setQuery}
+          onChangeText={value => { setQuery(value); setError(null); }}
+          editable={submittingId == null}
+          maxLength={100}
           style={styles.input}
           autoCapitalize="none"
         />
         {error ? <HelperText type="error">{error}</HelperText> : null}
-        {loading ? (
+        {loading || (query.trim().length >= 2 && resultQuery !== query.trim()) ? (
           <View style={styles.loading}>
             <ActivityIndicator />
           </View>
         ) : (
           <FlatList
             data={results}
-            keyExtractor={(item, index) => String(item.id ?? (item as any).email ?? index)}
+            keyExtractor={item => String(item.id)}
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={styles.row}
                 onPress={() => startChat(item)}
-                disabled={submittingId === item.id}
+                disabled={submittingId != null}
               >
                 <Avatar.Text
                   size={40}
@@ -115,16 +130,14 @@ export default function NewChatModal({ visible, onDismiss, onCreated }: Props) {
                   <Text variant="bodyMedium" numberOfLines={1}>
                     {displayName(item)}
                   </Text>
-                  <Text variant="labelSmall" style={styles.sub}>
-                    {(item as any).email || (item as any).role || ''}
-                  </Text>
+                  <Text variant="labelSmall" style={styles.sub}>Eligible contact</Text>
                 </View>
                 {submittingId === item.id ? <ActivityIndicator /> : <Button compact>Chat</Button>}
               </TouchableOpacity>
             )}
             ListEmptyComponent={
               query.length >= 2 ? (
-                <Text style={styles.empty}>No users found</Text>
+                <Text style={styles.empty}>No eligible contacts found</Text>
               ) : (
                 <Text style={styles.empty}>Type at least 2 characters to search</Text>
               )

@@ -245,6 +245,7 @@ export default function ChatPage() {
         refreshing={refreshing}
         onRefresh={refresh}
         canCreate={canCreateChat}
+        canStartDm={accountId != null}
         canPin={canPin}
         pharmacyTeams={pharmacyTeams}
         openingPharmacyId={openingPharmacyId}
@@ -276,11 +277,14 @@ export default function ChatPage() {
       />
       )}
 
-      <NewChatModal
-        visible={newChatVisible}
-        onDismiss={() => setNewChatVisible(false)}
-        onCreated={handleChatCreated}
-      />
+      {newChatVisible && accountId != null && (
+        <NewChatModal
+          key={String(accountId)}
+          visible
+          onDismiss={() => setNewChatVisible(false)}
+          onCreated={handleChatCreated}
+        />
+      )}
       <NewGroupModal
         visible={newGroupVisible}
         onDismiss={() => setNewGroupVisible(false)}

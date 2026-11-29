@@ -73,3 +73,26 @@ describe('chat multipart ownership contract', () => {
         expect(form.getAll('attachments')).toHaveLength(2);
     });
 });
+
+
+describe('current DM discovery contract', () => {
+    it('searches by name through the authenticated endpoint and returns user IDs only', async () => {
+        const { searchDirectMessageContacts, startDirectMessageByUser } = await import('./api');
+        const fetchImpl = vi.fn(async (url: RequestInfo | URL) => new Response(JSON.stringify(
+            String(url).includes('dm-contacts')
+                ? { results: [{ id: 91, first_name: 'Nora', last_name: 'Ali', email: 'must-not-escape@example.test' }] }
+                : { id: 12, type: 'DM', title: '', participant_ids: [7] },
+        ), { headers: { 'content-type': 'application/json' } }));
+        configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'fixture-token', fetchImpl });
+        expect(await searchDirectMessageContacts('N')).toEqual([]);
+        expect(fetchImpl).not.toHaveBeenCalled();
+        const people = await searchDirectMessageContacts('Nora Ali');
+        expect(people).toEqual([{ id: 91, first_name: 'Nora', last_name: 'Ali' }]);
+        const [url, options] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+        expect(new URL(String(url)).pathname).toBe('/api/v1/rooms/dm-contacts/');
+        expect(new URL(String(url)).searchParams.get('q')).toBe('Nora Ali');
+        expect(new Headers(options.headers).get('Authorization')).toBe('Bearer fixture-token');
+        await startDirectMessageByUser(people[0].id);
+        expect(JSON.parse((fetchImpl.mock.calls[1] as unknown as [string, RequestInit])[1].body as string)).toEqual({ partner_user_id: 91 });
+    });
+});
