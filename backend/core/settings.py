@@ -272,6 +272,10 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'retry-subscription-cancellations': {
+        'task': 'billing.tasks.retry_subscription_cancellations',
+        'schedule': 300.0,
+    },
     'expire-subscription-renewal-grace': {
         'task': 'billing.tasks.expire_subscription_grace',
         'schedule': 3600.0,
@@ -726,6 +730,7 @@ MOBILE_IOS_STORE_URL = env(
 STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY', default='')
 # New live collection is enabled per accepted capability; test-mode staging stays usable.
 BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED = env.bool("BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED", default=False)
+BILLING_PLATFORM_INVOICE_CONFIG = env.json("BILLING_PLATFORM_INVOICE_CONFIG", default={})
 BILLING_LIVE_SHIFT_PENALTY_ENABLED = env.bool("BILLING_LIVE_SHIFT_PENALTY_ENABLED", default=False)
 STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='')
 

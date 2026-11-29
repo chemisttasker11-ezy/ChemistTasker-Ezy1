@@ -108,6 +108,8 @@ jobs:
           shifts.test_access_escalation_contract
           billing.test_locum_fee_schedule
           ratings.test_api
+          ratings.test_private_blocks
+          organizations.test_proprietor_verification
           talent.test_explorer_api
           talent.test_newcomer_rules
           talent.test_pitch_idempotency

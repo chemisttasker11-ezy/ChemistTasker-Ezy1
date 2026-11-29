@@ -137,7 +137,7 @@ jobs:
           VITE_API_BASE_URL: http://127.0.0.1:8000
 
       - name: Invoice reminder confirmation and pharmacy posting window
-        run: node --test src/pages/finance/invoiceReminders.test.mjs src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs src/pages/dashboard/sidebar/owner/organizationBillingScope.test.mjs scripts/post-shift-window.test.mjs scripts/post-shift-time-validation.test.mjs scripts/manager-leave-staffing.test.mjs
+        run: node --test src/pages/finance/invoiceReminders.test.mjs src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs src/pages/dashboard/sidebar/owner/subscriptionCancellation.test.mjs src/pages/dashboard/sidebar/owner/organizationBillingScope.test.mjs scripts/post-shift-window.test.mjs scripts/post-shift-time-validation.test.mjs scripts/manager-leave-staffing.test.mjs scripts/roster-cover-actions.test.mjs
         working-directory: frontend_web
 
   web-next:
@@ -234,6 +234,9 @@ jobs:
         working-directory: frontend_mobile
       - name: Offline shift cache lifetime and logout races
         run: node --test features/nextShift/offlineShiftMarkers.test.mjs features/nextShift/offlineActions.test.mjs scripts/gm01-auth-clients.test.cjs scripts/auth-startup.test.cjs scripts/availability-unsaved-guard.test.cjs scripts/availability-delete-confirmation.test.cjs scripts/billing-notification-routing.test.cjs scripts/m4-notifications.test.cjs
+        working-directory: frontend_mobile
+      - name: Pharmacy private preferences and explicit booking fee confirmation
+        run: node --test scripts/pharmacy-worker-block.test.cjs scripts/m5-active-shifts.test.cjs scripts/m5-assigned-boards.test.cjs
         working-directory: frontend_mobile
       - name: Mobile install, QR, security and next-shift regression contracts
         run: node --test features/nextShift/nextShiftModel.test.mjs features/nextShift/offlineConfirmedShifts.test.mjs features/share/shareCode.test.mjs utils/appLock.test.mjs scripts/mobile-settings.test.cjs scripts/notification-push-preferences.test.cjs scripts/saved-contact-sync.test.cjs scripts/app-lock-settings.test.cjs scripts/next-shifts-access.test.cjs scripts/public-worker-qr.test.cjs scripts/public-articles.test.cjs scripts/public-community.test.cjs scripts/w8-legal-and-editorial.test.cjs scripts/parity-p2-navigation.test.cjs scripts/parity-p2-qr.test.cjs scripts/parity-p2-roster.test.cjs

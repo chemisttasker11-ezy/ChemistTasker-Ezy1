@@ -32,7 +32,7 @@ afterEach(()=>vi.unstubAllGlobals());
 
 describe('source-backed wire/domain contracts after extraction',()=>{
   it('retains existing runtime exports and explicitly owns the two checkout recovery operations',()=>{
-    const modules=import.meta.glob('./**/api.ts',{eager:true});
+    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts"],{eager:true});
     const retiredExports = ['createOnboarding', 'getShiftApplications',
       'acceptShiftApplication', 'rejectShiftApplication', 'fetchShiftApplicationsService',
       'acceptShiftApplicationService', 'rejectShiftApplicationService', 'refereeReject'];
@@ -56,8 +56,78 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       submitRepeatWorkResponse: 'domains/ratings/api.ts',
       renewExplorerPost: 'domains/talent/api.ts',
       confirmExplorerAvailability: 'domains/talent/api.ts',
+      // Cumulative A+B operations and existing specialized identity helpers.
+      recordWorkerShiftEvidence: 'domains/attendance/api.ts',
+      listWorkerShiftEvidence: 'domains/attendance/api.ts',
+      skipMobileOverseas: 'domains/auth/api.ts',
+      recheckAhpra: 'domains/onboarding/api.ts',
+      getActiveShiftsPage: 'domains/shifts/api.ts',
+      getConfirmedShiftsPage: 'domains/shifts/api.ts',
+      fetchAllActiveShifts: 'domains/shifts/api.ts',
+      fetchAllConfirmedShifts: 'domains/shifts/api.ts',
+      fetchDeferredPayrollOffersService: 'domains/shifts/api.ts',
+      confirmPharmacyProprietor: 'domains/organizations/api.ts',
+      respondToMyMembership: 'domains/memberships/api.ts',
+      submitOfflineAvailabilityChange: 'domains/talent/api.ts',
+      payShiftWithPills: 'domains/rewards/api.ts',
+      browserCsrfToken: 'domains/auth/browserOperations.ts',
+      browserLoginSession: 'domains/auth/browserOperations.ts',
+      browserCompleteTwoFactorLogin: 'domains/auth/browserOperations.ts',
+      browserSendTwoFactorLoginCode: 'domains/auth/browserOperations.ts',
+      browserRefreshSession: 'domains/auth/browserOperations.ts',
+      startBrowserLogoutRetry: 'domains/auth/browserOperations.ts',
+      browserVerifyEmailOtp: 'domains/auth/browserOperations.ts',
+      browserResendEmailOtp: 'domains/auth/browserOperations.ts',
+      browserRegisterAccount: 'domains/auth/browserOperations.ts',
+      rememberRegistrationCorrection: 'domains/auth/browserOperations.ts',
+      getRegistrationCorrection: 'domains/auth/browserOperations.ts',
+      clearRegistrationCorrection: 'domains/auth/browserOperations.ts',
+      browserCorrectRegistrationEmail: 'domains/auth/browserOperations.ts',
+      browserRequestPasswordReset: 'domains/auth/browserOperations.ts',
+      browserSubmitReferee: 'domains/auth/browserOperations.ts',
+      browserRejectReferee: 'domains/auth/browserOperations.ts',
+      browserMagicMembershipInfo: 'domains/auth/browserOperations.ts',
+      browserSubmitMagicMembership: 'domains/auth/browserOperations.ts',
+      browserSessionCurrentUser: 'domains/auth/browserOperations.ts',
+      browserWebSocketTicket: 'domains/auth/browserOperations.ts',
+      browserPublicTalentFeed: 'domains/auth/browserOperations.ts',
+      isSessionRejection: 'domains/auth/logoutQueue.ts',
+      createLogoutQueue: 'domains/auth/logoutQueue.ts',
+      refreshNativeSession: 'domains/auth/api.ts',
+      browserSessionIsSignedOut: 'domains/auth/browserSession.ts',
+      markBrowserSessionSignedOut: 'domains/auth/browserSession.ts',
+      createNativeIdentityOperations: 'domains/auth/nativeWire.ts',
+      createContentOperations: 'domains/content/operations.ts',
+      previewGeneratedInvoice: 'domains/invoicing/api.ts',
+      downloadInvoicePdf: 'domains/invoicing/api.ts',
+      fetchAlertsPage: 'domains/notifications/api.ts',
+      getAlerts: 'domains/notifications/api.ts',
+      markAlertsRead: 'domains/notifications/api.ts',
+      getAlertPreferences: 'domains/notifications/api.ts',
+      updateAlertPreferences: 'domains/notifications/api.ts',
+      registerPushDeviceToken: 'domains/notifications/api.ts',
+      getPharmacyWorkerBlock: 'domains/ratings/api.ts',
+      setPharmacyWorkerBlock: 'domains/ratings/api.ts',
+      getUnreadRoomSummary: 'domains/chat/api.ts',
+      searchDirectMessageContacts: 'domains/chat/api.ts',
+      reactToMessageOutcome: 'domains/chat/api.ts',
+      applyOwnReactionOutcome: 'domains/chat/api.ts',
+      actOnWorkNote: 'domains/calendar/api.ts',
+      getFulfillmentCheckoutStatus: 'domains/billing/api.ts',
+      previewSubscriptionCancellation: 'domains/billing/api.ts',
+      cancelSubscriptionRenewal: 'domains/billing/api.ts',
     } as const;
-    expect(Object.keys(exportOwners)).toHaveLength(438 - retiredExports.length + checkoutRecoveryExports.length + Object.keys(newUtilityExports).length);
+    const newValueExports = {
+      browserLogoutQueue: 'domains/auth/browserOperations.ts',
+      SESSION_ENDED_MESSAGE: 'domains/auth/logoutQueue.ts',
+      LOGOUT_QUEUED_MESSAGE: 'domains/auth/logoutQueue.ts',
+      NATIVE_IDENTITY_ROUTES: 'domains/auth/nativeWire.ts',
+    } as const;
+    expect(Object.keys(exportOwners)).toHaveLength(438 - retiredExports.length + checkoutRecoveryExports.length + Object.keys(newUtilityExports).length + Object.keys(newValueExports).length);
+    // The test transpiler exposes undefined type-only names; compare actual runtime values.
+    expect(Object.keys(publicApi).filter(name => publicApi[name] !== undefined).sort())
+      .toEqual([...Object.keys(exportOwners), 'configureApi'].sort());
+    for (const [name, owner] of Object.entries(newValueExports)) expect(exportOwners[name]).toBe(owner);
     for (const [name, owner] of Object.entries(newUtilityExports)) {
       expect(exportOwners[name]).toBe(owner);
       expect(typeof publicApi[name]).toBe('function');
