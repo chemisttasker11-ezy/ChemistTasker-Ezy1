@@ -142,3 +142,30 @@ it('chat preference operations reject stale application sessions at the interact
     expect(current()).toBe(false);
     expect(captureChatPreferenceSession()()).toBe(true);
 });
+
+
+describe('revisioned reactions', () => {
+    it('keeps the newest complete snapshot regardless of acknowledgement/event arrival order', async () => {
+        const { applyReactionSnapshot, preserveNewerReactionSnapshot } = await import('./api');
+        const base = { id: 42, reaction_revision: 0, reactions: [] as { user_id: number; reaction: string }[] };
+        const otherFirst = { reaction_revision: 1, reactions: [{ user_id: 9, reaction: '👍' }] };
+        const ownAck = { reaction_revision: 2, reactions: [...otherFirst.reactions, { user_id: 8, reaction: '🇦🇺' }] };
+        const later = { reaction_revision: 3, reactions: [{ user_id: 8, reaction: '🇦🇺' }] };
+        for (const order of [[otherFirst, ownAck, later], [later, ownAck, otherFirst], [ownAck, otherFirst, later]]) {
+            expect(order.reduce((state, next) => applyReactionSnapshot(state, next), base)).toEqual({ ...base, ...later });
+        }
+        expect(preserveNewerReactionSnapshot({ ...base, ...later }, { ...base, ...ownAck })).toEqual({ ...base, ...later });
+        expect(applyReactionSnapshot({ ...base, is_deleted: true }, later)).toEqual({ ...base, is_deleted: true });
+    });
+    it('uses a retry-safe explicit reaction or null with the canonical endpoint', async () => {
+        const { setMessageReaction } = await import('./api');
+        const snapshot = { reaction_revision: 8, reactions: [] };
+        const fetchImpl = vi.fn(async () => new Response(JSON.stringify(snapshot), { headers: { 'content-type': 'application/json' } }));
+        configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'fixture-token', fetchImpl });
+        expect(await setMessageReaction(42, null)).toEqual(snapshot);
+        const [url, options] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+        expect(String(url)).toBe('https://example.test/api/v1/messages/42/react/');
+        expect(options.method).toBe('PUT');
+        expect(JSON.parse(options.body as string)).toEqual({ reaction: null });
+    });
+});

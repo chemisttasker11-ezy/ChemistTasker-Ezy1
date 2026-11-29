@@ -1,6 +1,5 @@
 """Chat API: conversations, messages, reactions, participants and shift contacts."""
 import mimetypes
-from emoji import is_emoji
 import os
 
 from django.http import FileResponse, Http404
@@ -10,7 +9,7 @@ from rest_framework.pagination import PageNumberPagination
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from organizations.models import Pharmacy
 from shifts.models import ShiftSlotAssignment
-from chat.models import Conversation, make_dm_key, Message, MessageReaction, Participant
+from chat.models import Conversation, make_dm_key, Message, Participant
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -26,6 +25,7 @@ from chat.realtime import (
     calculate_unread_messages,
 )
 from chat.message_actions import delete_chat_message
+from chat.reactions import mutate_reaction
 from notifications.chat_preferences import chat_mute_state, set_chat_mute
 from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
@@ -745,55 +745,17 @@ class MessageViewSet(viewsets.ModelViewSet):
 class MessageReactionView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
-    @transaction.atomic
     def post(self, request, message_id):
-        message = get_object_or_404(Message.objects.select_for_update(), pk=message_id)
+        # Preserve the historical toggle and empty 201/204 contract.
+        _, active = mutate_reaction(message_id, request.user.pk, request.data.get('reaction'), toggle=True)
+        return Response(status=status.HTTP_201_CREATED if active else status.HTTP_204_NO_CONTENT)
 
-        # SECURITY FIX: Ensure the user is actually a participant in the conversation
-        if not writable_participant(message.conversation_id, request.user.pk):
-            return Response({'error': 'Not authorized to react to messages in this conversation.'}, status=status.HTTP_403_FORBIDDEN)
-
-        if message.is_deleted:
-            return Response({'detail': 'This message was deleted.'}, status=status.HTTP_400_BAD_REQUEST)
-        reaction_char = request.data.get('reaction')
-        
-        # Accept a single Unicode emoji (including flags, skin tones and
-        # joined sequences), never arbitrary text or a list of reactions.
-        if not isinstance(reaction_char, str) or len(reaction_char) > 32 or not is_emoji(reaction_char):
-            return Response({'detail': 'Invalid reaction.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        # ✨ FIX: New logic to handle changing an emoji
-        
-        # 1. Find any existing reaction by this user on this message
-        existing_reaction = MessageReaction.objects.filter(message=message, user=request.user).first()
-
-        status_code = status.HTTP_201_CREATED # Assume we are adding a new one
-
-        if existing_reaction:
-            # If the user is clicking the same emoji again, delete it.
-            if existing_reaction.reaction == reaction_char:
-                existing_reaction.delete()
-                status_code = status.HTTP_204_NO_CONTENT
-            # If the user is clicking a DIFFERENT emoji, update the existing one.
-            else:
-                existing_reaction.reaction = reaction_char
-                existing_reaction.save()
-        else:
-            # If no reaction exists, create a new one.
-            MessageReaction.objects.create(
-                message=message,
-                user=request.user,
-                reaction=reaction_char
-            )
-        
-        # After any change, fetch all current reactions and broadcast
-        reactions = MessageReaction.objects.filter(message=message)
-        reactions_data = [{'reaction': r.reaction, 'user_id': r.user_id} for r in reactions]
-        
-        event = {"type": "reaction.updated", "message_id": message.id, "reactions": reactions_data}
-        transaction.on_commit(lambda: broadcast_room_event(message.conversation_id, event))
-        
-        return Response(status=status_code)
+    def put(self, request, message_id):
+        # Explicit desired state is retry-safe; null removes one's own reaction.
+        if 'reaction' not in request.data:
+            raise ValidationError({'detail': 'Provide a reaction or null to remove it.'})
+        snapshot, _ = mutate_reaction(message_id, request.user.pk, request.data['reaction'], toggle=False)
+        return Response(snapshot)
 
 
 class ChatParticipantView(generics.ListAPIView):

@@ -22,6 +22,7 @@ export const mapChatMessage = (api: ChatMessageApi) => ({
     is_deleted: api.is_deleted,
     is_edited: api.is_edited,
     original_body: api.is_deleted ? null : api.original_body ?? null,
+    reaction_revision: api.reaction_revision,
     reactions: api.reactions?.map(reaction => ({
         reaction: reaction.reaction,
         user_id: reaction.user_id,

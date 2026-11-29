@@ -95,7 +95,7 @@ class MessageSerializer(serializers.ModelSerializer):
         fields = [
             "id", "conversation", "sender", "body", "attachment", "attachment_url",
             "attachment_filename", "created_at", "is_deleted", "is_edited",
-            "original_body", "reactions",  "is_pinned",
+            "original_body", "reactions", "reaction_revision", "is_pinned",
         ]
         read_only_fields = fields
     def to_representation(self, instance):

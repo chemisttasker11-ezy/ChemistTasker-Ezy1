@@ -14,8 +14,7 @@ import {
     sendRoomMessageService,
     downloadChatAttachment,
     markRoomAsRead,
-    reactToMessageOutcome,
-    applyOwnReactionOutcome,
+    chatDomain,
     updateMessageService,
     deleteMessageService,
     toggleRoomPinService,
@@ -94,7 +93,7 @@ const upsertSortedMessage = (list: MessageDisplay[], incoming: MessageDisplay) =
     const existingIndex = list.findIndex((msg) => messageKey(msg) === key);
     if (existingIndex >= 0) {
         const next = [...list];
-        next[existingIndex] = { ...next[existingIndex], ...incoming };
+        next[existingIndex] = chatDomain.preserveNewerReactionSnapshot(next[existingIndex], { ...next[existingIndex], ...incoming });
         return next;
     }
 
@@ -145,7 +144,6 @@ export default function SharedMessageDetailScreen() {
     const [menuFor, setMenuFor] = useState<number | null>(null);
     const [customReaction, setCustomReaction] = useState<{ messageId: number; scope: string; text: string } | null>(null);
     const pendingReactions = useRef(new Set<string>());
-    const reactionEvents = useRef(new Map<number, number>());
     const [snackbar, setSnackbar] = useState<string | null>(null);
     const [roomPinned, setRoomPinned] = useState<boolean>(false);
     const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean;moderate:boolean}|null>(null);
@@ -198,6 +196,7 @@ export default function SharedMessageDetailScreen() {
             attachment_filename: msg.attachment_filename ?? null,
             is_deleted: msg.is_deleted,
             is_edited: msg.is_edited,
+            reaction_revision: msg.reaction_revision,
             reactions: msg.reactions ?? [],
             is_pinned: msg.is_pinned,
             is_me: user?.id != null ? senderUserId === user.id : false,
@@ -425,6 +424,7 @@ export default function SharedMessageDetailScreen() {
                 attachment_filename: msg.attachment_filename ?? null,
                 is_deleted: msg.is_deleted,
                 is_edited: msg.is_edited,
+                reaction_revision: msg.reaction_revision,
                 reactions: msg.reactions ?? [],
                 is_pinned: msg.is_pinned,
                 is_me: user?.id != null ? senderUserId === user.id : false,
@@ -449,9 +449,8 @@ export default function SharedMessageDetailScreen() {
         } else if (payload.type === 'reaction.updated') {
             const messageId = payload.message_id;
             if (messageId) {
-                reactionEvents.current.set(messageId, (reactionEvents.current.get(messageId) ?? 0) + 1);
                 setMessages((prev) =>
-                    updateMessageById(prev, messageId, (m) => m.is_deleted ? m : ({ ...m, reactions: payload.reactions ?? [] }))
+                    updateMessageById(prev, messageId, (m) => chatDomain.applyReactionSnapshot(m, payload))
                 );
             }
         } else if (payload.type === 'typing') {
@@ -620,13 +619,14 @@ export default function SharedMessageDetailScreen() {
         const key = `${generation}:${messageId}`;
         if (pendingReactions.current.has(key)) return;
         pendingReactions.current.add(key);
-        const revision = reactionEvents.current.get(messageId) ?? 0;
+        const currentMessage = messages.find(message => message.id === messageId);
+        const desired = currentMessage?.reactions?.some(r => r.user_id === requestedAccountId && r.reaction === reaction) ? null : reaction;
         try {
-            const active = await reactToMessageOutcome(messageId, reaction);
-            if (!stillCurrent() || (reactionEvents.current.get(messageId) ?? 0) !== revision) return;
+            const snapshot = await chatDomain.setMessageReaction(messageId, desired);
+            if (!stillCurrent()) return;
             setMessages(prev => prev.map(message => {
-                if (!stillCurrent() || (reactionEvents.current.get(messageId) ?? 0) !== revision || message.id !== messageId || message.is_deleted) return message;
-                return { ...message, reactions: applyOwnReactionOutcome(message.reactions, requestedAccountId, reaction, active) };
+                if (!stillCurrent() || message.id !== messageId) return message;
+                return chatDomain.applyReactionSnapshot(message, snapshot);
             }));
         } catch (err: any) {
             if (stillCurrent()) setSnackbar(err?.response?.data?.detail || 'Use one emoji and try again.');

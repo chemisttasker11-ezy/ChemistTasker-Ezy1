@@ -712,6 +712,28 @@ class MessageEndpointTests(ChatBase):
                 self.assertEqual(MessageReaction.objects.get().reaction, "👍")
         self.assertEqual(client_for(self.no_role).post(url, {"reaction": "👩🏾‍⚕️"}, format="json").status_code, 403)
 
+    def test_revisioned_reaction_put_is_idempotent_and_legacy_toggle_shares_version(self):
+        url = f'{MESSAGES}{self.msg_id}/react/'
+        alice = client_for(self.alice)
+        bob = client_for(self.bob)
+        with patch('chat.reactions.broadcast_room_event') as broadcast:
+            with self.captureOnCommitCallbacks(execute=True):
+                first = bob.put(url, {'reaction': '👩🏾‍⚕️'}, format='json')
+                retry = bob.put(url, {'reaction': '👩🏾‍⚕️'}, format='json')
+                second = alice.put(url, {'reaction': '🇦🇺'}, format='json')
+                removed = bob.put(url, {'reaction': None}, format='json')
+                self.assertEqual(bob.post(url, {'reaction': '👍'}, format='json').status_code, 201)
+            self.assertEqual([first.status_code, retry.status_code, second.status_code, removed.status_code], [200] * 4)
+            self.assertEqual(first.data, retry.data)
+            self.assertEqual([first.data['reaction_revision'], second.data['reaction_revision'], removed.data['reaction_revision']], [1, 2, 3])
+            self.assertEqual(removed.data['reactions'], [{'user_id': self.alice.pk, 'reaction': '🇦🇺'}])
+            self.assertEqual([call.args[1]['reaction_revision'] for call in broadcast.call_args_list], [1, 2, 3, 4])
+        self.assertEqual(alice.get(f'{MESSAGES}{self.msg_id}/').data['reaction_revision'], 4)
+        self.assertEqual(client_for(self.no_role).put(url, {'reaction': None}, format='json').status_code, 403)
+        self.assertEqual(alice.put(url, {}, format='json').status_code, 400)
+        self.assertEqual(alice.put(url, {'reaction': 'not emoji'}, format='json').status_code, 400)
+        self.assertEqual(Message.objects.get(pk=self.msg_id).reaction_revision, 4)
+
     def test_reaction_requires_participation(self):
         res = client_for(self.no_role).post(f"{MESSAGES}{self.msg_id}/react/", {"reaction": "👍"}, format="json")
         self.assertEqual(res.status_code, 403)

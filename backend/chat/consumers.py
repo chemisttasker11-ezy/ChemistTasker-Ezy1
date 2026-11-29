@@ -195,6 +195,7 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
             "type": "reaction.updated",
             "message_id": event.get("message_id"),
             "reactions": event.get("reactions"),
+            "reaction_revision": event.get("reaction_revision"),
         })
 
     async def typing_update(self, event):

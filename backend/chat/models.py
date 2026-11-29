@@ -111,6 +111,7 @@ class Message(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    reaction_revision = models.PositiveBigIntegerField(default=0)
     is_deleted = models.BooleanField(default=False)
     is_edited = models.BooleanField(default=False)
     moderated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,

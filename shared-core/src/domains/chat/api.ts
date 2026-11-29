@@ -253,3 +253,31 @@ export function captureChatPreferenceSession(): () => boolean {
     const generation = getSessionGeneration();
     return () => generation === getSessionGeneration();
 }
+
+
+export type ReactionSnapshot = { reaction_revision: number; reactions: ChatReaction[] };
+type ReactionState = { reaction_revision?: number; reactions?: ChatReaction[]; is_deleted?: boolean };
+
+export function setMessageReaction(messageId: number, reaction: string | null) {
+    return fetchApi<ReactionSnapshot>(`/messages/${messageId}/react/`, {
+        method: 'PUT', body: JSON.stringify({ reaction }),
+    });
+}
+
+/** Both committed HTTP and socket snapshots carry the same monotonically increasing version. */
+export function applyReactionSnapshot<T extends ReactionState>(message: T, snapshot: Partial<ReactionSnapshot>): T {
+    const revision = snapshot.reaction_revision;
+    if (message.is_deleted || typeof revision !== 'number' || !Number.isSafeInteger(revision)
+        || revision < 0 || !Array.isArray(snapshot.reactions) || revision < (message.reaction_revision ?? -1)) return message;
+    return { ...message, reaction_revision: revision, reactions: snapshot.reactions };
+}
+
+/** A late message edit or history response cannot erase a newer reaction snapshot. */
+export function preserveNewerReactionSnapshot<T extends ReactionState>(current: T, incoming: T): T {
+    if (current.is_deleted) return current;
+    if (incoming.is_deleted) return incoming;
+    if ((current.reaction_revision ?? -1) > (incoming.reaction_revision ?? -1)) {
+        return { ...incoming, reaction_revision: current.reaction_revision, reactions: current.reactions };
+    }
+    return incoming;
+}

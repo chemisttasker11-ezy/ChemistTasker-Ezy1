@@ -35,8 +35,7 @@ import {
   fetchMembershipsByPharmacy,
   updateMessageService,
   deleteMessageService,
-  reactToMessageOutcome,
-  applyOwnReactionOutcome,
+  chatDomain,
 } from '@chemisttasker/shared-core';
 
 dayjs.extend(utc);
@@ -108,7 +107,6 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   const reactionKey = `${user?.id ?? 'signed-out'}:${activeRoomId ?? 'none'}`;
   if (reactionScope.current.key !== reactionKey) reactionScope.current = { key: reactionKey, epoch: reactionScope.current.epoch + 1 };
   const pendingReactions = useRef(new Set<string>());
-  const reactionEvents = useRef(new Map<number, number>());
   const isMobile = useIsMobile();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -323,7 +321,9 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
           const merged = new Map(mappedMessages.map(msg => [msg.id, msg]));
           const newestFetched = Date.parse(mappedMessages[mappedMessages.length - 1]?.created_at || '') || 0;
           (cached?.messages || []).forEach(msg => {
-            if ((msg.is_deleted && merged.has(msg.id)) || Date.parse(msg.created_at) > newestFetched) merged.set(msg.id, msg);
+            const incoming = merged.get(msg.id);
+            if (incoming) merged.set(msg.id, chatDomain.preserveNewerReactionSnapshot(msg, incoming));
+            else if (Date.parse(msg.created_at) > newestFetched) merged.set(msg.id, msg);
           });
           return {
             ...prev,
@@ -427,7 +427,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
             setMessagesMap(prevMap => {
               const roomState = prevMap[updatedMsg.conversation];
               if (!roomState) return prevMap;
-              const updatedMessages = roomState.messages.map(m => m.id === updatedMsg.id ? updatedMsg : m);
+              const updatedMessages = roomState.messages.map(m => m.id === updatedMsg.id ? chatDomain.preserveNewerReactionSnapshot(m, updatedMsg) : m);
               return { ...prevMap, [updatedMsg.conversation]: { ...roomState, messages: updatedMessages } };
             });
             return;
@@ -458,8 +458,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
             return;
           }
           if (payload.type === 'reaction.updated') {
-            const { message_id, reactions } = payload;
-            reactionEvents.current.set(message_id, (reactionEvents.current.get(message_id) ?? 0) + 1);
+            const { message_id } = payload;
             setMessagesMap(prevMap => {
               let targetRoomId: number | null = null;
               for (const roomId in prevMap) {
@@ -471,7 +470,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
               if (!targetRoomId) return prevMap;
               const roomState = prevMap[targetRoomId];
               const updatedMessages = roomState.messages.map(m =>
-                m.id === message_id && !m.is_deleted ? { ...m, reactions: reactions } : m
+                m.id === message_id ? chatDomain.applyReactionSnapshot(m, payload) : m
               );
               return {
                 ...prevMap,
@@ -764,14 +763,15 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
     const key = `${epoch}:${messageId}`;
     if (pendingReactions.current.has(key)) return;
     pendingReactions.current.add(key);
-    const revision = reactionEvents.current.get(messageId) ?? 0;
+    const currentMessage = messagesMap[roomId].messages.find(m => m.id === messageId);
+    const desired = currentMessage?.reactions?.some(r => r.user_id === actorId && r.reaction === reaction) ? null : reaction;
     try {
-      const active = await reactToMessageOutcome(messageId, reaction);
-      if (reactionScope.current.epoch !== epoch || (reactionEvents.current.get(messageId) ?? 0) !== revision) return;
+      const snapshot = await chatDomain.setMessageReaction(messageId, desired);
+      if (reactionScope.current.epoch !== epoch) return;
       setMessagesMap(prev => {
-        if (reactionScope.current.epoch !== epoch || (reactionEvents.current.get(messageId) ?? 0) !== revision || !prev[roomId]) return prev;
+        if (reactionScope.current.epoch !== epoch || !prev[roomId]) return prev;
         return { ...prev, [roomId]: { ...prev[roomId], messages: prev[roomId].messages.map(m =>
-          m.id === messageId && !m.is_deleted ? { ...m, reactions: applyOwnReactionOutcome(m.reactions, actorId, reaction, active) } : m) } };
+          m.id === messageId ? chatDomain.applyReactionSnapshot(m, snapshot) : m) } };
       });
     } catch (e) {
       if (reactionScope.current.epoch === epoch) pushToast("We couldn't update that reaction. Use one emoji and try again.", 'error');

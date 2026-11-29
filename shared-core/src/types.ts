@@ -1201,6 +1201,7 @@ export interface ChatMessageApi {
     is_deleted?: boolean;
     is_edited?: boolean;
     original_body?: string | null;
+    reaction_revision?: number;
     reactions?: {
         reaction: string;
         user_id: number;
@@ -1272,6 +1273,7 @@ export type ChatMessage = {
     is_deleted?: boolean;
     is_edited?: boolean;
     original_body?: string | null;
+    reaction_revision?: number;
     reactions?: ChatReaction[];
     attachment_filename?: string | null;
     is_pinned?: boolean;

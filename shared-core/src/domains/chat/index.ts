@@ -33,4 +33,8 @@ export {
   type ChatMuteDuration,
   type ChatMuteState,
   captureChatPreferenceSession,
+  setMessageReaction,
+  applyReactionSnapshot,
+  preserveNewerReactionSnapshot,
+  type ReactionSnapshot,
 } from './api';
