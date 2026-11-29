@@ -122,7 +122,6 @@ class ExplorerPostReadSerializer(serializers.ModelSerializer):
             "reference_code",
             "is_anonymous",
             "view_count",
-            "like_count",
             "reply_count",
             "rating_average",
             "rating_count",

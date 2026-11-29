@@ -49,13 +49,13 @@ export function getExplorerPosts(params?: Record<string, unknown>) {
 export function getExplorerPostDetail(id: number | string) {
     return fetchApi<ExplorerPostApi>(`/explorer-posts/${id}/`);
 }
-export function getExplorerPostFeed(params?: Record<string, unknown>) {
+export function getExplorerPostFeed(params?: Record<string, unknown>, signal?: AbortSignal) {
     const query = buildQuery(params);
-    return fetchApi<Collection<ExplorerPostApi>>(`/explorer-posts/feed/${query}`);
+    return fetchApi<Collection<ExplorerPostApi>>(`/explorer-posts/feed/${query}`, { signal });
 }
-export function getPublicTalentFeed(params?: Record<string, unknown>) {
+export function getPublicTalentFeed(params?: Record<string, unknown>, signal?: AbortSignal) {
     const query = buildQuery(params);
-    return fetchApi<Collection<ExplorerPostApi>>(`/explorer-posts/public-feed/${query}`, { skipAuth: true });
+    return fetchApi<Collection<ExplorerPostApi>>(`/explorer-posts/public-feed/${query}`, { skipAuth: true, signal });
 }
 export function getExplorerPostsByProfile(profileId: number | string) {
     return fetchApi<Collection<ExplorerPostApi>>(`/explorer-posts/by-profile/${profileId}/`);

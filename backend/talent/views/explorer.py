@@ -63,7 +63,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
     queryset = (
         ExplorerPost.objects
         .select_related("explorer_profile__user", "author_user")
-        .order_by("-created_at")
+        .order_by("-created_at", "-pk")
     )
     parser_classes = (MultiPartParser, FormParser, JSONParser)
     pagination_class = TalentPostPagination
@@ -314,17 +314,24 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         return [post for post in queryset if post.is_talent_board_visible(today=today)]
 
     # --------- Feeds ---------
+    def _discovery_feed(self, request, serializer_class):
+        from talent.discovery import TalentDiscoveryQuery, filter_visible_posts
+        query = TalentDiscoveryQuery(data=request.query_params, context={'request': request})
+        query.is_valid(raise_exception=True)
+        posts = list(self.filter_queryset(self.get_queryset()))
+        serializer = serializer_class(posts, many=True, context={'request': request})
+        matched, facets = filter_visible_posts(posts, serializer, query.validated_data)
+        page = self.paginate_queryset(matched)
+        rows = serializer_class(page if page is not None else matched, many=True, context={'request': request}).data
+        response = self.get_paginated_response(rows) if page is not None else Response(rows)
+        if page is not None:
+            response.data['facets'] = facets
+        return response
+
     @action(detail=False, methods=["get"], url_path="feed")
     def feed(self, request):
-        """
-        Newest-first feed. (Extend with follow-graph later if needed.)
-        """
-        qs = self.filter_queryset(self.get_queryset())
-        page = self.paginate_queryset(qs)
-        ser = ExplorerPostReadSerializer(page or qs, many=True, context={"request": request})
-        if page is not None:
-            return self.get_paginated_response(ser.data)
-        return Response(ser.data)
+        """Newest-first visible cards, matched and counted before pagination."""
+        return self._discovery_feed(request, ExplorerPostReadSerializer)
 
     @action(detail=False, methods=["get"], url_path="public-feed", permission_classes=[AllowAny])
     def public_feed(self, request):
@@ -332,17 +339,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         Public feed for non-authenticated users.
         A bounded reference-code lookup supports safe QR preview of published posts.
         """
-        qs = self.filter_queryset(self.get_queryset())
-        code = request.query_params.get('reference_code')
-        if code is not None:
-            if not isinstance(code, str) or not code or len(code) > 100:
-                raise ValidationError({'reference_code': 'Invalid public listing reference.'})
-            qs = qs.filter(reference_code=code)
-        page = self.paginate_queryset(qs)
-        ser = PublicExplorerPostReadSerializer(page or qs, many=True, context={"request": request})
-        if page is not None:
-            return self.get_paginated_response(ser.data)
-        return Response(ser.data)
+        return self._discovery_feed(request, PublicExplorerPostReadSerializer)
 
     @action(detail=False, methods=["get"], url_path=r"by-profile/(?P<profile_id>[^/.]+)")
     def by_profile(self, request, profile_id=None):
@@ -374,30 +371,20 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         post.refresh_from_db(fields=["view_count"])
         return Response({"view_count": post.view_count})
 
-    # --------- Reactions (like/unlike) (owner NOT required, but must be Explorer) ---------
+    # Historical like/unlike routes now represent private per-reader bookmarks.
     @action(detail=True, methods=["post"], url_path="like")
     def like(self, request, pk=None):
-        """
-        Like a post; available to any authenticated user.
-        """
+        """Save a visible card privately; repeat requests are harmless."""
         post = self.get_object()
         created = False
         with transaction.atomic():
             obj, created = ExplorerPostReaction.objects.get_or_create(post=post, user=request.user)
-            if created:
-                ExplorerPost.objects.filter(pk=post.pk).update(like_count=models.F("like_count") + 1)
-        post.refresh_from_db(fields=["like_count"])
-        return Response({"liked": True, "like_count": post.like_count, "created": created})
+        return Response({"liked": True, "saved": True, "created": created})
 
     @action(detail=True, methods=["post"], url_path="unlike")
     def unlike(self, request, pk=None):
-        """
-        Unlike a post; available to any authenticated user.
-        """
+        """Remove only this reader's private bookmark."""
         post = self.get_object()
         with transaction.atomic():
             deleted, _ = ExplorerPostReaction.objects.filter(post=post, user=request.user).delete()
-            if deleted:
-                ExplorerPost.objects.filter(pk=post.pk).update(like_count=models.F("like_count") - 1)
-        post.refresh_from_db(fields=["like_count"])
-        return Response({"liked": False, "like_count": post.like_count, "deleted": bool(deleted)})
+        return Response({"liked": False, "saved": False, "deleted": bool(deleted)})

@@ -11,14 +11,9 @@ import {
 import AuthLayout from "../layouts/AuthLayout";
 import PublicLogoTopBar from "../components/PublicLogoTopBar";
 import TalentBoard from "./dashboard/sidebar/TalentBoard";
-import { getPublicTalentFeed, normalizePublicTalentPost } from "@chemisttasker/shared-core";
-import { loadAllTalentPages } from "./dashboard/sidebar/TalentBoard/hooks/loadAllTalentPages";
 import { setCanonical, setPageMeta, setSocialMeta } from "../utils/seo";
 
 export default function PublicTalentBoardPage() {
-  const [posts, setPosts] = useState<Record<string, any>[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [publicReturnPath, setPublicReturnPath] = useState('/talent/public-board');
   useEffect(() => {
@@ -45,28 +40,6 @@ export default function PublicTalentBoardPage() {
     });
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res: any = await loadAllTalentPages((page) => getPublicTalentFeed({ page, page_size: 200 }));
-      const list = Array.isArray(res) ? res : Array.isArray(res?.results) ? res.results : [];
-      const mapped = list.map(normalizePublicTalentPost);
-      // A shared QR reference opens only the matching published, public talent listing.
-      const requestedRef = new URLSearchParams(window.location.search).get('reference_code');
-      setPosts(requestedRef ? mapped.filter((post: any) => post.referenceCode === requestedRef) : mapped);
-    } catch (err: any) {
-      setError(err?.message || "Failed to load talent feed.");
-      setPosts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
   const openLoginDialog = useCallback((reason?: "like" | "calendar" | "booking") => {
     setLoginReason(reason || null);
     setLoginDialogOpen(true);
@@ -79,14 +52,14 @@ export default function PublicTalentBoardPage() {
 
   const dialogTitle =
     loginReason === "like"
-      ? "Log in to like talent"
+      ? "Log in to save talent"
       : loginReason === "calendar" || loginReason === "booking"
         ? "Log in to view availability"
         : "Log in to continue";
 
   const dialogMessage =
     loginReason === "like"
-      ? "You need an account to like profiles and keep track of candidates."
+      ? "Sign in to save cards privately and find them again from your saved cards filter."
       : loginReason === "calendar" || loginReason === "booking"
         ? "You need an account to view candidate availability and request bookings."
         : "You need an account to contact talent, view profiles, or save preferences.";
@@ -97,9 +70,6 @@ export default function PublicTalentBoardPage() {
       <AuthLayout title="Find Talent" maxWidth={false} noCard showTitle={false}>
         <TalentBoard
           publicMode
-          externalPosts={posts}
-          externalLoading={loading}
-          externalError={error}
           onRequireLogin={openLoginDialog}
         />
 

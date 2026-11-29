@@ -1,3 +1,4 @@
+import { talentFeedParams } from '@chemisttasker/shared-core';
 import {
   projectTalentSkills,
   resolveTalentBookingRole,
@@ -117,15 +118,10 @@ export function TalentBoardInner({
   hidePitchButton = false,
   openPitchOnMount = false,
 }: TalentBoardProps) {
-  const feed = useTalentFeed({ enabled: !publicMode });
-  const posts = externalPosts ?? feed.posts;
-  const loading = externalLoading ?? feed.loading;
-  const reload = feed.reload;
   const { user } = useAuth();
   const router = useRouter();
 
   const [actionError, setActionError] = useState<string | null>(null);
-  const error = externalError ?? actionError ?? feed.error;
   const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState<TalentFilterState>({
     search: '',
@@ -144,6 +140,13 @@ export function TalentBoardInner({
   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const pageSize = 10;
+  const serverFeed = externalPosts == null;
+  const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
+    params: talentFeedParams(filters, page, pageSize, null) });
+  const posts = externalPosts ?? feed.posts;
+  const loading = externalLoading ?? feed.loading;
+  const error = externalError ?? actionError ?? feed.error;
+  const reload = feed.reload;
   const [ratingSummary, setRatingSummary] = useState<Record<number, { average: number; count: number }>>({});
   const ratingFetchRef = useRef<Set<number>>(new Set());
 
@@ -268,9 +271,17 @@ export function TalentBoardInner({
     [posts, ratingSummary]
   );
 
-  const { filtered: processedCandidates, roleOptions, stateOptions, roleSkillOptions, softwareOptions } = useTalentFilters(candidates, filters);
-  const pageCount = Math.max(1, Math.ceil(processedCandidates.length / pageSize));
-  const pagedCandidates = useMemo(() => processedCandidates.slice((page - 1) * pageSize, page * pageSize), [processedCandidates, page]);
+  const localFilters = useTalentFilters(candidates, filters);
+  const processedCandidates = serverFeed ? candidates : localFilters.filtered;
+  const roleOptions = serverFeed ? feed.facets.roles : localFilters.roleOptions;
+  const stateOptions = serverFeed ? feed.facets.states : localFilters.stateOptions;
+  const roleSkillOptions = serverFeed ? feed.facets.role_skills : localFilters.roleSkillOptions;
+  const softwareOptions = serverFeed ? feed.facets.software : localFilters.softwareOptions;
+  const resultCount = serverFeed ? feed.totalCount : processedCandidates.length;
+  const pageCount = Math.max(1, Math.ceil(resultCount / pageSize));
+  const pagedCandidates = useMemo(() => serverFeed ? processedCandidates : processedCandidates.slice((page - 1) * pageSize, page * pageSize), [processedCandidates, page, serverFeed]);
+  useEffect(() => setPage(1), [filters]);
+  useEffect(() => { if (!loading && page > pageCount) setPage(pageCount); }, [loading, page, pageCount]);
   const activeFilterCount =
     filters.roles.length +
     filters.workTypes.length +
@@ -280,7 +291,8 @@ export function TalentBoardInner({
     (filters.availabilityEnd ? 1 : 0) +
     (filters.search ? 1 : 0) +
     (filters.willingToTravel ? 1 : 0) +
-    (filters.placementSeeker ? 1 : 0);
+    (filters.placementSeeker ? 1 : 0) + (filters.savedOnly ? 1 : 0) +
+    (filters.minHourlyRate || filters.maxHourlyRate ? 1 : 0) + (filters.maxDistanceKm && filters.originLatitude != null ? 1 : 0);
 
   const normalizedRole = useMemo(
     () => String(user?.role || '').trim().toUpperCase().replace(/\s+/g, '_'),
@@ -373,17 +385,25 @@ export function TalentBoardInner({
     handleRequestBooking(candidate, candidate.isFullTimeApplication ? [] : candidate.availableDates || []);
   }, [handleRequestBooking]);
 
+  const pendingSaves = useRef(new Set<string>());
+  const saveScope = String(user?.id ?? 'public');
+  const saveScopeRef = useRef(saveScope);
+  saveScopeRef.current = saveScope;
+  useEffect(() => () => { saveScopeRef.current = 'unmounted'; }, []);
   const handleToggleLike = useCallback(async (candidate: Candidate) => {
-    if (publicMode) return onRequireLogin?.('like');
+    if (publicMode) { onRequireLogin?.('like'); return; }
+    const key = saveScope + ':' + candidate.id;
+    if (pendingSaves.current.has(key) || saveScopeRef.current !== saveScope) return;
+    pendingSaves.current.add(key);
     setActionError(null);
     try {
       if (candidate.isLikedByMe) await unlikeExplorerPost(candidate.id);
       else await likeExplorerPost(candidate.id);
-      await reload();
-    } catch (err: any) {
-      setActionError(err?.message || 'Unable to update this like. Please try again.');
-    }
-  }, [onRequireLogin, publicMode, reload]);
+      if (saveScopeRef.current === saveScope) await reload();
+    } catch (error: any) {
+      if (saveScopeRef.current === saveScope) setActionError(error?.message || 'The saved card could not be updated. Please retry.');
+    } finally { pendingSaves.current.delete(key); }
+  }, [onRequireLogin, publicMode, reload, saveScope]);
 
   const clearAllFilters = () => {
     setFilters({
@@ -1094,6 +1114,7 @@ export function TalentBoardInner({
       )}
       <AvailabilitySidebar candidate={selectedCalendarCandidate} onClose={() => setSelectedCalendarCandidate(null)} canRequestBooking={canRequestBooking} onRequestBooking={handleRequestBooking} currentUserId={user?.id ?? null} />
       <FiltersSidebar
+          allowSaved={!publicMode}
         visible={isSidebarOpen}
         onDismiss={() => setIsSidebarOpen(false)}
         filters={filters}
@@ -1150,7 +1171,7 @@ export function TalentBoardInner({
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text variant="headlineSmall" style={styles.title}>Find Talent</Text>
-            <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${processedCandidates.length} active candidates matching your criteria`}</Text>
+            <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
             <View style={{ alignSelf: 'flex-start', marginLeft: -8 }}><BadgeGuideButton /></View>
           </View>
           <IconButton icon="tune" onPress={() => setIsSidebarOpen(true)} />

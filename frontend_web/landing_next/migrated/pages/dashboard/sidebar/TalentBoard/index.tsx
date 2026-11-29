@@ -1,3 +1,4 @@
+import { talentFeedParams } from '@chemisttasker/shared-core';
 import { normalizeVerification, projectPublicTalentCandidate, resolveTalentBookingRole } from '@chemisttasker/shared-core';
 import { BadgeGuideLink } from '@chemisttasker/shared-ui/VerificationBadges';
 import SkillIcon from '@/public/skill-icon';
@@ -112,11 +113,6 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   externalError,
   onRequireLogin,
 }) => {
-  const feed = useTalentFeed({ enabled: !publicMode });
-  const posts = externalPosts ?? feed.posts;
-  const loading = externalLoading ?? feed.loading;
-  const error = externalError ?? feed.error;
-  const reload = feed.reload;
   const { user, isAdminUser, activePersona, activeAdminPharmacyId } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -137,6 +133,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const pageSize = 10;
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const serverFeed = externalPosts == null;
+  const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
+    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
+  const posts = externalPosts ?? feed.posts;
+  const loading = externalLoading ?? feed.loading;
+  const error = externalError ?? saveError ?? feed.error;
+  const reload = feed.reload;
 
   const [ratingSummary, setRatingSummary] = useState<Record<number, { average: number; count: number }>>({});
   const ratingFetchRef = useRef<Set<number>>(new Set());
@@ -178,20 +182,20 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     };
   }), [posts, ratingSummary]);
 
-  const {
-    filtered: processedCandidates,
-    roleOptions,
-    stateOptions,
-    roleSkillOptions,
-    softwareOptions,
-  } = useTalentFilters(candidates, filters);
+  const localFilters = useTalentFilters(candidates, filters);
+  const processedCandidates = serverFeed ? candidates : localFilters.filtered;
+  const roleOptions = serverFeed ? feed.facets.roles : localFilters.roleOptions;
+  const stateOptions = serverFeed ? feed.facets.states : localFilters.stateOptions;
+  const roleSkillOptions = serverFeed ? feed.facets.role_skills : localFilters.roleSkillOptions;
+  const softwareOptions = serverFeed ? feed.facets.software : localFilters.softwareOptions;
+  const resultCount = serverFeed ? feed.totalCount : processedCandidates.length;
 
 
 
 
 
 
-  const pageCount = Math.max(1, Math.ceil(processedCandidates.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(resultCount / pageSize));
 
   useEffect(() => {
     setPage(1);
@@ -204,19 +208,20 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     filters.willingToTravel,
     filters.placementSeeker,
     filters.availabilityStart,
-    filters.availabilityEnd,
+    filters.availabilityEnd, filters.savedOnly, filters.minHourlyRate, filters.maxHourlyRate,
+    filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
   ]);
 
   useEffect(() => {
-    if (page > pageCount) {
+    if (!loading && page > pageCount) {
       setPage(pageCount);
     }
-  }, [page, pageCount]);
+  }, [page, pageCount, loading]);
 
   const pagedCandidates = useMemo(() => {
     const start = (page - 1) * pageSize;
-    return processedCandidates.slice(start, start + pageSize);
-  }, [processedCandidates, page]);
+    return serverFeed ? processedCandidates : processedCandidates.slice(start, start + pageSize);
+  }, [processedCandidates, page, serverFeed]);
 
   const activeFilterCount =
     filters.roles.length +
@@ -227,7 +232,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     (filters.availabilityEnd ? 1 : 0) +
     (filters.search ? 1 : 0) +
     (filters.willingToTravel ? 1 : 0) +
-    (filters.placementSeeker ? 1 : 0);
+    (filters.placementSeeker ? 1 : 0) + (filters.savedOnly ? 1 : 0) +
+    (filters.minHourlyRate || filters.maxHourlyRate ? 1 : 0) + (filters.maxDistanceKm && filters.originLatitude != null ? 1 : 0);
 
   const toggleFilter = (category: keyof typeof filters, value: string) => {
     setFilters((prev) => {
@@ -313,25 +319,25 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     handleRequestBooking(candidate, candidate.isFullTimeApplication ? [] : candidate.availableDates || []);
   }, [handleRequestBooking]);
 
-  const handleToggleLike = useCallback(
-    async (candidate: Candidate) => {
-      if (publicMode) {
-        onRequireLogin?.("like");
-        return;
-      }
-      try {
-        if (candidate.isLikedByMe) {
-          await unlikeExplorerPost(candidate.id);
-        } else {
-          await likeExplorerPost(candidate.id);
-        }
-        await reload();
-      } catch {
-        // keep UI stable on failure
-      }
-    },
-    [reload, publicMode, onRequireLogin]
-  );
+  const pendingSaves = useRef(new Set<string>());
+  const saveScope = String(user?.id ?? 'public');
+  const saveScopeRef = useRef(saveScope);
+  saveScopeRef.current = saveScope;
+  useEffect(() => () => { saveScopeRef.current = 'unmounted'; }, []);
+  const handleToggleLike = useCallback(async (candidate: Candidate) => {
+    if (publicMode) { onRequireLogin?.('like'); return; }
+    const key = saveScope + ':' + candidate.id;
+    if (pendingSaves.current.has(key) || saveScopeRef.current !== saveScope) return;
+    pendingSaves.current.add(key);
+    setSaveError(null);
+    try {
+      if (candidate.isLikedByMe) await unlikeExplorerPost(candidate.id);
+      else await likeExplorerPost(candidate.id);
+      if (saveScopeRef.current === saveScope) await reload();
+    } catch (error: any) {
+      if (saveScopeRef.current === saveScope) setSaveError(error?.message || 'The saved card could not be updated. Please retry.');
+    } finally { pendingSaves.current.delete(key); }
+  }, [onRequireLogin, publicMode, reload, saveScope]);
 
   const clearAllFilters = () => {
     setFilters({
@@ -926,7 +932,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               Find Talent
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              {loading ? "Loading..." : `Showing ${processedCandidates.length} active candidates matching your criteria`}
+              {loading ? "Loading..." : `Showing ${resultCount} active candidates matching your criteria`}
               <Box component="span" sx={{ display: "inline-block", ml: 1 }}><BadgeGuideLink /></Box>
             </Typography>
           </Box>
@@ -943,7 +949,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               <Box>
                 <Typography component="h2" sx={{ fontFamily: "Outfit, sans-serif", fontWeight: 700, fontSize: { xs: 26, md: 30 }, color: "#06123A", lineHeight: 1.2 }}>Browse pharmacy talent</Typography>
                 <Typography sx={{ mt: 0.5, fontSize: 14, color: "#445474" }}>
-                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : processedCandidates.length === 1 ? "1 profile matches your search" : processedCandidates.length + " profiles match your search"}</Box>
+                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : resultCount === 1 ? "1 profile matches your search" : resultCount + " profiles match your search"}</Box>
                   <Box component="span" sx={{ display: "inline-block", ml: 1 }}><BadgeGuideLink /></Box>
                 </Typography>
               </Box>
@@ -986,6 +992,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               </Box>
               <Divider />
               <FiltersSidebar
+          allowSaved={!publicMode}
                 filters={filters}
                 onChange={setFilters}
                 hideSearch={publicPresentation}
@@ -1027,6 +1034,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
             }}
           >
             <FiltersSidebar
+          allowSaved={!publicMode}
               hideSearch={publicPresentation}
               filters={filters}
               onChange={setFilters}

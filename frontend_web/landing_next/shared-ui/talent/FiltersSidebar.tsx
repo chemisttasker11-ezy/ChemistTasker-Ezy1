@@ -2,10 +2,10 @@
 
 // Talent filters, shared by the Vite dashboard and the Next public site. Each app owns its data and filtering;
 // both show the shared skill symbols (renderSkillIcon can override them).
-import React from 'react';
-import { Box, Collapse, IconButton, InputAdornment, Stack, TextField } from '@mui/material';
+import React, { useEffect, useRef, useState } from 'react';
+import { Box, Button, Collapse, IconButton, InputAdornment, Stack, TextField, Typography } from '@mui/material';
 import skillsRegistry from '@chemisttasker/shared-core/skills_registry.json';
-import { findSkill, skillLabel, softwareSubgroups } from '@chemisttasker/shared-core';
+import { findSkill, skillLabel, softwareSubgroups, type TalentFilters } from '@chemisttasker/shared-core';
 import { SkillSymbol } from '@chemisttasker/shared-ui/SkillGlyph';
 import {
   CommuteOutlined as CommuteIcon,
@@ -16,17 +16,7 @@ import {
 } from '@mui/icons-material';
 import { FilterChip, FilterChips, FilterSection, FiltersHeader, filterColors as c } from '../filterParts';
 
-export type TalentFilterState = {
-  search: string;
-  roles: string[];
-  workTypes: string[];
-  states: string[];
-  skills: string[];
-  willingToTravel: boolean;
-  placementSeeker: boolean;
-  availabilityStart: string | null;
-  availabilityEnd: string | null;
-};
+export type TalentFilterState = TalentFilters;
 
 export const EMPTY_TALENT_FILTERS: TalentFilterState = {
   search: '', roles: [], workTypes: [], states: [], skills: [],
@@ -40,6 +30,7 @@ export default function TalentFiltersSidebar({
   filters,
   onChange,
   hideSearch = false,
+  allowSaved = true,
   roleOptions,
   stateOptions,
   workTypeOptions,
@@ -52,6 +43,7 @@ export default function TalentFiltersSidebar({
   filters: TalentFilterState;
   onChange: (next: TalentFilterState) => void;
   hideSearch?: boolean;
+  allowSaved?: boolean;
   roleOptions: string[];
   stateOptions: string[];
   workTypeOptions: string[];
@@ -61,15 +53,44 @@ export default function TalentFiltersSidebar({
   onToggleRoleSkillExpand: (role: string) => void;
   renderSkillIcon?: (skill: string) => React.ReactNode;
 }) {
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const locationRequest = useRef(0);
+  const locationPending = useRef(false);
+  const latest = useRef({ filters, onChange });
+  latest.current = { filters, onChange };
+  useEffect(() => () => { locationRequest.current += 1; locationPending.current = false; }, []);
+  const locate = () => {
+    if (locationPending.current) return;
+    if (!navigator.geolocation) { setLocationError('Location is unavailable in this browser.'); return; }
+    const request = ++locationRequest.current;
+    locationPending.current = true;
+    setLocating(true); setLocationError('');
+    navigator.geolocation.getCurrentPosition(position => {
+      if (locationRequest.current !== request) return;
+      locationPending.current = false; setLocating(false);
+      latest.current.onChange({ ...latest.current.filters,
+        originLatitude: position.coords.latitude, originLongitude: position.coords.longitude,
+        originLabel: 'Current location', maxDistanceKm: latest.current.filters.maxDistanceKm || '25' });
+    }, () => {
+      if (locationRequest.current !== request) return;
+      locationPending.current = false; setLocating(false); setLocationError('Location could not be read. Check browser permission and retry.');
+    }, { timeout: 15000, maximumAge: 300000 });
+  };
   const icon = (skill: string) => renderSkillIcon ? renderSkillIcon(skill) : <SkillSymbol skill={skill} size={18} />;
   const active = filters.roles.length + filters.workTypes.length + filters.states.length + filters.skills.length
     + (filters.willingToTravel ? 1 : 0) + (filters.placementSeeker ? 1 : 0)
-    + (filters.availabilityStart || filters.availabilityEnd ? 1 : 0);
+    + (filters.availabilityStart || filters.availabilityEnd ? 1 : 0)
+    + (filters.savedOnly ? 1 : 0) + (filters.minHourlyRate || filters.maxHourlyRate ? 1 : 0)
+    + (filters.maxDistanceKm && filters.originLatitude != null ? 1 : 0);
   const toggleSkill = (skill: string) => onChange({ ...filters, skills: toggleList(filters.skills, skill) });
 
   return (
     <Box sx={{ px: { xs: 2, sm: 2.25 }, py: 2, width: '100%', minWidth: 0 }}>
-      <FiltersHeader active={active} onClearAll={() => onChange(EMPTY_TALENT_FILTERS)} />
+      <FiltersHeader active={active} onClearAll={() => {
+        locationRequest.current += 1; locationPending.current = false; setLocating(false);
+        onChange(EMPTY_TALENT_FILTERS);
+      }} />
 
       {!hideSearch && (
         <TextField
@@ -85,6 +106,9 @@ export default function TalentFiltersSidebar({
       )}
 
       <FilterChips>
+        {allowSaved && <FilterChip selected={Boolean(filters.savedOnly)} onClick={() => onChange({ ...filters, savedOnly: !filters.savedOnly })}>
+          Saved cards
+        </FilterChip>}
         <FilterChip selected={filters.willingToTravel} onClick={() => onChange({ ...filters, willingToTravel: !filters.willingToTravel })} icon={<CommuteIcon />}>
           Open to travel
         </FilterChip>
@@ -92,6 +116,34 @@ export default function TalentFiltersSidebar({
           Students & interns seeking placements
         </FilterChip>
       </FilterChips>
+
+      <FilterSection idPrefix="talent-filter" title="Distance">
+        <Stack spacing={1}>
+          <Button size="small" variant="outlined" onClick={locate} disabled={locating}>
+            {locating ? 'Finding location…' : filters.originLatitude != null ? 'Update current location' : 'Use my current location'}
+          </Button>
+          {locationError && <Typography role="alert" color="error" variant="caption">{locationError}</Typography>}
+          <TextField label="Within kilometres" type="number" size="small" fullWidth
+            value={filters.maxDistanceKm ?? ''} disabled={filters.originLatitude == null}
+            inputProps={{ min: 1, max: 2000 }}
+            onChange={event => onChange({ ...filters, maxDistanceKm: event.target.value || null })}
+            helperText="Uses saved candidate locations. Cards without a location are excluded when active." />
+          {filters.originLatitude != null && <Button size="small" onClick={() => {
+            locationRequest.current += 1; locationPending.current = false; setLocating(false);
+            onChange({ ...filters, originLatitude: null, originLongitude: null, maxDistanceKm: null, originLabel: '' });
+          }}>Clear distance</Button>}
+        </Stack>
+      </FilterSection>
+
+      <FilterSection idPrefix="talent-filter" title="Weekday hourly preference">
+        <Stack spacing={1}>
+          <TextField label="Minimum $/hour" type="number" size="small" value={filters.minHourlyRate ?? ''}
+            inputProps={{ min: 0, step: '0.01' }} onChange={event => onChange({ ...filters, minHourlyRate: event.target.value || null })} />
+          <TextField label="Maximum $/hour" type="number" size="small" value={filters.maxHourlyRate ?? ''}
+            inputProps={{ min: 0, step: '0.01' }} onChange={event => onChange({ ...filters, maxHourlyRate: event.target.value || null })}
+            helperText="Matches the worker's saved weekday preference, where provided. Booking terms are agreed separately." />
+        </Stack>
+      </FilterSection>
 
       <FilterSection idPrefix="talent-filter" title="Role">
         <Stack spacing={1}>

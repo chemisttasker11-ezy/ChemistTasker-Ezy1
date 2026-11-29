@@ -1,6 +1,7 @@
 import { getExplorerPosts, getExplorerPostDetail } from './domains/talent/api';
 import { asList, camelCaseKeysDeep } from './utils/serialization';
 import { getSessionGeneration } from './transport/application';
+import type { TalentFilters } from './domains/talent/presentation';
 
 export async function getExplorerPostForEditing(id?: number) {
   if (id !== undefined) return camelCaseKeysDeep(await getExplorerPostDetail(id));
@@ -9,6 +10,46 @@ export async function getExplorerPostForEditing(id?: number) {
 }
 
 export type TalentPage<T> = T[] | { count?: number; results?: T[] };
+
+export type TalentFacets = {
+  roles: string[]; states: string[]; work_types: string[];
+  role_skills: Record<string, string[]>; software: string[];
+};
+export type TalentFeedPage<T = Record<string, any>> = {
+  count: number; results: T[]; facets: TalentFacets; next?: string | null; previous?: string | null;
+};
+export const EMPTY_TALENT_FACETS: TalentFacets = {
+  roles: [], states: [], work_types: [], role_skills: {}, software: [],
+};
+
+/** Every client sends the same filters to the visible-card query before pagination. */
+export function talentFeedParams(filters: TalentFilters, page = 1, pageSize = 10, referenceCode?: string | null): Record<string, unknown> {
+  const params: Record<string, unknown> = { page, page_size: pageSize };
+  if (filters.search.trim()) params.search = filters.search.trim();
+  for (const [key, values] of Object.entries({ roles: filters.roles, states: filters.states, work_types: filters.workTypes, skills: filters.skills })) {
+    if (values.length) params[key] = JSON.stringify([...new Set(values)].sort());
+  }
+  if (filters.willingToTravel) params.willing_to_travel = true;
+  if (filters.placementSeeker) params.placement_seeker = true;
+  if (filters.savedOnly) params.saved_only = true;
+  if (filters.availabilityStart) params.availability_start = filters.availabilityStart;
+  if (filters.availabilityEnd) params.availability_end = filters.availabilityEnd;
+  if (filters.minHourlyRate?.trim()) params.min_hourly_rate = filters.minHourlyRate.trim();
+  if (filters.maxHourlyRate?.trim()) params.max_hourly_rate = filters.maxHourlyRate.trim();
+  if (filters.maxDistanceKm?.trim() && filters.originLatitude != null && filters.originLongitude != null) {
+    params.max_distance_km = filters.maxDistanceKm.trim();
+    params.origin_latitude = filters.originLatitude;
+    params.origin_longitude = filters.originLongitude;
+  }
+  if (referenceCode) params.reference_code = referenceCode;
+  return params;
+}
+
+/** Capture account changes even when an outstanding public request has no token. */
+export function talentFeedSessionIsCurrent() {
+  const generation = getSessionGeneration();
+  return () => generation === getSessionGeneration();
+}
 
 export type TalentPublishingUser = {
   role?: string | null;
@@ -62,8 +103,8 @@ export function canPublishTalent(
 }
 
 /**
- * Talent filters are currently client-side, so callers need the complete feed.
- * Fetch pages in small parallel batches while respecting the API's pagination cap.
+ * Compatibility helper for callers that explicitly require a full collection.
+ * Live talent boards use talentFeedParams and request one filtered page.
  */
 export async function loadAllTalentPages<T>(
   fetchPage: (page: number) => Promise<TalentPage<T>>,
