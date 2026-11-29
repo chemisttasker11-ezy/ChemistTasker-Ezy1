@@ -53,6 +53,14 @@ class OfferOccurrenceSelectionTests(SimpleTestCase):
                                for day in (self.first, self.second)})
         self.assertEqual(dates, (self.first, self.second))
 
+    def test_explicit_empty_posted_selection_never_expands_into_later_dates(self):
+        from shifts.occurrences import accepted_occurrences
+
+        self.offer.slot_id = None
+        self.offer.engagement_terms_snapshot = {'booking_occurrence_ids': []}
+        self.assertEqual(list(accepted_occurrences(self.offer, self.rows)), [])
+        self.assertEqual(self.selected(), ({'7:whole'}, ()))
+
     def test_no_slot_checkout_fallback_does_not_invent_payroll_dates(self):
         self.assertEqual(self.selected(rows=[]), ({'7:whole'}, ()))
 

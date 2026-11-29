@@ -18,6 +18,7 @@ CATALOGUE = {
     'acceptance_awaiting_payment': ('money', True, 'Payment is needed to confirm a booking'),
     'booking_confirmed': ('confirmations', True, 'A booking was confirmed'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
+    'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
     'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
     'suspension_cancellation_confirmed': ('confirmations', True, 'A booking cancellation was confirmed'),
     'duplicate_payment_refund': ('money', True, 'A duplicate payment refund was initiated'),

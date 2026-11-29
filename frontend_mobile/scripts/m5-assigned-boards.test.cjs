@@ -91,6 +91,7 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
     'react-native-paper': paper,
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': roleIcons, '@/constants/tokens': tokens,
+    './BookingChanges': { BookingChanges: 'BookingChanges' },
   });
   return {
     render(props) { index = 0; return actual.default(props); },
@@ -568,4 +569,19 @@ test('C Shifts tab: owner, org admin with manage_roster and an admin with MANAGE
   await board.open();
   assert.deepEqual(board.mounted, ['community'], 'pharmacist worker board');
   for (const h of [confirmed, history, board]) assert.deepEqual(POSTER_REQUESTS.filter(name => h.calls[name]), []);
+});
+
+
+test('manager exposes booked-change controls only on confirmed board with the real assignment identity', () => {
+  const change = { assignmentId: 31, version: 'v1', offerId: 52, date: '2026-11-08' };
+  const h = boardHarness();
+  const shifts = [{ ...sample, bookingChanges: [change] }];
+  const tree = openCard(h, 'confirmed', { shifts });
+  const controls = h.find(tree, x => x.type === 'BookingChanges');
+  assert.equal(controls.length, 1);
+  assert.equal(controls[0].props.change.assignmentId, 31);
+  assert.equal(controls[0].props.change.offerId, 52);
+  assert.equal(controls[0].props.side, 'manager');
+  const history = boardHarness();
+  assert.equal(history.find(openCard(history, 'history', { shifts }), x => x.type === 'BookingChanges').length, 0);
 });

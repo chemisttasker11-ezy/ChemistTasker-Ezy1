@@ -150,11 +150,14 @@ class FreeConfirmationAtomicityTests(_ChargeBase):
 
     def test_free_notifications_wait_for_commit(self):
         from shifts.models import ShiftOffer, ShiftSlotAssignment
+        from notifications.models import AlertEvent
         self.o2 = self.offer(ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT, self.day, self.slot_b)
         with (
             patch("billing.views.get_billing_state_for_account", return_value="FREE_TRIAL"),
             patch("shifts.emails.send_shift_payment_finalized_notifications") as notify,
-            self.captureOnCommitCallbacks(execute=True) as callbacks,
+            patch("notifications.alerts.queue_alert_email") as queued,
+            patch("notifications.alerts.deliver_created_notification"),
+            self.captureOnCommitCallbacks(execute=True),
         ):
             response = client_for(self.owner).post(
                 reverse("api_v1:billing:charge_fulfillment", args=[self.shift.pk]),
@@ -162,11 +165,14 @@ class FreeConfirmationAtomicityTests(_ChargeBase):
             )
             self.assertEqual(response.status_code, 200, response.data)
             notify.assert_not_called()
-        self.assertEqual(len(callbacks), 1)
+            self.assertFalse(AlertEvent.objects.filter(kind='booking_confirmed').exists())
+        events = AlertEvent.objects.filter(kind='booking_confirmed')
+        self.assertCountEqual(events.values_list('user_id', flat=True),
+                              [self.owner.pk, self.owner.pk, self.o1.user_id, self.o2.user_id])
+        self.assertCountEqual([c.args[0] for c in queued.call_args_list], list(events.values_list('pk', flat=True)))
         notify.assert_called_once()
         self.assertEqual(notify.call_args.kwargs["shift"].payment_status, "PAID")
         self.assertEqual(ShiftSlotAssignment.objects.filter(source_offer__in=[self.o1, self.o2]).count(), 2)
-
 
 class RecurringOccurrenceSelectionTests(_ChargeBase):
     def two(self, same_day=False):

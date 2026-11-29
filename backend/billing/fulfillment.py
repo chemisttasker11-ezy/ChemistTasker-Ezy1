@@ -96,19 +96,25 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
     except ValidationError as exc:
         if unbookable is None:
             raise
+        # The selection savepoint rolled back. Refresh the refused row rather
+        # than relying on the in-memory state of a partially attempted booking.
+        offer.refresh_from_db()
         if isinstance(exc.detail, dict):
             offer._fulfillment_refusal_code = str(exc.detail.get('code', ''))
-        if not uses_posted_booking_policy(offer):
-            refusal_code = getattr(offer, '_fulfillment_refusal_code', '')
-            keep_pending = {'checkout_reserved', 'checkout_selection_changed', 'payment_deadline_passed'}
-            if checkout_id is not None:
-                keep_pending.add('locked_payroll_period')
-            if refusal_code == 'payment_deadline_passed':
+        refusal = getattr(offer, '_fulfillment_refusal_code', '')
+        if not uses_posted_booking_policy(offer) and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
+            # Preserve the pre-M1 release contract for historical exclusive
+            # holds. An unbound legacy payment cannot replay after correction;
+            # a bound locked-period attempt can. Modern selections stay open
+            # until a successful booking or their own expiry.
+            if refusal == 'payment_deadline_passed':
                 from .checkout_reservations import release_expired_offer
 
-                # The savepoint rolled back the selection. Release only its expired legacy hold.
                 release_expired_offer(shift, offer)
-            elif refusal_code not in keep_pending and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
+            elif refusal not in (
+                {'checkout_reserved', 'checkout_selection_changed'}
+                | ({'locked_payroll_period'} if checkout_id is not None else set())
+            ):
                 offer.status = ShiftOffer.Status.EXPIRED
                 offer.save(update_fields=['status', 'updated_at'])
         unbookable.append(offer)

@@ -221,7 +221,9 @@ class CommunityShiftViewSet(BaseShiftViewSet):
         # membership update from making that queryset and the favorite-worker handling observe different tiers.
         with transaction.atomic():
             from onboarding.verification.state import lock_public_ahpra
-            Shift.objects.select_for_update().get(pk=shift.pk)
+            # Use the locked row itself: the audience can have changed since
+            # the initial lookup, including escalation to a public post.
+            shift = Shift.objects.select_for_update().get(pk=shift.pk)
             lock_public_ahpra(user, shift)
             # --- 1. Membership verification (reachable through OWNER_CHAIN / ORG_CHAIN visibility) ---
             membership = Membership.objects.select_for_update().filter(

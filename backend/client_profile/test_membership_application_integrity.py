@@ -478,10 +478,14 @@ class ExternalShiftSettlementRoutingTests(TestCase):
             pharmacy=pharmacy,
             role_needed="PHARMACIST",
             visibility="PUBLIC",
+            is_roster_container=False,
             payment_preference=payment_preference,
             fixed_rate=None,
         )
+        # Exercise settlement routing of an existing frozen occurrence, not
+        # open-occurrence eligibility against today's clock.
         offer = SimpleNamespace(
+            status="ACCEPTED",
             slot_id=slot.id,
             slot=slot,
             offered_slot_date=slot.date,

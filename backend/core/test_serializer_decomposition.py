@@ -89,6 +89,21 @@ class SerializerDecompositionContracts(SimpleTestCase):
                         "allow_null": True, "type": "DateTimeField", "source": "pay_by_at",
                         "validators": [], "default": "empty",
                     })
+                # M1 adds read-only booking projections. Pin each exact extension
+                # independently, including the nested shift in an offer, and
+                # retain the original hashes for every legacy field.
+                method_field = {
+                    "required": False, "read_only": True, "write_only": False,
+                    "allow_null": False, "type": "SerializerMethodField",
+                    "source": "*", "validators": [], "default": "empty",
+                }
+                if qualified in ("shifts.MyShiftSerializer", "shifts.ShiftSerializer"):
+                    self.assertEqual(actual["fields"].pop("booking_changes", None), method_field)
+                if qualified == "shifts.ShiftOfferSerializer":
+                    for name in ("booked_occurrences", "reduced_date_proposal"):
+                        self.assertEqual(actual["fields"].pop(name, None), method_field)
+                    self.assertEqual(actual["fields"]["shift_detail"]["fields"].pop("booking_changes", None),
+                                     method_field)
                 self.assertEqual(sorted(actual["fields"]), contract["fields"])
                 digest = hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
                 self.assertEqual(digest, contract["sha256"], "Review any intentional field-contract change explicitly.")

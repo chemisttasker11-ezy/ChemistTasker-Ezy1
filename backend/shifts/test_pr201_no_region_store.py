@@ -2,7 +2,9 @@
 
 Only dates that some district of the store's state declares locally carry a review flag.
 """
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
+from unittest.mock import patch
+from django.utils import timezone
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -43,7 +45,10 @@ class NoRegionStoreTests(TestCase):
         offer = ShiftOffer.objects.create(
             shift=self.shift, slot=self.slot, user=self.worker, offered_rate=rate,
         )
-        return build_shift_engagement_terms(shift=self.shift, user=self.worker, offer=offer)
+        # Historical award dates are intentional. Review the offer before its work date.
+        before_work = timezone.make_aware(datetime.combine(self.slot.date - timedelta(days=1), time(9)))
+        with patch('shifts.engagement.timezone.now', return_value=before_work):
+            return build_shift_engagement_terms(shift=self.shift, user=self.worker, offer=offer)
 
     def test_tfn_below_award_offer_is_raised_to_statewide_floor(self):
         self.make_shift()

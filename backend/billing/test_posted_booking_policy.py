@@ -10,7 +10,7 @@ from billing import tests as fixtures
 from billing.models import FulfillmentCheckout, PostedTrialUsage, ShiftPayment
 from client_profile.characterization_support import client_for, make_verified_pharmacist
 from shifts.cancellation import cancel_upcoming_assignments
-from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment, SuspensionRepostCredit
+from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment, SuspensionRepostCredit
 
 
 @override_settings(STRIPE_WEBHOOK_SECRET='whsec-disposable-posted-booking')
@@ -111,6 +111,68 @@ class PostedBookingPolicyTests(TestCase):
         self.assertTrue(all(a['event_key'] == key for a in confirmed))
         self.assert_local_alert_urls(alerts)
 
+    def test_catalogue_notifies_applicants_only_when_their_scope_is_filled(self):
+        from notifications.models import AlertEvent, AlertPreference
+        from shifts.finalize import publish_filled_application_alerts
+        from shifts.pricing import expand_shift_slots
+
+        later = self.next_slot()
+        later_offer = self.competing_offer(later)
+        first_applicant = make_verified_pharmacist()
+        whole_applicant = make_verified_pharmacist()
+        opted_out = make_verified_pharmacist()
+        competitor = self.competing_offer(self.slot)
+        ShiftInterest.objects.create(shift=self.shift, slot=self.slot, user=first_applicant)
+        ShiftInterest.objects.create(shift=self.shift, user=whole_applicant)
+        ShiftInterest.objects.create(shift=self.shift, slot=self.slot, user=opted_out)
+        ShiftInterest.objects.create(shift=self.shift, slot=self.slot, user=competitor.user)
+        AlertPreference.objects.create(user=opted_out, category='offers',
+                                       app_enabled=False, email_enabled=False)
+        first_checkout = self.checkout_for(self.offer, session_id='cs_first_applicant')
+        second_checkout = self.checkout_for(later_offer, session_id='cs_whole_applicant')
+        kind = 'application_not_selected'
+        self.assertFalse(AlertEvent.objects.filter(kind=kind).exists())
+
+        with patch('notifications.alerts.queue_alert_email') as queued, \
+                patch('notifications.alerts.deliver_created_notification'), \
+                self.captureOnCommitCallbacks(execute=True):
+            self.paid(first_checkout, intent='pi_first_applicant')
+        notice = AlertEvent.objects.get(user=first_applicant, kind=kind)
+        self.assertIsNotNone(notice.notification_id)
+        self.assertEqual(notice.notification.payload, {
+            'kind': kind, 'category': 'offers', 'important': False,
+        })
+        self.assertEqual(notice.notification.title, 'A shift you applied for was filled')
+        self.assertTrue(notice.notification.action_url.startswith('/dashboard/'))
+        self.assertNotIn(self.pharmacy.name, notice.notification.title + notice.notification.body)
+        self.assertNotIn(self.worker.email, notice.notification.title + notice.notification.body)
+        self.assertIn(notice.pk, [call.args[0] for call in queued.call_args_list])
+        muted = AlertEvent.objects.get(user=opted_out, kind=kind)
+        self.assertIsNone(muted.notification_id)
+        self.assertEqual(muted.email_status, 'skipped')
+        self.assertFalse(AlertEvent.objects.filter(user=whole_applicant, kind=kind).exists())
+        self.assertFalse(AlertEvent.objects.filter(user=competitor.user, kind=kind).exists())
+        self.assertEqual(AlertEvent.objects.filter(user=competitor.user, kind='competing_offer_displaced').count(), 1)
+        self.assertEqual(AlertEvent.objects.filter(user=self.worker, kind='booking_confirmed').count(), 1)
+
+        # Duplicate Stripe events and independent repeated publication must not
+        # duplicate delivery; the second date is still open until its payment.
+        with patch('notifications.alerts.queue_alert_email') as queued, \
+                patch('notifications.alerts.deliver_created_notification'), \
+                self.captureOnCommitCallbacks(execute=True):
+            self.paid(first_checkout, intent='pi_first_applicant', event_id='evt_first_applicant_replay')
+            publish_filled_application_alerts(self.shift, expand_shift_slots(self.shift),
+                                             {(self.slot.pk, self.slot.date)})
+        queued.assert_not_called()
+        self.assertEqual(AlertEvent.objects.filter(user=first_applicant, kind=kind).count(), 1)
+        with patch('notifications.alerts.queue_alert_email'), \
+                patch('notifications.alerts.deliver_created_notification'), \
+                self.captureOnCommitCallbacks(execute=True):
+            self.paid(second_checkout, intent='pi_whole_applicant')
+        self.assertEqual(AlertEvent.objects.filter(user=whole_applicant, kind=kind).count(), 1)
+        self.assertEqual(AlertEvent.objects.filter(user=first_applicant, kind=kind).count(), 1)
+        self.assertEqual(self.shift.slot_assignments.count(), 2)
+
     def test_expired_pending_offer_sends_alert(self):
         self.offer.status = ShiftOffer.Status.PENDING
         self.offer.expires_at = timezone.now() - timedelta(minutes=1)
@@ -169,6 +231,68 @@ class PostedBookingPolicyTests(TestCase):
         self.assertFalse(self.shift.slot_assignments.exists())
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_public_missing_identity_is_refused_before_any_provider_charge(self):
+        self.shift.visibility = 'PLATFORM'
+        self.shift.save(update_fields=['visibility'])
+        response = self.client.post(self.url, {'offer_ids': [self.offer.pk]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data['code'], 'worker_id_required')
+        self.checkout.assert_not_called()
+        self.assertFalse(FulfillmentCheckout.objects.filter(shift=self.shift).exists())
+        self.assertFalse(self.shift.slot_assignments.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_mixed_legacy_and_modern_selection_is_refused_without_charge(self):
+        later = self.next_slot()
+        legacy = ShiftOffer.objects.create(
+            shift=self.shift, slot=later, user=make_verified_pharmacist(),
+            status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT, offered_slot_date=later.date,
+        )
+        response = self.client.post(self.url, {'offer_ids': [legacy.pk, self.offer.pk]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('separately', str(response.data))
+        self.checkout.assert_not_called()
+        self.assertFalse(self.shift.slot_assignments.exists())
+
+    def test_changed_frozen_occurrence_is_refused_before_checkout_even_with_smaller_request(self):
+        later = self.next_slot()
+        self.shift.single_user_only = True
+        self.shift.save(update_fields=['single_user_only'])
+        self.offer.slot = None
+        self.offer.save(update_fields=['slot'])
+        self.terms(self.offer, self.slot, later)
+        # Simulate a stale or externally modified historical post. No request
+        # may pay for a subset of the frozen terms without fresh worker consent.
+        ShiftSlot.objects.filter(pk=later.pk).update(date=later.date + timedelta(days=3))
+        for payload in ({'offer_ids': [self.offer.pk]},
+                        {'offer_ids': [self.offer.pk], 'occurrence_ids': {
+                            str(self.offer.pk): [f'{self.slot.pk}:{self.slot.date}'],
+                        }}):
+            response = self.client.post(self.url, payload, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertEqual(response.data['code'], 'booking_selection_unavailable')
+        self.checkout.assert_not_called()
+        self.assertFalse(self.shift.slot_assignments.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_deleted_frozen_occurrences_cannot_turn_into_slotless_booking(self):
+        from rest_framework.exceptions import ValidationError
+        from shifts.finalize import finalize_shift_offer
+
+        self.shift.single_user_only = True
+        self.shift.save(update_fields=['single_user_only'])
+        self.offer.slot = None
+        self.offer.save(update_fields=['slot'])
+        self.terms(self.offer, self.slot)
+        self.slot.delete()
+        with self.assertRaises(ValidationError):
+            finalize_shift_offer(self.offer)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(self.shift.slot_assignments.exists())
 
     def test_reduced_dates_require_worker_consent_and_decline_keeps_original(self):
         later = self.next_slot()
@@ -313,6 +437,8 @@ class PostedBookingPolicyTests(TestCase):
             'start_time': '10:00', 'end_time': '16:00', 'break_minutes': 30, 'notes': 'Bring a badge.',
         }, format='json')
         self.assertEqual(revision.status_code, 200, revision.data)
+        self.assertEqual(revision.data['proposal']['estimated_base_pay'], '385.00')
+        self.assertNotEqual(revision.data['estimated_base_pay'], revision.data['proposal']['estimated_base_pay'])
         self.slot.refresh_from_db()
         self.assertEqual(self.slot.start_time, time(9))
         version = revision.data['proposal']['version']
@@ -329,6 +455,20 @@ class PostedBookingPolicyTests(TestCase):
         self.assertEqual(self.slot.planned_break_minutes, 30)
         self.assertEqual(agreed.data['notes'], 'Bring a badge.')
         self.assertEqual(agreed.data['version'], version)
+        self.assertEqual(agreed.data['estimated_base_pay'], '385.00')
+        self.assertIsNone(agreed.data['proposal'])
+        assignment.refresh_from_db()
+        schedule = assignment.engagement_terms_snapshot['reminder_schedule']
+        self.assertEqual(schedule['version'], version)
+        self.assertIn('confirmed_at', schedule)
+        note = self.client.post(f'{endpoint}/propose-amendment/', {'notes': 'Use the side entrance.'}, format='json')
+        self.assertEqual(note.status_code, 200, note.data)
+        decided = client_for(self.worker).post(f'{endpoint}/decide-amendment/', {
+            'version': note.data['proposal']['version'], 'decision': 'accept',
+        }, format='json')
+        self.assertEqual(decided.status_code, 200, decided.data)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.engagement_terms_snapshot['reminder_schedule'], schedule)
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=False)
     def test_talent_reference_creates_offer_without_revealing_author_to_manager(self):
@@ -353,3 +493,19 @@ class PostedBookingPolicyTests(TestCase):
         self.assertEqual(offer.user_id, candidate.pk)
         self.assertEqual(offer.offered_slot_date, self.slot.date)
         self.assertEqual(offer.status, ShiftOffer.Status.PENDING)
+        replay = self.client.post(endpoint, body, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['offer_id'], offer.pk)
+        self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)
+
+        post.hidden_at = timezone.now()
+        post.save(update_fields=['hidden_at'])
+        hidden = self.client.post(endpoint, body, format='json')
+        self.assertEqual(hidden.status_code, 404)
+        self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)
+
+        self.shift.visibility = 'LOCUM_CASUAL'
+        self.shift.save(update_fields=['visibility'])
+        denied_non_public = self.client.post(endpoint, body, format='json')
+        self.assertEqual(denied_non_public.status_code, 403)
+        self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)
