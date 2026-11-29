@@ -26,3 +26,11 @@ test('site origin is configured, HTTPS-only and every outbound path is relative'
     assert.throws(() => exports.publicWebUrl(path));
   }
 });
+
+ test('community browser handoff allows only recognized hubs and positive post ids', () => {
+  assert.equal(exports.publicHubPath(), '/hubs');
+  assert.equal(exports.publicHubPath('pharmacist'), '/hubs/pharmacist');
+  assert.equal(exports.publicHubPath('public', '42'), '/hubs/posts/42');
+  for (const hub of ['../admin', 'https://evil.example', 'public?token=secret', ['public']]) assert.throws(() => exports.publicHubPath(hub));
+  for (const id of ['0', '-1', '1/2', '1?token=secret', '9007199254740992', ['1']]) assert.throws(() => exports.publicHubPath('public', id));
+ });
