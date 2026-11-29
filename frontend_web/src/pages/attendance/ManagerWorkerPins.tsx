@@ -22,7 +22,10 @@ export default function ManagerWorkerPins({ pharmacyId }: { pharmacyId: number }
   useEffect(() => {
     let active = true;
     setLoading(true); setError(""); setWorkers([]); setChoice(null);
-    attendance.getManagerWorkerPins(pharmacyId).then(data => { if (active) setWorkers(data.workers); })
+    attendance.getManagerWorkerPins(pharmacyId).then(data => {
+        if (!Array.isArray(data?.workers)) throw new Error("Invalid worker PIN response");
+        if (active) setWorkers(data.workers);
+      })
       .catch(() => { if (active) setError("Unable to load worker PINs. Check your connection and try again."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
