@@ -532,6 +532,7 @@ export {
   expireFulfillmentCheckout,
   getFulfillmentCheckoutStatus,
   chargeShiftPenalty,
+  type BillingSubscriptionSnapshot,
 } from './domains/billing/api';
 
 

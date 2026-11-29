@@ -11,11 +11,16 @@ export interface BillingSubscriptionSnapshot {
     stripeSubscriptionId?: string | null;
     currentPeriodEnd?: string | null;
     accountName?: string;
+    paymentOverdue?: boolean;
+    graceUntil?: string | null;
+    extraSeatGraceUntil?: string | null;
+    renewalPayments?: Array<{ component: 'base' | 'extra_seats'; graceUntil: string; paymentUrl: string | null }>;
 }
 export interface BillingCheckoutResponse { url?: string; message?: string; subscription_id?: string; }
 export function createSubscriptionCheckout(payload: {
     staffCount: number;
     paymentMethod: 'card' | 'invoice';
+    pharmacyId?: number | string;
     platform?: 'web' | 'mobile';
 }) {
     return fetchApi<BillingCheckoutResponse>('/billing/subscribe/', {
@@ -23,6 +28,7 @@ export function createSubscriptionCheckout(payload: {
         body: JSON.stringify({
             staff_count: payload.staffCount,
             payment_method: payload.paymentMethod,
+            ...(payload.pharmacyId != null ? { pharmacy_id: payload.pharmacyId } : {}),
             ...(payload.platform ? { platform: payload.platform } : {}),
         })
     });

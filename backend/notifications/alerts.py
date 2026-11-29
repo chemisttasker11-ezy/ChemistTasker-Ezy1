@@ -7,6 +7,8 @@ from django.contrib.auth import get_user_model
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
+from django.utils import timezone
+from datetime import datetime, timezone as dt_timezone
 
 from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import deliver_created_notification
@@ -38,10 +40,14 @@ CATALOGUE = {
     'hub_tag': ('hub_tags', False, 'You were mentioned in ChemistTasker'),
     'chat_report_created': ('moderation', True, 'A chat report needs review'),
     'chat_report_assigned': ('moderation', True, 'A chat report is assigned to you'),
+    'subscription_payment_failed': ('money', True, 'A subscription renewal needs payment'),
+    'subscription_grace_ended': ('money', True, 'A subscription payment grace period ended'),
 }
 
+SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
 
-def emit_alert(*, event_key, kind, recipient_ids, action_url=''):
+
+def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
     if kind not in CATALOGUE or not isinstance(event_key, str) or not event_key or len(event_key) > 200:
         raise ValueError('A catalogue kind and stable event key are required')
     # Reject ambiguous/browser-normalized paths before persisting to any channel.
@@ -54,6 +60,18 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url=''):
     ):
         raise ValueError('Alert action URL must be a local path')
     category, mandatory, title = CATALOGUE[kind]
+    body = 'Open ChemistTasker for details.'
+    if kind in SUBSCRIPTION_KINDS:
+        if not isinstance(deadline, datetime) or not timezone.is_aware(deadline):
+            raise ValueError('Subscription alerts require an aware, persisted deadline')
+        cutoff = deadline.astimezone(dt_timezone.utc).strftime('%d %b %Y at %H:%M UTC')
+        body = (f'The seven-day grace period for a missed subscription renewal ended on {cutoff}. '
+                'The affected subscription benefits are unavailable until payment is resolved. Review billing on the website.'
+                if kind == 'subscription_grace_ended' else
+                f'A subscription renewal payment is overdue. Your seven-day grace period ends on {cutoff}. '
+                'Review billing on the website before then to retain the affected subscription benefits.')
+    elif deadline is not None:
+        raise ValueError('Only subscription alerts accept a payment deadline')
     for user in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True):
         with transaction.atomic():
             event, created = AlertEvent.objects.get_or_create(user=user, event_key=event_key, defaults={'kind': kind, 'action_url': action_url})
@@ -67,7 +85,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url=''):
             if app_enabled:
                 event.notification = Notification.objects.create(
                     user=user, type=Notification.Type.ALERT, title=title,
-                    body='Open ChemistTasker for details.', action_url=action_url,
+                    body=body, action_url=action_url,
                     payload={'kind': kind, 'category': category, 'important': mandatory},
                 )
                 transaction.on_commit(lambda n=event.notification: deliver_created_notification(n), robust=True)
@@ -112,14 +130,22 @@ def deliver_alert_email(event_id):
         return
     try:
         body = 'Open ChemistTasker for details.'
+        if event.kind in SUBSCRIPTION_KINDS:
+            # The mandatory app receipt stores the exact original cutoff. Email
+            # must not recompute or extend it when a delayed worker retries.
+            if event.notification_id is None:
+                return
+            body = event.notification.body
         path = event.action_url
-        if event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag') and (
+        if (event.kind in SUBSCRIPTION_KINDS or event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag')) and (
             path.startswith('/dashboard/') and not path.startswith('//') and '\\' not in path
             and not any(char.isspace() for char in path)
         ):
             # The authenticated destination rechecks the user's ownership. The
             # link contains no post or user identifier, secret, or bearer token.
-            label = 'Open your hub: ' if event.kind == 'hub_tag' else 'Review your saved listing: '
+            label = ('Review your billing account: ' if event.kind in SUBSCRIPTION_KINDS
+                     else 'Open your hub: ' if event.kind == 'hub_tag'
+                     else 'Review your saved listing: ')
             body += '\n\n' + label + settings.FRONTEND_BASE_URL.rstrip('/') + path
         sent = send_mail(title, body, None, [event.user.email])
     except Exception:

@@ -12,6 +12,7 @@ from .paid_fulfillment import PAYROLL_CORRECTION_PENDING
 from .stripe_support import stripe
 from .subscription_events import (
     handle_invoice_paid,
+    handle_invoice_payment_failed,
     handle_subscription_checkout,
     handle_subscription_deleted,
     handle_subscription_updated,
@@ -34,6 +35,8 @@ def _process_stripe_event(event):
         handle_subscription_updated(event)
     elif event.type == 'invoice.paid':
         handle_invoice_paid(event)
+    elif event.type in ('invoice.payment_failed', 'invoice.payment_action_required'):
+        handle_invoice_payment_failed(event)
     elif event.type == 'charge.refunded':
         handle_charge_refunded(event)
     elif event.type == 'customer.subscription.deleted':

@@ -1,7 +1,7 @@
 import { fetchPillBalanceService } from '@chemisttasker/shared-core';
 import { CalendarDays, MessageSquareText, SquarePlus, Store, UserCheck, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Box, CircularProgress } from "@mui/material";
+import { Alert, Box, Button, CircularProgress } from "@mui/material";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getOrganizationDashboard, getOrganizationMembership } from "@chemisttasker/shared-core";
 import DashboardOverviewTemplate, {
@@ -11,6 +11,8 @@ import DashboardOverviewTemplate, {
 import { useAuth } from "../../../contexts/AuthContext";
 import { dashboardGreetingName } from "../../../utils/displayName";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
+import OwnerBillingPage from "../sidebar/owner/OwnerBillingPage";
+import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
 
 export default function OrganizationOverviewPage() {
   const { user } = useAuth();
@@ -43,6 +45,8 @@ export default function OrganizationOverviewPage() {
   useEffect(() => {
     if (!orgId) return;
     let isActive = true;
+    const session = getSessionGeneration();
+    const current = () => isActive && session === getSessionGeneration();
     setError(null);
     const dashboardParams =
       workspace === "internal" && selectedPharmacyId
@@ -52,12 +56,12 @@ export default function OrganizationOverviewPage() {
         : { workspace: "internal" };
     getOrganizationDashboard(orgId, dashboardParams)
       .then((res) => {
-        if (!isActive) return;
+        if (!current()) return;
         setData(res as any);
       })
       .catch((err) => {
         console.error(err);
-        if (isActive) setError("Failed to load organization dashboard.");
+        if (current()) setError("Failed to load organization dashboard.");
       });
     return () => {
       isActive = false;
@@ -152,8 +156,23 @@ export default function OrganizationOverviewPage() {
     return <Alert severity="warning">No organization membership was found for this account.</Alert>;
   }
 
+  if (searchParams.get('billing') === '1') {
+    if (!canManageBilling) return <Alert severity="warning">Only an Organization Admin can manage the subscription.</Alert>;
+    if (!data && !error) return <CircularProgress size={24} />;
+    if (error) return <Alert severity="error">{error}</Alert>;
+    if (Number(data?.organization?.id) !== Number(orgId)) return <CircularProgress size={24} />;
+    const pharmacyId = selectedPharmacy?.id ?? data?.claimed_pharmacies?.[0]?.pharmacy_id;
+    if (!pharmacyId) return <Alert severity="info">Connect an organization pharmacy before managing its subscription.</Alert>;
+    return <OwnerBillingPage key={pharmacyId} pharmacyId={Number(pharmacyId)}
+      totalPharmacies={data?.claimed_pharmacies?.length || 1}
+      onBack={() => navigate('/dashboard/organization/overview')} />;
+  }
+
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {canManageBilling && <Button variant="outlined" onClick={() => navigate('/dashboard/organization/overview?billing=1')}>
+        Billing &amp; subscription
+      </Button>}
       <DashboardOverviewTemplate
         title="Organization Dashboard"
         badge={selectedPharmacy ? "Internal pharmacy" : "Organization workspace"}

@@ -10,6 +10,7 @@ from .checkout_urls import (
     subscription_return_urls as _subscription_return_urls,
 )
 from .models import OwnerSubscription
+from .subscription_grace import effective_staff_count, subscription_is_active
 from .stripe_support import (
     BASE_SUB_PRICE,
     EXTRA_SEAT_PRICE,
@@ -111,6 +112,16 @@ def create_subscription_checkout(user, account, pharmacy, staff_count, payment_m
 def current_subscription(account):
     subscription = _get_subscription_for_account(account)
     payload = _serialize_subscription(subscription)
+    if account['scope'] == 'organization' and account.get('organization'):
+        # The established entitlement read may fall back to an owner's plan.
+        # Its private renewal invoice must never be exposed to an organization
+        # administrator. Recovery actions always belong to the primary account.
+        primary = OwnerSubscription.objects.filter(organization=account['organization']).first()
+        primary_payload = _serialize_subscription(primary)
+        for key in ('paymentOverdue', 'graceUntil', 'extraSeatGraceUntil', 'renewalPayments'):
+            payload.pop(key, None)
+            if key in primary_payload:
+                payload[key] = primary_payload[key]
     payload.update({
         'billingScope': account['scope'],
         'accountName': billing_account_display_name(account),
@@ -125,10 +136,10 @@ def update_subscription_seats(user, account, desired_staff_count, platform):
     try:
         with transaction.atomic():
             subscription = OwnerSubscription.objects.select_for_update().filter(**scope).first()
-            if not subscription or subscription.status != 'active' or not subscription.stripe_subscription_id:
+            if not subscription or not subscription_is_active(subscription) or subscription.status == 'canceled' or not subscription.stripe_subscription_id:
                 return Response({'error': 'No active subscription found for this billing account.'}, status=400)
             desired_extra = desired_staff_count - 5
-            current_extra = max(0, (subscription.staff_count or 5) - 5)
+            current_extra = effective_staff_count(subscription) - 5
 
             if subscription.stripe_extra_seat_subscription_id:
                 if desired_extra == current_extra:

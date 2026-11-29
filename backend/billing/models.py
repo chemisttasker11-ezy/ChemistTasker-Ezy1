@@ -39,6 +39,7 @@ class OwnerSubscription(models.Model):
     status = models.CharField(max_length=50, choices=STATUS_CHOICES, default='inactive')
     staff_count = models.IntegerField(default=5)
     current_period_end = models.DateTimeField(blank=True, null=True)
+    extra_seat_period_end = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -63,6 +64,24 @@ class OwnerSubscription(models.Model):
 
     def __str__(self):
         return f"{self.account_label} - {self.status} ({self.staff_count} staff)"
+
+
+class SubscriptionRenewalGrace(models.Model):
+    """One immutable deadline for an unpaid renewal, never an initial purchase."""
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='renewal_graces')
+    component = models.CharField(max_length=12, choices=[('base', 'Base'), ('extra_seats', 'Extra seats')])
+    provider_subscription_id = models.CharField(max_length=255)
+    invoice_id = models.CharField(max_length=255, unique=True)
+    invoice_url = models.URLField(max_length=2048, blank=True)
+    due_at = models.DateTimeField()
+    grace_until = models.DateTimeField()
+    state = models.CharField(max_length=12, default='pending', choices=[
+        ('pending', 'Pending'), ('recovered', 'Recovered'), ('expired', 'Expired'), ('cancelled', 'Cancelled')])
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['state', 'grace_until'], name='billing_grace_due')]
 
 class ShiftPayment(models.Model):
     PAYMENT_TYPE_CHOICES = (

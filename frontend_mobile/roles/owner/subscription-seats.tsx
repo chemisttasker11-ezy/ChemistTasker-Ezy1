@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, HelperText, Surface, Text, TextInput } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats } from '@chemisttasker/shared-core';
+import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot } from '@chemisttasker/shared-core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getSessionGeneration } from '@/utils/authSession';
 
 type SubscriptionState = {
   active: boolean;
@@ -14,6 +15,7 @@ type SubscriptionState = {
   accountName?: string;
   stripeSubscriptionId?: string | null;
   currentPeriodEnd?: string | null;
+  renewalPayments?: BillingSubscriptionSnapshot['renewalPayments'];
 };
 
 const defaultSubscription: SubscriptionState = {
@@ -26,7 +28,7 @@ const defaultSubscription: SubscriptionState = {
   currentPeriodEnd: null,
 };
 
-export default function OwnerSubscriptionSeatsScreen() {
+export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = '/owner/subscription-seats' }: { pharmacyId?: number; returnPath?: string } = {}) {
   const router = useRouter();
   const { checkout } = useLocalSearchParams<{ checkout?: string }>();
   const [subscription, setSubscription] = useState<SubscriptionState>(defaultSubscription);
@@ -35,12 +37,20 @@ export default function OwnerSubscriptionSeatsScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const loadGeneration = useRef(0);
+  const accountGeneration = useRef(getSessionGeneration());
+  useEffect(() => () => { loadGeneration.current++; }, []);
 
   const loadSubscription = useCallback(async () => {
+    const request = ++loadGeneration.current;
+    const session = getSessionGeneration();
+    const current = () => request === loadGeneration.current && session === getSessionGeneration();
     setLoading(true);
     setError('');
     try {
-      const data = await getCurrentSubscription();
+      const data = await getCurrentSubscription(pharmacyId);
+      if (!current()) return;
+      accountGeneration.current = session;
       const nextState: SubscriptionState = {
         active: !!data?.active,
         status: data?.status || 'inactive',
@@ -49,16 +59,17 @@ export default function OwnerSubscriptionSeatsScreen() {
         accountName: data?.accountName ?? '',
         stripeSubscriptionId: data?.stripeSubscriptionId ?? null,
         currentPeriodEnd: data?.currentPeriodEnd ?? null,
+        renewalPayments: data?.renewalPayments,
       };
       setSubscription(nextState);
       setTargetStaffCount(String(Math.max(nextState.staffCount, 5)));
       setTargetExtraSeats(String(Math.max(nextState.extraSeatCount, 0)));
     } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || 'Failed to load subscription.');
+      if (current()) setError(err?.response?.data?.detail || err?.message || 'Failed to load subscription.');
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, []);
+  }, [pharmacyId]);
 
   useEffect(() => {
     void loadSubscription();
@@ -79,8 +90,8 @@ export default function OwnerSubscriptionSeatsScreen() {
       Alert.alert('Extra seats', 'Stripe checkout was cancelled.');
     }
 
-    router.replace('/owner/subscription-seats' as any);
-  }, [checkout, loadSubscription, router]);
+    router.replace(returnPath as any);
+  }, [checkout, loadSubscription, router, returnPath]);
 
   const parsedTarget = Math.max(parseInt(targetStaffCount || '5', 10) || 5, 5);
   const parsedExtraSeats = Math.max(parseInt(targetExtraSeats || '0', 10) || 0, 0);
@@ -93,13 +104,18 @@ export default function OwnerSubscriptionSeatsScreen() {
     : 'Not available yet';
 
   const handleStartSubscription = async () => {
+    if (accountGeneration.current !== getSessionGeneration()) return;
+    const request = loadGeneration.current, session = getSessionGeneration();
+    const current = () => request === loadGeneration.current && session === getSessionGeneration();
     setSaving(true);
     try {
       const res: any = await createSubscriptionCheckout({
         staffCount: 5,
         paymentMethod: 'card',
         platform: 'mobile',
+        ...(pharmacyId ? { pharmacyId } : {}),
       });
+      if (!current()) return;
       if (res?.url) {
         await Linking.openURL(res.url);
       } else if (res?.message) {
@@ -109,13 +125,16 @@ export default function OwnerSubscriptionSeatsScreen() {
         Alert.alert('Error', 'Unexpected response from server.');
       }
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to start subscription.');
+      if (current()) Alert.alert('Error', err?.message || 'Failed to start subscription.');
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
   };
 
   const handleUpdateSeats = async () => {
+    if (accountGeneration.current !== getSessionGeneration()) return;
+    const request = loadGeneration.current, session = getSessionGeneration();
+    const current = () => request === loadGeneration.current && session === getSessionGeneration();
     const desiredStaffCount = 5 + parsedExtraSeats;
     if (desiredStaffCount === subscription.staffCount) {
       Alert.alert('No changes', 'No seat change detected.');
@@ -123,16 +142,17 @@ export default function OwnerSubscriptionSeatsScreen() {
     }
     setSaving(true);
     try {
-      const data = await updateSubscriptionSeats({ staffCount: desiredStaffCount, platform: 'mobile' });
+      const data = await updateSubscriptionSeats({ staffCount: desiredStaffCount, platform: 'mobile', ...(pharmacyId ? { pharmacyId } : {}) });
+      if (!current()) return;
       if (data?.url) {
         await Linking.openURL(data.url);
       } else {
         Alert.alert('Updated', data?.message || 'Redirecting to Stripe checkout.');
       }
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.detail || err?.message || 'Failed to update seats.');
+      if (current()) Alert.alert('Error', err?.response?.data?.detail || err?.message || 'Failed to update seats.');
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
   };
 
@@ -151,6 +171,17 @@ export default function OwnerSubscriptionSeatsScreen() {
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
         {error ? <HelperText type="error">{error}</HelperText> : null}
+        {subscription.renewalPayments?.map(payment => <Card key={payment.component} style={styles.card}>
+          <Card.Content>
+            <Text accessibilityRole="alert">{payment.component === 'extra_seats' ? 'Extra-seat' : 'Subscription'} renewal payment is overdue. The seven-day grace deadline is {new Date(payment.graceUntil).toLocaleString()}. Affected benefits end at that time if payment remains unpaid.</Text>
+            {payment.paymentUrl && <Button onPress={() => {
+              if (accountGeneration.current !== getSessionGeneration()) return;
+              void Linking.openURL(payment.paymentUrl!).catch(() => {
+                if (accountGeneration.current === getSessionGeneration()) setError('Could not open the renewal invoice. Try again.');
+              });
+            }}>Pay renewal on the website</Button>}
+          </Card.Content>
+        </Card>)}
 
         <Card style={styles.card}>
           <Card.Content>

@@ -28,6 +28,10 @@ describe('billing account contract preserves platform return destination', () =>
         await createSubscriptionCheckout({ staffCount: 5, paymentMethod: 'card', platform: 'mobile' });
         expect(body()).toEqual({ staff_count: 5, payment_method: 'card', platform: 'mobile' });
     });
+    it('organization checkout preserves the explicit authorized pharmacy context', async () => {
+        await createSubscriptionCheckout({ staffCount: 5, paymentMethod: 'card', pharmacyId: 13, platform: 'mobile' });
+        expect(body()).toEqual({ staff_count: 5, payment_method: 'card', pharmacy_id: 13, platform: 'mobile' });
+    });
     it('shared subscription GET retains the optional pharmacy query', async () => {
         const data = await getCurrentSubscription();
         expect(data.active).toBe(true);

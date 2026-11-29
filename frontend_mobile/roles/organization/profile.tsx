@@ -21,11 +21,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
-import { deleteAccount } from '@chemisttasker/shared-core';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { deleteAccount, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
 import apiClient from '@/utils/apiClient';
+import OrganizationBillingScreen from './billing';
 
 const webBaseUrl = 'https://www.chemisttasker.com.au';
 
@@ -44,8 +45,10 @@ const getOrganizationName = (user: any) => {
 
 export default function OrganizationProfileScreen() {
   const router = useRouter();
+  const { billing } = useLocalSearchParams<{ billing?: string }>();
   const { user, logout } = useAuth();
   const can = orgCapabilities(user);
+  const canManageBilling = getOrganizationMembership(user)?.role === 'ORG_ADMIN';
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -131,6 +134,8 @@ export default function OrganizationProfileScreen() {
       visible: true,
     },
   ].filter((item) => item.visible);
+
+  if (billing === '1') return <OrganizationBillingScreen />;
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -248,6 +253,9 @@ export default function OrganizationProfileScreen() {
 
         <View style={styles.section}>
           <Text variant="titleSmall" style={styles.sectionTitle}>Billing</Text>
+          {canManageBilling && <Button mode="outlined" onPress={() => router.push('/organization/profile?billing=1' as any)}>
+            Billing &amp; subscription
+          </Button>}
           <Card style={styles.menuCard} onPress={() => router.push('/organization/pills' as any)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>

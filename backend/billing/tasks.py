@@ -17,3 +17,9 @@ def expire_payment_reservations():
     cancelled = Q(status=ShiftOffer.Status.DECLINED, pay_by_at__isnull=False) & Q(Exists(open_checkouts))
     for shift_id, offer_id in list(ShiftOffer.objects.filter(due | cancelled).values_list('shift_id', 'pk')):
         expire_payment_reservation(shift_id, offer_id, now=now)
+
+
+@shared_task(name='billing.tasks.expire_subscription_grace')
+def expire_subscription_grace():
+    from .subscription_grace import expire_due_grace
+    return expire_due_grace()

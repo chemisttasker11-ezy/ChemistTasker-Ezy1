@@ -18,6 +18,7 @@ from .subscriptions import get_subscription_for_account as _get_subscription_for
 from .utils import BILLING_STATE_FREE_TRIAL, BILLING_STATE_PRE_LIVE, user_can_pay_shift_charge_for_pharmacy
 from .checkout_reservations import prepare_checkout, open_checkout, validate_full_booking_selection
 from .posted_trial import claim_free_confirmation, posted_confirmation_method
+from .subscription_grace import subscription_is_active
 from .release_guards import assert_can_create_shift_charge
 from rest_framework.exceptions import APIException, ValidationError
 
@@ -144,7 +145,7 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
 
     is_subscriber = False
     sub = _get_subscription_for_account(account)
-    if sub and sub.status == 'active':
+    if subscription_is_active(sub):
         is_subscriber = True
 
     # Determine base price based on shift type

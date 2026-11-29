@@ -1,10 +1,14 @@
 """Subscription lifecycle handlers invoked within the webhook delivery transaction."""
-from datetime import datetime, timezone as dt_timezone
 import logging
 
 from django.db.models import Q
+from django.utils import timezone
 
 from .models import OwnerSubscription
+from .subscription_grace import (
+    cancel_renewal_grace, invoice_subscription_id, invoice_period,
+    object_id, recover_renewal_grace, register_renewal_grace,
+)
 from .stripe_support import (
     EXTRA_SEAT_PRICE,
     _get_subscription_from_customer,
@@ -15,6 +19,13 @@ from .stripe_support import (
 
 
 logger = logging.getLogger(__name__)
+
+
+def _current_entitlement(subscription, provider, component, invoice=None):
+    grace = register_renewal_grace(subscription, provider, component, invoice)
+    if grace:
+        return timezone.now() < grace.grace_until
+    return _stripe_object_value(provider, 'status') in ('active', 'trialing')
 
 
 def handle_subscription_checkout(session, metadata, subscription_kind):
@@ -42,7 +53,8 @@ def handle_subscription_checkout(session, metadata, subscription_kind):
         if (_stripe_object_value(current, 'id') != session.subscription
                 or _stripe_object_value(current, 'customer') != sub.stripe_customer_id):
             return
-        is_active = _stripe_object_value(current, 'status') in ('active', 'trialing')
+        component = 'extra_seats' if subscription_kind == 'extra_seats' else 'base'
+        is_active = _current_entitlement(sub, current, component)
         if sub.status == 'canceled' and not is_active:
             return
         if subscription_kind == 'extra_seats':
@@ -57,6 +69,21 @@ def handle_subscription_checkout(session, metadata, subscription_kind):
             sub.status = 'active' if is_active else 'inactive'
             sub.staff_count = 5
             updated_fields = ['stripe_subscription_id', 'status', 'staff_count', 'updated_at']
+        # The first paid invoice can precede checkout.session.completed. Read
+        # its verified payment receipt now, especially for a newly bound addon,
+        # so its next renewal has a durable, separate paid-through date.
+        latest = _stripe_object_value(current, 'latest_invoice')
+        if latest:
+            latest = stripe.Invoice.retrieve(latest) if isinstance(latest, str) else latest
+            if (_stripe_object_value(latest, 'status') == 'paid'
+                    and invoice_subscription_id(latest) == session.subscription
+                    and object_id(_stripe_object_value(latest, 'customer')) == sub.stripe_customer_id):
+                _start, period_end = invoice_period(latest)
+                field = 'extra_seat_period_end' if component == 'extra_seats' else 'current_period_end'
+                previous_end = getattr(sub, field)
+                if period_end and (previous_end is None or period_end > previous_end):
+                    setattr(sub, field, period_end)
+                    updated_fields.append(field)
         sub.save(update_fields=updated_fields)
     except OwnerSubscription.DoesNotExist:
         logger.warning(
@@ -85,7 +112,7 @@ def handle_subscription_updated(event):
         return
     sub_status = _stripe_object_value(provider, 'status')
     if base:
-        base.status = 'active' if sub_status in ('active', 'trialing') else 'inactive'
+        base.status = 'active' if _current_entitlement(base, provider, 'base') else 'inactive'
         base.save(update_fields=['status', 'updated_at'])
         return
     if addon:
@@ -98,14 +125,20 @@ def handle_subscription_updated(event):
             logger.warning('Stripe extra-seat update contains no unique recognized price.')
             return
         quantity = int(_stripe_object_value(matched[0], 'quantity', 0))
-        addon.staff_count = 5 + quantity if sub_status in ('active', 'trialing') else 5
+        if _current_entitlement(addon, provider, 'extra_seats'):
+            # A failed renewal retains the previously purchased seats; provider
+            # quantity changes cannot inflate them while payment is overdue.
+            if sub_status in ('active', 'trialing'):
+                addon.staff_count = 5 + quantity
+        else:
+            addon.staff_count = 5
         addon.save(update_fields=['staff_count', 'updated_at'])
         return
 
 
 def handle_invoice_paid(event):
     invoice = event.data.object
-    sub_id = invoice.get('subscription')
+    sub_id = invoice_subscription_id(invoice)
     customer_id = invoice.get('customer')
     if sub_id:
         try:
@@ -133,14 +166,30 @@ def handle_invoice_paid(event):
             if (_stripe_object_value(current, 'id') != sub_id
                     or _stripe_object_value(current, 'customer') != customer_id):
                 return
-            if sub_id != sub.stripe_extra_seat_subscription_id:
-                sub.status = 'active' if _stripe_object_value(current, 'status') in ('active', 'trialing') else 'inactive'
-            period_end = invoice.get('lines', {}).get('data', [])
-            if period_end:
-                period_end_ts = period_end[0].get('period', {}).get('end')
-                if period_end_ts:
-                    sub.current_period_end = datetime.fromtimestamp(period_end_ts, tz=dt_timezone.utc)
-            sub.save(update_fields=['status', 'current_period_end', 'updated_at'])
+            addon = sub_id == sub.stripe_extra_seat_subscription_id
+            component = 'extra_seats' if addon else 'base'
+            active = _current_entitlement(sub, current, component)
+            fields = ['updated_at']
+            if not addon:
+                sub.status = 'active' if active else 'inactive'
+                fields.append('status')
+            # invoice.paid is the durable paid-through authority. Keep base and
+            # addon periods separate; a late invoice never moves them backward.
+            _start, period_end = invoice_period(invoice)
+            period_field = 'extra_seat_period_end' if addon else 'current_period_end'
+            previous_end = getattr(sub, period_field)
+            if period_end and (previous_end is None or period_end > previous_end):
+                setattr(sub, period_field, period_end)
+                fields.append(period_field)
+            if _stripe_object_value(current, 'status') in ('active', 'trialing'):
+                recover_renewal_grace(sub, component, invoice)
+                if addon:
+                    items = _stripe_object_value(_stripe_object_value(current, 'items', {}), 'data', [])
+                    matching = [item for item in items if _stripe_object_value(_stripe_object_value(item, 'price', {}), 'id') == EXTRA_SEAT_PRICE]
+                    if len(matching) == 1:
+                        sub.staff_count = 5 + int(_stripe_object_value(matching[0], 'quantity', 0))
+                        fields.append('staff_count')
+            sub.save(update_fields=fields)
         except OwnerSubscription.DoesNotExist:
             logger.warning(
                 'Stripe invoice.paid could not find matching local subscription.',
@@ -156,6 +205,11 @@ def handle_subscription_deleted(event):
     try:
         sub = OwnerSubscription.objects.select_for_update().filter(**lookup).first()
         if sub:
+            failed_renewal = (event.data.object.get('cancellation_details') or {}).get('reason') == 'payment_failed'
+            if failed_renewal:
+                register_renewal_grace(sub, event.data.object, 'base')
+            else:
+                cancel_renewal_grace(sub, 'base')
             sub.status = 'canceled'
             sub.save(update_fields=['status'])
         else:
@@ -165,10 +219,50 @@ def handle_subscription_deleted(event):
             sub = OwnerSubscription.objects.select_for_update().filter(**addon_lookup).first()
             if not sub:
                 raise OwnerSubscription.DoesNotExist
-            sub.stripe_extra_seat_subscription_id = None
-            sub.staff_count = 5
-            sub.save(update_fields=['stripe_extra_seat_subscription_id', 'staff_count'])
+            failed_renewal = (event.data.object.get('cancellation_details') or {}).get('reason') == 'payment_failed'
+            grace = register_renewal_grace(sub, event.data.object, 'extra_seats') if failed_renewal else None
+            if not failed_renewal:
+                cancel_renewal_grace(sub, 'extra_seats')
+            # A missed renewal keeps its exact provider identity until expiry;
+            # an intentional cancellation keeps only already-paid seats.
+            if not grace:
+                sub.stripe_extra_seat_subscription_id = None
+                if not sub.extra_seat_period_end or sub.extra_seat_period_end <= timezone.now():
+                    sub.staff_count = 5
+                sub.save(update_fields=['stripe_extra_seat_subscription_id', 'staff_count'])
     except OwnerSubscription.DoesNotExist:
         logger.warning(
             'Stripe customer.subscription.deleted could not find matching local subscription.',
         )
+
+
+def handle_invoice_payment_failed(event):
+    invoice = event.data.object
+    sub_id = invoice_subscription_id(invoice)
+    customer_id = object_id(invoice.get('customer'))
+    if not sub_id or not customer_id:
+        return
+    sub = OwnerSubscription.objects.select_for_update().filter(
+        Q(stripe_subscription_id=sub_id) | Q(stripe_extra_seat_subscription_id=sub_id),
+        stripe_customer_id=customer_id,
+    ).first()
+    if sub is None or sub.status == 'canceled':
+        return
+    provider = stripe.Subscription.retrieve(sub_id)
+    if (_stripe_object_value(provider, 'id') != sub_id
+            or object_id(_stripe_object_value(provider, 'customer')) != customer_id):
+        return
+    # A delayed failure cannot undo a payment already reflected at Stripe.
+    if _stripe_object_value(provider, 'status') in ('active', 'trialing'):
+        return
+    component = 'extra_seats' if sub_id == sub.stripe_extra_seat_subscription_id else 'base'
+    grace = register_renewal_grace(sub, provider, component, invoice)
+    if grace is None:
+        grace = register_renewal_grace(sub, provider, component)
+    entitled = bool(grace and timezone.now() < grace.grace_until)
+    if component == 'base':
+        sub.status = 'active' if entitled else 'inactive'
+        sub.save(update_fields=['status', 'updated_at'])
+    elif not entitled:
+        sub.staff_count = 5
+        sub.save(update_fields=['staff_count', 'updated_at'])

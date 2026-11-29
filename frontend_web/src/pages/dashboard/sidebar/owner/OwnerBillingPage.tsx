@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
     Alert,
     Box,
@@ -10,7 +10,8 @@ import {
     Typography,
 } from '@mui/material';
 import { ArrowLeft, Check, CreditCard, Minus, Plus, ReceiptText, RefreshCw, Users } from 'lucide-react';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats } from '@chemisttasker/shared-core';
+import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot } from '@chemisttasker/shared-core';
+import { getSessionGeneration } from '../../../../../landing_next/shared/browser-session';
 import { useToast } from '../../../../contexts/ToastContext';
 import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../../../../components/ui/PageHeader';
@@ -28,6 +29,7 @@ type SubscriptionState = {
     stripeSubscriptionId: string | null;
     currentPeriodEnd: string | null;
     accountName?: string;
+    renewalPayments?: BillingSubscriptionSnapshot['renewalPayments'];
 };
 
 type View = 'plans' | 'subscribe' | 'manage';
@@ -82,7 +84,7 @@ const defaultSubscription: SubscriptionState = {
     accountName: '',
 };
 
-export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: () => void; totalPharmacies: number }) {
+export default function OwnerBillingPage({ onBack, totalPharmacies, pharmacyId }: { onBack: () => void; totalPharmacies: number; pharmacyId?: number }) {
     const { showToast } = useToast();
     const [searchParams] = useSearchParams();
 
@@ -96,12 +98,20 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
     const [loadFailed, setLoadFailed] = useState(false);
     const [loadedOnce, setLoadedOnce] = useState(false);
     const seatsOnlyMode = searchParams.get('mode') === 'seats';
+    const loadGeneration = useRef(0);
+    const accountGeneration = useRef(getSessionGeneration());
+    useEffect(() => () => { loadGeneration.current++; }, []);
 
     const loadSubscription = async () => {
+        const request = ++loadGeneration.current;
+        const session = getSessionGeneration();
+        const current = () => request === loadGeneration.current && session === getSessionGeneration();
         setLoadingSubscription(true);
         setLoadFailed(false);
         try {
-            const res = await getCurrentSubscription();
+            const res = await getCurrentSubscription(pharmacyId);
+            if (!current()) return;
+            accountGeneration.current = session;
             const normalized: SubscriptionState = {
                 exists: !!res.exists,
                 active: !!res.active,
@@ -112,6 +122,7 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                 stripeSubscriptionId: res.stripeSubscriptionId ?? null,
                 currentPeriodEnd: res.currentPeriodEnd ?? null,
                 accountName: res.accountName ?? '',
+                renewalPayments: res.renewalPayments,
             };
             setSubscription(normalized);
             setLoadedOnce(true);
@@ -123,9 +134,9 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                 setView(normalized.active ? 'manage' : 'plans');
             }
         } catch {
-            setLoadFailed(true);
+            if (current()) setLoadFailed(true);
         } finally {
-            setLoadingSubscription(false);
+            if (current()) setLoadingSubscription(false);
         }
     };
 
@@ -142,16 +153,20 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
         } else if (checkout === 'seat_cancel') {
             showToast('Extra seat checkout was cancelled.', 'warning');
         }
-    }, []);
+    }, [pharmacyId]);
 
     const handleSubscribe = async () => {
+        if (accountGeneration.current !== getSessionGeneration()) return;
+        const request = loadGeneration.current, session = getSessionGeneration();
+        const current = () => request === loadGeneration.current && session === getSessionGeneration();
         setLoading(true);
         try {
             const res: any = await createSubscriptionCheckout({
                 staffCount: 5,
                 paymentMethod,
+                ...(pharmacyId ? { pharmacyId } : {}),
             });
-
+            if (!current()) return;
             if (res.url) {
                 window.location.href = res.url;
                 return;
@@ -165,13 +180,16 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
 
             showToast('Unexpected response from server.', 'error');
         } catch (err: any) {
-            showToast(err?.message || 'Failed to initialize subscription.', 'error');
+            if (current()) showToast(err?.message || 'Failed to initialize subscription.', 'error');
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     };
 
     const handleSeatUpdate = async () => {
+        if (accountGeneration.current !== getSessionGeneration()) return;
+        const request = loadGeneration.current, session = getSessionGeneration();
+        const current = () => request === loadGeneration.current && session === getSessionGeneration();
         const desiredStaffCount = 5 + Math.max(targetExtraSeats, 0);
         if (desiredStaffCount < 5) {
             showToast('Minimum staff count is 5.', 'warning');
@@ -184,16 +202,17 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
 
         setLoading(true);
         try {
-            const res = await updateSubscriptionSeats({ staffCount: desiredStaffCount });
+            const res = await updateSubscriptionSeats({ staffCount: desiredStaffCount, ...(pharmacyId ? { pharmacyId } : {}) });
+            if (!current()) return;
             if (res.url) {
                 window.location.href = res.url;
                 return;
             }
             showToast(res.message || 'Redirecting to Stripe checkout.', 'success');
         } catch (err: any) {
-            showToast(err?.message || 'Failed to update subscription seats.', 'error');
+            if (current()) showToast(err?.message || 'Failed to update subscription seats.', 'error');
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     };
 
@@ -210,6 +229,13 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
     const backButton = (onClick: () => void, label: string) => (
         <Button variant="outlined" onClick={onClick} startIcon={<ArrowLeft size={16} />} sx={{ minHeight: 40 }}>{label}</Button>
     );
+    const renewalWarnings = subscription.renewalPayments?.map(payment => <Alert key={payment.component} severity="warning" sx={{ mb: 2 }}>
+        {payment.component === 'extra_seats' ? 'Extra-seat' : 'Subscription'} renewal payment is overdue.
+        {' '}The seven-day grace deadline is {new Date(payment.graceUntil).toLocaleString()}. Affected benefits end at that time if payment remains unpaid.
+        {payment.paymentUrl && <Button sx={{ display: 'block', mt: 1 }} onClick={() => {
+            if (accountGeneration.current === getSessionGeneration()) window.location.assign(payment.paymentUrl!);
+        }}>Pay renewal on the website</Button>}
+    </Alert>);
 
     if (loadingSubscription && !loadedOnce) {
         return (
@@ -245,6 +271,7 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                     actions={backButton(onBack, 'Back to overview')}
                 />
 
+                {renewalWarnings}
                 {pendingActivation && (
                     <Alert
                         severity="warning"
@@ -302,6 +329,7 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                     actions={backButton(() => setView('plans'), 'Back to plans')}
                 />
 
+                {renewalWarnings}
                 {seatsOnlyMode && (
                     <Alert severity="info" sx={{ mb: 2.5, maxWidth: 760 }}>
                         Start the base subscription first. You can then add staff seats on this page.
@@ -352,7 +380,7 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
         <Box>
             <PageHeader
                 title={seatsOnlyMode ? 'Staff seats' : 'Billing & subscription'}
-                subtitle={`Your owner subscription covers all ${totalPharmacies} ${totalPharmacies === 1 ? 'pharmacy' : 'pharmacies'} on this account.`}
+                subtitle={`Your subscription covers all ${totalPharmacies} ${totalPharmacies === 1 ? 'pharmacy' : 'pharmacies'} on this account.`}
                 actions={
                     <Stack direction="row" spacing={1}>
                         <Button variant="outlined" onClick={() => void loadSubscription()} disabled={loadingSubscription || loading} startIcon={loadingSubscription ? <CircularProgress size={16} color="inherit" /> : <RefreshCw size={16} />} sx={{ minHeight: 40 }}>
@@ -366,6 +394,7 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
             {loadFailed && (
                 <Alert severity="error" sx={{ mb: 2.5 }} onClose={() => setLoadFailed(false)}>We couldn't refresh your subscription. Showing the last details we had.</Alert>
             )}
+            {renewalWarnings}
 
             <Stack spacing={2.5} sx={{ maxWidth: 980 }} aria-busy={loadingSubscription}>
                 {!seatsOnlyMode && (
