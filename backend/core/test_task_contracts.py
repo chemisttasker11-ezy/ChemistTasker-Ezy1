@@ -198,6 +198,7 @@ class TaskIdentityContractTests(SimpleTestCase):
             **LEGACY_BEAT,
             "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
+            "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
             "expire-shift-payment-reservations": ("billing.tasks.expire_payment_reservations", {}),
             "deliver-pending-alert-emails": ("notifications.tasks.deliver_pending_alert_emails", {"queue": "notifications"}),
         }
@@ -209,6 +210,8 @@ class TaskIdentityContractTests(SimpleTestCase):
             beat["cleanup-pitch-receipts-daily"]["schedule"],
             crontab(hour=2, minute=30),
         )
+        self.assertEqual(beat["talent-reminders-daily"]["schedule"], crontab(hour=9, minute=0))
+        self.assertIn("talent.tasks.send_due_talent_reminders", celery_app().tasks)
         self.assertEqual(beat["retry-recorded-gov-id-deletions"]["schedule"], crontab(minute="*/15"))
         self.assertIn("onboarding.tasks.retry_gov_id_deletions", celery_app().tasks)
         self.assertEqual(beat["expire-shift-payment-reservations"]["schedule"], 60.0)

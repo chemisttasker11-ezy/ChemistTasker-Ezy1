@@ -305,6 +305,8 @@ export {
   createExplorerPost,
   updateExplorerPost,
   deleteExplorerPost,
+  renewExplorerPost,
+  confirmExplorerAvailability,
 } from './domains/talent/api';
 export type { SavedProfessionalContact } from './domains/talent/api';
 export {

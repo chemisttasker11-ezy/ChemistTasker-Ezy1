@@ -283,6 +283,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'billing.tasks.expire_payment_reservations',
         'schedule': 60.0,
     },
+    'talent-reminders-daily': {
+        'task': 'talent.tasks.send_due_talent_reminders',
+        'schedule': crontab(hour=9, minute=0),
+    },
     'cleanup-pitch-receipts-daily': {
         'task': 'talent.tasks.cleanup_expired_pitch_receipts',
         'schedule': crontab(hour=2, minute=30),

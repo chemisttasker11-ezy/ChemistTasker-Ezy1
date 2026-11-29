@@ -81,7 +81,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(reference_code=public_reference)
         if self.action == "list" and self.request.query_params.get("mine") == "true":
             qs = qs.filter(Q(author_user=self.request.user) | Q(explorer_profile__user=self.request.user))
-        elif self.action not in ("update", "partial_update", "destroy", "renew"):
+        elif self.action not in ("update", "partial_update", "destroy", "renew", "confirm_availability"):
             qs = qs.filter(pk__in=[post.pk for post in self._visible_posts(qs)])
         return qs.annotate(
             rating_average=Avg(
@@ -181,14 +181,16 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         if self.request.user.is_explorer():
             self._create_newcomer_post(serializer)
             return
-        serializer.save(author_user=self.request.user, renewed_at=timezone.now())
+        now = timezone.now()
+        serializer.save(author_user=self.request.user, renewed_at=now, availability_confirmed_at=now)
 
     @transaction.atomic
     def _create_newcomer_post(self, serializer):
         """New to pharmacy: one active post; a re-post within 7 days keeps the previous post's place in the feed."""
         profile = ExplorerOnboarding.objects.select_for_update().get(user=self.request.user)
         previous = profile.last_talent_post_at
-        post = serializer.save(author_user=self.request.user, explorer_profile=profile, renewed_at=timezone.now())
+        now = timezone.now()
+        post = serializer.save(author_user=self.request.user, explorer_profile=profile, renewed_at=now, availability_confirmed_at=now)
         if previous and timezone.now() - previous < NEWCOMER_REPOST_WINDOW:
             ExplorerPost.objects.filter(pk=post.pk).update(created_at=previous)
             post.created_at = previous
@@ -215,7 +217,11 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         self.check_object_permissions_for_write(instance)
         self._require_public_staff_access()
+        was_undated = instance.is_undated_availability
         post = serializer.save()
+        if post.is_undated_availability and not was_undated:
+            post.availability_confirmed_at = timezone.now()
+            post.save(update_fields=['availability_confirmed_at', 'updated_at'])
         if post.is_talent_board_visible():
             self._require_no_other_live_post(exclude_id=post.pk)
 
@@ -236,10 +242,44 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         latest = post.latest_availability_date()
         if post.post_kind != "FULL_TIME_APPLICATION" and latest and latest < timezone.localdate():
             raise ValidationError({"detail": "Update your availability dates before renewing."})
-        post.renewed_at = timezone.now()
+        now = timezone.now()
+        if post.availability_expires_at and post.availability_expires_at <= now:
+            raise ValidationError({"detail": "Confirm your current availability before renewing this pitch."})
+        post.renewed_at = now
         post.is_anonymous = True
         post.save(update_fields=["renewed_at", "is_anonymous", "updated_at"])
         return Response({"id": post.pk, "expires_at": post.expires_at.isoformat(), "is_anonymous": True})
+
+    @action(detail=True, methods=["post"], url_path="confirm-availability")
+    @transaction.atomic
+    def confirm_availability(self, request, pk=None):
+        request.user = type(request.user).objects.select_for_update().get(pk=request.user.pk)
+        post = get_object_or_404(
+            ExplorerPost.objects.select_for_update(of=("self",)).filter(
+                Q(author_user=request.user)
+                | Q(author_user__isnull=True, explorer_profile__user=request.user)
+            ), pk=pk,
+        )
+        self._require_create_access()
+        if post.hidden_at:
+            raise PermissionDenied("A moderated listing cannot be confirmed.")
+        if not post.is_undated_availability:
+            raise ValidationError({"detail": "Only undated availability needs confirmation."})
+        now = timezone.now()
+        # Confirmation cannot renew an expired listing or revive a second live one.
+        if post.expires_at > now:
+            self._require_no_other_live_post(exclude_id=post.pk)
+        # Duplicate or early retries are harmless; don't silently extend the clock
+        # again when this cycle has already been confirmed.
+        if now >= post.availability_confirmation_due_at:
+            post.availability_confirmed_at = now
+            post.save(update_fields=["availability_confirmed_at", "updated_at"])
+        return Response({
+            "id": post.pk,
+            "expires_at": post.expires_at.isoformat(),
+            "availability_confirmation_due_at": post.availability_confirmation_due_at.isoformat(),
+            "availability_expires_at": post.availability_expires_at.isoformat(),
+        })
 
     def _require_public_staff_access(self):
         """An owner invitation grants internal membership, not public Talent access."""

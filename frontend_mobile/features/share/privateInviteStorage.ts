@@ -15,6 +15,7 @@ export function serializeContactStorage<T>(operation:()=>Promise<T>):Promise<T>{
 /** Ordered with all contact writes, including legacy plaintext migration. */
 export function clearPrivateInvitations(accountId:number|string):Promise<void>{
  return serializeContactStorage(async()=>{
+  try{
   const raw=await AsyncStorage.getItem(publicContactKey(accountId));
   if(raw){
    let publicRows:unknown[]=[];
@@ -27,7 +28,9 @@ export function clearPrivateInvitations(accountId:number|string):Promise<void>{
    }catch{/* Malformed legacy cache is not safe to retain. */}
    await AsyncStorage.setItem(publicContactKey(accountId),JSON.stringify(publicRows));
   }
-  try{await SecureStore.deleteItemAsync(secureKey(accountId));}
-  catch{await SecureStore.setItemAsync(secureKey(accountId),'[]');}
+  }finally{
+   try{await SecureStore.deleteItemAsync(secureKey(accountId));}
+   catch{await SecureStore.setItemAsync(secureKey(accountId),'[]');}
+  }
  });
 }

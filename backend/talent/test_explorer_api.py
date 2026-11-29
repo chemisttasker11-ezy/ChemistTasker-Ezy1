@@ -13,7 +13,7 @@ from client_profile.characterization_support import (
 )
 
 URL = BASE + "explorer-posts/"
-PUBLIC_KEYS = ['ahpra_years_since_first_registration', 'author_user_id', 'availability_days', 'availability_mode', 'availability_notice', 'availability_summary', 'body', 'coverage_radius_km', 'created_at', 'expires_at', 'explorer_name', 'explorer_profile', 'explorer_role_type', 'explorer_user_id', 'headline', 'id', 'is_anonymous', 'is_liked_by_me', 'like_count', 'location_postcode', 'location_state', 'location_suburb', 'open_to_travel', 'post_kind', 'rating_average', 'rating_count', 'reference_code', 'reply_count', 'role_category', 'role_title', 'skills', 'software', 'travel_states', 'updated_at', 'verification', 'view_count', 'work_types', 'years_experience']
+PUBLIC_KEYS = ['ahpra_years_since_first_registration', 'author_user_id', 'availability_confirmation_due_at', 'availability_days', 'availability_expires_at', 'availability_mode', 'availability_notice', 'availability_summary', 'body', 'coverage_radius_km', 'created_at', 'expires_at', 'explorer_name', 'explorer_profile', 'explorer_role_type', 'explorer_user_id', 'headline', 'id', 'is_anonymous', 'is_liked_by_me', 'like_count', 'location_postcode', 'location_state', 'location_suburb', 'open_to_travel', 'post_kind', 'rating_average', 'rating_count', 'reference_code', 'reply_count', 'role_category', 'role_title', 'skills', 'software', 'travel_states', 'updated_at', 'verification', 'view_count', 'work_types', 'years_experience']
 
 
 def post_for(user, headline="Available", **kw):
@@ -308,6 +308,70 @@ class TalentLaunchPolicyTests(TestCase):
         self.assertEqual(post.expires_at - post.renewed_at, timedelta(days=30))
         ExplorerPost.objects.filter(pk=post.pk).update(hidden_at=timezone.now())
         self.assertEqual(self.client.post(f"{URL}{post.pk}/renew/").status_code, 403)
+
+    def test_undated_confirmation_and_listing_renewal_are_independent(self):
+        first = self.create()
+        post = ExplorerPost.objects.get(pk=first.data["id"])
+        now = timezone.now()
+        ExplorerPost.objects.filter(pk=post.pk).update(
+            renewed_at=now - timedelta(days=1), availability_confirmed_at=now - timedelta(days=75),
+        )
+        post.refresh_from_db()
+        self.assertFalse(post.is_talent_board_visible(now=now))
+        self.assertEqual(self.client.post(f"{URL}{post.pk}/renew/").status_code, 400)
+        self.assertEqual(client_for(self.viewer).post(f"{URL}{post.pk}/confirm-availability/").status_code, 404)
+        self.assertEqual(self.client.patch(f"{URL}{post.pk}/", {"headline": "Edited"}, format="json").status_code, 200)
+        post.refresh_from_db()
+        self.assertFalse(post.is_talent_board_visible(now=now))
+        renewed_at = post.renewed_at
+        response = self.client.post(f"{URL}{post.pk}/confirm-availability/")
+        self.assertEqual(response.status_code, 200, response.data)
+        post.refresh_from_db()
+        confirmed_at = post.availability_confirmed_at
+        self.assertEqual(post.renewed_at, renewed_at)
+        self.assertTrue(post.is_talent_board_visible())
+        self.assertEqual(self.client.post(f"{URL}{post.pk}/confirm-availability/").status_code, 200)
+        self.assertEqual(self.client.post(f"{URL}{post.pk}/renew/").status_code, 200)
+        post.refresh_from_db()
+        self.assertEqual(post.availability_confirmed_at, confirmed_at)
+        self.assertEqual(post.expires_at - post.renewed_at, timedelta(days=30))
+        other = client_for(self.viewer).get(f"{URL}{post.pk}/").data
+        self.assertIsNone(other["availability_confirmation_due_at"])
+        self.assertIsNone(other["availability_expires_at"])
+
+    def test_undated_clock_calendar_month_boundary_and_seven_day_cutoff(self):
+        from datetime import datetime, timezone as utc
+        baseline = datetime(2026, 12, 31, 10, tzinfo=utc.utc)
+        post = post_for(self.author, availability_confirmed_at=baseline,
+                        renewed_at=datetime(2027, 2, 28, 10, tzinfo=utc.utc))
+        self.assertEqual(post.availability_confirmation_due_at,
+                         datetime(2027, 2, 28, 10, tzinfo=utc.utc))
+        deadline = post.availability_expires_at
+        self.assertEqual(deadline - post.availability_confirmation_due_at, timedelta(days=7))
+        self.assertTrue(post.is_talent_board_visible(now=deadline - timedelta(microseconds=1)))
+        self.assertFalse(post.is_talent_board_visible(now=deadline))
+        post.post_kind = "FULL_TIME_APPLICATION"
+        self.assertIsNone(post.availability_confirmation_due_at)
+        self.assertTrue(post.is_talent_board_visible(now=deadline))
+
+    def test_renewal_reminders_are_private_and_deduplicated(self):
+        from notifications.models import AlertEvent
+        from talent.renewals import send_due_talent_reminders
+        first = self.create()
+        post = ExplorerPost.objects.get(pk=first.data["id"])
+        now = timezone.now()
+        ExplorerPost.objects.filter(pk=post.pk).update(
+            renewed_at=now - timedelta(days=28), availability_confirmed_at=now - timedelta(days=63),
+        )
+        with self.captureOnCommitCallbacks(execute=False):
+            send_due_talent_reminders(now=now)
+            send_due_talent_reminders(now=now)
+        events = AlertEvent.objects.filter(kind__in=['talent_renewal_due', 'talent_availability_confirmation_due'])
+        self.assertEqual(events.count(), 2)
+        self.assertEqual(set(events.values_list('user_id', flat=True)), {self.author.pk})
+        for event in events:
+            self.assertIsNotNone(event.notification_id)
+            self.assertEqual(event.email_status, 'pending')
 
     def test_legacy_text_is_masked_even_without_a_new_write(self):
         post = post_for(self.author, "Contact worker@example.test", is_anonymous=False)

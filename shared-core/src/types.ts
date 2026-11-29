@@ -559,6 +559,9 @@ export interface PaginatedResponse<T> {
 
 export interface ExplorerPostApi {
     id: number;
+    expires_at?: string;
+    availability_confirmation_due_at?: string | null;
+    availability_expires_at?: string | null;
     explorer_profile?: number | null;
     author_user_id?: number | null;
     headline: string;

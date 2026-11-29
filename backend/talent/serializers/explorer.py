@@ -76,6 +76,8 @@ class PublicAvailabilityDaysField(serializers.JSONField):
 class ExplorerPostReadSerializer(serializers.ModelSerializer):
     availability_days = PublicAvailabilityDaysField(read_only=True)
     expires_at = serializers.DateTimeField(read_only=True)
+    availability_confirmation_due_at = serializers.DateTimeField(read_only=True)
+    availability_expires_at = serializers.DateTimeField(read_only=True)
     explorer_name = serializers.SerializerMethodField()
     explorer_user_id = serializers.SerializerMethodField()
     explorer_role_type = serializers.SerializerMethodField()
@@ -127,6 +129,8 @@ class ExplorerPostReadSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "expires_at",
+            "availability_confirmation_due_at",
+            "availability_expires_at",
             "explorer_name",
             # --- ADD THE NEW FIELDS TO THE LIST ---
             "explorer_user_id",
@@ -146,6 +150,8 @@ class ExplorerPostReadSerializer(serializers.ModelSerializer):
             for field in ("explorer_profile", "author_user_id", "explorer_user_id"):
                 data[field] = None
             data["explorer_name"] = ANONYMOUS_NAME
+            data["availability_confirmation_due_at"] = None
+            data["availability_expires_at"] = None
         return data
 
     def _reader(self):

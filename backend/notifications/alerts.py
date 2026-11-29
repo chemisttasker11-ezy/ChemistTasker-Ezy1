@@ -29,6 +29,8 @@ CATALOGUE = {
     'roster_republished': ('roster', False, 'Your roster was updated'),
     'booking_reminder_24h': ('reminders', False, 'Your booking starts within 24 hours'),
     'booking_reminder_2h': ('reminders', False, 'Your booking starts within 2 hours'),
+    'talent_renewal_due': ('reminders', False, 'Your Talent listing expires soon'),
+    'talent_availability_confirmation_due': ('reminders', False, 'Confirm your undated availability within 7 days'),
 }
 
 

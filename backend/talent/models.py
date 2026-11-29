@@ -2,6 +2,7 @@
 from django.db import models
 from django.conf import settings
 from datetime import date, timedelta
+from calendar import monthrange
 from django.utils import timezone
 
 
@@ -79,6 +80,8 @@ class ExplorerPost(models.Model):
     updated_at  = models.DateTimeField(auto_now=True)
     # Explicit renewal clock; edits and engagement counters never reset it.
     renewed_at = models.DateTimeField(blank=True, null=True)
+    # A separate confirmation clock for undated availability (not pitch renewal).
+    availability_confirmed_at = models.DateTimeField(blank=True, null=True)
 
     # Taken down by a moderator after a report (Moderation tab, Talent board area); hidden from every feed.
     hidden_at = models.DateTimeField(blank=True, null=True)
@@ -122,6 +125,26 @@ class ExplorerPost(models.Model):
     def expires_at(self):
         return (self.renewed_at or self.created_at) + timedelta(days=30)
 
+    @property
+    def is_undated_availability(self):
+        return self.post_kind == "AVAILABILITY" and not self.parsed_availability_dates()
+
+    @property
+    def availability_confirmation_due_at(self):
+        if not self.is_undated_availability:
+            return None
+        baseline = self.availability_confirmed_at or self.created_at
+        # Two calendar months, clamped at the end of shorter months.
+        year, month_index = divmod(baseline.year * 12 + baseline.month - 1 + 2, 12)
+        month = month_index + 1
+        return baseline.replace(year=year, month=month,
+                                day=min(baseline.day, monthrange(year, month)[1]))
+
+    @property
+    def availability_expires_at(self):
+        due = self.availability_confirmation_due_at
+        return due + timedelta(days=7) if due else None
+
     def is_talent_board_visible(self, today=None, *, now=None):
         now = now if now is not None else timezone.now()
         if self.hidden_at or self.expires_at <= now:
@@ -130,7 +153,8 @@ class ExplorerPost(models.Model):
             return True
         latest_date = self.latest_availability_date()
         if latest_date is None:
-            return True
+            expiry = self.availability_expires_at
+            return expiry is None or expiry > now
         return latest_date >= (today or timezone.localdate())
 
 

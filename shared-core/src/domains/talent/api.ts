@@ -72,6 +72,12 @@ export function updateExplorerPost(id: number | string, data: unknown) {
     const body = data instanceof FormData ? data : JSON.stringify(data);
     return fetchApi<ExplorerPostApi>(`/explorer-posts/${id}/`, { method: 'PATCH', body });
 }
+export function renewExplorerPost(id: number | string, signal?: AbortSignal) {
+    return fetchApi<{ id: number; expires_at: string }>(`/explorer-posts/${id}/renew/`, { method: 'POST', signal });
+}
+export function confirmExplorerAvailability(id: number | string, signal?: AbortSignal) {
+    return fetchApi<{ id: number; expires_at: string; availability_confirmation_due_at: string; availability_expires_at: string }>(`/explorer-posts/${id}/confirm-availability/`, { method: 'POST', signal });
+}
 export function deleteExplorerPost(id: number | string) {
     return fetchApi(`/explorer-posts/${id}/`, { method: 'DELETE' });
 }
