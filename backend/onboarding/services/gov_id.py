@@ -101,7 +101,7 @@ def process_gov_id_deletion_job(job_id, *, using="default"):
                 if model._meta.get_field(field).storage is not storage:
                     continue
                 rows = model.objects.using(using).filter(**{field: name})
-                locked_ids = list(rows.select_for_update().values_list("pk", flat=True))
+                locked_ids = list(rows.select_for_update(nowait=True).values_list("pk", flat=True))
                 rows = rows.filter(pk__in=locked_ids)
                 pending = pending or rows.exclude(RECORDED).exists()
                 references.append((rows, field))
@@ -125,17 +125,23 @@ def process_gov_id_deletion_job(job_id, *, using="default"):
         return True
 
 
+def _try_process_gov_id_deletion_job(job_id, *, using="default"):
+    # The intent is durable; a lock conflict, storage outage or transient
+    # database failure must not leak a document key in an exception log.
+    try:
+        return process_gov_id_deletion_job(job_id, using=using)
+    except Exception:
+        logger.warning("Government ID deletion retry could not be completed.")
+        return False
+
+
 def retry_due_gov_id_deletions(*, limit=100):
     """Bounded retry of explicit deletion intents; never scans legacy evidence."""
     job_ids = list(GovIdDeletionJob.objects.filter(next_attempt_at__lte=timezone.now())
                    .order_by("next_attempt_at", "pk").values_list("pk", flat=True)[:limit])
     deleted = 0
     for job_id in job_ids:
-        try:
-            deleted += int(process_gov_id_deletion_job(job_id))
-        except Exception:
-            # Never include storage keys in exception output.
-            logger.warning("Government ID deletion retry could not be completed.")
+        deleted += int(_try_process_gov_id_deletion_job(job_id))
     return deleted
 
 
@@ -153,11 +159,13 @@ def record_gov_id_result(profile, verified, method, checked_by=None, note="", *,
         "gov_id_checked_by_id": checked_by.pk if checked_by is not None else None,
     }
     rows = type(profile).objects.using(using).filter(pk=profile.pk)
+    # A decision is about the evidence that was actually reviewed. A
+    # replacement upload invalidates either an OCR or a manual decision.
+    evidence = {field: getattr(profile, field).name for field in ID_FILES}
+    evidence.update(government_id_type=profile.government_id_type, identity_meta=profile.identity_meta)
+    rows = rows.filter(**evidence)
     if only_if_pending:
-        # OCR runs outside the transaction. Discard its result if the document or decision changed meanwhile.
-        evidence = {field: getattr(profile, field).name for field in ID_FILES}
-        evidence.update(government_id_type=profile.government_id_type, identity_meta=profile.identity_meta)
-        rows = rows.exclude(RECORDED).filter(**evidence)
+        rows = rows.exclude(RECORDED)
     with transaction.atomic(using=using):
         if rows.update(**result):
             # The durable intent and decision commit together, before external I/O.
@@ -166,7 +174,7 @@ def record_gov_id_result(profile, verified, method, checked_by=None, note="", *,
                 setattr(profile, field, value)
             for job_id in job_ids:
                 transaction.on_commit(
-                    lambda job_id=job_id: process_gov_id_deletion_job(job_id, using=using),
+                    lambda job_id=job_id: _try_process_gov_id_deletion_job(job_id, using=using),
                     using=using, robust=True,
                 )
 
