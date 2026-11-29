@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('../node_modules/typescript');
-const { createInbox, load } = require('./m4-notification-harness.cjs');
+const { createInbox, load, organizationPolicy } = require('./m4-notification-harness.cjs');
+const { getOrganizationMembership } = organizationPolicy();
 
 const surface = load('roles/shared/shifts/shiftSurface.ts', {});
 const navigation = load('utils/notificationNavigation.ts', {
@@ -15,6 +16,7 @@ const resolve = navigation.resolveBillingNotificationRoute;
 const ownerUrl = '/dashboard/owner/overview?view=billing';
 const orgUrl = '/dashboard/organization/overview?billing=1&pharmacy_id=27';
 const billing = { kind: 'subscription_payment_failed', pharmacy_id: 27 };
+const alertPayload = { kind: 'subscription_payment_failed', category: 'money', important: true };
 
 test('canonical billing alerts reconstruct only the authorized native destination', () => {
   for (const actionUrl of [ownerUrl, `https://chemisttasker.com.au${ownerUrl}`, `https://www.chemisttasker.com.au${ownerUrl}`]) {
@@ -26,6 +28,7 @@ test('canonical billing alerts reconstruct only the authorized native destinatio
   assert.equal(resolve({ payload: billing, userRole: 'OWNER' }), '/owner/subscription-seats');
   assert.equal(resolve({ payload: { ...billing, kind: 'subscription_grace_ended' }, userRole: 'ORG_ADMIN' }), '/organization/profile?billing=1&pharmacy_id=27');
   assert.equal(resolve({ actionUrl: ownerUrl, userRole: 'OWNER' }), '/owner/subscription-seats');
+  assert.equal(resolve({ actionUrl: orgUrl, userRole: 'ORG_STAFF', organizationRole: 'ORG_ADMIN' }), '/organization/profile?billing=1&pharmacy_id=27');
   assert.equal(resolve({ actionUrl: '/dashboard/calendar?pharmacy_id=27', userRole: 'OWNER' }), undefined);
 });
 
@@ -53,12 +56,15 @@ test('recognized billing alerts reject unsafe URLs, ambiguous parameters and una
     assert.equal(resolve({ actionUrl: orgUrl + suffix, payload: billing, userRole: 'ORG_ADMIN' }), null);
   }
   assert.equal(resolve({ actionUrl: orgUrl, payload: { ...billing, pharmacy_id: 28 }, userRole: 'ORG_ADMIN' }), null);
+  for (const organizationRole of [undefined, 'CHIEF_ADMIN', 'REGION_ADMIN']) {
+    assert.equal(resolve({ actionUrl: orgUrl, payload: { ...billing, role: 'ORG_ADMIN' }, userRole: 'ORG_STAFF', organizationRole }), null);
+  }
   for (const pharmacy_id of [[], {}, true, null, '27.0', -1]) {
     assert.equal(resolve({ payload: { ...billing, pharmacy_id }, userRole: 'ORG_ADMIN' }), null);
   }
 });
 
-const row = (actionUrl, payload = billing) => ({
+const row = (actionUrl, payload = alertPayload) => ({
   id: 901, title: 'Subscription needs attention', body: 'Review billing', type: 'system',
   action_url: actionUrl, payload, created_at: '2026-11-29T10:00:00Z', read_at: null,
 });
@@ -78,11 +84,11 @@ function pressCallback(h) {
 
 for (const [role, url, expected] of [
   ['OWNER', ownerUrl, '/owner/subscription-seats'],
-  ['ORG_ADMIN', orgUrl, '/organization/profile?billing=1&pharmacy_id=27'],
+  ['ORG_STAFF', orgUrl, '/organization/profile?billing=1&pharmacy_id=27'],
 ]) {
   test(`actual ${role} inbox tap opens billing and records its read receipt`, async () => {
     const h = createInbox();
-    h.scope.user = { id: 1001, role };
+    h.scope.user = { id: 1001, role, memberships: role === 'ORG_STAFF' ? [{ organization_id: 77, role: 'ORG_ADMIN' }] : [] };
     h.scope.pathname = role === 'OWNER' ? '/owner/notifications' : '/organization/notifications';
     h.waitFor(1, page([row(url)])); await h.focus();
     assert.equal(h.calls.filter(call => call[0] === 'POST').length, 0);
@@ -100,6 +106,18 @@ test('actual inbox blocks a malformed billing alert from falling through to the 
   await h.focus(); await h.press(901);
   assert.deepEqual(h.routes, []);
   h.unmount();
+});
+
+test('actual ORG_STAFF inbox rejects chief and missing organization authority, regardless of notice role', async () => {
+  for (const role of ['CHIEF_ADMIN', 'REGION_ADMIN', null]) {
+    const h = createInbox();
+    h.scope.user = { id: 1001, role: 'ORG_STAFF', memberships: role ? [{ organization_id: 77, role }] : [] };
+    h.scope.pathname = '/organization/notifications';
+    h.waitFor(1, page([row(orgUrl, { ...alertPayload, role: 'ORG_ADMIN' })]));
+    await h.focus(); await h.press(901);
+    assert.deepEqual(h.routes, []);
+    h.unmount();
+  }
 });
 
 for (const transition of ['session', 'account', 'unmount']) {
@@ -121,7 +139,7 @@ for (const transition of ['session', 'account', 'unmount']) {
 // Execute the exact effect from each production layout. Only native registration,
 // unsaved-form confirmation and navigation are boundaries; the callback and its
 // cleanup/session checks remain production code, with the real route resolver.
-function createPushListener(shell, deferNavigation = false) {
+function createPushListener(shell, deferNavigation = false, membershipRole = 'ORG_ADMIN') {
   const filename = path.resolve(__dirname, '..', 'app', shell, '_layout.tsx');
   const source = fs.readFileSync(filename, 'utf8');
   const ast = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -139,6 +157,8 @@ function createPushListener(shell, deferNavigation = false) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const state = { session: 0, removed: 0, routes: [], pending: [], listener: null };
+  const user = { id: 1001, role: shell === 'owner' ? 'OWNER' : 'ORG_STAFF',
+    memberships: shell === 'organization' && membershipRole ? [{ organization_id: 77, role: membershipRole }] : [] };
   const module = { exports: {} };
   vm.runInNewContext(code, {
     exports: module.exports, module, ...navigation,
@@ -148,7 +168,7 @@ function createPushListener(shell, deferNavigation = false) {
     } },
     guardedNavigation: callback => deferNavigation ? state.pending.push(callback) : callback(),
     router: { push: route => state.routes.push(route) },
-    user: { id: 1001, role: shell === 'owner' ? 'OWNER' : 'ORG_ADMIN' },
+    user, organizationRole: getOrganizationMembership(user)?.role,
     persona: shell, adminCan: () => false, hasCapability: () => false,
     ...load('utils/chatRoutes.ts', {}),
   }, { filename });
@@ -156,27 +176,36 @@ function createPushListener(shell, deferNavigation = false) {
   return { state, cleanup, receive: data => state.listener({ notification: { request: { content: { data } } } }) };
 }
 
+test('actual organization push callback requires ORG_ADMIN membership on the raw ORG_STAFF account', () => {
+  for (const role of ['CHIEF_ADMIN', 'REGION_ADMIN', null]) {
+    const h = createPushListener('organization', false, role);
+    h.receive({ ...alertPayload, role: 'ORG_ADMIN', action_url: orgUrl, notification_id: 901 });
+    assert.deepEqual(h.state.routes, []);
+    h.cleanup();
+  }
+});
+
 for (const [shell, url, expected] of [
   ['owner', ownerUrl, '/owner/subscription-seats'],
   ['organization', orgUrl, '/organization/profile?billing=1&pharmacy_id=27'],
 ]) {
   test(`actual ${shell} push callback honors billing allowlist, session and teardown`, () => {
     const h = createPushListener(shell);
-    h.receive({ ...billing, action_url: url });
+    h.receive({ ...alertPayload, action_url: url, notification_id: 901 });
     assert.deepEqual(h.state.routes, [expected]);
-    h.receive({ ...billing, action_url: url + '&access_token=forbidden' });
+    h.receive({ ...alertPayload, action_url: url + '&access_token=forbidden', notification_id: 901 });
     assert.equal(h.state.routes.length, 1);
     h.state.session++;
-    h.receive({ ...billing, action_url: url });
+    h.receive({ ...alertPayload, action_url: url, notification_id: 901 });
     assert.equal(h.state.routes.length, 1);
     h.cleanup();
     assert.equal(h.state.removed, 1);
-    h.receive({ ...billing, action_url: url });
+    h.receive({ ...alertPayload, action_url: url, notification_id: 901 });
     assert.equal(h.state.routes.length, 1);
   });
   test(`actual ${shell} delayed unsaved-form confirmation cannot cross a session boundary`, () => {
     const h = createPushListener(shell, true);
-    h.receive({ ...billing, action_url: url });
+    h.receive({ ...alertPayload, action_url: url, notification_id: 901 });
     assert.equal(h.state.pending.length, 1);
     h.state.session++;
     h.state.pending[0]();

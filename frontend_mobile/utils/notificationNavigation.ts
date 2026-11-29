@@ -13,6 +13,8 @@ type ResolveRouteInput = {
   actionUrl?: string | null;
   payload?: NotificationPayload | null;
   userRole?: string | null;
+  /** Organization membership from the authenticated user, never the notice payload. */
+  organizationRole?: string | null;
   /** The active shell (shiftPersonaFromPath); wins over userRole so a delegated admin stays in /admin. */
   persona?: ShiftPersona | null;
   /** useAdminCan(): the capability check on the active admin pharmacy. /admin wins only when it allows the destination. */
@@ -74,11 +76,12 @@ const normalizeRoleSlug = (rawRole?: string | null): string | null => {
 };
 
 /** Undefined is unrelated; null is a recognized billing notice that must not fall through to a calendar. */
-export const resolveBillingNotificationRoute = ({ actionUrl, payload, userRole }: ResolveRouteInput): string | null | undefined => {
+export const resolveBillingNotificationRoute = ({ actionUrl, payload, userRole, organizationRole }: ResolveRouteInput): string | null | undefined => {
   const billingKind = ['subscription_payment_failed', 'subscription_grace_ended'].includes(String(payload?.kind || ''));
   const ownerPath = '/dashboard/owner/overview';
   const orgPath = '/dashboard/organization/overview';
   const role = String(userRole || '').toUpperCase();
+  const organizationAdmin = String(organizationRole || (role === 'ORG_ADMIN' ? role : '')).toUpperCase() === 'ORG_ADMIN';
   const pharmacyId = (value: unknown): number | null => {
     if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))) return null;
     const id = Number(value);
@@ -88,7 +91,7 @@ export const resolveBillingNotificationRoute = ({ actionUrl, payload, userRole }
     if (!billingKind) return undefined;
     if (role === 'OWNER') return '/owner/subscription-seats';
     const id = pharmacyId(payload?.pharmacy_id);
-    return role === 'ORG_ADMIN' && id ? `/organization/profile?billing=1&pharmacy_id=${id}` : null;
+    return organizationAdmin && id ? `/organization/profile?billing=1&pharmacy_id=${id}` : null;
   }
   let url: URL;
   try { url = new URL(actionUrl, 'https://chemisttasker.com.au'); }
@@ -105,7 +108,7 @@ export const resolveBillingNotificationRoute = ({ actionUrl, payload, userRole }
   }
   const id = pharmacyId(url.searchParams.get('pharmacy_id'));
   if (org && payload?.pharmacy_id != null && pharmacyId(payload.pharmacy_id) !== id) return null;
-  if (org && role === 'ORG_ADMIN' && id && url.searchParams.getAll('billing').length === 1
+  if (org && organizationAdmin && id && url.searchParams.getAll('billing').length === 1
     && url.searchParams.getAll('pharmacy_id').length === 1
     && [...url.searchParams.keys()].every(key => ['billing', 'pharmacy_id'].includes(key))) {
     return `/organization/profile?billing=1&pharmacy_id=${id}`;

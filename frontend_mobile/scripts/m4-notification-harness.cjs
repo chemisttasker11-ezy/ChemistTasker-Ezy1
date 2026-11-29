@@ -155,6 +155,13 @@ const text = node => typeof node === 'string' || typeof node === 'number' ? Stri
   : Array.isArray(node) ? node.map(text).join(' ')
   : node && typeof node === 'object' ? text(node.props?.children) : '';
 
+function organizationPolicy() {
+  return load('../shared-core/src/policy/accessPolicy.ts', {
+    '../constants/capabilities': load('../shared-core/src/constants/capabilities.ts', {}),
+    '../constants/roles': load('../shared-core/src/constants/roles.ts', {}),
+  });
+}
+
 function createInbox() {
   const engine = createHookScheduler();
   const scope = { user: { id: 1001, role: 'PHARMACIST' }, pathname: '/pharmacist/notifications' };
@@ -184,6 +191,7 @@ function createInbox() {
     },
     getAlertPreferences: async () => ({ categories: {} }),
     updateAlertPreferences: async () => ({ categories: {} }),
+    getOrganizationMembership: organizationPolicy().getOrganizationMembership,
   };
   const surface = load('roles/shared/shifts/shiftSurface.ts', {});
   const navigation = load('utils/notificationNavigation.ts', {
@@ -291,4 +299,4 @@ function createInbox() {
     settle, focus, refocus, blur: engine.blur, flush: engine.flush,
     press, refresh, loadOlder, readError, text, engine, deferred, unmount: engine.unmount };
 }
-module.exports = { createInbox, deferred, createHookScheduler, load, jsx };
+module.exports = { createInbox, deferred, createHookScheduler, load, jsx, organizationPolicy };

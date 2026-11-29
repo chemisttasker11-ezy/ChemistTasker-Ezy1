@@ -3,7 +3,7 @@ import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitt
 import { Text, Surface, Icon, IconButton, Badge, Button, Switch } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getAlerts, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
+import { getAlerts, markAlertsRead, getAlertPreferences, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -293,7 +293,8 @@ export default function NotificationsScreen() {
     if (!item.readAt) {
       void markAsRead(item.id);
     }
-    const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+    const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload,
+      userRole: user?.role, organizationRole: getOrganizationMembership(user)?.role });
     if (billingRoute !== undefined) {
       if (billingRoute) router.push(billingRoute as any);
       return;

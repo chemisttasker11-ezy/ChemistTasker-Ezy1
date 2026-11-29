@@ -33,6 +33,7 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
+import { getOrganizationMembership } from '@chemisttasker/shared-core';
 import { resolveBillingNotificationRoute, resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
@@ -205,6 +206,7 @@ export default function OwnerLayout() {
     }
   }, [isLoading, router, user]);
 
+  const organizationRole = getOrganizationMembership(user)?.role;
   useEffect(() => {
     let active = true;
     const session = getSessionGeneration();
@@ -212,7 +214,7 @@ export default function OwnerLayout() {
       if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
       const billingRoute = resolveBillingNotificationRoute({
-        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role,
+        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role, organizationRole,
       });
       if (billingRoute !== undefined) {
         if (billingRoute) guardedNavigation(() => {
@@ -262,7 +264,7 @@ export default function OwnerLayout() {
       }
     });
     return () => { active = false; sub.remove(); };
-  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role]);
+  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role, organizationRole]);
 
   const { backTarget, isPharmacyDetail } = useMemo(() => {
     if (!pathname) return { backTarget: null, isPharmacyDetail: false };

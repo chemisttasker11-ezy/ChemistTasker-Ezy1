@@ -30,7 +30,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react-native';
-import { hasOrganizationAccess } from '@chemisttasker/shared-core';
+import { hasOrganizationAccess, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '../../context/AuthContext';
 import {
   resolveBillingNotificationRoute,
@@ -153,6 +153,7 @@ export default function OrganizationLayout() {
     }
   }, [isLoading, router, user]);
 
+  const organizationRole = getOrganizationMembership(user)?.role;
   useEffect(() => {
     let active = true;
     const session = getSessionGeneration();
@@ -160,7 +161,7 @@ export default function OrganizationLayout() {
       if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
       const billingRoute = resolveBillingNotificationRoute({
-        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role,
+        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role, organizationRole,
       });
       if (billingRoute !== undefined) {
         if (billingRoute) guardedNavigation(() => {
@@ -209,7 +210,7 @@ export default function OrganizationLayout() {
       }
     });
     return () => { active = false; sub.remove(); };
-  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role]);
+  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role, organizationRole]);
 
   const { backTarget, isPharmacyDetail } = useMemo(() => {
     if (!pathname) return { backTarget: null, isPharmacyDetail: false };
