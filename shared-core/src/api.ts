@@ -539,6 +539,11 @@ export {
   getFulfillmentCheckoutStatus,
   chargeShiftPenalty,
   type BillingSubscriptionSnapshot,
+  previewSubscriptionCancellation,
+  cancelSubscriptionRenewal,
+  type SubscriptionCancellationScope,
+  type SubscriptionCancellationPreview,
+  type SubscriptionCancellationResult,
 } from './domains/billing/api';
 
 

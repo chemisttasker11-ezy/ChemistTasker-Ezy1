@@ -2,6 +2,7 @@
 import logging
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.cache import never_cache
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -132,6 +133,19 @@ def update_subscription_seats(request):
         desired_staff_count=desired_staff_count,
         platform=platform,
     )
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+@never_cache
+def subscription_cancellation(request):
+    pharmacy_id = request.query_params.get('pharmacy_id') if request.method == 'GET' else request.data.get('pharmacy_id')
+    account, _pharmacy, error = _current_account_for_user(request.user, pharmacy_id=pharmacy_id)
+    if error is not None:
+        return error
+    if request.method == 'GET':
+        return subscription_operations.review_subscription_cancellation(account)
+    return subscription_operations.cancel_subscription_renewal(account=account, user=request.user, data=request.data)
 
 
 @api_view(['POST'])

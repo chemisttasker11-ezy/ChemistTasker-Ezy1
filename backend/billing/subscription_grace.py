@@ -74,6 +74,8 @@ def subscription_is_active(subscription, now=None):
     grace = current_grace(subscription, 'base')
     if grace:
         return now < grace.grace_until
+    if subscription.base_cancellation_at and now >= subscription.base_cancellation_at:
+        return False
     if subscription.status != 'active':
         return bool(subscription.current_period_end and now < subscription.current_period_end)
     return subscription.status == 'active'
@@ -83,6 +85,9 @@ def effective_staff_count(subscription, now=None):
     now = now or timezone.now()
     grace = current_grace(subscription, 'extra_seats')
     if grace and now >= grace.grace_until:
+        return 5
+    if (not grace and subscription.extra_seat_cancellation_at
+            and now >= subscription.extra_seat_cancellation_at):
         return 5
     if (not subscription.stripe_extra_seat_subscription_id and subscription.extra_seat_period_end
             and now >= subscription.extra_seat_period_end):

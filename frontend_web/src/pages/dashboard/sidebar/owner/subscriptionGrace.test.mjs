@@ -42,6 +42,7 @@ function harness(platform, { read = async () => snapshot(true), checkout = async
     '../../../../components/ui/IconTile': { default: 'IconTile', __esModule: true },
     '../../../../components/ui/Pill': { Pill: 'Pill' },
     '../../../../components/dashboard/DashboardContentState': { default: 'ContentState', __esModule: true },
+    './SubscriptionCancellationDialog': { default: 'SubscriptionCancellationDialog', __esModule: true },
     '@chemisttasker/shared-core': {
       getCurrentSubscription: (...args) => { calls.push(['read', ...args]); return read(...args); },
       createSubscriptionCheckout: payload => { calls.push(['checkout', payload]); return checkout(payload); },
@@ -61,6 +62,20 @@ function harness(platform, { read = async () => snapshot(true), checkout = async
 }
 
 for (const platform of ['web', 'mobile']) {
+  for (const cancellation of [
+    { base: { scheduled: true, endsAt: '2026-12-11T03:00:00Z' } },
+    { extra_seats: { scheduled: false, endsAt: null, pendingRequestKey: 'old-receipt' } },
+  ]) {
+    test(`${platform}: ${cancellation.base ? 'scheduled' : 'pending'} cancellation pauses seat purchases without a provider call`, async () => {
+      const app = harness(platform, { read: async () => ({ ...snapshot(true), cancellation }) }); await tick();
+      const control = app.render().find(node => node.type === 'Button' && /Change extra seats|Change to .*extra|Buy extra seats/.test(String(node.props.children)));
+      assert.ok(control); assert.equal(control.props.disabled, true);
+      // Even a stale platform event cannot bypass the handler guard.
+      await (control.props.onClick || control.props.onPress)();
+      assert.equal(app.calls.filter(row => row[0] === 'seats').length, 0);
+      assert.match(JSON.stringify(app.render()), /Seat changes are paused/);
+    });
+  }
   for (const active of [true, false]) {
     test(`${platform}: ${active ? 'grace' : 'expired'} view retains the saved renewal recovery action`, async () => {
       const app = harness(platform, { read: async () => snapshot(active), pharmacyId: 13 }); await tick();

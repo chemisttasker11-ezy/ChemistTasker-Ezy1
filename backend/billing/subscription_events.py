@@ -5,8 +5,9 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import OwnerSubscription
+from .subscription_cancellation import sync_provider_cancellation
 from .subscription_grace import (
-    cancel_renewal_grace, invoice_subscription_id, invoice_period,
+    cancel_renewal_grace, effective_staff_count, invoice_subscription_id, invoice_period,
     object_id, recover_renewal_grace, register_renewal_grace,
 )
 from .stripe_support import (
@@ -58,17 +59,30 @@ def handle_subscription_checkout(session, metadata, subscription_kind):
         if sub.status == 'canceled' and not is_active:
             return
         if subscription_kind == 'extra_seats':
+            updated_fields = ['stripe_extra_seat_subscription_id', 'extra_seat_cancellation_at', 'staff_count', 'updated_at']
+            if sub.stripe_extra_seat_subscription_id != session.subscription:
+                sub.extra_seat_cancellation_at = None
+                if sub.extra_seat_period_end is not None:
+                    sub.extra_seat_period_end = None
+                    updated_fields.append('extra_seat_period_end')
             sub.stripe_extra_seat_subscription_id = session.subscription
             if not is_active:
                 sub.staff_count = 5
             elif 'extra_seat_count' in metadata:
                 sub.staff_count = 5 + int(metadata['extra_seat_count'])
-            updated_fields = ['stripe_extra_seat_subscription_id', 'staff_count', 'updated_at']
         else:
+            updated_fields = ['stripe_subscription_id', 'base_cancellation_at', 'status', 'staff_count', 'updated_at']
+            if sub.stripe_subscription_id != session.subscription:
+                sub.base_cancellation_at = None
+                # A first invoice may arrive before checkout binds the ID.
+                # Clear an old plan's period only for an actual replacement.
+                if sub.stripe_subscription_id and sub.current_period_end is not None:
+                    sub.current_period_end = None
+                    updated_fields.append('current_period_end')
             sub.stripe_subscription_id = session.subscription
             sub.status = 'active' if is_active else 'inactive'
-            sub.staff_count = 5
-            updated_fields = ['stripe_subscription_id', 'status', 'staff_count', 'updated_at']
+            sub.staff_count = (effective_staff_count(sub)
+                if sub.stripe_extra_seat_subscription_id or sub.extra_seat_period_end else 5)
         # The first paid invoice can precede checkout.session.completed. Read
         # its verified payment receipt now, especially for a newly bound addon,
         # so its next renewal has a durable, separate paid-through date.
@@ -85,6 +99,7 @@ def handle_subscription_checkout(session, metadata, subscription_kind):
                     setattr(sub, field, period_end)
                     updated_fields.append(field)
         sub.save(update_fields=updated_fields)
+        sync_provider_cancellation(sub, component, current)
     except OwnerSubscription.DoesNotExist:
         logger.warning(
             'Stripe checkout.session.completed subscription event ignored because no matching OwnerSubscription was found.'
@@ -111,6 +126,7 @@ def handle_subscription_updated(event):
             or _stripe_object_value(provider, 'customer') != customer_id):
         return
     sub_status = _stripe_object_value(provider, 'status')
+    sync_provider_cancellation(sub, 'base' if base else 'extra_seats', provider)
     if base:
         base.status = 'active' if _current_entitlement(base, provider, 'base') else 'inactive'
         base.save(update_fields=['status', 'updated_at'])

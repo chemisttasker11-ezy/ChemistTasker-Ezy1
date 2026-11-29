@@ -40,6 +40,8 @@ class OwnerSubscription(models.Model):
     staff_count = models.IntegerField(default=5)
     current_period_end = models.DateTimeField(blank=True, null=True)
     extra_seat_period_end = models.DateTimeField(blank=True, null=True)
+    base_cancellation_at = models.DateTimeField(blank=True, null=True)
+    extra_seat_cancellation_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -82,6 +84,29 @@ class SubscriptionRenewalGrace(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=['state', 'grace_until'], name='billing_grace_due')]
+
+
+class SubscriptionCancellationRequest(models.Model):
+    """Durable, explicit renewal cancellation with independent provider outcomes."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='cancellation_requests')
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    request_key = models.UUIDField()
+    scope = models.CharField(max_length=16, choices=[('subscription', 'Subscription and addons'), ('extra_seats', 'Extra seats')])
+    preview_token = models.CharField(max_length=64)
+    preview = models.JSONField(default=dict)
+    customer_id = models.CharField(max_length=255)
+    base_subscription_id = models.CharField(max_length=255, blank=True)
+    extra_subscription_id = models.CharField(max_length=255, blank=True)
+    base_state = models.CharField(max_length=16, default='not_needed')
+    extra_state = models.CharField(max_length=16, default='not_needed')
+    base_ends_at = models.DateTimeField(null=True, blank=True)
+    extra_ends_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['subscription', 'request_key'], name='billing_cancellation_request_key')]
 
 class ShiftPayment(models.Model):
     PAYMENT_TYPE_CHOICES = (

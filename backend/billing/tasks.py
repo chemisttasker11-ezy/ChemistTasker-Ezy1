@@ -23,3 +23,9 @@ def expire_payment_reservations():
 def expire_subscription_grace():
     from .subscription_grace import expire_due_grace
     return expire_due_grace()
+
+
+@shared_task(name='billing.tasks.retry_subscription_cancellations')
+def retry_subscription_cancellations():
+    from .subscription_cancellation import retry_pending_cancellations
+    return retry_pending_cancellations()

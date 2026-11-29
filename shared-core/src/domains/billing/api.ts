@@ -15,6 +15,29 @@ export interface BillingSubscriptionSnapshot {
     graceUntil?: string | null;
     extraSeatGraceUntil?: string | null;
     renewalPayments?: Array<{ component: 'base' | 'extra_seats'; graceUntil: string; paymentUrl: string | null }>;
+    cancellation?: Partial<Record<'base' | 'extra_seats', { subscriptionId: string; scheduled: boolean; endsAt: string | null; pendingRequestKey?: string }>>;
+}
+export type SubscriptionCancellationScope = 'subscription' | 'extra_seats';
+export interface SubscriptionCancellationPreview {
+    token: string;
+    components: Array<{ component: 'base' | 'extra_seats'; subscriptionId: string; endsAt: string | null; ended: boolean; scheduled: boolean }>;
+    pendingRequest?: { requestKey: string; scope: SubscriptionCancellationScope; previewToken: string };
+}
+export interface SubscriptionCancellationResult {
+    requestKey: string;
+    status: 'pending' | 'blocked' | 'confirmed';
+    message: string;
+    components: Array<{ component: 'base' | 'extra_seats'; state: 'pending' | 'blocked' | 'confirmed'; endsAt: string | null }>;
+}
+export function previewSubscriptionCancellation(pharmacyId?: number | string) {
+    return fetchApi<SubscriptionCancellationPreview>(`/billing/subscription/cancellation/${pharmacyId != null ? `?pharmacy_id=${encodeURIComponent(String(pharmacyId))}` : ''}`);
+}
+export function cancelSubscriptionRenewal(payload: {
+    scope: SubscriptionCancellationScope; requestKey: string; previewToken: string; pharmacyId?: number | string;
+}) {
+    return fetchApi<SubscriptionCancellationResult>('/billing/subscription/cancellation/', { method: 'POST',
+        body: JSON.stringify({ scope: payload.scope, request_key: payload.requestKey, preview_token: payload.previewToken,
+            confirmed: true, ...(payload.pharmacyId != null ? { pharmacy_id: payload.pharmacyId } : {}) }) });
 }
 export interface BillingCheckoutResponse { url?: string; message?: string; subscription_id?: string; }
 export function createSubscriptionCheckout(payload: {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApi } from '../../transport/application';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats } from './api';
+import { cancelSubscriptionRenewal, previewSubscriptionCancellation, createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats } from './api';
 
 let fetchMock: ReturnType<typeof vi.fn>;
 function body(index = -1): Record<string, unknown> {
@@ -19,6 +19,14 @@ beforeEach(() => {
     configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'test', fetchImpl: fetchMock });
 });
 describe('billing account contract preserves platform return destination', () => {
+    it('cancellation preview is read-only and confirmation preserves immutable request and pharmacy scope', async () => {
+        await previewSubscriptionCancellation(13);
+        expect(url().pathname).toBe('/api/v1/billing/subscription/cancellation/');
+        expect(url().searchParams.get('pharmacy_id')).toBe('13');
+        expect(fetchMock.mock.calls.at(-1)?.[1].body).toBeUndefined();
+        await cancelSubscriptionRenewal({ scope: 'extra_seats', requestKey: 'b04ccf47-5b0c-4a6d-9d03-111111111111', previewToken: 'snapshot', pharmacyId: 13 });
+        expect(body()).toEqual({ scope: 'extra_seats', request_key: 'b04ccf47-5b0c-4a6d-9d03-111111111111', preview_token: 'snapshot', confirmed: true, pharmacy_id: 13 });
+    });
     it('web checkout stays unchanged without an explicit platform', async () => {
         await createSubscriptionCheckout({ staffCount: 5, paymentMethod: 'card' });
         expect(url().pathname).toBe('/api/v1/billing/subscribe/');

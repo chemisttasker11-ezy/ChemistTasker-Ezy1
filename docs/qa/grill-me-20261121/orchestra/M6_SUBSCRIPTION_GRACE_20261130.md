@@ -20,7 +20,7 @@ The established organization entitlement fallback may use an owner's active plan
 
 ## Verification
 
-- `billing` plus `notifications.test_alert_foundation`, using normally migrated retained disposable SQLite: **264 tests passed, 12 PostgreSQL-only skips**. This includes 19 renewal tests, existing entitlement/order/account/seat contracts, payment and refund paths, and mandatory-alert delivery. Two history-reconciliation cases were added after the PostgreSQL run had discovered its tests; both passed in this owning-package run.
+- `billing` plus `notifications.test_alert_foundation`, using normally migrated retained disposable SQLite: **264 tests: 252 passed, 12 PostgreSQL-only skips**. This includes 19 renewal tests, existing entitlement/order/account/seat contracts, payment and refund paths, and mandatory-alert delivery. Two history-reconciliation cases were added after the PostgreSQL run had discovered its tests; both passed in this owning-package run.
 - `billing.test_subscription_grace` plus `billing.test_subscription_grace_postgres`, on a fresh private PostgreSQL **17.12** server: **20 tests passed, no skips**. The three independent-connection interleavings prove recovery before expiry, expiry before recovery, and concurrent failed-payment retries. Each observes PostgreSQL lock waiting with bounded database timeouts.
 - Actual Vite/Expo TSX callbacks: **20 passed** across `subscriptionGrace.test.mjs` and `organizationBillingScope.test.mjs`. Cases include active and expired recovery, account/unmount boundaries, checkout pharmacy context, allowed organization scope and rejected operational chief-admin controls.
 - Shared billing API: **6 passed**. Shared-core TypeScript build and Vite application typecheck passed. Django migration drift: **no changes**. Import graph: **115 module-level / 60 delayed edges, zero mutual pairs**; no baseline allowance changed.
@@ -34,7 +34,7 @@ Local evidence: `lanes/billing-grace-final.log`, `billing-grace-postgres.log`, `
 
 Root owns the hourly schedule and route for `billing.tasks.expire_subscription_grace`, and the final combined runtime-cycle ledger. Root must preserve its M15 alert delivery guard, hub-tag and moderation catalogue additions while merging the focused deadline extension in `notifications/alerts.py`. The mobile handoff lane owns native notification routing for the canonical owner/organization billing links.
 
-This batch does not mark all M6 complete. Owner-authorized cancellation at renewal is the next separate batch. Root owns the missing Pills reserve/return lifecycle and the M5 four-versus-six-month posting correction. Platform booking-fee checkout still has no configured platform GST tax invoice; issuer identity, ABN, GST registration and inclusive/exclusive price authority must be established. Worker invoice GST calculations and PDFs already exist and are not replaced.
+This batch does not mark all M6 complete. Owner-authorized cancellation at renewal is the next separate batch. Root owns the missing Pills reserve/return lifecycle and the M5 four-versus-six-month posting correction. Platform booking-fee checkout still has no configured platform GST tax invoice. GM16-Q15 already confirms GST registration; the exact legal issuer, ABN and inclusive/exclusive price authority must be established. Worker invoice GST calculations and PDFs already exist and are not replaced.
 
 ## Primary provider references checked
 

@@ -10,6 +10,7 @@ from .checkout_urls import (
     subscription_return_urls as _subscription_return_urls,
 )
 from .models import OwnerSubscription
+from .subscription_cancellation import cancellation_preview, cancellation_status, prepare_cancellation, process_cancellation
 from .subscription_grace import effective_staff_count, subscription_is_active
 from .stripe_support import (
     BASE_SUB_PRICE,
@@ -23,6 +24,7 @@ from .subscriptions import (
     get_or_create_subscription_for_account as _get_or_create_subscription_for_account,
     get_subscription_for_account as _get_subscription_for_account,
     serialize_subscription as _serialize_subscription,
+    subscription_lookup_from_account,
 )
 from .utils import billing_account_display_name
 
@@ -126,6 +128,7 @@ def create_subscription_checkout(user, account, pharmacy, staff_count, payment_m
 def current_subscription(account):
     subscription = _get_subscription_for_account(account)
     payload = _serialize_subscription(subscription)
+    primary = subscription
     if account['scope'] == 'organization' and account.get('organization'):
         # The established entitlement read may fall back to an owner's plan.
         # Its private renewal invoice must never be exposed to an organization
@@ -136,11 +139,32 @@ def current_subscription(account):
             payload.pop(key, None)
             if key in primary_payload:
                 payload[key] = primary_payload[key]
+    cancellation = cancellation_status(primary)
+    if cancellation:
+        payload['cancellation'] = cancellation
     payload.update({
         'billingScope': account['scope'],
         'accountName': billing_account_display_name(account),
     })
     return Response(payload)
+
+
+def review_subscription_cancellation(account):
+    subscription = OwnerSubscription.objects.filter(**subscription_lookup_from_account(account)).first()
+    if not subscription:
+        return Response({'detail': 'This billing account has no subscription to cancel.'}, status=400)
+    result = cancellation_preview(subscription)
+    from django.db.models import Q
+    pending = subscription.cancellation_requests.filter(Q(base_state='pending') | Q(extra_state='pending')).order_by('created_at').first()
+    if pending:
+        result['pendingRequest'] = {'requestKey': str(pending.request_key), 'scope': pending.scope, 'previewToken': pending.preview_token}
+    return Response(result)
+
+
+def cancel_subscription_renewal(*, account, user, data):
+    request = prepare_cancellation(lookup=subscription_lookup_from_account(account), user=user, data=data)
+    result = process_cancellation(request.pk)
+    return Response(result, status=202 if result['status'] == 'pending' else 200)
 
 
 def update_subscription_seats(user, account, desired_staff_count, platform):
@@ -152,6 +176,11 @@ def update_subscription_seats(user, account, desired_staff_count, platform):
             subscription = OwnerSubscription.objects.select_for_update().filter(**scope).first()
             if not subscription or not subscription_is_active(subscription) or subscription.status == 'canceled' or not subscription.stripe_subscription_id:
                 return Response({'error': 'No active subscription found for this billing account.'}, status=400)
+            from django.db.models import Q
+            if (subscription.base_cancellation_at
+                    or (subscription.stripe_extra_seat_subscription_id and subscription.extra_seat_cancellation_at)
+                    or subscription.cancellation_requests.filter(Q(base_state='pending') | Q(extra_state='pending')).exists()):
+                return Response({'error': 'A renewal cancellation is scheduled or awaiting confirmation. Resolve it before changing seats.'}, status=409)
             desired_extra = desired_staff_count - 5
             current_extra = effective_staff_count(subscription) - 5
 

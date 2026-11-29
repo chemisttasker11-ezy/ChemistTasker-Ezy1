@@ -3,9 +3,10 @@ import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, HelperText, Surface, Text, TextInput } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot } from '@chemisttasker/shared-core';
+import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { getSessionGeneration } from '@/utils/authSession';
+import SubscriptionCancellationDialog from './SubscriptionCancellationDialog';
 
 type SubscriptionState = {
   active: boolean;
@@ -16,6 +17,7 @@ type SubscriptionState = {
   stripeSubscriptionId?: string | null;
   currentPeriodEnd?: string | null;
   renewalPayments?: BillingSubscriptionSnapshot['renewalPayments'];
+  cancellation?: BillingSubscriptionSnapshot['cancellation'];
 };
 
 const defaultSubscription: SubscriptionState = {
@@ -37,6 +39,7 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [cancellationScope, setCancellationScope] = useState<SubscriptionCancellationScope | null>(null);
   const loadGeneration = useRef(0);
   const accountGeneration = useRef(getSessionGeneration());
   useEffect(() => () => { loadGeneration.current++; }, []);
@@ -60,6 +63,7 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
         stripeSubscriptionId: data?.stripeSubscriptionId ?? null,
         currentPeriodEnd: data?.currentPeriodEnd ?? null,
         renewalPayments: data?.renewalPayments,
+        cancellation: data?.cancellation,
       };
       setSubscription(nextState);
       setTargetStaffCount(String(Math.max(nextState.staffCount, 5)));
@@ -102,6 +106,7 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
   const periodText = subscription.currentPeriodEnd
     ? new Date(subscription.currentPeriodEnd).toLocaleDateString()
     : 'Not available yet';
+  const seatChangesPaused = Object.values(subscription.cancellation ?? {}).some(details => details?.scheduled || details?.pendingRequestKey);
 
   const handleStartSubscription = async () => {
     if (accountGeneration.current !== getSessionGeneration()) return;
@@ -133,6 +138,7 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
 
   const handleUpdateSeats = async () => {
     if (accountGeneration.current !== getSessionGeneration()) return;
+    if (seatChangesPaused) return;
     const request = loadGeneration.current, session = getSessionGeneration();
     const current = () => request === loadGeneration.current && session === getSessionGeneration();
     const desiredStaffCount = 5 + parsedExtraSeats;
@@ -171,6 +177,17 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
         {error ? <HelperText type="error">{error}</HelperText> : null}
+        {subscription.cancellation && <Card style={styles.card}><Card.Content>
+          {Object.entries(subscription.cancellation).map(([component, details]) => details?.scheduled && <Text key={component}>
+            {component === 'base' ? 'Base subscription' : 'Extra seats'} renewal cancellation is scheduled{details.endsAt ? ` for ${new Date(details.endsAt).toLocaleString()}` : ''}.
+          </Text>)}
+          {subscription.cancellation.base && (!subscription.cancellation.base.scheduled || subscription.cancellation.base.pendingRequestKey) && <Button onPress={() => {
+            if (accountGeneration.current === getSessionGeneration()) setCancellationScope('subscription');
+          }}>Cancel subscription at renewal</Button>}
+          {subscription.cancellation.extra_seats && (!subscription.cancellation.extra_seats.scheduled || subscription.cancellation.extra_seats.pendingRequestKey) && <Button onPress={() => {
+            if (accountGeneration.current === getSessionGeneration()) setCancellationScope('extra_seats');
+          }}>Cancel extra seats at renewal</Button>}
+        </Card.Content></Card>}
         {subscription.renewalPayments?.map(payment => <Card key={payment.component} style={styles.card}>
           <Card.Content>
             <Text accessibilityRole="alert">{payment.component === 'extra_seats' ? 'Extra-seat' : 'Subscription'} renewal payment is overdue. The seven-day grace deadline is {new Date(payment.graceUntil).toLocaleString()}. Affected benefits end at that time if payment remains unpaid.</Text>
@@ -218,11 +235,13 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
                   label="Extra seats"
                   keyboardType="numeric"
                   value={targetExtraSeats}
+                  disabled={seatChangesPaused}
                   onChangeText={setTargetExtraSeats}
                   style={styles.input}
                 />
                 <Text variant="bodyMedium" style={styles.totalText}>New monthly total: ${monthlyTotal} AUD</Text>
-                <Button mode="contained" onPress={handleUpdateSeats} loading={saving} disabled={saving || parsedExtraSeats < 1}>
+                {seatChangesPaused && <Text variant="bodySmall">Seat changes are paused while renewal cancellation is scheduled or awaiting confirmation.</Text>}
+                <Button mode="contained" onPress={handleUpdateSeats} loading={saving} disabled={saving || seatChangesPaused || parsedExtraSeats < 1}>
                   Buy extra seats
                 </Button>
                 <Button mode="text" onPress={() => void loadSubscription()} disabled={saving}>
@@ -246,6 +265,8 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
           </Card>
         )}
       </ScrollView>
+      {cancellationScope && <SubscriptionCancellationDialog key={`${pharmacyId ?? 'owner'}:${cancellationScope}`} scope={cancellationScope} pharmacyId={pharmacyId}
+        onClose={() => setCancellationScope(null)} onComplete={message => { Alert.alert('Subscription', message); void loadSubscription(); }} />}
     </SafeAreaView>
   );
 }
