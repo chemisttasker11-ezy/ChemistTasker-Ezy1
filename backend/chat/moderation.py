@@ -38,7 +38,7 @@ def submit_chat_report(*, reporter, room_id, data, message_id=None):
         # Serialize evidence capture against edit and removal. A deleted message
         # cannot recreate confidential content that has already been purged.
         message = get_object_or_404(
-            Message.objects.select_for_update().select_related('sender'),
+            Message.objects.select_for_update(of=('self',)).select_related('sender'),
             pk=message_id, conversation_id=room_id, is_deleted=False,
         )
         target_id = message.sender.user_id if message.sender_id else None

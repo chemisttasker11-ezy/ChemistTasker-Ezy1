@@ -30,6 +30,7 @@ import { triggerUnreadBump } from '@/utils/pushNotifications';
 import { getActiveRoomId, setActiveRoomId } from '../chat/activeRoomState';
 import { displayNameFromUser } from '../chat/displayName';
 import ChatMuteControl from '../chat/ChatMuteControl';
+import ChatReportDialog from '../chat/ChatReportDialog';
 import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
 import { isNextPageForRoom, mergeOlderMessages, shouldAutoFollowMessage } from './messageHistory';
 
@@ -142,6 +143,7 @@ export default function SharedMessageDetailScreen() {
     const sendBusyRef = useRef(false);
     const sendScopeRef = useRef(0);
     const [menuFor, setMenuFor] = useState<number | null>(null);
+    const [report, setReport] = useState<{ scope: string; target: chatDomain.ChatReportTarget } | null>(null);
     const [customReaction, setCustomReaction] = useState<{ messageId: number; scope: string; text: string } | null>(null);
     const pendingReactions = useRef(new Set<string>());
     const [snackbar, setSnackbar] = useState<string | null>(null);
@@ -179,6 +181,7 @@ export default function SharedMessageDetailScreen() {
         setEditingId(null);
         setMenuFor(null);
         setCustomReaction(null);
+        setReport(null);
         setRoomPinned(false);
         setTypingUsernames([]);
         setSnackbar(null);
@@ -743,6 +746,8 @@ const pinnedMessage = useMemo(() => {
 
     const renderMessage = ({ item }: { item: MessageDisplay; index: number }) => {
         const isMe = item.is_me;
+        const reportUserId = senderUserIdOf(item);
+        const mayReport = !isMe && !item.is_deleted && user?.id != null && reportUserId != null && reportUserId !== user.id;
         const senderName = senderNameOf(item);
         const senderPhoto = photoOf(resolveMessageIdentity(item));
         const attachmentAvailable = Number.isSafeInteger(item.id) && Number(item.id) > 0 &&
@@ -846,10 +851,19 @@ const pinnedMessage = useMemo(() => {
                     </Surface>
                 </TouchableOpacity>
                 <Menu
-                    visible={canWrite && !item.is_deleted && menuFor === item.id}
+                    visible={(canWrite || mayReport) && !item.is_deleted && menuFor === item.id}
                     onDismiss={() => setMenuFor(null)}
                     anchor={<View style={{ width: 1, height: 1 }} />}
                 >
+                    {mayReport && <Menu.Item leadingIcon="flag-outline" onPress={() => {
+                        setMenuFor(null);
+                        setReport({ scope: currentComposerScope, target: { kind: 'message', messageId: Number(item.id) } });
+                    }} title="Report message" />}
+                    {mayReport && reportUserId != null && <Menu.Item leadingIcon="account-alert-outline" onPress={() => {
+                        setMenuFor(null);
+                        setReport({ scope: currentComposerScope, target: { kind: 'user', roomId: currentRoomId, userId: reportUserId } });
+                    }} title="Report participant" />}
+                    {canWrite && <>
                     {isMe ? <Menu.Item leadingIcon="pencil" onPress={() => onEditStart(item)} title="Edit" /> : null}
                     {isMe || canModerate ? <Menu.Item leadingIcon="delete" onPress={() => onDelete(item.id as number)} title={isMe ? "Delete" : "Remove as administrator"} /> : null}
                     <Divider />
@@ -874,6 +888,7 @@ const pinnedMessage = useMemo(() => {
                     ) : null}
                     <Divider />
                     <Menu.Item leadingIcon={item.is_pinned ? 'pin-off' : 'pin'} onPress={() => onPinMessage(item.id as number)} title={item.is_pinned ? 'Unpin' : 'Pin'} />
+                    </>}
                 </Menu>
             </View>
         );
@@ -1022,6 +1037,7 @@ const pinnedMessage = useMemo(() => {
                 </Surface>}
             </KeyboardAvoidingView>
 
+            {report?.scope === currentComposerScope && messagesAccountId === (user?.id ?? null) && messagesRoomId === currentRoomId && <ChatReportDialog key={currentComposerScope + ':' + report.target.kind} target={report.target} onClose={() => setReport(null)} />}
             <Portal>
                 <Dialog visible={canWrite && customReaction?.scope === currentComposerScope &&
                     messages.some(m => m.id === customReaction.messageId && !m.is_deleted)}

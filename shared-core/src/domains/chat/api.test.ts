@@ -169,3 +169,23 @@ describe('revisioned reactions', () => {
         expect(JSON.parse(options.body as string)).toEqual({ reaction: null });
     });
 });
+
+
+describe('private chat reports', () => {
+    it('uses the authenticated room/message endpoint without a claimed reporter identity', async () => {
+        const { submitChatReport } = await import('./api');
+        const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ detail: 'Report received.' }), {
+            status: 201, headers: { 'content-type': 'application/json' },
+        }));
+        configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'fixture-token', fetchImpl });
+        await submitChatReport({ kind: 'message', messageId: 11 }, 'privacy', '');
+        await submitChatReport({ kind: 'user', roomId: 22, userId: 33 }, 'harassment', 'Unwanted contact');
+        const calls = fetchImpl.mock.calls as unknown as [string, RequestInit][];
+        expect(calls.map(([url, options]) => [new URL(String(url)).pathname, options.method, JSON.parse(options.body as string)])).toEqual([
+            ['/api/v1/messages/11/report/', 'POST', { reason: 'privacy', details: '' }],
+            ['/api/v1/rooms/22/report-user/', 'POST', { reason: 'harassment', details: 'Unwanted contact', user_id: 33 }],
+        ]);
+        expect(() => submitChatReport({ kind: 'message', messageId: 0 }, 'spam', '')).toThrow('Invalid chat report target.');
+        expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+});

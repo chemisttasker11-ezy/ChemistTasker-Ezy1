@@ -1,9 +1,10 @@
 import { FC, useMemo, useState } from 'react';
 import { Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, TextField, Tooltip, Typography } from '@mui/material';
-import { Copy, FileText, MessageCircle, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
+import { Copy, FileText, Flag, MessageCircle, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
 import type { ChatMessage, UserLite } from './types';
 import { API_BASE_URL } from '../../../../constants/api';
-import { downloadChatAttachment } from '@chemisttasker/shared-core';
+import { downloadChatAttachment, chatDomain } from '@chemisttasker/shared-core';
+import { ChatReportDialog } from './ChatReportDialog';
 import {
   EMOJI_FONT,
   REACTIONS,
@@ -86,6 +87,7 @@ export const MessageBubble: FC<Props> = ({
   const reactionScope = `${currentUserId ?? 'signed-out'}:${msg.id}`;
   const [customReaction, setCustomReaction] = useState<{ scope: string; text: string } | null>(null);
   const customOpen = !readOnly && !msg.is_deleted && customReaction?.scope === reactionScope;
+  const [report, setReport] = useState<{ scope: string; target: chatDomain.ChatReportTarget } | null>(null);
   const [pinnedOpen, setPinnedOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
@@ -106,6 +108,8 @@ export const MessageBubble: FC<Props> = ({
   const sender = msg.sender;
   const user = sender?.user_details;
   const isMe = Boolean(sender && isMine);
+  const reportUserId = sender?.user_details?.id;
+  const mayReport = currentUserId != null && !isMe && !msg.is_deleted && !!reportUserId && reportUserId !== currentUserId;
   const fallback = sender && resolveMemberDetails ? resolveMemberDetails(sender.id) : null;
   const photo = user?.profile_photo_url || fallback?.profile_photo_url || null;
   const first = user?.first_name || fallback?.first_name;
@@ -199,8 +203,12 @@ export const MessageBubble: FC<Props> = ({
           <ToolButton label="Delete message" onClick={() => onRequestDelete(msg)}><Trash2 size={16} /></ToolButton>
         </>
       ) : sender && (
-        <ToolButton label={`Message ${first || fullName} privately`} onClick={() => onStartDm(sender.id)}><MessageCircle size={16} /></ToolButton>
+        <>
+          <ToolButton label={`Message ${first || fullName} privately`} onClick={() => onStartDm(sender.id)}><MessageCircle size={16} /></ToolButton>
+          {mayReport && reportUserId != null && <ToolButton label="Report participant" onClick={() => setReport({ scope: reactionScope, target: { kind: 'user', roomId: msg.conversation, userId: reportUserId } })}><Flag size={16} /></ToolButton>}
+        </>
       )}
+      {mayReport && <ToolButton label="Report message" onClick={() => setReport({ scope: reactionScope, target: { kind: 'message', messageId: msg.id } })}><Flag size={16} /></ToolButton>}
       {!isMe && canModerate && <ToolButton label="Remove message as administrator" onClick={() => onRequestDelete(msg)}><Trash2 size={16} /></ToolButton>}
       {pickerOpen && (
         <Paper
@@ -315,8 +323,10 @@ export const MessageBubble: FC<Props> = ({
             </Box>
           )}
           {!readOnly && toolbar}
+          {readOnly && mayReport && <ToolButton label="Report message" onClick={() => setReport({ scope: reactionScope, target: { kind: 'message', messageId: msg.id } })}><Flag size={16} /></ToolButton>}
         </Box>
 
+        {mayReport && reportUserId != null && report?.scope === reactionScope && <ChatReportDialog key={reactionScope + ':' + report.target.kind} target={report.target} onClose={() => setReport(null)} />}
         {groupedReactions.length > 0 && (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: '-6px', px: 1, position: 'relative', zIndex: 1, justifyContent: isMe ? 'flex-end' : 'flex-start' }}>
             {groupedReactions.map(([emoji, info]) => {

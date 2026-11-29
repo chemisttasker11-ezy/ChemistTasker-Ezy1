@@ -37,4 +37,8 @@ export {
   applyReactionSnapshot,
   preserveNewerReactionSnapshot,
   type ReactionSnapshot,
+  CHAT_REPORT_REASONS,
+  submitChatReport,
+  type ChatReportTarget,
+  type ChatReportReason,
 } from './api';

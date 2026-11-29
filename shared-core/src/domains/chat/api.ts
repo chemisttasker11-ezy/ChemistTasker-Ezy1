@@ -281,3 +281,27 @@ export function preserveNewerReactionSnapshot<T extends ReactionState>(current: 
     }
     return incoming;
 }
+
+
+export const CHAT_REPORT_REASONS = [
+    { value: 'harassment', label: 'Harassment or abuse' },
+    { value: 'spam', label: 'Spam or scam' },
+    { value: 'privacy', label: 'Privacy or confidential information' },
+    { value: 'inappropriate', label: 'Offensive or inappropriate' },
+    { value: 'other', label: 'Something else' },
+] as const;
+export type ChatReportReason = typeof CHAT_REPORT_REASONS[number]['value'];
+export type ChatReportTarget = { kind: 'message'; messageId: number }
+    | { kind: 'user'; roomId: number; userId: number };
+
+export function submitChatReport(target: ChatReportTarget, reason: ChatReportReason, details: string) {
+    const validId = (id: number) => Number.isSafeInteger(id) && id > 0;
+    if (target.kind === 'message' ? !validId(target.messageId) : !validId(target.roomId) || !validId(target.userId)) {
+        throw new Error('Invalid chat report target.');
+    }
+    const path = target.kind === 'message' ? `/messages/${target.messageId}/report/` : `/rooms/${target.roomId}/report-user/`;
+    return fetchApi<{ detail: string }>(path, {
+        method: 'POST',
+        body: JSON.stringify({ reason, details, ...(target.kind === 'user' ? { user_id: target.userId } : {}) }),
+    });
+}
