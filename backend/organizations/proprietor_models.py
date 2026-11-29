@@ -55,4 +55,3 @@ class PharmacyProprietor(models.Model):
 
     class Meta:
         app_label = 'client_profile'
-

@@ -30,4 +30,3 @@ def send_sms(*, mobile_number, message, event, subject_id, request_post=None, lo
         logger.warning('SMS %s failed for subject %s with provider status %s', event, subject_id, response.status_code)
         return False
     return True
-

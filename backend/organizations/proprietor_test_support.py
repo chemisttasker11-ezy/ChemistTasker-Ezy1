@@ -8,4 +8,3 @@ PROPRIETOR_DETAILS = {'self_nominated': False, 'first_name': 'Ada', 'last_name':
 def pharmacy_setup_payload(**values):
     return {'email': 'pharmacy@example.test', 'phone': '0291234567',
             'proprietor_details': json.dumps(PROPRIETOR_DETAILS), **values}
-

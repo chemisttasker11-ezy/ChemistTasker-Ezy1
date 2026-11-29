@@ -223,4 +223,3 @@ def request_ahpra(record_id, actor_id):
                     )
             transaction.on_commit(dispatch)
         return status_payload(record)
-
