@@ -1564,7 +1564,7 @@ function PharmacyPageContent({
     setViewWithHistory("list", { replace: true });
   }, [setViewWithHistory]);
 
-  const resetDialogState = () => {
+  const resetDialogState = useCallback(() => {
     setApprovalCertFile(null);
     setSopsFile(null);
     setInductionGuidesFile(null);
@@ -1573,9 +1573,9 @@ function PharmacyPageContent({
     setCheckingABN(false);
     setTabIndex(0);
     setError("");
-  };
+  }, [applyAbnMeta]);
 
-  const openDialog = (pharmacy?: Pharmacy) => {
+  const openDialog = useCallback((pharmacy?: Pharmacy) => {
     createIdempotencyKeyRef.current = null;
     resetDialogState();
     if (pharmacy) {
@@ -1707,7 +1707,7 @@ function PharmacyPageContent({
     return;
   }
   setDialogOpen(true);
-};
+}, [applyAbnMeta, resetDialogState, standalone]);
 
   useEffect(() => {
     const action = searchParams.get("action");
@@ -1720,12 +1720,14 @@ function PharmacyPageContent({
     if (target.can_edit === false) {
       clearActionParam();
     } else if (action === "edit") {
-      openDialog(target);
+      // Consuming a URL action can overlap a refreshed list or a pending router transition.
+      // Initialise a draft only when opening it, never overwrite the current pharmacy's typing.
+      if (!dialogOpen || editing?.id !== target.id) openDialog(target);
       clearActionParam();
     } else if (action === "delete") {
       setPendingDeletePharmacy((current) => (current?.id === target.id ? current : target));
     }
-  }, [searchParams, pharmacies, freshPharmaciesKey, pharmaciesKey, openDialog, clearActionParam]);
+  }, [searchParams, pharmacies, freshPharmaciesKey, pharmaciesKey, openDialog, clearActionParam, dialogOpen, editing?.id]);
 
   const isEditable = useCallback(
     (id: string) => pharmacies.some((item) => item.id === id && item.can_edit !== false),
