@@ -311,11 +311,11 @@ def _external_payment_profile(user):
     return onboarding, pref
 
 
-def open_posted_occurrences(shift, rows):
+def open_posted_occurrences(shift, rows, *, now=None):
     """Return future unbooked occurrences; share the same filter at offer and acceptance."""
     from organizations.timezone import get_pharmacy_timezone
 
-    now = timezone.now()
+    now = now if now is not None else timezone.now()
     zone = get_pharmacy_timezone(shift.pharmacy)
     assigned = set(shift.slot_assignments.values_list('slot_id', Coalesce('slot_date', 'slot__date')))
     return [
