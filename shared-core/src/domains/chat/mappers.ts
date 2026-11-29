@@ -30,6 +30,7 @@ export const mapChatMessage = (api: ChatMessageApi) => ({
     is_pinned: api.is_pinned,
 });
 export const mapChatRoom = (api: ChatRoomApi) => ({
+    can_write: api.can_write,
     id: api.id,
     type: api.type,
     title: api.title,

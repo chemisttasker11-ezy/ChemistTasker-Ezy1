@@ -345,7 +345,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   }, ['logoutSession']);
   let finishRotation;
   const mobile = load('../utils/authSession.ts', {
-    ...queue, AsyncStorage, clearConfirmedShiftSnapshot, Platform: { OS: 'android' },
+    ...queue, AsyncStorage, clearConfirmedShiftSnapshot, clearPrivateInvitations: async () => {}, Platform: { OS: 'android' },
     SecureStore: { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
       deleteItemAsync: async key => secure.removeItem(key) },
     secureGet: key => secure.getItem(key), secureSet: (key, value) => secure.setItem(key, value),

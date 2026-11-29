@@ -7,6 +7,7 @@ import {
 } from '@chemisttasker/shared-core';
 import { secureGet, secureRemove, secureSet } from './secureStorage';
 import { clearConfirmedShiftSnapshot } from '../features/nextShift/offlineConfirmedShifts';
+import { clearPrivateInvitations } from '../features/share/privateInviteStorage';
 
 type StoredUserSession = {
   access?: string | null;
@@ -297,6 +298,7 @@ export async function clearStoredSession(userId = (inMemorySession?.user as { id
       AsyncStorage.removeItem(USER_STORAGE_KEY).catch(() => null),
       removeLegacyAsyncSession(),
       userId == null ? undefined : clearConfirmedShiftSnapshot(userId).catch(() => undefined),
+      userId == null ? undefined : clearPrivateInvitations(userId).catch(() => undefined),
     ]);
   });
   await storageWrite;

@@ -1205,6 +1205,7 @@ export interface ChatMessageApi {
 }
 
 export interface ChatRoomApi {
+    can_write?: boolean;
     id: number;
     type: 'GROUP' | 'DM';
     title: string;
@@ -1266,6 +1267,7 @@ export type ChatMessage = {
 };
 
 export type ChatRoom = {
+    can_write?: boolean;
     id: number;
     type: 'GROUP' | 'DM';
     title: string;

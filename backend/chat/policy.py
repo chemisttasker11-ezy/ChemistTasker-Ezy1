@@ -38,7 +38,7 @@ def _assignment_end(assignment):
     from organizations.timezone import get_booking_timezone
 
     snapshot = assignment.engagement_terms_snapshot
-    if not isinstance(snapshot, dict):
+    if not isinstance(snapshot, dict) or ('booking_site' in snapshot and not isinstance(snapshot['booking_site'], dict)):
         return None
     day = assignment.slot_date or assignment.slot.date
     if not day:
@@ -71,7 +71,7 @@ def _assignment_end(assignment):
         if end <= start:
             finish += timedelta(days=1)
         return finish
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError, AttributeError):
         return None
 
 
