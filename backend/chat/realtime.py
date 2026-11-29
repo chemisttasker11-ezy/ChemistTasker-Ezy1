@@ -120,6 +120,16 @@ def authorized_participant(conversation_id, user_id):
     return next((p for p in participants if participant_can_receive_chat_updates(p)), None)
 
 
+def writable_participant(conversation_id, user_id):
+    """History access is deliberately distinct from permission to send/edit."""
+    from chat.policy import dm_is_writable
+
+    participant = authorized_participant(conversation_id, user_id)
+    if participant and dm_is_writable(participant.conversation, user_id):
+        return participant
+    return None
+
+
 def accessible_conversations_queryset(user):
     """REST visibility and WS membership must agree after role revocation.
 

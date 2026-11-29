@@ -25,8 +25,9 @@ from django.utils import timezone
 from chat.text import sanitize_chat_text, mask_chat_email
 from chat.realtime import (
     broadcast_message_badge, broadcast_message_read, broadcast_room_event,
-    accessible_conversations_queryset, authorized_participant,
+    accessible_conversations_queryset, authorized_participant, writable_participant,
 )
+from chat.policy import dm_chat_pharmacy
 from infrastructure.file_validation import ATTACHMENT_UPLOAD_POLICY, validate_uploaded_file
 from datetime import date
 from django.db import transaction
@@ -242,35 +243,43 @@ class ConversationViewSet(mixins.ListModelMixin,
         return Response(ser.data)
 
     # --- NEW: Centralized DM Creation Logic ---
+    @transaction.atomic
     def _get_or_create_dm_conversation(self, user_a, user_b):
         """
         Universal helper to create a DM between any two users.
-        Handles creating an implicit 'Contact' membership for users without one.
+        Only an authorised pair may receive a scoped CONTACT identity.
         Returns (conversation, created, error_response).
         """
         if user_a.id == user_b.id:
             return None, False, Response({"detail": "Cannot create a DM with yourself."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # The sender MUST have an active membership to initiate a chat.
-        membership_a = Membership.objects.filter(user=user_a, is_active=True).first()
-        if not membership_a:
-            return None, False, Response({"detail": "You must have an active role to start a chat."}, status=status.HTTP_403_FORBIDDEN)
+        pharmacy_id = dm_chat_pharmacy(user_a, user_b)
+        if pharmacy_id is None:
+            return None, False, Response({"detail": "Chat requires an active team, favourite or confirmed booking relationship."}, status=status.HTTP_403_FORBIDDEN)
 
-        # For the receiver, find an active membership OR create a contact one.
-        membership_b = Membership.objects.filter(user=user_b, is_active=True).first()
-        if not membership_b:
-            # If no active membership, create an inactive "Contact" record.
-            # This links them to the SENDER'S pharmacy for context.
-            membership_b, created = Membership.objects.get_or_create(
-                user=user_b,
-                pharmacy=membership_a.pharmacy, # Use sender's pharmacy for context
-                defaults={
-                    'role': 'STUDENT', # Sensible default role
-                    'employment_type': 'CONTACT',
-                    'is_active': False, # This is NOT a real, active membership
-                    'invited_by': user_a,
-                }
+        def participant_membership(user):
+            active = Membership.objects.filter(
+                user=user, is_active=True, status=Membership.Status.ACCEPTED,
+            ).exclude(employment_type="CONTACT")
+            membership = active.filter(pharmacy_id=pharmacy_id).first() or active.first()
+            if membership:
+                return membership
+            # A CONTACT row is a representation of an already authorised pair,
+            # never the source of entitlement. Never reactivate revoked staff.
+            membership, _ = Membership.objects.get_or_create(
+                user=user, pharmacy_id=pharmacy_id,
+                defaults={'role': 'CONTACT', 'employment_type': 'CONTACT',
+                          'is_active': False, 'invited_by': user_a},
             )
+            if membership.employment_type == "CONTACT" and membership.status == Membership.Status.ACCEPTED:
+                return membership
+            return None
+
+        membership_a = participant_membership(user_a)
+        membership_b = participant_membership(user_b)
+        if not membership_a or not membership_b:
+            transaction.set_rollback(True)
+            return None, False, Response({"detail": "No authorised chat participant identity."}, status=status.HTTP_403_FORBIDDEN)
 
         def _ensure_participants(conv, memberships):
             existing_ids = set(
@@ -402,6 +411,7 @@ class ConversationViewSet(mixins.ListModelMixin,
                 user=user,
                 pharmacy=pharmacy,
                 is_active=True,
+                status=Membership.Status.ACCEPTED,
                 employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
             ).first()
             is_owner = getattr(pharmacy.owner, 'user', None) == user
@@ -419,7 +429,7 @@ class ConversationViewSet(mixins.ListModelMixin,
             )
             # Ensure requester is a participant if they have a membership
             if requester_membership:
-                Participant.objects.get_or_create(conversation=conv, membership=requester_membership, defaults={'is_admin': True})
+                Participant.objects.get_or_create(conversation=conv, membership=requester_membership, defaults={'is_admin': is_owner or has_admin_capability(user, pharmacy, CAPABILITY_MANAGE_COMMS)})
             
             ser = ConversationCreateSerializer(conv, context={'request': request})
             return Response(ser.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
@@ -585,6 +595,8 @@ class ConversationViewSet(mixins.ListModelMixin,
             ser = MessageSerializer(page if page is not None else qs, many=True, context={'request': request})
             return self.get_paginated_response(ser.data) if page is not None else Response(ser.data)
 
+        if not writable_participant(conv.pk, request.user.pk):
+            return Response({"detail": "This chat is read-only."}, status=status.HTTP_403_FORBIDDEN)
         data = request.data or {}
         body = sanitize_chat_text(data.get('body') or '')
         attachments = request.FILES.getlist('attachment')
@@ -677,7 +689,7 @@ class MessageViewSet(viewsets.ModelViewSet):
         except Conversation.DoesNotExist:
             return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        participant = authorized_participant(conversation.pk, user.pk)
+        participant = writable_participant(conversation.pk, user.pk)
         if not participant:
             return Response({"detail": "You are not an active participant in this conversation."}, status=status.HTTP_403_FORBIDDEN)
 
@@ -724,7 +736,7 @@ class MessageViewSet(viewsets.ModelViewSet):
         """
         message = self.get_object()
         
-        my_participant = authorized_participant(message.conversation_id, request.user.pk)
+        my_participant = writable_participant(message.conversation_id, request.user.pk)
         if not my_participant or message.sender != my_participant.membership:
             raise PermissionDenied("You can only edit your own messages.")
 
@@ -755,7 +767,7 @@ class MessageViewSet(viewsets.ModelViewSet):
         """
         message = self.get_object()
         
-        my_participant = authorized_participant(message.conversation_id, request.user.pk)
+        my_participant = writable_participant(message.conversation_id, request.user.pk)
         if not my_participant or message.sender != my_participant.membership:
             raise PermissionDenied("You can only delete your own messages.")
 
@@ -791,7 +803,7 @@ class MessageReactionView(APIView):
         message = get_object_or_404(Message, pk=message_id)
 
         # SECURITY FIX: Ensure the user is actually a participant in the conversation
-        if not accessible_conversations_queryset(request.user).filter(pk=message.conversation_id).exists():
+        if not writable_participant(message.conversation_id, request.user.pk):
             return Response({'error': 'Not authorized to react to messages in this conversation.'}, status=status.HTTP_403_FORBIDDEN)
 
         reaction_char = request.data.get('reaction')

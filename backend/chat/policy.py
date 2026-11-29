@@ -1,0 +1,167 @@
+"""Current permission to start or write a DM (Grill Me decisions 35/36).
+
+A participant row is a history-access identity, not proof of a live business
+relationship. Re-evaluate current team/favourite or committed outside booking
+evidence on every write. Never use an application, unpaid offer or CONTACT
+membership as authority.
+"""
+from datetime import datetime, timedelta
+
+from django.db.models import F, Q
+from django.utils import timezone
+from django.utils.dateparse import parse_time
+
+from memberships.models import (
+    Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES, FAVORITE_STAFF_EMPLOYMENT_TYPES,
+)
+from organizations.models import Pharmacy
+from organizations.access import (
+    CAPABILITY_MANAGE_COMMS, has_admin_capability, user_can_edit_pharmacy_record,
+)
+from chat.models import Conversation
+
+
+def _active_memberships(user):
+    return Membership.objects.filter(
+        user=user, is_active=True, status=Membership.Status.ACCEPTED,
+        pharmacy__isnull=False,
+    )
+
+
+def _can_represent_pharmacy(user, pharmacy):
+    return (user_can_edit_pharmacy_record(user, pharmacy)
+            or has_admin_capability(user, pharmacy, CAPABILITY_MANAGE_COMMS))
+
+
+def _assignment_end(assignment):
+    """Use the booked local occurrence; malformed modern snapshots fail closed."""
+    from organizations.timezone import get_booking_timezone
+
+    snapshot = assignment.engagement_terms_snapshot
+    if not isinstance(snapshot, dict):
+        return None
+    day = assignment.slot_date or assignment.slot.date
+    if not day:
+        return None
+    change = snapshot.get('agreed_booking_changes') or {}
+    if not isinstance(change, dict):
+        return None
+    if 'occurrences' in snapshot:
+        rows = snapshot['occurrences']
+        if not isinstance(rows, list):
+            return None
+        occurrence = next((row for row in rows if isinstance(row, dict)
+                           and str(row.get('slot_id')) == str(assignment.slot_id)
+                           and str(row.get('date')) == str(day)), None)
+        if occurrence is None:
+            return None
+        start = change.get('start_time') or occurrence.get('start_time')
+        end = change.get('end_time') or occurrence.get('end_time')
+    else:
+        offer = assignment.source_offer
+        start = change.get('start_time') or offer.offered_start_time or assignment.slot.start_time
+        end = change.get('end_time') or offer.offered_end_time or assignment.slot.end_time
+    try:
+        start = parse_time(start) if isinstance(start, str) else start
+        end = parse_time(end) if isinstance(end, str) else end
+        if start is None or end is None:
+            return None
+        zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
+        finish = datetime.combine(day, end, tzinfo=zone)
+        if end <= start:
+            finish += timedelta(days=1)
+        return finish
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _current_booking_pharmacies(worker, now, pharmacy_id=None):
+    # Same committed outside-worker assignment conditions as M14. A roster
+    # display flag is irrelevant; an internal roster container never qualifies.
+    from shifts.models import ShiftOffer, ShiftSlotAssignment
+    from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT
+
+    earliest = now.date() - timedelta(days=9)
+    rows = ShiftSlotAssignment.objects.filter(
+        user=worker, shift__is_roster_container=False,
+        engagement_kind__in=(KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT),
+        source_offer__status=ShiftOffer.Status.ACCEPTED,
+        source_offer__user_id=F('user_id'), source_offer__shift_id=F('shift_id'),
+    ).filter(
+        Q(slot_date__gte=earliest) | Q(slot_date__isnull=True, slot__date__gte=earliest),
+    ).select_related('slot', 'source_offer', 'shift__pharmacy')
+    if pharmacy_id is not None:
+        rows = rows.filter(shift__pharmacy_id=pharmacy_id)
+    for assignment in rows.iterator():
+        end = _assignment_end(assignment)
+        if end is not None and now < end + timedelta(days=7):
+            yield assignment.shift.pharmacy
+
+
+def dm_chat_pharmacy(user_a, user_b, *, now=None, pharmacy_id=None):
+    """Return one currently authorised pharmacy for this pair, else None."""
+    if (not user_a or not user_b or not user_a.is_active or not user_b.is_active
+            or user_a.pk == user_b.pk):
+        return None
+    now = timezone.now() if now is None else now
+    a = _active_memberships(user_a)
+    b = _active_memberships(user_b)
+    if pharmacy_id is not None:
+        a, b = a.filter(pharmacy_id=pharmacy_id), b.filter(pharmacy_id=pharmacy_id)
+    common_staff = a.filter(employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
+                            pharmacy_id__in=b.filter(
+                                employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES
+                            ).values('pharmacy_id')).order_by('pharmacy_id').first()
+    if common_staff:
+        return common_staff.pharmacy_id
+    # A pharmacy representative may communicate with their own team/favourites.
+    # Sharing a chain, organisation or two favourite lists is not enough.
+    permitted_types = PHARMACY_STAFF_EMPLOYMENT_TYPES + FAVORITE_STAFF_EMPLOYMENT_TYPES
+    for representative, worker_memberships in ((user_a, b), (user_b, a)):
+        for pharmacy in Pharmacy.objects.filter(
+            pk__in=worker_memberships.filter(employment_type__in=permitted_types).values('pharmacy_id')
+        ).select_related('owner'):
+            if _can_represent_pharmacy(representative, pharmacy):
+                return pharmacy.pk
+    # Owner/admin communications with another owner/admin of the same pharmacy
+    # are allowed only when both actually hold current communication authority.
+    for pharmacy in Pharmacy.objects.filter(
+        Q(owner__user=user_a) | Q(admin_assignments__user=user_a, admin_assignments__is_active=True)
+    ).select_related('owner').distinct():
+        if ((pharmacy_id is None or pharmacy.pk == pharmacy_id)
+                and _can_represent_pharmacy(user_a, pharmacy)
+                and _can_represent_pharmacy(user_b, pharmacy)):
+            return pharmacy.pk
+    for representative, worker in ((user_a, user_b), (user_b, user_a)):
+        for pharmacy in _current_booking_pharmacies(worker, now, pharmacy_id):
+            if _can_represent_pharmacy(representative, pharmacy):
+                return pharmacy.pk
+    return None
+
+
+def dm_is_writable(conversation, actor_id):
+    if conversation.type != Conversation.Type.DM:
+        return True
+    from users.models import User
+
+    participant_ids = set(conversation.participants.exclude(
+        membership__user_id__isnull=True
+    ).values_list('membership__user_id', flat=True))
+    if actor_id not in participant_ids:
+        return False
+    # The unique pair key also retains the other identity after delete-for-me.
+    if conversation.dm_key:
+        try:
+            pair = {int(value) for value in conversation.dm_key.split(':')}
+        except ValueError:
+            return False
+        if len(pair) != 2 or not participant_ids.issubset(pair):
+            return False
+    else:
+        pair = participant_ids
+    if len(pair) != 2:
+        return False
+    users = User.objects.in_bulk(pair)
+    if len(users) != 2:
+        return False
+    return dm_chat_pharmacy(users[actor_id], users[next(iter(pair - {actor_id}))]) is not None

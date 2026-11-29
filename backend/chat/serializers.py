@@ -11,7 +11,7 @@ from rest_framework.exceptions import PermissionDenied
 from memberships.models import Membership
 from memberships.selectors import visible_memberships
 from chat.models import Conversation, Message, MessageReaction, Participant
-from chat.realtime import authorized_participant
+from chat.realtime import authorized_participant, writable_participant
 from users.presentation import _chat_member_identity
 from chat.text import chat_display_name, mask_chat_email
 
@@ -142,6 +142,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
     my_is_admin = serializers.SerializerMethodField()
     can_manage = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
+    can_write = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversation
@@ -149,9 +150,13 @@ class ConversationListSerializer(serializers.ModelSerializer):
             "id", "created_by", "type", "title","pharmacy","updated_at", "last_message",
             "unread_count", "participant_ids", "my_last_read_at", "my_membership_id",
             "is_pinned", "pinned_message", "created_by_user_id",
-            "my_is_admin", "can_manage", "can_delete",
+            "my_is_admin", "can_manage", "can_delete", "can_write",
 
         ]
+
+    def get_can_write(self, obj):
+        user = getattr(self.context.get('request'), 'user', None)
+        return bool(user and user.is_authenticated and writable_participant(obj.pk, user.pk))
 
     def get_title(self, obj: Conversation) -> str:
             # --- START OF FIX ---

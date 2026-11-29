@@ -23,6 +23,9 @@ class ChatBase(TestCase):
         self.alice, self.alice_m = make_staff_member(self.pharmacy)
         self.bob, self.bob_m = make_staff_member(self.pharmacy)
         self.no_role = make_user("PHARMACIST")
+        Membership.objects.filter(pk__in=[self.alice_m.pk, self.bob_m.pk]).update(employment_type='FULL_TIME')
+        self.alice_m.refresh_from_db()
+        self.bob_m.refresh_from_db()
 
     @staticmethod
     def rows(res):
@@ -64,7 +67,7 @@ class DirectMessageTests(ChatBase):
     def test_sender_needs_an_active_membership(self):
         res = self.dm(self.no_role, self.bob)
         self.assertEqual(res.status_code, 403)
-        self.assertIn("active role", res.json()["detail"])
+        self.assertIn("relationship", res.json()["detail"])
 
     def test_partner_id_validation(self):
         c = client_for(self.alice)
@@ -72,29 +75,91 @@ class DirectMessageTests(ChatBase):
         self.assertEqual(
             c.post(ROOMS + "get-or-create-dm-by-user/", {"partner_user_id": 999999}, format="json").status_code, 404)
 
-    def test_partner_without_membership_gets_an_inactive_contact_membership(self):
-        # SIDE EFFECT pinned deliberately: starting a chat writes a Membership row for the recipient.
-        res = self.dm(self.alice, self.no_role)
-        self.assertEqual(res.status_code, 201)
-        contact = Membership.objects.get(user=self.no_role)
-        self.assertEqual(
-            (contact.employment_type, contact.is_active, contact.pharmacy_id, contact.invited_by_id),
-            ("CONTACT", False, self.pharmacy.id, self.alice.id))
+    def test_unrelated_user_never_creates_contact_or_conversation(self):
+        self.assertEqual(self.dm(self.alice, self.no_role).status_code, 403)
+        self.assertFalse(Membership.objects.filter(user=self.no_role).exists())
+        self.assertFalse(Conversation.objects.exists())
 
-    def test_contact_can_list_read_and_reply_to_dm_but_cannot_join_group(self):
+    def booked_assignment(self, *, paid=True, day=None):
+        from datetime import timedelta
+        from django.utils import timezone
+        from shifts.models import ShiftOffer, ShiftSlotAssignment
+        from client_profile.characterization_support import make_assignment
+
+        shift, slot, assignment = make_assignment(
+            self.pharmacy, self.owner, self.no_role,
+            day=day or timezone.localdate() + timedelta(days=2),
+        )
+        terms = {'source_visibility': 'PLATFORM', 'booking_source': 'PUBLIC',
+                 'booking_site': {'timezone': 'Australia/Brisbane'}}
+        offer = ShiftOffer.objects.create(
+            shift=shift, slot=slot, user=self.no_role,
+            status=ShiftOffer.Status.ACCEPTED if paid else ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
+            engagement_terms_snapshot=terms,
+        )
+        ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(
+            source_offer=offer, engagement_kind='INDEPENDENT_CONTRACTOR',
+            engagement_terms_snapshot=terms,
+        )
+        return assignment
+
+    def test_unpaid_offer_does_not_grant_chat_even_with_legacy_assignment(self):
+        self.booked_assignment(paid=False)
+        self.assertEqual(self.dm(self.owner, self.no_role).status_code, 403)
+        self.assertFalse(Membership.objects.filter(user=self.no_role).exists())
+
+    def test_confirmed_outside_worker_can_reply_but_cannot_join_team_group(self):
         from chat.realtime import participant_can_receive_chat_updates
-        room = self.dm(self.alice, self.no_role).json()["id"]
+        self.booked_assignment()
+        created = self.dm(self.owner, self.no_role)
+        self.assertEqual(created.status_code, 201, created.data)
+        room = created.json()["id"]
         contact = Membership.objects.get(user=self.no_role)
-        self.assertEqual(contact.role, "STUDENT")
+        self.assertEqual((contact.employment_type, contact.is_active, contact.pharmacy_id),
+                         ('CONTACT', False, self.pharmacy.pk))
         api = client_for(self.no_role)
-        self.assertEqual([row["id"] for row in self.rows(api.get(ROOMS))], [room])
         self.assertEqual(api.get(f"{ROOMS}{room}/messages/").status_code, 200)
-        reply = api.post(f"{ROOMS}{room}/messages/", {"body": "Contact reply"}, format="json")
+        reply = api.post(f"{ROOMS}{room}/messages/", {"body": "Booking reply"}, format="json")
         self.assertEqual(reply.status_code, 201, reply.data)
+        self.assertTrue(api.get(f"{ROOMS}{room}/").data['can_write'])
+        self.assertEqual(self.dm(self.no_role, self.owner).status_code, 200)
         group = Conversation.objects.create(type="GROUP", pharmacy=self.pharmacy)
         participant = Participant.objects.create(conversation=group, membership=contact)
         self.assertFalse(participant_can_receive_chat_updates(participant))
         self.assertEqual(api.get(f"{ROOMS}{group.pk}/").status_code, 404)
+
+    def test_booking_chat_closes_at_seven_day_boundary_without_deleting_history(self):
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        from django.utils import timezone
+
+        day = timezone.localdate()
+        self.booked_assignment(day=day)
+        zone = ZoneInfo('Australia/Brisbane')
+        end = datetime.combine(day, datetime.min.time(), zone).replace(hour=17)
+        with patch('chat.policy.timezone.now', return_value=end + timedelta(days=6)):
+            created = self.dm(self.owner, self.no_role)
+            self.assertEqual(created.status_code, 201, created.data)
+            room = created.data['id']
+            api = client_for(self.no_role)
+            sent = api.post(MESSAGES, {'conversation': room, 'body': 'Keep this'}, format='json')
+            self.assertEqual(sent.status_code, 201, sent.data)
+            message_id = sent.data['id']
+        with patch('chat.policy.timezone.now', return_value=end + timedelta(days=7)):
+            self.assertFalse(api.get(f'{ROOMS}{room}/').data['can_write'])
+            self.assertEqual(api.get(f'{ROOMS}{room}/messages/').status_code, 200)
+            self.assertEqual(api.post(MESSAGES, {'conversation': room, 'body': 'late'}, format='json').status_code, 403)
+            self.assertEqual(api.post(f'{ROOMS}{room}/messages/', {'body': 'late'}, format='json').status_code, 403)
+            self.assertEqual(api.patch(f'{MESSAGES}{message_id}/', {'body': 'late'}, format='json').status_code, 403)
+            self.assertEqual(api.delete(f'{MESSAGES}{message_id}/').status_code, 403)
+            self.assertEqual(api.post(f'{MESSAGES}{message_id}/react/', {'reaction': '👍'}, format='json').status_code, 403)
+            self.assertEqual(self.dm(self.owner, self.no_role).status_code, 403)
+        self.assertEqual(Message.objects.get(pk=message_id).body, 'Keep this')
+
+    def test_owner_and_favourite_may_start_chat_without_booking(self):
+        Membership.objects.filter(pk=self.alice_m.pk).update(employment_type='LOCUM')
+        self.assertEqual(self.dm(self.owner, self.alice).status_code, 201)
+        self.assertEqual(self.dm(self.alice, self.bob).status_code, 403)
 
     def test_rest_and_socket_choose_valid_participant_after_legacy_revoked_row(self):
         from asgiref.sync import async_to_sync
@@ -106,6 +171,8 @@ class DirectMessageTests(ChatBase):
             user=self.alice, pharmacy=other_pharmacy, role="PHARMACIST",
             employment_type="FULL_TIME", status="ACCEPTED", is_active=True,
         )
+        Membership.objects.create(user=self.bob, pharmacy=other_pharmacy, role="ASSISTANT",
+                                  employment_type="FULL_TIME", status="ACCEPTED", is_active=True)
         room = Conversation.objects.create(type="DM").pk
         Participant.objects.create(conversation_id=room, membership=self.alice_m)
         Participant.objects.create(conversation_id=room, membership=valid)
@@ -129,6 +196,8 @@ class DirectMessageTests(ChatBase):
             user=self.alice, pharmacy=current_pharmacy, role="PHARMACIST",
             employment_type="FULL_TIME", status="ACCEPTED", is_active=True,
         )
+        Membership.objects.create(user=self.bob, pharmacy=current_pharmacy, role="ASSISTANT",
+                                  employment_type="FULL_TIME", status="ACCEPTED", is_active=True)
         room = Conversation.objects.create(type="DM")
         revoked_part = Participant.objects.create(conversation=room, membership=self.alice_m)
         current_part = Participant.objects.create(conversation=room, membership=current)
@@ -155,6 +224,8 @@ class DirectMessageTests(ChatBase):
             user=self.alice, pharmacy=current_pharmacy, role="PHARMACIST",
             employment_type="FULL_TIME", status="ACCEPTED", is_active=True,
         )
+        Membership.objects.create(user=self.bob, pharmacy=current_pharmacy, role="ASSISTANT",
+                                  employment_type="FULL_TIME", status="ACCEPTED", is_active=True)
         room = Conversation.objects.create(type="DM")
         revoked_part = Participant.objects.create(conversation=room, membership=self.alice_m)
         current_part = Participant.objects.create(conversation=room, membership=current)
