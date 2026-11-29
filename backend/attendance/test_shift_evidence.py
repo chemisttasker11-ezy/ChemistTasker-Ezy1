@@ -1,5 +1,7 @@
 """Private phone evidence is idempotent and can never approve payroll or restore an old booking."""
 from datetime import datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -8,7 +10,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from attendance.models import AttendanceEvent, AttendanceSession, WorkerShiftEvidence
-from client_profile.characterization_support import BASE, client_for, make_assignment, make_owner_with_pharmacy, make_user
+from client_profile.characterization_support import BASE, client_for, make_assignment, make_owner_with_pharmacy, make_user, make_verified_pharmacist
 from shifts.models import ShiftOffer, ShiftSlotAssignment
 
 URL = BASE + 'attendance/worker/shift-evidence/'
@@ -70,6 +72,59 @@ class WorkerShiftEvidenceTests(TestCase):
         self.assertNotEqual(first.data['observed_at'], first.data['received_at'])
         self.assertEqual(self.send(payload).data, first.data)
         self.assert_no_clock_effect()
+
+    def test_real_m1_finalized_locum_remains_stamp_eligible_despite_rostered_flag_and_unrelated_draft_week(self):
+        from shifts.finalize import finalize_shift_offer
+        from workforce.models import RosterPeriod
+
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).delete()
+        self.user = make_verified_pharmacist()
+        self.shift.role_needed = 'PHARMACIST'
+        self.shift.save(update_fields=['role_needed'])
+        offer = ShiftOffer.objects.create(shift=self.shift, slot=self.slot, user=self.user,
+                                          status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
+                                          offered_rate=Decimal('70'))
+        with patch('shifts.finalize.get_locked_rate_for_slot', return_value=(Decimal('70'), {})):
+            finalize_shift_offer(offer)
+        self.assignment = ShiftSlotAssignment.objects.get(source_offer=offer)
+        self.assertTrue(self.assignment.is_rostered, 'exercise the real M1 assignment representation')
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED)
+        RosterPeriod.objects.update_or_create(pharmacy=self.pharmacy,
+            week_start=self.day - timedelta(days=self.day.weekday()), defaults={'status': RosterPeriod.Status.DRAFT})
+        with patch('django.utils.timezone.now', return_value=self.now):
+            response = client_for(self.user).get(BASE + 'my-confirmed-shifts/')
+        self.assertEqual(response.status_code, 200, response.data)
+        shifts = response.data['results'] if isinstance(response.data, dict) else response.data
+        booked = next(row for row in shifts if row['id'] == self.shift.pk)
+        self.assertEqual(booked['pharmacy_detail']['timezone'], 'Australia/Brisbane')
+        self.assertTrue(booked['assigned_occurrences'][0]['arrival_stamp_available'], booked)
+        result = self.send(self.location())
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assert_no_clock_effect()
+
+    def test_staff_roster_and_staff_terms_never_enable_the_locum_phone_stamp(self):
+        from memberships.models import Membership
+        from shifts.serialization.projections import MyShiftSerializer
+
+        def available():
+            return MyShiftSerializer(context={'request': SimpleNamespace(user=self.user)}).get_assigned_occurrences(
+                self.shift)[0]['arrival_stamp_available']
+
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(is_rostered=True)
+        self.assertFalse(available())
+        self.assertEqual(self.send(self.location()).status_code, 403)
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(is_rostered=False)
+        self.assertTrue(available())
+        membership = Membership.objects.create(user=self.user, pharmacy=self.pharmacy, role='PHARMACIST',
+                                               status=Membership.Status.ACCEPTED, is_active=True, employment_type='FULL_TIME')
+        self.assertFalse(available())
+        self.assertEqual(self.send(self.location()).status_code, 403)
+        membership.delete()
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(engagement_kind='STAFF_EMPLOYMENT')
+        self.assertFalse(available())
+        self.assertEqual(self.send(self.location()).status_code, 403)
+        self.assertFalse(WorkerShiftEvidence.objects.exists())
 
     def test_payload_reuse_cannot_change_kind_note_or_location(self):
         payload = self.payload()

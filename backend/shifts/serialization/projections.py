@@ -3,6 +3,7 @@ from rest_framework import serializers
 from shifts.access import _user_can_perform_shift_role
 from shifts.models import Shift
 from organizations.serializers import PharmacySerializer
+from organizations.timezone import get_booking_timezone
 from shifts.occurrences import assignment_occurrence
 from .shifts import ShiftSerializer
 from .slots import ShiftSlotSerializer
@@ -89,10 +90,10 @@ class MyShiftSerializer(serializers.ModelSerializer):
         assignments = obj.slot_assignments.filter(
             user_id=user.pk, slot__unpublished_at__isnull=True,
         ).select_related('slot', 'source_offer').order_by('slot_date', 'pk')
-        from shifts.engagement import direct_pharmacy_staff_membership
+        from shifts.engagement import assignment_allows_arrival_stamp, direct_pharmacy_staff_membership
         is_staff = direct_pharmacy_staff_membership(user=user, pharmacy=obj.pharmacy) is not None
         return [{**assignment_occurrence(assignment, obj.pharmacy),
-                 'arrival_stamp_available': not assignment.is_rostered and not is_staff}
+                 'arrival_stamp_available': assignment_allows_arrival_stamp(assignment, is_direct_staff=is_staff)}
                 for assignment in assignments]
 
     def get_line_items(self, obj):

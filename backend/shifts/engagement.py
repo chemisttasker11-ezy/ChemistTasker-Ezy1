@@ -53,6 +53,30 @@ def outside_booking_source(user, pharmacy):
     return "PUBLIC"
 
 
+def assignment_allows_arrival_stamp(assignment, *, is_direct_staff):
+    """Optional personal phone evidence belongs to locum bookings, not staff attendance.
+
+    M1 marks its confirmed outside assignments is_rostered=True too; that flag
+    alone does not identify an internal staff roster booking.
+    """
+    from shifts.models import ShiftOffer
+
+    terms = assignment.engagement_terms_snapshot or {}
+    if (is_direct_staff or assignment.shift.employment_type != 'LOCUM'
+            or assignment.engagement_kind == KIND_STAFF_EMPLOYMENT
+            or terms.get('booking_source') == 'STAFF'
+            or getattr(assignment, 'cover_released_at', None) is not None
+            or assignment.slot.unpublished_at is not None):
+        return False
+    if assignment.source_offer_id:
+        return (assignment.source_offer.status == ShiftOffer.Status.ACCEPTED
+                and (not assignment.shift.is_roster_container
+                     or terms.get('booking_source') in ('PUBLIC', 'FAVOURITE', 'CHAIN', 'ORGANISATION')))
+    # Keep existing confirmed non-roster locum records usable, without treating
+    # a source-less staff roster row as a paid outside booking.
+    return not assignment.is_rostered and not assignment.shift.is_roster_container
+
+
 ACCEPTED_TERMS_FIELDS = (
     "payment_preference_snapshot", "settlement_channel", "engagement_kind",
     "engagement_terms_snapshot", "engagement_terms_accepted_at", "unit_rate", "rate_reason",

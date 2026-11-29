@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 
 from attendance.eligibility import is_draft_roster_assignment
 from attendance.models import WorkerShiftEvidence
-from shifts.engagement import direct_pharmacy_staff_membership
+from shifts.engagement import assignment_allows_arrival_stamp, direct_pharmacy_staff_membership
 from shifts.models import ShiftOffer, ShiftSlotAssignment
 from shifts.occurrences import assignment_occurrence
 
@@ -116,7 +116,8 @@ def record_shift_evidence(user, payload):
     if assignment is None:
         raise NotFound('This shift occurrence is no longer booked to your account.')
     if (getattr(assignment, 'cover_released_at', None) is not None
-            or assignment.slot.unpublished_at is not None or is_draft_roster_assignment(assignment)
+            or assignment.slot.unpublished_at is not None
+            or (assignment.shift.is_roster_container and is_draft_roster_assignment(assignment))
             or (assignment.source_offer_id and assignment.source_offer.status != ShiftOffer.Status.ACCEPTED)):
         raise EvidenceConflict({'code': 'BOOKING_CHANGED', 'detail': 'This booking is no longer current.'})
     start, end = _booked_bounds(assignment)
@@ -124,7 +125,8 @@ def record_shift_evidence(user, payload):
         raise EvidenceConflict({'code': 'BOOKING_CHANGED',
                                 'detail': 'The booked times changed. Refresh the shift and review this draft.'})
     if data['kind'] == 'location':
-        if assignment.is_rostered or direct_pharmacy_staff_membership(user=user, pharmacy=assignment.shift.pharmacy):
+        if not assignment_allows_arrival_stamp(assignment, is_direct_staff=bool(
+                direct_pharmacy_staff_membership(user=user, pharmacy=assignment.shift.pharmacy))):
             raise PermissionDenied('The optional phone arrival stamp is for locum bookings. Staff use attendance.')
         if not start - timedelta(hours=2) <= data['observed_at'] <= end:
             raise EvidenceConflict({'code': 'OUTSIDE_ARRIVAL_WINDOW',
