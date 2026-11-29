@@ -1,4 +1,5 @@
 """Serializer for users' availability slots."""
+from django.utils import timezone
 from rest_framework import serializers
 from talent.models import UserAvailability
 
@@ -13,6 +14,12 @@ class UserAvailabilitySerializer(serializers.ModelSerializer):
             'recurring_end_date', 'notify_new_shifts', 'notes', 'updated_at'
         ]
         read_only_fields = ['id', 'updated_at']
+
+    def validate_date(self, value):
+        # Existing history remains editable; new schedules and moved dates cannot be backdated.
+        if value < timezone.localdate() and (self.instance is None or value != self.instance.date):
+            raise serializers.ValidationError('Choose today or a future availability date.', code='past_date')
+        return value
 
     def validate(self, attrs):
         scheduling_fields = (

@@ -118,6 +118,51 @@ class OfflineAvailabilityTests(TestCase):
         self.assertFalse(UserAvailability.objects.exists())
         self.assertEqual(self.send(payload).status_code, 200)
 
+    def test_past_create_and_date_move_keep_explicit_conflict_and_do_not_change_state(self):
+        past = str(timezone.localdate() - timedelta(days=1))
+        create = self.payload()
+        create['values']['date'] = past
+        rejected = self.send(create)
+        self.assertEqual(rejected.status_code, 409, rejected.data)
+        self.assertEqual(rejected.data['code'], 'AVAILABILITY_DATE_PASSED')
+        self.assertFalse(UserAvailability.objects.exists())
+        row = self.row()
+        original_date, original_version = row.date, row.updated_at
+        update = self.payload(operation='update', id=row.pk,
+                              expected_updated_at=row.updated_at.isoformat(), values={'date': past})
+        rejected = self.send(update)
+        self.assertEqual(rejected.status_code, 409, rejected.data)
+        self.assertEqual(rejected.data['code'], 'AVAILABILITY_DATE_PASSED')
+        row.refresh_from_db()
+        self.assertEqual((row.date, row.updated_at), (original_date, original_version))
+        self.assertFalse(AvailabilityOfflineChange.objects.exists())
+
+    def test_saved_receipt_replays_after_its_schedule_and_replay_window_have_passed(self):
+        payload = self.payload()
+        first = self.send(payload)
+        self.assertEqual(first.status_code, 200, first.data)
+        later = timezone.now() + timedelta(days=20)
+        with patch('django.utils.timezone.now', return_value=later):
+            replay = self.send(payload)
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data, first.data)
+        self.assertEqual(UserAvailability.objects.count(), 1)
+        self.assertEqual(AvailabilityOfflineChange.objects.count(), 1)
+
+    def test_owner_can_delete_historical_row_and_replay_without_foreign_access(self):
+        row = self.row()
+        row.date = timezone.localdate() - timedelta(days=20)
+        row.save(update_fields=['date', 'updated_at'])
+        payload = self.payload(operation='delete', id=row.pk,
+                               expected_updated_at=row.updated_at.isoformat())
+        payload.pop('values')
+        self.assertEqual(self.send(payload, self.other).status_code, 404)
+        first = self.send(payload)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(self.send(payload).data, first.data)
+        self.assertFalse(UserAvailability.objects.filter(pk=row.pk).exists())
+        self.assertEqual(AvailabilityOfflineChange.objects.count(), 1)
+
     def test_private_availability_and_offline_responses_disable_caching_including_errors(self):
         responses = [self.send(self.payload()), self.client.get(BASE + 'user-availability/'),
                      self.send({}), client_for().post(URL, self.payload(), format='json')]

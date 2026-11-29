@@ -88,12 +88,14 @@ def apply_offline_availability(user, payload):
         instance.delete()
     else:
         serializer = UserAvailabilitySerializer(instance, data=change['values'], partial=instance is not None)
-        serializer.is_valid(raise_exception=True)
-        # A newly scheduled past date is never silently made current by delayed replay.
-        schedule_date = serializer.validated_data.get('date')
-        if schedule_date is not None and schedule_date < timezone.localdate():
-            raise OfflineChangeConflict({'code': 'AVAILABILITY_DATE_PASSED',
-                                         'detail': 'The availability date passed before this change was sent.'})
+        try:
+            serializer.is_valid(raise_exception=True)
+        except serializers.ValidationError as exc:
+            # Preserve the offline conflict contract while sharing the online date rule.
+            if any(error.code == 'past_date' for error in exc.detail.get('date', [])):
+                raise OfflineChangeConflict({'code': 'AVAILABILITY_DATE_PASSED',
+                    'detail': 'The availability date passed before this change was sent.'}) from exc
+            raise
         row = serializer.save(user=user)
         result = {'operation': change['operation'], 'id': row.pk, 'updated_at': row.updated_at.isoformat()}
     result['request_id'] = str(change['request_id'])
