@@ -13,3 +13,6 @@ My call: confirm or change: Reminders on by default for outside workers, no mana
 
 ## Orchestra dependency reconciliation
 Draft-only integration of M1 28a6e65806b2786185920702a4dc3b092fd8bd6f with M14 c42bc3d8d62b236cd06fe45473cc5fc5e2350913; common ancestor 3c6cb3868947e6ed3fd4aa7f5c94e7e96bee9865. The complete branch comparisons contain 11 and 10 changed paths respectively, with no overlaps. Preserve both parents, exact M14 application blobs and M1 occurrence/assignment changes. M14 prior serializer PG job 141241783104: 1047 tests OK, not proof of the combined head. No protected merge or release. Combined gates required.
+
+## Decision 51 hardening
+My call — confirm or change: exclude internal roster containers even if legacy rows contain an outside-worker engagement kind. Distinguish an absent pre-snapshot occurrences key from explicit empty/invalid modern occurrence data; fail closed rather than schedule against mutable slot time. Added positive existing outside/legacy and new negative regressions. No delivery setting changes. Hosted verification required.

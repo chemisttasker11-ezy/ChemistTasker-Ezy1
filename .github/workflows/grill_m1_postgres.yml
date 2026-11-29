@@ -99,7 +99,7 @@ jobs:
         if: always() && steps.install.outcome == 'success' && matrix.target == 'candidate' && github.head_ref == 'grill/orchestra-package-a-candidate'
         run: |
           python backend/manage.py makemigrations --check --dry-run --settings=core.postgres_test_settings
-          python backend/manage.py test onboarding.test_gov_id_deletion marketplace.tests workforce.tests.test_timesheets shifts.test_booking_reminders --settings=core.postgres_test_settings --verbosity=2 --noinput
+          python backend/manage.py test onboarding.test_gov_id_deletion marketplace.tests workforce.tests.test_timesheets workforce.tests.test_roster_revision shifts.test_booking_reminders --settings=core.postgres_test_settings --verbosity=2 --noinput
       - name: Identical broad PostgreSQL suite for baseline comparison
         if: always() && steps.install.outcome == 'success'
         run: >-

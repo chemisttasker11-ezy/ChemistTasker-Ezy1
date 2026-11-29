@@ -15,7 +15,7 @@ from workforce.models import RosterPeriod
 from workforce.roster.services import get_roster_period_grid, publish_roster_period, validate_roster_period
 from workforce.roster.validation import work_interval
 
-from workforce.models import CoverageRequirement, RosterOperation, RosterRevisionState
+from workforce.models import CoverageRequirement, RosterOperation, RosterRevisionState, WorkforceLeaveRequest
 from workforce.permissions import require_manage_pharmacy
 from workforce.roster.publication_contract import RosterCommandConflict, warning_key
 
@@ -66,7 +66,10 @@ def _coverage_for_week(pharmacy, week_start: date, assignments: list[ShiftSlotAs
     if not requirements:
         return []
 
-    by_day_role = defaultdict(list)
+    # Decision 52: approved leave retains the original roster assignment for
+    # timesheets/payroll. Retention must not falsely count that worker as
+    # available staffing during the leave window.
+    planned = []
     for assignment in assignments:
         work_date = assignment.slot_date or assignment.slot.date
         start, end = work_interval(
@@ -74,8 +77,42 @@ def _coverage_for_week(pharmacy, week_start: date, assignments: list[ShiftSlotAs
             work_date,
             assignment.slot.start_time,
             assignment.slot.end_time,
+            terms=assignment.engagement_terms_snapshot,
         )
-        by_day_role[(work_date, assignment.shift.role_needed)].append((start, end, assignment.pk))
+        planned.append((assignment, work_date, start, end))
+
+    leave_by_worker = defaultdict(list)
+    if planned:
+        approved = WorkforceLeaveRequest.objects.filter(
+            pharmacy_id=pharmacy.pk,
+            user_id__in={assignment.user_id for assignment, _, _, _ in planned},
+            status=WorkforceLeaveRequest.Status.APPROVED,
+            start_at__lt=max(end for _, _, _, end in planned),
+            end_at__gt=min(start for _, _, start, _ in planned),
+        ).order_by("start_at", "end_at", "pk").values_list("user_id", "start_at", "end_at")
+        for worker_id, start_at, end_at in approved:
+            leave_by_worker[worker_id].append((start_at, end_at))
+
+    by_day_role = defaultdict(list)
+    for assignment, work_date, start, end in planned:
+        # Subtract every approved half-open leave interval without removing or
+        # reassigning the source row. Multiple overlapping leave windows do
+        # not produce duplicate staffing segments.
+        cursor = start
+        for leave_start, leave_end in leave_by_worker[assignment.user_id]:
+            if leave_end <= cursor:
+                continue
+            if leave_start >= end:
+                break
+            if cursor < leave_start:
+                by_day_role[(work_date, assignment.shift.role_needed)].append(
+                    (cursor, min(leave_start, end), assignment.pk)
+                )
+            cursor = max(cursor, leave_end)
+            if cursor >= end:
+                break
+        if cursor < end:
+            by_day_role[(work_date, assignment.shift.role_needed)].append((cursor, end, assignment.pk))
 
     rows = []
     for offset in range(7):
@@ -85,7 +122,7 @@ def _coverage_for_week(pharmacy, week_start: date, assignments: list[ShiftSlotAs
             hits = [(start, end, assignment_id)
                     for start, end, assignment_id in by_day_role[(work_date, requirement.role)]
                     if start < req_end and req_start < end]
-            overlapping = [assignment_id for _, _, assignment_id in hits]
+            overlapping = list(dict.fromkeys(assignment_id for _, _, assignment_id in hits))
             # Staffing is the lowest headcount at any moment of the window, not anyone touching it.
             edges = sorted({req_start, req_end, *(max(s, req_start) for s, _, _ in hits), *(min(e, req_end) for _, e, _ in hits)})
             staffed = min(sum(1 for s, e, _ in hits if s <= a and b <= e) for a, b in zip(edges, edges[1:]))
@@ -131,6 +168,7 @@ def serialize_workspace(pharmacy, week_start: date):
         **validation,
         "warnings": [{**w, "warning_key": warning_key(w)} for w in validation.get("warnings", [])],
     }
+    coverage = _coverage_for_week(pharmacy, week_start, roster_assignments)
     return {
         "period_id": period.pk if period else None,
         "week_start": str(week_start),
@@ -141,12 +179,12 @@ def serialize_workspace(pharmacy, week_start: date):
         "validated_revision": state.validated_revision if state else None,
         "validation": validation,
         "grid": grid,
-        "coverage_view": _coverage_for_week(pharmacy, week_start, roster_assignments),
+        "coverage_view": coverage,
         "summary": {
             "staff_count": len({a.user_id for a in roster_assignments}),
             "shift_count": len(roster_assignments),
             "vacancy_count": len(grid.get("vacant_slots", [])),
-            "coverage_shortfalls": sum(1 for row in _coverage_for_week(pharmacy, week_start, roster_assignments) if not row["is_covered"]),
+            "coverage_shortfalls": sum(1 for row in coverage if not row["is_covered"]),
         },
     }
 
