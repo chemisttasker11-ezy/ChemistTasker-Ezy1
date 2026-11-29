@@ -69,6 +69,12 @@ export function resumeFulfillmentCheckout(shiftId: number | string, checkoutId: 
 export function expireFulfillmentCheckout(shiftId: number | string, checkoutId: string) {
     return fetchApi<{ status: string; checkoutId: string }>(`/billing/charge-fulfillment/${shiftId}/checkouts/${encodeURIComponent(checkoutId)}/expire/`, { method: 'POST' });
 }
+/** Read-only reconciliation of the exact persisted checkout after a provider return. */
+export function getFulfillmentCheckoutStatus(shiftId: number | string, checkoutId: string) {
+    return fetchApi<{ status: 'pending' | 'booked' | 'expired' | 'refunded' | 'reconciliation'; message: string }>(
+        `/billing/charge-fulfillment/${shiftId}/checkouts/${encodeURIComponent(checkoutId)}/status/`,
+    );
+}
 export function chargeShiftPenalty(shiftId: number | string, payload: {
     hours: number;
 }) {

@@ -24,6 +24,7 @@ export function BookingChanges({ change, side }: Props) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const proposal = version.proposal;
+    const expiredProposal = proposal && Date.parse(proposal.expiresAt) <= Date.now();
     const date = new Date(`${version.date}T00:00:00`).toLocaleDateString('en-AU', {
         weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
     });
@@ -35,7 +36,7 @@ export function BookingChanges({ change, side }: Props) {
     }
 
     async function send(decision?: 'accept' | 'decline') {
-        if (busy || (decision && !proposal)) return;
+        if (busy || (decision && (!proposal || expiredProposal))) return;
         setBusy(true);
         setError('');
         try {
@@ -66,6 +67,8 @@ export function BookingChanges({ change, side }: Props) {
             {proposal ? (
                 <>
                     <Typography>Proposed change · {timed(proposal.terms)}</Typography>
+                    <Typography>Respond by {new Date(proposal.expiresAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })} (your local time).</Typography>
+                    {expiredProposal && <Typography>This proposal expired. Refresh the booking to see current terms.</Typography>}
                     <Typography>{proposal.estimatedBasePay != null
                         ? `Revised estimated base pay (AUD): ${proposal.estimatedBasePay}`
                         : 'Revised base pay is unavailable. Confirm the pay implications before agreeing.'}</Typography>
@@ -73,8 +76,8 @@ export function BookingChanges({ change, side }: Props) {
                     {proposal.terms.notes && <Typography>{proposal.terms.notes}</Typography>}
                     {proposal.proposedBy !== side ? (
                         <>
-                            <Button disabled={busy} onClick={() => void send('accept')}>Agree to change</Button>
-                            <Button disabled={busy} onClick={() => void send('decline')}>Keep agreed terms</Button>
+                            <Button disabled={busy || Boolean(expiredProposal)} onClick={() => void send('accept')}>Agree to change</Button>
+                            <Button disabled={busy || Boolean(expiredProposal)} onClick={() => void send('decline')}>Keep agreed terms</Button>
                         </>
                     ) : <Typography>Waiting for the other party to respond.</Typography>}
                 </>

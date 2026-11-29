@@ -2,6 +2,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import {
     Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
     Container,
+    Alert,
     Typography,
     Snackbar,
     IconButton,
@@ -15,8 +16,10 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
     Shift,
     EscalationLevelKey,
+    getFulfillmentCheckoutStatus,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../../contexts/AuthContext';
+import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
 // Hooks
 import ActiveShiftsList from './ActiveShiftsList';
@@ -51,6 +54,29 @@ import {
     resolveSlotId,
 } from './utils/activeShiftRuntime';
 
+function CheckoutReturnNotice({ shiftId, checkoutId }: { shiftId: number | null; checkoutId: string | null }) {
+    const [revision, setRevision] = useState(0);
+    const [notice, setNotice] = useState({ severity: 'info' as 'info' | 'warning' | 'success', text: 'Checking recorded booking status…' });
+    React.useEffect(() => {
+        let current = true;
+        if (!shiftId || !checkoutId) {
+            setNotice({ severity: 'warning', text: 'Checkout returned without a reference. Review confirmed bookings before taking further payment action.' });
+            return;
+        }
+        setNotice({ severity: 'info', text: 'Checking recorded booking status…' });
+        getFulfillmentCheckoutStatus(shiftId, checkoutId).then(result => {
+            if (current) setNotice({ severity: result.status === 'booked' ? 'success' : result.status === 'reconciliation' ? 'warning' : 'info', text: result.message });
+        }).catch(() => {
+            if (current) setNotice({ severity: 'warning', text: 'Unable to verify this checkout. Refresh its status before paying again.' });
+        });
+        return () => { current = false; };
+    }, [shiftId, checkoutId, revision]);
+    return <Alert sx={{ mb: 2 }} severity={notice.severity} role="status"
+        action={shiftId && checkoutId ? <Button color="inherit" size="small" onClick={() => setRevision(v => v + 1)}>Refresh status</Button> : undefined}>
+        {notice.text}
+    </Alert>;
+}
+
 type ActiveShiftsPageProps = {
     shiftId?: number | null;
     title?: string;
@@ -68,6 +94,8 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
             : null;
     const routeParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
     const routeShiftId = toFiniteNumber(routeParams.get('shift_id')) ?? shiftId;
+    const checkoutId = routeParams.get('checkout_id');
+    const checkoutReturn = ['success', 'cancel', 'cancelled'].includes(routeParams.get('payment') ?? '');
     const routeSlotId = toFiniteNumber(routeParams.get('slot_id'));
     const routeNotificationId = routeParams.get('notification_id') ?? routeParams.get('_ntf');
 
@@ -144,7 +172,10 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         return () => window.clearTimeout(timeout);
     }, [routeShiftId, routeSlotId, shifts]);
     const { pillPayingShiftId, paymentSlotSelection, setPaymentSlotSelection,
-        handlePayWithPills, handlePayWithStripe, checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout } = useShiftPaymentActions(loadShifts, showSnackbar);
+        handlePayWithPills, handlePayWithStripe, checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout,
+        bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation } = useShiftPaymentActions(
+            loadShifts, showSnackbar, `${user?.id ?? 'anonymous'}:${activePersona}:${scopedPharmacyId ?? 'all'}`,
+        );
     const {
         counterOffersByShift,
         counterOffersLoadingByShift,
@@ -228,6 +259,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
             <Container maxWidth={false} disableGutters sx={{ overflowX: 'hidden' }}>
                 {/* The Shift Centre tabs already name this section; the heading stays for screen readers. */}
                 <Typography component="h2" sx={visuallyHidden}>{title}</Typography>
+                {checkoutReturn && <CheckoutReturnNotice key={`${user?.id}:${activePersona}:${scopedPharmacyId}:${routeShiftId}:${checkoutId}`} shiftId={routeShiftId} checkoutId={checkoutId} />}
 
                 <ActiveShiftsList shifts={shifts} shiftsLoading={shiftsLoading} shiftsError={shiftsError}
                     loadShifts={loadShifts} handlePostShift={handlePostShift} isDarkMode={isDarkMode}
@@ -287,6 +319,17 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                     }
                 />
 
+                <ConfirmDialog
+                    open={Boolean(bookingConfirmation)}
+                    title="Confirm booking without a platform fee?"
+                    body="This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming."
+                    confirmLabel="Confirm booking"
+                    busyLabel="Confirming…"
+                    busy={confirmingBooking}
+                    destructive={false}
+                    onClose={cancelBookingConfirmation}
+                    onConfirm={() => void confirmBooking()}
+                />
                 <Dialog open={Boolean(checkoutConflict)} onClose={() => !checkoutRecovering && setCheckoutConflict(null)}>
                     <DialogTitle>Checkout already in progress</DialogTitle>
                     <DialogContent><DialogContentText>

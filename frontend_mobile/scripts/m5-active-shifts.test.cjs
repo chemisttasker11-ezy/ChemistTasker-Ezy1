@@ -310,6 +310,7 @@ function mountedActive(overrides = {}) {
     },
     resumeFulfillmentCheckout: async () => ({}),
     expireFulfillmentCheckout: async () => ({}),
+    getFulfillmentCheckoutStatus: overrides.checkoutStatus ?? (async () => ({status: 'pending', message: 'Booking is not yet confirmed.'})),
     normalizeShiftWorkProfile: profile => profile,
     buzzShiftOffer: async (...args) => { calls.buzz.push(args); await waitBuzz; return { detail: 'Reminder sent' }; },
   };
@@ -761,4 +762,38 @@ test('C scope: switching Tom -> Nadia while Tom\'s load is deferred never render
   await h.flush();
   assert.equal(h.calls.rendered.some(ids => ids.includes(501)), false, 'Tom rows never rendered');
   assert.deepEqual(plain(h.calls.rendered.at(-1)), [601]);
+});
+
+test('M1 no-fee booking requires a separate confirmation, cancel is inert, and rapid confirmation is single-flight', async () => {
+  const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20', 'trial')] });
+  const h = mountedActive({ shifts: [shift], checkout: () => ({ free: true }) });
+  h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
+  const action = () => touchableWith(h.render(), /Confirm accepted dates/)[0];
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Confirm booking');
+  action().props.onPress();
+  assert.equal(h.calls.checkout.length, 0, 'opening review does not book');
+  assert.equal(dialog().props.open, true);
+  dialog().props.onClose();
+  assert.equal(dialog().props.open, false);
+  assert.equal(h.calls.checkout.length, 0);
+  action().props.onPress();
+  const confirm = dialog().props.onConfirm;
+  confirm(); confirm();
+  assert.equal(h.calls.checkout.length, 1);
+  assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81], occurrenceIds: { 81: ['34:2026-11-20'] }, confirmationMethod: 'trial', mixed: false, platform: 'mobile' }]);
+  h.finishCheckout();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(dialog().props.open, false);
+  assert.equal(h.calls.reload, 1);
+});
+
+test('M1 pending reduced-date consent prevents accidental confirmation of the original bundle', () => {
+  const option = { ...bookingOption(81, 34, '2026-11-20', 'trial'),
+    occurrences: [bookingOption(81, 34, '2026-11-20').occurrences[0], bookingOption(81, 35, '2026-11-21').occurrences[0]],
+    reducedDateProposal: { version: 'proposal', occurrenceIds: ['34:2026-11-20'], expiresAt: '2026-12-01T10:00:00Z' } };
+  const h = mountedActive({ shifts: [linkedShift({ paymentOptions: [option] })] });
+  h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
+  const tree = h.render();
+  assert.equal(touchableWith(tree, /Confirm accepted dates/)[0].props.disabled, true);
+  assert.equal(h.calls.checkout.length, 0);
 });

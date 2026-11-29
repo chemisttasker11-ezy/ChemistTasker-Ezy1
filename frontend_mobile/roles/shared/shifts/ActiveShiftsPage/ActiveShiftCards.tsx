@@ -320,6 +320,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                     const effectivePaymentOfferIds = selectedPaymentOfferIds;
                     const paymentUnitCount = effectivePaymentOfferIds.length;
                     const bookingSelection = postedBookingSelection(shift, effectivePaymentOfferIds);
+                    const waitingForRevisedDates = effectivePaymentOfferIds.some((id) => Boolean(bookingOptions.get(id)?.reducedDateProposal));
                     const showPaymentRequired = paymentRequiredOffers.length > 0;
                     const updatedSlotCount = Object.values(slotHasUpdatesByShift[shift.id] ?? {}).filter(Boolean).length;
                     const candidatesCount = countUniquePeople([
@@ -639,10 +640,11 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                         );
                                                     })}
                                                 </View>
+                                                {waitingForRevisedDates && <Text accessibilityLiveRegion="polite">Wait for the worker to respond to the revised dates, or select an independent accepted offer.</Text>}
                                                 <View style={styles.paymentButtonRow}>
                                                     <TouchableOpacity
-                                                        style={[localStyles.payButton, localStyles.stripeButton, paymentUnitCount === 0 && localStyles.buttonDisabled]}
-                                                        disabled={paymentUnitCount === 0 || bookingSelection.mixed}
+                                                        style={[localStyles.payButton, localStyles.stripeButton, (waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed) && localStyles.buttonDisabled]}
+                                                        disabled={waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed}
                                                         onPress={() => handlePayWithStripe(shift, effectivePaymentOfferIds)}
                                                         accessibilityRole="button"
                                                     >
@@ -652,8 +654,8 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                     </TouchableOpacity>
                                                     {!bookingSelection.confirmationMethod && (
                                                     <TouchableOpacity
-                                                        style={[localStyles.payButton, localStyles.pillsButton, (paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id) && localStyles.buttonDisabled]}
-                                                        disabled={paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
+                                                        style={[localStyles.payButton, localStyles.pillsButton, (waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id) && localStyles.buttonDisabled]}
+                                                        disabled={waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
                                                         onPress={() => handlePayWithPills(shift, effectivePaymentOfferIds)}
                                                         accessibilityRole="button"
                                                     >

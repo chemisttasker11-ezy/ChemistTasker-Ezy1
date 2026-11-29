@@ -523,6 +523,7 @@ export {
   chargeShiftFulfillment,
   resumeFulfillmentCheckout,
   expireFulfillmentCheckout,
+  getFulfillmentCheckoutStatus,
   chargeShiftPenalty,
 } from './domains/billing/api';
 

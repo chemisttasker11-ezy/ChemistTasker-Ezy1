@@ -35,7 +35,7 @@ export function ReducedDatesReview({ option, onSaved }: {
                     }} />
                 } />
             ))}
-            {proposed && <Typography role="status" variant="body2">Waiting for the worker to agree to the revised dates.</Typography>}
+            {proposed && <Typography role="status" variant="body2">Waiting for the worker to agree to the revised dates. Respond by {new Date(proposed.expiresAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })} (your local time).</Typography>}
             {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
             <Button onClick={() => void submit()} disabled={saving || selected.length === 0 || selected.length >= option.occurrences.length}>
                 {saving ? 'Sending…' : 'Send revised dates'}
