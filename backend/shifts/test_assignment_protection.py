@@ -1,6 +1,6 @@
 """Refuse roster writes and shift deletion that would destroy booked occurrences."""
 from django.test import TestCase
-from client_profile.characterization_support import client_for, make_user
+from client_profile.characterization_support import client_for, make_user, make_verified_pharmacist
 from shifts.models import Shift
 from shifts.test_payment_edit_guards import _ShiftMixin
 
@@ -18,9 +18,9 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
         qs = ShiftSlotAssignment.objects.filter(slot=self.slot)
         return qs.filter(slot_date=day) if day else qs
 
-    def staff(self, employment_type="FULL_TIME"):
+    def staff(self, employment_type="FULL_TIME", *, verified=False):
         from client_profile.models import Membership
-        user = make_user("PHARMACIST")
+        user = make_verified_pharmacist() if verified else make_user("PHARMACIST")
         Membership.objects.create(user=user, pharmacy=self.pharmacy, role="PHARMACIST",
                                   employment_type=employment_type, status=Membership.Status.ACCEPTED, is_active=True)
         return user
@@ -39,13 +39,15 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
     def test_public_post_cannot_be_manually_assigned_even_to_own_staff(self):
         self.shift.visibility = "PLATFORM"
         self.shift.save(update_fields=["visibility"])
-        staff = self.staff()
-        response = client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
-            "user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}],
-        }, format="json")
-        self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn("Send a public shift offer", str(response.data["detail"]))
-        self.assertFalse(self.assignments().exists())
+        for verified in (False, True):
+            with self.subTest(verified=verified):
+                staff = self.staff(verified=verified)
+                response = client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
+                    "user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}],
+                }, format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertIn("Send a public shift offer", str(response.data["detail"]))
+                self.assertFalse(self.assignments().exists())
 
     def test_i2_manual_assign_over_booked_occurrence_refused(self):
         booked = self.offer(self.day)

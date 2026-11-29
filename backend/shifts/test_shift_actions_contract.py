@@ -588,8 +588,26 @@ class AcceptUserTests(ShiftActionFixture):
         ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date, user=self.worker())
         response, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {"user_id": worker.id})
         self.assertEqual((response.status_code, response.data["detail"]), (400, "This shift is already locked or awaiting payment."))
+        self.assertFalse(shift.offers.exists())
         missing, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {})
         self.assertEqual((missing.status_code, missing.data["detail"]), (400, "user_id is required"))
+        # An additional future recurrence is genuinely open despite the booked first day.
+        slot.is_recurring = True
+        slot.recurring_days = list(range(7))
+        slot.recurring_end_date = slot.date + timedelta(days=1)
+        slot.save(update_fields=["is_recurring", "recurring_days", "recurring_end_date"])
+        available, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {"user_id": worker.id})
+        self.assertEqual(available.status_code, 200, available.data)
+
+    def test_posted_whole_shift_with_only_elapsed_unbooked_occurrences_refuses_offer(self):
+        worker = self.worker()
+        shift = self.shift()
+        slot = shift.slots.get()
+        ShiftSlot.objects.filter(pk=slot.pk).update(date=timezone.localdate() - timedelta(days=2))
+        response, _ = self.post(self.owner, f"shifts/{shift.id}/accept_user/", {"user_id": worker.id})
+        self.assertEqual((response.status_code, response.data["detail"]),
+                         (400, "This shift is already locked or awaiting payment."))
+        self.assertFalse(shift.offers.exists())
 
     def test_posted_whole_shift_with_open_dates_can_receive_competing_offers(self):
         shift = self.shift(slots=2)
@@ -1372,6 +1390,9 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertIn(f'{DAY} 09:00', str(refused.data['detail']))
         self.assertEqual(held.slot_assignments.count(), 1)
         self.assertFalse(second.slot_assignments.exists())
+        held.refresh_from_db()
+        self.assertEqual(held.status, ShiftOffer.Status.ACCEPTED)
+        self.assertEqual(ShiftSlotAssignment.objects.get(user=worker).source_offer_id, held.pk)
 
     def test_bl12_internal_roster_still_rejects_an_overlapping_unpaid_hold(self):
         worker = self.worker()
@@ -1653,6 +1674,10 @@ class BookingSafetyTests(ShiftActionFixture):
                   for candidate, slot in zip((worker, other, worker), slots)]
         for offer in offers:
             self.assertEqual(self.accept(offer).status_code, 200)
+            offer.refresh_from_db()
+            self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+            self.assertEqual(offer.engagement_terms_snapshot['booking_occurrence_ids'],
+                             [f'{offer.slot_id}:{offer.offered_slot_date}'])
         self.assertFalse(shift.slot_assignments.exists())
         for offer in offers:
             response = confirm_free_booking(self.owner, offer)

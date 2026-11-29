@@ -13,7 +13,7 @@ Local paths below (`C:\dev\...`, `<owner-home>\...`, `playground\...`) are on th
 | Integration base | `integration/grill-20261124` at `7dd48c6b` = PR #270 (open, not merged): the 15 Grill Me build branches, the review fixes and the 27 Nov corrections. |
 | This branch | `grill/codex-handover-20261129`, stacked on PR #270, holding the four candidate commits and this folder. |
 | M14 alerts foundation | commit `Grill M14: alerts foundation candidate` (finished) |
-| M1 posted booking | commit `Grill M1: posted booking candidate` (**in progress at packaging time**) |
+| M1 posted booking | Combined #271 includes `Grill M1: broad PostgreSQL fixes` (historical local 1044 OK); independent #272 includes additional security and contract corrections. Exact merged-head CI and visual acceptance still open. |
 | M2 sign-in first slice | commit `Grill M2: sign-in first slice candidate` (finished; native Expo evidence pending) |
 | M3 PIN and kiosk first slice | commit `Grill M3: PIN and kiosk first slice candidate` (finished; native Android capture pending) |
 | Status per milestone | `milestones/M1_STATUS.md`, `M14_STATUS.md`, `M2_STATUS.md`, `M3_STATUS.md` (+ `M14_FINDINGS_FOR_M1.md`, `M14_REMINDER_SLICE.md`, `M2_HANDOVER_2026-11-29.md`, `M2_TWO_FACTOR_ROLLOUT.md`) |
@@ -91,6 +91,7 @@ From M1 (`M1_STATUS.md`):
 3. Trial starts at the billing contact's/owner's join date in the pharmacy time zone. Right for existing and new pharmacies?
 4. Interest-only applicants lose "Shift filled" once M14 suppresses the legacy send: accept, or add `application_not_selected` (M14's call: add it)?
 5. My call: own-staff and member-held posted bookings are cancelled too on a confirmed suspension (decision 19).
+6. Decision 70 public own-staff booking: #272 implements public eligibility and explicit manager confirmation, no fee/trial usage. The local #271 record left this question open; preserve the current safer implementation and obtain any remaining product acceptance rather than silently switching to immediate claim.
 
 From M14 (`M14_STATUS.md`):
 1. Same as M1 question 4.
@@ -119,7 +120,7 @@ The cloud has no Docker Desktop, no agy profiles, no Android emulator or real de
 
 1. Read Appendix A and the status file of the milestone you touch.
 2. Fix the 3 shared-core audit bypasses in `nativeIdentityTransport.ts` (M2) and rerun the strict audit against `7dd48c6b`.
-3. M1: independently continue PR #272; its scope, committed fixes, evidence and next steps are in `milestones/M1_COMPLETION_2026-11-29.md`. Do not wait for a separate local agent. The combined M1+M14 regression is committed but must pass exact-head gates. Use Light Senior Review while developing and Full Senior Package only at final acceptance.
+3. M1: independently continue PR #272; its scope and evidence are in `milestones/M1_COMPLETION_2026-11-29.md`. Prior local #271 findings and evidence are retained in `milestones/M1_STATUS.md` and `milestones/M1_AGY_WEB_FINDINGS.md` (findings 1/2 first); they are not current-head evidence. The combined M1+M14 regression is committed but must pass exact-head gates. Use Light Senior Review while developing and Full Senior Package only at final acceptance.
 4. M3: the small UI polish follow-up (agy findings), then the owner's integration decision.
 5. Run the first full combined gate on this branch; compare with the baselines in section 5.
 6. Put the open questions (section 6) to the owner; then the per-milestone integration decision (second approval point).
