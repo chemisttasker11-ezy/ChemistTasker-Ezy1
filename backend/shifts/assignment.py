@@ -317,7 +317,9 @@ def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None
     target_date = slot_date or getattr(slot, "date", None)
     assignment_qs = ShiftSlotAssignment.objects.filter(shift=shift, slot=slot)
     if target_date:
-        assignment_qs = assignment_qs.filter(slot_date=target_date)
+        assignment_qs = assignment_qs.filter(
+            Q(slot_date=target_date) | Q(slot_date__isnull=True, slot__date=target_date)
+        )
     if assignment_qs.exists():
         return True
     pending_qs = ShiftOffer.objects.filter(

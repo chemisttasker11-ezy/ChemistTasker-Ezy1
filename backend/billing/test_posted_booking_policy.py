@@ -232,6 +232,44 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
 
+    def test_changed_frozen_occurrence_is_refused_before_checkout_even_with_smaller_request(self):
+        later = self.next_slot()
+        self.shift.single_user_only = True
+        self.shift.save(update_fields=['single_user_only'])
+        self.offer.slot = None
+        self.offer.save(update_fields=['slot'])
+        self.terms(self.offer, self.slot, later)
+        # Simulate a stale or externally modified historical post. No request
+        # may pay for a subset of the frozen terms without fresh worker consent.
+        ShiftSlot.objects.filter(pk=later.pk).update(date=later.date + timedelta(days=3))
+        for payload in ({'offer_ids': [self.offer.pk]},
+                        {'offer_ids': [self.offer.pk], 'occurrence_ids': {
+                            str(self.offer.pk): [f'{self.slot.pk}:{self.slot.date}'],
+                        }}):
+            response = self.client.post(self.url, payload, format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertEqual(response.data['code'], 'booking_selection_unavailable')
+        self.checkout.assert_not_called()
+        self.assertFalse(self.shift.slot_assignments.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_deleted_frozen_occurrences_cannot_turn_into_slotless_booking(self):
+        from rest_framework.exceptions import ValidationError
+        from shifts.finalize import finalize_shift_offer
+
+        self.shift.single_user_only = True
+        self.shift.save(update_fields=['single_user_only'])
+        self.offer.slot = None
+        self.offer.save(update_fields=['slot'])
+        self.terms(self.offer, self.slot)
+        self.slot.delete()
+        with self.assertRaises(ValidationError):
+            finalize_shift_offer(self.offer)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(self.shift.slot_assignments.exists())
+
     def test_reduced_dates_require_worker_consent_and_decline_keeps_original(self):
         later = self.next_slot()
         self.shift.single_user_only = True

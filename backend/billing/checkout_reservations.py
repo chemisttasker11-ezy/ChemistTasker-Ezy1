@@ -17,7 +17,7 @@ from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import notify_shift_users, shift_manager_recipients
 from shifts.payment_deadlines import offer_payment_deadline
 from shifts.pricing import expand_shift_slots
-from shifts.occurrences import accepted_occurrences, booking_occurrence_id, uses_posted_booking_policy
+from shifts.occurrences import accepted_occurrence_pairs, accepted_occurrences, booking_occurrence_id, uses_posted_booking_policy
 from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
@@ -356,13 +356,26 @@ def expire_unreconciled_checkout(attempt):
 
 
 def validate_full_booking_selection(offers, occurrence_ids):
-    if occurrence_ids is None:
-        return
-    if not isinstance(occurrence_ids, dict) or set(occurrence_ids) != {str(offer.pk) for offer in offers}:
+    if occurrence_ids is not None and (
+        not isinstance(occurrence_ids, dict) or set(occurrence_ids) != {str(offer.pk) for offer in offers}
+    ):
         raise ValidationError({'occurrence_ids': 'Choose exact occurrences for every selected offer.'})
     for offer in offers:
+        modern = uses_posted_booking_policy(offer)
+        if occurrence_ids is None and not modern:
+            continue
+        expanded = list(expand_shift_slots(offer.shift))
+        accepted = {booking_occurrence_id(row) for row in accepted_occurrences(offer, expanded)}
+        if modern:
+            frozen = {f'{slot_id}:{day}' for slot_id, day in accepted_occurrence_pairs(offer)}
+            if frozen != accepted or (expanded and not frozen):
+                raise ValidationError({
+                    'code': 'booking_selection_unavailable',
+                    'detail': 'The accepted shift occurrences changed. Review the booking before confirming.',
+                })
+        if occurrence_ids is None:
+            continue
         selected = occurrence_ids[str(offer.pk)]
-        accepted = {booking_occurrence_id(row) for row in accepted_occurrences(offer, expand_shift_slots(offer.shift))}
         if (not isinstance(selected, list) or any(not isinstance(value, str) for value in selected)
                 or len(selected) != len(set(selected)) or set(selected) != accepted):
             raise ValidationError({

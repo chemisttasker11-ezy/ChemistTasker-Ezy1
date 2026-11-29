@@ -337,7 +337,8 @@ def _offer_occurrences(shift, offer=None):
         now = timezone.now()
         zone = get_pharmacy_timezone(shift.pharmacy)
         rows = [row for row in rows if datetime.combine(row['date'], row['start_time'], zone) > now]
-        assigned = set(shift.slot_assignments.values_list('slot_id', 'slot_date'))
+        assigned = {(slot_id, day or original_day) for slot_id, day, original_day in
+                    shift.slot_assignments.values_list('slot_id', 'slot_date', 'slot__date')}
         rows = [row for row in rows if (row['slot'].pk, row['date']) not in assigned]
     return [{
         "slot_id": row['slot'].pk,

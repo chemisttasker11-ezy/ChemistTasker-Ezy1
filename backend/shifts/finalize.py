@@ -184,7 +184,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         occurrences = list(accepted_occurrences(offer, expand_shift_slots(shift)))
         accepted_pairs = accepted_occurrence_pairs(offer)
         matched_pairs = {(str(row['slot'].pk), str(row['date'])) for row in occurrences}
-        if shift.slots.exists() and (not matched_pairs or (accepted_pairs and accepted_pairs != matched_pairs)):
+        if (accepted_pairs and accepted_pairs != matched_pairs) or (shift.slots.exists() and not matched_pairs):
             raise ValidationError({'detail': 'The accepted shift occurrences are no longer available.'})
 
         if not shift.is_roster_container and not occurrences and shift.offers.filter(
