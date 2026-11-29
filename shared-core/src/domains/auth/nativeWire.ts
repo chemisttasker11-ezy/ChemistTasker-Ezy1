@@ -22,16 +22,18 @@ export const NATIVE_IDENTITY_ROUTES = {
  * paths, payload shapes and response contract. This deliberately does not
  * replace the native interceptor with the browser cookie transport.
  */
-export type NativeIdentityPost = <T>(path: string, payload: object) => Promise<{ data: T }>;
+export interface NativeIdentityTransport {
+  post<T>(path: string, payload: object): Promise<{ data: T }>;
+}
 
-export function createNativeIdentityOperations(post: NativeIdentityPost) {
+export function createNativeIdentityOperations(transport: NativeIdentityTransport) {
   return {
     completeTwoFactor: (payload: CompleteTwoFactorLogin) =>
-      post<LoginSession>(NATIVE_IDENTITY_ROUTES.completeTwoFactor, payload),
+      transport.post<LoginSession>(NATIVE_IDENTITY_ROUTES.completeTwoFactor, payload),
     sendTwoFactorCode: (challenge_token: string) =>
-      post<EmailCodeSent>(NATIVE_IDENTITY_ROUTES.sendTwoFactorCode, { challenge_token }).then(response => response.data),
+      transport.post<EmailCodeSent>(NATIVE_IDENTITY_ROUTES.sendTwoFactorCode, { challenge_token }).then(response => response.data),
     correctRegistrationEmail: (email: string, new_email: string, correction_token: string) =>
-      post<{ email: string }>(NATIVE_IDENTITY_ROUTES.correctRegistrationEmail, {
+      transport.post<{ email: string }>(NATIVE_IDENTITY_ROUTES.correctRegistrationEmail, {
         email, new_email, correction_token,
       }).then(response => response.data),
   };

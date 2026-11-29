@@ -17,9 +17,11 @@ it('retains Expo identity routes under canonical shared-core ownership', () => {
 it('owns native challenge and correction requests without changing the adapter response shapes', async () => {
   const calls: { path: string; payload: object }[] = [];
   const results = [{ access: 'test-access' }, { resend_after_seconds: 60 }, { email: 'corrected@example.test' }];
-  const operations = createNativeIdentityOperations(async <T>(path: string, payload: object) => {
-    calls.push({ path, payload });
-    return { data: results[calls.length - 1] as T };
+  const operations = createNativeIdentityOperations({
+    async post<T>(path: string, payload: object) {
+      calls.push({ path, payload });
+      return { data: results[calls.length - 1] as T };
+    },
   });
   const challenge = { challenge_token: 'test-challenge', method: 'backup' as const, code: 'test-code', remember_device: true };
   expect(await operations.completeTwoFactor(challenge)).toEqual({ data: results[0] });
@@ -37,9 +39,11 @@ it('owns native challenge and correction requests without changing the adapter r
 it('preserves public-auth transport refusal instead of wrapping or retrying it', async () => {
   const refusal = { response: { status: 401, data: { code: 'invalid_two_factor_challenge' } } };
   const calls: string[] = [];
-  const operations = createNativeIdentityOperations(async <T>(path: string): Promise<{ data: T }> => {
-    calls.push(path);
-    throw refusal;
+  const operations = createNativeIdentityOperations({
+    async post<T>(path: string): Promise<{ data: T }> {
+      calls.push(path);
+      throw refusal;
+    },
   });
   await expect(operations.completeTwoFactor({
     challenge_token: 'expired', method: 'email', code: '000000',

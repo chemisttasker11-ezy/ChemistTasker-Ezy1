@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { resolveApiBaseUrl } from './apiUrl';
 
 const TRUSTED_DEVICE_KEY = 'TRUSTED_LOGIN_DEVICE';
-const nativeOperations = createNativeIdentityOperations(<T>(path: string, payload: object) => apiClient.post<T>(path, payload));
+const nativeOperations = createNativeIdentityOperations(apiClient);
 
 /**
  * Expo-only Axios compatibility boundary. The established interceptor owns
