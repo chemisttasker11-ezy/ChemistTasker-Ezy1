@@ -78,6 +78,24 @@ class PrivateWorkerBlockTests(actions.ShiftActionFixture):
             self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(PharmacyWorkerBlock.objects.exists())
 
+    def test_owner_pharmacist_can_be_a_worker_but_manager_identity_is_not_a_worker(self):
+        owner_worker, _ = make_owner_with_pharmacy('Owner pharmacist workplace')
+        profile = owner_worker.owneronboarding
+        profile.role = 'PHARMACIST'
+        profile.save(update_fields=['role'])
+        url = block_url(self.pharmacy, owner_worker)
+        response = client_for(self.owner).put(url, {'blocked': True}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['blocked'])
+        manager, _ = make_owner_with_pharmacy('Unrelated manager')
+        self.assertEqual(client_for(self.owner).get(block_url(self.pharmacy, manager)).status_code, 404)
+        # Existing preferences remain manageable if the worker changes persona.
+        profile.role = 'MANAGER'
+        profile.save(update_fields=['role'])
+        response = client_for(self.owner).put(url, {'blocked': False}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(response.data['blocked'])
+
     def test_hidden_only_for_that_worker_and_future_outside_work(self):
         public = self.shift(visibility='PLATFORM')
         internal = self.shift(is_roster_container=True)
@@ -244,6 +262,7 @@ class PrivateBlockConcurrencyTests(TransactionTestCase):
                 waiting = False
                 while monotonic() < deadline:
                     with connection.cursor() as cursor:
+                        cursor.execute('SELECT pg_stat_clear_snapshot()')
                         cursor.execute('SELECT wait_event_type FROM pg_stat_activity WHERE pid = %s', [writer['pid']])
                         row = cursor.fetchone()
                     if row and row[0] == 'Lock':

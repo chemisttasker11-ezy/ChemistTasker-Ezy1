@@ -509,5 +509,6 @@
   "getFulfillmentCheckoutStatus": "domains/billing/api.ts",
   "chargeShiftPenalty": "domains/billing/api.ts",
   "previewSubscriptionCancellation": "domains/billing/api.ts",
-  "cancelSubscriptionRenewal": "domains/billing/api.ts"
+  "cancelSubscriptionRenewal": "domains/billing/api.ts",
+  "previewShiftFulfillment": "domains/billing/api.ts"
 }

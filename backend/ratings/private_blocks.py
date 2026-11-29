@@ -1,6 +1,7 @@
 """Private pharmacy decisions; public ratings and existing bookings are untouched."""
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import NotFound
 
@@ -25,8 +26,13 @@ def _authorized_scope(actor, pharmacy_id, worker_id):
     pharmacy = get_object_or_404(Pharmacy.objects.select_related("owner"), pk=pharmacy_id)
     if not user_can_manage_pharmacy(actor, pharmacy):
         raise NotFound()
-    worker = get_object_or_404(get_user_model(), pk=worker_id,
-                              role__in=["PHARMACIST", "OTHER_STAFF", "EXPLORER"])
+    # An owner pharmacist can also work a posted booking. A later role change
+    # must not strand an existing private preference or prevent its removal.
+    existing_workers = PharmacyWorkerBlock.objects.filter(pharmacy_id=pharmacy_id).values('worker_id')
+    eligible = (Q(role__in=['PHARMACIST', 'OTHER_STAFF', 'EXPLORER'])
+                | Q(role='OWNER', owneronboarding__role='PHARMACIST')
+                | Q(pk__in=existing_workers))
+    worker = get_object_or_404(get_user_model().objects.filter(eligible), pk=worker_id)
     return pharmacy, worker
 
 
