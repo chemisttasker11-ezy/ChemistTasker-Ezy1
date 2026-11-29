@@ -12,6 +12,7 @@ from .models import ShiftPayment
 from .stripe_support import _stripe_object_value, stripe
 from shifts.events import publish_booking_alert
 from .checkout_reservations import BOOKING_POLICY, bind_paid_checkout
+from .platform_invoices import record_checkout_invoice
 from .utils import user_can_pay_shift_charge_for_pharmacy
 
 
@@ -74,6 +75,8 @@ def handle_payment_checkout(session, metadata, *, completed_at=None):
                 'paid_at': timezone.now(),
             },
         )
+        if not created:
+            record_checkout_invoice(payment, session)
         if (not created and payment.reconciliation_required and metadata.get('booking_policy') == BOOKING_POLICY
                 and payment.reconciliation_reason in AUTOMATIC_REFUND_REASONS):
             return request_booking_refund(payment)
@@ -103,6 +106,8 @@ def handle_payment_checkout(session, metadata, *, completed_at=None):
                          "reason": binding_error}, deliver_on_commit=True,
             )
             return
+
+        record_checkout_invoice(payment, session)
 
         if shift_obj is None:
             payment.reconciliation_required = True

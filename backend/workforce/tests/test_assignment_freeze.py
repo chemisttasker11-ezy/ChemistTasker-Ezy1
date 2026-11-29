@@ -17,6 +17,8 @@ from workforce.tests.test_payroll_activation_locking import PayrollFreezeFixture
 
 class AssignmentFreezeFixture(PayrollFreezeFixture):
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         super().setUp()
         with patch('workforce.signals.rebuild_timesheet_task.delay'):
             unpublish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager)

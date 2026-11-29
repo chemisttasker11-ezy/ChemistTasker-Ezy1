@@ -9,6 +9,7 @@ urlpatterns = [
     path('subscription/seats/', views.update_subscription_seats, name='update_subscription_seats'),
     path('subscription/cancellation/', views.subscription_cancellation, name='subscription_cancellation'),
     path('charge-fulfillment/<int:shift_id>/', views.charge_shift_fulfillment, name='charge_fulfillment'),
+    path('charge-fulfillment/<int:shift_id>/preview/', views.preview_shift_fulfillment, name='preview_fulfillment'),
     path('charge-fulfillment/<int:shift_id>/checkouts/<uuid:checkout_id>/expire/',
          views.expire_fulfillment_checkout, name='expire_fulfillment_checkout'),
     path('charge-fulfillment/<int:shift_id>/checkouts/<uuid:checkout_id>/resume/',

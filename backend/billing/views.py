@@ -151,6 +151,23 @@ def subscription_cancellation(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 @throttle_classes([ScopedRateThrottle])
+@never_cache
+def preview_shift_fulfillment(request, shift_id):
+    from shifts.models import Shift
+
+    shift = get_object_or_404(Shift, id=shift_id)
+    if not user_can_pay_shift_charge_for_pharmacy(request.user, shift.pharmacy):
+        return Response({'error': 'Not authorized to review charges for this shift.'}, status=status.HTTP_403_FORBIDDEN)
+    account = resolve_billing_account(shift.pharmacy, acting_user=request.user)
+    return shift_payments.charge_shift_fulfillment(
+        user=request.user, shift=shift, shift_id=shift_id, account=account,
+        billing_state=get_billing_state_for_account(account), data=request.data, preview_only=True,
+    )
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ScopedRateThrottle])
 def charge_shift_fulfillment(request, shift_id):
     """
     Called when a shift is FILLED (worker assigned and approves).

@@ -186,7 +186,7 @@ function PricingPage() {
                                             Pay As You Go
                                         </Typography>
                                         <Typography variant="body1" color="text.secondary" sx={{ mb: 4, minHeight: '48px' }}>
-                                            For occasional shift coverage. Only pay when a shift is successfully filled.
+                                            For occasional shift coverage. Review the exact platform fee before confirming a booking.
                                         </Typography>
 
                                         <Typography variant="h3" sx={{ mb: 1 }}>
@@ -200,7 +200,7 @@ function PricingPage() {
                                             </Typography>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <CheckCircleIcon sx={{ color: 'primary.main', mr: 2 }} />
-                                                <Typography><strong>$30</strong> per Locum Shift</Typography>
+                                                <Typography>Locum bookings start at <strong>$30</strong>. Additional dates on one post are included in the booking review.</Typography>
                                             </Box>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <CheckCircleIcon sx={{ color: 'primary.main', mr: 2 }} />
@@ -242,7 +242,7 @@ function PricingPage() {
                                             Owner Subscription
                                         </Typography>
                                         <Typography variant="body1" color="text.secondary" sx={{ mb: 4, minHeight: '48px' }}>
-                                            Best for active pharmacies. Get 50% off all your shift fulfillment fees.
+                                            For active pharmacies. Review the current subscriber fee for your selected booking before payment.
                                         </Typography>
 
                                         <Typography variant="h3" sx={{ mb: 1 }}>
@@ -264,11 +264,11 @@ function PricingPage() {
                                             </Box>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <CheckCircleIcon sx={{ color: 'secondary.main', mr: 2 }} />
-                                                <Typography fontWeight="bold">50% off public shift fees</Typography>
+                                                <Typography fontWeight="bold">Subscriber booking fees</Typography>
                                             </Box>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <Typography sx={{ ml: 5, color: 'text.secondary', fontSize: '0.9rem' }}>
-                                                    ($15 Locum / $40 Part/Full time)
+                                                    Your booking review shows the exact total for the accepted offers and dates.
                                                 </Typography>
                                             </Box>
                                         </Box>

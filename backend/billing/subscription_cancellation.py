@@ -12,6 +12,7 @@ from rest_framework.exceptions import APIException, ValidationError
 from .models import OwnerSubscription, SubscriptionCancellationRequest
 from .stripe_support import BASE_SUB_PRICE, EXTRA_SEAT_PRICE, _stripe_object_value as value, stripe
 from .subscription_grace import object_id, timestamp
+from .subscription_authority import still_authorized as _still_authorized
 
 logger = logging.getLogger(__name__)
 COMPONENTS = {'base': ('base_subscription_id', 'base_state', 'base_ends_at', 'stripe_subscription_id', 'base_cancellation_at'),
@@ -22,6 +23,11 @@ TERMINAL = ('canceled', 'incomplete_expired')
 class ProviderUnavailable(APIException):
     status_code = 503
     default_detail = 'Could not verify your subscription with the payment provider. Try again.'
+
+
+class PurchaseInProgress(APIException):
+    status_code = 409
+    default_detail = 'A subscription purchase is still in progress. Complete it or wait for its confirmed expiry before cancelling renewal. Contact support if its payment is uncertain.'
 
 
 def _provider_end(provider, component):
@@ -47,6 +53,23 @@ def _scheduled(provider):
 
 
 def cancellation_preview(subscription):
+    with transaction.atomic():
+        subscription = OwnerSubscription.objects.select_for_update().get(pk=subscription.pk)
+        # A collectible extra-seat Checkout is a future recurring obligation,
+        # even before its provider plan ID is known. Never promise that all
+        # renewals are cancelled while that obligation can still be created.
+        from .subscription_purchases import _read_open_session
+
+        for purchase in subscription.purchases.filter(state__in=['prepared', 'open']):
+            if purchase.state == 'open' and value(_read_open_session(purchase, subscription), 'status') == 'expired':
+                purchase.state = 'expired'
+                purchase.save(update_fields=['state', 'updated_at'])
+            else:
+                raise PurchaseInProgress()
+        return _settled_cancellation_preview(subscription)
+
+
+def _settled_cancellation_preview(subscription):
     components = []
     for component, (_target, _state, _end, field, _deadline) in COMPONENTS.items():
         provider_id = getattr(subscription, field)
@@ -106,18 +129,6 @@ def prepare_cancellation(*, lookup, user, data):
         return SubscriptionCancellationRequest.objects.create(subscription=subscription, requested_by=user,
             request_key=request_key, scope=scope, preview_token=token, preview=preview,
             customer_id=subscription.stripe_customer_id, **fields)
-
-
-def _still_authorized(request, subscription):
-    user = request.requested_by
-    if not user or not user.is_active:
-        return False
-    if subscription.owner_id:
-        return subscription.owner_id == user.pk
-    from users.models import OrganizationMembership
-    from organizations.models import Pharmacy
-    return (OrganizationMembership.objects.filter(organization_id=subscription.organization_id, user=user, role='ORG_ADMIN').exists()
-            or Pharmacy.objects.filter(organization_id=subscription.organization_id, owner__user=user).exists())
 
 
 def sync_provider_cancellation(subscription, component, provider):

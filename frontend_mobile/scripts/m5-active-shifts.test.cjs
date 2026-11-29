@@ -258,7 +258,7 @@ function mountedActive(overrides = {}) {
     persona: 'owner', scopedPharmacyId: 7, ...overrides.surface };
   const params = { ...overrides.params };
   const user = { id: 91, role: 'OWNER' };
-  const calls = { posts: [], share: [], checkout: [], buzz: [], pills: [], tabLoads: [], alerts: [], rendered: [], reload: 0 };
+  const calls = { posts: [], share: [], checkout: [], previews: [], buzz: [], pills: [], tabLoads: [], alerts: [], rendered: [], reload: 0 };
   let settledCheckout;
   const waitCheckout = new Promise(resolve => { settledCheckout = resolve; });
   let settledBuzz;
@@ -303,6 +303,10 @@ function mountedActive(overrides = {}) {
   const core = {
     ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}),
     payShiftWithPills: overrides.pills ?? (() => new Promise(() => {})),
+    previewShiftFulfillment: async (...args) => {
+      calls.previews.push(args);
+      return overrides.preview ? overrides.preview(...args) : { free: false, currency: 'AUD', amountCents: 6000, confirmationMethod: null };
+    },
     chargeShiftFulfillment: async (...args) => {
       calls.checkout.push(args);
       await waitCheckout;
@@ -516,16 +520,23 @@ test('C mounted ActiveShiftsPage keeps rapid payment taps single-flight', async 
   const [checkout] = touchableWith(h.render(), /Pay by card/);
   assert.notEqual(checkout.props.disabled, true);
   const first = checkout.props.onPress(), second = checkout.props.onPress();
-  assert.equal(h.calls.checkout.length, 1, 'rapid taps create one checkout attempt');
-  assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: { 81: ['34:2026-11-20'], 83: ['35:2026-11-21'] }, mixed: false, platform: 'mobile' }],
+  assert.equal(h.calls.previews.length, 1, 'rapid taps request one fee preview');
+  assert.equal(h.calls.checkout.length, 0, 'review does not start a payment');
+  await Promise.all([first, second]);
+  const review = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+  assert.match(review.props.body, /AUD \$60\.00/);
+  review.props.onConfirm(); review.props.onConfirm();
+  assert.equal(h.calls.checkout.length, 1, 'rapid confirmation starts one checkout');
+  assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: { 81: ['34:2026-11-20'], 83: ['35:2026-11-21'] }, mixed: false, quotedAmountCents: 6000, platform: 'mobile' }],
     'only the explicitly selected occurrence bundles are charged');
   h.finishCheckout();
-  await Promise.all([first, second]);
   await new Promise(resolve => setImmediate(resolve));
   touchableWith(h.render(), /Offer #82/)[0].props.onPress();
-  touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+  await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+  assert.equal(h.calls.checkout.length, 1, 'a changed selection requires another review');
+  h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment').props.onConfirm();
   assert.equal(h.calls.checkout.length, 2, 'a settled checkout releases the lock for the next payment');
-  assert.deepEqual(plain(h.calls.checkout[1]), [12, { offerIds: [83, 82], occurrenceIds: { 83: ['35:2026-11-21'], 82: ['34:2026-11-20'] }, mixed: false, platform: 'mobile' }],
+  assert.deepEqual(plain(h.calls.checkout[1]), [12, { offerIds: [83, 82], occurrenceIds: { 83: ['35:2026-11-21'], 82: ['34:2026-11-20'] }, mixed: false, quotedAmountCents: 6000, platform: 'mobile' }],
     'the row the poster picked replaces the other offer on the same slot');
 });
 
@@ -725,7 +736,8 @@ test('C deep links: a checkout conflict keeps its three choices', async () => {
     throw Object.assign(new Error('conflict'), { status: 409, payload: { checkout_id: 'c1' } });
   } });
   h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
-  touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+  await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+  h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment').props.onConfirm();
   h.finishCheckout();
   for (let k = 0; k < 5; k++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.calls.alerts.length, 1);
@@ -786,6 +798,35 @@ test('M1 no-fee booking requires a separate confirmation, cancel is inert, and r
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(dialog().props.open, false);
   assert.equal(h.calls.reload, 1);
+});
+
+test('M6 a changed server fee opens another review without automatically charging again', async () => {
+  const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20')] });
+  let actions, cents = 5000, attempts = 0;
+  const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+    preview: async () => ({ free: false, currency: 'AUD', amountCents: cents, confirmationMethod: null }),
+    checkout: async () => {
+      attempts++;
+      if (attempts === 1) { cents = 3000; throw { status: 409, payload: { code: 'booking_fee_changed' } }; }
+      return { url: 'https://checkout.stripe.com/reviewed' };
+    },
+  });
+  h.render();
+  await actions.handlePayWithStripe(shift, [81]);
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+  assert.match(dialog().props.body, /AUD \$50\.00/);
+  assert.equal(h.calls.checkout.length, 0);
+  h.finishCheckout();
+  dialog().props.onConfirm();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.calls.checkout.length, 1);
+  assert.equal(h.calls.checkout[0][1].quotedAmountCents, 5000);
+  assert.equal(dialog().props.open, true);
+  assert.match(dialog().props.body, /AUD \$30\.00/);
+  dialog().props.onConfirm();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.calls.checkout.length, 2);
+  assert.equal(h.calls.checkout[1][1].quotedAmountCents, 3000);
 });
 
 test('M1 pending reduced-date consent prevents accidental confirmation of the original bundle', () => {

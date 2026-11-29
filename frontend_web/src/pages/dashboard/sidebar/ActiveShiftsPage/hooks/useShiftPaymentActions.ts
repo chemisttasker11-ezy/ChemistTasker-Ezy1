@@ -1,8 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { chargeShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, payShiftWithPills, postedBookingSelection, type Shift } from '@chemisttasker/shared-core';
+import { chargeShiftFulfillment, previewShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, payShiftWithPills, postedBookingSelection, type FulfillmentFeePreview, type Shift } from '@chemisttasker/shared-core';
 
 type PaymentContext = { key: string };
-type Selection = { shift: Shift; offerIds: number[]; context: PaymentContext };
+type Selection = { shift: Shift; offerIds: number[]; context: PaymentContext; quote?: FulfillmentFeePreview };
 type Conflict = Selection & { checkoutId: string };
 
 export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnackbar: (message: string) => void, scopeKey = '') {
@@ -59,13 +59,25 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
         }
     }, [isCurrent, loadShifts, showSnackbar]);
 
+    const reviewCardPayment = useCallback(async (request: Selection) => {
+        try {
+            const quote = await previewShiftFulfillment(request.shift.id, {
+                offerIds: request.offerIds, occurrenceIds: postedBookingSelection(request.shift, request.offerIds).occurrenceIds,
+            });
+            if (isCurrent(request.context)) setPending({ ...request, quote });
+        } catch (err: any) {
+            if (isCurrent(request.context)) showSnackbar(err?.message || 'The booking fee could not be reviewed.');
+        }
+    }, [isCurrent, showSnackbar]);
+
     // The server remains authoritative for eligibility, quotas, exact dates and
     // the first committed booking. No browser result bypasses these checks.
-    const submitCardPayment = useCallback(async ({ shift, offerIds, context: ctx }: Selection) => {
+    const submitCardPayment = useCallback(async ({ shift, offerIds, context: ctx, quote }: Selection) => {
         if (!isCurrent(ctx)) return;
         try {
             const res = await chargeShiftFulfillment(shift.id, {
                 offerIds, ...postedBookingSelection(shift, offerIds),
+                ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}),
             });
             if (!isCurrent(ctx)) return;
             if (res?.url) {
@@ -80,12 +92,15 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
             if (!isCurrent(ctx)) return;
             const data = err?.response?.data ?? err?.payload;
             if (err?.status === 409 && data?.checkout_id) {
-                setCheckoutConflict({ shift, offerIds, context: ctx, checkoutId: data.checkout_id });
+                setCheckoutConflict({ shift, offerIds, context: ctx, quote, checkoutId: data.checkout_id });
+            } else if (data?.code === 'booking_fee_changed') {
+                showSnackbar('The booking fee changed. Review it and confirm again.');
+                await reviewCardPayment({ shift, offerIds, context: ctx });
             } else {
                 showSnackbar(err?.message || 'Failed to initiate payment.');
             }
         }
-    }, [isCurrent, loadShifts, showSnackbar]);
+    }, [isCurrent, loadShifts, showSnackbar, reviewCardPayment]);
 
     const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
         const ctx = contextRef.current;
@@ -98,9 +113,9 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
             return;
         }
         busyRef.current = ctx;
-        try { await submitCardPayment(request); }
+        try { await reviewCardPayment(request); }
         finally { if (busyRef.current === ctx) busyRef.current = null; }
-    }, [submitCardPayment]);
+    }, [reviewCardPayment]);
 
     const confirmBooking = useCallback(async () => {
         if (!bookingConfirmation || !isCurrent(bookingConfirmation.context)) return;
@@ -111,7 +126,10 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
         try { await submitCardPayment(bookingConfirmation); }
         finally {
             if (busyRef.current === ctx) busyRef.current = null;
-            if (isCurrent(ctx)) { setConfirmingBooking(false); setPending(null); }
+            if (isCurrent(ctx)) {
+                setConfirmingBooking(false);
+                setPending(current => current === bookingConfirmation ? null : current);
+            }
         }
     }, [bookingConfirmation, isCurrent, submitCardPayment]);
     const cancelBookingConfirmation = useCallback(() => {
@@ -135,7 +153,7 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
                 setCheckoutConflict(null);
                 // A no-fee path still requires the explicit confirmation step.
                 if (postedBookingSelection(shift, checkoutConflict.offerIds).confirmationMethod) setPending(checkoutConflict);
-                else await submitCardPayment(checkoutConflict);
+                else await reviewCardPayment(checkoutConflict);
             }
         } catch (err: any) {
             if (isCurrent(ctx)) showSnackbar(err?.message || 'Checkout recovery could not be confirmed.');
@@ -143,7 +161,7 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
             if (busyRef.current === ctx) busyRef.current = null;
             if (isCurrent(ctx)) setCheckoutRecovering(false);
         }
-    }, [checkoutConflict, isCurrent, submitCardPayment, showSnackbar]);
+    }, [checkoutConflict, isCurrent, reviewCardPayment, showSnackbar]);
 
     return { checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout,
         bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation,

@@ -133,6 +133,8 @@ class StripeWebhookIdempotencyTests(TestCase):
 
 class ShiftFulfillmentCheckoutTests(TestCase):
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         from datetime import time
         from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_verified_pharmacist
         from shifts.models import ShiftOffer, ShiftSlot
@@ -194,7 +196,7 @@ class ShiftFulfillmentCheckoutTests(TestCase):
         self.assertEqual(response.data['url'], self.checkout.return_value.url)
         self.checkout.assert_called_once()
         self.assertEqual(self.checkout.call_args.kwargs['line_items'], [
-            {'price': 'price_1T52jFBQXaySV5ukezd5JmzS', 'quantity': 1},
+            {'price': 'price_1T52jFBQXaySV5ukezd5JmzS', 'quantity': 1, 'tax_rates': ['txr_invoicecontract']},
         ])
 
     def test_repeated_checkout_uses_same_idempotency_key(self):

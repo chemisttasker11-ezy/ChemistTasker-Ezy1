@@ -19,6 +19,8 @@ import {
     normalizeShiftWorkProfile,
     payShiftWithPills,
     chargeShiftFulfillment,
+    previewShiftFulfillment,
+    type FulfillmentFeePreview,
     postedBookingSelection,
     resumeFulfillmentCheckout,
     expireFulfillmentCheckout,
@@ -105,7 +107,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
     const [snackbarMessage, setSnackbarMessage] = useState('');
     const [pillPayingShiftId, setPillPayingShiftId] = useState<number | null>(null);
     const [paymentSlotSelection, setPaymentSlotSelection] = useState<Record<number, number[]>>({});
-    const [bookingConfirmation, setBookingConfirmation] = useState<{ shift: Shift; offerIds: number[]; context: string } | null>(null);
+    const [bookingConfirmation, setBookingConfirmation] = useState<{ shift: Shift; offerIds: number[]; context: string; quote?: FulfillmentFeePreview } | null>(null);
     const [confirmingBooking, setConfirmingBooking] = useState(false);
     // Do not start duplicate fulfilment attempts from rapid taps. The backend
     // remains responsible for durable payment/booking idempotency.
@@ -237,13 +239,25 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         }
     }, [loadShifts, showSnackbar]);
 
-    const submitCardPayment = useCallback(async (shift: Shift, offerIds: number[] = []) => {
+    const reviewCardPayment = useCallback(async (shift: Shift, offerIds: number[], context: string) => {
+        try {
+            const quote = await previewShiftFulfillment(shift.id, {
+                offerIds, occurrenceIds: postedBookingSelection(shift, offerIds).occurrenceIds,
+            });
+            if (context === paymentContextRef.current) setBookingConfirmation({ shift, offerIds: [...offerIds], context, quote });
+        } catch (error: any) {
+            if (context === paymentContextRef.current) showSnackbar(error?.message || 'The booking fee could not be reviewed.');
+        }
+    }, [showSnackbar]);
+
+    const submitCardPayment = useCallback(async (shift: Shift, offerIds: number[] = [], quote?: FulfillmentFeePreview) => {
         if (paymentBusyRef.current) return;
         const requestedContext = paymentContextRef.current;
         const current = () => paymentContextRef.current === requestedContext;
         paymentBusyRef.current = true;
         try {
-            const res = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds), platform: 'mobile' });
+            const res = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds),
+                ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}), platform: 'mobile' });
             if (!current()) return;
             if (res?.url) {
                 await Linking.openURL(res.url);
@@ -267,10 +281,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                         } else {
                             await expireFulfillmentCheckout(shift.id, data.checkout_id);
                             if (!current()) return;
-                            const result = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds), platform: 'mobile' });
-                            if (!current()) return;
-                            if (result.url) await Linking.openURL(result.url);
-                            else { showSnackbar(result.message || 'Checkout updated.'); await loadShifts(); }
+                            await reviewCardPayment(shift, offerIds, requestedContext);
                         }
                     } catch (error: any) {
                         if (current()) showSnackbar(error?.message || 'Checkout recovery could not be confirmed.');
@@ -284,11 +295,14 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                         { text: 'Expire unpaid and replace', onPress: () => void recover('expire') },
                         { text: 'Continue existing', onPress: () => void recover('resume') },
                     ]);
+            } else if (current() && data?.code === 'booking_fee_changed') {
+                showSnackbar('The booking fee changed. Review it and confirm again.');
+                await reviewCardPayment(shift, offerIds, requestedContext);
             } else if (current()) showSnackbar(err?.message || 'Failed to initiate payment.');
         } finally {
             paymentBusyRef.current = false;
         }
-    }, [loadShifts, showSnackbar]);
+    }, [loadShifts, showSnackbar, reviewCardPayment]);
 
     const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
         if (paymentBusyRef.current || !offerIds.length) return;
@@ -298,16 +312,18 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             setBookingConfirmation({ shift, offerIds: [...offerIds], context: paymentContextRef.current });
             return;
         }
-        await submitCardPayment(shift, offerIds);
-    }, [submitCardPayment]);
+        paymentBusyRef.current = true;
+        try { await reviewCardPayment(shift, offerIds, paymentContextRef.current); }
+        finally { paymentBusyRef.current = false; }
+    }, [reviewCardPayment]);
     const confirmBooking = useCallback(async () => {
         if (!bookingConfirmation || bookingConfirmation.context !== paymentContextRef.current || paymentBusyRef.current) return;
         setConfirmingBooking(true);
-        try { await submitCardPayment(bookingConfirmation.shift, bookingConfirmation.offerIds); }
+        try { await submitCardPayment(bookingConfirmation.shift, bookingConfirmation.offerIds, bookingConfirmation.quote); }
         finally {
             if (bookingConfirmation.context === paymentContextRef.current) {
                 setConfirmingBooking(false);
-                setBookingConfirmation(null);
+                setBookingConfirmation(current => current === bookingConfirmation ? null : current);
             }
         }
     }, [bookingConfirmation, submitCardPayment]);
@@ -1102,9 +1118,11 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
 
             <ConfirmDialog
                 open={Boolean(bookingConfirmation && bookingConfirmation.context === paymentContext)}
-                title="Confirm booking without a platform fee?"
-                body="This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming."
-                confirmLabel="Confirm booking"
+                title={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
+                body={bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                    ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
+                    : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
+                confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
                 busyLabel="Confirming…"
                 busy={confirmingBooking}
                 destructive={false}

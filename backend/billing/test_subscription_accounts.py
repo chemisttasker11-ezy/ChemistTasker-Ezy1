@@ -157,6 +157,8 @@ class SubscriptionAccountContracts(TestCase):
 @override_settings(FRONTEND_BASE_URL="https://billing.example.test/")
 class SubscriptionAccountEndpointContracts(TestCase):
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         self.owner, self.pharmacy = make_owner_with_pharmacy("Subscription HTTP")
         self.organization = Organization.objects.create(name="Subscription HTTP organization")
         self.pharmacy.organization = self.organization
@@ -172,8 +174,9 @@ class SubscriptionAccountEndpointContracts(TestCase):
         provider = patch("billing.subscription_operations.stripe")
         self.provider = provider.start()
         self.addCleanup(provider.stop)
+        self.enterContext(patch('billing.subscription_purchases.stripe', self.provider))
         self.provider.Customer.create.return_value = SimpleNamespace(id="cus_new")
-        self.provider.checkout.Session.create.return_value = SimpleNamespace(url="https://checkout.example.test")
+        self.provider.checkout.Session.create.return_value = SimpleNamespace(id="cs_subscription_accounts", url="https://checkout.example.test")
 
     def test_owner_and_org_admin_can_read_correct_subscription_without_writes(self):
         owner_sub = OwnerSubscription.objects.create(owner=self.owner, status="active", staff_count=8)
@@ -221,7 +224,11 @@ class SubscriptionAccountEndpointContracts(TestCase):
         self.assertEqual(org_sub.stripe_customer_id, "cus_new")
         owner_sub.refresh_from_db()
         self.assertEqual(owner_sub.stripe_customer_id, "cus_owner")
-        self.provider.Customer.create.assert_called_once_with(email=self.org_admin.email, name=self.organization.name)
+        from billing.models import SubscriptionPurchase
+        from billing.platform_invoices import configured_invoice
+        attempt = SubscriptionPurchase.objects.get()
+        self.provider.Customer.create.assert_called_once_with(email=self.org_admin.email, name=self.organization.name,
+            idempotency_key=f'subscription-customer:{attempt.pk}')
         self.provider.checkout.Session.create.assert_called_once_with(
             customer="cus_new", payment_method_types=["card"],
             line_items=[{"price": BASE_SUB_PRICE, "quantity": 1}], mode="subscription",
@@ -231,7 +238,16 @@ class SubscriptionAccountEndpointContracts(TestCase):
                 "billing_scope": "organization", "actor_user_id": self.org_admin.pk, "staff_count": 5,
                 "pharmacy_id": self.pharmacy.pk, "owner_user_id": self.owner.pk,
                 "organization_id": self.organization.pk, "billing_contact_user_id": self.org_admin.pk,
+                "platform_invoice_config_hash": configured_invoice()['fingerprint'],
+                "subscription_purchase_id": str(attempt.pk),
             },
+            billing_address_collection="required",
+            subscription_data={
+                "default_tax_rates": ["txr_invoicecontract"],
+                "invoice_settings": {"issuer": {"type": "self"}},
+                "metadata": attempt.parameters["metadata"],
+            },
+            idempotency_key=f'subscription-purchase:{attempt.pk}',
         )
 
     def test_unauthorized_checkout_cannot_create_account_or_contact_provider(self):

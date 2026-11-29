@@ -308,13 +308,15 @@ class SubscriptionCancellationTests(TestCase):
         self.retrieve.assert_not_called(); self.modify.assert_not_called()
 
     def test_completed_extra_seat_cancellation_does_not_block_a_later_addon_purchase(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         self.sub.stripe_extra_seat_subscription_id = None
         self.sub.extra_seat_cancellation_at = self.now - timedelta(days=1)
         self.sub.extra_seat_period_end = self.now - timedelta(days=1)
         self.sub.staff_count = 5
         self.sub.save()
         with patch('billing.stripe_support.stripe.checkout.Session.create',
-                   return_value=StripeObject(url='https://checkout.stripe.com/c/synthetic')) as create:
+                   return_value=StripeObject(id='cs_addon', url='https://checkout.stripe.com/c/synthetic')) as create:
             response = self.client.post('/api/v1/billing/subscription/seats/', {'staff_count': 8}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         create.assert_called_once()

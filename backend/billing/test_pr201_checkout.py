@@ -8,6 +8,8 @@ from shifts.models import Shift, ShiftOffer, ShiftSlot
 
 class FulfillmentSelectionTests(TestCase):
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         self.owner, pharmacy = make_owner_with_pharmacy("P6 checkout")
         self.shift = Shift.objects.create(pharmacy=pharmacy, created_by=self.owner, role_needed="PHARMACIST", employment_type="LOCUM")
         self.worker1 = make_verified_pharmacist()

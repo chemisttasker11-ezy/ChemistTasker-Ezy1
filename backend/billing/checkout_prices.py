@@ -23,3 +23,36 @@ def locum_fulfillment_line_item(day_count):
         },
         'quantity': 1,
     }
+
+
+def fulfillment_line_items(shift, offers, *, is_subscriber):
+    """One fee computation for the review and the locked checkout preparation.
+
+    Keep the existing subscriber prices until an owner decision defines their
+    interaction with the newer per-worker day schedule.
+    """
+    from shifts.occurrences import accepted_occurrences, uses_posted_booking_policy
+    from shifts.pricing import expand_shift_slots
+
+    is_locum = shift.employment_type == 'LOCUM'
+    if is_locum and not is_subscriber and not shift.is_roster_container and all(
+            uses_posted_booking_policy(offer) for offer in offers):
+        dates = {}
+        for offer in offers:
+            dates.setdefault(offer.user_id, set()).update(
+                row['date'] for row in accepted_occurrences(offer, expand_shift_slots(shift)))
+        if any(dates.values()):
+            return [locum_fulfillment_line_item(len(days)) for _, days in sorted(dates.items()) if days]
+    price_id = (
+        ('price_1T52jFBQXaySV5ukkXOKPHSV' if is_subscriber else 'price_1T52jFBQXaySV5ukezd5JmzS')
+        if is_locum else
+        ('price_1T52imBQXaySV5ukuwLH3ikI' if is_subscriber else 'price_1T52ilBQXaySV5uksvQy2RTk')
+    )
+    return [{'price': price_id, 'quantity': len(offers)}]
+
+
+def fulfillment_amount_cents(lines):
+    return sum(
+        (row['price_data']['unit_amount'] if 'price_data' in row else FULFILLMENT_PRICES[row['price']])
+        * row['quantity'] for row in lines
+    )

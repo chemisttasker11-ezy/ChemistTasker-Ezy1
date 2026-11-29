@@ -22,7 +22,8 @@ from shifts.occurrences import accepted_occurrence_pairs, accepted_occurrences, 
 from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
-from .checkout_prices import FULFILLMENT_PRICES, locum_fulfillment_line_item
+from .checkout_prices import fulfillment_amount_cents, fulfillment_line_items, locum_fulfillment_line_item
+from .platform_invoices import add_invoice_parameters, verified_invoice_configuration, verify_saved_invoice_configuration
 from .utils import user_can_pay_shift_charge_for_pharmacy
 
 BOOKING_POLICY = "posted-v1"
@@ -80,6 +81,12 @@ def release_cancelled_paid_work(shift_id):
 def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
     assert_can_create_shift_charge("fulfillment")
     parameters = json.loads(json.dumps(parameters))
+    quoted_amount = parameters.pop('quoted_amount_cents', None)
+    canonical_fee = parameters.pop('canonical_fee', False)
+    if quoted_amount is not None and (type(quoted_amount) is not int or quoted_amount < 0):
+        raise ValidationError({'quoted_amount_cents': 'Review the booking fee before continuing.'})
+    invoice_config = verified_invoice_configuration(parameters.get('line_items', []), customer_id=parameters.get('customer'))
+    parameters.setdefault('metadata', {})['platform_invoice_config_hash'] = invoice_config['fingerprint']
     fingerprint = sha256(json.dumps(parameters, sort_keys=True, default=str).encode()).hexdigest()
     with transaction.atomic(durable=True):
         shift = Shift.objects.select_for_update().get(pk=shift_id)
@@ -118,10 +125,26 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             requested |= keys
             work_dates.setdefault(offer.user_id, set()).update(
                 row['date'] for row in accepted_occurrences(offer, expand_shift_slots(shift)))
-        if posted and price_locum_days and any(work_dates.values()):
+        if canonical_fee:
+            from .subscriptions import get_subscription_for_account
+            from .subscription_grace import subscription_is_active
+            from .utils import resolve_billing_account
+
+            subscription = get_subscription_for_account(resolve_billing_account(shift.pharmacy, acting_user=actor))
+            parameters['line_items'] = fulfillment_line_items(shift, offers, is_subscriber=subscription_is_active(subscription))
+        elif posted and price_locum_days and any(work_dates.values()):
             parameters['line_items'] = [
                 locum_fulfillment_line_item(len(days)) for _, days in sorted(work_dates.items()) if days
             ]
+        amount_cents = fulfillment_amount_cents(parameters['line_items'])
+        if quoted_amount is not None and amount_cents != quoted_amount:
+            raise CheckoutConflict({
+                'code': 'booking_fee_changed',
+                'detail': 'The booking fee changed. Review the current fee and confirm again.',
+            })
+        add_invoice_parameters(parameters, invoice_config,
+            customer_name=shift.pharmacy.organization.name if shift.pharmacy.organization_id else shift.pharmacy.name,
+            customer_abn=getattr(shift.pharmacy, 'abn', ''))
         selection_hash = selection_fingerprint(offers, freeze_terms=posted)
         active = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk)
                       .exclude(state=FulfillmentCheckout.State.EXPIRED).order_by("created_at"))
@@ -148,10 +171,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         attempt = FulfillmentCheckout.objects.create(
             shift=shift, original_shift_id=shift.pk, actor=actor,
             offer_ids=sorted(offer_ids), parameters=parameters, parameter_hash=fingerprint,
-            expected_amount_cents=sum(
-                (row['price_data']['unit_amount'] if 'price_data' in row else FULFILLMENT_PRICES[row['price']])
-                * row['quantity'] for row in parameters['line_items']
-            ),
+            expected_amount_cents=amount_cents,
         )
         # Bind the return UI to this exact server-side attempt, not a provider
         # success query flag. Add after hashing the original request so retries
@@ -165,6 +185,9 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
                 attempt.parameters[key] = urlunsplit(parts._replace(query=query))
         attempt.parameters["metadata"]["fulfillment_checkout_id"] = str(attempt.pk)
         attempt.parameters["metadata"]["fulfillment_selection_hash"] = selection_hash
+        attempt.parameters['invoice_creation']['invoice_data']['metadata'].update({
+            'fulfillment_checkout_id': str(attempt.pk), 'fulfillment_selection_hash': selection_hash,
+        })
         attempt.save(update_fields=["parameters", "updated_at"])
         FulfillmentReservation.objects.bulk_create([
             FulfillmentReservation(checkout=attempt, occurrence_key=key) for key in sorted(requested)
@@ -183,6 +206,7 @@ def open_checkout(attempt):
     if payable.exclude(pay_by_at__lte=timezone.now()).count() != len(attempt.offer_ids):
         raise CheckoutConflict("The reserved work is no longer payable. Refresh the shift.")
     assert_can_create_shift_charge("fulfillment")
+    verify_saved_invoice_configuration(attempt.parameters)
     if attempt.checkout_url:
         return attempt.checkout_url
     if timezone.now() - attempt.created_at >= timedelta(hours=23):
@@ -464,7 +488,7 @@ def bind_paid_checkout(session, metadata, payment):
     expected = attempt.parameters.get("metadata", {})
     for field in ("shift_id", "type", "offer_ids", "slot_ids", "slot_id", "candidate_id", "owner_user_id",
                   "organization_id", "billing_contact_user_id", "billing_scope", "actor_user_id", "booking_policy",
-                  "fulfillment_selection_hash"):
+                  "fulfillment_selection_hash", "platform_invoice_config_hash"):
         normalize = lambda value: "" if value is None else str(value)
         if normalize(expected.get(field)) != normalize(metadata.get(field)):
             return attempt, "checkout_metadata_mismatch"

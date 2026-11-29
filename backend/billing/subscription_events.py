@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import OwnerSubscription
+from .subscription_purchases import record_purchase_checkout, recover_direct_invoice_purchase
 from .subscription_cancellation import sync_provider_cancellation
 from .subscription_grace import (
     cancel_renewal_grace, effective_staff_count, invoice_subscription_id, invoice_period,
@@ -42,9 +43,11 @@ def handle_subscription_checkout(session, metadata, subscription_kind):
         if sub.stripe_customer_id != session.get('customer'):
             logger.warning('Ignoring subscription checkout for mismatched account.')
             return
+        canceled_addon_purchase = (sub.status == 'canceled' and subscription_kind == 'extra_seats'
+            and bool(metadata.get('subscription_purchase_id')) and session.get('payment_status') == 'paid')
         if sub.status == 'canceled':
             # Only a new, paid base plan can replace a canceled subscription.
-            if (subscription_kind == 'extra_seats'
+            if not canceled_addon_purchase and (subscription_kind == 'extra_seats'
                     or not session.get('subscription')
                     or session.subscription == sub.stripe_subscription_id
                     or session.get('payment_status') != 'paid'):
@@ -55,8 +58,16 @@ def handle_subscription_checkout(session, metadata, subscription_kind):
                 or _stripe_object_value(current, 'customer') != sub.stripe_customer_id):
             return
         component = 'extra_seats' if subscription_kind == 'extra_seats' else 'base'
+        if record_purchase_checkout(sub, session, metadata, component, provider=current) is False:
+            return
         is_active = _current_entitlement(sub, current, component)
-        if sub.status == 'canceled' and not is_active:
+        if canceled_addon_purchase:
+            # Provider-side cancellation may race with an already-paid addon.
+            # Preserve its verified obligation for review/cancellation without
+            # reactivating the base account or silently dropping the receipt.
+            is_active = False
+            logger.warning('Paid extra-seat purchase arrived after base cancellation for account %s; provider plan retained for reconciliation.', sub.pk)
+        if sub.status == 'canceled' and not is_active and not canceled_addon_purchase and not metadata.get('subscription_purchase_id'):
             return
         if subscription_kind == 'extra_seats':
             updated_fields = ['stripe_extra_seat_subscription_id', 'extra_seat_cancellation_at', 'staff_count', 'updated_at']
@@ -158,16 +169,20 @@ def handle_invoice_paid(event):
     customer_id = invoice.get('customer')
     if sub_id:
         try:
-            sub = OwnerSubscription.objects.select_for_update().filter(
-                stripe_subscription_id=sub_id, stripe_customer_id=customer_id,
-            ).first()
+            sub = recover_direct_invoice_purchase(invoice)
+            if not sub:
+                sub = OwnerSubscription.objects.select_for_update().filter(
+                    stripe_subscription_id=sub_id, stripe_customer_id=customer_id,
+                ).first()
             if not sub:
                 sub = OwnerSubscription.objects.select_for_update().filter(
                     stripe_extra_seat_subscription_id=sub_id,
                     stripe_customer_id=customer_id,
                 ).first()
             # The first invoice can precede checkout; canceled plans retain their old ID.
-            if not sub and customer_id:
+            details = invoice.get('subscription_details') or (invoice.get('parent') or {}).get('subscription_details') or {}
+            purchase_id = (details.get('metadata') or {}).get('subscription_purchase_id')
+            if not sub and customer_id and not purchase_id:
                 sub = OwnerSubscription.objects.select_for_update().filter(
                     Q(stripe_subscription_id__isnull=True) | Q(stripe_subscription_id=''),
                     stripe_customer_id=customer_id,

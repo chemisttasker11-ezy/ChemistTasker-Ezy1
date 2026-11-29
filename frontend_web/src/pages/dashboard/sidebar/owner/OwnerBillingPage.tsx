@@ -310,11 +310,11 @@ export default function OwnerBillingPage({ onBack, totalPharmacies, pharmacyId }
                             <Typography component="h2" sx={titleSx}>Pay as you go</Typography>
                             <Pill tone="neutral" label="Current plan" />
                         </Stack>
-                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For occasional cover. You pay only when a shift is filled.</Typography>
+                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For occasional cover. Review the exact platform fee before confirming a booking.</Typography>
                         <Typography sx={{ ...priceSx, mt: 2.5 }}>$0 <Box component="span" sx={{ fontSize: 16, color: 'var(--ct-text-secondary)', fontFamily: 'var(--ct-font-body)' }}>/ month</Box></Typography>
                         <Typography sx={{ mt: 2.5, mb: 1.25, fontWeight: 600, color: 'var(--ct-text-primary)' }}>Fees when a shift is filled</Typography>
                         <Stack component="ul" spacing={1.25} sx={{ p: 0, m: 0 }}>
-                            <Feature><strong>$30</strong> per locum shift</Feature>
+                            <Feature>Locum bookings start at <strong>$30</strong>. Review the exact fee for your accepted dates before payment.</Feature>
                             <Feature><strong>$80</strong> per part-time or full-time job</Feature>
                             <Feature muted>No fee if the shift goes unfilled</Feature>
                         </Stack>
@@ -325,13 +325,13 @@ export default function OwnerBillingPage({ onBack, totalPharmacies, pharmacyId }
                             <Typography component="h2" sx={titleSx}>Owner subscription</Typography>
                             <Pill tone="violet" label="Recommended" />
                         </Stack>
-                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For active pharmacies. Half price on every filled public shift.</Typography>
+                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For active pharmacies. Review the current subscriber fee before each booking payment.</Typography>
                         <Typography sx={{ ...priceSx, mt: 2.5 }}>$30 <Box component="span" sx={{ fontSize: 16, color: 'var(--ct-text-secondary)', fontFamily: 'var(--ct-font-body)' }}>/ month</Box></Typography>
                         <Typography sx={{ mt: 2.5, mb: 1.25, fontWeight: 600, color: 'var(--ct-text-primary)' }}>Includes</Typography>
                         <Stack component="ul" spacing={1.25} sx={{ p: 0, m: 0, flex: 1 }}>
                             <Feature>Connect up to <strong>5 internal staff</strong> per pharmacy</Feature>
                             <Feature><strong>$5</strong> a month per extra staff member</Feature>
-                            <Feature><strong>50% off public shift fees</strong>: $15 per locum shift, $40 per part-time or full-time job</Feature>
+                            <Feature><strong>Subscriber booking fees</strong>: the booking review shows the exact total for your selected offers and dates.</Feature>
                         </Stack>
                         <Button variant="contained" size="large" fullWidth onClick={() => setView('subscribe')} sx={{ mt: 3, minHeight: 48 }}>
                             Subscribe and save

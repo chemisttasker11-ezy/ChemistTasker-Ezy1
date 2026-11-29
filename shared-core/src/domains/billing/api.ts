@@ -78,6 +78,7 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
     offerIds?: number[];
     occurrenceIds?: BookingOccurrenceSelection;
     confirmationMethod?: BookingConfirmationMethod;
+    quotedAmountCents?: number;
     platform?: 'mobile' | 'web';
 }) {
     // The backend requires an explicit offer selection via offer_ids.
@@ -87,9 +88,34 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
             ...(payload.offerIds?.length ? { offer_ids: payload.offerIds } : {}),
             ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}),
             ...(payload.confirmationMethod ? { confirmation_method: payload.confirmationMethod } : {}),
+            ...(payload.quotedAmountCents != null ? { quoted_amount_cents: payload.quotedAmountCents } : {}),
             ...(payload.platform ? { platform: payload.platform } : {})
         }) } : {})
     });
+}
+export interface FulfillmentFeePreview {
+    free: boolean;
+    currency: 'AUD';
+    amountCents: number;
+    confirmationMethod: BookingConfirmationMethod | null;
+}
+/** Read the server's fee without reserving work, consuming trial days or charging. */
+export async function previewShiftFulfillment(shiftId: number | string, payload: {
+    offerIds: number[]; occurrenceIds?: BookingOccurrenceSelection;
+}): Promise<FulfillmentFeePreview> {
+    const result = await fetchApi<{ free: boolean; currency: string; amount_cents: number;
+        confirmation_method: BookingConfirmationMethod | null }>(`/billing/charge-fulfillment/${shiftId}/preview/`, {
+        method: 'POST', body: JSON.stringify({ offer_ids: payload.offerIds,
+            ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}) }),
+    });
+    if (result.currency !== 'AUD' || typeof result.free !== 'boolean'
+            || !Number.isSafeInteger(result.amount_cents) || result.amount_cents < 0
+            || (result.free ? result.amount_cents !== 0 : result.amount_cents === 0)
+            || (result.confirmation_method != null && !['trial', 'own_staff', 'pre_live', 'suspension_repost'].includes(result.confirmation_method))) {
+        throw new Error('The booking fee could not be verified. Refresh and review the booking again.');
+    }
+    return { free: result.free, currency: 'AUD', amountCents: result.amount_cents,
+        confirmationMethod: result.confirmation_method ?? null };
 }
 /** Explicit recovery actions preserve the server's original provider request. */
 export function resumeFulfillmentCheckout(shiftId: number | string, checkoutId: string) {

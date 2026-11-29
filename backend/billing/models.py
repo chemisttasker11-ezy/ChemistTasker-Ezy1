@@ -108,6 +108,30 @@ class SubscriptionCancellationRequest(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['subscription', 'request_key'], name='billing_cancellation_request_key')]
 
+
+class SubscriptionPurchase(models.Model):
+    """One frozen provider request per account/component until its outcome is known."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='purchases')
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    component = models.CharField(max_length=12, choices=[('base', 'Base'), ('extra_seats', 'Extra seats')])
+    method = models.CharField(max_length=8, choices=[('card', 'Card'), ('invoice', 'Invoice')])
+    previous_provider_id = models.CharField(max_length=255, blank=True)
+    parameter_hash = models.CharField(max_length=64)
+    parameters = models.JSONField()
+    customer_parameters = models.JSONField()
+    provider_id = models.CharField(max_length=255, blank=True)
+    provider_url = models.URLField(max_length=2048, blank=True)
+    state = models.CharField(max_length=12, default='prepared', choices=[
+        ('prepared', 'Prepared'), ('open', 'Open'), ('complete', 'Complete'), ('expired', 'Expired')])
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['subscription', 'component'],
+            condition=models.Q(state__in=['prepared', 'open']), name='billing_active_subscription_buy')]
+
+
 class ShiftPayment(models.Model):
     PAYMENT_TYPE_CHOICES = (
         ('fulfillment', 'Shift Fulfillment Fee'),

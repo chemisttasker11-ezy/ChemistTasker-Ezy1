@@ -534,6 +534,8 @@ export {
   getCurrentSubscription,
   updateSubscriptionSeats,
   chargeShiftFulfillment,
+  previewShiftFulfillment,
+  type FulfillmentFeePreview,
   resumeFulfillmentCheckout,
   expireFulfillmentCheckout,
   getFulfillmentCheckoutStatus,

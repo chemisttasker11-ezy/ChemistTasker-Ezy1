@@ -1,10 +1,48 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configureApi } from '../../transport/application';
-import { chargeShiftFulfillment, expireFulfillmentCheckout, resumeFulfillmentCheckout } from './api';
+import { chargeShiftFulfillment, previewShiftFulfillment, expireFulfillmentCheckout, resumeFulfillmentCheckout } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('shift fulfillment payment contract', () => {
+    it('decodes the real snake-case fee response and sends only accepted integer cents to checkout', async () => {
+        const calls: Array<{ path: string; body: unknown }> = [];
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+            fetchImpl: (async (input, init) => {
+                calls.push({ path: new URL(String(input)).pathname, body: JSON.parse(String(init?.body)) });
+                return new Response(JSON.stringify(calls.length === 1
+                    ? { free: false, currency: 'AUD', amount_cents: 5000, confirmation_method: null }
+                    : { url: 'https://checkout.stripe.com/exact' }), { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        const selection = { offerIds: [9], occurrenceIds: { 9: ['4:2026-12-01', '5:2026-12-02'] } };
+        const quote = await previewShiftFulfillment(81, selection);
+        expect(quote).toEqual({ free: false, currency: 'AUD', amountCents: 5000, confirmationMethod: null });
+        await chargeShiftFulfillment(81, { ...selection, quotedAmountCents: quote.amountCents, platform: 'mobile' });
+        expect(calls).toEqual([
+            { path: '/api/v1/billing/charge-fulfillment/81/preview/', body: { offer_ids: [9], occurrence_ids: selection.occurrenceIds } },
+            { path: '/api/v1/billing/charge-fulfillment/81/', body: { offer_ids: [9], occurrence_ids: selection.occurrenceIds,
+                quoted_amount_cents: 5000, platform: 'mobile' } },
+        ]);
+    });
+
+    it('preserves explicit zero-fee confirmation and refuses malformed preview amounts', async () => {
+        let response: unknown = { free: true, currency: 'AUD', amount_cents: 0, confirmation_method: 'trial' };
+        const bodies: unknown[] = [];
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+            fetchImpl: (async (_input, init) => {
+                bodies.push(JSON.parse(String(init?.body)));
+                return new Response(JSON.stringify(response), { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        const quote = await previewShiftFulfillment(81, { offerIds: [9] });
+        await chargeShiftFulfillment(81, { offerIds: [9], quotedAmountCents: quote.amountCents,
+            confirmationMethod: quote.confirmationMethod! });
+        expect(bodies[1]).toEqual({ offer_ids: [9], confirmation_method: 'trial', quoted_amount_cents: 0 });
+        for (const amount of ['3000', -1, 30.5, null]) {
+            response = { free: false, currency: 'AUD', amount_cents: amount, confirmation_method: null };
+            await expect(previewShiftFulfillment(81, { offerIds: [9] })).rejects.toThrow('could not be verified');
+        }
+    });
+
     it('preserves the checkout conflict identity and uses explicit authorized recovery routes', async () => {
         const calls: Array<{ path: string; method: string }> = [];
         const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

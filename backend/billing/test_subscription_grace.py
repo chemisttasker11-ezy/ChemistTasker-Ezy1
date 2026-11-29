@@ -307,9 +307,11 @@ class SubscriptionRenewalGraceTests(TestCase):
                 checkout.assert_not_called(); invoice_plan.assert_not_called()
 
     def test_terminal_verified_provider_plan_allows_a_new_paid_checkout(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         self.sub.status = 'canceled'; self.sub.save(update_fields=['status'])
         with patch('billing.stripe_support.stripe.Subscription.retrieve', return_value=self.provider(status='canceled')), \
-                patch('billing.stripe_support.stripe.checkout.Session.create', return_value=StripeObject(url='https://checkout.stripe.com/replacement')) as checkout:
+                patch('billing.stripe_support.stripe.checkout.Session.create', return_value=StripeObject(id='cs_replacement', url='https://checkout.stripe.com/replacement')) as checkout:
             response = self.client.post('/api/v1/billing/subscribe/', {'payment_method': 'card'}, format='json')
         self.assertEqual(response.status_code, 200)
         checkout.assert_called_once()
