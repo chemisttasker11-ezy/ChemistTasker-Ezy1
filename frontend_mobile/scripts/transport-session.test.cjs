@@ -57,7 +57,7 @@ for (const stale of [true, false]) {
   test(`hub vote: ${session} ${stale ? 'sends no poll refresh' : 'refreshes all loaded poll pages'}`, async () => {
     let sessionGeneration = 7;
     const gate = deferred(), votes = [], requests = [], displayed = [];
-    const vote = closure('app/explore/hubs/[hub].tsx', 'PublicHubFeedView', 'vote', {
+    const vote = closure('features/explore/NativePublicHubFeed.tsx', 'PublicHubFeedView', 'vote', {
       getSessionGeneration: () => sessionGeneration, generation: { current: 0 }, user: { id: 4 }, busy: false,
       hub: 'public-hub', pollPagesRef: { current: 2 }, setBusy() {}, setActionError() {}, setPollNext() {},
       nextPage: () => null, setPolls: rows => displayed.push(...rows.map(row => row.id)),

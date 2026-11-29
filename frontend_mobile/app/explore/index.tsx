@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Text } from 'react-native-paper';
 import { colors, radius, space, touch } from '@/constants/tokens';
-import { openCalculatorWebsite, openPublicHubWebsite, openWebPage } from '@/features/explore/webLinks';
+import { openCalculatorWebsite, openWebPage } from '@/features/explore/webLinks';
 
 const items = [
   { title: 'Learning resources', description: 'Pharmacy learning and professional development.', route: '/explore/learning' },
@@ -27,7 +27,7 @@ export default function ExploreIndex() {
       <Text variant="headlineMedium" style={styles.title}>Explore ChemistTasker</Text>
       <Text style={styles.subtitle}>Learn, read and discover community conversations. Everyone can browse.</Text>
       {items.map(item => <Card key={item.route} mode="outlined" style={styles.card}
-        onPress={() => item.route === '/explore/hubs' ? void visit(openPublicHubWebsite) : router.push(item.route as any)} accessibilityLabel={item.title}>
+        onPress={() => router.push(item.route as any)} accessibilityLabel={item.title}>
         <Card.Content style={styles.row}><View style={styles.copy}>
           <Text variant="titleMedium" style={styles.title}>{item.title}</Text>
           <Text style={styles.subtitle}>{item.description}</Text>

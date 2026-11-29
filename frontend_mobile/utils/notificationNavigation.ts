@@ -5,6 +5,7 @@ import {
   shiftRoute,
   type ShiftPersona,
 } from '@/roles/shared/shifts/shiftSurface';
+import { publicHubNativeRoute } from '@/features/explore/publicHubRoutes';
 
 type NotificationPayload = Record<string, any>;
 
@@ -176,6 +177,10 @@ const parseHubFromActionUrl = (actionUrl?: string | null) => {
   if (!actionUrl) return null;
   try {
     const url = new URL(actionUrl, 'http://localhost');
+    const publicPost = url.pathname.match(/^\/(?:explore\/)?hubs\/(?:posts|post)\/([^/]+)\/?$/);
+    if (publicPost) return { scope: 'platform', postId: publicPost[1] };
+    const publicHub = url.pathname.match(/^\/(?:explore\/)?hubs(?:\/([^/]+))?\/?$/);
+    if (publicHub) return { scope: 'platform', platformHub: publicHub[1] || null };
     if (!url.pathname.includes('/dashboard/pharmacy-hub')) return null;
     return {
       scope: url.searchParams.get('scope') || null,
@@ -357,15 +362,6 @@ export const resolveHubNotificationRoute = ({
   persona,
   adminCan,
 }: ResolveRouteInput): string | null => {
-  const roleSlug = normalizeRoleSlug(userRole);
-  const permittedShell = activeShell(persona, adminCan, 'hub');
-  // A delegated admin stays in /admin only when the current pharmacy allows
-  // communications. Without that grant fall back to their actual worker role.
-  const baseRoute = permittedShell && ROLE_HUB_ROUTE_MAP[permittedShell]
-    ? ROLE_HUB_ROUTE_MAP[permittedShell]
-    : roleSlug ? ROLE_HUB_ROUTE_MAP[roleSlug] : null;
-  if (!baseRoute) return null;
-
   const actionParams = parseHubFromActionUrl(actionUrl);
   const payloadParams = parseHubFromPayload(payload);
   const merged = {
@@ -378,6 +374,20 @@ export const resolveHubNotificationRoute = ({
   };
 
   if (!merged.scope && !merged.postId) return null;
+  // Wider community is public and browser-owned for every persona, including
+  // Explorers without an internal Hub shell. Never route it through team context.
+  if (merged.scope === 'platform') {
+    try { return publicHubNativeRoute(merged.platformHub, merged.postId); }
+    catch { return null; }
+  }
+
+  const roleSlug = normalizeRoleSlug(userRole);
+  const permittedShell = activeShell(persona, adminCan, 'hub');
+  // Internal pharmacy, organization and group hubs keep their current native scope.
+  const baseRoute = permittedShell && ROLE_HUB_ROUTE_MAP[permittedShell]
+    ? ROLE_HUB_ROUTE_MAP[permittedShell]
+    : roleSlug ? ROLE_HUB_ROUTE_MAP[roleSlug] : null;
+  if (!baseRoute) return null;
 
   const params = new URLSearchParams();
   if (merged.scope) params.set('scope', String(merged.scope));

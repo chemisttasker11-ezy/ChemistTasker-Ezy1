@@ -6,8 +6,12 @@ import ts from 'typescript';
 
 const src = readFileSync(new URL('./webLinks.ts', import.meta.url), 'utf8');
 const exports = {};
+const routes = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./publicHubRoutes.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: routes });
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-vm.runInNewContext(js, { exports, URL, process: { env: {} }, require: () => ({}) });
+vm.runInNewContext(js, { exports, URL, process: { env: {} }, require: name => name === './publicHubRoutes' ? routes : ({}) });
 
 test('public link rules reject scripts, files and credential-bearing links', () => {
   for (const value of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', '//evil.example/x', 'https://x:y@example.com']) {
