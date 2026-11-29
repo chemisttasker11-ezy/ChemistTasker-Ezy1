@@ -60,3 +60,30 @@ M1 #272 head 28a6e65806b2786185920702a4dc3b092fd8bd6f is mergeable; PG triage 46
 ### Remaining work / constraints
 - Investigate new combined results; resolve actual failures without relaxing gates or rerunning unchanged defects. Confirm final-head migration drift, serializer, targeted and broad PG, full client parity, authenticated workflows. M1 remaining agy findings include no-fee explicit confirmation UX, checkout return truth, pending proposal visibility, browse masking, accessible controls; M4/M9 full feature/release-gating trace; M10 manager disposition/cover; M14 remaining recipient/preferences/deep-link checks. Complete requirement/owner answer trace and external acceptance before declaring any full milestone done.
 - Real GitHub connector commits + hosted CI only. Terminal git DNS failure; no authenticated checkout, gh, Docker, psql or Rust; no local runtime/native verification or subagent execution. No protected integration/main merge, deployments, live data changes, historical deletion, or flag changes. Do not run Full Senior Package until final candidate stage.
+
+## 29 November 2026 — Package B implementation continuation (latest checkpoint)
+
+Source checkpoint [490f177c7593530876111dc0cc42429bbcd65e47](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/490f177c7593530876111dc0cc42429bbcd65e47) on [draft PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280). This supersedes earlier checkpoint statuses, not the approved business decisions. **Engineering implementation is materially advanced but A/B acceptance is not complete. Package C remains on HOLD.** No main merge, deploy, protected ref write, production data mutation or unapproved flag activation.
+
+### CI evidence (job success is not whole-workflow or release success)
+
+- A head 5caa191b: PG triage 46233159197 passed. Shared Core 46233159154 backend job 141253350490 had 3 failures, 2 errors, 12 skips in 1022 tests; architecture, web and mobile failures also observed. Fixed Recovery and Full Isolated QA task registration failures identified. Corrections committed on B, not A; fresh cumulative runtime proof required.
+- Merge head 2d6c596a: Shared Core run 46234513745 passed shared-core, kiosk, boundary, Vite, Next, mobile jobs. Architecture ledger drift failed; remaining backend/PG superseded. Security 46234513729, lint 46234513739, finalization 46234513755, manual E2E 46234513715 and smoke 46234513763 passed at that head.
+- 80628819: [46235629796](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46235629796) shared-core 141260982416, boundary 141260982457, architecture 141260982534, mobile 141261141003, Vite 141261141010, Next 141261141015 passed. Backend/PG/kiosk cancelled; aggregate release-gate not passed.
+- 9a5e0e95: [46235930753](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46235930753) shared-core, boundary, Next passed; architecture failed due ledger drift, corrected d3c8573e from actual hosted scanner output. Remaining canceled jobs not passes.
+- d3c8573e exact-head [46236118608](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236118608): shared-core 141262494866, architecture 141262495016, boundary 141262495120, Vite 141262632045 and Next 141262632118 passed when inspected. Security [46236118598](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236118598) and lint [46236118555](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236118555) passed. Backend, PG, mobile, serializer, finalization, browser E2E and kiosk still pending/running at inspection; subsequent source changes supersede that head. Full/native/recovery workflows intentionally skipped on B, not passes.
+
+Latest source head run discovery at checkpoint (refresh independently):
+- Frontend Static and Mobile Lint: [46236435312](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435312) — in_progress
+- Grill M1 PostgreSQL Triage: [46236435307](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435307) — pending
+- Backend Finalization Contracts: [46236435392](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435392) — in_progress
+- Full Isolated QA: [46236435321](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435321) — skipped
+- Architecture Mainline Native Full QA: [46236435364](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435364) — skipped
+- Fixed Candidate Recovery Acceptance: [46236435354](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435354) — skipped
+- Public Repository Security: [46236435371](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435371) — success
+- Frontend E2E Manual Verification: [46236435309](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435309) — in_progress
+- Serializer Decomposition Contracts: [46236435306](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435306) — in_progress
+- E2E Runner Smoke: [46236435313](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435313) — in_progress
+- Shared Core Consolidation: [46236435395](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435395) — in_progress
+
+No exact-head final cumulative pass or release acceptance. Do not transfer earlier passes onto new M7 code or the later docs-only commit. Avoid cancelling more CI unnecessarily; use targeted tests while developing, Full Senior Package only on the final cumulative C candidate.

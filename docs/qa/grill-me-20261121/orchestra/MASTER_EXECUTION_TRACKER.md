@@ -69,3 +69,23 @@ M1 #272 head 28a6e65806b2786185920702a4dc3b092fd8bd6f is mergeable; PG triage 46
 ### Remaining work / constraints
 - Investigate new combined results; resolve actual failures without relaxing gates or rerunning unchanged defects. Confirm final-head migration drift, serializer, targeted and broad PG, full client parity, authenticated workflows. M1 remaining agy findings include no-fee explicit confirmation UX, checkout return truth, pending proposal visibility, browse masking, accessible controls; M4/M9 full feature/release-gating trace; M10 manager disposition/cover; M14 remaining recipient/preferences/deep-link checks. Complete requirement/owner answer trace and external acceptance before declaring any full milestone done.
 - Real GitHub connector commits + hosted CI only. Terminal git DNS failure; no authenticated checkout, gh, Docker, psql or Rust; no local runtime/native verification or subagent execution. No protected integration/main merge, deployments, live data changes, historical deletion, or flag changes. Do not run Full Senior Package until final candidate stage.
+
+## 29 November 2026 — Package B implementation continuation (latest checkpoint)
+
+Source checkpoint [490f177c7593530876111dc0cc42429bbcd65e47](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/490f177c7593530876111dc0cc42429bbcd65e47) on [draft PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280). This supersedes earlier checkpoint statuses, not the approved business decisions. **Engineering implementation is materially advanced but A/B acceptance is not complete. Package C remains on HOLD.** No main merge, deploy, protected ref write, production data mutation or unapproved flag activation.
+
+### Requirement completion matrix — evidence classification
+
+| Milestone | Implemented source slices | Still required for DONE |
+|---|---|---|
+| M5 | Prior escalation and open occurrence/partial booking implementation | Trace and finish award minimums, pharmacy-local dates/holidays, recurrence/drafts, eligible audiences/availability conflicts, sharing and notices; end-to-end partial/repeated booking and payment coverage. |
+| M6 | Prior integer-cent fee schedule and isolated unit cases | Full server previews, repeated/partial payment, trial quotas, GST pharmacy/worker/platform invoice distinctions, reminders, grace periods, seats and Pills ledger; canonical integration and concurrency tests. |
+| M7 | Prior completed-posted eligibility/public provenance; repeat feedback data/API, aggregate counts and Vite/Expo dialogs | Private block and review visibility rules; Next ownership/parity and actual UI response tests; exact-head backend/migration/concurrency evidence; review the first-occurrence anchor for deleted/recreated historical assignments. M8 remains separate. |
+| M11 | Prior cross-midnight coverage logic and tests | R06 canonical outside cover, contracted hours, leave disposition, swaps/publication, calendar and historical payroll/attendance protection with actual end-to-end acceptance. |
+| M12 | Prior anonymous projections/renewal; independent clocks, reminders, owner confirmation, one-tap across three clients, authenticated links | Complete filter, favourites/bookmark, contact privacy and booking-permission trace; native reminder routing, migration/runtime and reminder integration tests. |
+| M15 | Prior email privacy; live DM eligibility, closure/read-only history, REST/WS guards, Vite/Expo controls, contact discovery | Admin-only group creation, suspension own-team exception, reporting/block/mute/moderation, full emoji, attachment quarantine/scanning, public hub browser and approved Expo fixes; verify all mutations/revocation paths and Next ownership. |
+| M18 | Prior live booking check before Calendar/Maps; 14-day confirmed snapshot expiry, private QR expiry/logout cleanup, account fencing | Separate saved-shift store audit, offline queues/authorized attendance/replay/session races, private invitation surface parity, forbidden offline operations, physical-device acceptance. |
+
+None of the seven entire milestones is signed off. The remaining internal requirements are implementation work, not external-provider blockers. Complete the ten required UI states (empty, loading, error, offline, slow, zero results, permission denied, session expiry, validation, success) on each relevant client and trace all owner decisions, including the full 379-answer corpus, before claiming complete. Existing decision records retained; full corpus trace is unfinished.
+
+All concrete commit evidence is recorded in PACKAGE_B_COMPLETION.md; CI_EVIDENCE_REGISTER.md contains exact run/job IDs. Do not mark completed until cumulative acceptance.

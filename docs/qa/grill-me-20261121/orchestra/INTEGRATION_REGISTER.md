@@ -43,3 +43,23 @@ M1 #272 head 28a6e65806b2786185920702a4dc3b092fd8bd6f is mergeable; PG triage 46
 ### Remaining work / constraints
 - Investigate new combined results; resolve actual failures without relaxing gates or rerunning unchanged defects. Confirm final-head migration drift, serializer, targeted and broad PG, full client parity, authenticated workflows. M1 remaining agy findings include no-fee explicit confirmation UX, checkout return truth, pending proposal visibility, browse masking, accessible controls; M4/M9 full feature/release-gating trace; M10 manager disposition/cover; M14 remaining recipient/preferences/deep-link checks. Complete requirement/owner answer trace and external acceptance before declaring any full milestone done.
 - Real GitHub connector commits + hosted CI only. Terminal git DNS failure; no authenticated checkout, gh, Docker, psql or Rust; no local runtime/native verification or subagent execution. No protected integration/main merge, deployments, live data changes, historical deletion, or flag changes. Do not run Full Senior Package until final candidate stage.
+
+## 29 November 2026 — Package B implementation continuation (latest checkpoint)
+
+Source checkpoint [490f177c7593530876111dc0cc42429bbcd65e47](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/490f177c7593530876111dc0cc42429bbcd65e47) on [draft PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280). This supersedes earlier checkpoint statuses, not the approved business decisions. **Engineering implementation is materially advanced but A/B acceptance is not complete. Package C remains on HOLD.** No main merge, deploy, protected ref write, production data mutation or unapproved flag activation.
+
+### Actual new source changes
+
+- `2d6c596a2b717a824eca8aa33c2a7d9357a0708f`: genuine two-parent A/B reconciliation; A `5caa191befb3c66bf08d99a98f4a941d1c735bb2`, original B `c0d75c429d05e985f295b21cdbabcef8cfe3cbba`, common ancestor `15eb9431a761e7afede22b40fcf5bbd4f92403a5`. Exact changed blobs preserved (19 A and 46 B), no overlapping paths. Behavioral dependencies remain under cumulative tests.
+- `071e264f2e7d42d84a1b30beff2edf00b0f8828a`: M15 shared server DM policy, live booking and team/favourite eligibility, seven-day closure, REST/WS mutation protection, regression tests.
+- `b4847d67c82cb24af4e599fee5799a6f564e8414`: M18 14-day confirmed-shift offline snapshot, logout/purge fencing, tests; five inherited A contract regression corrections (task identity, AHPRA team/public fixture, pharmacy-time cancellation, two canonical notification event/recipient/dedup assertions).
+- `aca1167b8d4435ac71685bee98a45d0c0edcfc2f`: M18 private QR invitation server expiry, secure storage, migration/fail-closed cleanup and account fences; M15 shared can_write contract.
+- `8744838b9a8f9a24e911428bcbc5f8dbb6af611b`: M15 read-only Vite and Expo UI, scoped permissions and eligible contact discovery.
+- `80628819eff29cbc698540ac78a5bb02a81cc152`: shared auth VM fixture and hosted-generated architecture ledger; zero new direct or combined cycles.
+- `a3e05301a7e6475ad1d6dac65550d5cc3fc44bc1`: M12 separate two-calendar-month confirmation and seven-day expiry, 30-day renewal, owner-only confirmation, canonical idempotent reminders, additive migration talent/0009; secure purge fallback; tests.
+- `9a5e0e952bc30b500ef3b48805c7c5c266c7ba8e`: M12 one-tap renewal/confirmation controls Vite/Next/Expo, scoped async and action states.
+- `d3c8573ed3ff5d718a8f72c0f54c8b7267a572b4`: M12 authenticated app/email renewal links, alert action_url preserved with optout, notifications/0007 additive migration, tests; refreshed hosted architecture ledger (115 module, 56 delayed edges, zero direct cycles, 37 combined cyclic edges unchanged).
+- `6f8a87ed0ebe19aae3b17d4b312e57e32ee9f248`: M7 private repeat-occurrence would-work-again service, canonical eligibility, no repeat stars overwrite, idempotent responses and aggregate yes/no counts, ratings/0004 additive migration, API tests.
+- `490f177c7593530876111dc0cc42429bbcd65e47`: M7 Vite/Expo first-review and repeat feedback dialogs, generation fences, single-flight saves, shared export/types and fixture changes. Direct Next history surface ownership/parity requires confirmation. No real incidents generated.
+
+Candidate contains A and B histories; no protected branch changes. Merge used exact parent blobs. Remaining behavior and migration dependencies require cumulative verification. Current candidate intentionally remains draft. Do not cherry-pick these changes back onto the parallel A branch without coordination.

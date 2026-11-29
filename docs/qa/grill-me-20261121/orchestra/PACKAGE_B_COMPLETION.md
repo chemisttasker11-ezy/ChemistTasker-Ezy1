@@ -62,3 +62,58 @@ The list below means **NOT IMPLEMENTED or not yet traced/verified in this checkp
 - No full authenticated local checkout, PostgreSQL/browser/device tests or independent subagents executed in this session. CI and external gates are explicitly outstanding.
 
 **Engineering acceptance:** not complete. Continue Package B on #280, inspect its exact latest run IDs and failures; correct and verify all remaining requirements above. Do not start C until B and outstanding A gates meet the owner definition of done.
+
+## 29 November 2026 — Package B implementation continuation (latest checkpoint)
+
+Source checkpoint [490f177c7593530876111dc0cc42429bbcd65e47](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/490f177c7593530876111dc0cc42429bbcd65e47) on [draft PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280). This supersedes earlier checkpoint statuses, not the approved business decisions. **Engineering implementation is materially advanced but A/B acceptance is not complete. Package C remains on HOLD.** No main merge, deploy, protected ref write, production data mutation or unapproved flag activation.
+
+### Actual new source changes
+
+- `2d6c596a2b717a824eca8aa33c2a7d9357a0708f`: genuine two-parent A/B reconciliation; A `5caa191befb3c66bf08d99a98f4a941d1c735bb2`, original B `c0d75c429d05e985f295b21cdbabcef8cfe3cbba`, common ancestor `15eb9431a761e7afede22b40fcf5bbd4f92403a5`. Exact changed blobs preserved (19 A and 46 B), no overlapping paths. Behavioral dependencies remain under cumulative tests.
+- `071e264f2e7d42d84a1b30beff2edf00b0f8828a`: M15 shared server DM policy, live booking and team/favourite eligibility, seven-day closure, REST/WS mutation protection, regression tests.
+- `b4847d67c82cb24af4e599fee5799a6f564e8414`: M18 14-day confirmed-shift offline snapshot, logout/purge fencing, tests; five inherited A contract regression corrections (task identity, AHPRA team/public fixture, pharmacy-time cancellation, two canonical notification event/recipient/dedup assertions).
+- `aca1167b8d4435ac71685bee98a45d0c0edcfc2f`: M18 private QR invitation server expiry, secure storage, migration/fail-closed cleanup and account fences; M15 shared can_write contract.
+- `8744838b9a8f9a24e911428bcbc5f8dbb6af611b`: M15 read-only Vite and Expo UI, scoped permissions and eligible contact discovery.
+- `80628819eff29cbc698540ac78a5bb02a81cc152`: shared auth VM fixture and hosted-generated architecture ledger; zero new direct or combined cycles.
+- `a3e05301a7e6475ad1d6dac65550d5cc3fc44bc1`: M12 separate two-calendar-month confirmation and seven-day expiry, 30-day renewal, owner-only confirmation, canonical idempotent reminders, additive migration talent/0009; secure purge fallback; tests.
+- `9a5e0e952bc30b500ef3b48805c7c5c266c7ba8e`: M12 one-tap renewal/confirmation controls Vite/Next/Expo, scoped async and action states.
+- `d3c8573ed3ff5d718a8f72c0f54c8b7267a572b4`: M12 authenticated app/email renewal links, alert action_url preserved with optout, notifications/0007 additive migration, tests; refreshed hosted architecture ledger (115 module, 56 delayed edges, zero direct cycles, 37 combined cyclic edges unchanged).
+- `6f8a87ed0ebe19aae3b17d4b312e57e32ee9f248`: M7 private repeat-occurrence would-work-again service, canonical eligibility, no repeat stars overwrite, idempotent responses and aggregate yes/no counts, ratings/0004 additive migration, API tests.
+- `490f177c7593530876111dc0cc42429bbcd65e47`: M7 Vite/Expo first-review and repeat feedback dialogs, generation fences, single-flight saves, shared export/types and fixture changes. Direct Next history surface ownership/parity requires confirmation. No real incidents generated.
+
+### Requirement completion matrix — evidence classification
+
+| Milestone | Implemented source slices | Still required for DONE |
+|---|---|---|
+| M5 | Prior escalation and open occurrence/partial booking implementation | Trace and finish award minimums, pharmacy-local dates/holidays, recurrence/drafts, eligible audiences/availability conflicts, sharing and notices; end-to-end partial/repeated booking and payment coverage. |
+| M6 | Prior integer-cent fee schedule and isolated unit cases | Full server previews, repeated/partial payment, trial quotas, GST pharmacy/worker/platform invoice distinctions, reminders, grace periods, seats and Pills ledger; canonical integration and concurrency tests. |
+| M7 | Prior completed-posted eligibility/public provenance; repeat feedback data/API, aggregate counts and Vite/Expo dialogs | Private block and review visibility rules; Next ownership/parity and actual UI response tests; exact-head backend/migration/concurrency evidence; review the first-occurrence anchor for deleted/recreated historical assignments. M8 remains separate. |
+| M11 | Prior cross-midnight coverage logic and tests | R06 canonical outside cover, contracted hours, leave disposition, swaps/publication, calendar and historical payroll/attendance protection with actual end-to-end acceptance. |
+| M12 | Prior anonymous projections/renewal; independent clocks, reminders, owner confirmation, one-tap across three clients, authenticated links | Complete filter, favourites/bookmark, contact privacy and booking-permission trace; native reminder routing, migration/runtime and reminder integration tests. |
+| M15 | Prior email privacy; live DM eligibility, closure/read-only history, REST/WS guards, Vite/Expo controls, contact discovery | Admin-only group creation, suspension own-team exception, reporting/block/mute/moderation, full emoji, attachment quarantine/scanning, public hub browser and approved Expo fixes; verify all mutations/revocation paths and Next ownership. |
+| M18 | Prior live booking check before Calendar/Maps; 14-day confirmed snapshot expiry, private QR expiry/logout cleanup, account fencing | Separate saved-shift store audit, offline queues/authorized attendance/replay/session races, private invitation surface parity, forbidden offline operations, physical-device acceptance. |
+
+None of the seven entire milestones is signed off. The remaining internal requirements are implementation work, not external-provider blockers. Complete the ten required UI states (empty, loading, error, offline, slow, zero results, permission denied, session expiry, validation, success) on each relevant client and trace all owner decisions, including the full 379-answer corpus, before claiming complete. Existing decision records retained; full corpus trace is unfinished.
+
+### CI evidence (job success is not whole-workflow or release success)
+
+- A head 5caa191b: PG triage 46233159197 passed. Shared Core 46233159154 backend job 141253350490 had 3 failures, 2 errors, 12 skips in 1022 tests; architecture, web and mobile failures also observed. Fixed Recovery and Full Isolated QA task registration failures identified. Corrections committed on B, not A; fresh cumulative runtime proof required.
+- Merge head 2d6c596a: Shared Core run 46234513745 passed shared-core, kiosk, boundary, Vite, Next, mobile jobs. Architecture ledger drift failed; remaining backend/PG superseded. Security 46234513729, lint 46234513739, finalization 46234513755, manual E2E 46234513715 and smoke 46234513763 passed at that head.
+- 80628819: [46235629796](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46235629796) shared-core 141260982416, boundary 141260982457, architecture 141260982534, mobile 141261141003, Vite 141261141010, Next 141261141015 passed. Backend/PG/kiosk cancelled; aggregate release-gate not passed.
+- 9a5e0e95: [46235930753](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46235930753) shared-core, boundary, Next passed; architecture failed due ledger drift, corrected d3c8573e from actual hosted scanner output. Remaining canceled jobs not passes.
+- d3c8573e exact-head [46236118608](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236118608): shared-core 141262494866, architecture 141262495016, boundary 141262495120, Vite 141262632045 and Next 141262632118 passed when inspected. Security [46236118598](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236118598) and lint [46236118555](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236118555) passed. Backend, PG, mobile, serializer, finalization, browser E2E and kiosk still pending/running at inspection; subsequent source changes supersede that head. Full/native/recovery workflows intentionally skipped on B, not passes.
+
+Latest source head run discovery at checkpoint (refresh independently):
+- Frontend Static and Mobile Lint: [46236435312](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435312) — in_progress
+- Grill M1 PostgreSQL Triage: [46236435307](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435307) — pending
+- Backend Finalization Contracts: [46236435392](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435392) — in_progress
+- Full Isolated QA: [46236435321](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435321) — skipped
+- Architecture Mainline Native Full QA: [46236435364](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435364) — skipped
+- Fixed Candidate Recovery Acceptance: [46236435354](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435354) — skipped
+- Public Repository Security: [46236435371](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435371) — success
+- Frontend E2E Manual Verification: [46236435309](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435309) — in_progress
+- Serializer Decomposition Contracts: [46236435306](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435306) — in_progress
+- E2E Runner Smoke: [46236435313](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435313) — in_progress
+- Shared Core Consolidation: [46236435395](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46236435395) — in_progress
+
+No exact-head final cumulative pass or release acceptance. Do not transfer earlier passes onto new M7 code or the later docs-only commit. Avoid cancelling more CI unnecessarily; use targeted tests while developing, Full Senior Package only on the final cumulative C candidate.
