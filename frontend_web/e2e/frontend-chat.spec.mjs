@@ -210,3 +210,26 @@ for (const readOnly of [false, true]) {
     } }));
   });
 }
+
+for (const width of [320, 390, 768, 1024, 1440]) {
+  test(`chat title and controls remain reachable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 960 });
+    await openChat(page);
+    const header = page.locator('.conversation-header');
+    await expect(header.getByRole('button', { name: 'Conversation notifications', exact: true })).toHaveCount(1);
+    await expect(header.getByRole('button', { name: 'Conversation safety', exact: true })).toHaveCount(1);
+    const title = header.getByRole('heading', { name: 'Team One', exact: true });
+    await expect(title).toBeInViewport();
+    const titleFits = await title.evaluate(node => node.scrollWidth <= node.clientWidth + 1);
+    expect(titleFits, 'A short conversation title must remain readable').toBe(true);
+    const controls = header.getByRole('button');
+    for (const button of await controls.all()) await expect(button).toBeInViewport();
+    const bounds = await header.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, scrollWidth: node.scrollWidth, width: node.clientWidth };
+    });
+    expect(bounds.left).toBeGreaterThanOrEqual(0);
+    expect(bounds.right).toBeLessThanOrEqual(width + 1);
+    expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.width + 1);
+  });
+}

@@ -324,7 +324,7 @@ return 'Direct Message';
       <ConversationHeader
         title={headerTitle}
         notificationControl={notificationControl}
-        safetyControl={<ConversationSafetyControl key={`${currentUserId}:${activeRoom.id}`} roomId={activeRoom.id}
+        safetyControl={<ConversationSafetyControl key={`room-safety:${currentUserId}:${activeRoom.id}`} roomId={activeRoom.id}
           currentUserId={currentUserId} isDirect={activeRoom.type === 'DM'}
           onBlocked={() => onBlocked?.(activeRoom.id, activeRoom.type === 'DM')} />}
         statusLine={typingLine || (isLoadingMessages ? 'Loading messages…' : isGroupRoom ? `Group · ${memberCount} ${memberCount === 1 ? 'member' : 'members'}` : 'Direct message')}

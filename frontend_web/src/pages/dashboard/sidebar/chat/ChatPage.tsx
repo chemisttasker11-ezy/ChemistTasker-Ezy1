@@ -64,9 +64,9 @@ type RoomMessagesState = {
 };
 
 const useIsMobile = (breakpoint = 768) => {
-  const [isMobile, setIsMobile] = useState(window.innerWidth < breakpoint);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= breakpoint);
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < breakpoint);
+    const handleResize = () => setIsMobile(window.innerWidth <= breakpoint);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, [breakpoint]);
@@ -961,7 +961,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
               void refreshUnreadCount();
             }}
             key={`${user?.id ?? 'signed-out'}:${activeRoom.id}`}
-            notificationControl={user?.id != null ? <ChatMuteControl key={`${user.id}:${activeRoom.id}`} roomId={activeRoom.id} /> : null}
+            notificationControl={user?.id != null ? <ChatMuteControl key={`room-mute:${user.id}:${activeRoom.id}`} roomId={activeRoom.id} /> : null}
             activeRoom={activeRoom}
             pharmacies={pharmacies}
             messages={activeRoomMessagesState.messages}

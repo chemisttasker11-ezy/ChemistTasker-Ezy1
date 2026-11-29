@@ -33,7 +33,7 @@ export function ConversationHeader({
           <ArrowLeft size={20} />
         </IconButton>
       )}
-      <Avatar sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
+      <Avatar className="conversation-avatar" sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
         {initialsOf(null, null, title)}
       </Avatar>
       <Box sx={{ minWidth: 0, flex: 1 }}>
