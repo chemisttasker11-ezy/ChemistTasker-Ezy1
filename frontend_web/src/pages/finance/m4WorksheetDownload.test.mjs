@@ -123,6 +123,7 @@ async function worksheetUi(raceField, exportTool) {
       statusKey: () => 'all', statusTabs: [],
     },
     './InvoiceReviewDialog': { default: placeholders.InvoiceReviewDialog },
+    './InvoiceReminderDialog': { default: 'InvoiceReminderDialog' },
     './InvoiceReviewDrawer': { default: placeholders.InvoiceReviewDrawer },
     './InvoiceRows': { ...parts, rowTitle: {}, rowMeta: {}, amountSx: {} },
     './useFinanceData': { useFinanceData: () => ({

@@ -11,6 +11,7 @@ def manager_visible_state():
         | models.Q(legacy_snapshot=True, version=1, status__in=["sent", "paid"])  # only the migrated revision
         | models.Q(
             deliveries__version=models.F("version"),
+            deliveries__purpose="invoice",
             deliveries__status__in=PUBLISHED_DELIVERY_STATUSES,
         )
         | models.Q(status="sent")

@@ -344,7 +344,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         return (
             Invoice.objects.filter(source='internal', pharmacy__in=managed, request_key__isnull=False)
             .filter(
-                models.Q(deliveries__status__in=PUBLISHED_DELIVERY_STATUSES)
+                models.Q(deliveries__purpose='invoice', deliveries__status__in=PUBLISHED_DELIVERY_STATUSES)
                 | models.Q(status='sent')
                 | ~models.Q(review_status='NONE')
                 | models.Q(legacy_snapshot=True, version=1, status__in=['sent', 'paid'])
@@ -366,6 +366,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
     @staticmethod
     def _require_current_delivered(record):
         delivered = record.deliveries.filter(
+            purpose='invoice',
             version=record.version,
             status__in=PUBLISHED_DELIVERY_STATUSES,
         ).exists()
@@ -410,6 +411,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         record = self._get(request, pk)
         revision = get_object_or_404(record.revisions.all(), version=int(version))
         delivered = record.deliveries.filter(
+            purpose='invoice',
             version=revision.version,
             status__in=PUBLISHED_DELIVERY_STATUSES,
         ).exists()
@@ -424,6 +426,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         record = self._get(request, pk)
         revision = get_object_or_404(record.revisions.all(), version=int(version))
         delivered = record.deliveries.filter(
+            purpose='invoice',
             version=revision.version,
             status__in=PUBLISHED_DELIVERY_STATUSES,
         ).exists()

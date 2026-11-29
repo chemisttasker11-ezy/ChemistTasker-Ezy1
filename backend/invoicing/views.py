@@ -255,7 +255,7 @@ def send_invoice_email(request, invoice_id):
             pk=invoice_id,
             user=request.user,
         )
-        previous = invoice.deliveries.filter(version=invoice.version).first()
+        previous = invoice.deliveries.filter(version=invoice.version, purpose='invoice').first()
         retryable_publication = previous is not None and previous.status == "legacy_failed"
         if invoice.status != 'draft' and not retryable_publication:
             return Response(

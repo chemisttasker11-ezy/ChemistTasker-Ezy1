@@ -725,7 +725,7 @@ def serialize_revision(record, revision):
     document = serialize_record(record)
     payments = list(record.payments.all())
     paid = sum((payment.amount for payment in payments), ZERO)
-    delivery = record.deliveries.filter(version=revision.version).first()
+    delivery = record.deliveries.filter(version=revision.version, purpose="invoice").first()
     payable = Decimal(str(revision.calculation.get("payable") or "0.00"))
     document.update({
         "version": revision.version,
@@ -754,7 +754,7 @@ def serialize_owner_revision(record, revision):
     document = serialize_revision(record, revision)
     visible_versions = set(
         record.deliveries
-        .filter(status__in=PUBLISHED_DELIVERY_STATUSES)
+        .filter(purpose="invoice", status__in=PUBLISHED_DELIVERY_STATUSES)
         .values_list("version", flat=True)
     )
     if (
@@ -779,6 +779,7 @@ def owner_visible_document(record):
     but it also must not make the previously sent invoice disappear from history.
     """
     current_delivery = record.deliveries.filter(
+        purpose="invoice",
         version=record.version,
         status__in=PUBLISHED_DELIVERY_STATUSES,
     ).first()
@@ -791,7 +792,7 @@ def owner_visible_document(record):
     )
     visible_versions = set(
         record.deliveries
-        .filter(status__in=PUBLISHED_DELIVERY_STATUSES)
+        .filter(purpose="invoice", status__in=PUBLISHED_DELIVERY_STATUSES)
         .values_list("version", flat=True)
     )
     if current_is_visible:
@@ -800,7 +801,7 @@ def owner_visible_document(record):
     else:
         delivered = (
             record.deliveries
-            .filter(status__in=PUBLISHED_DELIVERY_STATUSES)
+            .filter(purpose="invoice", status__in=PUBLISHED_DELIVERY_STATUSES)
             .order_by("-version")
             .first()
         )
@@ -825,7 +826,7 @@ def serialize_record(record):
     payments = list(record.payments.all())
     paid = sum((payment.amount for payment in payments), ZERO)
     invoice = record
-    delivery = next((item for item in record.deliveries.all() if item.version == record.version), None)
+    delivery = next((item for item in record.deliveries.all() if item.version == record.version and item.purpose == "invoice"), None)
     companion = getattr(record, "super_document", None)
     revisions = list(record.revisions.all()[:20])
     requests = list(record.review_requests.all()[:20])

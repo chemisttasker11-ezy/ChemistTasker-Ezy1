@@ -325,6 +325,7 @@ function financeWorkspace(config = {}) {
       financeToday: () => '2026-11-07', ...realCsv,
     },
     './FinanceInvoiceEditor': { __esModule: true, default: 'FinanceInvoiceEditor' },
+    './InvoiceReminderDialog': { __esModule: true, default: 'InvoiceReminderDialog' },
     './receivedInvoicePolicy': { receivedInvoiceActions: () => ({
       approve: false, revise: false, paid: false }) },
     '@/features/parity/nativeFileBytes': { nativeFileBytes: config.bytes || (async blob => new Uint8Array(await blob.arrayBuffer())) },

@@ -276,6 +276,7 @@ export const API_ENDPOINTS = {
         invoiceIssue: (id: number | string) => `/finance/invoices/${id}/issue/`,
         invoiceSuperDocument: (id: number | string) => `/finance/invoices/${id}/super-document/`,
         invoiceSend: (id: number | string) => `/finance/invoices/${id}/send/`,
+        invoiceReminder: (id: number | string) => `/finance/invoices/${id}/remind/`,
         invoiceMarkPaid: (id: number | string) => `/finance/invoices/${id}/mark-paid/`,
         invoicePayments: (id: number | string) => `/finance/invoices/${id}/payments/`,
         invoicePdf: (id: number | string) => `/finance/invoices/${id}/pdf/`,

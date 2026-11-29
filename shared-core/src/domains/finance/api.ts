@@ -85,6 +85,11 @@ export const financeApi = {
         detail: string;
         delivery_id: number;
     }>(API_ENDPOINTS.finance.invoiceSend(id), { method: 'POST', body: { version, confirmed: true } }),
+    remind: (id: number | string, version: number, request_key: string, note = '') => financeRequest<{
+        detail: string;
+        delivery_id: number;
+        status: 'sent' | 'preparing' | 'sending' | 'uncertain' | 'failed' | 'cancelled';
+    }>(API_ENDPOINTS.finance.invoiceReminder(id), { method: 'POST', body: { version, request_key, note, confirmed: true } }),
     markPaid: (id: number | string, version?: number, fund_payment_confirmed?: boolean) => financeRequest<FinanceInvoice>(API_ENDPOINTS.finance.invoiceMarkPaid(id), { method: 'POST', body: { ...(version == null ? {} : { version }), ...(fund_payment_confirmed == null ? {} : { fund_payment_confirmed }) } }),
     requestRevision: (id: number | string, version: number, note: string) => financeRequest<FinanceInvoice>(API_ENDPOINTS.finance.receivedRequestRevision(id), { method: 'POST', body: { version, note } }),
     approveForPayment: (id: number | string, version: number, note = '') => financeRequest<FinanceInvoice>(API_ENDPOINTS.finance.receivedApprovePayment(id), { method: 'POST', body: { version, note } }),
