@@ -82,7 +82,7 @@ function mountBell() {
   };
   vm.runInNewContext(outputText, {
     exports, module: { exports }, console, window, WebSocket: class { constructor() { sockets.push(this); } close() {} },
-    CustomEvent: class {}, URL, URLSearchParams, Date,
+    Event: class { constructor(type) { this.type = type; } }, CustomEvent: class {}, URL, URLSearchParams, Date,
     require(id) {
       if (id in modules) return modules[id];
       if (id.startsWith('@mui/material/') || id.startsWith('@mui/icons-material/') ||

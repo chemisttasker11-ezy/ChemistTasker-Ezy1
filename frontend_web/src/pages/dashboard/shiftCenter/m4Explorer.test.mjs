@@ -85,6 +85,7 @@ function createHost(apiOverrides = {}) {
     '../../../contexts/WorkspaceContext': { useWorkspace: () => ({
       workspace: 'platform', selectedPharmacyId: null }) },
     './ShiftsBoard': { __esModule: true, default: 'ShiftsBoard' },
+    './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
@@ -180,7 +181,8 @@ test('R: Vite direct Explorer Confirmed/History routes redirect without mounting
   }
   execute('../../../main.tsx', core);
   assert.ok(registered, 'the real createBrowserRouter must be called');
-  const root = registered[0];
+  const root = registered.find(node => node.children?.some(child => child.path === 'dashboard/explorer'));
+  assert.ok(root, 'dashboard routes must remain inside the application root');
   const dashboard = root.children.find(node => node.path === 'dashboard/explorer');
   assert.ok(dashboard);
   const shifts = dashboard.children.find(node => node.path === 'shifts');

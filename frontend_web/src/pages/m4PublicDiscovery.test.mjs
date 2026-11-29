@@ -9,14 +9,16 @@ const sharedCore=await import('@chemisttasker/shared-core');
 const repo = new URL('../../../', import.meta.url);
 const jsx = (type,props,key)=>({type,props:props||{},key});
 function load(file,mocks,window={}) {
-  const source=fs.readFileSync(new URL(file.startsWith('shared-core/') ? file : 'frontend_web/'+file,repo),'utf8');
+  // Supply the Vite build-time environment in the CommonJS VM, without changing login branches.
+  const source=fs.readFileSync(new URL(file.startsWith('shared-core/') ? file : 'frontend_web/'+file,repo),'utf8')
+    .replace(/\bimport\.meta\.env\b/g,'__viteEnv');
   const code=ts.transpileModule(source,{fileName:file,compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,
     jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true,
   }}).outputText;
   const module={exports:{}};
   vm.runInNewContext(code,{module,exports:module.exports,window,URL,URLSearchParams,Date,AbortController,
-    console,localStorage:window.localStorage||{},sessionStorage:window.sessionStorage||{},
+    console,__viteEnv:{},process:{env:{}},localStorage:window.localStorage||{},sessionStorage:window.sessionStorage||{},
     CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail;}},
     setTimeout:fn=>{fn();return 1;},clearTimeout(){},
     require(id){if(!Object.prototype.hasOwnProperty.call(mocks,id))
@@ -157,6 +159,7 @@ function mountedTalentBoard(next, overrides={}) {
     './hooks/useTalentFilters':realFilter,
     './components/PitchDialog':{default:'PitchDialog'},
     './components/AvailabilitySidebar':{default:'AvailabilitySidebar'},
+    './components/TalentOfferDialog':{TalentOfferDialog:'TalentOfferDialog'},
     './components/TalentCardV2':{default:'TalentCardV2'},
     './components/PublicTalentCard':{default:'PublicTalentCard'},
     '../../../../components/dashboard/DashboardContentState':{default:'DashboardContentState'},
@@ -245,6 +248,7 @@ function realLogin(next, rawNext, verified=true) {
   const mocks={
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-router-dom':route,'@/public/navigation':route,
+    'react-google-recaptcha':{default:'ReCAPTCHA'},
     '@mui/material':material,'@mui/icons-material':icons,
     '../constants/api':{API_BASE_URL:'/api/v1'},
     '@chemisttasker/shared-core':core,

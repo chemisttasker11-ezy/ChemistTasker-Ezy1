@@ -115,6 +115,7 @@ function mount() {
     },
     '../../components/ui/PageHeader': { default: 'PageHeader' },
     './KioskEvidenceReview': { default: 'KioskEvidenceReview' },
+    './ManagerWorkerPins': { default: 'ManagerWorkerPins' },
     '../../components/dashboard/DashboardContentState': { default: 'DashboardContentState' },
     '../../components/ui/InitialsAvatar': { InitialsAvatar: 'InitialsAvatar' },
     '../../components/ui/Pill': { Pill: 'Pill' },
