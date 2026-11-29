@@ -1,10 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configureApi } from '../../transport/application';
-import { chargeShiftFulfillment, previewShiftFulfillment, expireFulfillmentCheckout, resumeFulfillmentCheckout } from './api';
+import { chargeShiftFulfillment, previewShiftFulfillment, previewShiftPostingFee, expireFulfillmentCheckout, resumeFulfillmentCheckout } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('shift fulfillment payment contract', () => {
+    it('keeps the pre-post estimate pharmacy-scoped and decodes the actual wire fields', async () => {
+        let request: { path: string; body: unknown } | undefined;
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+            fetchImpl: (async (input, init) => {
+                request = { path: new URL(String(input)).pathname, body: JSON.parse(String(init?.body)) };
+                return new Response(JSON.stringify({ currency: 'AUD', price_basis: 'per_worker_days', amount_cents: 5000,
+                    selected_day_count: 2, trial_days_remaining: 7, trial_covered_days: 1,
+                    lines: ['One worker across both selected days: AUD $50.00.'] }), { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        const quote = await previewShiftPostingFee(7, { employmentType: 'LOCUM', dates: ['2026-12-01', '2026-12-02'], editingShiftId: 81 });
+        expect(request).toEqual({ path: '/api/v1/billing/posting-fee-preview/7/', body: {
+            employment_type: 'LOCUM', dates: ['2026-12-01', '2026-12-02'], editing_shift_id: 81,
+        } });
+        expect(quote).toEqual({ currency: 'AUD', priceBasis: 'per_worker_days', amountCents: 5000,
+            selectedDayCount: 2, trialDaysRemaining: 7, trialCoveredDays: 1,
+            lines: ['One worker across both selected days: AUD $50.00.'] });
+    });
+
     it('decodes the real snake-case fee response and sends only accepted integer cents to checkout', async () => {
         const calls: Array<{ path: string; body: unknown }> = [];
         configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
@@ -23,6 +41,19 @@ describe('shift fulfillment payment contract', () => {
             { path: '/api/v1/billing/charge-fulfillment/81/', body: { offer_ids: [9], occurrence_ids: selection.occurrenceIds,
                 quoted_amount_cents: 5000, platform: 'mobile' } },
         ]);
+    });
+
+    it('rejects malformed posting estimates instead of exposing an unverified fee', async () => {
+        let response: unknown;
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+            fetchImpl: (async () => new Response(JSON.stringify(response), { headers: { 'content-type': 'application/json' } })) as typeof fetch });
+        const valid = { currency: 'AUD', price_basis: 'per_worker_days', amount_cents: 3000,
+            selected_day_count: 1, trial_days_remaining: 0, trial_covered_days: 0, lines: ['Current fee: AUD $30.00.'] };
+        for (const bad of [null, { ...valid, amount_cents: '3000' }, { ...valid, currency: 'USD' },
+                { ...valid, price_basis: 'unknown' }, { ...valid, trial_days_remaining: -1 }, { ...valid, lines: [] }]) {
+            response = bad;
+            await expect(previewShiftPostingFee(7, { employmentType: 'LOCUM', dates: ['2026-12-01'] })).rejects.toThrow('could not be verified');
+        }
     });
 
     it('preserves explicit zero-fee confirmation and refuses malformed preview amounts', async () => {

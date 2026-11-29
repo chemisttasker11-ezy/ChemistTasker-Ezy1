@@ -99,7 +99,7 @@ test('R window_range: mounted posting screen passes the window to its multiple p
   const helpers = load('frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts', { '@chemisttasker/shared-core': core });
   const hooks = { ...react, useMemo: fn => fn(), useState: value => [typeof value === 'function' ? value() : value, () => {}] };
   hooks.default = hooks;
-  const components = Object.fromEntries(['NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep', 'PostShiftProgress', 'PostShiftPayRateStep', 'PostShiftTimetableStep'].map(name => [`./${name}`, { default: name }]));
+  const components = Object.fromEntries(['PostShiftFeePreview', 'NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep', 'PostShiftProgress', 'PostShiftPayRateStep', 'PostShiftTimetableStep'].map(name => [`./${name}`, { default: name }]));
   let intent = null;
   const store = { load: async () => intent, acquire: async payload => intent ??= { key: 'test-key', exactPayload: payload }, settle: async (_key, id) => { intent.resultId = id; }, clear: async () => { intent = null; } };
   const imports = { ...common, ...components, react: hooks,
@@ -157,7 +157,7 @@ test('R midnight rollover: mounted Post Shift picker must advance its minimum da
   };
   hooks.default = hooks;
   const components = Object.fromEntries(
-    ['NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep',
+    ['PostShiftFeePreview', 'NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep',
       'PostShiftProgress', 'PostShiftPayRateStep', 'PostShiftTimetableStep']
       .map(name => [`./${name}`, { default: name }]));
   let intent = null;
@@ -248,7 +248,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     '@chemisttasker/shared-core': core,
   });
   const components = Object.fromEntries(
-    ['NativeShiftBoardPreview','PostShiftDetailsStep','PostShiftSkillsStep','PostShiftVisibilityStep',
+    ['PostShiftFeePreview','NativeShiftBoardPreview','PostShiftDetailsStep','PostShiftSkillsStep','PostShiftVisibilityStep',
      'PostShiftProgress','PostShiftPayRateStep','PostShiftTimetableStep']
       .map(name => [`./${name}`, { default: name }]));
   const destinations = [], submissions = [], updates = [], backs = [], alerts = [], cleans = [];

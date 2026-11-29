@@ -34,6 +34,7 @@ import PostShiftSkillsStep from './PostShiftSkillsStep';
 import PostShiftVisibilityStep from './PostShiftVisibilityStep';
 import PostShiftPayStep from './PostShiftPayStep';
 import PostShiftTimetableStep from './PostShiftTimetableStep';
+import PostShiftFeePreview from './PostShiftFeePreview';
 
 import {
   type PharmacyOption,
@@ -767,6 +768,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             submitting={submitting}
           >
             {renderStepContent(activeStep)}
+            {activeStep === steps.length - 1 && <PostShiftFeePreview pharmacyId={pharmacyId}
+              employmentType={employmentType} dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingShiftId}
+              scopeKey={`${user?.id ?? 'anonymous'}:${activePersona ?? ''}:${scopedPharmacyId ?? ''}`} />}
           </PostShiftWizardShell>
         </Paper>
         <Snackbar open={snackbar.open} autoHideDuration={4000} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>

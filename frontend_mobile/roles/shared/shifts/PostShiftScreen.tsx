@@ -75,6 +75,7 @@ import PostShiftVisibilityStep from './PostShiftVisibilityStep';
 import PostShiftProgress from './PostShiftProgress';
 import PostShiftPayRateStep from './PostShiftPayRateStep';
 import PostShiftTimetableStep from './PostShiftTimetableStep';
+import PostShiftFeePreview from './PostShiftFeePreview';
 
 export default function PostShiftScreen() {
     const router = useRouter();
@@ -1615,6 +1616,9 @@ export default function PostShiftScreen() {
                             This is how your shift appears on the job board. Go back to change anything.
                         </Text>
                         <NativeShiftBoardPreview shift={buildShiftPostingPreview(postingDraft(), selectedPharmacy) as any} />
+                        <PostShiftFeePreview pharmacyId={pharmacyId} employmentType={employmentType}
+                            dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingId}
+                            scopeKey={`${user?.id ?? 'anonymous'}:${surface.scopeKey}`} />
                     </View>
                 );
             default: return null;

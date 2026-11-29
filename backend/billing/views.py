@@ -152,6 +152,21 @@ def subscription_cancellation(request):
 @permission_classes([IsAuthenticated])
 @throttle_classes([ScopedRateThrottle])
 @never_cache
+def preview_shift_posting_fee(request, pharmacy_id):
+    from organizations.access import user_can_manage_pharmacy
+    from organizations.models import Pharmacy
+    from .posting_quotes import preview_posting_fee
+
+    pharmacy = get_object_or_404(Pharmacy, pk=pharmacy_id)
+    if not user_can_manage_pharmacy(request.user, pharmacy):
+        return Response({'error': 'Not authorized to post shifts for this pharmacy.'}, status=status.HTTP_403_FORBIDDEN)
+    return Response(preview_posting_fee(user=request.user, pharmacy=pharmacy, data=request.data))
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ScopedRateThrottle])
+@never_cache
 def preview_shift_fulfillment(request, shift_id):
     from shifts.models import Shift
 

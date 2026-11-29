@@ -536,6 +536,8 @@ export {
   chargeShiftFulfillment,
   previewShiftFulfillment,
   type FulfillmentFeePreview,
+  previewShiftPostingFee,
+  type ShiftPostingFeePreview,
   resumeFulfillmentCheckout,
   expireFulfillmentCheckout,
   getFulfillmentCheckoutStatus,

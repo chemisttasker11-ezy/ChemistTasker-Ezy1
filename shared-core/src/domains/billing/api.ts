@@ -99,6 +99,34 @@ export interface FulfillmentFeePreview {
     amountCents: number;
     confirmationMethod: BookingConfirmationMethod | null;
 }
+export interface ShiftPostingFeePreview {
+    currency: 'AUD';
+    priceBasis: 'per_worker_days' | 'per_accepted_offer' | 'waived';
+    amountCents: number;
+    selectedDayCount: number;
+    trialDaysRemaining: number;
+    trialCoveredDays: number;
+    lines: string[];
+}
+export async function previewShiftPostingFee(pharmacyId: number | string, payload: {
+    employmentType: string; dates: string[]; editingShiftId?: number | string | null;
+}): Promise<ShiftPostingFeePreview> {
+    const result = await fetchApi<{ currency: string; price_basis: ShiftPostingFeePreview['priceBasis']; amount_cents: number;
+        selected_day_count: number; trial_days_remaining: number; trial_covered_days: number; lines: string[] }>(
+        `/billing/posting-fee-preview/${pharmacyId}/`, { method: 'POST', body: JSON.stringify({
+            employment_type: payload.employmentType, dates: payload.dates,
+            ...(payload.editingShiftId != null ? { editing_shift_id: payload.editingShiftId } : {}),
+        }) });
+    if (!result || result.currency !== 'AUD' || !['per_worker_days', 'per_accepted_offer', 'waived'].includes(result.price_basis)
+            || [result.amount_cents, result.selected_day_count, result.trial_days_remaining, result.trial_covered_days]
+                .some(value => !Number.isSafeInteger(value) || value < 0)
+            || !Array.isArray(result.lines) || !result.lines.length || result.lines.some(line => typeof line !== 'string' || !line)) {
+        throw new Error('The posting fee estimate could not be verified. Retry before posting.');
+    }
+    return { currency: 'AUD', priceBasis: result.price_basis, amountCents: result.amount_cents,
+        selectedDayCount: result.selected_day_count, trialDaysRemaining: result.trial_days_remaining,
+        trialCoveredDays: result.trial_covered_days, lines: result.lines };
+}
 /** Read the server's fee without reserving work, consuming trial days or charging. */
 export async function previewShiftFulfillment(shiftId: number | string, payload: {
     offerIds: number[]; occurrenceIds?: BookingOccurrenceSelection;

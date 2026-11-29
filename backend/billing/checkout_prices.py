@@ -25,6 +25,14 @@ def locum_fulfillment_line_item(day_count):
     }
 
 
+def fulfillment_fixed_price_id(employment_type, *, is_subscriber):
+    return (
+        ('price_1T52jFBQXaySV5ukkXOKPHSV' if is_subscriber else 'price_1T52jFBQXaySV5ukezd5JmzS')
+        if employment_type == 'LOCUM' else
+        ('price_1T52imBQXaySV5ukuwLH3ikI' if is_subscriber else 'price_1T52ilBQXaySV5uksvQy2RTk')
+    )
+
+
 def fulfillment_line_items(shift, offers, *, is_subscriber):
     """One fee computation for the review and the locked checkout preparation.
 
@@ -43,11 +51,7 @@ def fulfillment_line_items(shift, offers, *, is_subscriber):
                 row['date'] for row in accepted_occurrences(offer, expand_shift_slots(shift)))
         if any(dates.values()):
             return [locum_fulfillment_line_item(len(days)) for _, days in sorted(dates.items()) if days]
-    price_id = (
-        ('price_1T52jFBQXaySV5ukkXOKPHSV' if is_subscriber else 'price_1T52jFBQXaySV5ukezd5JmzS')
-        if is_locum else
-        ('price_1T52imBQXaySV5ukuwLH3ikI' if is_subscriber else 'price_1T52ilBQXaySV5uksvQy2RTk')
-    )
+    price_id = fulfillment_fixed_price_id(shift.employment_type, is_subscriber=is_subscriber)
     return [{'price': price_id, 'quantity': len(offers)}]
 
 
