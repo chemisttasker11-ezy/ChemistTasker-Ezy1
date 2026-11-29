@@ -1,0 +1,258 @@
+"""Queued opportunity emails must retain current recipient authority at delivery."""
+from copy import deepcopy
+from datetime import time, timedelta
+from unittest import mock
+
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from client_profile.characterization_support import make_owner_with_pharmacy, make_user
+from memberships.models import Membership
+from notifications.alerts import deliver_alert_email, emit_alert
+from notifications.models import AlertEvent
+from onboarding.models import PharmacistOnboarding
+from ratings.private_blocks import set_private_worker_block
+from shifts.announcements import announce_availability_matches, announce_posted_shift
+from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
+from talent.models import UserAvailability
+from users.tasks import send_email_now, send_email_task
+
+
+@override_settings(CELERY_TASK_ALWAYS_EAGER=False,
+                   EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class QueuedOpportunityDeliveryTests(TestCase):
+    def setUp(self):
+        self.owner, self.pharmacy = make_owner_with_pharmacy('Private opportunity pharmacy')
+        self.pharmacy.state = 'NSW'
+        self.pharmacy.save(update_fields=['state'])
+        self.worker = make_user('PHARMACIST')
+        self.day = timezone.localdate() + timedelta(days=14)
+
+    def queued(self, kind, *, staff=False, permanent=False):
+        shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
+            role_needed='PHARMACIST', employment_type='FULL_TIME' if permanent else 'LOCUM',
+            min_hourly_rate='50.00' if permanent else None,
+            max_hourly_rate='60.00' if permanent else None,
+            visibility='PLATFORM' if kind == 'availability' else 'FULL_PART_TIME' if staff else 'LOCUM_CASUAL')
+        slots_data = []
+        if not permanent:
+            slot = ShiftSlot.objects.create(shift=shift, date=self.day, start_time=time(9), end_time=time(17))
+            slots_data = [{'date': slot.date, 'start_time': slot.start_time, 'end_time': slot.end_time}]
+        if kind == 'availability':
+            PharmacistOnboarding.objects.create(user=self.worker, open_to_travel=True, travel_states=['NSW'])
+            UserAvailability.objects.create(user=self.worker, date=self.day, start_time=time(8), end_time=time(18),
+                                            notify_new_shifts=True)
+        else:
+            Membership.objects.create(user=self.worker, pharmacy=self.pharmacy, role='PHARMACIST',
+                employment_type='FULL_TIME' if staff else 'LOCUM', status=Membership.Status.ACCEPTED, is_active=True)
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            if kind == 'availability':
+                announce_availability_matches(shift)
+            else:
+                announce_posted_shift(shift, slots_data, notify_pharmacy_staff=staff, notify_favorite_staff=not staff)
+        self.assertEqual(queue.call_count, 1)
+        self.assertEqual(queue.call_args.args[0], 'users.tasks.send_email_task')
+        return shift, deepcopy(queue.call_args.kwargs['kwargs'])
+
+    def block(self, blocked=True):
+        set_private_worker_block(actor=self.owner, pharmacy_id=self.pharmacy.pk,
+                                 worker_id=self.worker.pk, blocked=blocked)
+
+    def deliver(self, job):
+        # The registered worker runs the exact captured queue payload; only the
+        # provider transport is local. No policy or rendering function is mocked.
+        send_email_task.run(**job)
+
+    def fill(self, shift):
+        slot = shift.slots.get()
+        worker = make_user('PHARMACIST')
+        offer = ShiftOffer.objects.create(shift=shift, slot=slot, user=worker, status=ShiftOffer.Status.ACCEPTED)
+        return ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date,
+            user=worker, source_offer=offer, is_rostered=True)
+
+    def test_posted_email_queued_before_private_block_is_not_sent(self):
+        _shift, job = self.queued('posted')
+        self.block()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_availability_email_queued_before_private_block_is_not_sent(self):
+        _shift, job = self.queued('availability')
+        self.block()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_still_eligible_and_explicitly_unblocked_recipient_keeps_original_email(self):
+        _shift, job = self.queued('posted')
+        self.block()
+        self.block(False)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.worker.email])
+        self.assertEqual(mail.outbox[0].subject, job['subject'])
+        self.assertIn('Private opportunity pharmacy', mail.outbox[0].body)
+
+    def test_still_eligible_availability_match_keeps_original_email(self):
+        _shift, job = self.queued('availability')
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.worker.email])
+        self.assertEqual(mail.outbox[0].subject, job['subject'])
+
+    def test_own_team_employment_alert_is_not_reclassified_as_outside_work(self):
+        _shift, job = self.queued('posted', staff=True)
+        self.block()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_undated_own_team_permanent_advertisement_remains_eligible(self):
+        _shift, job = self.queued('posted', staff=True, permanent=True)
+        self.block()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_fully_booked_post_is_not_a_new_opportunity_at_delivery(self):
+        shift, job = self.queued('posted')
+        self.fill(shift)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_withdrawn_post_is_not_a_new_opportunity_at_delivery(self):
+        shift, job = self.queued('posted')
+        shift.slots.update(unpublished_at=timezone.now())
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_past_post_is_not_a_new_opportunity_at_delivery(self):
+        shift, job = self.queued('posted')
+        shift.slots.update(date=timezone.localdate() - timedelta(days=2))
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_partly_booked_post_with_future_open_work_remains_eligible(self):
+        shift, job = self.queued('posted')
+        self.fill(shift)
+        ShiftSlot.objects.create(shift=shift, date=self.day + timedelta(days=1),
+                                 start_time=time(9), end_time=time(17))
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_availability_match_must_match_an_open_occurrence(self):
+        shift, job = self.queued('availability')
+        self.fill(shift)
+        # Another open date keeps the post active but does not match this worker.
+        ShiftSlot.objects.create(shift=shift, date=self.day + timedelta(days=1),
+                                 start_time=time(9), end_time=time(17))
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_withdrawn_availability_match_is_not_delivered(self):
+        shift, job = self.queued('availability')
+        shift.slots.update(unpublished_at=timezone.now())
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_publicly_hidden_availability_match_is_not_delivered(self):
+        shift, job = self.queued('availability')
+        Shift.objects.filter(pk=shift.pk).update(public_hidden_at=timezone.now())
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_current_account_email_and_membership_are_rechecked(self):
+        _shift, job = self.queued('posted')
+        for field, value in (('is_active', False), ('email', 'changed@example.test'), ('role', 'OTHER_STAFF')):
+            with self.subTest(field=field):
+                original = getattr(self.worker, field)
+                type(self.worker).objects.filter(pk=self.worker.pk).update(**{field: value})
+                self.deliver(job)
+                self.assertEqual(len(mail.outbox), 0)
+                type(self.worker).objects.filter(pk=self.worker.pk).update(**{field: original})
+        Membership.objects.filter(user=self.worker).update(is_active=False)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_availability_opt_out_is_current_at_delivery(self):
+        _shift, job = self.queued('availability')
+        UserAvailability.objects.filter(user=self.worker).update(notify_new_shifts=False)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_current_travel_and_availability_are_rechecked(self):
+        _shift, job = self.queued('availability')
+        PharmacistOnboarding.objects.filter(user=self.worker).update(travel_states=['VIC'])
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+        PharmacistOnboarding.objects.filter(user=self.worker).update(travel_states=['NSW'])
+        UserAvailability.objects.filter(user=self.worker).delete()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_deleted_or_retargeted_opportunity_is_not_delivered(self):
+        shift, job = self.queued('posted')
+        _, other = make_owner_with_pharmacy('Different pharmacy')
+        Shift.objects.filter(pk=shift.pk).update(pharmacy=other)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+        shift.delete()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_legacy_unbound_queue_payload_cannot_guess_a_recipient_from_email(self):
+        _shift, job = self.queued('posted')
+        job['context'].pop('opportunity_scope', None)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_queued_payload_cannot_expand_or_rebind_its_recipient(self):
+        _shift, original = self.queued('posted')
+        for change in ('recipient', 'extra_recipient', 'cc', 'scope'):
+            with self.subTest(change=change):
+                job = deepcopy(original)
+                if change == 'recipient':
+                    job['recipient_list'] = ['other@example.test']
+                elif change == 'extra_recipient':
+                    job['recipient_list'].append('other@example.test')
+                elif change == 'cc':
+                    job['cc'] = ['other@example.test']
+                else:
+                    job['context']['opportunity_scope']['recipient_id'] = self.owner.pk
+                self.deliver(job)
+                self.assertEqual(len(mail.outbox), 0)
+
+    def test_current_private_projection_must_still_authorize_queued_content(self):
+        shift, job = self.queued('availability')
+        Shift.objects.filter(pk=shift.pk).update(post_anonymously=True)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+        Shift.objects.filter(pk=shift.pk).update(post_anonymously=False)
+        Membership.objects.create(user=self.worker, pharmacy=self.pharmacy, role='PHARMACIST',
+            employment_type='FULL_TIME', status=Membership.Status.ACCEPTED, is_active=True)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_missing_delivery_policy_fails_closed_before_smtp(self):
+        _shift, job = self.queued('posted')
+        with mock.patch.dict('notifications.delivery_port._email_policies', {}, clear=True):
+            self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_authority_failure_happens_before_smtp_and_remains_retryable(self):
+        _shift, job = self.queued('posted')
+        with mock.patch('shifts.opportunity_delivery.authorize_opportunity_email', side_effect=RuntimeError('database unavailable')):
+            with self.assertRaisesMessage(RuntimeError, 'database unavailable'):
+                send_email_now(**job)
+        self.assertEqual(len(mail.outbox), 0)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_mandatory_existing_booking_alerts_survive_private_block(self):
+        self.block()
+        for kind in ('booking_confirmed', 'amendment_confirmed', 'acceptance_awaiting_payment'):
+            emit_alert(event_key=f'private-block-control:{kind}', kind=kind,
+                       recipient_ids=[self.worker.pk], action_url='/dashboard/pharmacist/shifts')
+            event = AlertEvent.objects.get(event_key=f'private-block-control:{kind}')
+            deliver_alert_email(event.pk)
+            event.refresh_from_db()
+            self.assertEqual(event.email_status, 'sent')
+        self.assertEqual(len(mail.outbox), 3)

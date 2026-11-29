@@ -265,7 +265,7 @@ def _user_can_travel_to_shift(pref_row, shift):
     distance = haversine_km(float(user_lat), float(user_lon), float(pharm_lat), float(pharm_lon))
     return distance <= float(radius_km)
 
-def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
+def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_only=False):
     """Return open shifts that genuinely fit this worker's declared availability and travel preferences.
 
     This reuses the same availability/location rules used by new-shift notifications so dashboard recommendations
@@ -274,9 +274,10 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
     """
     from shifts.private_blocks import filter_shift_opportunities
     shifts_qs = filter_shift_opportunities(shifts_qs, user)
-    availabilities = list(
-        UserAvailability.objects.filter(user=user).select_related("user")
-    )
+    availability_query = UserAvailability.objects.filter(user=user)
+    if notification_only:
+        availability_query = availability_query.filter(notify_new_shifts=True)
+    availabilities = list(availability_query.select_related("user"))
     if not availabilities:
         return []
 
@@ -301,9 +302,13 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
         if not _user_can_travel_to_shift(pref_row, shift):
             continue
 
+        entries = expand_shift_slots(shift)
+        if notification_only:
+            from shifts.engagement import open_posted_occurrences
+            entries = open_posted_occurrences(shift, entries)
         slot_entries = [
             entry
-            for entry in expand_shift_slots(shift)
+            for entry in entries
             if entry.get("date") and entry["date"] >= today
         ]
         if not slot_entries:
@@ -326,16 +331,15 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
     return matches
 
 
-def announce_posted_shift(
+def _posted_shift_recipients(
     shift,
-    slots_data,
     *,
     notify_pharmacy_staff=False,
     notify_favorite_staff=False,
     notify_chain_members=False,
 ):
     if getattr(shift, 'dedicated_user_id', None):
-        return  # Direct offers notify their recipient through offer_dedicated_shift.
+        return [], set()  # Direct offers notify through offer_dedicated_shift.
     visibility_rules = {
         'FULL_PART_TIME': {'notify_pharmacy_staff'},
         'LOCUM_CASUAL': {'notify_pharmacy_staff', 'notify_favorite_staff'},
@@ -354,7 +358,7 @@ def announce_posted_shift(
         }
         allowed &= anonymous_rules.get(shift.visibility, set())
     if not allowed:
-        return
+        return [], set()
 
     if not notify_pharmacy_staff:
         allowed.discard('notify_pharmacy_staff')
@@ -364,7 +368,7 @@ def announce_posted_shift(
         allowed.discard('notify_chain_members')
 
     if not allowed:
-        return
+        return [], set()
 
     staff_types = {'FULL_TIME', 'PART_TIME', 'CASUAL'}
     favorite_types = {'LOCUM', 'SHIFT_HERO'}
@@ -403,7 +407,7 @@ def announce_posted_shift(
                 recipient_map[user.id] = user
 
     if not recipient_map:
-        return
+        return [], allowed
 
     from shifts.private_blocks import blocked_workers_for_shift
     blocked_ids = set(blocked_workers_for_shift(shift))
@@ -417,6 +421,24 @@ def announce_posted_shift(
         )
         recipients = recipients[:SHIFT_EMAIL_RECIPIENT_CAP]
 
+    return recipients, allowed
+
+
+def _opportunity_scope(shift, user, audiences=()):
+    from shifts.rate_visibility import published_rates_visible
+    return {'recipient_id': user.pk, 'pharmacy_id': shift.pharmacy_id,
+            'audiences': sorted(audiences), 'rates_visible': published_rates_visible(user, shift.pharmacy)}
+
+
+def announce_posted_shift(
+    shift, slots_data, *, notify_pharmacy_staff=False,
+    notify_favorite_staff=False, notify_chain_members=False,
+):
+    recipients, audiences = _posted_shift_recipients(
+        shift, notify_pharmacy_staff=notify_pharmacy_staff,
+        notify_favorite_staff=notify_favorite_staff, notify_chain_members=notify_chain_members,
+    )
+
     for user in recipients:
         ctx = build_shift_email_context(shift, user=user)
         pharmacy_display_name = _get_pharmacy_display_name(shift, user)
@@ -425,6 +447,7 @@ def announce_posted_shift(
             "pharmacy_name": pharmacy_display_name,
             "role_label": shift.get_role_needed_display(),
             "employment_type_label": shift.get_employment_type_display(),
+            "opportunity_scope": _opportunity_scope(shift, user, audiences),
             **slot_meta,
         })
         notification_payload = {
@@ -541,6 +564,7 @@ def announce_availability_matches(shift):
             "pharmacy_name": pharmacy_display_name,
             "role_label": shift.get_role_needed_display(),
             "employment_type_label": shift.get_employment_type_display(),
+            "opportunity_scope": _opportunity_scope(shift, user),
             **slot_meta,
         })
         notification_payload = {

@@ -11,7 +11,7 @@ from billing import utils as billing_utils
 from billing import subscription_grace
 from marketplace import public_sitemap as marketplace_sitemap
 from notifications.receivers import receive_booking_alert
-from notifications.delivery_port import configure_alert_delivery_policy
+from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
 from pharmacy_hub import tag_alerts
 from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
@@ -21,6 +21,7 @@ from shifts.private_block_port import PrivateBlockPolicy, configure_private_bloc
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
 from shifts import talent_availability
+from shifts import opportunity_delivery
 from talent import account_cleanup
 from workforce import award_rates, membership_services, permissions as workforce_permissions
 
@@ -51,6 +52,8 @@ def configure_foundation_services():
     configure_alert_delivery_policy('chat_report_assigned', _live(moderation, 'authorize_report_alert'))
     configure_alert_delivery_policy('subscription_payment_failed', _live(subscription_grace, 'authorize_renewal_alert'))
     configure_alert_delivery_policy('subscription_grace_ended', _live(subscription_grace, 'authorize_renewal_alert'))
+    for template_name in ('emails/shift_posted.html', 'emails/shift_availability_match.html'):
+        configure_email_delivery_policy(template_name, _live(opportunity_delivery, 'authorize_opportunity_email'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )
