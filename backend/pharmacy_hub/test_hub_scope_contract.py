@@ -69,7 +69,7 @@ RECORDED = {'context': {'admin_member': {'groups': ['Night team'],
                         'pharmacies': ['Hub Pharmacy'],
                         'status': 200},
              'locum': {'groups': [],
-                       'hubs': ['public', 'pharmacist'],
+                       'hubs': ['public'],
                        'keys': ['chemisttasker_hubs',
                                 'community_groups',
                                 'default_organization_id',
@@ -93,7 +93,7 @@ RECORDED = {'context': {'admin_member': {'groups': ['Night team'],
                            'pharmacies': ['Hub Pharmacy', 'Sibling Pharmacy'],
                            'status': 200},
              'outsider': {'groups': [],
-                          'hubs': ['public', 'pharmacist'],
+                          'hubs': ['public'],
                           'keys': ['chemisttasker_hubs',
                                    'community_groups',
                                    'default_organization_id',
@@ -141,7 +141,7 @@ RECORDED = {'context': {'admin_member': {'groups': ['Night team'],
                                'pharmacies': [],
                                'status': 200},
              'sibling_staff': {'groups': [],
-                               'hubs': ['public', 'pharmacist'],
+                               'hubs': ['public'],
                                'keys': ['chemisttasker_hubs',
                                         'community_groups',
                                         'default_organization_id',
@@ -153,7 +153,7 @@ RECORDED = {'context': {'admin_member': {'groups': ['Night team'],
                                'pharmacies': ['Sibling Pharmacy'],
                                'status': 200},
              'staff': {'groups': ['Night team'],
-                       'hubs': ['public', 'pharmacist'],
+                       'hubs': ['public'],
                        'keys': ['chemisttasker_hubs',
                                 'community_groups',
                                 'default_organization_id',
@@ -623,16 +623,18 @@ class ResolverAndPermissionTests(HubFixture):
         self.assertEqual(post.author_user_id, org_admin.id)
         self.assertIsNone(post.author_membership_id)
 
-    def test_user_keyed_control_plane_post_uses_real_author_for_tag_notifications(self):
+    def test_user_keyed_control_plane_post_preserves_author_and_durable_tag_alert(self):
+        from notifications.models import AlertEvent
+
         org_admin = self.users["org_admin"]
         self.assertFalse(
             Membership.objects.filter(user=org_admin, pharmacy=self.pharmacy).exists()
         )
 
         with mock.patch(
-            "pharmacy_hub.posts.async_task",
+            "notifications.alerts.queue_alert_email",
             side_effect=RuntimeError("broker unavailable"),
-        ):
+        ) as enqueue, self.captureOnCommitCallbacks(execute=True):
             created = client_for(org_admin).post(
                 HUB + "posts/",
                 {
@@ -645,10 +647,19 @@ class ResolverAndPermissionTests(HubFixture):
             )
         self.assertEqual(created.status_code, 201, created.content)
 
+        post = PharmacyHubPost.objects.get(pk=created.json()["id"])
+        self.assertEqual(post.author_user_id, org_admin.id)
+        self.assertIsNone(post.author_membership_id)
+        event = AlertEvent.objects.get(kind="hub_tag", user=self.users["staff"])
+        self.assertTrue(event.event_key.startswith(f"hub-tag:{post.pk}:"))
+        self.assertEqual(event.email_status, "pending", "A broker failure leaves recoverable delivery evidence")
+        enqueue.assert_called_once_with(event.pk)
         alert = Notification.objects.filter(user=self.users["staff"]).latest("id")
-        expected_author = org_admin.get_full_name().strip() or org_admin.email
-        self.assertIn(expected_author, alert.title)
-        self.assertNotIn("A teammate", alert.title)
+        self.assertEqual(alert.pk, event.notification_id)
+        self.assertEqual(alert.action_url, event.action_url)
+        self.assertEqual(alert.title, "You were mentioned in ChemistTasker")
+        self.assertNotIn(org_admin.email, alert.title + alert.body)
+        self.assertNotIn(post.body, alert.body)
 
     def test_pharmacy_admin_does_not_become_organization_admin(self):
         Resolver = resolver_class()

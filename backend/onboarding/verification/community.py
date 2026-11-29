@@ -5,6 +5,25 @@ pharmacy/team membership. Never manufacture or promote a profile on a read.
 """
 
 
+def can_read_pharmacist_hub(user):
+    """ON-Q02: professional evidence permits reads before unrelated onboarding is done.
+
+    The existing AHPRA flag remains valid without a new provider call; current-number
+    adverse or review evidence overrides it. A failed provider request is ignored by
+    the canonical state reader and does not revoke an earlier verification. Team and
+    organisation hubs have their own membership authority and do not call this gate.
+    """
+    if not (getattr(user, "is_authenticated", False) and user.is_active
+            and getattr(user, "is_otp_verified", False)
+            and str(getattr(user, "role", "") or "").upper() == "PHARMACIST"):
+        return False
+    from onboarding.services.work_profile import current_worker_profile
+    from onboarding.verification.state import ahpra_state
+
+    profile = current_worker_profile(user)
+    return bool(profile and profile.ahpra_verified and ahpra_state(profile)["state"] in ("ok", "pending"))
+
+
 def can_publish_community(user):
     if not (getattr(user, "is_authenticated", False) and user.is_active
             and getattr(user, "is_otp_verified", False)):

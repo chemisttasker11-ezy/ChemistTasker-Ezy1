@@ -77,7 +77,9 @@ def get_user_chemisttasker_hubs(user):
     if top_role == "OWNER":
         hubs.append(CHEMISTTASKER_HUB_DEFINITIONS[PharmacyHubPost.PlatformHub.OWNER])
     elif top_role == "PHARMACIST":
-        hubs.append(CHEMISTTASKER_HUB_DEFINITIONS[PharmacyHubPost.PlatformHub.PHARMACIST])
+        from onboarding.verification.community import can_read_pharmacist_hub
+        if can_read_pharmacist_hub(user):
+            hubs.append(CHEMISTTASKER_HUB_DEFINITIONS[PharmacyHubPost.PlatformHub.PHARMACIST])
     elif top_role == "EXPLORER":
         hubs.append(CHEMISTTASKER_HUB_DEFINITIONS[PharmacyHubPost.PlatformHub.EXPLORER])
     elif top_role == "OTHER_STAFF":
