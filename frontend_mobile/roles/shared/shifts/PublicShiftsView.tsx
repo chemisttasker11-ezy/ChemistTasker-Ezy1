@@ -1,6 +1,7 @@
 // PublicShiftsView - Mobile implementation using ShiftsBoard
 // Mirrors web logic for filters, pagination, and verification gating
 
+import { AwaitingBookingReview } from './AwaitingBookingReview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
@@ -128,6 +129,7 @@ function PublicShiftsBoard({
         activeTabOverride ?? 'browse'
     );
     const [offers, setOffers] = useState<ShiftOffer[]>([]);
+    const [awaitingBookings, setAwaitingBookings] = useState<ShiftOffer[]>([]);
     const [payrollActivationOffers, setPayrollActivationOffers] = useState<ShiftOffer[]>([]);
     const [offersLoading, setOffersLoading] = useState(false);
     const [offersError, setOffersError] = useState(false);
@@ -379,12 +381,14 @@ function PublicShiftsBoard({
         setOffersLoading(true);
         setOffersError(false);
         try {
-            const [pending, accepted] = await Promise.all([
+            const [pending, accepted, awaiting] = await Promise.all([
                 fetchShiftOffersService({ status: 'PENDING' }),
                 fetchShiftOffersService({ status: 'ACCEPTED' }),
+                fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT' }),
             ]);
             if (request !== offersGeneration.current) return;
-            setOffers((pending as ShiftOffer[]).filter(
+            setAwaitingBookings(awaiting.filter((offer) => offer.shiftDetail?.visibility === 'PLATFORM'));
+        setOffers((pending as ShiftOffer[]).filter(
                 (offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'
             ));
             setPayrollActivationOffers(
@@ -690,11 +694,11 @@ function PublicShiftsBoard({
                                     title="No pending offers"
                                     description="When a pharmacy offers you a shift, you confirm it here."
                                     style={styles.state}
-                                />{payrollContent}</ScrollView>
+                                /><AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />{payrollContent}</ScrollView>
                             ) : (
                                 <ShiftsBoard
                                     header={boardHeader}
-                                    footer={payrollContent}
+                                    footer={<><AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />{payrollContent}</>}
                                     title="Offers"
                                     shifts={offerShifts}
                                     loading={offersLoading}

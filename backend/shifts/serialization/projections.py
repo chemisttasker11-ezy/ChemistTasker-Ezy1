@@ -27,6 +27,8 @@ class MyShiftSerializer(serializers.ModelSerializer):
     slots = serializers.SerializerMethodField()
     # Additive worker-only date-specific view. Legacy slots remain unchanged for web callers.
     assigned_occurrences = serializers.SerializerMethodField()
+    booking_changes = serializers.SerializerMethodField()
+    get_booking_changes = ShiftSerializer.get_booking_changes
 
     # Lineitems from service.py
     line_items = serializers.SerializerMethodField()
@@ -47,6 +49,7 @@ class MyShiftSerializer(serializers.ModelSerializer):
             'support_on_shift',
             'slots',
             'assigned_occurrences',
+            'booking_changes',
             'line_items',
             'owner_adjusted_rate',
             'published_rates_visible',
@@ -136,6 +139,7 @@ class SharedShiftSerializer(serializers.ModelSerializer):
         'slot_assignments',
         'pending_payment_slot_ids',
         'payment_options',
+        'booking_changes',
         'reveal_quota',
         'reveal_count',
     }

@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 
 from .models import StripeWebhookEvent
-from .payment_events import handle_charge_refunded, handle_payment_checkout
+from .payment_events import handle_charge_refunded, handle_payment_checkout, REFUND_RETRY_PENDING
 from .paid_fulfillment import PAYROLL_CORRECTION_PENDING
 from .stripe_support import stripe
 from .subscription_events import (
@@ -76,10 +76,10 @@ def receive_stripe_webhook(payload, sig_header):
             delivery.failed_at = None
             delivery.save(update_fields=['event_type', 'status', 'failed_at'])
 
-            pending_correction = _process_stripe_event(event) == PAYROLL_CORRECTION_PENDING
-            if pending_correction:
+            pending_retry = _process_stripe_event(event) in (PAYROLL_CORRECTION_PENDING, REFUND_RETRY_PENDING)
+            if pending_retry:
                 # Commit the paid ledger and retained reservation, but let Stripe
-                # retry this exact event after the existing audited correction.
+                # retry when payroll correction or a refund submission is pending.
                 delivery.status = StripeWebhookEvent.Status.FAILED
                 delivery.failed_at = timezone.now()
                 delivery.processed_at = None
@@ -106,4 +106,4 @@ def receive_stripe_webhook(payload, sig_header):
                 delivery.save(update_fields=['status', 'failed_at'])
         return HttpResponse(status=500)
 
-    return HttpResponse(status=503 if pending_correction else 200)
+    return HttpResponse(status=503 if pending_retry else 200)

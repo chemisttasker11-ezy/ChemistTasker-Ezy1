@@ -181,6 +181,9 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
             or request.data.get("offer_id") or request.data.get("offerId"),
             "offer_ids",
         )
+        from billing.checkout_reservations import validate_full_booking_selection
+        from billing.posted_trial import posted_confirmation_method
+
         try:
             with transaction.atomic():
                 shift = get_object_or_404(
@@ -219,6 +222,9 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
                 selected_occurrences = [offer_occurrence_key(offer) for offer in selected if offer.slot_id]
                 if len(selected_occurrences) != len(set(selected_occurrences)):
                     raise DRFValidationError({"detail": "Select only one candidate per slot."})
+                validate_full_booking_selection(selected, request.data.get('occurrence_ids'))
+                if posted_confirmation_method(shift, selected) in ('own_staff', 'mixed', 'trial', 'pre_live', 'suspension_repost'):
+                    raise DRFValidationError({'detail': 'Confirm fee-waived bookings without spending Pills.'})
                 ledger_entries = finalize_offers_with_pills(user=request.user, shift=shift, offers=selected)
                 expire_competing_offers(shift, selected)
                 outstanding = ShiftOffer.objects.filter(

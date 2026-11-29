@@ -4,6 +4,8 @@ from rest_framework import serializers
 from shifts.models import ShiftCounterOffer, ShiftCounterOfferSlot, ShiftOffer
 from decimal import Decimal
 from organizations.access import CAPABILITY_MANAGE_ROSTER, has_admin_capability
+from shifts.rate_visibility import published_rates_visible
+from shifts.reduced_dates import active_reduced_date_proposal
 from shifts.pharmacy_visibility import should_mask_shift_pharmacy
 from users.presentation import _get_user_short_bio
 from shifts.travel import extract_suburb_from_travel_origin, extract_travel_origin_from_message, TRAVEL_ORIGIN_PREFIX
@@ -228,6 +230,30 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
     shift_detail = ShiftSerializer(source='shift', read_only=True)
     slot_detail = ShiftSlotSerializer(source='slot', read_only=True)
     engagement_terms_preview = serializers.SerializerMethodField()
+    reduced_date_proposal = serializers.SerializerMethodField()
+    booked_occurrences = serializers.SerializerMethodField()
+
+    def get_booked_occurrences(self, obj):
+        from shifts.booking_amendments import amendment_terms
+        from shifts.occurrences import uses_posted_booking_policy
+
+        viewer = getattr(self.context.get('request'), 'user', None)
+        if not uses_posted_booking_policy(obj) or not (
+            getattr(viewer, 'pk', None) == obj.user_id
+            or has_admin_capability(viewer, obj.shift.pharmacy, CAPABILITY_MANAGE_ROSTER)
+        ):
+            return []
+        return [
+            {'assignment_id': assignment.pk, **amendment_terms(assignment)}
+            for assignment in obj.slot_assignments.select_related('slot', 'source_offer').order_by('slot_date', 'pk')
+        ]
+
+    def get_reduced_date_proposal(self, obj):
+        proposal = active_reduced_date_proposal(obj)
+        if not proposal:
+            return None
+        return {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
+
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -238,9 +264,20 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
                 terms = data[field]
                 if isinstance(terms, dict) and 'pharmacy_name' in terms:
                     terms = {**terms, 'pharmacy_name': masked_name}
-                    if 'pharmacy_abn' in terms:
-                        terms['pharmacy_abn'] = None
+                    for field_name in ('pharmacy_abn', 'pharmacy_id', 'booking_site'):
+                        if field_name in terms:
+                            terms[field_name] = None
                     data[field] = terms
+        if not published_rates_visible(user, instance.shift.pharmacy):
+            if data['slot_detail']:
+                data['slot_detail'].pop('rate', None)
+            terms = data.get('engagement_terms_snapshot') or data.get('engagement_terms_preview') or {}
+            if terms.get('booking_source') == 'STAFF':
+                data['offered_rate'] = None
+            else:
+                # The worker's agreed counter-offer is distinct from the advertised rate.
+                if not instance.counter_offer_id:
+                    data['offered_rate'] = None
         return data
 
     def get_engagement_terms_preview(self, obj):
@@ -280,6 +317,8 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'offered_end_time',
             'offered_rate',
             'engagement_terms_preview',
+            'reduced_date_proposal',
+            'booked_occurrences',
             'payment_preference_snapshot',
             'settlement_channel',
             'engagement_kind',
@@ -304,6 +343,8 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'offered_end_time',
             'offered_rate',
             'engagement_terms_preview',
+            'reduced_date_proposal',
+            'booked_occurrences',
             'payment_preference_snapshot',
             'settlement_channel',
             'engagement_kind',

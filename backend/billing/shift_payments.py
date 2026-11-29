@@ -9,16 +9,17 @@ from rest_framework import status
 from rest_framework.response import Response
 from shifts.assignment import check_shift_offer_credentials
 from shifts.finalize import offer_occurrence_key
-from shifts.models import ShiftOffer, ShiftSlotAssignment
+from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 
 from .checkout_context import _shift_checkout_return_urls
 from .fulfillment import _finalize_pending_offers_for_shift, _normalize_offer_ids, _normalize_slot_ids
 from .stripe_support import stripe
 from .subscriptions import get_subscription_for_account as _get_subscription_for_account
-from .utils import BILLING_STATE_FREE_TRIAL, BILLING_STATE_PRE_LIVE
-from .checkout_reservations import prepare_checkout, open_checkout
+from .utils import BILLING_STATE_FREE_TRIAL, BILLING_STATE_PRE_LIVE, user_can_pay_shift_charge_for_pharmacy
+from .checkout_reservations import prepare_checkout, open_checkout, validate_full_booking_selection
+from .posted_trial import claim_free_confirmation, posted_confirmation_method
 from .release_guards import assert_can_create_shift_charge
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, ValidationError
 
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,11 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
     platform = data.get('platform', 'web')
 
     candidate_id = data.get('candidate_id')
+    occurrence_ids = data.get('occurrence_ids')
+    confirmation_method = data.get('confirmation_method')
+    if confirmation_method not in (None, 'trial', 'own_staff', 'pre_live', 'suspension_repost'):
+        raise ValidationError({'confirmation_method': 'Choose a valid confirmation method.'})
+    selected_offers = []
     slot_id = data.get('slot_id')
     slot_ids = _normalize_slot_ids(data.get('slot_ids') or data.get('slotIds'), slot_id)
     offer_ids = _normalize_offer_ids(data.get('offer_ids') or data.get('offerIds'), data.get('offer_id') or data.get('offerId'))
@@ -58,9 +64,38 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
             check_shift_offer_credentials(offer.user, shift, manager=True, schedule_recheck=False)
         slot_ids = sorted(set(selected_slot_ids)) if len(selected_slot_ids) == len(selected_offers) else []
 
-    # --- Honeymoon period / free trial: finalize for free ---
-    if billing_state in [BILLING_STATE_PRE_LIVE, BILLING_STATE_FREE_TRIAL]:
+    if occurrence_ids is not None:
+        validate_full_booking_selection(selected_offers, occurrence_ids)
+    method = posted_confirmation_method(shift, selected_offers)
+    if method == 'mixed':
+        raise ValidationError({'detail': 'Confirm fee-waived dates separately from other dates.'})
+    if not shift.is_roster_container and (method or confirmation_method) and not offer_ids:
+        raise ValidationError({'detail': 'Select accepted offers before confirming a booking.'})
+    from shifts.occurrences import uses_posted_booking_policy
+
+    modern = any(uses_posted_booking_policy(offer) for offer in selected_offers)
+    if modern and method and confirmation_method is None:
+        raise ValidationError({
+            'code': 'explicit_booking_confirmation_required',
+            'detail': 'Choose the fee-free confirmation for these dates.',
+        })
+    if method or confirmation_method or (not modern and billing_state in (BILLING_STATE_PRE_LIVE, BILLING_STATE_FREE_TRIAL)):
         with transaction.atomic():
+            shift = Shift.objects.select_for_update().get(pk=shift.pk)
+            if not user_can_pay_shift_charge_for_pharmacy(user, shift.pharmacy):
+                raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
+            if modern:
+                from shifts.booking import lock_booking_offers, lock_booking_workers
+
+                locked_offers = [
+                    offer for offer in lock_booking_offers(shift, offer_ids=offer_ids)
+                    if offer.pk in offer_ids and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
+                ]
+                if not locked_offers or len(locked_offers) != len(offer_ids):
+                    raise ValidationError({'detail': 'One or more selected offers are unavailable.'})
+                lock_booking_workers({offer.user_id for offer in locked_offers})
+                validate_full_booking_selection(locked_offers, occurrence_ids)
+                method = claim_free_confirmation(shift, locked_offers, confirmation_method)
             finalized_count, finalized_offers = _finalize_pending_offers_for_shift(
                 shift,
                 candidate_id=candidate_id,
@@ -81,20 +116,13 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
                 paid_by=user,
                 payment_method="free",
             ), robust=True)
-        if billing_state == BILLING_STATE_PRE_LIVE:
-            return Response({
-                'free': True,
-                'billing_state': billing_state,
-                'finalized_offers': finalized_count,
-                'message': 'Payments not active yet - shift confirmed for free.',
-            })
         return Response({
             'free': True,
-            'billing_state': billing_state,
+            'billing_state': BILLING_STATE_FREE_TRIAL if method == 'trial' else billing_state,
+            'confirmation_method': method,
             'finalized_offers': finalized_count,
-            'message': 'Free trial applied - shift confirmed for free.',
+            'message': 'Booking confirmed.',
         })
-
 
     # The legacy PRE_LIVE/FREE_TRIAL flow legitimately confirms a whole
     # shift without a selector; paid Stripe checkout must have a bounded
@@ -150,6 +178,8 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
                 'quantity': len(offer_ids),
             }],
             'mode': 'payment',
+            'booking_occurrences': occurrence_ids,
+            'price_locum_days': is_locum and not is_subscriber and not shift.is_roster_container,
             'success_url': success_url,
             'cancel_url': cancel_url,
             'metadata': {

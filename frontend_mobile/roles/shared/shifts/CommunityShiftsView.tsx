@@ -1,6 +1,7 @@
 // CommunityShiftsView - Mobile implementation using ShiftsBoard
 // Mirrors web logic for filters, pagination, and rejections
 
+import { AwaitingBookingReview } from './AwaitingBookingReview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -136,6 +137,7 @@ function CommunityShiftsBoard({
         activeTabOverride ?? 'browse'
     );
     const [offers, setOffers] = useState<ShiftOffer[]>([]);
+    const [awaitingBookings, setAwaitingBookings] = useState<ShiftOffer[]>([]);
     const [offersLoading, setOffersLoading] = useState(false);
     const [offersError, setOffersError] = useState(false);
     const [termsState, setTermsState] = useState<TermsAcceptanceState>(() => createTermsAcceptanceState());
@@ -397,9 +399,13 @@ function CommunityShiftsBoard({
         setOffersLoading(true);
         setOffersError(false);
         try {
-            const pending = await fetchShiftOffersService({ status: 'PENDING' });
+            const [pending, awaiting] = await Promise.all([
+          fetchShiftOffersService({ status: 'PENDING' }),
+          fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT' }),
+        ]);
             if (request !== offersGeneration.current) return;
-            setOffers((pending as ShiftOffer[]).filter((offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'));
+            setAwaitingBookings(awaiting.filter((offer) => offer.shiftDetail?.visibility !== 'PLATFORM'));
+        setOffers((pending as ShiftOffer[]).filter((offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'));
         } catch (err) {
             if (request !== offersGeneration.current) return;
             console.error('Failed to load offers', err);
@@ -600,9 +606,10 @@ function CommunityShiftsBoard({
                         title="No offers yet"
                         description="When a pharmacy offers you a shift, you confirm it here."
                         style={styles.state}
-                    /></ScrollView>
+                    /><AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} /></ScrollView>
                 ) : (
                         <ShiftsBoard
+                            footer={<AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />}
                             header={boardHeader}
                             title="Offers"
                             shifts={offerShifts}

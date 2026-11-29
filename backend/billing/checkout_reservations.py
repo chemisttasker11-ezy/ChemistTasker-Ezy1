@@ -9,16 +9,22 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
+from shifts.assignment import check_shift_offer_credentials
+from shifts.booking import ensure_worker_booking_available, lock_booking_offers, lock_booking_workers
+from shifts.engagement import shift_engagement_terms_version
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers, resolve_current_index
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import notify_shift_users, shift_manager_recipients
 from shifts.payment_deadlines import offer_payment_deadline
 from shifts.pricing import expand_shift_slots
-from shifts.occurrences import accepted_occurrences
+from shifts.occurrences import accepted_occurrences, booking_occurrence_id, uses_posted_booking_policy
 from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
-from .checkout_prices import FULFILLMENT_PRICES
+from .checkout_prices import FULFILLMENT_PRICES, locum_fulfillment_line_item
+from .utils import user_can_pay_shift_charge_for_pharmacy
+
+BOOKING_POLICY = "posted-v1"
 
 log = logging.getLogger(__name__)
 
@@ -43,9 +49,11 @@ def occurrence_keys(offer):
     return result or {f"{offer.shift_id}:whole"}
 
 
-def selection_fingerprint(offers):
+def selection_fingerprint(offers, *, freeze_terms=False):
     selection = {str(offer.pk): {'worker': offer.user_id, 'shift': offer.shift_id,
-                               'occurrences': sorted(occurrence_keys(offer))} for offer in offers}
+                               'occurrences': sorted(occurrence_keys(offer)),
+                               **({'terms': shift_engagement_terms_version(offer.engagement_terms_snapshot)}
+                                  if freeze_terms else {})} for offer in offers}
     return sha256(json.dumps(selection, sort_keys=True).encode()).hexdigest()
 
 
@@ -74,21 +82,42 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
     fingerprint = sha256(json.dumps(parameters, sort_keys=True, default=str).encode()).hexdigest()
     with transaction.atomic(durable=True):
         shift = Shift.objects.select_for_update().get(pk=shift_id)
+        if not user_can_pay_shift_charge_for_pharmacy(actor, shift.pharmacy):
+            raise ValidationError('You no longer have permission to confirm this booking.')
         release_cancelled_paid_work(shift.pk)
-        offers = list(ShiftOffer.objects.select_for_update(of=("self",)).filter(
-            shift=shift, pk__in=offer_ids, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
-        ).select_related("shift").order_by("pk"))
+        locked = lock_booking_offers(shift, offer_ids=offer_ids)
+        offers = [offer for offer in locked if offer.pk in offer_ids
+                  and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT]
+        lock_booking_workers({offer.user_id for offer in offers})
         if len(offers) != len(offer_ids):
             raise ValidationError("The selected offers changed. Refresh before checkout.")
         now = timezone.now()
         if any(offer.pay_by_at and offer.pay_by_at <= now for offer in offers):
             raise CheckoutConflict("The payment deadline has passed. Refresh the shift.")
+        explicit_occurrences = parameters.pop('booking_occurrences', None)
+        validate_full_booking_selection(offers, explicit_occurrences)
+        posted = all(uses_posted_booking_policy(offer) for offer in offers)
+        if posted:
+            parameters['metadata']['booking_policy'] = BOOKING_POLICY
+        price_locum_days = parameters.pop('price_locum_days', False)
         requested = set()
+        work_dates = {}  # One booking per worker on this post (owner decision 14).
         for offer in offers:
+            if posted:
+                check_shift_offer_credentials(offer.user, shift, manager=True, schedule_recheck=False)
+                ensure_worker_booking_available(offer)
+                assert_occurrences_open(shift, offer)
             keys = occurrence_keys(offer)
             if requested & keys:
                 raise ValidationError("Select only one payable offer for each occurrence.")
             requested |= keys
+            work_dates.setdefault(offer.user_id, set()).update(
+                row['date'] for row in accepted_occurrences(offer, expand_shift_slots(shift)))
+        if posted and price_locum_days and any(work_dates.values()):
+            parameters['line_items'] = [
+                locum_fulfillment_line_item(len(days)) for _, days in sorted(work_dates.items()) if days
+            ]
+        selection_hash = selection_fingerprint(offers, freeze_terms=posted)
         active = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk)
                       .exclude(state=FulfillmentCheckout.State.EXPIRED).order_by("created_at"))
         for attempt in active:
@@ -100,8 +129,12 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
                             or set(offer_ids) & set(attempt.offer_ids))
             if not overlaps:
                 continue
-            if attempt.offer_ids == sorted(offer_ids) and attempt.parameter_hash == fingerprint:
+            old_hash = attempt.parameters.get('metadata', {}).get('fulfillment_selection_hash')
+            if (attempt.offer_ids == sorted(offer_ids) and attempt.parameter_hash == fingerprint
+                    and old_hash == selection_hash):
                 return attempt
+            if posted:
+                continue
             raise CheckoutConflict({
                 "detail": "An overlapping checkout already exists. Complete or explicitly expire it before changing the selection or platform.",
                 "checkout_id": str(attempt.pk),
@@ -109,11 +142,13 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         attempt = FulfillmentCheckout.objects.create(
             shift=shift, original_shift_id=shift.pk, actor=actor,
             offer_ids=sorted(offer_ids), parameters=parameters, parameter_hash=fingerprint,
-            expected_amount_cents=sum(FULFILLMENT_PRICES[row['price']] * row['quantity']
-                                      for row in parameters['line_items']),
+            expected_amount_cents=sum(
+                (row['price_data']['unit_amount'] if 'price_data' in row else FULFILLMENT_PRICES[row['price']])
+                * row['quantity'] for row in parameters['line_items']
+            ),
         )
         attempt.parameters["metadata"]["fulfillment_checkout_id"] = str(attempt.pk)
-        attempt.parameters["metadata"]["fulfillment_selection_hash"] = selection_fingerprint(offers)
+        attempt.parameters["metadata"]["fulfillment_selection_hash"] = selection_hash
         attempt.save(update_fields=["parameters", "updated_at"])
         FulfillmentReservation.objects.bulk_create([
             FulfillmentReservation(checkout=attempt, occurrence_key=key) for key in sorted(requested)
@@ -243,11 +278,17 @@ def release_expired_offer(shift, offer):
     """End an expired reservation and keep its original audience under the shift lock."""
     offer.status = ShiftOffer.Status.EXPIRED
     offer.save(update_fields=['status', 'updated_at'])
-    tiers = allowed_tiers(shift.pharmacy)
-    wider_tiers = tiers[resolve_current_index(shift, tiers) + 1:]
-    if wider_tiers:
-        Shift.objects.filter(pk=shift.pk).update(**{ESCALATION_FIELD_MAP[tier]: None for tier in wider_tiers})
+    if not uses_posted_booking_policy(offer):
+        tiers = allowed_tiers(shift.pharmacy)
+        wider_tiers = tiers[resolve_current_index(shift, tiers) + 1:]
+        if wider_tiers:
+            Shift.objects.filter(pk=shift.pk).update(**{ESCALATION_FIELD_MAP[tier]: None for tier in wider_tiers})
     recipients = {user.pk: user for user in [offer.user, *shift_manager_recipients(shift)]}
+    from shifts.events import booking_catalogue_handles_delivery, publish_booking_alert
+    if booking_catalogue_handles_delivery():
+        from shifts.events import publish_offer_alert
+        publish_offer_alert(event_key=f'offer:{offer.pk}:payment-expired', kind='offer_expired', offer=offer)
+        return
     notify_shift_users(recipients.values(), shift=shift, title="Shift payment deadline passed",
                        body="The payment deadline passed and the reservation was released.",
                        kind="shift_payment_expired", payload={'offer_id': offer.pk}, deliver_on_commit=True)
@@ -314,6 +355,34 @@ def expire_unreconciled_checkout(attempt):
         current.reservations.update(active=False)
 
 
+def validate_full_booking_selection(offers, occurrence_ids):
+    if occurrence_ids is None:
+        return
+    if not isinstance(occurrence_ids, dict) or set(occurrence_ids) != {str(offer.pk) for offer in offers}:
+        raise ValidationError({'occurrence_ids': 'Choose exact occurrences for every selected offer.'})
+    for offer in offers:
+        selected = occurrence_ids[str(offer.pk)]
+        accepted = {booking_occurrence_id(row) for row in accepted_occurrences(offer, expand_shift_slots(offer.shift))}
+        if (not isinstance(selected, list) or any(not isinstance(value, str) for value in selected)
+                or len(selected) != len(set(selected)) or set(selected) != accepted):
+            raise ValidationError({
+                'code': 'worker_date_consent_required',
+                'detail': 'Ask the worker to agree to revised dates before confirming fewer occurrences.',
+            })
+
+
+def assert_occurrences_open(shift, offer):
+    wanted = occurrence_keys(offer)
+    booked = {
+        f'{shift.pk}:{row.slot_id}:{row.slot_date or row.slot.date}'
+        for row in shift.slot_assignments.select_related('slot')
+    }
+    if wanted & booked or (f'{shift.pk}:whole' in wanted and shift.offers.filter(
+        status=ShiftOffer.Status.ACCEPTED,
+    ).exists()):
+        raise ValidationError({'code': 'booking_selection_unavailable', 'detail': 'The selection is already booked.'})
+
+
 def guard_fulfillment(*, offer, checkout_id=None, payment_completed_at=None):
     """Called under the booking owner's shift lock, including free/pill booking."""
     if (checkout_id is None and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
@@ -326,14 +395,19 @@ def guard_fulfillment(*, offer, checkout_id=None, payment_completed_at=None):
         state=FulfillmentCheckout.State.EXPIRED,
     ):
         if checkout_id is not None and str(attempt.pk) == str(checkout_id):
-            expected = attempt.parameters.get('metadata', {}).get('fulfillment_selection_hash')
+            metadata = attempt.parameters.get('metadata', {})
+            expected = metadata.get('fulfillment_selection_hash')
+            posted = metadata.get('booking_policy') == BOOKING_POLICY
             selected = ShiftOffer.objects.filter(shift_id=offer.shift_id, pk__in=attempt.offer_ids).select_related('shift')
             if (offer.status not in (ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT, ShiftOffer.Status.ACCEPTED)
                     or offer.pk not in attempt.offer_ids or not keys <= set(attempt.reservations.filter(active=True)
-                    .values_list('occurrence_key', flat=True)) or (expected and selection_fingerprint(selected) != expected)):
+                    .values_list('occurrence_key', flat=True)) or (expected and selection_fingerprint(selected, freeze_terms=posted) != expected)):
                 raise ValidationError({'code': 'checkout_selection_changed',
                                        'detail': 'The accepted work changed after checkout. Reconcile the original payment.'})
             continue
+        if (attempt.parameters.get('metadata', {}).get('booking_policy') == BOOKING_POLICY
+                and attempt.state != FulfillmentCheckout.State.COMPLETE):
+            continue  # An open payment link does not own the posted work.
         active = set(attempt.reservations.filter(active=True).values_list("occurrence_key", flat=True))
         if (attempt.state == FulfillmentCheckout.State.COMPLETE and offer.pk in attempt.offer_ids
                 and keys <= active):
@@ -360,19 +434,20 @@ def bind_paid_checkout(session, metadata, payment):
         return attempt, "unknown_checkout_binding"
     expected = attempt.parameters.get("metadata", {})
     for field in ("shift_id", "type", "offer_ids", "slot_ids", "slot_id", "candidate_id", "owner_user_id",
-                  "organization_id", "billing_contact_user_id", "billing_scope", "actor_user_id", "fulfillment_selection_hash"):
+                  "organization_id", "billing_contact_user_id", "billing_scope", "actor_user_id", "booking_policy",
+                  "fulfillment_selection_hash"):
         normalize = lambda value: "" if value is None else str(value)
         if normalize(expected.get(field)) != normalize(metadata.get(field)):
             return attempt, "checkout_metadata_mismatch"
     session_id = stripe_object_value(session, "id")
-    if not session_id or attempt.stripe_session_id not in (None, session_id):
-        return attempt, "checkout_session_mismatch"
     if stripe_object_value(session, "currency") != "aud":
         return attempt, "checkout_currency_mismatch"
     if stripe_object_value(session, "amount_total") != attempt.expected_amount_cents:
         return attempt, "checkout_amount_mismatch"
     if attempt.payment_id not in (None, payment.pk):
         return attempt, "duplicate_paid_checkout_intent"
+    if not session_id or attempt.stripe_session_id not in (None, session_id):
+        return attempt, "checkout_session_mismatch"
     attempt.stripe_session_id = session_id
     attempt.payment = payment
     attempt.state = FulfillmentCheckout.State.COMPLETE

@@ -1,3 +1,4 @@
+import { AwaitingBookingReview } from './AwaitingBookingReview';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Typography, Snackbar, Alert, Box, Button, Chip, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -113,6 +114,7 @@ export default function PublicShiftsPage({
     activeTabOverride ?? 'browse'
   );
   const [offers, setOffers] = useState<ShiftOffer[]>([]);
+  const [awaitingBookings, setAwaitingBookings] = useState<ShiftOffer[]>([]);
   const [payrollActivationOffers, setPayrollActivationOffers] = useState<ShiftOffer[]>([]);
   const [offersLoading, setOffersLoading] = useState(false);
   const [termsOffers, setTermsOffers] = useState<ShiftOffer[]>([]);
@@ -370,10 +372,12 @@ export default function PublicShiftsPage({
   const loadOffers = useCallback(async () => {
     setOffersLoading(true);
     try {
-      const [pending, accepted] = await Promise.all([
+      const [pending, accepted, awaiting] = await Promise.all([
         fetchShiftOffersService({ status: 'PENDING' }),
         fetchShiftOffersService({ status: 'ACCEPTED' }),
+        fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT' }),
       ]);
+      setAwaitingBookings(awaiting.filter((offer) => offer.shiftDetail?.visibility === 'PLATFORM'));
       setOffers(pending as ShiftOffer[]);
       setPayrollActivationOffers(
         (accepted as ShiftOffer[]).filter((offer) => {
@@ -577,6 +581,8 @@ export default function PublicShiftsPage({
                   showAllSlots
                 />
               )}
+
+              <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />
 
               {payrollActivationOffers.length > 0 && (
                 <Box>

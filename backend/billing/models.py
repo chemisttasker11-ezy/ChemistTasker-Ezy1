@@ -104,6 +104,7 @@ class ShiftPayment(models.Model):
     paid_at = models.DateTimeField(blank=True, null=True)
     reconciliation_required = models.BooleanField(default=False)
     reconciliation_reason = models.CharField(max_length=160, blank=True)
+    stripe_refund_id = models.CharField(max_length=255, blank=True)
 
     class Meta:
         constraints = [
@@ -179,5 +180,18 @@ class FulfillmentReservation(models.Model):
     active = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["occurrence_key"], condition=models.Q(active=True),
-                                                name="billing_one_active_fulfillment")]
+        indexes = [models.Index(fields=['occurrence_key', 'active'], name='billing_reservation_occ_active')]
+
+
+class PostedTrialUsage(models.Model):
+    """One consumed shift-day remains counted even if its assignment is cancelled."""
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE, related_name='posted_trial_usage')
+    original_shift_id = models.PositiveBigIntegerField()
+    work_date = models.DateField()
+    confirmed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['pharmacy', 'original_shift_id', 'work_date'],
+                                    name='billing_trial_shift_work_date'),
+        ]

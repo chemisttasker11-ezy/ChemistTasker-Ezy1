@@ -19,6 +19,7 @@ import {
     normalizeShiftWorkProfile,
     payShiftWithPills,
     chargeShiftFulfillment,
+    postedBookingSelection,
     resumeFulfillmentCheckout,
     expireFulfillmentCheckout,
     buzzShiftOffer,
@@ -215,7 +216,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         paymentBusyRef.current = true;
         setPillPayingShiftId(shift.id);
         try {
-            const res = await payShiftWithPills(shift.id, offerIds);
+            const res = await payShiftWithPills(shift.id, offerIds, postedBookingSelection(shift, offerIds).occurrenceIds);
             if (!current()) return;
             showSnackbar(res?.detail || 'Shift paid with pills.');
             await loadShifts();
@@ -239,7 +240,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         const current = () => paymentContextRef.current === requestedContext;
         paymentBusyRef.current = true;
         try {
-            const res = await chargeShiftFulfillment(shift.id, { offerIds, platform: 'mobile' });
+            const res = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds), platform: 'mobile' });
             if (!current()) return;
             if (res?.url) {
                 await Linking.openURL(res.url);
@@ -263,7 +264,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                         } else {
                             await expireFulfillmentCheckout(shift.id, data.checkout_id);
                             if (!current()) return;
-                            const result = await chargeShiftFulfillment(shift.id, { offerIds, platform: 'mobile' });
+                            const result = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds), platform: 'mobile' });
                             if (!current()) return;
                             if (result.url) await Linking.openURL(result.url);
                             else { showSnackbar(result.message || 'Checkout updated.'); await loadShifts(); }

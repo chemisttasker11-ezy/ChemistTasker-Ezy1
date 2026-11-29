@@ -147,8 +147,8 @@ class AhpraAccessTests(TestCase):
         Membership.objects.create(user=self.user, pharmacy=pharmacy, role='PHARMACIST', employment_type='FULL_TIME',
                                   is_active=True, status=Membership.Status.ACCEPTED)
         internal_shift, _, internal = make_assignment(pharmacy, owner, self.user, timezone.localdate() + timedelta(days=2))
-        internal_shift.visibility = 'FULL_PART_TIME'
-        internal_shift.save(update_fields=['visibility'])
+        internal_shift.is_roster_container = True
+        internal_shift.save(update_fields=['is_roster_container'])
         with patch('notifications.services.notify_users') as notify, \
                 patch('shifts.cancellation.notify_shift_managers', return_value=[owner]) as managers, \
                 patch('users.task_dispatch.async_task') as email, patch('shifts.cancellation.async_task', new=email), \
@@ -194,8 +194,8 @@ class AhpraAccessTests(TestCase):
         Membership.objects.create(user=self.user, pharmacy=pharmacy, role='PHARMACIST', employment_type='FULL_TIME',
                                   is_active=True, status=Membership.Status.ACCEPTED)
         internal_shift, _, internal = make_assignment(pharmacy, owner, self.user, timezone.localdate() + timedelta(days=2))
-        internal_shift.visibility = 'FULL_PART_TIME'
-        internal_shift.save(update_fields=['visibility'])
+        internal_shift.is_roster_container = True
+        internal_shift.save(update_fields=['is_roster_container'])
         with patch('shifts.cancellation.notify_shift_managers', return_value=[owner]) as managers, \
                 patch('shifts.cancellation.async_task') as email, patch('users.task_dispatch.async_task') as worker_email:
             with self.captureOnCommitCallbacks(execute=True):

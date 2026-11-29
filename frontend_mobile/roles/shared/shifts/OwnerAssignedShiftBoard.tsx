@@ -1,4 +1,5 @@
-﻿/*  */import React, { useState } from 'react';
+﻿import { BookingChanges } from './BookingChanges';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import {
   Button,
@@ -373,6 +374,10 @@ export default function OwnerAssignedShiftBoard({
                                             );
                                         })}
                                     </View>
+                                    {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
+                    <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+                      change={change} side='manager' />
+                ))}
                                 </>
                             )}
                         </Card.Content>

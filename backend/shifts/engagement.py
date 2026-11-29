@@ -328,13 +328,24 @@ def _offer_occurrences(shift, offer=None):
                 or getattr(shift, "fixed_rate", None) is not None
             ) else None,
         }]
+    from shifts.pricing import expand_shift_slots
+
+    rows = expand_shift_slots(shift)
+    if offer and not shift.is_roster_container:
+        from organizations.timezone import get_pharmacy_timezone
+
+        now = timezone.now()
+        zone = get_pharmacy_timezone(shift.pharmacy)
+        rows = [row for row in rows if datetime.combine(row['date'], row['start_time'], zone) > now]
+        assigned = set(shift.slot_assignments.values_list('slot_id', 'slot_date'))
+        rows = [row for row in rows if (row['slot'].pk, row['date']) not in assigned]
     return [{
-        "slot_id": slot.id,
-        "date": str(slot.date),
-        "start_time": str(slot.start_time),
-        "end_time": str(slot.end_time),
-        "agreed_rate": str(getattr(shift, "fixed_rate", None)) if getattr(shift, "fixed_rate", None) is not None else None,
-    } for slot in shift.slots.all()]
+        "slot_id": row['slot'].pk,
+        "date": str(row['date']),
+        "start_time": str(row['start_time']),
+        "end_time": str(row['end_time']),
+        "agreed_rate": _money(row['slot'].rate if row['slot'].rate is not None else shift.fixed_rate),
+    } for row in rows]
 
 
 
@@ -615,7 +626,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
         engagement_public_ids = []
         routed_occurrences = []
         for occurrence in occurrences:
-            routed = dict(occurrence)
+            routed = {**occurrence, "agreed_rate": None}
             if payroll_enabled:
                 assignment_defaults = staff_assignment_defaults(
                     user=user,

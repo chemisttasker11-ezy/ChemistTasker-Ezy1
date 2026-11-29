@@ -142,8 +142,26 @@ def worker_interests_url(user) -> str:
 
 def build_offer_shift_details(shift, offer=None, *, recipient=None):
     pharmacy_name = shift_pharmacy_name(shift, recipient) if recipient is not None else shift.pharmacy.name
+    from shifts.rate_visibility import published_rates_visible
+    from shifts.occurrences import accepted_occurrences
+
     slots = []
-    if offer and getattr(offer, "offered_slot_date", None):
+    terms = getattr(offer, 'engagement_terms_snapshot', None) or {}
+    if terms.get('booking_occurrence_ids'):
+        occurrence_terms = {(row['slot_id'], row['date']): row for row in terms.get('occurrences', [])}
+        for entry in accepted_occurrences(offer, expand_shift_slots(shift)):
+            row = occurrence_terms.get((entry['slot'].pk, str(entry['date'])), {})
+            start = offer.offered_start_time or entry['start_time']
+            end = offer.offered_end_time or entry['end_time']
+            slots.append({
+                "pharmacy_name": pharmacy_name,
+                "date": _format_slot_date(entry['date']),
+                "start_time": _format_slot_time(start),
+                "end_time": _format_slot_time(end),
+                "time_range": _format_slot_time_range(start, end),
+                "rate": _format_rate(row.get('agreed_rate')),
+            })
+    elif offer and getattr(offer, "offered_slot_date", None):
         slots.append({
             "pharmacy_name": pharmacy_name,
             "date": _format_slot_date(offer.offered_slot_date),
@@ -173,6 +191,10 @@ def build_offer_shift_details(shift, offer=None, *, recipient=None):
                 "time_range": _format_slot_time_range(entry.get("start_time"), entry.get("end_time")),
                 "rate": _format_rate(getattr(slot, "rate", None) if slot else getattr(shift, "fixed_rate", None)),
             })
+
+    if recipient is not None and not published_rates_visible(recipient, shift.pharmacy):
+        for slot in slots:
+            slot['rate'] = ''
 
     summary_parts = []
     for slot in slots[:3]:
@@ -293,6 +315,9 @@ def send_shift_payment_finalized_notifications(*, shift, offers, paid_by=None, p
     finalized_offers = [offer for offer in offers if offer and getattr(offer, "user_id", None)]
     if not finalized_offers:
         return
+    from shifts.events import booking_catalogue_handles_delivery
+    if not shift.is_roster_container and booking_catalogue_handles_delivery():
+        return  # The booking event owns the confirmation and displacement notices.
 
     owner_user = paid_by or getattr(shift, "created_by", None) or getattr(getattr(shift.pharmacy, "owner", None), "user", None)
     method_key = str(payment_method).lower()
@@ -311,6 +336,7 @@ def send_shift_payment_finalized_notifications(*, shift, offers, paid_by=None, p
             kind="shift_payment_finalized_worker",
             payload={
                 "offer_id": offer.id,
+                "occurrence_ids": (offer.engagement_terms_snapshot or {}).get('booking_occurrence_ids', []),
                 "status": offer.status,
                 "payment_method": payment_label,
                 **details,

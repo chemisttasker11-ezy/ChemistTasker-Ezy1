@@ -18,8 +18,8 @@ from django.utils import timezone
 from shifts.pricing import expand_shift_slots
 from shifts.booking import ensure_worker_booking_available, lock_booking_workers, lock_offer_for_acceptance
 from shifts.finalize import finalize_shift_offer
-from shifts.events import payroll_activated
-from shifts.payment_deadlines import offer_payment_deadline
+from shifts.events import payroll_activated, publish_booking_alert
+from shifts.payment_deadlines import offer_payment_deadline, posted_offer_deadline
 from shifts.payroll import activation_work_dates
 from shifts.emails import (
     active_shift_url_for_user,
@@ -183,10 +183,12 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
 
     def list(self, request, *args, **kwargs):
         now = timezone.now()
-        ShiftOffer.objects.filter(status=ShiftOffer.Status.PENDING, expires_at__lt=now).update(
-            status=ShiftOffer.Status.EXPIRED,
-            updated_at=now,
-        )
+        from shifts.events import publish_offer_expired
+        for offer in ShiftOffer.objects.filter(status=ShiftOffer.Status.PENDING, expires_at__lt=now):
+            if ShiftOffer.objects.filter(pk=offer.pk, status=ShiftOffer.Status.PENDING, expires_at__lt=now).update(
+                status=ShiftOffer.Status.EXPIRED, updated_at=now,
+            ):
+                publish_offer_expired(offer)
         return super().list(request, *args, **kwargs)
 
     def _resolve_owner_recipient(self, shift):
@@ -352,12 +354,18 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         if offer.expires_at and offer.expires_at <= now:
             offer.status = ShiftOffer.Status.EXPIRED
             offer.save(update_fields=['status', 'updated_at'])
+            from shifts.events import publish_offer_expired
+            publish_offer_expired(offer)
             return Response({'detail': 'Offer has expired.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if not _user_can_perform_shift_role(offer.user, shift.role_needed):
             return Response({'detail': 'Your role does not cover this shift.'}, status=status.HTTP_400_BAD_REQUEST)
         slot_obj = offer.slot
-        if slot_obj is None:
+        if not shift.is_roster_container:
+            locked = slot_obj is not None and slot_locked_for_shift_offer(
+                shift=shift, slot=slot_obj, slot_date=offer.offered_slot_date,
+            )
+        elif slot_obj is None:
             locked = shift.slot_assignments.exists() or shift.offers.filter(
                 status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
             ).exclude(pk=offer.pk).exists()
@@ -401,6 +409,12 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         assignment_rates = []
         billing_state = get_billing_state_for_pharmacy(shift.pharmacy, acting_user=request.user)
         requires_payment = billing_state == BILLING_STATE_PAYMENT_REQUIRED
+        requires_manager_confirmation = requires_payment or not shift.is_roster_container
+        if not shift.is_roster_container:
+            rows = accepted_terms.get('occurrences') or []
+            if not rows and shift.slots.exists():
+                return Response({'detail': 'This offer has no open occurrences.'}, status=status.HTTP_409_CONFLICT)
+            accepted_terms['booking_occurrence_ids'] = [f"{row['slot_id']}:{row['date']}" for row in rows]
 
         with transaction.atomic():
             notify_worker_credentials(shift, request.user, credentials)
@@ -419,10 +433,22 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                 "updated_at",
             ])
 
-            if requires_payment:
+            if requires_manager_confirmation:
                 offer.status = ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
-                offer.pay_by_at = offer_payment_deadline(offer, timezone.now())
+                if shift.is_roster_container:
+                    offer.pay_by_at = offer_payment_deadline(offer, now)
+                else:
+                    deadline = posted_offer_deadline(shift, now, slot_id=offer.slot_id,
+                        work_date=offer.offered_slot_date, start_time=offer.offered_start_time)
+                    offer.pay_by_at = min(deadline, offer.expires_at or deadline)
                 offer.save(update_fields=['status', 'pay_by_at', 'updated_at'])
+                from shifts.notifications import shift_manager_recipients
+
+                from shifts.events import publish_active_shift_alert
+                publish_active_shift_alert(
+                    event_key=f'offer:{offer.pk}:accepted', kind='acceptance_awaiting_payment',
+                    users=shift_manager_recipients(shift), shift=shift,
+                )
                 if shift.payment_status != 'PENDING':
                     shift.payment_status = 'PENDING'
                     shift.save(update_fields=['payment_status'])
@@ -445,12 +471,16 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                     ).exclude(id=offer.id).update(status=ShiftOffer.Status.EXPIRED, updated_at=timezone.now())
 
         def send_acceptance_notifications():
+            from shifts.events import booking_catalogue_handles_delivery
+
+            if requires_manager_confirmation and booking_catalogue_handles_delivery():
+                return
             def enqueue_confirmation_email(**kwargs):
                 def enqueue():
                     async_task('users.tasks.send_async_email', **kwargs)
                 transaction.on_commit(enqueue, robust=True)
 
-            if not requires_payment:
+            if not requires_manager_confirmation:
                 send_shift_payment_finalized_notifications(
                     shift=shift,
                     offers=[offer],
@@ -463,13 +493,13 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                 offer_details = build_offer_shift_details(shift, offer, recipient=offer.user)
                 pharmacy_display = offer_details["pharmacy_name"]
                 ctx.update(offer_details)
-                ctx["shift_link"] = worker_offer_url(offer.user, shift, offer) if requires_payment else active_shift_url_for_user(offer.user, shift)
-                ctx["payment_required"] = requires_payment
+                ctx["shift_link"] = worker_offer_url(offer.user, shift, offer) if requires_manager_confirmation else active_shift_url_for_user(offer.user, shift)
+                ctx["payment_required"] = requires_manager_confirmation
                 ctx["rate"] = offer_details["slot_details"][0].get("rate") if offer_details["slot_details"] else ""
-                worker_title = "Offer accepted - owner payment pending" if requires_payment else "Shift confirmed"
+                worker_title = "Offer accepted - manager confirmation pending" if requires_manager_confirmation else "Shift confirmed"
                 worker_body = (
-                    f"Thanks for confirming. The owner must complete payment before you are locked in. {offer_details['shift_summary']}"
-                    if requires_payment
+                    f"Thanks for confirming. The manager must confirm this booking. {offer_details['shift_summary']}"
+                    if requires_manager_confirmation
                     else f"You are confirmed for a shift at {pharmacy_display}. {offer_details['shift_summary']}"
                 )
                 notify_shift_users(
@@ -477,19 +507,19 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                     shift=shift,
                     title=worker_title,
                     body=worker_body,
-                    kind="shift_confirmed",
+                    kind="shift_acceptance_awaiting_confirmation" if requires_manager_confirmation else "shift_confirmed",
                     payload={
                         "offer_id": offer.id,
                         "assignment_ids": assignment_ids,
                         "status": offer.status,
-                        "payment_required": requires_payment,
+                        "payment_required": requires_manager_confirmation,
                         **offer_details,
                     },
                 )
                 enqueue_confirmation_email(
                     subject=(
-                        f"Thanks for confirming your shift at {pharmacy_display} - owner payment pending"
-                        if requires_payment
+                        f"Thanks for confirming your shift at {pharmacy_display} - manager confirmation pending"
+                        if requires_manager_confirmation
                         else f"You've been accepted for a shift at {pharmacy_display}"
                     ),
                     recipient_list=[offer.user.email],
@@ -521,25 +551,25 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                     "shift_link": shift_link,
                     "rate": rate_label,
                     "billing_state": billing_state,
-                    "payment_required": requires_payment,
+                    "payment_required": requires_manager_confirmation,
                     **offer_details,
                 }
                 notify_shift_users(
                     [owner_user],
                     shift=shift,
                     title=f"{worker_role_label} confirmed: {pharmacy_display}",
-                    body=f"{worker_name} confirmed your shift offer." + (" Payment is required to finalize." if requires_payment else ""),
+                    body=f"{worker_name} confirmed your shift offer." + (" Manager confirmation is required." if requires_manager_confirmation else ""),
                     kind="shift_worker_confirmed",
                     payload={
                         "offer_id": offer.id,
                         "status": offer.status,
-                        "payment_required": requires_payment,
+                        "payment_required": requires_manager_confirmation,
                         "billing_state": billing_state,
                         **offer_details,
                     },
                 )
                 enqueue_confirmation_email(
-                    subject=f"{worker_role_label} confirmed shift offer at {pharmacy_display}" + (" - Action Required" if requires_payment else ""),
+                    subject=f"{worker_role_label} confirmed shift offer at {pharmacy_display}" + (" - Action Required" if requires_manager_confirmation else ""),
                     recipient_list=[owner_user.email],
                     template_name="emails/owner_worker_confirmed.html",
                     context=owner_ctx,
@@ -554,9 +584,52 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             'assignment_ids': assignment_ids,
             'status': offer.status,
             'payment_status': shift.payment_status,
-            'requires_payment': requires_payment,
+            'requires_payment': requires_manager_confirmation,
+            'manager_confirmation_required': requires_manager_confirmation,
             'billing_state': billing_state,
         }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path=r'booked-occurrences/(?P<assignment_id>[0-9]+)/propose-amendment')
+    def propose_booking_amendment(self, request, pk=None, assignment_id=None):
+        from shifts.booking_amendments import propose_amendment
+
+        return Response(propose_amendment(
+            offer=self.get_object(), actor=request.user, assignment_id=assignment_id, requested=request.data,
+        ))
+
+    @action(detail=True, methods=['post'], url_path=r'booked-occurrences/(?P<assignment_id>[0-9]+)/decide-amendment')
+    def decide_booking_amendment(self, request, pk=None, assignment_id=None):
+        from shifts.booking_amendments import decide_amendment
+
+        return Response(decide_amendment(
+            offer=self.get_object(), actor=request.user, assignment_id=assignment_id,
+            version=request.data.get('version'), decision=request.data.get('decision'),
+        ))
+
+    @action(detail=True, methods=['post'], url_path='propose-reduced-dates')
+    @transaction.atomic
+    def propose_reduced_dates(self, request, pk=None):
+        from shifts.reduced_dates import propose_reduced_dates
+
+        offer = propose_reduced_dates(
+            offer=self.get_object(), actor=request.user, occurrence_ids=request.data.get('occurrence_ids'),
+        )
+        return Response(self.get_serializer(offer).data)
+
+    @action(detail=True, methods=['post'], url_path='decide-reduced-dates')
+    @transaction.atomic
+    def decide_reduced_dates(self, request, pk=None):
+        from shifts.reduced_dates import decide_reduced_dates
+        from rest_framework.exceptions import ValidationError
+
+        decision = request.data.get('decision')
+        if decision not in ('accept', 'decline'):
+            raise ValidationError({'decision': 'Choose accept or decline.'})
+        offer = decide_reduced_dates(
+            offer=self.get_object(), worker=request.user, version=request.data.get('version'),
+            accept=decision == 'accept',
+        )
+        return Response(self.get_serializer(offer).data)
 
     @action(detail=True, methods=['post'], url_path='activate-payroll')
     def activate_payroll(self, request, pk=None):
@@ -670,16 +743,31 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         })
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def decline(self, request, pk=None):
-        offer = self.get_object()
+        shift, offer = lock_offer_for_acceptance(self.get_object(), request.user)
         if offer.user_id != request.user.id:
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
-        if offer.status != ShiftOffer.Status.PENDING:
-            return Response({'detail': 'Offer is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
+        pending = offer.status == ShiftOffer.Status.PENDING
+        waiting = (offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT and not shift.is_roster_container)
+        if not pending and not waiting:
+            return Response({'detail': 'This offer can no longer be declined.'}, status=status.HTTP_400_BAD_REQUEST)
         offer.status = ShiftOffer.Status.DECLINED
         offer.save(update_fields=['status', 'updated_at'])
+        if waiting:
+            from shifts.reduced_dates import update_shift_after_offer_withdrawal
 
-        shift = offer.shift
+            update_shift_after_offer_withdrawal(shift)
+        from shifts.events import booking_catalogue_handles_delivery
+        from shifts.notifications import shift_manager_recipients
+        from shifts.events import publish_active_shift_alert
+        publish_active_shift_alert(
+            event_key=f'offer:{offer.pk}:declined', kind='offer_declined',
+            users=shift_manager_recipients(offer.shift), shift=offer.shift,
+        )
+
+        if booking_catalogue_handles_delivery():
+            return Response({'detail': 'Offer declined.'})
         pharmacy_display = shift.pharmacy.name
         if getattr(shift, "post_anonymously", False):
             suburb = getattr(shift.pharmacy, "suburb", None)
@@ -720,3 +808,11 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                 suppress_auto_notification=True,
             )
         return Response({'detail': 'Offer declined.'}, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def withdraw(self, request, pk=None):
+        from shifts.reduced_dates import withdraw_posted_offer
+
+        withdraw_posted_offer(offer=self.get_object(), actor=request.user)
+        return Response({'detail': 'Offer withdrawn.'})

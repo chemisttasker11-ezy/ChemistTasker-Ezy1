@@ -1,6 +1,7 @@
 // The worker's booked shifts (Shift Centre Confirmed and History), the native twin of web WorkerBookedShifts: one card
 // per shift with the pharmacy, role, rate, address and dates, the actions that fit the moment, and a shared pharmacy
 // details dialog (address, shift documents, reviews).
+import { BookingChanges } from './BookingChanges';
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Dialog, Portal, Text } from 'react-native-paper';
@@ -113,7 +114,9 @@ export function WorkerBookedShiftCard({
           </View>
         </View>
         <ShiftTermsSummary shift={shift} style={{ marginTop: 4 }} />
-        {slots.map((slot) => {
+        {slots.filter((slot) => mode === 'history' || !(shift.bookingChanges ?? []).some(
+          (change) => change.occurrenceId === `${slot.id}:${slot.date}`,
+        )).map((slot) => {
           const bits = dateBits(slot.date);
           return (
             <View key={slot.id} style={styles.slot}>
@@ -123,6 +126,10 @@ export function WorkerBookedShiftCard({
             </View>
           );
         })}
+        {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
+                    <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+                      change={change} side='worker' />
+                ))}
       </View>
       <View style={styles.footer}>
         <Text style={styles.footerLabel}>

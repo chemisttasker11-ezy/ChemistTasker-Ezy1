@@ -10,6 +10,7 @@ export type TalentFilterConfig = {
 export type Candidate = {
   id: number;
   refId: string;
+  referenceCode?: string | null;
   role: string;
   headline: string;
   body: string;

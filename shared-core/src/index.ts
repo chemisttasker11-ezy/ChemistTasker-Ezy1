@@ -99,3 +99,5 @@ export * from './domains/shifts/bookedRate';
 export * from './domains/shifts/holidays';
 
 export { countOwnedPharmaciesFromUser } from './domains/onboarding/ownerSetup';
+
+export * from './domains/shifts/bookingSelection';

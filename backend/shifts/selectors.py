@@ -137,7 +137,7 @@ def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='act
         if assigned_user_id is not None:
             scope = scope.filter(user_id=assigned_user_id)
         saved_zone, upcoming = snapshot_assignment_filters(now, scope)
-        slots = slots.filter(has_pending_payment=False).filter(
+        slots = slots.filter(Q(shift__is_roster_container=False) | Q(has_pending_payment=False)).filter(
             Exists(slot_assignments.filter(upcoming))
             | (_future_or_current_slot_q(now, today) & Exists(slot_assignments.filter(~saved_zone)))
         )
@@ -150,8 +150,8 @@ def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='act
 # this part will be removed later
     elif state == 'history':
         slots = slots.filter(
+            Q(shift__is_roster_container=False) | Q(has_pending_payment=False),
             has_assignment=True,
-            has_pending_payment=False,
         )
 
 

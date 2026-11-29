@@ -869,6 +869,8 @@ export interface ShiftApi {
     }>;
     slot_assignments?: ShiftAssignmentApi[];
     pending_payment_slot_ids?: number[];
+    payment_options?: ShiftBookingOptionApi[];
+    booking_changes?: ShiftBookingChangeApi[];
     single_user_only?: boolean;
     post_anonymously?: boolean;
     has_travel?: boolean;
@@ -1041,6 +1043,57 @@ export interface ShiftOfferAcceptancePayload {
     termsVersion?: string;
 }
 
+export type BookingConfirmationMethod = 'trial' | 'own_staff' | 'pre_live' | 'suspension_repost';
+export type BookingOccurrenceSelection = Record<number, string[]>;
+
+export interface ReducedDateProposalApi {
+    version: string;
+    occurrence_ids: string[];
+    occurrences: ShiftEngagementOccurrenceApi[];
+    expires_at: string;
+}
+
+export interface ShiftBookingOptionApi {
+    offer_id: number;
+    slot_id: number | null;
+    slot_date?: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
+    candidate_name: string;
+    candidate_email?: string;
+    occurrences: Array<{ occurrence_id: string; slot_id: number; date: string; start_time: string; end_time: string }>;
+    confirmation_method?: BookingConfirmationMethod | null;
+    reduced_date_proposal?: ReducedDateProposalApi | null;
+}
+
+export type ShiftBookingOption = CamelCasedPropertiesDeep<ShiftBookingOptionApi>;
+
+export interface ShiftBookingChangeTermsApi {
+    start_time: string;
+    end_time: string;
+    break_minutes: number;
+    notes: string;
+}
+export interface ShiftBookingChangeStateApi extends ShiftBookingChangeTermsApi {
+    occurrence_id: string;
+    version: string;
+    proposal?: {
+        version: string;
+        expires_at: string;
+        proposed_by: 'manager' | 'worker';
+        terms: ShiftBookingChangeTermsApi;
+    } | null;
+}
+export interface ShiftBookingChangeApi extends ShiftBookingChangeStateApi {
+    assignment_id: number;
+    offer_id: number;
+    date: string;
+    worker_name?: string | null;
+    timing_changes_allowed: boolean;
+}
+export type ShiftBookingChange = CamelCasedPropertiesDeep<ShiftBookingChangeApi>;
+export type ShiftBookingChangeTerms = CamelCasedPropertiesDeep<ShiftBookingChangeTermsApi>;
+
 export interface ShiftOfferApi {
     id: number;
     shift: number;
@@ -1050,6 +1103,7 @@ export interface ShiftOfferApi {
     user: number;
     status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
     engagement_terms_preview?: ShiftEngagementTermsApi | null;
+    reduced_date_proposal?: ReducedDateProposalApi | null;
     payment_preference_snapshot?: string | null;
     settlement_channel?: string | null;
     engagement_kind?: string | null;

@@ -9,7 +9,7 @@ from memberships.models import (
     Membership,
 )
 from onboarding.models import OtherStaffOnboarding
-from shifts.models import Shift, ShiftInterest, ShiftRejection, ShiftSlot, ShiftSlotAssignment
+from shifts.models import Shift, ShiftInterest, ShiftRejection, ShiftSlot, ShiftSlotAssignment, SuspensionRepostCredit
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import NotFound, PermissionDenied as DRFPermissionDenied, ValidationError
@@ -17,7 +17,7 @@ from rest_framework.decorators import action
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied, ValidationError as DjangoValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.db.models import Count, F, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.utils import timezone
 from shifts.pricing import get_locked_rate_for_slot
 from shifts.engagement import staff_assignment_defaults
@@ -145,7 +145,9 @@ class CommunityShiftViewSet(BaseShiftViewSet):
         if states:
             qs = qs.filter(pharmacy__state__in=states)
         if only_urgent:
-            qs = qs.filter(is_urgent=True)
+            qs = qs.filter(Q(is_urgent=True) | Exists(SuspensionRepostCredit.objects.filter(
+                shift_id=OuterRef('pk'), used_at__isnull=True, work_date__gte=timezone.localdate(),
+            )))
         if negotiable_only:
             qs = qs.filter(rate_type='FLEXIBLE')
         if flexible_only:
@@ -245,6 +247,13 @@ class CommunityShiftViewSet(BaseShiftViewSet):
                     "You do not have permission to perform this action.", "shift_not_visible",
                 )
 
+            if shift.visibility == PUBLIC_LEVEL and not shift.is_roster_container:
+                return _claim_refused(
+                    request, shift, 'public_booking_requires_offer',
+                    'Express interest in this public shift so the manager can confirm your booking.',
+                    'public_booking_requires_offer', status.HTTP_400_BAD_REQUEST,
+                )
+
             # --- 3. Tier handling ---
             # Locum and shift-hero members use the offer path. No duplicate visibility-tier matrix lives here.
             if membership.employment_type in FAVORITE_STAFF_EMPLOYMENT_TYPES:
@@ -311,7 +320,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
             # --- 7. Create assignments ---
             assignment_ids = []
             for slot in slots_to_claim:
-                taken = slot_locked_for_shift_offer(shift=shift, slot=slot, slot_date=slot.date)
+                taken = slot_locked_for_shift_offer(shift=shift, slot=slot, slot_date=slot.date, include_pending=True)
                 if taken:
                     continue
 
@@ -431,7 +440,9 @@ class PublicShiftViewSet(BaseShiftViewSet):
         if states:
             qs = qs.filter(pharmacy__state__in=states)
         if only_urgent:
-            qs = qs.filter(is_urgent=True)
+            qs = qs.filter(Q(is_urgent=True) | Exists(SuspensionRepostCredit.objects.filter(
+                shift_id=OuterRef('pk'), used_at__isnull=True, work_date__gte=timezone.localdate(),
+            )))
         if negotiable_only:
             qs = qs.filter(rate_type='FLEXIBLE')
         if flexible_only:
@@ -553,7 +564,9 @@ class PublicJobBoardView(generics.ListAPIView):
         if states:
             qs = qs.filter(pharmacy__state__in=states)
         if only_urgent:
-            qs = qs.filter(is_urgent=True)
+            qs = qs.filter(Q(is_urgent=True) | Exists(SuspensionRepostCredit.objects.filter(
+                shift_id=OuterRef('pk'), used_at__isnull=True, work_date__gte=timezone.localdate(),
+            )))
         if negotiable_only:
             qs = qs.filter(rate_type='FLEXIBLE')
         if flexible_only:

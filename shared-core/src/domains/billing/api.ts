@@ -1,5 +1,6 @@
 /** Domain-owned operations extracted from the established shared API. */
 import { fetchApi } from '../../transport/application';
+import type { BookingConfirmationMethod, BookingOccurrenceSelection } from '../../types';
 export interface BillingSubscriptionSnapshot {
     exists?: boolean;
     active: boolean;
@@ -44,12 +45,19 @@ export function updateSubscriptionSeats(payload: {
         })
     });
 }
-export function chargeShiftFulfillment(shiftId: number | string, payload?: { offerIds?: number[]; platform?: 'mobile' | 'web' }) {
+export function chargeShiftFulfillment(shiftId: number | string, payload?: {
+    offerIds?: number[];
+    occurrenceIds?: BookingOccurrenceSelection;
+    confirmationMethod?: BookingConfirmationMethod;
+    platform?: 'mobile' | 'web';
+}) {
     // The backend requires an explicit offer selection via offer_ids.
     return fetchApi<{ url?: string; free?: boolean; message?: string; checkoutId?: string }>(`/billing/charge-fulfillment/${shiftId}/`, {
         method: 'POST',
         ...(payload ? { body: JSON.stringify({
             ...(payload.offerIds?.length ? { offer_ids: payload.offerIds } : {}),
+            ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}),
+            ...(payload.confirmationMethod ? { confirmation_method: payload.confirmationMethod } : {}),
             ...(payload.platform ? { platform: payload.platform } : {})
         }) } : {})
     });

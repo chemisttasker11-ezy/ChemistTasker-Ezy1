@@ -45,6 +45,12 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       deleteSavedProfessionalContact: 'domains/talent/api.ts',
       downloadChatAttachment: 'domains/chat/api.ts',
       getPharmacyBookingImpact: 'domains/organizations/api.ts',
+      // M1 posted booking: worker consent to reduced dates and booked amendments, talent reference offers.
+      proposeReducedShiftDates: 'domains/shifts/api.ts',
+      decideReducedShiftDates: 'domains/shifts/api.ts',
+      proposeBookedShiftChange: 'domains/shifts/api.ts',
+      decideBookedShiftChange: 'domains/shifts/api.ts',
+      offerShiftByTalentReference: 'domains/talent/api.ts',
     } as const;
     expect(Object.keys(exportOwners)).toHaveLength(438 - retiredExports.length + checkoutRecoveryExports.length + Object.keys(newUtilityExports).length);
     for (const [name, owner] of Object.entries(newUtilityExports)) {

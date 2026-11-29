@@ -30,7 +30,8 @@ import type {
   ShiftInterest,
   ShiftMemberStatus,
 } from '@chemisttasker/shared-core';
-import { getShiftAudienceLevel } from '@chemisttasker/shared-core';
+import { bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
+import { ReducedDatesReview } from './ReducedDatesReview';
 
 import EscalationStepper from './components/Escalation/EscalationStepper';
 import PublicLevelView from './components/Candidates/PublicLevelView';
@@ -231,7 +232,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                     const location = getLocationText(shift);
                     const roleNeeded = (shift as any).roleNeeded ?? (shift as any).role_needed ?? null;
                     const employmentType = (shift as any).employmentType ?? (shift as any).employment_type ?? null;
-                    const isUrgent = Boolean((shift as any).isUrgent ?? (shift as any).is_urgent);
+                    const isUrgent = Boolean(shift.uiIsUrgent ?? (shift as any).isUrgent ?? (shift as any).is_urgent);
                     const description = (shift as any).description ?? null;
                     const hasBadges = Boolean(roleNeeded || employmentType || isUrgent);
                     const labelOverrides = undefined;
@@ -248,12 +249,13 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                         const slotId = resolveSlotIdAny(slot);
                         if (slotId != null) slotById.set(slotId, slot);
                     });
+                    const bookingOptions = new Map((shift.paymentOptions ?? []).map((option) => [option.offerId, option]));
                     const directPaymentOptions = (((shift as any).paymentOptions ?? (shift as any).payment_options ?? []) as any[])
                         .map((option) => {
                             const offerId = toFiniteNumber(option.offerId ?? option.offer_id);
                             const slotId = toFiniteNumber(option.slotId ?? option.slot_id);
-                            if (!offerId || !slotId) return null;
-                            const slot = slotById.get(slotId) || {
+                            if (!offerId) return null;
+                            const slot = (slotId == null ? undefined : slotById.get(slotId)) || {
                                 id: slotId,
                                 date: option.slotDate ?? option.slot_date,
                                 start_time: option.startTime ?? option.start_time,
@@ -261,7 +263,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                             };
                             return {
                                 offerId,
-                                slotId,
+                                slotId: slotId ?? 0,
                                 slot,
                                 name: option.candidateName ?? option.candidate_name ?? option.candidateEmail ?? option.candidate_email ?? 'Participant',
                             };
@@ -301,16 +303,23 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                             list.findIndex((candidate) => candidate.offerId === item.offerId) === index
                         ));
                     const payableOfferIds = paymentRequiredOffers.map((item) => item.offerId);
-                    const defaultPaymentOfferIds = Array.from(
-                        paymentRequiredOffers.reduce((map, item) => {
-                            if (!map.has(item.slotId)) map.set(item.slotId, item.offerId);
-                            return map;
-                        }, new Map<number, number>()).values()
+                    const optionsOverlap = (first: typeof paymentRequiredOffers[number], second: typeof paymentRequiredOffers[number]) => {
+                        const left = bookingOptions.get(first.offerId);
+                        const right = bookingOptions.get(second.offerId);
+                        return left && right ? bookingOptionsOverlap(left, right) : first.slotId === second.slotId;
+                    };
+                    const needsChoice = paymentRequiredOffers.some((item, index) =>
+                        paymentRequiredOffers.slice(index + 1).some((next) =>
+                            optionsOverlap(item, next)
+                            || bookingOptions.get(item.offerId)?.confirmationMethod !== bookingOptions.get(next.offerId)?.confirmationMethod
+                        ),
                     );
+                    const defaultPaymentOfferIds = needsChoice ? [] : payableOfferIds;
                     const rawSelectedPaymentOfferIds = paymentSlotSelection[shift.id];
                     const selectedPaymentOfferIds = (rawSelectedPaymentOfferIds ?? defaultPaymentOfferIds).filter((offerId) => payableOfferIds.includes(offerId));
                     const effectivePaymentOfferIds = selectedPaymentOfferIds;
                     const paymentUnitCount = effectivePaymentOfferIds.length;
+                    const bookingSelection = postedBookingSelection(shift, effectivePaymentOfferIds);
                     const showPaymentRequired = paymentRequiredOffers.length > 0;
                     const updatedSlotCount = Object.values(slotHasUpdatesByShift[shift.id] ?? {}).filter(Boolean).length;
                     const candidatesCount = countUniquePeople([
@@ -510,7 +519,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         {interestsCount > 0 ? (
                                             <Pill label={`${interestsCount} waiting for review`} tone="cyan" />
                                         ) : null}
-                                        {showPaymentRequired ? <Pill label="Payment required" tone="red" /> : null}
+                                        {showPaymentRequired ? <Pill label="Awaiting confirmation" tone="red" /> : null}
                                         {updatedSlotCount > 0 ? <Pill label="New activity" tone="amber" /> : null}
                                     </View>
                                     <Button
@@ -565,23 +574,25 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                             <View style={localStyles.paymentBox}>
                                                 <View style={localStyles.paymentHeader}>
                                                     <CreditCard size={18} color="#B91C1C" />
-                                                    <Text style={localStyles.paymentTitle}>Payments Required</Text>
-                                                    <Pill label={`${paymentUnitCount} payable`} tone="red" />
+                                                    <Text style={localStyles.paymentTitle}>Confirm booking</Text>
+                                                    <Pill label={`${paymentUnitCount} selected`} tone="red" />
                                                 </View>
                                                 <Text style={localStyles.paymentSubtitle}>
                                                     {isSingleUserShift
-                                                        ? `${paymentRequiredOffers.length} bundle payment option${paymentRequiredOffers.length === 1 ? '' : 's'}`
-                                                        : `${paymentUnitCount} selected from ${paymentRequiredOffers.length} payment option${paymentRequiredOffers.length === 1 ? '' : 's'}`} · ${paymentUnitCount * 30} AUD
+                                                        ? `${paymentRequiredOffers.length} accepted offer${paymentRequiredOffers.length === 1 ? '' : 's'}`
+                                                        : `${paymentUnitCount} selected of ${paymentRequiredOffers.length} accepted offer${paymentRequiredOffers.length === 1 ? '' : 's'}`}
                                                 </Text>
                                                 <View style={styles.paymentSlotList}>
                                                     {paymentRequiredOffers.map((item) => {
                                                         const checked = selectedPaymentOfferIds.includes(item.offerId);
-                                                        const bundleSlots = isSingleUserShift ? (((shift as any).slots || []) as any[]) : [];
+                                                        const booking = bookingOptions.get(item.offerId);
+                                                        const bundleSlots = booking?.occurrences ?? [];
                                                         return (
+                                                            <View key={`${shift.id}-${item.offerId}`}>
                                                             <TouchableOpacity
-                                                                key={`${shift.id}-${item.offerId}`}
                                                                 style={[styles.paymentSlotRow, localStyles.paymentRowMinHeight]}
-                                                                disabled={isSingleUserShift}
+                                                                accessibilityRole="checkbox"
+                                                                accessibilityState={{ checked }}
                                                                 onPress={() => {
                                                                     setPaymentSlotSelection((prev) => {
                                                                         const current = new Set(prev[shift.id] ?? defaultPaymentOfferIds);
@@ -589,7 +600,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                                             current.delete(item.offerId);
                                                                         } else {
                                                                             paymentRequiredOffers
-                                                                                .filter((candidate) => candidate.slotId === item.slotId)
+                                                                                .filter((candidate) => optionsOverlap(candidate, item))
                                                                                 .forEach((candidate) => current.delete(candidate.offerId));
                                                                             current.add(item.offerId);
                                                                         }
@@ -597,14 +608,14 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                                     });
                                                                 }}
                                                             >
-                                                                {!isSingleUserShift && <Checkbox status={checked ? 'checked' : 'unchecked'} />}
+                                                                {<View pointerEvents="none" accessible={false}><Checkbox status={checked ? 'checked' : 'unchecked'} /></View>}
                                                                 <View style={styles.paymentSlotText}>
-                                                                    {isSingleUserShift
+                                                                    {bundleSlots.length > 0
                                                                         ? (
                                                                             <>
                                                                                 <Text style={styles.paymentSlotTitle}>{item.name} | Offer #{item.offerId}</Text>
                                                                                 {(bundleSlots.length > 0 ? bundleSlots : [item.slot]).filter(Boolean).map((slot: any, idx: number) => (
-                                                                                    <Text key={resolveSlotIdAny(slot) ?? idx} style={styles.paymentSlotMeta}>
+                                                                                    <Text key={bundleSlots[idx]?.occurrenceId ?? idx} style={styles.paymentSlotMeta}>
                                                                                         {formatAuSlotDateTime(slot)}
                                                                                     </Text>
                                                                                 ))}
@@ -619,25 +630,30 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                                             </>
                                                                         )}
                                                                 </View>
-                                                                <Pill label="Payment pending" tone="amber" />
                                                             </TouchableOpacity>
+                                                            {booking && bundleSlots.length > 1 && (
+                                                                <ReducedDatesReview key={bundleSlots.map((row) => row.occurrenceId).join(',')}
+                                                                    option={booking} onSaved={loadShifts} />
+                                                            )}
+                                                            </View>
                                                         );
                                                     })}
                                                 </View>
                                                 <View style={styles.paymentButtonRow}>
                                                     <TouchableOpacity
                                                         style={[localStyles.payButton, localStyles.stripeButton, paymentUnitCount === 0 && localStyles.buttonDisabled]}
-                                                        disabled={paymentUnitCount === 0}
+                                                        disabled={paymentUnitCount === 0 || bookingSelection.mixed}
                                                         onPress={() => handlePayWithStripe(shift, effectivePaymentOfferIds)}
                                                         accessibilityRole="button"
                                                     >
                                                         <Text style={localStyles.stripeButtonText}>
-                                                            {isSingleUserShift ? 'Pay with Stripe' : 'Pay selected with Stripe'}
+                                                            {bookingSelection.confirmationMethod ? 'Confirm accepted dates' : 'Pay by card'}
                                                         </Text>
                                                     </TouchableOpacity>
+                                                    {!bookingSelection.confirmationMethod && (
                                                     <TouchableOpacity
-                                                        style={[localStyles.payButton, localStyles.pillsButton, (paymentUnitCount === 0 || pillPayingShiftId === shift.id) && localStyles.buttonDisabled]}
-                                                        disabled={paymentUnitCount === 0 || pillPayingShiftId === shift.id}
+                                                        style={[localStyles.payButton, localStyles.pillsButton, (paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id) && localStyles.buttonDisabled]}
+                                                        disabled={paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
                                                         onPress={() => handlePayWithPills(shift, effectivePaymentOfferIds)}
                                                         accessibilityRole="button"
                                                     >
@@ -649,6 +665,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                             </Text>
                                                         )}
                                                     </TouchableOpacity>
+                                                    )}
                                                 </View>
                                             </View>
                                         )}

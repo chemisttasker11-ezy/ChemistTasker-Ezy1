@@ -4,7 +4,7 @@ from rest_framework import serializers
 from onboarding.services.skill_identity import normalize_skills
 from drf_spectacular.utils import extend_schema_field
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
-from shifts.models import Shift, ShiftDescriptionTemplate, ShiftOffer
+from shifts.models import Shift, ShiftDescriptionTemplate, ShiftOffer, SuspensionRepostCredit
 from shifts.escalation import allowed_tiers, validate_visibility
 from shifts.pricing import expand_shift_slots
 from shifts.selectors import slot_occurrence_ended
@@ -61,6 +61,7 @@ class ShiftSerializer(serializers.ModelSerializer):
     slot_assignments = serializers.SerializerMethodField()
     pending_payment_slot_ids = serializers.SerializerMethodField()
     payment_options = serializers.SerializerMethodField()
+    booking_changes = serializers.SerializerMethodField()
 
     role_label = serializers.SerializerMethodField()
     ui_is_negotiable = serializers.SerializerMethodField()
@@ -92,7 +93,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             'post_anonymously',
             'escalate_to_locum_casual',
             'interested_users_count', 'reveal_quota', 'reveal_count', 'workload_tags','support_on_shift','slot_assignments',
-            'pending_payment_slot_ids', 'payment_options',
+            'pending_payment_slot_ids', 'payment_options', 'booking_changes',
             'allowed_escalation_levels','is_single_user', 'description',
             'flexible_timing',
             'min_hourly_rate', 'max_hourly_rate', 'min_annual_salary', 'max_annual_salary', 'super_percent',
@@ -287,7 +288,9 @@ class ShiftSerializer(serializers.ModelSerializer):
         return round(self._haversine_km(float(user_lat), float(user_lon), float(pharm_lat), float(pharm_lon)), 1)
 
     def get_ui_is_urgent(self, obj):
-        return bool(obj.is_urgent)
+        return bool(obj.is_urgent or SuspensionRepostCredit.objects.filter(
+            shift_id=obj.pk, used_at__isnull=True, work_date__gte=timezone.localdate(),
+        ).exists())
 
     # owned by shifts.escalation
     build_allowed_tiers = staticmethod(allowed_tiers)
@@ -383,10 +386,8 @@ class ShiftSerializer(serializers.ModelSerializer):
             slot_id__isnull=False,
         ))
         pending_payment_by_pair = {}
-        pending_payment_by_slot = {}
         for offer in pending_payment_offers:
             pending_payment_by_pair.setdefault((offer.slot_id, offer.offered_slot_date), offer.id)
-            pending_payment_by_slot.setdefault(offer.slot_id, offer.id)
 
         filtered_slots = []
         for entry in expand_shift_slots(obj):
@@ -400,9 +401,9 @@ class ShiftSerializer(serializers.ModelSerializer):
                 continue
             pending_payment_offer_id = (
                 pending_payment_by_pair.get((slot.id, slot_date))
-                or pending_payment_by_slot.get(slot.id)
+                or pending_payment_by_pair.get((slot.id, None))
             )
-            locked_by_offer_id = pending_payment_offer_id
+            locked_by_offer_id = pending_payment_offer_id if obj.is_roster_container else None
             filtered_slots.append({
                 'id': slot.id,
                 'date': slot_date.isoformat(),
@@ -410,6 +411,7 @@ class ShiftSerializer(serializers.ModelSerializer):
                 'end_time': slot.end_time.isoformat() if slot.end_time else None,
                 'start_hour': slot.start_time.hour if slot.start_time else None,
                 'rate': str(slot.rate) if slot.rate is not None else None,
+                'occurrence_id': f'{slot.pk}:{slot_date}',
                 'is_recurring': False,
                 'recurring_days': [],
                 'recurring_end_date': None,
@@ -457,6 +459,11 @@ class ShiftSerializer(serializers.ModelSerializer):
         ).values_list('slot_id', flat=True)
         return sorted(set(qs))
 
+    def get_booking_changes(self, shift):
+        from shifts.booking_amendments import upcoming_booking_changes
+
+        return upcoming_booking_changes(shift, getattr(self.context.get('request'), 'user', None))
+
     def get_payment_options(self, shift) -> list[dict]:
         offers = ShiftOffer.objects.filter(
             shift=shift,
@@ -465,6 +472,10 @@ class ShiftSerializer(serializers.ModelSerializer):
         viewer = getattr(self.context.get('request'), 'user', None)
         if not user_can_manage_pharmacy(viewer, shift.pharmacy):
             offers = offers.filter(user_id=getattr(viewer, 'pk', None))
+
+        from billing.posted_trial import posted_confirmation_method
+        from shifts.occurrences import booking_occurrence_id
+        from shifts.reduced_dates import active_reduced_date_proposal, booking_occurrences
 
         options = []
         for offer in offers:
@@ -479,5 +490,17 @@ class ShiftSerializer(serializers.ModelSerializer):
                 'candidate_user_id': user.id,
                 'candidate_name': name,
                 'candidate_email': user.email,
+                'occurrences': [{
+                    'occurrence_id': booking_occurrence_id(row),
+                    'slot_id': row['slot'].pk,
+                    'date': str(row['date']),
+                    'start_time': str(offer.offered_start_time or row['start_time']),
+                    'end_time': str(offer.offered_end_time or row['end_time']),
+                } for row in booking_occurrences(offer)],
+                'confirmation_method': posted_confirmation_method(shift, [offer]),
+                'reduced_date_proposal': (
+                    {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
+                    if (proposal := active_reduced_date_proposal(offer)) else None
+                ),
             })
         return options

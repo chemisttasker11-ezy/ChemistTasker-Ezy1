@@ -1,5 +1,6 @@
-"""Remove future public bookings after an AHPRA restriction; retain worked assignments."""
+"""Remove future posted and public-source roster bookings after an AHPRA restriction."""
 import logging
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -8,51 +9,45 @@ from django.db.models import Q
 from django.utils import timezone
 
 from users.task_dispatch import async_task
-from shifts.events import unpaid_offer_cancelled
-from shifts.interest import is_public_shift_member_access
-from shifts.models import ShiftOffer, ShiftSlotAssignment
-from shifts.notifications import notify_shift_change, notify_shift_managers
+from organizations.timezone import get_booking_timezone
+from shifts.events import booking_catalogue_handles_delivery, publish_booking_alert, unpaid_offer_cancelled
+from shifts.occurrences import accepted_occurrences
+from shifts.models import ShiftOffer, ShiftSlotAssignment, SuspensionRepostCredit
+from shifts.notifications import notify_shift_change, notify_shift_managers, shift_manager_recipients
 from shifts.history import _protect_assignment_history
 from shifts.pricing import expand_shift_slots
 
 logger = logging.getLogger(__name__)
 
 
-def _is_public_booking(user, shift, terms):
-    source = (terms or {}).get("booking_source")
-    if source:
-        return source == "PUBLIC"
-    return shift.visibility == "PLATFORM" and not is_public_shift_member_access(user, shift)
-
-
 @transaction.atomic
 def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is paused', cancel=True):
-    """With cancel=False nothing changes: every upcoming public booking is listed as retained."""
+    """With cancel=False, report eligible upcoming bookings as retained without changing them."""
     if not settings.AHPRA_ENFORCEMENT_ENABLED:
         return {'cancelled': [], 'retained': []}
-    now = timezone.localtime()
+    now = timezone.now()
 
-    def upcoming(day, start):
-        return day > now.date() or (day == now.date() and start > now.time())
+    def upcoming(shift, day, start, terms=None):
+        return datetime.combine(day, start, get_booking_timezone(shift.pharmacy, terms)) > now
 
     # Today's start time is checked below: a negotiated offer can move it away from the slot template.
-    from_today = Q(slot_date__gte=now.date()) | Q(slot_date__isnull=True, slot__date__gte=now.date())
-    public = Q(shift__visibility='PLATFORM') | Q(engagement_terms_snapshot__booking_source='PUBLIC')
+    nearby = now.date() - timedelta(days=1)
+    from_today = Q(slot_date__gte=nearby) | Q(slot_date__isnull=True, slot__date__gte=nearby)
+    posted_or_public = Q(shift__is_roster_container=False) | Q(engagement_terms_snapshot__booking_source='PUBLIC')
     # Assignment deletions can lock roster weeks through their signals.
     offers = list(ShiftOffer.objects.select_for_update(of=('self',)).filter(
-        public, user=user,
+        posted_or_public, user=user,
         status__in=[ShiftOffer.Status.ACCEPTED, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT],
     ).select_related('shift__pharmacy', 'slot').order_by('pk'))
     assignments = list(ShiftSlotAssignment.objects.select_for_update(of=('self',))
-                       .filter(from_today, public, user=user)
+                       .filter(from_today, posted_or_public, user=user)
                        .select_related('shift__pharmacy', 'slot', 'source_offer'))
-    cancelled, retained = {}, {}
+    cancelled, retained, confirmed = {}, {}, {}
     for assignment in assignments:
-        if not _is_public_booking(user, assignment.shift, assignment.engagement_terms_snapshot):
-            continue
-        day = assignment.slot_date or assignment.slot.date
         offer = assignment.source_offer
-        if not upcoming(day, (offer and offer.offered_start_time) or assignment.slot.start_time):
+        day = assignment.slot_date or assignment.slot.date
+        if not upcoming(assignment.shift, day, (offer and offer.offered_start_time) or assignment.slot.start_time,
+                        assignment.engagement_terms_snapshot):
             continue
         key = (assignment.shift_id, day)
         if not cancel:
@@ -65,15 +60,19 @@ def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is pau
             retained[key] = (assignment.shift, day)
             continue
         cancelled[key] = (assignment.shift, day)
+        confirmed[key] = assignment.pk
         # An AHPRA restriction must also remove published roster bookings. QuerySet.delete keeps deletion signals.
         ShiftSlotAssignment.objects.filter(pk=assignment.pk).delete()
+        if offer is not None and not assignment.shift.is_roster_container:
+            # Retain immutable identifiers without locking the shift from the AHPRA reconciliation transaction.
+            SuspensionRepostCredit.objects.get_or_create(
+                cancelled_assignment_id=assignment.pk,
+                defaults=dict(pharmacy_id=assignment.shift.pharmacy_id, shift_id=assignment.shift_id,
+                              slot_id=assignment.slot_id, work_date=day),
+            )
     for offer in offers:
-        if not _is_public_booking(user, offer.shift, offer.engagement_terms_snapshot):
-            continue
-        future = [(entry['slot'], entry['date']) for entry in expand_shift_slots(offer.shift)
-                  if (not offer.slot_id or entry['slot'].pk == offer.slot_id)
-                  and (not offer.offered_slot_date or entry['date'] == offer.offered_slot_date)]
-        future = [(slot, day) for slot, day in future if upcoming(day, offer.offered_start_time or slot.start_time)]
+        future = [(entry['slot'], entry['date']) for entry in accepted_occurrences(offer, expand_shift_slots(offer.shift))
+                  if upcoming(offer.shift, entry['date'], offer.offered_start_time or entry['start_time'])]
         if not future and (not cancel or offer.status != ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
                            or offer.shift.slots.exists()):
             continue
@@ -101,7 +100,15 @@ def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is pau
             continue  # The booking still exists; managers must not be told it was cancelled.
         row = {'id': shift.pk, 'date': day.isoformat(), 'pharmacy': shift.pharmacy.name}
         rows.append(row)
-        transaction.on_commit(lambda shift=shift, row=row: _announce_cancellation(shift, row, reason, user), robust=True)
+        confirmation_id = confirmed.get((shift.pk, day))
+        if confirmation_id and booking_catalogue_handles_delivery():
+            from shifts.events import publish_active_shift_alert
+            publish_active_shift_alert(
+                event_key=f'assignment:{confirmation_id}:suspension-cancelled', kind='suspension_cancellation_confirmed',
+                users=[user, *shift_manager_recipients(shift)], shift=shift,
+            )
+        else:
+            transaction.on_commit(lambda shift=shift, row=row: _announce_cancellation(shift, row, reason, user), robust=True)
     return {'cancelled': rows, 'retained': [
         {'id': shift.pk, 'date': day.isoformat(), 'pharmacy': shift.pharmacy.name}
         for shift, day in retained.values()

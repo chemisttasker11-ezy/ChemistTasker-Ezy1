@@ -67,7 +67,7 @@ def _booking_interval(pharmacy, slot, day, offer, terms=None):
     )
 
 
-def ensure_worker_booking_available(offer, occurrences=None):
+def ensure_worker_booking_available(offer, occurrences=None, *, excluding_assignment=None):
     """Refuse overlaps with assignments or other unpaid holds while the worker is locked."""
     if occurrences is None:
         occurrences = list(accepted_occurrences(offer, expand_shift_slots(offer.shift)))
@@ -76,7 +76,7 @@ def ensure_worker_booking_available(offer, occurrences=None):
 
     intervals = [
         tuple(moment.astimezone(datetime_timezone.utc) for moment in _booking_interval(
-            offer.shift.pharmacy, row['slot'], row['date'], offer,
+            offer.shift.pharmacy, row['slot'], row['date'], offer, offer.engagement_terms_snapshot,
         ))
         for row in occurrences
     ]
@@ -93,17 +93,30 @@ def ensure_worker_booking_available(offer, occurrences=None):
                 ),
             })
 
+    intervals.sort()
+    for (_, end), (next_start, _) in zip(intervals, intervals[1:]):
+        if next_start < end:
+            raise ValidationError({
+                'code': 'worker_booking_overlap',
+                'detail': 'The selected shifts overlap each other.',
+            })
+
     # Allow for overnight work and local dates on either side of the date line.
     days = [row['date'] for row in occurrences]
     nearby = (min(days) - timedelta(days=3), max(days) + timedelta(days=3))
     assignments = ShiftSlotAssignment.objects.filter(user_id=offer.user_id).filter(
         Q(slot_date__range=nearby) | Q(slot_date__isnull=True, slot__date__range=nearby)
     ).select_related('shift__pharmacy', 'slot', 'source_offer')
+    if excluding_assignment is not None:
+        assignments = assignments.exclude(pk=excluding_assignment)
     for assignment in assignments:
         check(_booking_interval(
             assignment.shift.pharmacy, assignment.slot, assignment.slot_date or assignment.slot.date,
             assignment.source_offer, assignment.engagement_terms_snapshot,
         ), 'an assigned shift')
+
+    if not offer.shift.is_roster_container:
+        return
 
     # Payment expiry transitions the offer only after confirming the provider no longer owns the hold.
     holds = ShiftOffer.objects.filter(

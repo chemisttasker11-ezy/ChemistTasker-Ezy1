@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { chargeShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, payShiftWithPills, type Shift } from '@chemisttasker/shared-core';
+import { chargeShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, payShiftWithPills, postedBookingSelection, type Shift } from '@chemisttasker/shared-core';
 
 export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnackbar: (message: string) => void) {
     const [checkoutConflict, setCheckoutConflict] = useState<{ shift: Shift; offerIds: number[]; checkoutId: string } | null>(null);
@@ -9,7 +9,7 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
     const handlePayWithPills = useCallback(async (shift: Shift, offerIds: number[] = []) => {
         setPillPayingShiftId(shift.id);
         try {
-            const res = await payShiftWithPills(shift.id, offerIds);
+            const res = await payShiftWithPills(shift.id, offerIds, postedBookingSelection(shift, offerIds).occurrenceIds);
             showSnackbar(res?.detail || 'Shift paid with pills.');
             await loadShifts();
         } catch (err: any) {
@@ -27,7 +27,9 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
 
     const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
         try {
-            const res = await chargeShiftFulfillment(shift.id, { offerIds });
+            const res = await chargeShiftFulfillment(shift.id, {
+                offerIds, ...postedBookingSelection(shift, offerIds),
+            });
             if (res?.url) {
                 window.location.href = res.url;
             } else if (res?.free) {
