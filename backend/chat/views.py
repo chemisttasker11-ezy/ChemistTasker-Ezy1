@@ -22,7 +22,7 @@ from organizations.access import CAPABILITY_MANAGE_COMMS, has_admin_capability
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
-from chat.text import sanitize_chat_text
+from chat.text import sanitize_chat_text, mask_chat_email
 from chat.realtime import (
     broadcast_message_badge, broadcast_message_read, broadcast_room_event,
     accessible_conversations_queryset, authorized_participant,
@@ -392,7 +392,7 @@ class ConversationViewSet(mixins.ListModelMixin,
         pharmacy_id = data.get('pharmacy_id')
         room_id = data.get('room_id')
         participant_ids = data.get('participant_ids') or []
-        title = data.get('title', '').strip()
+        title = mask_chat_email(data.get('title', '').strip())
 
         # Case A: Pharmacy community chat (one per pharmacy)
         if pharmacy_id:
@@ -647,7 +647,7 @@ class MessageViewSet(viewsets.ModelViewSet):
         try:
             file = message.attachment.open('rb')
             response = FileResponse(
-                file, as_attachment=not inline, filename=filename, content_type=media_type,
+                file, as_attachment=not inline, filename=mask_chat_email(filename), content_type=media_type,
             )
         except (OSError, ValueError):
             raise Http404

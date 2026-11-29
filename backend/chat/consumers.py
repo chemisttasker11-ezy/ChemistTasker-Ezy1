@@ -8,7 +8,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from chat.models import Conversation, Message, Participant
 from chat.realtime import ROOM_GROUP_FMT, USER_GROUP_FMT, participant_can_receive_chat_updates
 from memberships.models import Membership
-from chat.text import sanitize_chat_text
+from chat.text import sanitize_chat_text, chat_display_name
 from users.jwt_ws import websocket_credentials_valid
 
 log = logging.getLogger(__name__)
@@ -100,7 +100,7 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
             user = getattr(self.membership, "user", None)
             name = ""
             if user:
-                name = user.get_full_name() or user.email or ""
+                name = chat_display_name(user)
             await self.channel_layer.group_send(
                 self.group_name,
                 {

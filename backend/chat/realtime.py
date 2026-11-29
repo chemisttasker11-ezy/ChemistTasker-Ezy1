@@ -7,6 +7,7 @@ from django.db.models import Q
 from chat.models import Conversation
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from chat.models import Message, Participant
+from chat.text import chat_display_name, mask_chat_email
 from notifications.services import _broadcast
 
 ROOM_GROUP_FMT = "room.{room_id}"   # channel-layer group of one chat room
@@ -54,15 +55,15 @@ def broadcast_message_badge(
     if latest:
         sender_user = getattr(latest.sender, "user", None)
         if sender_user:
-            sender_name = sender_user.get_full_name() or sender_user.email or ""
-        body_preview = (latest.body or "").strip()
+            sender_name = chat_display_name(sender_user)
+        body_preview = mask_chat_email((latest.body or "").strip())
     conversation_title = getattr(participant.conversation, "title", "") if hasattr(participant, "conversation") else ""
     _broadcast(user.id, "message.badge", {
         "conversation_id": participant.conversation_id,
         "unread": unread,
         "sender_name": sender_name,
         "body_preview": body_preview[:160] if body_preview else "",
-        "conversation_title": conversation_title or "",
+        "conversation_title": mask_chat_email(conversation_title or ""),
     })
 
 

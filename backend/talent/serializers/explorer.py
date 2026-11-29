@@ -308,6 +308,9 @@ class ExplorerPostWriteSerializer(serializers.ModelSerializer):
         """
         # Decision 23: a legacy or modified client cannot publish a named listing.
         attrs['is_anonymous'] = True
+        reference = attrs.get('reference_code')
+        if reference and mask_contact_details(reference) != reference:
+            raise serializers.ValidationError({'reference_code': 'Reference codes cannot contain contact details.'})
         for field in CONTACT_TEXT_FIELDS:
             if field in attrs:
                 attrs[field] = mask_contact_details(attrs[field])

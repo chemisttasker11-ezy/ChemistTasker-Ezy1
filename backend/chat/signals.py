@@ -9,6 +9,7 @@ from django.dispatch import receiver
 from chat.models import Conversation, Message, Participant
 from chat.realtime import broadcast_room_event, broadcast_message_badge, participant_can_receive_chat_updates
 from chat.serializers import MessageSerializer
+from chat.text import chat_display_name, mask_chat_email
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from notifications.models import Notification
 from notifications.services import notify_users
@@ -63,8 +64,8 @@ def broadcast_new_message(sender, instance, created, **kwargs):
             })
             sender_user = getattr(msg.sender, "user", None)
             sender_user_id = getattr(sender_user, "id", None)
-            sender_name = (sender_user.get_full_name() or sender_user.email) if sender_user else ""
-            body_preview = (msg.body or "").strip()
+            sender_name = chat_display_name(sender_user)
+            body_preview = mask_chat_email((msg.body or "").strip())
             if not body_preview:
                 body_preview = "Sent an attachment." if msg.attachment else "New message."
             conversation_title = ""
@@ -113,7 +114,7 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                         "message_id": msg.id,
                         "sender_user_id": sender_user_id,
                         "sender_name": sender_name,
-                        "conversation_title": conversation_title,
+                        "conversation_title": mask_chat_email(conversation_title),
                     },
                 )
         except Exception:

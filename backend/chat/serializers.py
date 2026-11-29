@@ -13,11 +13,23 @@ from memberships.selectors import visible_memberships
 from chat.models import Conversation, Message, MessageReaction, Participant
 from chat.realtime import authorized_participant
 from users.presentation import _chat_member_identity
+from chat.text import chat_display_name, mask_chat_email
+
+
+def _private_chat_identity(user, request=None, membership=None):
+    data = _chat_member_identity(user, request, membership)
+    # Keep the compatible field shape without disclosing login/contact details.
+    data['email'] = ''
+    for field in ('first_name', 'last_name', 'profile_photo_url'):
+        value = data[field]
+        data[field] = (None if field == 'profile_photo_url' else mask_chat_email(value)) if value and mask_chat_email(value) != value else value
+    return data
 
 
 # --- Chat Serializers --------------------------------------------------------
 class ChatMemberSerializer(serializers.ModelSerializer):
     profile_photo_url = serializers.SerializerMethodField()
+    email = serializers.SerializerMethodField()
     first_name = serializers.SerializerMethodField()
     last_name = serializers.SerializerMethodField()
 
@@ -26,7 +38,10 @@ class ChatMemberSerializer(serializers.ModelSerializer):
         fields = ["id", "first_name", "last_name", "email", "profile_photo_url"]
 
     def _identity(self, obj):
-        return _chat_member_identity(obj, self.context.get("request"), self.context.get("membership"))
+        return _private_chat_identity(obj, self.context.get("request"), self.context.get("membership"))
+
+    def get_email(self, obj):
+        return ''
 
     def get_first_name(self, obj):
         return self._identity(obj)["first_name"]
@@ -46,7 +61,7 @@ class ChatMembershipSerializer(serializers.ModelSerializer):
         fields = ["id", "user_details"]
 
     def get_user_details(self, obj):
-        return _chat_member_identity(
+        return _private_chat_identity(
             getattr(obj, "user", None),
             self.context.get("request"),
             obj,
@@ -85,6 +100,10 @@ class MessageSerializer(serializers.ModelSerializer):
             data["attachment"] = None
             data["attachment_url"] = None
             data["attachment_filename"] = None
+        else:
+            data['body'] = mask_chat_email(data['body'])
+            data['original_body'] = mask_chat_email(data['original_body'])
+            data['attachment_filename'] = mask_chat_email(data['attachment_filename'])
         return data
     def get_attachment_url(self, obj):
         if obj.is_deleted or not obj.attachment:
@@ -138,7 +157,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
             # --- START OF FIX ---
             # Prioritize the pharmacy link to guarantee the correct name for community chats.
         if hasattr(obj, 'pharmacy') and obj.pharmacy:
-            return obj.pharmacy.name
+            return mask_chat_email(obj.pharmacy.name)
         
         # Fallback for DMs and custom groups that use the title field.
         if obj.type == Conversation.Type.DM:
@@ -149,11 +168,11 @@ class ConversationListSerializer(serializers.ModelSerializer):
                 if other_participant and getattr(other_participant, "membership", None):
                     partner_user = getattr(other_participant.membership, "user", None)
                     if partner_user:
-                        return partner_user.get_full_name() or partner_user.email
+                        return chat_display_name(partner_user)
         
         # If it's a custom group or a DM where the partner can't be found, use the stored title.
         if obj.title:
-            return obj.title
+            return mask_chat_email(obj.title)
             
             # Final fallback.
             return "Group Chat"
@@ -184,7 +203,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
     def get_last_message(self, obj):
         msg = obj.messages.order_by("-created_at").first()
         if not msg: return None
-        return {"id": msg.id, "body": "" if msg.is_deleted else msg.body[:200], "is_deleted": msg.is_deleted, "created_at": msg.created_at.isoformat(), "sender": msg.sender_id}
+        return {"id": msg.id, "body": "" if msg.is_deleted else mask_chat_email(msg.body or '')[:200], "is_deleted": msg.is_deleted, "created_at": msg.created_at.isoformat(), "sender": msg.sender_id}
 
     def get_pinned_message(self, obj):
         request = self.context.get("request")
@@ -292,6 +311,8 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
         self.fields['participants'].child_relation.queryset = Membership.objects.filter(allowed).distinct()
 
     def validate(self, attrs):
+        if 'title' in attrs:
+            attrs['title'] = mask_chat_email(attrs['title'])
         if self.instance:
             user = self.context['request'].user
             if (
@@ -398,9 +419,13 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
     """
     user_details = serializers.SerializerMethodField()
     is_admin = serializers.SerializerMethodField()
+    invited_name = serializers.SerializerMethodField()
+
+    def get_invited_name(self, obj):
+        return mask_chat_email(obj.invited_name)
 
     def get_user_details(self, obj):
-        return _chat_member_identity(
+        return _private_chat_identity(
             getattr(obj, "user", None),
             self.context.get("request"),
             obj,

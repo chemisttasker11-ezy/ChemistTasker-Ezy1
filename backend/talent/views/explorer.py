@@ -223,13 +223,13 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def renew(self, request, pk=None):
         request.user = type(request.user).objects.select_for_update().get(pk=request.user.pk)
-        self._require_create_access()
         post = get_object_or_404(
             ExplorerPost.objects.select_for_update(of=("self",)).filter(
                 Q(author_user=request.user)
                 | Q(author_user__isnull=True, explorer_profile__user=request.user)
             ), pk=pk,
         )
+        self._require_create_access()
         if post.hidden_at:
             raise PermissionDenied("A moderated listing cannot be renewed.")
         self._require_no_other_live_post(exclude_id=post.pk)

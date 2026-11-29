@@ -700,3 +700,29 @@ class CommunityGroupTests(ChatBase):
         ids = sorted(r["id"] for r in self.rows(client_for(self.alice).get(PARTICIPANTS)))
         self.assertEqual(ids, sorted([self.alice_m.id, self.bob_m.id]))
         self.assertEqual(self.rows(client_for(self.no_role).get(PARTICIPANTS)), [])
+
+
+class ChatContactPrivacyTests(ChatBase):
+    def test_new_messages_and_legacy_history_hide_email_without_deleting_history(self):
+        room = self.dm(self.alice, self.bob).json()['id']
+        api = client_for(self.alice)
+        sent = api.post(MESSAGES, {'conversation': room, 'body': 'Write to worker@example.test'}, format='json')
+        self.assertEqual(sent.status_code, 201, sent.data)
+        self.assertEqual(sent.data['body'], 'Write to [email hidden]')
+        self.assertEqual(Message.objects.get(pk=sent.data['id']).body, 'Write to [email hidden]')
+        legacy = Message.objects.create(conversation_id=room, sender=self.alice_m,
+                                        body='Old worker@example.test', original_body='Before private@example.test', is_edited=True)
+        rows = self.rows(client_for(self.bob).get(f'{ROOMS}{room}/messages/'))
+        old = next(row for row in rows if row['id'] == legacy.pk)
+        self.assertEqual(old['body'], 'Old [email hidden]')
+        self.assertEqual(old['original_body'], 'Before [email hidden]')
+        self.assertEqual(old['sender']['user_details']['email'], '')
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.body, 'Old worker@example.test')
+        room_data = client_for(self.bob).get(f'{ROOMS}{room}/').data
+        self.assertNotIn('worker@example.test', str(room_data))
+
+    def test_shared_text_sanitizer_preserves_emoji_and_masks_address(self):
+        from chat.text import sanitize_chat_text
+        self.assertEqual(sanitize_chat_text('Thanks 🙂 <b>team</b> worker@example.test'),
+                         'Thanks 🙂 team [email hidden]')

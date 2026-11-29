@@ -7,11 +7,18 @@ FULFILLMENT_PRICES = {
 }
 
 
+def locum_booking_fee_cents(day_count):
+    """Approved fee per worker on one post, in integer Australian cents."""
+    if type(day_count) is not int or day_count < 1:
+        raise ValueError('A locum booking must include at least one booked day.')
+    return 3000 + 2000 * (day_count - 1)
+
+
 def locum_fulfillment_line_item(day_count):
     return {
         'price_data': {
             'currency': 'aud',
-            'unit_amount': 3000 + 2000 * (day_count - 1),
+            'unit_amount': locum_booking_fee_cents(day_count),
             'product_data': {'name': 'Locum shift booking'},
         },
         'quantity': 1,
