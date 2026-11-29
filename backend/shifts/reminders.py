@@ -1,0 +1,95 @@
+"""Eligibility and UTC scheduling for confirmed outside-worker occurrences."""
+from datetime import datetime, timedelta, timezone as dt_timezone
+import logging
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime, parse_time
+
+from organizations.timezone import get_booking_timezone
+from shifts.emails import worker_offer_url
+from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT
+from shifts.events import local_path
+from shifts.models import ShiftOffer, ShiftSlotAssignment
+
+logger = logging.getLogger(__name__)
+OUTSIDE_KINDS = (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
+
+
+def reminder_due(assignment, now):
+    """Return one due window, or None; never use current membership to infer scope."""
+    offer = assignment.source_offer
+    if (assignment.engagement_kind not in OUTSIDE_KINDS
+            or not offer or offer.status != ShiftOffer.Status.ACCEPTED
+            or offer.user_id != assignment.user_id or offer.shift_id != assignment.shift_id):
+        return None
+    snapshot = assignment.engagement_terms_snapshot or {}
+    day = assignment.slot_date or assignment.slot.date
+    if not day:
+        return None
+    change = snapshot.get('agreed_booking_changes') or {}
+    agreed_start = change.get('start_time')
+    local_start = parse_time(agreed_start) if isinstance(agreed_start, str) else None
+    local_start = local_start or offer.offered_start_time or assignment.slot.start_time
+    zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
+    start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
+    now = now.astimezone(dt_timezone.utc)
+    if start <= now:
+        return None
+    schedule = snapshot.get('reminder_schedule') or {}
+    version = schedule.get('version') or 'initial'
+    raw_confirmed = schedule.get('confirmed_at')
+    confirmed_at = parse_datetime(raw_confirmed) if isinstance(raw_confirmed, str) else assignment.assigned_at
+    if not confirmed_at or timezone.is_naive(confirmed_at):
+        return None
+    # When a late confirmation misses its due time, do not send it immediately.
+    due_24h = start - timedelta(hours=24)
+    due_2h = start - timedelta(hours=2)
+    if due_2h <= now and confirmed_at <= due_2h:
+        return version, '2h'
+    if due_24h <= now < due_2h and confirmed_at <= due_24h:
+        return version, '24h'
+    return None
+
+
+def emit_due_booking_reminders():
+    """Re-read locked, current rows before recording one idempotent reminder.
+
+    The event is stored before releasing the lock, so a competing cancellation
+    cannot leave an uncommitted reminder event. Delivery remains catalogue-owned.
+    """
+    from notifications.alerts import emit_alert
+    now = timezone.now()
+    nearby = [now.date() + timedelta(days=d) for d in (-1, 0, 1, 2)]
+    candidates = ShiftSlotAssignment.objects.filter(
+        Q(slot_date__in=nearby) | Q(slot_date__isnull=True, slot__date__in=nearby),
+        engagement_kind__in=OUTSIDE_KINDS, source_offer__status=ShiftOffer.Status.ACCEPTED,
+        user__is_active=True,
+    ).order_by('pk').values_list('pk', 'source_offer_id')
+    processed = 0
+    for assignment_id, offer_id in candidates.iterator(chunk_size=250):
+        try:
+            with transaction.atomic():
+                # Use the same offer-before-assignment ordering as cancellation.
+                offer = ShiftOffer.objects.select_for_update().filter(pk=offer_id).first()
+                if not offer or offer.status != ShiftOffer.Status.ACCEPTED:
+                    continue
+                assignment = ShiftSlotAssignment.objects.select_for_update(of=('self',)).select_related(
+                    'shift__pharmacy', 'slot', 'user', 'source_offer',
+                ).filter(pk=assignment_id, source_offer_id=offer_id, user__is_active=True).first()
+                if not assignment:
+                    continue
+                due = reminder_due(assignment, timezone.now())
+                if not due:
+                    continue
+                version, window = due
+                emit_alert(
+                    event_key=f'reminder:{assignment.pk}:{version}:{window}',
+                    kind=f'booking_reminder_{window}', recipient_ids=[assignment.user_id],
+                    action_url=local_path(worker_offer_url(assignment.user, assignment.shift, offer)),
+                )
+                processed += 1
+        except Exception:
+            logger.exception('Could not process a booking reminder (assignment %s)', assignment_id)
+    return processed

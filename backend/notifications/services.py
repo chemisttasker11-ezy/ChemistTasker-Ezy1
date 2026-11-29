@@ -193,7 +193,7 @@ def deliver_created_notification(notification: Notification) -> None:
 
 
 
-ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster')
+ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster', 'reminders')
 ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security')
 
 

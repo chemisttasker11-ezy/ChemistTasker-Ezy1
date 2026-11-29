@@ -65,7 +65,7 @@ LEGACY_BEAT = {
     "calendar-birthdays-daily": ("client_profile.calendar_tasks.generate_all_birthday_events", {"queue": "notifications"}),
     "calendar-work-notes-hourly": ("client_profile.calendar_tasks.send_shift_start_work_note_notifications", {"queue": "notifications"}),
     "calendar-work-notes-9am-fallback": ("client_profile.calendar_tasks.send_9am_work_note_fallback", {"queue": "notifications"}),
-    "shift-reminders-hourly": ("client_profile.tasks.send_shift_reminders", {"queue": "notifications"}),
+    "booking-reminders-every-five-minutes": ("shifts.tasks.send_due_booking_reminders", {"queue": "notifications"}),
     "publish-editorial-revisions": ("public_hub.tasks.publish_scheduled_content", {}),
 }
 
@@ -198,6 +198,7 @@ class TaskIdentityContractTests(SimpleTestCase):
             **LEGACY_BEAT,
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
             "expire-shift-payment-reservations": ("billing.tasks.expire_payment_reservations", {}),
+            "deliver-pending-alert-emails": ("notifications.tasks.deliver_pending_alert_emails", {"queue": "notifications"}),
         }
         self.assertEqual(
             {key: (entry["task"], entry.get("options", {})) for key, entry in beat.items()},
@@ -209,6 +210,9 @@ class TaskIdentityContractTests(SimpleTestCase):
         )
         self.assertEqual(beat["expire-shift-payment-reservations"]["schedule"], 60.0)
         self.assertIn("billing.tasks.expire_payment_reservations", celery_app().tasks)
+        self.assertEqual(beat["booking-reminders-every-five-minutes"]["schedule"], 300.0)
+        self.assertIn("shifts.tasks.send_due_booking_reminders", celery_app().tasks)
+        self.assertNotIn("shift-reminders-hourly", beat)
 
     @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
     def test_string_dispatch_resolves_every_legacy_name(self):
@@ -839,18 +843,14 @@ class ShiftReminderContractTests(TestCase):
         self.before = assign(date(2026, 1, 5), time(23, 15))   # 11h45 ahead: outside
         self.after = assign(date(2026, 1, 6), time(0, 30))     # 13h00 ahead: outside (window end is exclusive)
 
-    def test_only_assignments_starting_12_to_13_hours_ahead_are_reminded(self):
-        dispatched = []
-        with mock.patch("django.utils.timezone.now", return_value=self.now), \
-                patch_impl(self.TASK, async_task=lambda *a, **kw: dispatched.append((a, kw))):
+    def test_legacy_queued_message_is_noop_after_reminder_cutover(self):
+        from notifications.models import AlertEvent, Notification
+        before = Notification.objects.count()
+        with mock.patch("users.task_dispatch.async_task") as dispatch:
             task(self.TASK).run()
-        self.assertEqual(len(dispatched), 1)
-        args, kwargs = dispatched[0]
-        self.assertEqual(args, ("users.tasks.send_async_email",))
-        self.assertEqual(kwargs["recipient_list"], [self.worker.email])
-        self.assertEqual(kwargs["template_name"], "emails/shift_reminder.html")
-        self.assertEqual(kwargs["subject"], f"Reminder: Your upcoming shift at {self.pharmacy.name}")
-        self.assertEqual(kwargs["context"]["slot_time"], "2026-01-05 23:45–23:59")
+        dispatch.assert_not_called()
+        self.assertEqual(Notification.objects.count(), before)
+        self.assertFalse(AlertEvent.objects.exists())
 
 
 class VerificationConfigurationTests(SimpleTestCase):

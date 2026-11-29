@@ -27,6 +27,8 @@ CATALOGUE = {
     'reduced_date_declined': ('offers', False, 'A booking date change was declined'),
     'roster_published': ('roster', False, 'Your roster was published'),
     'roster_republished': ('roster', False, 'Your roster was updated'),
+    'booking_reminder_24h': ('reminders', False, 'Your booking starts within 24 hours'),
+    'booking_reminder_2h': ('reminders', False, 'Your booking starts within 2 hours'),
 }
 
 
