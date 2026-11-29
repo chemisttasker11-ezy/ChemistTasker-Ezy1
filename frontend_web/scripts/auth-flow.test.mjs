@@ -581,3 +581,64 @@ test('resolveDashboardPath maps roles to valid dashboard routes with optional su
   assert.equal(resolveDashboardPath('ORG_STAFF'), '/dashboard/organization/overview');
   assert.equal(resolveDashboardPath(null), '/dashboard');
 });
+
+
+test('explicit logout routes are terminal routes outside protected dashboard shells', () => {
+  const ts = createRequire(import.meta.url)('typescript');
+  const source = fs.readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const ast = ts.createSourceFile('main.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let router;
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText(ast) === 'createBrowserRouter') router = node.arguments[0];
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  assert.ok(router && ts.isArrayLiteralExpression(router));
+  const prop = (obj, name) => obj.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText(ast) === name);
+  const paths = ['owner', 'pharmacist', 'otherstaff', 'explorer', 'organization', 'admin/:pharmacyId'].map(role => 'dashboard/' + role + '/logout');
+  const topLevel = router.elements.filter(ts.isObjectLiteralExpression);
+  for (const path of paths) {
+    const route = topLevel.find(obj => prop(obj, 'path')?.initializer.text === path);
+    assert.ok(route, path + ' must not depend on authentication guards');
+    assert.equal(prop(route, 'element')?.initializer.getText(ast), '<LogoutPage />');
+    assert.equal(prop(route, 'children'), undefined);
+  }
+  assert.doesNotMatch(source, /path:\s*['"]logout['"]/);
+  const guard = fs.readFileSync(new URL('../src/components/ProtectedRoute.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(guard, /endsWith\(['"]\/logout['"]\)/);
+  assert.match(guard, /if \(!user\)\s*\{[\s\S]*?window\.location\.replace\(loginHref/);
+});
+
+test('logout page waits for revocation and does not navigate from a disposed effect', async () => {
+  const ts = createRequire(import.meta.url)('typescript');
+  const source = fs.readFileSync(new URL('../src/pages/dashboard/sidebar/LogoutPage.tsx', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText;
+  const module = { exports: {} };
+  let effect, resolve;
+  const pending = new Promise(r => { resolve = r; });
+  const redirects = [];
+  vm.runInNewContext(compiled, {
+    module, exports: module.exports,
+    require: id => {
+      if (id === 'react') return { useEffect: callback => { effect = callback; } };
+      if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+      if (id === '@mui/material') return { Typography: 'Typography' };
+      if (id.endsWith('/AuthContext')) return { useAuth: () => ({ logout: () => pending }) };
+      throw new Error(id);
+    },
+    window: { location: { replace: path => redirects.push(path) } },
+  });
+  const status = module.exports.default();
+  assert.equal(status.props.role, 'status');
+  const dispose = effect();
+  dispose();
+  module.exports.default();
+  effect();
+  assert.deepEqual(redirects, []);
+  resolve(true);
+  await pending;
+  await Promise.resolve();
+  assert.deepEqual(redirects, ['/login']);
+});
