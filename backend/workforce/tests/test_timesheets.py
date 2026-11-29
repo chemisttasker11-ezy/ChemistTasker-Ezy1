@@ -200,6 +200,40 @@ class TimesheetProjectionTests(TestCase):
         )
         self.assertIn("APPROVED_LEAVE_CONFLICT", {error["type"] for error in errors})
 
+    def test_dated_leave_marks_existing_assignment_and_preserves_its_identity(self):
+        from workforce.leave_service import assignment_interval, leave_for_assignment
+        from workforce.roster.serializers import RosterAssignmentSerializer
+
+        start, end = assignment_interval(self.assignment)
+        leave = WorkforceLeaveRequest.objects.create(
+            user=self.worker, pharmacy=self.pharmacy, membership=self.membership,
+            start_at=start - timedelta(minutes=30), end_at=end,
+            leave_type="ANNUAL", status=WorkforceLeaveRequest.Status.APPROVED,
+        )
+        self.assertEqual(leave_for_assignment(self.assignment).pk, leave.pk)
+        self.assertEqual(RosterAssignmentSerializer().get_leave_request(self.assignment)["status"], "APPROVED")
+        self.assignment.refresh_from_db()
+        self.assertEqual(self.assignment.user_id, self.worker.pk)
+        leave.start_at, leave.end_at = end, end + timedelta(hours=1)
+        leave.save(update_fields=["start_at", "end_at"])
+        self.assertIsNone(leave_for_assignment(self.assignment))
+
+    def test_dated_leave_notification_recipients_require_roster_authority(self):
+        from workforce.leave_service import pharmacy_manager_users
+        from organizations.models import PharmacyAdmin
+        from django.contrib.auth import get_user_model
+
+        other = get_user_model().objects.create(
+            username="leave-communication", email="leave-communication@example.invalid", role="OWNER",
+        )
+        PharmacyAdmin.objects.create(
+            user=other, pharmacy=self.pharmacy,
+            admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER, is_active=True,
+        )
+        ids = {user.pk for user in pharmacy_manager_users(self.pharmacy)}
+        self.assertIn(self.owner.pk, ids)
+        self.assertNotIn(other.pk, ids)
+
     def test_legacy_backfill_preserves_overnight_window_without_membership(self):
         self.roster_period.status = RosterPeriod.Status.DRAFT
         self.roster_period.save(update_fields=["status"])
