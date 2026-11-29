@@ -42,9 +42,11 @@ CATALOGUE = {
     'chat_report_assigned': ('moderation', True, 'A chat report is assigned to you'),
     'subscription_payment_failed': ('money', True, 'A subscription renewal needs payment'),
     'subscription_grace_ended': ('money', True, 'A subscription payment grace period ended'),
+    'pill_booking_returned': ('rewards', True, 'Pills returned after booking cancellation'),
 }
 
 SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
+APP_ONLY_KINDS = frozenset({'pill_booking_returned'})
 
 
 def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
@@ -81,7 +83,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                 continue
             pref = AlertPreference.objects.filter(user=user, category=category).first()
             app_enabled = mandatory or category == 'hub_tags' or pref is None or pref.app_enabled
-            email_enabled = mandatory or pref is None or pref.email_enabled
+            email_enabled = kind not in APP_ONLY_KINDS and (mandatory or pref is None or pref.email_enabled)
             if app_enabled:
                 event.notification = Notification.objects.create(
                     user=user, type=Notification.Type.ALERT, title=title,
@@ -111,7 +113,7 @@ def deliver_alert_email(event_id):
     if definition is None:
         return  # Unknown historical kind remains uncertain; no delivery.
     category, mandatory, title = definition
-    if (not event.user.is_active or not event.user.email or (
+    if (event.kind in APP_ONLY_KINDS or not event.user.is_active or not event.user.email or (
         not mandatory and AlertPreference.objects.filter(
             user_id=event.user_id, category=category, email_enabled=False,
         ).exists()

@@ -29,6 +29,22 @@ class AlertFoundationTests(TestCase):
         self.assertIsNone(event.notification)
         self.assertEqual(event.email_status, 'skipped')
 
+    def test_pills_return_is_durable_app_only_even_if_a_legacy_email_row_is_pending(self):
+        with self.captureOnCommitCallbacks(execute=True), patch('notifications.alerts.queue_alert_email') as queue:
+            emit_alert(event_key='pill-return:91', kind='pill_booking_returned',
+                       recipient_ids=[self.user.pk], action_url='/dashboard/pharmacist/pills')
+        event = AlertEvent.objects.get()
+        self.assertIsNotNone(event.notification_id)
+        self.assertTrue(event.notification.payload['important'])
+        self.assertEqual(event.email_status, 'skipped')
+        queue.assert_not_called()
+        AlertEvent.objects.filter(pk=event.pk).update(email_status='pending')
+        with patch('notifications.alerts.send_mail') as send:
+            deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        send.assert_not_called()
+
     def test_talent_email_link_survives_app_preference_opt_out(self):
         from django.test import override_settings
         AlertPreference.objects.create(user=self.user, category='reminders', app_enabled=False, email_enabled=True)
