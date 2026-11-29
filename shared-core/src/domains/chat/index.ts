@@ -27,4 +27,9 @@ export {
   reactToMessageService,
   reactToMessageOutcome,
   applyOwnReactionOutcome,
+  CHAT_MUTE_CHOICES,
+  getChatMute,
+  setChatMute,
+  type ChatMuteDuration,
+  type ChatMuteState,
 } from './api';

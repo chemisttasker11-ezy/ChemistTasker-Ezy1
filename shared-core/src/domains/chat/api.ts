@@ -220,3 +220,30 @@ export async function toggleRoomPinService(roomId: number | string, payload: {
     const data = await toggleRoomPin(roomId, body);
     return mapChatRoom(data);
 }
+
+
+/** Server expiry is authoritative; no local timer or account-shared persistence. */
+export const CHAT_MUTE_CHOICES = [
+    { value: '1h', label: '1 hour' },
+    { value: '8h', label: '8 hours' },
+    { value: '24h', label: '24 hours' },
+    { value: '7d', label: '7 days' },
+    { value: 'indefinite', label: 'Until I turn it off' },
+    { value: 'off', label: 'Unmute' },
+] as const;
+export type ChatMuteDuration = typeof CHAT_MUTE_CHOICES[number]['value'];
+export type ChatMuteState = { muted: boolean; muted_until: string | null };
+
+function chatMutePath(roomId?: number) {
+    if (roomId === undefined) return '/rooms/notification-preference/';
+    if (!Number.isSafeInteger(roomId) || roomId <= 0) throw new Error('Invalid room ID.');
+    return `/rooms/${roomId}/mute/`;
+}
+export function getChatMute(roomId?: number) {
+    return fetchApi<ChatMuteState>(chatMutePath(roomId));
+}
+export function setChatMute(duration: ChatMuteDuration, roomId?: number) {
+    return fetchApi<ChatMuteState>(chatMutePath(roomId), {
+        method: 'PUT', body: JSON.stringify({ duration }),
+    });
+}

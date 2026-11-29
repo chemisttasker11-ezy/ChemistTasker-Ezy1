@@ -30,6 +30,7 @@ from chat.realtime import (
     calculate_unread_messages,
 )
 from chat.message_actions import delete_chat_message
+from notifications.chat_preferences import chat_mute_state, set_chat_mute
 from chat.policy import (
     dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
     discover_dm_contacts,
@@ -117,6 +118,21 @@ class ConversationViewSet(mixins.ListModelMixin,
         if self.action in ['retrieve']:
             return ConversationDetailSerializer
         return ConversationListSerializer
+
+    @action(detail=False, methods=['get', 'put'], url_path='notification-preference')
+    def notification_preference(self, request):
+        if request.method == 'PUT':
+            return Response(set_chat_mute(request.user.pk, None, request.data.get('duration')))
+        return Response(chat_mute_state(request.user.pk))
+
+    @action(detail=True, methods=['get', 'put'], url_path='mute')
+    def mute(self, request, pk=None):
+        conversation = self.get_object()
+        if not authorized_participant(conversation.pk, request.user.pk):
+            raise PermissionDenied('Not a participant of this conversation.')
+        if request.method == 'PUT':
+            return Response(set_chat_mute(request.user.pk, conversation.pk, request.data.get('duration')))
+        return Response(chat_mute_state(request.user.pk, conversation.pk))
 
     @action(detail=False, methods=['get'], url_path='dm-contacts')
     def dm_contacts(self, request):

@@ -19,6 +19,7 @@ from chat.policy import (
 )
 from users.presentation import _chat_member_identity
 from chat.text import chat_display_name, mask_chat_email
+from notifications.chat_preferences import active_chat_mutes
 
 
 def _private_chat_identity(user, request=None, membership=None):
@@ -150,6 +151,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
     can_delete = serializers.SerializerMethodField()
     can_write = serializers.SerializerMethodField()
     can_moderate = serializers.SerializerMethodField()
+    my_mute = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversation
@@ -157,9 +159,17 @@ class ConversationListSerializer(serializers.ModelSerializer):
             "id", "created_by", "type", "title","pharmacy","updated_at", "last_message",
             "unread_count", "participant_ids", "my_last_read_at", "my_membership_id",
             "is_pinned", "pinned_message", "created_by_user_id",
-            "my_is_admin", "can_manage", "can_delete", "can_write", "can_moderate",
+            "my_is_admin", "can_manage", "can_delete", "can_write", "can_moderate", "my_mute",
 
         ]
+
+    def get_my_mute(self, obj):
+        user = getattr(self.context.get('request'), 'user', None)
+        if not user or not user.is_authenticated:
+            return {'muted': False, 'muted_until': None}
+        if not hasattr(self, '_active_mutes'):
+            self._active_mutes = dict(active_chat_mutes(user.pk).values_list('conversation_id', 'muted_until'))
+        return {'muted': obj.pk in self._active_mutes, 'muted_until': self._active_mutes.get(obj.pk)}
 
     def get_can_moderate(self, obj):
         user = getattr(self.context.get('request'), 'user', None)

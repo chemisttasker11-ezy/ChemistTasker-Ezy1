@@ -31,6 +31,7 @@ export const mapChatMessage = (api: ChatMessageApi) => ({
 });
 export const mapChatRoom = (api: ChatRoomApi) => ({
     can_write: api.can_write,
+    my_mute: api.my_mute,
     can_manage: api.can_manage === true,
     can_delete: api.can_delete === true,
     can_moderate: api.can_moderate === true,

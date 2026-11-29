@@ -86,3 +86,23 @@ class AlertEvent(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['user', 'event_key'], name='unique_alert_event_recipient')]
+
+
+class ChatNotificationMute(models.Model):
+    """Account-owned silence preference; a null conversation means all chat."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name='chat_notification_mutes')
+    conversation = models.ForeignKey('chat.Conversation', on_delete=models.CASCADE,
+                                     null=True, blank=True, related_name='+')
+    # A stored row with no deadline means until manually unmuted.
+    muted_until = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'conversation'],
+                                    condition=models.Q(conversation__isnull=False),
+                                    name='uniq_chat_mute_user_room'),
+            models.UniqueConstraint(fields=['user'],
+                                    condition=models.Q(conversation__isnull=True),
+                                    name='uniq_chat_mute_user_global'),
+        ]

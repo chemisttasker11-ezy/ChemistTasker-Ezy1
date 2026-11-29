@@ -15,6 +15,7 @@ from chat.serializers import MessageSerializer
 from chat.text import chat_display_name, mask_chat_email
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from notifications.models import Notification
+from notifications.chat_preferences import chat_notification_muted
 from notifications.services import notify_users
 
 log = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ def broadcast_new_message(sender, instance, created, **kwargs):
             layer = get_channel_layer()
             if not layer:
                 log.warning("No channel layer configured; cannot broadcast message.created")
-                return
+                # Durable delivery must not depend on a socket transport.
 
             # Re-fetch with related user so the serializer can include user_details
             msg = (
@@ -100,6 +101,8 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                 # for a user. Deliver once, using the same read position as REST.
                 current_participant = authorized_participant(msg.conversation_id, participant_user.id)
                 if current_participant is None:
+                    continue
+                if chat_notification_muted(participant_user.id, msg.conversation_id):
                     continue
                 broadcast_message_badge(current_participant, sender_user_id=sender_user_id)
                 route = _chat_action_url_for_user(participant_user, msg.conversation_id)

@@ -112,3 +112,21 @@ describe('full emoji acknowledgement contract', () => {
         expect(JSON.parse(options.body as string)).toEqual({ reaction: emoji });
     });
 });
+
+
+describe('chat mute contract', () => {
+    it('uses only the authenticated room or global scope and server expiry', async () => {
+        const { getChatMute, setChatMute } = await import('./api');
+        const state = { muted: true, muted_until: '2026-11-29T16:00:00Z' };
+        const fetchImpl = vi.fn(async () => new Response(JSON.stringify(state), { headers: { 'content-type': 'application/json' } }));
+        configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'fixture-token', fetchImpl });
+        expect(await getChatMute()).toEqual(state);
+        expect(await setChatMute('8h', 12)).toEqual(state);
+        const [url, options] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
+        expect(String(url)).toBe('https://example.test/api/v1/rooms/12/mute/');
+        expect(options.method).toBe('PUT');
+        expect(JSON.parse(options.body as string)).toEqual({ duration: '8h' });
+        expect(() => getChatMute(-1)).toThrow('Invalid room ID.');
+        expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+});

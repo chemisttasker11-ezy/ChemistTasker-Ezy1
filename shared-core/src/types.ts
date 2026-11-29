@@ -1210,6 +1210,7 @@ export interface ChatMessageApi {
 }
 
 export interface ChatRoomApi {
+    my_mute?: { muted: boolean; muted_until: string | null };
     can_write?: boolean;
     can_manage?: boolean;
     can_delete?: boolean;
@@ -1277,6 +1278,7 @@ export type ChatMessage = {
 };
 
 export type ChatRoom = {
+    my_mute?: { muted: boolean; muted_until: string | null };
     can_write?: boolean;
     can_manage?: boolean;
     can_delete?: boolean;

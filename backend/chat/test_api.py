@@ -1161,3 +1161,68 @@ class ChatNotificationRoutingTests(ChatBase):
                 self.alice.pk: f"/dashboard/otherstaff/chat?conversationId={room_id}",
             },
         )
+
+
+class ChatMuteTests(ChatBase):
+    def setUp(self):
+        super().setUp()
+        self.room = self.dm(self.alice, self.bob).json()['id']
+        self.url = f'{ROOMS}{self.room}/mute/'
+        self.global_url = ROOMS + 'notification-preference/'
+
+    def test_scope_server_expiry_manual_unmute_and_indefinite(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from notifications.models import ChatNotificationMute
+
+        alice = client_for(self.alice)
+        self.assertFalse(alice.get(self.url).json()['muted'])
+        self.assertFalse(ChatNotificationMute.objects.exists())
+        with patch('notifications.chat_preferences.timezone.now', return_value=timezone.now()) as clock:
+            response = alice.put(self.url, {'duration': '8h'}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            row = ChatNotificationMute.objects.get(user=self.alice, conversation_id=self.room)
+            self.assertEqual(row.muted_until, clock.return_value + timedelta(hours=8))
+            self.assertTrue(alice.get(f'{ROOMS}{self.room}/').json()['my_mute']['muted'])
+            clock.return_value = row.muted_until
+            self.assertFalse(alice.get(self.url).json()['muted'])
+        self.assertFalse(client_for(self.bob).get(self.url).json()['muted'])
+        self.assertEqual(alice.put(self.url, {'duration': 'indefinite'}, format='json').json(),
+                         {'muted': True, 'muted_until': None})
+        self.assertFalse(alice.put(self.url, {'duration': 'off'}, format='json').json()['muted'])
+        self.assertFalse(ChatNotificationMute.objects.exists())
+
+    def test_invalid_and_unrelated_requests_do_not_create_preferences(self):
+        from notifications.models import ChatNotificationMute
+        for value in (None, False, [], '1m', 'forever', '2030-01-01'):
+            self.assertEqual(client_for(self.alice).put(self.url, {'duration': value}, format='json').status_code, 400)
+        self.assertIn(client_for(self.no_role).put(self.url, {'duration': 'indefinite'}, format='json').status_code, (403, 404))
+        self.assertIn(client_for().put(self.global_url, {'duration': 'indefinite'}, format='json').status_code, (401, 403))
+        self.assertFalse(ChatNotificationMute.objects.exists())
+
+    def test_global_and_local_mute_suppress_notices_not_messages_or_unread(self):
+        from notifications.models import Notification
+        from chat.realtime import authorized_participant, calculate_unread_messages
+
+        bob = client_for(self.bob)
+        alice = client_for(self.alice)
+        self.assertEqual(bob.put(self.global_url, {'duration': 'indefinite'}, format='json').status_code, 200)
+        self.assertEqual(bob.put(self.url, {'duration': 'indefinite'}, format='json').status_code, 200)
+        self.assertFalse(alice.get(self.global_url).json()['muted'])
+        # Unmuting a room does not silently undo the global choice.
+        bob.put(self.url, {'duration': 'off'}, format='json')
+        with patch('chat.signals.broadcast_message_badge') as badge, patch('notifications.services._send_expo_push') as push:
+            with self.captureOnCommitCallbacks(execute=True):
+                muted = alice.post(f'{ROOMS}{self.room}/messages/', {'body': 'still stored'}, format='json')
+            self.assertEqual(muted.status_code, 201, muted.data)
+            badge.assert_not_called()
+            push.assert_not_called()
+        self.assertFalse(Notification.objects.filter(user=self.bob, payload__message_id=muted.json()['id']).exists())
+        self.assertEqual(calculate_unread_messages(authorized_participant(self.room, self.bob.pk)), 1)
+        self.assertEqual(len(self.rows(bob.get(f'{ROOMS}{self.room}/messages/'))), 1)
+        bob.put(self.global_url, {'duration': 'off'}, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            sent = alice.post(f'{ROOMS}{self.room}/messages/', {'body': 'notify again'}, format='json')
+        self.assertEqual(sent.status_code, 201, sent.data)
+        self.assertEqual(Notification.objects.filter(user=self.bob, payload__message_id=sent.json()['id']).count(), 1)
+        self.assertEqual(calculate_unread_messages(authorized_participant(self.room, self.bob.pk)), 2)
