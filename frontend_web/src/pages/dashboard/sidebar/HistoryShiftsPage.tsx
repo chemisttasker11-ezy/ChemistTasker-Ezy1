@@ -1,5 +1,5 @@
 import { visuallyHidden } from '@mui/utils';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -19,6 +19,8 @@ import CloseIcon from '@mui/icons-material/Close';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
   createRatingService,
+  getRepeatWorkPrompt,
+  submitRepeatWorkResponse,
   fetchHistoryShifts,
   fetchMyRatingForTargetService,
   type Shift,
@@ -38,7 +40,7 @@ const gradientButtonSx = {
 };
 
 export default function HistoryShiftsPage() {
-  const { activePersona, activeAdminPharmacyId } = useAuth();
+  const { user, activePersona, activeAdminPharmacyId } = useAuth();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
@@ -56,6 +58,12 @@ export default function HistoryShiftsPage() {
   const [currentComment, setCurrentComment] = useState<string>('');
   const [loadingExistingWorkerRating, setLoadingExistingWorkerRating] = useState(false);
   const [savingWorkerRating, setSavingWorkerRating] = useState(false);
+  const [repeatPrompt, setRepeatPrompt] = useState<Awaited<ReturnType<typeof getRepeatWorkPrompt>> | null>(null);
+  const [repeatAnswer, setRepeatAnswer] = useState<boolean | null>(null);
+  const ratingGeneration = useRef(0);
+  const savingRef = useRef(false);
+  const closeRateWorker = () => { ratingGeneration.current++; setRateModalOpen(false); setRepeatPrompt(null); };
+  useEffect(() => { closeRateWorker(); return () => { ratingGeneration.current++; }; }, [user?.id, scopedPharmacyId]);
 
   useEffect(() => {
     setLoading(true);
@@ -93,14 +101,17 @@ export default function HistoryShiftsPage() {
   };
 
   const openRateWorker = async (workerUserId: number) => {
+    const generation = ++ratingGeneration.current;
+    setRepeatPrompt(null);
+    setRepeatAnswer(null);
     setSelectedWorkerId(workerUserId);
     setRateModalOpen(true);
     setLoadingExistingWorkerRating(true);
     try {
-      const existing = await fetchMyRatingForTargetService({
-        targetType: 'worker',
-        targetId: workerUserId,
-      });
+      const prompt = await getRepeatWorkPrompt({ target_type: 'worker', target_id: workerUserId });
+      const existing = prompt.mode === 'initial' ? await fetchMyRatingForTargetService({ targetType: 'worker', targetId: workerUserId }) : null;
+      if (generation !== ratingGeneration.current) return;
+      setRepeatPrompt(prompt);
       if (existing) {
         setCurrentStars(existing.stars || 0);
         setCurrentComment(existing.comment || '');
@@ -109,11 +120,12 @@ export default function HistoryShiftsPage() {
         setCurrentComment('');
       }
     } catch {
-      setSnackbar({ open: true, msg: 'Failed to load existing rating' });
+      if (generation !== ratingGeneration.current) return;
+      setSnackbar({ open: true, msg: 'Could not load review eligibility. Close and try again.' });
       setCurrentStars(0);
       setCurrentComment('');
     } finally {
-      setLoadingExistingWorkerRating(false);
+      if (generation === ratingGeneration.current) setLoadingExistingWorkerRating(false);
     }
   };
 
@@ -143,13 +155,23 @@ export default function HistoryShiftsPage() {
         }
       />
 
-      <Dialog open={rateModalOpen} onClose={() => setRateModalOpen(false)} fullWidth maxWidth="sm">
+      <Dialog open={rateModalOpen} onClose={() => !savingWorkerRating && closeRateWorker()} fullWidth maxWidth="sm">
         <DialogTitle>Review Assigned Team Member</DialogTitle>
         <DialogContent>
           {loadingExistingWorkerRating ? (
             <Box display="flex" justifyContent="center" py={3}>
               <Skeleton variant="rectangular" width="100%" height={100} />
             </Box>
+          ) : repeatPrompt?.mode === 'followup' ? (
+            <Box display="flex" flexDirection="column" gap={2}>
+              <Typography>Would you work with this worker again? Completed shift: {repeatPrompt.date}</Typography>
+              <Typography variant="body2">Only response totals are shared, not your individual answer.</Typography>
+              <Box display="flex" gap={1}>{[true, false].map(answer => <Button key={String(answer)} aria-pressed={repeatAnswer === answer} variant={repeatAnswer === answer ? 'contained' : 'outlined'} onClick={() => setRepeatAnswer(answer)} disabled={savingWorkerRating}>{answer ? 'Yes' : 'No'}</Button>)}</Box>
+            </Box>
+          ) : repeatPrompt?.mode === 'complete' ? (
+            <Typography>All eligible feedback is recorded.</Typography>
+          ) : !repeatPrompt ? (
+            <Typography role="alert">Review eligibility could not be loaded.</Typography>
           ) : (
             <Box display="flex" flexDirection="column" gap={2} mt={1}>
               <Typography>Select a star rating:</Typography>
@@ -171,28 +193,35 @@ export default function HistoryShiftsPage() {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setRateModalOpen(false)}>Cancel</Button>
+          <Button onClick={closeRateWorker} disabled={savingWorkerRating}>Cancel</Button>
           <Button
             onClick={async () => {
-              if (!selectedWorkerId) return;
+              if (!selectedWorkerId || !repeatPrompt || repeatPrompt.mode === 'complete' || savingRef.current) return;
+              if (repeatPrompt.mode === 'followup' ? repeatAnswer === null : currentStars === 0) return;
+              const generation = ratingGeneration.current;
+              savingRef.current = true;
               setSavingWorkerRating(true);
               try {
-                await createRatingService({
+                if (repeatPrompt.mode === 'followup') {
+                  await submitRepeatWorkResponse({ target_type: 'worker', target_id: selectedWorkerId, assignment_id: repeatPrompt.assignment_id, would_work_again: repeatAnswer! });
+                } else await createRatingService({
                   direction: 'OWNER_TO_WORKER',
                   ratee_user: selectedWorkerId,
                   stars: currentStars,
                   comment: currentComment,
                 });
-                setSnackbar({ open: true, msg: 'Rating saved successfully!' });
-                setRateModalOpen(false);
+                if (generation !== ratingGeneration.current) return;
+                setSnackbar({ open: true, msg: 'Feedback saved successfully!' });
+                closeRateWorker();
               } catch {
-                setSnackbar({ open: true, msg: 'Failed to save rating' });
+                if (generation === ratingGeneration.current) setSnackbar({ open: true, msg: 'Failed to save feedback. Try again.' });
               } finally {
+                savingRef.current = false;
                 setSavingWorkerRating(false);
               }
             }}
             variant="contained"
-            disabled={savingWorkerRating || currentStars === 0}
+            disabled={savingWorkerRating || loadingExistingWorkerRating || !repeatPrompt || repeatPrompt.mode === 'complete' || (repeatPrompt.mode === 'followup' ? repeatAnswer === null : currentStars === 0)}
             sx={gradientButtonSx}
           >
             {savingWorkerRating ? 'Saving...' : 'Save Rating'}

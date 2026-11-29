@@ -245,6 +245,8 @@ function containerHarness(mode, overrides = {}) {
     fetchDeferredPayrollOffersService: async () => [],
     activateShiftOfferPayrollService: async id => calls.activation.push(id),
     viewAssignedShiftProfileService: async args => { calls.profile.push(args); return { id: args.userId }; },
+    getRepeatWorkPrompt: async () => ({ mode: 'initial' }),
+    submitRepeatWorkResponse: async args => { calls.saved.push(args); },
     fetchMyRatingForTargetService: async args => { calls.rating.push(args); return { stars: 4, comment: 'Great' }; },
     createRatingService: async args => { calls.saved.push(args); }, ...overrides,
   };
@@ -460,7 +462,7 @@ function shiftsScreenHarness(who) {
   const calls = {}, mounted = [];
   const count = name => async () => { calls[name] = (calls[name] || 0) + 1; return []; };
   const core = Object.fromEntries(['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts',
-    'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService',
+    'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService', 'getRepeatWorkPrompt', 'submitRepeatWorkResponse',
     'createRatingService', 'viewAssignedShiftProfileService', 'activateShiftOfferPayrollService'].map(name => [name, count(name)]));
   const router = { push() {}, setParams() {} };
   const expo = { useRouter: () => router, usePathname: () => who.pathname,

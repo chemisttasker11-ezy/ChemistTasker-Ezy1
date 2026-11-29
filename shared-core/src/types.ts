@@ -829,6 +829,8 @@ export interface ShiftShareLinkApi {
 export interface ShiftRatingSummaryApi {
     average: number;
     count: number;
+    would_work_again_yes?: number;
+    would_work_again_no?: number;
 }
 
 export interface ShiftRatingCommentApi {

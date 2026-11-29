@@ -442,5 +442,9 @@
   "expireFulfillmentCheckout": "domains/billing/api.ts",
   "chargeShiftFulfillment": "domains/billing/api.ts",
   "chargeShiftPenalty": "domains/billing/api.ts",
-  "downloadChatAttachment": "domains/chat/api.ts"
+  "downloadChatAttachment": "domains/chat/api.ts",
+  "getRepeatWorkPrompt": "domains/ratings/api.ts",
+  "submitRepeatWorkResponse": "domains/ratings/api.ts",
+  "renewExplorerPost": "domains/talent/api.ts",
+  "confirmExplorerAvailability": "domains/talent/api.ts"
 }

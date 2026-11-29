@@ -12,6 +12,8 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { Star } from 'lucide-react-native';
 import {
     createRatingService,
+    getRepeatWorkPrompt,
+    submitRepeatWorkResponse,
     fetchHistoryShifts,
     fetchMyRatingForTargetService,
     type Shift,
@@ -63,6 +65,8 @@ export default function HistoryShiftsView() {
     const [ratingDialog, setRatingDialog] = useState(false);
     const [ratingState, setRatingState] = useState(() => createInitialRatingState<number>(null));
     const ratingTargetIdRef = useRef<number | null>(null);
+    const [repeatPrompt, setRepeatPrompt] = useState<Awaited<ReturnType<typeof getRepeatWorkPrompt>> | null>(null);
+    const [repeatAnswer, setRepeatAnswer] = useState<boolean | null>(null);
 
     const loadGenRef = useRef(0);
     const profileGenRef = useRef(0);
@@ -144,14 +148,15 @@ export default function HistoryShiftsView() {
         const gen = ++ratingGenRef.current;
         ratingTargetIdRef.current = workerUserId;
         setRatingState(createInitialRatingState(workerUserId));
+        setRepeatPrompt(null);
+        setRepeatAnswer(null);
         setRatingDialog(true);
 
         try {
-            const existing = await fetchMyRatingForTargetService({
-                targetType: 'worker',
-                targetId: workerUserId,
-            });
+            const prompt = await getRepeatWorkPrompt({ target_type: 'worker', target_id: workerUserId });
+            const existing = prompt.mode === 'initial' ? await fetchMyRatingForTargetService({ targetType: 'worker', targetId: workerUserId }) : null;
             if (!shouldApplyRatingResponse(ratingGenRef.current, gen, ratingTargetIdRef.current, workerUserId)) return;
+            setRepeatPrompt(prompt);
             if (existing) {
                 setRatingState((prev) => ({
                     ...prev,
@@ -185,12 +190,13 @@ export default function HistoryShiftsView() {
 
     const saveRating = async () => {
         const targetId = ratingTargetIdRef.current;
-        if (!targetId || savingRef.current || isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })) return;
+        if (!targetId || savingRef.current || (!repeatPrompt || repeatPrompt.mode === 'complete' || (repeatPrompt.mode === 'followup' ? ratingState.loading || ratingState.saving || Boolean(ratingState.error) || repeatAnswer === null : isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })))) return;
         savingRef.current = true;
         const gen = ++saveGenRef.current;
         setRatingState((prev) => ({ ...prev, saving: true }));
         try {
-            await createRatingService({
+            if (repeatPrompt?.mode === 'followup' && repeatAnswer !== null) await submitRepeatWorkResponse({ target_type: 'worker', target_id: targetId, assignment_id: repeatPrompt.assignment_id, would_work_again: repeatAnswer });
+            else await createRatingService({
                 direction: 'OWNER_TO_WORKER',
                 ratee_user: targetId,
                 stars: ratingState.stars,
@@ -263,6 +269,18 @@ export default function HistoryShiftsView() {
                                 actionLabel="Try again"
                                 onAction={() => ratingTargetIdRef.current != null && void openRateWorker(ratingTargetIdRef.current)}
                             />
+                        ) : repeatPrompt?.mode === 'followup' ? (
+                            <View style={{ gap: space.sm }}>
+                                <Text>Would you work with this worker again? Completed shift: {repeatPrompt.date}</Text>
+                                <Text>Only response totals are shared.</Text>
+                                <View style={{ flexDirection: 'row', gap: space.sm }}>
+                                    {[true, false].map(answer => <Button key={String(answer)} mode={repeatAnswer === answer ? 'contained' : 'outlined'} accessibilityState={{ selected: repeatAnswer === answer }} disabled={ratingState.saving} onPress={() => setRepeatAnswer(answer)}>{answer ? 'Yes' : 'No'}</Button>)}
+                                </View>
+                            </View>
+                        ) : repeatPrompt?.mode === 'complete' ? (
+                            <Text>All eligible feedback is recorded.</Text>
+                        ) : !repeatPrompt ? (
+                            <Text>Review eligibility could not be loaded.</Text>
                         ) : (
                             <View style={{ gap: space.sm }}>
                                 <Text>Select a star rating:</Text>
@@ -300,7 +318,7 @@ export default function HistoryShiftsView() {
                         <Button
                             onPress={saveRating}
                             mode="contained"
-                            disabled={isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })}
+                            disabled={(!repeatPrompt || repeatPrompt.mode === 'complete' || (repeatPrompt.mode === 'followup' ? ratingState.loading || ratingState.saving || Boolean(ratingState.error) || repeatAnswer === null : isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })))}
                             loading={ratingState.saving}
                             style={styles.actionBtn}
                         >
