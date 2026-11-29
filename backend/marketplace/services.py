@@ -1,7 +1,9 @@
 import hashlib
 import json
 
+from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import MarketplaceAuditEvent, MarketplaceExchange, MarketplaceListing, MarketplaceRequestReceipt, MarketplaceReservation
@@ -18,13 +20,39 @@ def assert_listing_manager(user, listing):
         raise PermissionDenied("Current pharmacy ownership is required.")
 
 
+def public_listing_queryset():
+    """Public discovery includes anonymous group previews, never hidden/private stock."""
+    if not settings.MARKETPLACE_READ_ENABLED:
+        return MarketplaceListing.objects.none()
+    return MarketplaceListing.objects.filter(
+        publication_status=MarketplaceListing.Publication.PUBLISHED,
+        category__is_active=True, category__is_medicine=False,
+        audience__public_discovery=True,
+    ).exclude(
+        availability_status__in=(MarketplaceListing.Availability.WITHDRAWN, MarketplaceListing.Availability.EXPIRED)
+    ).filter(
+        Q(seller_context=MarketplaceListing.SellerContext.PERSONAL) |
+        Q(seller_context=MarketplaceListing.SellerContext.PHARMACY,
+          pharmacy__verified=True, audience__current_circle__in=("OWNED_CHAIN", "ORGANISATION", "PLATFORM"))
+    )
+
+
 def buyer_can_contact(user, listing, buying_pharmacy=None):
+    if not listing.category.is_active or listing.category.is_medicine:
+        return False, {"code": "CATEGORY_UNAVAILABLE", "message": "This item is no longer available in the ordinary marketplace."}
+    if listing.publication_status != MarketplaceListing.Publication.PUBLISHED or listing.availability_status != MarketplaceListing.Availability.AVAILABLE:
+        return False, {"code": "LISTING_UNAVAILABLE", "message": "This listing is no longer available."}
+    audience = getattr(listing, "audience", None)
+    if audience is None:
+        return False, {"code": "AUDIENCE_NOT_CONFIGURED", "message": "The listing audience is not configured."}
+    if listing.pharmacy_id and not owns_pharmacy(listing.creator, listing.pharmacy):
+        return False, {"code": "SELLER_UNAVAILABLE", "message": "This seller context is no longer eligible."}
     decision = evaluate_marketplace_access(user)
     if decision.blockers:
         return False, decision.blockers[0]
     if user.id == listing.creator_id:
         return False, {"code": "SELF_CONTACT", "message": "You cannot enquire on your own listing."}
-    allowed = listing.audience.allowed_buyer_roles
+    allowed = set(audience.allowed_buyer_roles) & set(listing.category.maximum_buyer_roles)
     if decision.role_code not in allowed:
         return False, {"code": "ROLE_NOT_ELIGIBLE", "message": "Your verified role is not in this listing's buyer audience."}
     if listing.seller_context == MarketplaceListing.SellerContext.PHARMACY:
@@ -55,17 +83,26 @@ def request_receipt(user, action, request_id, payload):
 @transaction.atomic
 def accept_exchange(exchange_id, user, expected_version, request_id, payload):
     existing, payload_hash = request_receipt(user, "EXCHANGE_ACCEPT", request_id, payload)
-    if existing:
-        return existing.outcome
-    exchange = MarketplaceExchange.objects.select_for_update().select_related("listing").get(pk=exchange_id)
-    listing = MarketplaceListing.objects.select_for_update().get(pk=exchange.listing_id)
+    reference = MarketplaceExchange.objects.filter(pk=exchange_id).values("listing_id").first()
+    if not reference:
+        raise ValidationError({"exchange": "Exchange is no longer available."})
+    # The listing is the common serialization point for reservations, audience edits and price changes.
+    listing = MarketplaceListing.objects.select_for_update().get(pk=reference["listing_id"])
+    exchange = MarketplaceExchange.objects.select_for_update().get(pk=exchange_id, listing=listing)
     assert_listing_manager(user, listing)
+    if existing:
+        if existing.outcome.get("id") != str(exchange.id):
+            raise ValidationError({"client_request_id": "REQUEST_ID_REUSED_WITH_DIFFERENT_EXCHANGE"})
+        return existing.outcome
     if exchange.version != expected_version:
         raise ValidationError({"expected_version": "STALE_VERSION"})
     if exchange.state not in (MarketplaceExchange.State.ENQUIRY, MarketplaceExchange.State.TERMS_PROPOSED):
         raise ValidationError({"state": "Exchange cannot be accepted from its current state."})
     if MarketplaceReservation.objects.filter(listing=listing, active=True).exists():
         raise ValidationError({"listing": "ALREADY_RESERVED"})
+    allowed, blocker = buyer_can_contact(exchange.buyer, listing, exchange.buying_pharmacy)
+    if not allowed:
+        raise PermissionDenied(blocker)
     MarketplaceReservation.objects.create(listing=listing, exchange=exchange)
     listing.availability_status = MarketplaceListing.Availability.RESERVED
     listing.save(update_fields=("availability_status", "updated_at"))
