@@ -1,4 +1,4 @@
-import { AHPRA_UNREADABLE_MESSAGE, API_ENDPOINTS, plainNotFoundMessage, reportAhpraError } from '@chemisttasker/shared-core';
+import { AHPRA_UNREADABLE_MESSAGE, API_ENDPOINTS, NATIVE_IDENTITY_ROUTES, plainNotFoundMessage, reportAhpraError } from '@chemisttasker/shared-core';
 // utils/apiClient.ts
 import axios from 'axios';
 import { Platform } from 'react-native';
@@ -72,9 +72,9 @@ apiClient.interceptors.request.use(
 // Signed-out auth calls: their 401 is the server's answer (e.g. a wrong password), not an expired session.
 const PUBLIC_AUTH_PATHS: string[] = [
     API_ENDPOINTS.login,
-    "/users/login/2fa/",
-    "/users/login/2fa/email/",
-    "/users/change-registration-email/",
+    NATIVE_IDENTITY_ROUTES.completeTwoFactor,
+    NATIVE_IDENTITY_ROUTES.sendTwoFactorCode,
+    NATIVE_IDENTITY_ROUTES.correctRegistrationEmail,
     API_ENDPOINTS.register,
     API_ENDPOINTS.verifyOtp,
     API_ENDPOINTS.resendOtp,
