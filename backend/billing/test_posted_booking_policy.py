@@ -437,6 +437,8 @@ class PostedBookingPolicyTests(TestCase):
             'start_time': '10:00', 'end_time': '16:00', 'break_minutes': 30, 'notes': 'Bring a badge.',
         }, format='json')
         self.assertEqual(revision.status_code, 200, revision.data)
+        self.assertEqual(revision.data['proposal']['estimated_base_pay'], '385.00')
+        self.assertNotEqual(revision.data['estimated_base_pay'], revision.data['proposal']['estimated_base_pay'])
         self.slot.refresh_from_db()
         self.assertEqual(self.slot.start_time, time(9))
         version = revision.data['proposal']['version']
@@ -453,6 +455,8 @@ class PostedBookingPolicyTests(TestCase):
         self.assertEqual(self.slot.planned_break_minutes, 30)
         self.assertEqual(agreed.data['notes'], 'Bring a badge.')
         self.assertEqual(agreed.data['version'], version)
+        self.assertEqual(agreed.data['estimated_base_pay'], '385.00')
+        self.assertIsNone(agreed.data['proposal'])
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=False)
     def test_talent_reference_creates_offer_without_revealing_author_to_manager(self):

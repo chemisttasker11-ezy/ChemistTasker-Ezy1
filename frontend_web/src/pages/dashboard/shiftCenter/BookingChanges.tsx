@@ -61,10 +61,15 @@ export function BookingChanges({ change, side }: Props) {
         <Stack spacing={1} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}>
             <Typography>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Typography>
             <Typography>{timed(version)}</Typography>
+            {version.estimatedBasePay != null && <Typography>Estimated base pay (AUD): ${version.estimatedBasePay}</Typography>}
             {version.notes && <Typography>{version.notes}</Typography>}
             {proposal ? (
                 <>
                     <Typography>Proposed change · {timed(proposal.terms)}</Typography>
+                    <Typography>{proposal.estimatedBasePay != null
+                        ? `Revised estimated base pay (AUD): ${proposal.estimatedBasePay}`
+                        : 'Revised base pay is unavailable. Confirm the pay implications before agreeing.'}</Typography>
+                    <Typography>Based on the agreed hourly rate and planned hours less breaks; excludes payroll adjustments, super and GST.</Typography>
                     {proposal.terms.notes && <Typography>{proposal.terms.notes}</Typography>}
                     {proposal.proposedBy !== side ? (
                         <>
