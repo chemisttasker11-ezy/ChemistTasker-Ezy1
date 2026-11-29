@@ -45,6 +45,7 @@ from attendance.kiosk_api import (  # noqa: F401  (historical import path)
     KioskConfigView,
     KioskSelfRevokeView,
     ManagerKioskDevicesView,
+    ManagerWorkerPinsView,
     KioskWorkerEnrolView,
     KioskQRView,
     KioskPinClockView,

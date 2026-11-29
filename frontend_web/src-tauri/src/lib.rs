@@ -1175,6 +1175,17 @@ async fn enrol_worker_from_server(
     Ok(enrollment)
 }
 
+/// Five wrong PINs lock for five minutes; a wrong PIN after an expired lock starts a new window.
+fn next_offline_pin_failure(
+    failed_attempts: i64,
+    had_lock: bool,
+    now: DateTime<Utc>,
+) -> (i64, Option<String>) {
+    let attempts = if had_lock { 1 } else { failed_attempts + 1 };
+    let locked_until = (attempts >= 5).then(|| (now + ChronoDuration::minutes(5)).to_rfc3339());
+    (attempts, locked_until)
+}
+
 fn record_offline_pin_attendance(
     app: &AppHandle,
     runtime: &RuntimeState,
@@ -1205,9 +1216,9 @@ fn record_offline_pin_attendance(
             },
         )
         .map_err(|_| "Worker is not enrolled for offline use on this kiosk".to_string())?;
-    if let Some(locked_until) = credential.4 {
+    if let Some(ref locked_until) = credential.4 {
         let locked =
-            DateTime::parse_from_rfc3339(&locked_until).map_err(|error| error.to_string())?;
+            DateTime::parse_from_rfc3339(locked_until).map_err(|error| error.to_string())?;
         if locked > Utc::now() {
             return Err("Worker PIN is temporarily locked on this kiosk".to_string());
         }
@@ -1218,12 +1229,8 @@ fn record_offline_pin_attendance(
         .verify_password(format!("{pin}{pepper}").as_bytes(), &parsed)
         .is_ok();
     if !valid {
-        let attempts = credential.3 + 1;
-        let locked_until = if attempts >= 5 {
-            Some((Utc::now() + ChronoDuration::minutes(15)).to_rfc3339())
-        } else {
-            None
-        };
+        let (attempts, locked_until) =
+            next_offline_pin_failure(credential.3, credential.4.is_some(), Utc::now());
         connection
             .execute(
                 "UPDATE worker_credential SET failed_attempts = ?1, locked_until = ?2 WHERE employee_id = ?3",
@@ -1873,6 +1880,18 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn offline_pin_locks_for_five_minutes_after_five_failures() {
+        let now = super::Utc::now();
+        assert_eq!(super::next_offline_pin_failure(3, false, now), (4, None));
+        let (attempts, locked) = super::next_offline_pin_failure(4, false, now);
+        assert_eq!(attempts, 5);
+        let until = super::DateTime::parse_from_rfc3339(&locked.unwrap()).unwrap();
+        assert_eq!((until.with_timezone(&super::Utc) - now).num_seconds(), 300);
+        // An expired lock does not carry its old count into the next window.
+        assert_eq!(super::next_offline_pin_failure(5, true, now), (1, None));
+    }
+
     use super::*;
 
     #[test]

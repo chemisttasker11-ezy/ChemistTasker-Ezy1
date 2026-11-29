@@ -80,6 +80,52 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
             pharmacy.organization = organization
             pharmacy.save(update_fields=["organization"])
 
+    def test_manager_unlock_and_reset_are_pharmacy_scoped(self):
+        member = self.member()
+        pin = self.seed_pin(member)
+        pin.failed_attempts = 5
+        pin.locked_until = timezone.now() + timedelta(minutes=5)
+        pin.save()
+        path = BASE + "manager/worker-pins/"
+        owner = client_for(self.owner)
+        outsider = client_for(make_user("PHARMACIST"))
+        self.assertEqual(outsider.get(path, {"pharmacy_id": self.pharmacy.pk}).status_code, 403)
+        self.assertEqual(outsider.post(path, {"membership_id": member.pk, "action": "unlock"}, format="json").status_code, 403)
+        pin.refresh_from_db()
+        self.assertEqual(pin.failed_attempts, 5)
+        listing = owner.get(path, {"pharmacy_id": self.pharmacy.pk})
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.data["workers"][0]["membership_id"], member.pk)
+        self.assertEqual(owner.post(path, {"membership_id": member.pk, "action": "unlock"}, format="json").status_code, 200)
+        pin.refresh_from_db()
+        self.assertTrue(pin.check_pin("1357"))
+        self.assertEqual(owner.post(path, {"membership_id": member.pk, "action": "reset"}, format="json").status_code, 200)
+        pin.refresh_from_db()
+        self.assertFalse(pin.check_pin("1357"))
+        self.assertTrue(owner.get(path, {"pharmacy_id": self.pharmacy.pk}).data["workers"][0]["needs_setup"])
+        # A reset PIN must send the worker to setup, not ask for a PIN that can never match.
+        self.assertEqual(self.post("kiosk/worker-pin/status/", member).data["status"], "NEEDS_SETUP")
+        credentials.worker_update_own_pin(member.user, "2468", self.pharmacy.pk)
+        pin.refresh_from_db()
+        self.assertTrue(pin.check_pin("2468"))
+
+    def test_pin_rules_include_birth_year_and_all_setup_paths(self):
+        from datetime import date
+        from onboarding.models import PharmacistOnboarding
+        member = self.member()
+        PharmacistOnboarding.objects.update_or_create(user=member.user, defaults={"date_of_birth": date(1990, 1, 2)})
+        for value in ("123", "1234567", "12ab", "1990"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValidationError):
+                    credentials.set_worker_personal_code(self.owner, member, value)
+                with self.assertRaises(ValidationError):
+                    credentials.worker_update_own_pin(member.user, value, self.pharmacy.pk)
+                self.seed_otp(member)
+                with self.assertRaises(ValidationError):
+                    credentials.setup_worker_kiosk_pin(self.device, member.user.email, "123456", value)
+        for value in ("0123", "123456"):
+            credentials.set_worker_personal_code(self.owner, member, value)
+
     def member(self, site="local", *, employment_type="FULL_TIME", role="PHARMACIST"):
         return Membership.objects.create(
             user=make_user("PHARMACIST"), pharmacy=self.sites[site], role=role,
