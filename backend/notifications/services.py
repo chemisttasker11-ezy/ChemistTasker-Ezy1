@@ -162,7 +162,12 @@ def _deliver_notification(notification: Notification) -> None:
         tokens = list(
             DeviceToken.objects.filter(user_id=notification.user_id, active=True).values_list("token", flat=True)
         )
-        _send_expo_push(tokens, title=notification.title, body=notification.body, data=notification.payload or {})
+        push_data = {**(notification.payload or {}), 'notification_id': notification.pk}
+        if notification.action_url:
+            # Native routing consumes the same durable destination as the inbox.
+            # A domain payload cannot replace the persisted action path.
+            push_data['action_url'] = notification.action_url
+        _send_expo_push(tokens, title=notification.title, body=notification.body, data=push_data)
 
 
 def mark_notifications_read(user, notification_ids: Optional[Sequence[int]] = None) -> int:

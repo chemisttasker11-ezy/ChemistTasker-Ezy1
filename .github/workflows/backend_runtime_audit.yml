@@ -119,7 +119,13 @@ jobs:
         run: docker build --file "backend/${{ matrix.dockerfile }}" --tag runtime-smoke .
       - name: Verify installed graph, application startup and actual PDF rendering
         run: |
-          docker run --rm --entrypoint sh \
+          source_mount=()
+          if [ "${{ matrix.dockerfile }}" = "Dockerfile.dev" ]; then
+            # The development image uses the same source bind mount as compose.
+            # The production image must prove its own packaged source works.
+            source_mount=(--mount "type=bind,source=$PWD/backend,target=/app,readonly")
+          fi
+          docker run --rm --entrypoint sh "${source_mount[@]}" \
             --env APP_ENV=test --env SECRET_KEY=ci-only-runtime-smoke-key \
             --env ADMIN_URL=admin/ --env EMAIL_HOST_USER=ci@example.test \
             --env EMAIL_HOST_PASSWORD=ci-placeholder --env DEFAULT_FROM_EMAIL=ci@example.test \
