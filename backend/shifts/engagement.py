@@ -310,7 +310,7 @@ def _external_payment_profile(user):
     return onboarding, pref
 
 
-def _offer_occurrences(shift, offer=None):
+def offer_occurrence_terms(shift, offer=None):
     if offer and offer.slot_id:
         if not shift.is_roster_container and offer.status == 'PENDING':
             from shifts.pricing import expand_shift_slots
@@ -622,7 +622,7 @@ def _build_tfn_award_terms(*, shift, onboarding, occurrences):
 
 def build_shift_engagement_terms(*, shift, user, offer=None):
     staff_membership = direct_pharmacy_staff_membership(user=user, pharmacy=shift.pharmacy)
-    occurrences = _offer_occurrences(shift, offer)
+    occurrences = offer_occurrence_terms(shift, offer)
     pharmacy = shift.pharmacy
 
     if staff_membership:

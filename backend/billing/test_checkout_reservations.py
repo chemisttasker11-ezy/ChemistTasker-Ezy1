@@ -139,7 +139,7 @@ class CheckoutReservationTests(TestCase):
 
     def test_deadline_expiry_reopens_only_to_existing_audience_and_notifies_once(self):
         from billing.tasks import expire_payment_reservations
-        from notifications.models import Notification
+        from notifications.models import AlertEvent, Notification
         from shifts.assignment import slot_locked_for_shift_offer
         from shifts.escalation import auto_escalate_due_shifts
 
@@ -154,12 +154,15 @@ class CheckoutReservationTests(TestCase):
         ShiftOffer.objects.filter(pk=self.offer.pk).update(pay_by_at=now + timedelta(minutes=1))
         self.assertTrue(slot_locked_for_shift_offer(shift=self.shift, slot=self.slot))
         expired = fixtures._StripeObject(id='cs_test', status='expired', payment_status='unpaid')
-        with patch('billing.stripe_support.stripe.checkout.Session.retrieve', return_value=expired) as retrieve:
+        with patch('billing.stripe_support.stripe.checkout.Session.retrieve', return_value=expired) as retrieve, \
+                patch('notifications.alerts.queue_alert_email') as queued, \
+                self.captureOnCommitCallbacks(execute=True):
             expire_payment_reservations.run()
             retrieve.assert_not_called()
             ShiftOffer.objects.filter(pk=self.offer.pk).update(pay_by_at=now - timedelta(minutes=1))
             expire_payment_reservations.run()
             expire_payment_reservations.run()
+            self.assertFalse(AlertEvent.objects.filter(kind='offer_expired').exists())
         retrieve.assert_called_once_with('cs_test')
         auto_escalate_due_shifts(timezone.now())
         self.shift.refresh_from_db()
@@ -170,8 +173,12 @@ class CheckoutReservationTests(TestCase):
         self.assertEqual(self.offer.status, ShiftOffer.Status.EXPIRED)
         self.assertEqual(self.shift.payment_status, 'NOT_REQUIRED')
         self.assertEqual((self.shift.visibility, self.shift.escalation_level), ('LOCUM_CASUAL', 1))
-        self.assertCountEqual(Notification.objects.filter(payload__notification_kind='shift_payment_expired')
-                              .values_list('user_id', flat=True), [self.owner.pk, self.worker.pk])
+        events = AlertEvent.objects.filter(kind='offer_expired')
+        self.assertCountEqual(events.values_list('user_id', flat=True), [self.owner.pk, self.worker.pk])
+        self.assertCountEqual(Notification.objects.filter(payload__kind='offer_expired').values_list('user_id', flat=True),
+                              [self.owner.pk, self.worker.pk])
+        self.assertCountEqual([c.args[0] for c in queued.call_args_list], list(events.values_list('pk', flat=True)))
+        self.assertFalse(Notification.objects.filter(payload__notification_kind='shift_payment_expired').exists())
         self.assertFalse(ShiftPayment.objects.exists())
 
     def test_due_offer_expires_without_ever_starting_checkout(self):
