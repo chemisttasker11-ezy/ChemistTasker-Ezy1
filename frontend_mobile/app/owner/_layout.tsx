@@ -1,3 +1,4 @@
+import { getSessionGeneration } from '@/utils/authSession';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
@@ -32,7 +33,7 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
-import { resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
+import { resolveBillingNotificationRoute, resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -205,8 +206,20 @@ export default function OwnerLayout() {
   }, [isLoading, router, user]);
 
   useEffect(() => {
+    let active = true;
+    const session = getSessionGeneration();
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
+      const billingRoute = resolveBillingNotificationRoute({
+        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role,
+      });
+      if (billingRoute !== undefined) {
+        if (billingRoute) guardedNavigation(() => {
+          if (active && session === getSessionGeneration()) router.push(billingRoute as any);
+        });
+        return;
+      }
       const roomId = resolveChatNotificationRoomId({
         actionUrl: data.action_url ?? data.actionUrl ?? null,
         payload: data,
@@ -248,8 +261,8 @@ export default function OwnerLayout() {
         guardedNavigation(() => router.push(route as any));
       }
     });
-    return () => sub.remove();
-  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.role]);
+    return () => { active = false; sub.remove(); };
+  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role]);
 
   const { backTarget, isPharmacyDetail } = useMemo(() => {
     if (!pathname) return { backTarget: null, isPharmacyDetail: false };

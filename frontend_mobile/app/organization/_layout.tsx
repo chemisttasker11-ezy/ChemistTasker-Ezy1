@@ -1,3 +1,4 @@
+import { getSessionGeneration } from '@/utils/authSession';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
@@ -32,6 +33,7 @@ import {
 import { hasOrganizationAccess } from '@chemisttasker/shared-core';
 import { useAuth } from '../../context/AuthContext';
 import {
+  resolveBillingNotificationRoute,
   resolveCalendarNotificationRoute,
   resolveChatNotificationRoomId,
   resolveShiftNotificationRoute,
@@ -152,8 +154,20 @@ export default function OrganizationLayout() {
   }, [isLoading, router, user]);
 
   useEffect(() => {
+    let active = true;
+    const session = getSessionGeneration();
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
+      const billingRoute = resolveBillingNotificationRoute({
+        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role,
+      });
+      if (billingRoute !== undefined) {
+        if (billingRoute) guardedNavigation(() => {
+          if (active && session === getSessionGeneration()) router.push(billingRoute as any);
+        });
+        return;
+      }
       const roomId = resolveChatNotificationRoomId({
         actionUrl: data.action_url ?? data.actionUrl ?? null,
         payload: data,
@@ -194,8 +208,8 @@ export default function OrganizationLayout() {
         guardedNavigation(() => router.push(route as any));
       }
     });
-    return () => sub.remove();
-  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.role]);
+    return () => { active = false; sub.remove(); };
+  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role]);
 
   const { backTarget, isPharmacyDetail } = useMemo(() => {
     if (!pathname) return { backTarget: null, isPharmacyDetail: false };

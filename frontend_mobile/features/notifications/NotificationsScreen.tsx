@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
 import {
   resolveCalendarNotificationRoute,
+  resolveBillingNotificationRoute,
   resolveChatNotificationRoomId,
   resolveHubNotificationRoute,
   resolveMembershipNotificationRoute,
@@ -19,6 +20,7 @@ import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { NOTIFICATIONS_READ_EVENT } from './events';
 import { fetchWsTicket } from '@/utils/apiClient';
+import { getSessionGeneration } from '@/utils/authSession';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
 
 type Notification = {
@@ -35,6 +37,9 @@ type Notification = {
 export default function NotificationsScreen() {
   const router = useRouter();
   const { user, hasCapability } = useAuth();
+  const notificationSession = getSessionGeneration();
+  const notificationMounted = useRef(true);
+  useEffect(() => { notificationMounted.current = true; return () => { notificationMounted.current = false; }; }, []);
   // /admin/notifications opens admin routes even though a delegated admin's role is PHARMACIST, OWNER etc.
   const pathname = usePathname();
   const settingsView = pathname === '/alert-settings';
@@ -284,8 +289,14 @@ export default function NotificationsScreen() {
   };
 
   const handleNotificationPress = (item: Notification) => {
+    if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
     if (!item.readAt) {
       void markAsRead(item.id);
+    }
+    const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+    if (billingRoute !== undefined) {
+      if (billingRoute) router.push(billingRoute as any);
+      return;
     }
     if (item.payload?.kind === 'roster_published' || item.payload?.kind === 'roster_republished') {
       router.push('/my-roster' as any);

@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
 
-function load(relative, modules) {
+function load(relative, modules, globals = {}) {
   const ts = require('../node_modules/typescript');
   const filename = path.join(root, relative);
   const src = fs.readFileSync(filename, 'utf8');
@@ -18,7 +18,7 @@ function load(relative, modules) {
   const module = { exports: {} };
   vm.runInNewContext(transpiled, {
     exports: module.exports, module, Date, URL, URLSearchParams, console,
-    setTimeout, clearTimeout,
+    setTimeout, clearTimeout, setInterval, clearInterval, ...globals,
     require(name) {
       if (!(name in modules)) throw Error('Unmocked dependency ' + name + ' from ' + relative);
       return modules[name];
@@ -166,7 +166,7 @@ function createInbox() {
   };
   const waitForMark = outcome => { marks.push(outcome); };
   const network = {
-    getNotifications: async page => {
+    getAlerts: async page => {
       calls.push(['GET', page, scope.user?.id ?? null]);
       const queue = pages.get(page) || [];
       if (!queue.length) throw Error('No queued page ' + page);
@@ -174,18 +174,21 @@ function createInbox() {
       return item && 'promise' in item ? item.promise :
         item instanceof Error ? Promise.reject(item) : item;
     },
-    markNotificationsAsRead: async ids => {
-      calls.push(['POST', ids.slice(), scope.user?.id ?? null]);
-      if (!ids.length) throw Error('Empty IDs could mark all server notifications');
-      if (!marks.length) return { marked: ids.length, unread: 0 };
+    markAlertsRead: async ids => {
+      calls.push(['POST', ids?.slice() ?? null, scope.user?.id ?? null]);
+      if (Array.isArray(ids) && !ids.length) throw Error('Empty IDs could mark all server notifications');
+      if (!marks.length) return { marked: ids?.length ?? 0, unread: 0 };
       const item = marks.shift();
       return item && 'promise' in item ? item.promise :
         item instanceof Error ? Promise.reject(item) : item;
     },
+    getAlertPreferences: async () => ({ categories: {} }),
+    updateAlertPreferences: async () => ({ categories: {} }),
   };
   const surface = load('roles/shared/shifts/shiftSurface.ts', {});
   const navigation = load('utils/notificationNavigation.ts', {
     '@/roles/shared/shifts/shiftSurface': surface,
+    '@/features/explore/publicHubRoutes': load('features/explore/publicHubRoutes.ts', {}),
   });
   const chat = load('utils/chatRoutes.ts', {});
   const eventsModule = load('features/notifications/events.ts', {});
@@ -203,22 +206,29 @@ function createInbox() {
       RefreshControl: 'RefreshControl', DeviceEventEmitter: {
         emit: (name, ...args) => events.push([name, ...args]),
       }, StyleSheet: { create: value => value },
+      AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
     },
     'react-native-paper': { Text: 'Text', Surface: 'Surface', Icon: 'Icon',
-      IconButton: 'IconButton', Badge: 'Badge', Button: 'Button' },
+      IconButton: 'IconButton', Badge: 'Badge', Button: 'Button', Switch: 'Switch' },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@chemisttasker/shared-core': network,
     'expo-router': { useFocusEffect: engine.useFocusEffect,
       usePathname: () => scope.pathname,
       useRouter: () => ({ push: value => routes.push(value) }) },
-    '@/context/AuthContext': { useAuth: () => ({ user: scope.user }) },
+    '@/context/AuthContext': { useAuth: () => ({ user: scope.user, hasCapability: () => false }) },
     '@/context/AdminWorkspaceContext': { useAdminCan: () => () => false },
     '@/utils/notificationNavigation': navigation,
+    '@/utils/authSession': { getSessionGeneration: () => scope.sessionGeneration || 0 },
+    '@/utils/apiClient': { fetchWsTicket: async () => null },
     '@/utils/chatRoutes': chat,
     '@/roles/shared/shifts/shiftSurface': surface,
     './events': eventsModule,
     '@/constants/tokens': tokens,
+  }, {
+    // This harness controls explicit UI refreshes. Live socket/poll schedulers
+    // have their own transport tests and must not race a queued page response.
+    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   });
   const component = screen.default;
   const rows = nodes => {

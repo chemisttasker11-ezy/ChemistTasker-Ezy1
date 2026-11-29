@@ -73,6 +73,46 @@ const normalizeRoleSlug = (rawRole?: string | null): string | null => {
   return rawRole.toLowerCase();
 };
 
+/** Undefined is unrelated; null is a recognized billing notice that must not fall through to a calendar. */
+export const resolveBillingNotificationRoute = ({ actionUrl, payload, userRole }: ResolveRouteInput): string | null | undefined => {
+  const billingKind = ['subscription_payment_failed', 'subscription_grace_ended'].includes(String(payload?.kind || ''));
+  const ownerPath = '/dashboard/owner/overview';
+  const orgPath = '/dashboard/organization/overview';
+  const role = String(userRole || '').toUpperCase();
+  const pharmacyId = (value: unknown): number | null => {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))) return null;
+    const id = Number(value);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  };
+  if (!actionUrl) {
+    if (!billingKind) return undefined;
+    if (role === 'OWNER') return '/owner/subscription-seats';
+    const id = pharmacyId(payload?.pharmacy_id);
+    return role === 'ORG_ADMIN' && id ? `/organization/profile?billing=1&pharmacy_id=${id}` : null;
+  }
+  let url: URL;
+  try { url = new URL(actionUrl, 'https://chemisttasker.com.au'); }
+  catch { return billingKind ? null : undefined; }
+  const owner = url.pathname === ownerPath && url.searchParams.get('view') === 'billing';
+  const org = url.pathname === orgPath && url.searchParams.get('billing') === '1';
+  if (!billingKind && !owner && !org) return undefined;
+  if (actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl)
+    || (!actionUrl.startsWith('/') && !actionUrl.startsWith('https://')) || actionUrl.startsWith('//') || url.protocol !== 'https:'
+    || !['chemisttasker.com.au', 'www.chemisttasker.com.au'].includes(url.hostname)
+    || url.username || url.password || url.port || url.hash) return null;
+  if (owner && role === 'OWNER' && [...url.searchParams.keys()].join(',') === 'view') {
+    return '/owner/subscription-seats';
+  }
+  const id = pharmacyId(url.searchParams.get('pharmacy_id'));
+  if (org && payload?.pharmacy_id != null && pharmacyId(payload.pharmacy_id) !== id) return null;
+  if (org && role === 'ORG_ADMIN' && id && url.searchParams.getAll('billing').length === 1
+    && url.searchParams.getAll('pharmacy_id').length === 1
+    && [...url.searchParams.keys()].every(key => ['billing', 'pharmacy_id'].includes(key))) {
+    return `/organization/profile?billing=1&pharmacy_id=${id}`;
+  }
+  return null;
+};
+
 const parseShiftFromActionUrl = (actionUrl?: string | null) => {
   const link = parseShiftLink(actionUrl);
   if (!link) return null;

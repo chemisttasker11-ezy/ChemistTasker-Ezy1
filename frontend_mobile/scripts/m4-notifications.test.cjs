@@ -124,7 +124,6 @@ for (const outcome of ['resolve', 'reject']) {
   test('R individual_receipt_after_account_switch_is_ignored (' + outcome + ')', async () => {
     const h = createInbox();
     h.waitFor(1, page([notice(101, { unread: true })]));
-    h.waitForMark(Error('Initial auto-read failed'));
     let nodes = await h.focus();
     assert.equal(h.rows(nodes)[0].readAt, null);
     const late = deferred();
@@ -148,7 +147,6 @@ for (const outcome of ['resolve', 'reject']) {
 test('C failed current receipt stays unread, successful retry marks and emits once', async () => {
   const h = createInbox();
   h.waitFor(1, page([notice(45, { unread: true })]));
-  h.waitForMark(Error('Auto-read offline'));
   let nodes = await h.focus();
   assert.equal(h.rows(nodes)[0].readAt, null);
   h.waitForMark(Error('Still offline'));
@@ -169,6 +167,8 @@ test('C full page2 de-duplication, failed page2 retry and retained read receipt'
   const h = createInbox();
   h.waitFor(1, page(twenty(1).map(n => ({ ...n, read_at: null })), 2));
   let nodes = await h.focus();
+  assert.equal(h.rows(nodes)[19].readAt, null, 'viewing a list does not claim an alert was read');
+  nodes = await h.press(20, true);
   assert.ok(h.rows(nodes)[19].readAt);
   h.waitFor(2, Error('Page 2 interrupted'));
   nodes = await h.loadOlder();
@@ -237,6 +237,7 @@ test('R account switch invalidates receipt before passive cleanup', async () => 
   h.waitFor(1, page([notice(1, { unread: true })]));
   h.waitForMark(receipt);
   await h.focus();
+  await h.press(1, true);
   h.scope.user = { id: 2002, role: 'PHARMACIST' };
   h.list();
   receipt.resolve({ marked: 1, unread: 0 });
@@ -281,6 +282,8 @@ test('C double older load and overlapping refreshes honor pending requests', asy
 test('C confirmed receipt remains read across refocus with stale server data', async () => {
   const h = createInbox();
   h.waitFor(1, page([notice(1, { unread: true })])); await h.focus();
+  assert.equal(h.calls.filter(c => c[0] === 'POST').length, 0);
+  await h.press(1, true);
   assert.ok(h.rows(await h.settle())[0].readAt);
   h.waitFor(1, page([notice(1, { unread: true })]));
   const nodes = await h.refocus();
@@ -291,13 +294,13 @@ test('C confirmed receipt remains read across refocus with stale server data', a
 
 for (const [name, url, route] of [
   ['calendar', '/dashboard/calendar?date=2026-11-07', '/pharmacist/calendar'],
-  ['hub', '/dashboard/pharmacy-hub?scope=platform', '/pharmacist/hub'],
+  ['hub', '/dashboard/pharmacy-hub?scope=platform', '/explore/hubs'],
   ['membership', '/dashboard/memberships', '/pharmacist/memberships'],
 ]) {
   test('C ' + name + ' tap navigates when receipt fails', async () => {
     const h = createInbox();
     h.waitFor(1, page([notice(1, { unread: true, actionUrl: url })]));
-    h.waitForMark(Error('Offline')); await h.focus();
+    await h.focus();
     h.waitForMark(Error('Still offline')); const nodes = await h.press(1);
     assert.equal(h.rows(nodes)[0].readAt, null);
     assert.match(h.readError(nodes), /Still offline/);
