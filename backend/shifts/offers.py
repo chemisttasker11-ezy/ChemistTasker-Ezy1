@@ -190,7 +190,17 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             return qs.filter(user=user).filter(Q(shift__in=allowed) | ~Q(status=ShiftOffer.Status.PENDING))
 
         managed = managed_pharmacies_for(user)
-        return qs.filter(shift__pharmacy__in=managed)
+        # Owners who also work as pharmacists can receive offers outside their
+        # managed pharmacies. That participant access must not confer manager
+        # authority, and a later role change must not erase accepted history.
+        allowed = filter_shift_opportunities(Shift.objects.all(), user)
+        own_history = Q(user=user) & ~Q(status=ShiftOffer.Status.PENDING)
+        own_pending = Q(
+            user=user, user__role='OWNER',
+            user__owneronboarding__role='PHARMACIST',
+            status=ShiftOffer.Status.PENDING, shift__in=allowed,
+        )
+        return qs.filter(Q(shift__pharmacy__in=managed) | own_history | own_pending)
 
     def list(self, request, *args, **kwargs):
         now = timezone.now()
