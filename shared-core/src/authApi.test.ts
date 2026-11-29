@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configureApi, logoutSession, skipMobileOverseas } from './api';
 import { API_ENDPOINTS } from './constants/endpoints';
+import { NATIVE_IDENTITY_ROUTES } from './domains/auth/nativeWire';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -112,6 +113,7 @@ function mobileClient() {
     '@chemisttasker/shared-core': {
       reportAhpraError: () => undefined,
       API_ENDPOINTS,
+      NATIVE_IDENTITY_ROUTES,
       AHPRA_UNREADABLE_MESSAGE: 'AHPRA registration information could not be read.',
     },
     'react-native': { Platform: { OS: 'ios' } },
@@ -130,6 +132,22 @@ const alice = { id: 1, role: 'PHARMACIST', username: 'alice' };
 const bob = { id: 2, role: 'OWNER', username: 'bob' };
 
 describe('mobile session lifecycle', () => {
+  it.each([
+    NATIVE_IDENTITY_ROUTES.completeTwoFactor,
+    NATIVE_IDENTITY_ROUTES.sendTwoFactorCode,
+    NATIVE_IDENTITY_ROUTES.correctRegistrationEmail,
+  ])('treats signed-out identity operation %s as public auth without bearer refresh', async url => {
+    const env = mobileClient();
+    await env.session.writeStoredSession({ access: jwt, refresh: 'alice-refresh', user: alice });
+    const config = await env.request({ url, headers: { Authorization: 'Bearer stale' } });
+    expect(config.headers.Authorization).toBeUndefined();
+    const refusal = { config, response: { status: 401, data: { code: 'invalid_two_factor_challenge' } } };
+    await expect(env.rejectResponse(refusal)).rejects.toBe(refusal);
+    expect(env.fetch).not.toHaveBeenCalled();
+    expect((await env.session.readStoredSession()).user.id).toBe(alice.id);
+    const authenticated = await env.request({ url: NATIVE_IDENTITY_ROUTES.me, headers: {} });
+    expect(authenticated.headers.Authorization).toBe(`Bearer ${jwt}`);
+  });
   it('keeps a new account when an old axios refresh finishes or fails', async () => {
     const env = mobileClient();
     await env.session.writeStoredSession({ access: jwt, refresh: 'alice-refresh', user: alice });
