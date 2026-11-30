@@ -30,7 +30,7 @@ const nativeLogoutQueue = createLogoutQueue({
   getItem: SecureStore.getItemAsync,
   setItem: SecureStore.setItemAsync,
   removeItem: SecureStore.deleteItemAsync,
-}, 'PENDING_LOGOUTS', async (refreshToken: string) => logoutSession({ refreshToken, ...{ calendarDeviceId: await calendarDeviceId().catch(() => null) } }));
+}, 'PENDING_LOGOUTS', async (refreshToken: string) => logoutSession({ refreshToken, calendarDeviceId: await calendarDeviceId().catch(() => null) }));
 
 let refreshPromise: Promise<string | null> | null = null;
 let nativeRotation: { generation: number; response: ReturnType<typeof refreshNativeSession> } | undefined;
@@ -68,7 +68,7 @@ export async function signOutStoredSession(
     ? browserLogoutQueue.signOut(baseUrl)
     : refresh
       ? (rotation?.catch(() => null) ?? Promise.resolve(null)).then(result =>
-        nativeLogoutQueue.enqueue(result?.refresh || refresh, true, async refreshToken => logoutSession({ refreshToken, deviceToken: await deviceToken, ...{ calendarDeviceId: await calendarDeviceId().catch(() => null) } })))
+        nativeLogoutQueue.enqueue(result?.refresh || refresh, true, async refreshToken => logoutSession({ refreshToken, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null) })))
       : Promise.resolve(true);
   const [result] = await Promise.all([revoked.catch(() => false), clearing]);
   return result;

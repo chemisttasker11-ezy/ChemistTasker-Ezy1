@@ -180,7 +180,8 @@ class LogoutView(APIView):
     def post(self, request, *args, **kwargs):
         enforce_browser_csrf(request)
         token = request.COOKIES.get(settings.JWT_REFRESH_COOKIE) or request.data.get("refresh")
-        logout_device_session(token, request.data.get("device_token"))
+        logout_device_session(token, request.data.get("device_token"),
+                              calendar_device_id=request.data.get("calendar_device_id"))
         response = Response({"detail": "Logged out successfully."})
         clear_auth_cookies(response)
         return response

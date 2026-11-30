@@ -4,8 +4,7 @@ from uuid import uuid4
 
 from django import forms
 from django.contrib import admin
-from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import transaction
 from django.http import Http404, HttpResponse, HttpResponseRedirect
@@ -18,12 +17,16 @@ from rest_framework.exceptions import APIException
 from shifts.booking_cancellation import audit_state, resolve_cancellation_case
 from shifts.cancellation_models import BookingCancellation, CancellationAction
 from support.audit import record_admin_request
+from support.admin_history import require_admin_permission
+from support.domain_history import REASONS, record_domain_action
+from shifts.support_history import cancellation_action_reference, cancellation_history_facts, cancellation_history_subjects
 
 
 def permitted_reviewer(request, permission):
-    actor = get_user_model().objects.filter(pk=getattr(request.user, 'pk', None),
-        is_active=True, is_staff=True, deleted_at__isnull=True).first()
-    return actor if actor and actor.has_perm(permission) else None
+    try:
+        return require_admin_permission(request, permission)
+    except PermissionDenied:
+        return None
 
 
 class ResolutionForm(forms.Form):
@@ -32,6 +35,7 @@ class ResolutionForm(forms.Form):
     summary = forms.CharField(max_length=4000, widget=forms.Textarea(attrs={'rows': 5}),
         help_text='This explanation is shared with both booking parties. Keep private evidence out of it.')
     request_key = forms.UUIDField(widget=forms.HiddenInput)
+    reason_code = forms.ChoiceField(choices=(("", "Choose a reason"), *REASONS), label='Administration reason')
 
 
 class SupportDueFilter(admin.SimpleListFilter):
@@ -97,9 +101,10 @@ class BookingCancellationAdmin(admin.ModelAdmin):
     def review_actions(self, obj):
         if not obj:
             return ''
-        return format_html('<a href="{}">Review a decision</a> · <a href="{}">Export case history</a>',
+        return format_html('<a href="{}">Review a decision</a> · <a href="{}">Internal support export</a> · <a href="{}">Share affected-account history</a>',
             reverse(f'{self.admin_site.name}:shifts_bookingcancellation_resolve', args=[obj.pk]),
-            reverse(f'{self.admin_site.name}:shifts_bookingcancellation_export', args=[obj.pk]))
+            reverse(f'{self.admin_site.name}:shifts_bookingcancellation_export', args=[obj.pk]),
+            reverse(f'{self.admin_site.name}:support_domainaction_export_case'))
 
     def get_urls(self):
         return [
@@ -118,9 +123,18 @@ class BookingCancellationAdmin(admin.ModelAdmin):
                               initial={'request_key': uuid4()})
         if request.method == 'POST' and form.is_valid():
             try:
-                case = resolve_cancellation_case(actor, case_id=case.pk, **form.cleaned_data)
-            except APIException as error:
-                form.add_error(None, str(error.detail))
+                with transaction.atomic():
+                    data = dict(form.cleaned_data)
+                    reason_code = data.pop('reason_code')
+                    case = resolve_cancellation_case(actor, case_id=case.pk, **data)
+                    action = case.actions.get(original_actor_id=actor.pk, request_key=data['request_key'])
+                    record_domain_action(actor=actor, category='sanction', operation=action.kind,
+                        reason_code=reason_code, target_type=case._meta.label, target_reference=case.pk,
+                        subject_references=cancellation_history_subjects(case),
+                        before=cancellation_history_facts(action.before), after=cancellation_history_facts(action.after),
+                        event_key=cancellation_action_reference(action))
+            except (APIException, ValidationError) as error:
+                form.add_error(None, str(getattr(error, 'detail', error)))
             else:
                 return HttpResponseRedirect(reverse(f'{self.admin_site.name}:shifts_bookingcancellation_change', args=[case.pk]))
         response = TemplateResponse(request, 'admin/shifts/bookingcancellation/resolve.html', {

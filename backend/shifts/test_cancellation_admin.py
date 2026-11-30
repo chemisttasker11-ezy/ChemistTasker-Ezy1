@@ -44,7 +44,8 @@ class CancellationSupportAdminTests(CancellationFixture, TestCase):
 
     def test_actual_admin_review_records_canonical_reason_before_after_and_retries_once(self):
         key = str(uuid4())
-        data = {'outcome': 'uphold', 'summary': 'Reviewed both parties and the frozen booking.', 'request_key': key}
+        data = {'outcome': 'uphold', 'summary': 'Reviewed both parties and the frozen booking.', 'request_key': key,
+                'reason_code': 'EVIDENCE_REVIEW'}
         view = otp_admin_site.admin_view(self.model_admin.resolve_view)
         response = view(self.request(data=data), self.case.pk)
         self.assertEqual(response.status_code, 302)

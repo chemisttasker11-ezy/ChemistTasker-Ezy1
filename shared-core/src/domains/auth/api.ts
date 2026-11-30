@@ -13,9 +13,10 @@ export type LogoutSessionOptions = {
     isBrowser?: boolean;
     csrfToken?: string | null;
     deviceToken?: string | null;
+    calendarDeviceId?: string | null;
 };
 export function logoutSession(
-    { refreshToken = null, isBrowser = false, csrfToken = null, deviceToken = null }: LogoutSessionOptions = {},
+    { refreshToken = null, isBrowser = false, csrfToken = null, deviceToken = null, calendarDeviceId = null }: LogoutSessionOptions = {},
     transport?: { baseUrl: string; fetchImpl?: typeof fetch },
 ) {
     const headers = {
@@ -25,7 +26,8 @@ export function logoutSession(
     };
     const request = {
         method: 'POST',
-        body: JSON.stringify(isBrowser ? {} : { refresh: refreshToken, ...(deviceToken ? { device_token: deviceToken } : {}) }),
+        body: JSON.stringify(isBrowser ? {} : { refresh: refreshToken, ...(deviceToken ? { device_token: deviceToken } : {}),
+            ...(calendarDeviceId ? { calendar_device_id: calendarDeviceId } : {}) }),
         headers,
         credentials: isBrowser ? 'include' as const : 'omit' as const,
         signal: AbortSignal.timeout?.(15000),

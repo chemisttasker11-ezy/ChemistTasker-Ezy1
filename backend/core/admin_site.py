@@ -24,6 +24,16 @@ class ChemistTaskerOTPAdminSite(OTPAdminSite):
     index_title = "ChemistTasker Administration"
     login_form = AdminOTPAuthenticationForm
 
+    def has_permission(self, request):
+        if not super().has_permission(request):
+            return False
+        from users.lifecycle_policy import current_account_can_participate
+        from django.contrib.auth import get_user_model
+        # A pause keeps sign-in available for explicit recovery; it must not
+        # preserve a privileged administration session or stale staff object.
+        return (get_user_model().objects.filter(pk=request.user.pk, is_staff=True).exists()
+                and current_account_can_participate(request.user.pk))
+
     def admin_view(self, view, cacheable=False):
         protected_view = super().admin_view(view, cacheable=cacheable)
 

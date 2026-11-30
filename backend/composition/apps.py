@@ -18,3 +18,5 @@ class CompositionConfig(AppConfig):
         configure_foundation_services()
         from .support_history import configure_support_history
         configure_support_history()
+        from .account_lifecycle import configure_account_lifecycle
+        configure_account_lifecycle()

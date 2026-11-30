@@ -25,6 +25,20 @@ Read [PACKAGE_C_CHECKPOINT_03_20261130.md](PACKAGE_C_CHECKPOINT_03_20261130.md) 
 | Internal engineering dependency, active | M8 invoice access must track current pharmacy authority under canonical revocation/delivery locks. Account deletion and device-calendar logout require canonical composition bindings. These are implementation work, not external blockers. |
 | Provider/device/owner obligations | No browser visual acceptance, native simulator/physical-device coverage or live provider result has been substituted with component tests. No production operations authorized. |
 
+### Recovered cancellation authority and implementation review — 30 November 2026
+
+The original [PR184 owner register](evidence/package-c-20261130/PR184_OWNER_DECISION_REGISTER.md) was retrieved from immutable commit `c786a4b8182ebf9b505d47cd81980eb3b9851ce3`, blob `71757ab6f54d3b40c59caa8e999c962efd2551a6`. These explicit owner decisions are authoritative unless a later explicit owner answer changes them; later developer suggestions do not provide that approval.
+
+| Classification | Decision and current engineering disposition |
+| --- | --- |
+| Confirmed policy, NOPEN | No worker monetary cancellation penalty, wage or invoice deduction, automatic debt or cancellation checkout. The later FEES notice bands change pharmacy-side cancellation pay; they do not expressly approve a worker penalty. The provisional worker-to-pharmacy fee is an implementation defect being corrected in isolated C before its publication. Existing historical financial facts are preserved and unauthorized collection is blocked. |
+| Confirmed policy, pharmacy cancellation pay | The worker may invoice approved pharmacy-initiated cancellation pay under FEES / GM15-04 / GM17-Q05. Apply lower notice boundaries, no super on cancellation pay, and the explicit commencement clause. Separate platform refund/credit policy and incident findings remain distinct. |
+| Genuine policy contradiction, P10 mapping | Original P10 specifies warning and escalating application-only restrictions with fair-process notice, response and appeal, including 14/28/56-day stages and later permanent restriction. The later confirmed rule starts a warning at three qualifying public-origin incidents in six months and clears it after six clear months. No explicit answer remaps the old stage numbers to the new warning threshold. Owner confirmation is needed for that mapping; neither invent new automatic thresholds nor claim all restrictions were rejected. Login, wages and unrelated work access are not a substitute restriction. |
+| Internal engineering work, independently reviewed | Calendar logout uses the signed refresh token's account and exact device; late synchronization and failed revocation cannot acknowledge a completed logout. Paused/deletion-pending accounts cannot enter platform administration. Canonical M8 support decisions and the permanent M17 action ledger commit together, with affected-account exports excluding private proof and unrelated identities. Local evidence is source-specific; hosted exact-head acceptance remains separate. |
+| Upstream dependency | A+B advanced to `cf70bb3a0c85c9defe5731d9307daf176c12b76c`. Its published corrections are being reviewed for C integration; A+B remains draft and unaccepted while its hosted cumulative gates run. Its historical Package C HOLD text does not revoke this owner's explicit isolated-C authorization. |
+
+The existing financial retention-clock, partial multi-day refund-allocation and numeric no-show-threshold questions above remain open. Provider access, physical devices and production actions are separate evidence categories, not substitutes for unfinished internal engineering.
+
 ---
 
 ## Current status — 30 November 2026

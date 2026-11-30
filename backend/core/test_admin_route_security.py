@@ -79,3 +79,18 @@ class AdministrationRouteSecurityTests(TestCase):
         inlines = otp_admin_site._registry[Shift].get_inline_instances(request)
         self.assertTrue(inlines)
         self.assertTrue(all(inline.admin_site is otp_admin_site for inline in inlines))
+
+    def test_actual_verified_admin_loses_access_when_paused_or_pending_deletion(self):
+        from users.models import AccountLifecycle
+        client = self.client_for(verified=True, csrf=True)
+        self.assertEqual(client.get(self.url).status_code, 200)
+        token = client.cookies['csrftoken'].value
+        state = AccountLifecycle.objects.create(user=self.staff, state='PAUSED')
+        for value in ('PAUSED', 'DELETION_PENDING'):
+            state.state = value; state.save(update_fields=['state'])
+            for response in (client.get(self.url), client.post(self.url, {**self.data, 'csrfmiddlewaretoken': token})):
+                self.assertEqual(response.status_code, 302)
+                self.assertIn('login', response.url)
+        self.contact.refresh_from_db()
+        self.assertEqual(self.contact.subject, 'Before review')
+        self.assertFalse(AdminAction.objects.exists())
