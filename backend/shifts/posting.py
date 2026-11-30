@@ -14,7 +14,7 @@ from rest_framework import serializers
 
 from shifts.announcements import announce_availability_matches, announce_posted_shift
 from shifts.assignment import check_shift_offer_credentials, offer_dedicated_shift
-from shifts.booking import lock_booking_profiles
+from shifts.booking import lock_booking_profiles, lock_booking_participants, require_current_booking_manager
 from shifts.emails import send_shift_updated_notifications
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, validate_visibility
 from shifts.limits import enforce_public_shift_daily_limit
@@ -152,6 +152,8 @@ def post_shift(
         dedicated_user = getattr(shift, 'dedicated_user', None)
         if dedicated_user:
             lock_booking_profiles([dedicated_user])
+        lock_booking_participants(shift, [created_by.pk, getattr(dedicated_user, 'pk', None)])
+        require_current_booking_manager(shift, created_by)
         for slot in slots_data:
             ShiftSlot.objects.create(shift=shift, **slot)
         # Announcements cannot undo a committed shift or suppress the next independent callback.

@@ -1,7 +1,7 @@
 """Selected-offer normalization and booking finalization after billing authority is established."""
 from django.db import transaction
 from django.utils import timezone
-from shifts.booking import lock_booking_offers, lock_booking_workers
+from shifts.booking import lock_booking_offers, lock_booking_participants
 from shifts.finalize import BookingRosterBusy, expire_competing_offers
 from shifts.occurrences import uses_posted_booking_policy
 
@@ -64,7 +64,7 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
         offers = offers.filter(slot_id__in=target_slot_ids)
 
     offers = list(offers)
-    lock_booking_workers({offer.user_id for offer in offers})
+    lock_booking_participants(shift, {offer.user_id for offer in offers})
     if not offers or (target_offer_ids and len(offers) != len(target_offer_ids)):
         if unbookable is not None:
             unbookable.extend(offers)

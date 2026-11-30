@@ -108,7 +108,7 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
             if not user_can_pay_shift_charge_for_pharmacy(user, shift.pharmacy):
                 raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
             if modern:
-                from shifts.booking import lock_booking_offers, lock_booking_workers
+                from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 
                 locked_offers = [
                     offer for offer in lock_booking_offers(shift, offer_ids=offer_ids)
@@ -116,7 +116,11 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
                 ]
                 if not locked_offers or len(locked_offers) != len(offer_ids):
                     raise ValidationError({'detail': 'One or more selected offers are unavailable.'})
-                lock_booking_workers({offer.user_id for offer in locked_offers})
+                lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in locked_offers)})
+                user = type(user).objects.get(pk=user.pk)
+                require_booking_accounts_active(shift, user)
+                if not user_can_pay_shift_charge_for_pharmacy(user, shift.pharmacy):
+                    raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
                 validate_full_booking_selection(locked_offers, occurrence_ids)
                 method = claim_free_confirmation(shift, locked_offers, confirmation_method)
             finalized_count, finalized_offers = _finalize_pending_offers_for_shift(

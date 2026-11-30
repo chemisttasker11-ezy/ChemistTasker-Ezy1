@@ -31,6 +31,9 @@ def filter_shift_opportunities(queryset, user, *, preserve_existing=False, prese
 
 
 def require_new_work_allowed(shift, worker):
+    from shifts.booking import require_booking_accounts_active
+
+    require_booking_accounts_active(shift, worker)
     if getattr(shift, 'withdrawn_at', None) is not None:
         raise NotFound('This shift is unavailable.')
     if (not shift.is_roster_container and shift.visibility != 'FULL_PART_TIME'

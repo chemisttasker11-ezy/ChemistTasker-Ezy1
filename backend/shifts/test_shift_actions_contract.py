@@ -312,7 +312,11 @@ class PharmacyAnonymityTests(ShiftActionFixture):
 
 
 class CancellationWageContracts(ShiftActionFixture):
-    def test_overnight_cancellation_has_same_positive_wage_as_day_shift(self):
+    def test_day_and_overnight_cancellation_cannot_use_legacy_platform_charge(self):
+        # PR184 NOPEN + GM16-Q14/GM17-Q05: cancellation uses M8 case/invoice,
+        # never this former competing Stripe penalty engine. M8 tests the wages.
+        from billing.models import FulfillmentCheckout, ShiftPayment
+        from invoicing.models import Invoice
         from datetime import datetime
         worker = self.worker()
         shift = self.shift()
@@ -328,9 +332,14 @@ class CancellationWageContracts(ShiftActionFixture):
                 with mock.patch("django.utils.timezone.now", return_value=now), mock.patch("billing.stripe_support.stripe.checkout.Session.create") as checkout:
                     checkout.return_value.url = "https://checkout.example.test/cancellation"
                     response = self.owner_client.post(f"{API}billing/charge-penalty/{shift.pk}/", {}, format="json")
-                self.assertEqual(response.status_code, 200, response.data)
-                checkout.assert_called_once()
-                self.assertEqual(checkout.call_args.kwargs["line_items"][0]["price_data"]["unit_amount"], 10400)
+                self.assertEqual(response.status_code, 409, response.data)
+                self.assertEqual(response.data["code"], "canonical_cancellation_required")
+                self.assertEqual(response.data["cancellation_url"], f"/dashboard/booking-cancellations?shift_id={shift.pk}")
+                checkout.assert_not_called()
+                self.assertFalse(ShiftPayment.objects.exists())
+                self.assertFalse(FulfillmentCheckout.objects.exists())
+                self.assertFalse(Invoice.objects.exists())
+                self.assertEqual(shift.slot_assignments.count(), 1)
 
 
 class ExpressInterestTests(ShiftActionFixture):

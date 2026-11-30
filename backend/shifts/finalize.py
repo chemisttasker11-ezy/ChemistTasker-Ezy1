@@ -12,7 +12,7 @@ from rest_framework.exceptions import ValidationError
 from organizations.timezone import get_pharmacy_timezone
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role
 from shifts.assignment import check_shift_offer_credentials
-from shifts.booking import ensure_worker_booking_available, lock_booking_profiles, lock_booking_workers, validate_posted_booking_credentials
+from shifts.booking import ensure_worker_booking_available, lock_booking_profiles, lock_booking_participants, validate_posted_booking_credentials
 from shifts.engagement import KIND_STAFF_EMPLOYMENT, staff_assignment_defaults, shift_engagement_terms_version
 from shifts.events import before_fulfillment, publish_booking_alert, publish_active_shift_alert, local_path
 from shifts.notifications import notify_worker_credentials
@@ -148,7 +148,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         if not shift.single_user_only and not offer.slot_id:
             raise ValidationError({"detail": "Offer is missing slot selection."})
 
-        lock_booking_workers([offer.user_id])
+        lock_booking_participants(shift, [offer.user_id])
         list(ShiftSlot.objects.select_for_update().filter(shift=shift).order_by('pk'))
         before_fulfillment.send(
             sender=ShiftOffer, offer=offer, checkout_id=checkout_id, payment_completed_at=payment_completed_at,
