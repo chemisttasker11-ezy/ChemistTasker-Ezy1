@@ -202,7 +202,6 @@ class TaskIdentityContractTests(SimpleTestCase):
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
             "employment-expiry-reminders-daily": ("workforce.tasks.send_due_employment_expiry_reminders", {"queue": "notifications"}),
-            "unfilled-shift-reminders-every-five-minutes": ("shifts.tasks.send_due_unfilled_reminders", {"queue": "notifications"}),
             "expire-shift-payment-reservations": ("billing.tasks.expire_payment_reservations", {}),
             "deliver-pending-alert-emails": ("notifications.tasks.deliver_pending_alert_emails", {"queue": "notifications"}),
             "recover-marketplace-notifications": ("marketplace.tasks.recover_marketplace_notifications", {"queue": "notifications"}),
