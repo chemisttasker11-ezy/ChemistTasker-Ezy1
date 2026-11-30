@@ -46,7 +46,8 @@ from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 from worker_finance import events as finance_events
-from worker_finance import cancellation_invoices
+from worker_finance import cancellation_invoices, cancellation_access
+from worker_finance.cancellation_port import configure_cancellation_invoice_policy
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
 from memberships.employment_port import EmploymentServices, configure_employment_services
@@ -65,6 +66,9 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_cancellation_invoice_policy(_live(booking_cancellation, 'cancellation_invoice_policy'),
+        lock_scope=_live(booking_cancellation, 'lock_cancellation_invoice_scope'),
+        received_ids=_live(booking_cancellation, 'cancellation_invoice_received_ids'))
     configure_cancellation_services(CancellationServices(
         qualifies_public_reliability=_live(rating_policy, 'qualifies_public_reliability'),
         request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
@@ -74,6 +78,7 @@ def configure_foundation_services():
         return_cancelled_booking_pills=_live(reward_cancellation, 'return_cancelled_booking_pills'),
         release_paid_reservations=_live(checkout_reservations, 'release_cancelled_paid_work'),
         notify_reliability_warning=_live(reliability, 'notify_reliability_warning'),
+        invoice_workspace=_live(cancellation_access, 'cancellation_invoice_workspace'),
     ))
     configure_alert_delivery_policy('booking_cancellation_update', _live(booking_cancellation, 'authorize_cancellation_alert'))
     configure_alert_delivery_policy('booking_cancellation_support_due', _live(cancellation_notifications, 'authorize_support_alert'))
@@ -168,6 +173,7 @@ def configure_foundation_services():
         protect_pharmacy_shift_deletion=_live(deletion, 'protect_pharmacy_shift_deletion'),
         pharmacy_booking_impact=_live(pharmacy_changes, 'pharmacy_booking_impact'),
         preserve_pharmacy_bookings=_live(pharmacy_changes, 'preserve_pharmacy_bookings'),
+        lock_pharmacy_booking_scope=_live(deletion, 'lock_pharmacy_booking_scope'),
     ))
     configure_employment_services(EmploymentServices(
         worker_payment_profile_status=_live(engagement, 'worker_payment_profile_status'),

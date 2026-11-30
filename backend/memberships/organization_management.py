@@ -29,6 +29,7 @@ from organizations.access import pharmacies_user_admins
 from organizations.models import Pharmacy, PharmacyAdmin
 from users.models import OrganizationMembership, User
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
+from users.authority_lock import lock_authority_users, current_authority_actor
 
 
 def pending_admin_invitations(self, request):
@@ -56,6 +57,7 @@ def pending_admin_invitations(self, request):
 
 def accept_admin_invitation(self, request, pk=None):
     with transaction.atomic():
+        request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
         assignment = get_object_or_404(
             PharmacyAdmin.objects.select_for_update(of=('self',)),
             pk=pk, user=request.user, is_active=False,
@@ -84,6 +86,7 @@ def accept_admin_invitation(self, request, pk=None):
 
 def reject_admin_invitation(self, request, pk=None):
     with transaction.atomic():
+        request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
         assignment = get_object_or_404(
             PharmacyAdmin.objects.select_for_update(of=('self',)),
             pk=pk, user=request.user, is_active=False,
@@ -200,6 +203,16 @@ def create_admin(self, request, *args, async_task, **kwargs):
 
     user_created = False
     with transaction.atomic():
+        locked = lock_authority_users([request.user.pk, user.pk if user else None])
+        request.user = current_authority_actor(locked, request.user)
+        if user:
+            user = locked[user.pk]
+            validate_admin_user_for_api(user)
+            if PharmacyAdmin.objects.filter(user=user, pharmacy=pharmacy, is_active=True).exists():
+                return Response({'detail': 'This user already has active admin access.'}, status=status.HTTP_409_CONFLICT)
+        pharmacy = Pharmacy.objects.select_related('owner__user').get(pk=pharmacy.pk)
+        if not self._can_manage_admins(request.user, pharmacy):
+            return Response({'detail': 'Not allowed to manage admins for this pharmacy.'}, status=status.HTTP_403_FORBIDDEN)
         if not user:
             user = User.objects.create_user(
                 email=email,
@@ -303,8 +316,14 @@ def create_admin(self, request, *args, async_task, **kwargs):
     return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
+@transaction.atomic
 def revoke_admin(self, request, *args, **kwargs):
     assignment: PharmacyAdmin = self.get_object()
+    request.user = current_authority_actor(lock_authority_users([request.user.pk, assignment.user_id]), request.user)
+    # The actor's scope may have changed while the target's committed send was
+    # finishing. Re-read authorization before locking and changing the grant.
+    assignment = self.get_object()
+    assignment = PharmacyAdmin.objects.select_for_update(of=('self',)).select_related('pharmacy__owner').get(pk=assignment.pk)
     if not assignment.can_be_removed_by(request.user):
         return Response({"detail": "Not allowed to remove this admin."}, status=status.HTTP_403_FORBIDDEN)
     # Conditional update: a concurrent accept must not be overwritten to REJECTED.
@@ -341,6 +360,7 @@ def chain_add_user(self, request, pk=None):
     )
 
 
+@transaction.atomic
 def chain_remove_user(self, request, pk=None):
     chain = self.get_object()
     membership = Membership.objects.filter(
@@ -349,6 +369,8 @@ def chain_remove_user(self, request, pk=None):
     ).first()
     if not membership:
         raise NotFound("User not in this chain’s pharmacies.")
+    request.user = current_authority_actor(lock_authority_users([request.user.pk, membership.user_id]), request.user)
+    membership = Membership.objects.select_for_update().get(pk=membership.pk)
     if not user_can_change_membership(request.user, membership):
         self.permission_denied(request, message="Not allowed to modify this membership.")
     membership.remove()

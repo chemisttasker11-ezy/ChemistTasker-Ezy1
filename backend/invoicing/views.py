@@ -79,6 +79,8 @@ class InvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
     def perform_update(self, serializer):
         # Authorization has used the visibility queryset. Lock the bare row;
         # SELECT FOR UPDATE cannot safely be added to that DISTINCT queryset.
+        from worker_finance.invoice_bridge import lock_cancellation_issuer
+        lock_cancellation_issuer(serializer.instance.pk, actor=self.request.user)
         user = lock_payment_actor(self.request.user)
         invoice = get_object_or_404(Invoice.objects.select_for_update(), pk=serializer.instance.pk)
         serializer.instance = invoice
@@ -238,15 +240,20 @@ def invoice_pdf_view(request, invoice_id):
 @permission_classes([IsAuthenticated, CanAccessFinance])
 def send_invoice_email(request, invoice_id):
     from invoicing.tasks import queue_invoice_email, validate_email_payload
-    from worker_finance.invoice_bridge import preparation_failed, reserve_delivery
+    from worker_finance.invoice_bridge import (preparation_failed, reserve_delivery,
+        require_cancellation_invoice_access, require_cancellation_invoice_publishable, lock_cancellation_issuer)
 
     publication = {}
     with transaction.atomic():
+        lock_cancellation_issuer(invoice_id, actor=request.user)
+        actor = lock_payment_actor(request.user)
         invoice = get_object_or_404(
             Invoice.objects.select_for_update(),
             pk=invoice_id,
             user=request.user,
         )
+        require_cancellation_invoice_access(invoice, actor)
+        require_cancellation_invoice_publishable(invoice)
         previous = invoice.deliveries.filter(version=invoice.version, purpose='invoice').first()
         retryable_publication = previous is not None and previous.status == "legacy_failed"
         if invoice.status != 'draft' and not retryable_publication:

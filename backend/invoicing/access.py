@@ -20,4 +20,6 @@ def invoice_queryset_for_user(user):
     admins = pharmacies_user_admins(user).values_list('id', flat=True)
     organizations = _get_org_pharmacies_queryset(user).values_list('id', flat=True)
     managed = Q(pharmacy_id__in=owned) | Q(pharmacy_id__in=admins) | Q(pharmacy_id__in=organizations)
-    return Invoice.objects.filter(Q(user=user) | (managed & manager_visible_state())).distinct()
+    from worker_finance.invoice_bridge import scope_cancellation_invoices, received_cancellation_invoice_ids
+    received = managed | Q(pk__in=received_cancellation_invoice_ids(user))
+    return scope_cancellation_invoices(Invoice.objects.filter(Q(user=user) | (received & manager_visible_state())).distinct(), user)

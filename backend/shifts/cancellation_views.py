@@ -1,5 +1,6 @@
 """Private M8 transport. Permission, deadlines and transitions live in services."""
 from django.db.models import Q
+from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import NotFound
@@ -28,10 +29,14 @@ def case_projection(case, actor):
     audiences = [tier for tier in allowed_tiers(case.pharmacy)
                  if tier in levels and levels.index(tier) > levels.index(case.shift.visibility)] \
         if pharmacy_actor and case.pharmacy_id and case.shift_id else []
+    workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
-            'worker_id': case.worker_id, 'kind': case.kind, 'state': case.state, 'reason': case.reason,
+            'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
+            'worker_name': (case.worker.get_full_name().strip() or 'Booked worker') if case.worker_id else 'Former worker',
+            'kind': case.kind, 'state': case.state, 'reason': case.reason,
             'initiator': case.initiator, 'snapshot': case.snapshot,
-            'fee_amount': str(case.fee_amount), 'fee_state': case.fee_state,
+            'fee_amount': str(case.fee_amount), 'fee_state': 'review'
+                if case.fee_amount > 0 and case.snapshot.get('fee_recipient') != 'worker' else case.fee_state,
             'incident_state': case.incident_state, 'platform_remedy': case.platform_remedy,
             'cancelled_at': case.cancelled_at, 'created_at': case.created_at,
             'response_due_at': case.response_due_at, 'appeal_until': case.appeal_until,
@@ -54,9 +59,10 @@ def case_projection(case, actor):
             'can_request_remedy': remedy_eligible and case.platform_remedy in ('choice_required', 'pills_returned', 'no_show_pending'),
             'available_remedies': (['refund', 'repost'] if case.platform_remedy == 'choice_required' else
                                   ['repost'] if case.platform_remedy in ('pills_returned', 'no_show_pending') else []) if remedy_eligible else [],
-            'can_invoice': beneficiary and case.cancelled_at is not None and case.fee_amount > 0
+            'can_invoice': beneficiary and case.initiator == 'pharmacy' and case.kind == 'cancel'
+                           and case.snapshot['fee_recipient'] == 'worker' and case.cancelled_at is not None and case.fee_amount > 0
                            and case.fee_state == 'assessed' and case.state != 'disputed' and case.invoice_id is None,
-            'invoice_id': case.invoice_id if case.invoice_id and case.invoice.user_id == actor.pk else None,
+            'invoice_id': case.invoice_id if workspace else None, 'invoice_workspace': workspace,
             'can_agree': case.kind == 'mutual' and case.state == 'awaiting_agreement'
                          and actor.pk != case.original_actor_id and
                          ((case.initiator == 'worker' and actor.pk != case.worker_id) or
@@ -84,15 +90,16 @@ class PrivateCancellationView(APIView):
 
 class BookingCancellationsView(PrivateCancellationView):
     def get(self, request):
-        actor, now = request.user, timezone.now()
-        if not actor.is_active:
+        actor, now = get_user_model().objects.filter(pk=request.user.pk, is_active=True,
+            deleted_at__isnull=True).first(), timezone.now()
+        if actor is None:
             raise NotFound()
         pharmacies = controlled_pharmacy_ids(actor)
         cases = BookingCancellation.objects.filter(Q(worker=actor) | Q(pharmacy_id__in=pharmacies)).select_related(
-            'pharmacy', 'invoice').prefetch_related('actions')
+            'pharmacy', 'worker', 'shift', 'invoice').prefetch_related('actions')
         bookings = ShiftSlotAssignment.objects.filter(Q(user=actor) | Q(shift__pharmacy_id__in=pharmacies),
             cover_released_at__isnull=True, shift__is_roster_container=False,
-        ).select_related('slot', 'shift__pharmacy', 'source_offer').order_by('slot_date', 'pk')
+        ).select_related('slot', 'shift__pharmacy', 'user', 'source_offer').order_by('slot_date', 'pk')
         for key, case_field, booking_field in [('pharmacy_id', 'pharmacy_id', 'shift__pharmacy_id'),
                                               ('worker_id', 'worker_id', 'user_id')]:
             if key in request.query_params:
@@ -105,7 +112,7 @@ class BookingCancellationsView(PrivateCancellationView):
             if row.pk in occupied or not cancellable_posted_assignment(row):
                 continue
             try:
-                facts = occurrence_financial_facts(row, now)
+                facts = occurrence_financial_facts(row, now, fee_applies=row.user_id != actor.pk)
                 from datetime import datetime
                 ended = datetime.fromisoformat(facts['end_at']) <= now
                 pharmacy_actor = row.shift.pharmacy_id in pharmacies
@@ -114,6 +121,8 @@ class BookingCancellationsView(PrivateCancellationView):
             except (ValueError, TypeError, serializers.ValidationError):
                 continue
             available.append({**facts, 'worker_id': row.user_id, 'pharmacy_id': row.shift.pharmacy_id,
+                              'worker_name': row.user.get_full_name().strip() or 'Booked worker',
+                              'pharmacy_name': row.shift.pharmacy.name,
                               'can_cancel': not ended,
                               'can_report_no_show': pharmacy_actor and datetime.fromisoformat(facts['start_at']) <= now,
                               'parties': (['worker'] if row.user_id == actor.pk else []) + (['pharmacy'] if pharmacy_actor else []),
