@@ -51,6 +51,16 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
 
   const [pathPart, queryPart] = clean.split('?');
 
+  const cancellationCase = /^\/booking-cancellations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(pathPart);
+  if (cancellationCase) return pathPart;
+  if (pathPart === '/booking-cancellations' || pathPart === '/personal-calendar') return pathPart;
+  if (pathPart === '/booking-cancellations/referral') {
+    const params = new URLSearchParams(queryPart || '');
+    const values = params.getAll('token');
+    if (values.length !== 1 || values[0].length > 1800 || !/^[A-Za-z0-9_.-]+:[A-Za-z0-9]+:[A-Za-z0-9_-]+$/.test(values[0])) return null;
+    return `/booking-cancellations/referral?token=${encodeURIComponent(values[0])}`;
+  }
+
   const isAllowedPath =
     ALLOWED_EXACT_PATHS.has(pathPart) ||
     /^\/membership\/apply\/[a-zA-Z0-9_-]+$/.test(pathPart) ||

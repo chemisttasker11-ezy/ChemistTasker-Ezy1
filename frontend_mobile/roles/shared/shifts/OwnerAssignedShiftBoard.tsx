@@ -1,4 +1,5 @@
-﻿import { BookingChanges } from './BookingChanges';
+import CancellationLink from '@/features/cancellations/CancellationLink';
+import { BookingChanges } from './BookingChanges';
 import React, { useState } from 'react';
 import { BookingAgreements } from './BookingAgreements';
 import { ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
@@ -375,7 +376,7 @@ export default function OwnerAssignedShiftBoard({
                                             );
                                         })}
                                     </View>
-                                    <BookingAgreements shiftId={shift.id} />
+                                    <BookingAgreements shiftId={shift.id} /><CancellationLink pharmacyId={Number(shift.pharmacyId) || undefined}/>
                                     {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
                     <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
                       change={change} side='manager' />

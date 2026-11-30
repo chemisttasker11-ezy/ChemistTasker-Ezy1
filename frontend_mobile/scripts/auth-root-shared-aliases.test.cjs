@@ -299,3 +299,24 @@ test('frozen workers can read their own alert inbox but cannot reopen work or an
     } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], path);
   }
 });
+
+test('actual root gate allows calendar and cancellation maintenance without granting new-work authority', async () => {
+  const code = extractAuthGateBundle();
+  for (const role of ['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'PHARMACY_MANAGER', 'ORG_ADMIN', 'EXPLORER']) {
+    for (const pathname of ['/personal-calendar', '/booking-cancellations', '/booking-cancellations/826ec7d7-c83f-4d48-a048-ac820087e226', '/booking-cancellations/referral']) {
+      const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') },
+        user: { role, is_mobile_verified: true }, hasCapability: () => false });
+      const result = await runner.flush();
+      assert.deepEqual(result.routerCalls, [], `${role}: ${pathname}`);
+    }
+  }
+  for (const pathname of ['/personal-calendar', '/booking-cancellations', '/booking-cancellations/referral', '/pharmacist/shifts', '/manager/roster']) {
+    const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') },
+      user: { role: 'PHARMACIST', is_mobile_verified: true },
+      ahpra: { summary: { state: 'suspended', frozen: true }, loading: false, refusal: null, clearRefusal() {} } });
+    const result = await runner.flush();
+    if (pathname === '/personal-calendar' || pathname === '/booking-cancellations') {
+      assert.deepEqual(result.routerCalls, [], pathname); assert.equal(runner.tree, null);
+    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], pathname);
+  }
+});

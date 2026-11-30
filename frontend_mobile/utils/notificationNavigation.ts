@@ -89,11 +89,17 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
 };
 
 export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
-  ['pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['booking_cancellation_update', 'booking_reliability_warning', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
 
 /** Finite account destinations also use the authenticated receipt lookup before opening. */
 export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
   const { actionUrl, payload, userRole } = input;
+  if (String(payload?.kind).startsWith('booking_cancellation') || payload?.kind === 'booking_reliability_warning') {
+    if (payload?.kind === 'booking_reliability_warning') return actionUrl === '/dashboard/booking-cancellations/' ? '/booking-cancellations' : null;
+    if (payload?.kind !== 'booking_cancellation_update' || typeof actionUrl !== 'string') return null;
+    const match = /^\/dashboard\/booking-cancellations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(actionUrl);
+    return match ? `/booking-cancellations/${match[1]}` : null;
+  }
   if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? '/notifications' : null;
   if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? '/rewards/pills' : null;
   if (payload?.kind === 'credential_problem') {
