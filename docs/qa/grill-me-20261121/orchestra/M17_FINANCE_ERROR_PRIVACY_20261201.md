@@ -86,6 +86,33 @@ correction does not change this import. This concrete cumulative integration
 blocker is reported separately for repair; the established isolated gate remains
 registered and is not skipped or weakened.
 
+### Validated follow-up: preserve isolated finance startup
+
+The separate follow-up moves the unchanged canonical `notify_users` import into
+the two received-invoice actions that actually produce those receipts:
+`request_revision` and `approve_payment`. It changes no notification call,
+recipient, payload, `deliver=False` setting, transaction or lifecycle guard. The
+minimal fixture app remains unchanged, and no substitute producer is introduced.
+
+The original isolated command now completes **57 tests in 1.577s: 49 passed and
+eight expected full-app-only skips**. Those eight companions are the three
+`MarkPaidReceiptTests` and five `StaleInvoiceRecordContentTypeTests`; the same
+follow-up source then executes all eight with the full applications on PostgreSQL,
+**eight passed, zero skips, 0.741s**.
+
+A separate full-app PostgreSQL cohort of
+`invoicing.test_integrity.AcceptedShiftInvoiceIntegrityTests`,
+`invoicing.test_payment_notifications`, `notifications.test_account_erasure_postgres`
+and `worker_finance.test_error_privacy` completes **63 passed, zero skips, 26.400s**.
+This exercises the real received-invoice actions, exact revision history and
+canonical private inbox/erasure guards with the new import placement.
+
+The runtime ledger is regenerated from source and passes its exact comparator.
+The strict direct/combined/baseline graph checks pass with zero direct cyclic
+edges and the unchanged 36 combined cyclic edges. The import moves one module
+edge to a delayed edge: 132 module edges and 66 delayed edges. There is no claim
+that the approved combined-cycle baseline is zero.
+
 ## Reproduction and retained logs
 
 The baseline and corrected runs use the same
@@ -114,3 +141,7 @@ directory, with these SHA-256 hashes:
 | `finance-error-after-postgres.log` | `c98dc2060096ecaf7741c13028e8adee822a5f86f0f110631b9b4eed2f9bd535` |
 | `finance-error-after-isolated.log` | `e1ed24777b776459d0ad2f44433bd5eaa0f79eac09ee7a8e1b4c208fe7185e27` |
 | `finance-isolated-45ca-baseline.log` | `67e41f975989806ae1d2bc8912d8b6f93d55d344e9e06178eb746fd49931e98d` |
+| `finance-isolated-import-after.log` | `1d730fd269f8ecbec14eb847c358b4cb31a77e6d884f23732043480ea5395051` |
+| `finance-import-receipts-postgres.log` | `f5f8093e400100b7886d9f1eefe7b09fbf280aba232d445510a7c7b05ee441de` |
+| `finance-import-isolated-companions-postgres.log` | `9ff7fb18854ad2436fd6ef72ab9c7ffd0eb7322799a2d668f17c1adfc14faa69` |
+| `finance-import-architecture.log` | `05de111d886e3f1663347f1f8bb5903ebbdf12987b8deb1dc90232c1afac0faf` |

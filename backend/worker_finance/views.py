@@ -29,7 +29,6 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from django.apps import apps
 Invoice = apps.get_model('invoicing', 'Invoice')
-from notifications.services import notify_users
 from .calculations import CalculationError, expense_gst_credit, shift_hours, ZERO
 from .models import Customer, CatalogueItem, InvoiceReviewRequest, Expense, Receipt, Delivery, Payment
 from .delivery import reserve_delivery, preparation_failed, begin_delivery, delivery_uncertain, finish_delivery
@@ -473,6 +472,8 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
 
     @action(detail=True, methods=['post'], url_path='request-revision')
     def request_revision(self, request, pk=None):
+        from notifications.services import notify_users
+
         note = str(request.data.get('note') or '').strip()
         if not note:
             raise ValidationError({'note': 'Add a note explaining what needs to be revised.'})
@@ -509,6 +510,8 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
 
     @action(detail=True, methods=['post'], url_path='approve-payment')
     def approve_payment(self, request, pk=None):
+        from notifications.services import notify_users
+
         note = str(request.data.get('note') or '').strip()
         if len(note) > 3000:
             raise ValidationError({'note': 'Notes are limited to 3000 characters.'})
