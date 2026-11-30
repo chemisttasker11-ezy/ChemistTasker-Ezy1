@@ -53,6 +53,96 @@ test('Next API fences a session change during CSRF lookup', async () => {
   assert.equal(sent, 0);
 });
 
+test('organization Invoices menu resolves the existing received workspace through the actual route guard', async () => {
+  const shared = await import('@chemisttasker/shared-core');
+  const ts = createRequire(import.meta.url)('typescript');
+  const jsx = (type, props) => ({ type, props });
+  const componentModule = id => new Proxy({ __esModule: true, default: id }, { get: (value, key) => value[key] ?? String(key) });
+  const react = { useEffect: () => {}, lazy: load => ({ load }) };
+  let user = null, loading = true, routes;
+  const redirects = [];
+  const location = { pathname: '/dashboard/organization/invoice', search: '', hash: '' };
+  const auth = { useAuth: () => ({ user, isLoading: loading, isAdminUser: false, hasCapability: () => false }) };
+  const runtime = {
+    window: { location: { ...location, replace: destination => redirects.push(destination) } },
+    document: { getElementById: () => ({}) }, URLSearchParams,
+  };
+  function execute(file, mocks, allowVisualStubs = false) {
+    const module = { exports: {} };
+    const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+    const compiled = ts.transpileModule(source, { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+    } }).outputText;
+    vm.runInNewContext(compiled, { ...runtime, module, exports: module.exports, require: id => {
+      if (id === 'react') return react;
+      if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (id in mocks) return mocks[id];
+      if (id.startsWith('@mui/') || id === 'lucide-react' || allowVisualStubs) return componentModule(id);
+      throw new Error(`Unmocked production dependency: ${id}`);
+    } });
+    return module.exports;
+  }
+  const nav = execute('../src/navigation.tsx', {
+    '@chemisttasker/shared-core': shared, './constants/adminCapabilities': shared,
+  });
+  for (const capabilities of [[], ['manage_roster'], ['manage_staff', 'view_all_pharmacies']]) {
+    const invoices = nav.getOrganizationNav(false, capabilities).filter(item => item.title === 'Invoices');
+    assert.equal(invoices.length, 1);
+    assert.equal('/' + invoices[0].segment, location.pathname);
+  }
+  const guard = execute('../src/components/ProtectedRoute.tsx', {
+    '../contexts/AuthContext': auth,
+    '../contexts/AhpraContext': { useAhpra: () => ({ loading: false, summary: null, refusal: null }) },
+    './AhpraStatus': componentModule('AhpraStatus'),
+    '../../landing_next/shared/browser-session': { loginHref },
+    'react-router-dom': { Navigate: 'Navigate', Link: 'Link', useLocation: () => location },
+    '@chemisttasker/shared-core': shared,
+    '../utils/dashboardPath': { resolveDashboardPath }, './routeAccess': { canAccessRoute },
+    './RouteAccessDenied': componentModule('RouteAccessDenied'),
+  });
+  const issuerPolicy = execute('../src/utils/invoiceIssuer.ts', {});
+  const invoicePage = execute('../src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx', {
+    'react-router-dom': { useLocation: () => location },
+    '../../../../contexts/AuthContext': auth, '../../../../utils/invoiceIssuer': issuerPolicy,
+    '../../../finance/FinanceWorkspace': componentModule('FinanceWorkspace'),
+    '../../../finance/FinanceTheme': componentModule('FinanceTheme'),
+  });
+  execute('../src/main.tsx', {
+    './components/ProtectedRoute': guard,
+    './pages/dashboard/sidebar/Invoices/InvoiceManagePage': invoicePage,
+    './config/api': { initSharedCoreApi: () => {} },
+    'react-dom/client': { createRoot: () => ({ render: () => {} }) },
+    'react-router-dom': { Outlet: 'Outlet', Navigate: 'Navigate', RouterProvider: 'RouterProvider',
+      createBrowserRouter: value => { routes = value; return {}; } },
+  }, true);
+  const findRoute = (rows, path) => rows.find(row => row.path === path)
+    ?? rows.map(row => findRoute(row.children ?? [], path)).find(Boolean);
+  const organization = findRoute(routes, 'dashboard/organization');
+  assert.ok(organization, 'the real router must retain the organization destination');
+  const boundary = organization.Component();
+  assert.equal(boundary.type, guard.default);
+  assert.equal(boundary.props.requiredRole, 'ORGANIZATION');
+  assert.match(guard.default(boundary.props).props.children, /Loading authentication/);
+  assert.deepEqual(redirects, []);
+  loading = false;
+  assert.equal(guard.default(boundary.props).props.role, 'status');
+  assert.equal(redirects.length, 1, 'signed-out users are handed to sign-in');
+  const invoice = organization.children.find(row => row.path === 'invoice').children.find(row => row.index);
+  assert.equal((await invoice.element.type.load()).default, invoicePage.default);
+  for (const role of ['ORG_STAFF', 'PHARMACIST']) {
+    user = { id: 71, role, is_mobile_verified: true,
+      memberships: [{ organization_id: 8, role: 'REGION_ADMIN', is_active: true }] };
+    assert.equal(guard.default(boundary.props), boundary.props.children);
+    const page = invoicePage.default();
+    assert.equal(page.props.children.type, 'FinanceWorkspace');
+    assert.equal(page.props.children.props.receivedMode, true, 'organization persona must never become an invoice issuer');
+  }
+  for (const role of ['PHARMACIST', 'OWNER', 'EXPLORER']) {
+    user = { id: 72, role, is_mobile_verified: true, memberships: [] };
+    assert.equal(guard.default(boundary.props).type, 'RouteAccessDenied', 'no organization role cannot enter the private destination');
+  }
+});
+
 test('web transports track session generation before logout awaits and on login', async () => {
   assert.equal(typeof browserSession.getSessionGeneration, 'function');
   for (const file of ['../src/config/api.ts', '../landing_next/migrated/config/api.ts']) {
