@@ -206,12 +206,6 @@
           "kind": "module"
         },
         {
-          "path": "billing/payment_events.py",
-          "line": 13,
-          "import": "shifts.events",
-          "kind": "module"
-        },
-        {
           "path": "billing/posted_trial.py",
           "line": 9,
           "import": "shifts.engagement",
@@ -302,6 +296,18 @@
           "kind": "delayed"
         },
         {
+          "path": "billing/money_alerts.py",
+          "line": 128,
+          "import": "shifts.emails",
+          "kind": "delayed"
+        },
+        {
+          "path": "billing/money_alerts.py",
+          "line": 129,
+          "import": "shifts.events",
+          "kind": "delayed"
+        },
+        {
           "path": "billing/paid_fulfillment.py",
           "line": 78,
           "import": "shifts.notifications",
@@ -309,26 +315,14 @@
         },
         {
           "path": "billing/payment_events.py",
-          "line": 62,
+          "line": 73,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "billing/payment_events.py",
-          "line": 154,
+          "line": 165,
           "import": "shifts.emails",
-          "kind": "delayed"
-        },
-        {
-          "path": "billing/payment_events.py",
-          "line": 227,
-          "import": "shifts.emails",
-          "kind": "delayed"
-        },
-        {
-          "path": "billing/payment_events.py",
-          "line": 228,
-          "import": "shifts.events",
           "kind": "delayed"
         },
         {
@@ -887,6 +881,12 @@
           "path": "onboarding/credential_alerts.py",
           "line": 11,
           "import": "notifications.alerts",
+          "kind": "module"
+        },
+        {
+          "path": "onboarding/credential_alerts.py",
+          "line": 12,
+          "import": "notifications.models",
           "kind": "module"
         }
       ]
