@@ -35,7 +35,7 @@ from onboarding.verification.ahpra import (
     evaluate_ahpra_record,
     parse_ahpra_html,
 )
-from onboarding.verification.ahpra_numbers import full_registration_number
+from onboarding.verification.ahpra_numbers import full_registration_number, normalize
 from onboarding.verification.configuration import configured_ahpra_source
 from onboarding.verification.documents import azure_ocr, get_local_file_or_download, ocr_input_path_for_file
 from onboarding.verification.orchestration import mark_notification_sent, notification_already_sent
@@ -315,9 +315,10 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
         return
     def store_result(*args, **values):
         return _update_ahpra_fields(*args, **values,
-            expected_requested_at=expected_requested_at if model_name == 'PharmacyProprietor' else None)
+            expected_requested_at=expected_requested_at if model_name == 'PharmacyProprietor' else None,
+            expected_number=ahpra_number)
     obj = fetch_instance_with_retries(Model, object_pk)
-    if not profile_accepts_verification(obj):
+    if not profile_accepts_verification(obj) or normalize(getattr(obj, 'ahpra_number', None)) != normalize(ahpra_number):
         return
 
     # 1. Students: register is confidential; verified through education provider
@@ -337,8 +338,8 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
         return
 
     # 3. Skip only when a SUCCESSFUL lookup result is already stored for this same number
-    stored_number = (getattr(obj, "ahpra_number", None) or "").strip().lower()
-    incoming_number = (ahpra_number or "").strip().lower()
+    stored_number = normalize(getattr(obj, "ahpra_number", None))
+    incoming_number = normalize(ahpra_number)
     if stored_number == incoming_number and _has_successful_lookup(obj):
         logger.info("[AHPRA TASK] SKIPPING: verification for pk=%s already has a result for this number.", object_pk)
         return
@@ -358,12 +359,12 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     if model_name == 'PharmacyProprietor':
         # A newer recheck can finish between the initial task guard and this
         # clear. An old job must not erase that newer result before its lookup.
-        if not Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at).update(
+        if not Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at, ahpra_number=ahpra_number).update(
                 **{field: getattr(obj, field) for field in clear_fields}):
             return
     else:
         with locked_verification_profile(Model, object_pk) as current:
-            if current is None:
+            if current is None or normalize(current.ahpra_number) != incoming_number or _has_successful_lookup(current):
                 return
             for field in clear_fields:
                 setattr(current, field, getattr(obj, field))
