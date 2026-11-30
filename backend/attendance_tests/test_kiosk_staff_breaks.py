@@ -242,7 +242,14 @@ class KioskStaffBreakTests(unittest.TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertTrue(res.data["success"])
         self.assertEqual(res.data["action"], "BREAK_START")
-        self.assertIn("Lunch Break (30 mins)", res.data["message"])
+        self.assertIn("Unpaid lunch break (30 mins)", res.data["message"])
+        self.assertEqual(res.data["break_kind"], AttendanceEvent.BreakKind.UNPAID)
+        event = AttendanceEvent.objects.get(
+            session__user=self.worker1, event_type=AttendanceEvent.EventType.BREAK_START,
+        )
+        self.assertEqual(event.break_kind, AttendanceEvent.BreakKind.UNPAID)
+        self.assertEqual(event.source, AttendanceEvent.Source.KIOSK_PIN)
+        self.assertEqual(event.device_id, self.device.pk)
 
         # Check active staff now shows on break
         staff_res = self.client.post(
@@ -277,7 +284,14 @@ class KioskStaffBreakTests(unittest.TestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data["action"], "BREAK_START")
-        self.assertIn("Tea Break (10 mins)", res.data["message"])
+        self.assertIn("Paid tea break (10 mins)", res.data["message"])
+        self.assertEqual(res.data["break_kind"], AttendanceEvent.BreakKind.PAID)
+        event = AttendanceEvent.objects.get(
+            session__user=self.worker1, event_type=AttendanceEvent.EventType.BREAK_START,
+        )
+        self.assertEqual(event.break_kind, AttendanceEvent.BreakKind.PAID)
+        self.assertEqual(event.source, AttendanceEvent.Source.KIOSK_PIN)
+        self.assertEqual(event.device_id, self.device.pk)
 
     def test_break_action_rejects_invalid_pin(self):
         """Action is rejected when incorrect PIN is supplied."""
