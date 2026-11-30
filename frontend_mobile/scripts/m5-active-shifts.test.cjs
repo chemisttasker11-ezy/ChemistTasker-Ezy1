@@ -187,6 +187,7 @@ function cardFixture() {
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
     '../OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
     '@/features/offers/OfferRequirements': { ManagerOfferRequirements: 'ManagerOfferRequirements' },
+    '@/features/shifts/PostLifecycle': { PostLifecycleControl: 'PostLifecycleControl' },
     './components/Escalation/EscalationStepper': { default: 'EscalationStepper' },
     './components/Candidates/PublicLevelView': { default: 'PublicLevelView' },
     './components/Candidates/CommunityLevelView': { default: 'CommunityLevelView' },
@@ -204,7 +205,9 @@ function cardFixture() {
     setDeleteConfirmDialog: x => { state.dialog = x; }, setSelectedLevelByShift: noop };
   const actions = { getTabKey: (id, level) => `${id}:${level}`, resolveSlotId: runtime.resolveSlotIdAny,
     isDedicatedShift: () => false, toggleShiftExpansion: id => state.expandedShifts.has(id) ? state.expandedShifts.delete(id) : state.expandedShifts.add(id),
-    handleShare: s => { state.shared = s.id; }, handleEditShift: s => { state.edited = s.id; } };
+    handleShare: s => { state.shared = s.id; }, handleEditShift: s => { state.edited = s.id; },
+    loadTabDataForShift: async (s, level) => { state.reloadedTab = [s.id, level]; },
+    loadShifts: async () => { state.reloadedShifts = true; } };
   const data = { orderedShifts: [shift], tabData: { '12:FULL_PART_TIME': { membersBySlot: { 34: [
     { userId: 1, status: 'interested' }, { userId: 2, status: 'interested' }, { userId: 1, status: 'interested' },
   ] } } }, counterOffersByShift: {}, counterOffersLoadingByShift: {} };
@@ -252,12 +255,21 @@ test('R manage_candidates_toggle: expanded state and candidate workspace', () =>
   button(tree, 'Hide candidates').props.onPress();
   assert.equal(button(f.render(), 'Manage candidates').props.accessibilityState.expanded, false);
 });
-test('C card body and edit/delete actions retain their handlers', () => {
+test('C card body and edit remain available while ordinary-post deletion becomes reviewable withdrawal', async () => {
   const f = cardFixture(); const tree = f.render();
   button(tree, 'Edit shift').props.onPress({ stopPropagation() {} }); assert.equal(f.state.edited, 12);
-  button(tree, 'Delete shift').props.onPress({ stopPropagation() {} }); assert.equal(f.state.dialog.shiftId, 12);
+  assert.equal(button(tree, 'Delete shift'), undefined);
+  const controls = [...new Set(findNodes(tree, n => n.type === 'PostLifecycleControl'))];
+  assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, 12);
+  await controls[0].props.onChanged();
+  assert.deepEqual(f.state.reloadedTab, [12, 'FULL_PART_TIME']); assert.equal(f.state.reloadedShifts, true);
   findNodes(tree, n => n.type === 'TouchableOpacity' && !n.props.accessibilityLabel)[0].props.onPress();
   assert.equal(f.state.expandedShifts.has(12), true);
+});
+test('R withdrawn posts stay on the active card with the canonical current state and visible status', () => {
+  const f = cardFixture(); f.shift.postingState = { shiftId: 12, revision: 3, state: 'WITHDRAWN', withdrawnAt: '2026-11-30T12:00:00Z' };
+  const tree = f.render(), controls = [...new Set(findNodes(tree, n => n.type === 'PostLifecycleControl'))];
+  assert.equal(controls[0].props.postingState, f.shift.postingState); assert.ok(labels(tree).includes('Post withdrawn'));
 });
 test('R share_label: share action retains its handler', () => {
   const f = cardFixture(); const share = button(f.render(), 'Share shift link');

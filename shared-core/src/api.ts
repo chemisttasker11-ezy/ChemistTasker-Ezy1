@@ -77,6 +77,7 @@ export {
   createExplorerOnboardingProfile,
 } from './domains/onboarding/api';
 export {
+  postLifecycle,
   calculateShiftRates,
   offerRequirements,
   getCommunityShifts,

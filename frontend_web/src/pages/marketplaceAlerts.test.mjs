@@ -95,6 +95,35 @@ test('Vite offer requirements ignore revoked receipts, wrong families and a late
   }
 });
 
+for (const kind of ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn']) {
+  test(`Vite ${kind} requires the current persisted private inbox receipt`, async () => {
+    const payload = { kind }, record = row('/dashboard/alerts', { payload });
+    assert.equal(marketplace.verifiedAccountAlertFamily(payload), kind);
+    for (const bad of ['/dashboard/alerts?offer=18', '/dashboard/pharmacist/shifts/18', 'https://chemisttasker.com.au/dashboard/alerts']) {
+      assert.equal(marketplace.verifiedAccountAlertPath(bad, payload), null);
+    }
+    const h = mount(record); h.open(await h.render())();
+    assert.equal(h.requests.length, 1); assert.deepEqual(h.routes, []);
+    h.requests[0].resolve(record); await h.engine.flush();
+    assert.deepEqual(h.routes, ['/dashboard/alerts']); assert.deepEqual(h.documents, []); h.unmount();
+  });
+  test(`Vite ${kind} rejects revoked or late account receipt results`, async () => {
+    const record = row('/dashboard/alerts', { payload: { kind } });
+    for (const transition of ['revoked', 'wrong family', 'logout', 'account']) {
+      const h = mount(record); h.open(await h.render())();
+      if (transition === 'logout') h.scope.session++;
+      if (transition === 'account') { h.scope.user = { id: 55, role: 'PHARMACIST' }; await h.render(); }
+      if (transition === 'revoked') h.requests[0].reject(Object.assign(new Error('No longer current'), { status: 404 }));
+      else h.requests[0].resolve(transition === 'wrong family' ? row() : record);
+      await h.engine.flush(); assert.deepEqual(h.routes, []); assert.equal(h.reads.length, 0); h.unmount();
+    }
+  });
+}
+
+test('unknown Vite post lifecycle kinds remain quarantined from legacy alert paths', () => {
+  assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/alerts', { kind: 'shift_post_future' }), null);
+});
+
 test('actual Vite Alerts page verifies the persisted record before opening its authoritative Next destination', async () => {
   const h = mount(); const click = h.open(await h.render()); assert.ok(click); click(); click();
   assert.equal(h.requests.length, 1); assert.equal(h.requests[0].id, 901);

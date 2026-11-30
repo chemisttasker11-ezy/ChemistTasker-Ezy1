@@ -856,7 +856,16 @@ export interface ShiftRatingCommentApi {
     user?: ShiftUserApi | null;
 }
 
+export interface ShiftPostingStateApi {
+    shift_id: number;
+    revision: number;
+    state: 'OPEN' | 'WITHDRAWN';
+    withdrawn_at: string | null;
+}
+
 export interface ShiftApi {
+    /** Readonly lifecycle projection; mutations use the versioned posting-state operation. */
+    posting_state?: ShiftPostingStateApi;
     can_apply?: boolean | null;
     published_rates_visible?: boolean;
     dedicated_user?: number | null;

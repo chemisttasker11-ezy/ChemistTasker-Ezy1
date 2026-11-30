@@ -89,7 +89,7 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
 };
 
 export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
-  ['offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
 
 /** Finite account destinations also use the authenticated receipt lookup before opening. */
 export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
@@ -104,6 +104,11 @@ export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput
     const path = manager ? '/dashboard/workforce/timesheets' : '/dashboard/my-hours';
     const match = typeof actionUrl === 'string' ? actionUrl.match(/^(.+)\?timesheet=([1-9]\d*)$/) : null;
     return match && actionUrl === `${path}?timesheet=${match[2]}` && Number.isSafeInteger(Number(match[2])) ? `${manager ? '/workforce-timesheets' : '/my-hours'}/${match[2]}` : null;
+  }
+  const postKind = String(payload?.kind);
+  if (postKind.startsWith('shift_post_') || postKind === 'shift_interest_withdrawn') {
+    return ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn'].includes(postKind)
+      && actionUrl === '/dashboard/alerts' ? '/notifications' : null;
   }
   if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? '/notifications' : null;
   if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? '/rewards/pills' : null;
@@ -362,6 +367,7 @@ export const resolveShiftNotificationRoute = ({
   persona,
   adminCan,
 }: ResolveRouteInput): string | null => {
+  if (String(payload?.kind).startsWith('shift_post_') || payload?.kind === 'shift_interest_withdrawn') return null;
   // These notices must retain their pharmacy scope in the team-cover screen.
   if (String(payload?.kind).startsWith('offer_requirements_') || ['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
   const actionMatch = parseShiftFromActionUrl(actionUrl);

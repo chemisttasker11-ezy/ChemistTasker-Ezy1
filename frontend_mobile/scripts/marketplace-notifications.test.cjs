@@ -100,6 +100,39 @@ test('native inbox verifies the current offer requirements receipt before naviga
   assert.deepEqual(h.routes, ['/offer-requirements/18']); h.unmount();
 });
 
+for (const kind of ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn']) {
+  test(`${kind} opens only the persisted authenticated inbox receipt`, async () => {
+    const data = { kind, shift_id: 18 }, action = '/dashboard/alerts';
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: action, payload: data }), '/notifications');
+    assert.equal(navigation.verifiedAccountNotificationFamily(data), kind);
+    for (const bad of ['/dashboard/alerts?offer=18', '/dashboard/pharmacist/shifts/18', 'https://chemisttasker.com.au/dashboard/alerts']) {
+      assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: bad, payload: data }), null);
+    }
+    assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: action, payload: data, userRole: 'PHARMACIST' }), null);
+    const h = gate({ last: response(901, action, data) }); await h.settle();
+    assert.equal(h.state.requests.length, 1); assert.deepEqual(h.state.routes, []);
+    h.state.requests[0].resolve(row(901, action, data)); await h.settle();
+    assert.deepEqual(h.state.routes, ['/notifications']); h.unmount();
+  });
+  test(`${kind} cannot navigate from a revoked, wrong-family or late session receipt`, async () => {
+    const data = { kind }, action = '/dashboard/alerts';
+    for (const transition of ['revoked', 'wrong family', 'logout', 'account']) {
+      const h = gate(); await h.settle(); h.state.listeners[0](response(901, action, data));
+      if (transition === 'logout') h.state.session++;
+      if (transition === 'account') { h.state.user = { id: 55 }; await h.settle(); }
+      if (transition === 'revoked') h.state.requests[0].reject(Object.assign(new Error('No longer current'), { status: 404 }));
+      else h.state.requests[0].resolve(transition === 'wrong family' ? row() : row(901, action, data));
+      await h.settle(); assert.deepEqual(h.state.routes, []); h.unmount();
+    }
+  });
+}
+
+test('unknown post lifecycle kinds cannot fall back to generic shift navigation', () => {
+  const payload = { kind: 'shift_post_future', shift_id: 18 };
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload }), null);
+  assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: '/dashboard/alerts', payload, userRole: 'PHARMACIST' }), null);
+});
+
 test('cold-start marketplace waits for authentication, verifies persisted destination and deduplicates the live tap', async () => {
   const h = gate({ signedOut: true, last: response() }); await h.settle();
   assert.equal(h.state.listeners.length, 0); assert.equal(h.state.requests.length, 0);

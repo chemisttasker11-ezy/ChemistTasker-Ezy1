@@ -3,6 +3,7 @@ import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
 import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
 import { ManagerOfferRequirements } from '../../../../features/offers/OfferRequirements';
+import { PostLifecycleControl } from '../../../../features/shifts/PostLifecycle';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
     Box,
@@ -26,7 +27,6 @@ import {
     MapPin,
     Pencil,
     Share2,
-    Trash2,
     UserCheck,
     Users,
 } from 'lucide-react';
@@ -146,7 +146,6 @@ export default function ActiveShiftCard({
         revealingInterestId,
         buzzLoadingOfferId,
         reviewLoadingId,
-        setDeleteConfirmDialog,
         setSelectedLevelByShift,
     } = state;
     const {
@@ -459,6 +458,7 @@ export default function ActiveShiftCard({
                                 </Box>
                             </Stack>
                             <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
+                                {shift.postingState?.state === 'WITHDRAWN' && <Pill tone="amber" label="Post withdrawn" />}
                                 {roleNeeded && <Pill tone="navy" label={humanizeEnum(roleNeeded)} />}
                                 {employmentType && <Pill outlined label={humanizeEnum(employmentType)} />}
                                 {isUrgent && <Pill tone="red" label="Urgent" />}
@@ -741,21 +741,8 @@ export default function ActiveShiftCard({
                             <Pencil />
                         </IconButton>
                     </Tooltip>
-                    <Tooltip title="Delete shift">
-                        <span>
-                            <IconButton
-                                aria-label="Delete shift"
-                                sx={{ ...iconButtonSx, '&:hover': { bgcolor: 'var(--ct-status-red-bg)', color: 'var(--ct-status-red-fg)' } }}
-                                onClick={e => {
-                                    e.stopPropagation();
-                                    setDeleteConfirmDialog({ open: true, shiftId: shift.id });
-                                }}
-                                disabled={actionLoading[`delete_${shift.id}`]}
-                            >
-                                <Trash2 />
-                            </IconButton>
-                        </span>
-                    </Tooltip>
+                    <PostLifecycleControl shiftId={shift.id} postingState={shift.postingState} iconSx={iconButtonSx}
+                        onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                 </>
             );
         }

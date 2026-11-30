@@ -15,6 +15,7 @@ import { asList, buildQuery, camelCaseKeysDeep, fetchAllPages, toPaginatedList }
 import { mapOwnerShiftSummary, mapShift, mapShiftCounterOffer, mapShiftInterest, mapShiftMemberStatus, mapShiftShareLink } from './mappers';
 import type { ShiftOfferAcceptancePayload } from '../../types';
 export { offerRequirements } from './offerRequirements';
+export { postLifecycle } from './postLifecycle';
 export function calculateShiftRates(payload: unknown) {
     return fetchApi<Array<{
         date?: string;
