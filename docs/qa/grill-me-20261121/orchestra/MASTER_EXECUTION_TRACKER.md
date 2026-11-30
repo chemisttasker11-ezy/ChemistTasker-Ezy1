@@ -1,3 +1,5 @@
+> **Current Package C status — checkpoint04, 30 November 2026:** isolated implementation is authorized; completion and release acceptance remain open. [Current source, evidence and recovery record](PACKAGE_C_CHECKPOINT_04_20261130.md) supersedes older progress/HOLD labels while retaining their history.
+
 ## Package C checkpoint 02 — 30 November 2026
 
 ## Package C checkpoint 03 — 30 November 2026
@@ -158,3 +160,10 @@ Candidate source head: `8e023112fce9ad1ed2ea9dde46f4aa77b95fb881`, draft PR #280
 - `8e023112`: GM20-Q19 browser handoff for public community on mobile Explore, direct links and platform hub selection. Internal pharmacy/org/team hubs stay native. Native public hub source retained for post-Grill delivery; path safety and retained behavior regression tests added/updated.
 
 Remaining: new-head CI/migration drift/concurrency/security/visual review; genuine scanner and private Azure/legacy storage provider configuration and isolated validation per CHAT_ATTACHMENT_OPERATIONS.md; verify rejected/migrated files, cleanup retries and provider error behavior; full auth and UI journeys including report entry without existing message, read-only Vite reporting, named moderation ownership, cross-account and stale-session cases; Vite/Next/native parity, physical browser launch and session continuity; complete other A+B milestones, full 379-answer trace and release gates. The configured scanner is required for attachment uploads, otherwise they fail closed. No historical data has been changed. Decisions not explicitly specified: bounded scan batch 10 files / 45 MiB / 20 seconds by default, explicit inventory/apply legacy migration, generic tag email without post body, browser sign-in independent of app tokens, default tag email enabled (existing behavior). These require review where appropriate.
+
+
+## 30 November 2026 — Package C checkpoint 04 (current controlling status)
+
+Isolated Package C development and draft PR #281 are authorized by the owner's latest instruction. Older HOLD and checkpoint status statements below/above are historical; A+B and final release acceptance are still incomplete. Captured local application source `a3418018d6f7184fe1481a7210a7687d0f251667` maps to published source `8ca0b771ddeb5020bf67ede64d5565fe767d2a0a`, identical tree `32aee7434652ee60ce53d609f64712be55430497`. See [checkpoint04](PACKAGE_C_CHECKPOINT_04_20261130.md), [publication03](PACKAGE_C_PUBLICATION_03_20261130.json), [source-specific evidence](PACKAGE_C_ACCEPTANCE_A341_20261130.json) and [interrupted-work recovery](PACKAGE_C_WORKSPACE_RECOVERY_20261130.md). The enclosing documentation commit is not the tested application SHA. Latest B e7eb89ebb is separate and not integrated.
+
+M8 canonical cancellation/approval/case clients, M13 operational authority/intent closure/referee transport, M16 personal-calendar integration and M17 support/provider preparations have advanced. Current source passed its explicitly identified local cohorts; it is not full acceptance. Separate clean lanes and dirty urgent work are listed in the recovery record and are not silently treated as integrated. The runtime is unavailable; the shared pending-action recovery implementation, native remaining-window UI, referee backend composition, final erasure controls, reasoned authority history and cumulative acceptance remain open.
