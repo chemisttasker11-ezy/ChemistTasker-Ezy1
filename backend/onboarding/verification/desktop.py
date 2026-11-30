@@ -103,6 +103,12 @@ def enqueue_check(profile, number, reason, *, register_data=None):
             'stage': 'extension' if extension_verifier_present() else 'bridge',
         },
     )
+    if check.stage not in ('extension', 'bridge'):
+        # Requests may already hold User/Profile while the old server worker
+        # owns Check. Transfer only after commit, in the worker's lock order.
+        from onboarding.verification.server import _handover_selected_check
+        transaction.on_commit(lambda: _handover_selected_check(check.pk, 'desktop', reason), robust=True)
+        return check
     # A user's Re-check takes over a queued automatic one, lifting its failure hold.
     if not created and reason == 'recheck' and check.reason == 'public_recheck':
         check.reason = reason

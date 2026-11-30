@@ -1,0 +1,217 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_org_api_cumulative ; fsync: on
+[INFO 2026-12-01 01:25:54 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_ct_org_api_cumulative')...
+Found 80 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, organizations, rest_framework, rest_framework_simplejwt, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, onboarding, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, shifts, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-12-01 01:25:57 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:25:57 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:25:57 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:25:57 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:25:57 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:25:57 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_actual_desktop_submit_transfers_both_server_sources_only_after_commit (onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverTests.test_actual_desktop_submit_transfers_both_server_sources_only_after_commit) ... ok
+test_changed_deployment_selection_cancels_obsolete_handover_callback (onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverTests.test_changed_deployment_selection_cancels_obsolete_handover_callback) ... ok
+test_number_replacement_before_commit_does_not_transfer_the_old_identity (onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverTests.test_number_replacement_before_commit_does_not_transfer_the_old_identity) ... ok
+test_outer_rollback_preserves_original_check_without_dispatch (onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverTests.test_outer_rollback_preserves_original_check_without_dispatch) ... ok
+test_repeated_explicit_requests_create_one_desktop_check_and_notification (onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverTests.test_repeated_explicit_requests_create_one_desktop_check_and_notification) ... ok
+test_a_lost_old_lease_cannot_apply_over_its_replacement (onboarding.test_ahpra_server_providers.ServerProviderResultTests.test_a_lost_old_lease_cannot_apply_over_its_replacement) ... ok
+test_an_earlier_support_rejection_remains_authoritative_after_server_success (onboarding.test_ahpra_server_providers.ServerProviderResultTests.test_an_earlier_support_rejection_remains_authoritative_after_server_success) ... System check identified no issues (0 silenced).
+[INFO 2026-12-01 01:25:58 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=50 verified=True
+ok
+test_provider_failure_never_changes_a_previously_confirmed_registration (onboarding.test_ahpra_server_providers.ServerProviderResultTests.test_provider_failure_never_changes_a_previously_confirmed_registration) ... [INFO 2026-12-01 01:25:58 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=51 verified=True
+[WARNING 2026-12-01 01:25:58 17] onboarding.verification.server AHPRA provider unavailable check_id=20 error_type=TimeoutError
+ok
+test_server_check_cannot_be_completed_through_the_desktop_result_boundary (onboarding.test_ahpra_server_providers.ServerProviderResultTests.test_server_check_cannot_be_completed_through_the_desktop_result_boundary) ... ok
+test_wrong_check_identity_and_duplicate_terminal_job_never_contact_provider (onboarding.test_ahpra_server_providers.ServerProviderResultTests.test_wrong_check_identity_and_duplicate_terminal_job_never_contact_provider) ... [INFO 2026-12-01 01:25:58 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=53 verified=True
+ok
+test_actual_api_submit_uses_each_explicit_provider_and_canonical_readback (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_actual_api_submit_uses_each_explicit_provider_and_canonical_readback) ... [INFO 2026-12-01 01:25:58 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=54 verified=True
+[INFO 2026-12-01 01:25:58 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=54 verified=True
+ok
+test_actual_api_unchecked_number_correction_resets_old_result_before_queueing (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_actual_api_unchecked_number_correction_resets_old_result_before_queueing) ... ok
+test_actual_serializer_persists_one_intent_and_dispatches_only_after_commit (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_actual_serializer_persists_one_intent_and_dispatches_only_after_commit) ... ok
+test_checked_number_remains_immutable_under_existing_owner_policy (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_checked_number_remains_immutable_under_existing_owner_policy) ... [WARNING 2026-12-01 01:25:58 17] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+ok
+test_dispatch_failure_finishes_an_error_check_and_allows_next_submission (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_dispatch_failure_finishes_an_error_check_and_allows_next_submission) ... [WARNING 2026-12-01 01:25:58 17] onboarding.verification.server AHPRA check dispatch unavailable check_id=28 error_type=RuntimeError
+ok
+test_explicit_provider_selection_recovers_a_pending_office_check_after_commit (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_explicit_provider_selection_recovers_a_pending_office_check_after_commit) ... ok
+test_explicit_recheck_uses_selected_provider_and_retains_hourly_cooldown (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_explicit_recheck_uses_selected_provider_and_retains_hourly_cooldown) ... [WARNING 2026-12-01 01:25:58 17] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+ok
+test_owner_pharmacist_and_intern_submit_queue_but_other_roles_do_not (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_owner_pharmacist_and_intern_submit_queue_but_other_roles_do_not) ... ok
+test_plain_save_and_unrelated_tab_do_not_request_register_access (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_plain_save_and_unrelated_tab_do_not_request_register_access) ... ok
+test_resubmission_reuses_the_same_durable_active_check (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_resubmission_reuses_the_same_durable_active_check) ... ok
+test_rolled_back_serializer_submit_has_no_check_or_broker_dispatch (onboarding.test_ahpra_server_providers.ServerProviderSubmissionTests.test_rolled_back_serializer_submit_has_no_check_or_broker_dispatch) ... ok
+test_admin_actions (onboarding.test_ahpra_desktop.DesktopTests.test_admin_actions) ... [INFO 2026-12-01 01:25:59 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=65 verified=True
+[INFO 2026-12-01 01:25:59 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=65 verified=False
+ok
+test_admin_emails_are_deferred_and_fail_silently (onboarding.test_ahpra_desktop.DesktopTests.test_admin_emails_are_deferred_and_fail_silently) ... ok
+test_attention_reminder_after_45_minutes_once_without_report (onboarding.test_ahpra_desktop.DesktopTests.test_attention_reminder_after_45_minutes_once_without_report) ... ok
+test_beat_noop_for_scrapingbee (onboarding.test_ahpra_desktop.DesktopTests.test_beat_noop_for_scrapingbee) ... ok
+test_bridge_claims_abandoned_extension_checks (onboarding.test_ahpra_desktop.DesktopTests.test_bridge_claims_abandoned_extension_checks) ... ok
+test_bridge_error_needs_attention_sends_repair_and_private_email_once (onboarding.test_ahpra_desktop.DesktopTests.test_bridge_error_needs_attention_sends_repair_and_private_email_once) ... ok
+test_bridge_repair_email_survives_post_commit_channel_outage (onboarding.test_ahpra_desktop.DesktopTests.test_bridge_repair_email_survives_post_commit_channel_outage) ... [ERROR 2026-12-01 01:25:59 17] django.test Error calling handle_verifier_result.<locals>.<lambda> in on_commit() (cache unavailable).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/provider-handover/backend/onboarding/verification/desktop.py", line 328, in <lambda>
+    transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 262, in __call__
+    return call_result.result()
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 302, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 2291, in _execute_mock_call
+    raise effect
+redis.exceptions.ConnectionError: cache unavailable
+ok
+test_changed_number_with_stale_status_is_queued (onboarding.test_ahpra_desktop.DesktopTests.test_changed_number_with_stale_status_is_queued) ... [INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=72
+ok
+test_claim_pending_and_stale_sent_only (onboarding.test_ahpra_desktop.DesktopTests.test_claim_pending_and_stale_sent_only) ... ok
+test_desktop_switch_and_skip_rules (onboarding.test_ahpra_desktop.DesktopTests.test_desktop_switch_and_skip_rules) ... [INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=74
+[INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=74
+[INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=74
+[INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] Student role pk=74: register lookup not applicable
+[INFO 2026-12-01 01:25:59 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=74 verified=False
+[INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=74
+[INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=74
+[INFO 2026-12-01 01:25:59 17] onboarding.tasks [AHPRA TASK] SKIPPING: verification for pk=74 already has a result for this number.
+ok
+test_enqueue_deduplicates_and_pushes_after_commit (onboarding.test_ahpra_desktop.DesktopTests.test_enqueue_deduplicates_and_pushes_after_commit) ... ok
+test_extension_error_hands_off_once_without_applying (onboarding.test_ahpra_desktop.DesktopTests.test_extension_error_hands_off_once_without_applying) ... [INFO 2026-12-01 01:25:59 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=76 verified=True
+ok
+test_extension_handoff_survives_post_commit_channel_outage (onboarding.test_ahpra_desktop.DesktopTests.test_extension_handoff_survives_post_commit_channel_outage) ... [ERROR 2026-12-01 01:25:59 17] django.test Error calling handle_verifier_result.<locals>.<lambda> in on_commit() (cache unavailable).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/provider-handover/backend/onboarding/verification/desktop.py", line 314, in <lambda>
+    transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 262, in __call__
+    return call_result.result()
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 302, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 2291, in _execute_mock_call
+    raise effect
+redis.exceptions.ConnectionError: cache unavailable
+ok
+test_extension_real_answers_do_not_hand_off (onboarding.test_ahpra_desktop.DesktopTests.test_extension_real_answers_do_not_hand_off) ... [INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=78 verified=False
+[INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=78 verified=False
+ok
+test_found_outcomes_and_duplicate_result (onboarding.test_ahpra_desktop.DesktopTests.test_found_outcomes_and_duplicate_result) ... [INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=79 verified=True
+[INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=79 verified=False
+[INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=79 verified=False
+ok
+test_found_without_name_or_status_is_error_and_leaves_profile_unchanged (onboarding.test_ahpra_desktop.DesktopTests.test_found_without_name_or_status_is_error_and_leaves_profile_unchanged) ... ok
+test_no_recipients_does_not_mark_alert_delivered (onboarding.test_ahpra_desktop.DesktopTests.test_no_recipients_does_not_mark_alert_delivered) ... ok
+test_not_found_blocked_error (onboarding.test_ahpra_desktop.DesktopTests.test_not_found_blocked_error) ... [INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=82 verified=False
+ok
+test_overdue_once_and_excludes_done_and_fresh (onboarding.test_ahpra_desktop.DesktopTests.test_overdue_once_and_excludes_done_and_fresh) ... ok
+test_queued_check_survives_channel_notification_outage (onboarding.test_ahpra_desktop.DesktopTests.test_queued_check_survives_channel_notification_outage) ... ok
+test_registration_requirements_persist_and_render_in_admin (onboarding.test_ahpra_desktop.DesktopTests.test_registration_requirements_persist_and_render_in_admin) ... [INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=85 verified=True
+[INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=85 verified=False
+ok
+test_repair_report_rejects_unknown_non_attention_and_invalid_fields (onboarding.test_ahpra_desktop.DesktopTests.test_repair_report_rejects_unknown_non_attention_and_invalid_fields) ... ok
+test_repair_report_stores_caps_and_emails_once (onboarding.test_ahpra_desktop.DesktopTests.test_repair_report_stores_caps_and_emails_once) ... ok
+test_routing_by_extension_presence (onboarding.test_ahpra_desktop.DesktopTests.test_routing_by_extension_presence) ... ok
+test_scrapingbee_switch (onboarding.test_ahpra_desktop.DesktopTests.test_scrapingbee_switch) ... [INFO 2026-12-01 01:26:00 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=89
+[INFO 2026-12-01 01:26:00 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=89 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:26:00 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=89
+[INFO 2026-12-01 01:26:00 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=89 verified=True
+ok
+test_shape_validation (onboarding.test_ahpra_desktop.DesktopTests.test_shape_validation) ... ok
+test_stale_profile_result_does_not_update (onboarding.test_ahpra_desktop.DesktopTests.test_stale_profile_result_does_not_update) ... ok
+test_verifier_error_keeps_verified_user_verified (onboarding.test_ahpra_desktop.DesktopTests.test_verifier_error_keeps_verified_user_verified) ... [INFO 2026-12-01 01:26:01 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=92 verified=True
+ok
+test_completed_check_keeps_outcome_but_erases_unneeded_payload_and_blocks_late_repair (onboarding.test_account_erasure_fences.AccountErasureProviderTests.test_completed_check_keeps_outcome_but_erases_unneeded_payload_and_blocks_late_repair) ... ok
+test_in_flight_abn_result_cannot_restore_contact_identity (onboarding.test_account_erasure_fences.AccountErasureProviderTests.test_in_flight_abn_result_cannot_restore_contact_identity) ... [INFO 2026-12-01 01:26:01 17] onboarding.tasks [VERIFY ABN TASK] model=OtherStaffOnboarding pk=4
+ok
+test_in_flight_document_ocr_and_skill_results_cannot_restore_private_notes (onboarding.test_account_erasure_fences.AccountErasureProviderTests.test_in_flight_document_ocr_and_skill_results_cannot_restore_private_notes) ... [INFO 2026-12-01 01:26:01 17] onboarding.tasks [VERIFY FILEFIELD TASK] model=OtherStaffOnboarding, pk=5, field=certificate
+ok
+test_in_flight_skill_result_does_not_restore_the_erased_note (onboarding.test_account_erasure_fences.AccountErasureProviderTests.test_in_flight_skill_result_does_not_restore_the_erased_note) ... ok
+test_late_extension_error_cannot_restore_error_detail_or_start_fallback (onboarding.test_account_erasure_fences.AccountErasureProviderTests.test_late_extension_error_cannot_restore_error_detail_or_start_fallback) ... ok
+test_late_legacy_ahpra_write_and_new_tasks_stop_at_erased_account (onboarding.test_account_erasure_fences.AccountErasureProviderTests.test_late_legacy_ahpra_write_and_new_tasks_stop_at_erased_account) ... [INFO 2026-12-01 01:26:01 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=OtherStaffOnboarding pk=8
+ok
+test_queued_claim_and_in_flight_desktop_result_recheck_account_and_discard_payload (onboarding.test_account_erasure_fences.AccountErasureProviderTests.test_queued_claim_and_in_flight_desktop_result_recheck_account_and_discard_payload) ... ok
+test_duplicate_handover_callbacks_serialize_to_one_current_desktop_check (onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverConcurrencyTests.test_duplicate_handover_callbacks_serialize_to_one_current_desktop_check) ... ok
+test_submit_holding_user_and_profile_does_not_wait_for_server_worker_check (onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverConcurrencyTests.test_submit_holding_user_and_profile_does_not_wait_for_server_worker_check) ... ok
+test_duplicate_workers_share_one_active_lease_and_only_one_provider_call (onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_duplicate_workers_share_one_active_lease_and_only_one_provider_call) ... [INFO 2026-12-01 01:26:06 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=95 verified=True
+ok
+test_erasure_committed_while_claim_waits_for_check_prevents_provider_access (onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_erasure_committed_while_claim_waits_for_check_prevents_provider_access) ... [INFO 2026-12-01 01:26:09 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:26:09 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:26:09 17] celery.app.trace Task users.tasks.send_email_task[c698f393-f1c6-40de-ba21-215e3f4cb8c5] succeeded in 0.06891335700038326s: None
+[INFO 2026-12-01 01:26:09 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:26:09 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:26:09 17] celery.app.trace Task users.tasks.send_email_task[de46e2ea-fb61-4e0f-b7d4-e3cdd1cb0525] succeeded in 0.009099895999497676s: None
+ok
+test_erasure_during_result_check_wait_discards_private_provider_payload (onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_erasure_during_result_check_wait_discards_private_provider_payload) ... [INFO 2026-12-01 01:26:11 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:26:11 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:26:11 17] celery.app.trace Task users.tasks.send_email_task[71dd41e4-9b70-4049-9bf4-743f5b501530] succeeded in 0.008752857000217773s: None
+[INFO 2026-12-01 01:26:11 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:26:11 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:26:11 17] celery.app.trace Task users.tasks.send_email_task[79df102d-caf4-4ea0-8e30-56002fcd30b7] succeeded in 0.009868305000054534s: None
+ok
+test_existing_check_enqueue_does_not_invert_profile_and_worker_check_locks (onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_existing_check_enqueue_does_not_invert_profile_and_worker_check_locks) ... [INFO 2026-12-01 01:26:14 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=98 verified=True
+ok
+test_expired_lease_recovery_rejects_the_delayed_original_response (onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_expired_lease_recovery_rejects_the_delayed_original_response) ... [INFO 2026-12-01 01:26:17 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=99 verified=True
+ok
+test_number_replacement_during_claim_profile_wait_never_accesses_provider (onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_number_replacement_during_claim_profile_wait_never_accesses_provider) ... ok
+test_number_replacement_during_result_profile_wait_cannot_verify_replacement (onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_number_replacement_during_result_profile_wait_cannot_verify_replacement) ... ok
+test_bad_and_missing_hello_token (onboarding.test_ahpra_desktop.VerifierSocketTests.test_bad_and_missing_hello_token) ... ok
+test_bad_header (onboarding.test_ahpra_desktop.VerifierSocketTests.test_bad_header) ... ok
+test_disabled (onboarding.test_ahpra_desktop.VerifierSocketTests.test_disabled) ... ok
+test_extension_handoff_ack_and_bridge_live_delivery (onboarding.test_ahpra_desktop.VerifierSocketTests.test_extension_handoff_ack_and_bridge_live_delivery) ... ok
+test_header_and_hello_auth_replay_without_names (onboarding.test_ahpra_desktop.VerifierSocketTests.test_header_and_hello_auth_replay_without_names) ... ok
+test_heartbeat_reclaims_stale_sent_check_without_reconnect (onboarding.test_ahpra_desktop.VerifierSocketTests.test_heartbeat_reclaims_stale_sent_check_without_reconnect) ... ok
+test_invalid_kind_rejected (onboarding.test_ahpra_desktop.VerifierSocketTests.test_invalid_kind_rejected) ... ok
+test_kind_replays_only_own_stage_and_refreshes_presence (onboarding.test_ahpra_desktop.VerifierSocketTests.test_kind_replays_only_own_stage_and_refreshes_presence) ... ok
+test_live_push_and_all_result_outcomes (onboarding.test_ahpra_desktop.VerifierSocketTests.test_live_push_and_all_result_outcomes) ... [INFO 2026-12-01 01:26:53 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=111 verified=True
+[INFO 2026-12-01 01:26:53 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=111 verified=False
+[INFO 2026-12-01 01:26:54 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=111 verified=False
+[INFO 2026-12-01 01:26:54 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[06fd9d45-6d6a-4a7a-923e-c755d506d966] succeeded in 0.0192085489998135s: None
+[INFO 2026-12-01 01:26:54 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=111 verified=False
+[INFO 2026-12-01 01:26:54 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[3252318e-661d-4d9a-b2ed-65f473814dc7] succeeded in 0.022558517000106804s: None
+ok
+test_malformed_result_releases_inflight_and_dispatches_next (onboarding.test_ahpra_desktop.VerifierSocketTests.test_malformed_result_releases_inflight_and_dispatches_next) ... ok
+test_old_bridge_without_kind_records_bridge_presence (onboarding.test_ahpra_desktop.VerifierSocketTests.test_old_bridge_without_kind_records_bridge_presence) ... ok
+test_repair_report_only_accepted_from_bridge (onboarding.test_ahpra_desktop.VerifierSocketTests.test_repair_report_only_accepted_from_bridge) ... ok
+test_result_ack_unknown_done_and_malformed_ignored (onboarding.test_ahpra_desktop.VerifierSocketTests.test_result_ack_unknown_done_and_malformed_ignored) ... [INFO 2026-12-01 01:27:09 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=116 verified=True
+ok
+test_socket_dispatches_one_check_then_next_after_ack (onboarding.test_ahpra_desktop.VerifierSocketTests.test_socket_dispatches_one_check_then_next_after_ack) ... [INFO 2026-12-01 01:27:12 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=117 verified=True
+ok
+test_contended_provider_row_defers_erasure_without_a_lock_order_deadlock (onboarding.test_account_erasure_fences.AccountErasureProviderConcurrencyTests.test_contended_provider_row_defers_erasure_without_a_lock_order_deadlock) ... [INFO 2026-12-01 01:27:15 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:27:15 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:27:15 17] celery.app.trace Task users.tasks.send_email_task[af40f9b7-5b6e-4421-bdc7-d63240450329] succeeded in 0.007851436999771977s: None
+[INFO 2026-12-01 01:27:16 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:27:16 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:27:16 17] celery.app.trace Task users.tasks.send_email_task[4f3153a1-65c7-466e-80c1-3d6c356fec26] succeeded in 0.008917729000131658s: None
+ok
+
+----------------------------------------------------------------------
+Ran 80 tests in 81.553s
+
+OK
+Preserving test database for alias 'default' ('test_ct_org_api_cumulative')...
+waiting for server to shut down.......... done
+server stopped

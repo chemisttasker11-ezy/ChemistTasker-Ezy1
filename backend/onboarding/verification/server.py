@@ -72,10 +72,11 @@ def enqueue_server_check(profile, number, reason):
 
 @transaction.atomic
 def _handover_selected_check(check_id, source, reason):
-    if configured_ahpra_source() != source or source not in SERVER_PROVIDERS:
+    if configured_ahpra_source() != source or source not in SERVER_PROVIDERS | {'desktop'}:
         return
+    stages = {'extension', 'bridge'} if source == 'desktop' else {source}
     old = AhpraCheck.objects.select_for_update().filter(pk=check_id).first()
-    if old is None or old.stage == source:
+    if old is None or old.stage in stages:
         return
     profile = check_profile(old)
     if profile is None or not profile_accepts_verification(profile):
@@ -89,7 +90,11 @@ def _handover_selected_check(check_id, source, reason):
         old.register_data = {}
         old.save(update_fields=['status', 'outcome', 'completed_at', 'note', 'register_data'])
     # No provider failure triggers this path: only an explicit source change.
-    enqueue_server_check(profile, old.registration_number, reason)
+    if source == 'desktop':
+        from onboarding.verification.desktop import enqueue_check
+        enqueue_check(profile, old.registration_number, reason)
+    else:
+        enqueue_server_check(profile, old.registration_number, reason)
 
 
 def run_server_check(check_id, *, model_name, object_pk, number):

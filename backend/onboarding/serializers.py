@@ -70,7 +70,9 @@ class AhpraSummaryMixin:
             if source == 'desktop':
                 checks = AhpraCheck.objects.filter(model_name=instance._meta.object_name,
                                                    object_pk=instance.pk, registration_number=number)
-                if previous != number or not checks.exists():
+                active_server = checks.filter(status__in=['pending', 'sent'],
+                                              stage__in=['scrapingbee', 'scrapling']).exists()
+                if previous != number or not checks.exists() or active_server:
                     enqueue_check(instance, number, 'onboarding')
             else:
                 from onboarding.tasks import _has_successful_lookup
