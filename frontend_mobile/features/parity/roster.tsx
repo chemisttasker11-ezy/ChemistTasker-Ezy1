@@ -1,3 +1,5 @@
+import PlannedBreakEditor from '@/features/workforce/PlannedBreakEditor';
+import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Card, Checkbox, Chip, IconButton, Text } from 'react-native-paper';
@@ -52,7 +54,9 @@ function slotSummary(row: any) {
   const date = row.slot_date || row.date || row.slot?.date || row.shift_date || '';
   const start = row.start_time || row.slot?.start_time || row.slot_detail?.start_time || row.slotDetail?.startTime || '';
   const end = row.end_time || row.slot?.end_time || row.slot_detail?.end_time || row.slotDetail?.endTime || '';
-  return `${date || 'Date not set'} · ${start || '—'}–${end || '—'}`;
+  const plan = asArray<PlannedRosterBreakApi>(row.planned_breaks);
+  const breaks = plan.map(item=>`${item.kind==='PAID'?'Paid':'Unpaid'} ${item.minutes} min at ${item.start_time}`).join(' · ');
+  return `${date || 'Date not set'} · ${start || '—'}–${end || '—'}${breaks ? ' · '+breaks : row.planned_break_minutes ? ' · Unpaid '+row.planned_break_minutes+' min (unscheduled)' : ''}`;
 }
 
 export function RosterParityScreen({ screen }: { screen: RosterScreen }) {
@@ -268,6 +272,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
         endTime: String(row?.end_time ?? row?.endTime ?? row?.slot?.end_time ?? ''),
         role: String(row?.role_needed ?? row?.role ?? row?.shift?.role_needed ?? 'PHARMACIST'),
         userId: userId ? String(userId) : '',
+        plannedBreaks: JSON.stringify(row?.planned_breaks ?? []),
+        plannedBreakMinutes: String(row?.planned_break_minutes ?? 0),
       },
     } as any);
   };
@@ -480,12 +486,20 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
 
 function ShiftEditor({ pharmacyId, pharmacyName, weekStart, period, ensurePeriod, onSaved }: { pharmacyId:number; pharmacyName?:string|null; weekStart:string; period:any; ensurePeriod:()=>Promise<any>; onSaved:()=>Promise<void> }) {
   const router=useRouter();
-  const editParams=useLocalSearchParams<{ mode?:string; shiftId?:string; slotId?:string; date?:string; startTime?:string; endTime?:string; role?:string; userId?:string }>();
+  const editParams=useLocalSearchParams<{ mode?:string; shiftId?:string; slotId?:string; date?:string; startTime?:string; endTime?:string; role?:string; userId?:string; plannedBreaks?:string; plannedBreakMinutes?:string }>();
   const editing=editParams.mode === 'edit' && Number(editParams.shiftId || 0) > 0 && Number(editParams.slotId || 0) > 0;
   const [date,setDate]=useState(editing && editParams.date ? String(editParams.date) : weekStart);
   const [start,setStart]=useState(editing && editParams.startTime ? String(editParams.startTime).slice(0,5) : '09:00');
   const [end,setEnd]=useState(editing && editParams.endTime ? String(editParams.endTime).slice(0,5) : '17:00');
   const [role,setRole]=useState(editing && editParams.role ? String(editParams.role) : 'PHARMACIST');
+  const [plannedBreaks,setPlannedBreaks]=useState<PlannedRosterBreakApi[]>(()=>{
+    try { const rows=JSON.parse(String(editParams.plannedBreaks ?? '[]'));
+      return Array.isArray(rows) && rows.every(row=>row && typeof row.start_time==='string'
+        && ((row.kind==='PAID' && row.minutes===10)||(row.kind==='UNPAID' && row.minutes===30)))
+        ? rows.map(({kind,minutes,start_time})=>({kind,minutes,start_time})) : [];
+    } catch { return []; }
+  });
+  const [breaksEdited,setBreaksEdited]=useState(false);
   const [userId,setUserId]=useState<number|null>(() => {
     const parsed = Number(editParams.userId || 0);
     return editing && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -531,12 +545,14 @@ function ShiftEditor({ pharmacyId, pharmacyName, weekStart, period, ensurePeriod
             date,
             start_time: start,
             end_time: end,
+            ...(breaksEdited ? { planned_breaks: plannedBreaks.map(({kind,minutes,start_time})=>({kind,minutes,start_time})),
+              planned_break_minutes: plannedBreaks.filter(row=>row.kind==='UNPAID').reduce((sum,row)=>sum+row.minutes,0) } : {}),
           }],
           user_id: userId,
         });
       } else {
         const p=period?.period_id ? period : await ensurePeriod();
-        await roster.bulkEdit(Number(p.period_id || p.id), [{action:'create_shift',date,start_time:start,end_time:end,role,...(userId?{user_id:userId}:{})}]);
+        await roster.bulkEdit(Number(p.period_id || p.id), [{action:'create_shift',date,start_time:start,end_time:end,role,planned_breaks:plannedBreaks.map(({kind,minutes,start_time})=>({kind,minutes,start_time})),...(userId?{user_id:userId}:{})}]);
       }
       await onSaved();
       router.replace({ pathname: '/manager/roster', params: { pharmacyId: String(pharmacyId) } } as any);
@@ -558,6 +574,7 @@ function ShiftEditor({ pharmacyId, pharmacyName, weekStart, period, ensurePeriod
       </View>
       <ChoiceChips value={role} onChange={(value)=>{setRole(value);setUserId(null);}} options={[{value:'PHARMACIST',label:'Pharmacist'},{value:'INTERN',label:'Intern'},{value:'TECHNICIAN',label:'Technician'},{value:'ASSISTANT',label:'Assistant'},{value:'STUDENT',label:'Student'}]} />
     </Section>
+    <PlannedBreakEditor value={plannedBreaks} onChange={(rows)=>{setPlannedBreaks(rows);setBreaksEdited(true);}} disabled={busy} legacyUnpaidMinutes={Number(editParams.plannedBreakMinutes || 0)} />
     <Section title="Assignment" description="Leave unassigned to create a vacant roster slot, or choose an eligible worker.">
       <Chip selected={userId===null} onPress={()=>setUserId(null)}>Leave vacant</Chip>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>

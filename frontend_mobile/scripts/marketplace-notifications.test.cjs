@@ -12,9 +12,37 @@ const navigation = load('utils/notificationNavigation.ts', {
 const resolve = navigation.resolveMarketplaceNotificationRoute;
 const payload = { kind: 'marketplace_update', category: 'marketplace', important: true };
 const destinations = ['/marketplace', '/marketplace/mine', '/marketplace/exchanges', '/marketplace/transfers', '/marketplace/catalogue', '/terms-of-service'];
+
+test('offer requirement receipts admit only a finite exact offer route and never fall through to shifts', () => {
+  const payload = { kind: 'offer_requirements_changed', offer_id: 18 };
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/offer-requirements/18', payload }), '/offer-requirements/18');
+  assert.equal(navigation.verifiedAccountNotificationFamily(payload), 'offer_requirements_changed');
+  for (const actionUrl of ['/dashboard/offer-requirements/018', '/dashboard/offer-requirements/0', '/dashboard/offer-requirements/19',
+    '/dashboard/offer-requirements/18?version=3', '/dashboard/offer-requirements/18#confirm', '/dashboard/offer-requirements/18/',
+    '/dashboard/offer-requirements/9007199254740992', 'https://chemisttasker.com.au/dashboard/offer-requirements/18',
+    '//evil.test/dashboard/offer-requirements/18', '/dashboard/offer-requirements/%31%38', '/dashboard/offer-requirements/18\n']) {
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload }), null, actionUrl);
+  }
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/offer-requirements/18', payload: { kind: 'offer_requirements_future' } }), null);
+  assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: '/dashboard/offer-requirements/18', payload: { ...payload, shift_id: 9 }, userRole: 'PHARMACIST' }), null);
+});
 const row = (id = 901, action_url = '/marketplace/mine', data = payload) => ({ id, action_url, payload: data,
   title: 'Marketplace update', body: 'Review your marketplace account.', type: 'alert', read_at: null, created_at: '2026-11-30T00:00:00Z' });
 const response = (id = 901, action_url = '/marketplace/mine', data = payload) => ({ notification: { request: { content: { data: { ...data, notification_id: id, action_url } } } } });
+
+test('booking-note receipts admit only the exact private inbox and never a generic shift fallback', () => {
+  const data = { kind: 'booking_note_added', shift_id: 4 };
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload: data }), '/notifications');
+  assert.equal(navigation.verifiedAccountNotificationFamily(data), 'booking_note_added');
+  for (const actionUrl of ['/dashboard/alerts?shift_id=4', '/dashboard/alerts/', '/dashboard/alerts#note',
+    '/dashboard/shifts/4', 'https://chemisttasker.com.au/dashboard/alerts', '//evil.test', '/dashboard/alerts\n']) {
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: data }), null, actionUrl);
+  }
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload: { kind: 'booking_note_future' } }), null);
+  for (const kind of ['booking_note_added', 'booking_note_future']) {
+    assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: '/dashboard/alerts', payload: { kind, shift_id: 4 }, userRole: 'PHARMACIST' }), null);
+  }
+});
 
 test('marketplace kinds accept only the six finite relative destinations', () => {
   for (const kind of ['marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation']) {
@@ -55,6 +83,96 @@ function gate(options = {}) {
   }).default;
   return { state, settle: () => engine.settle(component), unmount: engine.unmount };
 }
+
+test('offer requirement push verifies the persisted receipt before opening the exact current offer', async () => {
+  const data = { kind: 'offer_requirements_changed', offer_id: 18 }, action = '/dashboard/offer-requirements/18';
+  const h = gate({ last: response(901, action, data) }); await h.settle();
+  assert.equal(h.state.requests.length, 1); assert.deepEqual(h.state.routes, []);
+  h.state.requests[0].resolve(row(901, action, data)); await h.settle();
+  assert.deepEqual(h.state.routes, ['/offer-requirements/18']); h.unmount();
+});
+
+test('offer requirement push denies revoked or wrong-family receipts and late account changes', async () => {
+  const data = { kind: 'offer_requirements_changed', offer_id: 18 }, action = '/dashboard/offer-requirements/18';
+  for (const control of ['revoked', 'wrong family', 'wrong id', 'logout', 'account', 'unmount']) {
+    const h = gate(); await h.settle(); h.state.listeners[0](response(901, action, data));
+    if (control === 'logout') h.state.session++;
+    if (control === 'account') { h.state.user = { id: 8 }; await h.settle(); }
+    if (control === 'unmount') h.unmount();
+    if (control === 'revoked') h.state.requests[0].reject(Object.assign(new Error('Revoked'), { status: 404 }));
+    else h.state.requests[0].resolve(control === 'wrong family' ? row() : row(control === 'wrong id' ? 902 : 901, action, data));
+    await h.settle(); assert.deepEqual(h.state.routes, []); h.unmount();
+  }
+});
+
+test('native inbox verifies the current offer requirements receipt before navigation', async () => {
+  const data = { kind: 'offer_requirements_changed', offer_id: 18 }, action = '/dashboard/offer-requirements/18';
+  const record = row(901, action, data), h = createInbox(), request = deferred();
+  h.waitFor(1, { results: [record], next: null }); h.waitForAlert(901, request);
+  await h.focus(); await h.press(901); assert.deepEqual(h.routes, []);
+  request.resolve(record); await h.settle();
+  assert.deepEqual(h.routes, ['/offer-requirements/18']); h.unmount();
+});
+
+for (const kind of ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn']) {
+  test(`${kind} opens only the persisted authenticated inbox receipt`, async () => {
+    const data = { kind, shift_id: 18 }, action = '/dashboard/alerts';
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: action, payload: data }), '/notifications');
+    assert.equal(navigation.verifiedAccountNotificationFamily(data), kind);
+    for (const bad of ['/dashboard/alerts?offer=18', '/dashboard/pharmacist/shifts/18', 'https://chemisttasker.com.au/dashboard/alerts']) {
+      assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: bad, payload: data }), null);
+    }
+    assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: action, payload: data, userRole: 'PHARMACIST' }), null);
+    const h = gate({ last: response(901, action, data) }); await h.settle();
+    assert.equal(h.state.requests.length, 1); assert.deepEqual(h.state.routes, []);
+    h.state.requests[0].resolve(row(901, action, data)); await h.settle();
+    assert.deepEqual(h.state.routes, ['/notifications']); h.unmount();
+  });
+  test(`${kind} cannot navigate from a revoked, wrong-family or late session receipt`, async () => {
+    const data = { kind }, action = '/dashboard/alerts';
+    for (const transition of ['revoked', 'wrong family', 'logout', 'account']) {
+      const h = gate(); await h.settle(); h.state.listeners[0](response(901, action, data));
+      if (transition === 'logout') h.state.session++;
+      if (transition === 'account') { h.state.user = { id: 55 }; await h.settle(); }
+      if (transition === 'revoked') h.state.requests[0].reject(Object.assign(new Error('No longer current'), { status: 404 }));
+      else h.state.requests[0].resolve(transition === 'wrong family' ? row() : row(901, action, data));
+      await h.settle(); assert.deepEqual(h.state.routes, []); h.unmount();
+    }
+  });
+}
+
+test('unknown post lifecycle kinds cannot fall back to generic shift navigation', () => {
+  const payload = { kind: 'shift_post_future', shift_id: 18 };
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload }), null);
+  assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: '/dashboard/alerts', payload, userRole: 'PHARMACIST' }), null);
+});
+
+test('booking-note push and native inbox wait for the persisted authorized receipt before opening own notifications', async () => {
+  const data = { kind: 'booking_note_added', shift_id: 4 }, action = '/dashboard/alerts';
+  const push = gate({ last: response(901, action, data) }); await push.settle();
+  assert.equal(push.state.requests.length, 1); assert.deepEqual(push.state.routes, []);
+  push.state.requests[0].resolve(row(901, action, data)); await push.settle();
+  assert.deepEqual(push.state.routes, ['/notifications']); push.unmount();
+  const record = row(901, action, data), inbox = createInbox(), request = deferred();
+  inbox.waitFor(1, { results: [record], next: null }); inbox.waitForAlert(901, request);
+  await inbox.focus(); await inbox.press(901); assert.deepEqual(inbox.routes, []);
+  request.resolve(record); await inbox.settle();
+  assert.deepEqual(inbox.routes, ['/notifications']); inbox.unmount();
+});
+
+test('booking-note push suppresses revoked, mismatched or late-account receipts', async () => {
+  const data = { kind: 'booking_note_added', shift_id: 4 }, action = '/dashboard/alerts';
+  for (const control of ['revoked', 'wrong family', 'wrong id', 'logout', 'account', 'unmount']) {
+    const h = gate(); await h.settle(); h.state.listeners[0](response(901, action, data));
+    if (control === 'logout') h.state.session++;
+    if (control === 'account') { h.state.user = { id: 8 }; await h.settle(); }
+    if (control === 'unmount') h.unmount();
+    if (control === 'revoked') h.state.requests[0].reject(Object.assign(new Error('Revoked'), { status: 404 }));
+    else h.state.requests[0].resolve(control === 'wrong family' ? row(901, action, { kind: 'platform_payment_recorded' })
+      : row(control === 'wrong id' ? 902 : 901, action, data));
+    await h.settle(); assert.deepEqual(h.state.routes, []); h.unmount();
+  }
+});
 
 test('cold-start marketplace waits for authentication, verifies persisted destination and deduplicates the live tap', async () => {
   const h = gate({ signedOut: true, last: response() }); await h.settle();
@@ -207,6 +325,8 @@ test('credential and Pills routes are finite, keep the current role and reject u
 for (const [kind, path, route, role] of [
   ['pill_balance_changed', '/dashboard/rewards/pills', '/rewards/pills', 'OWNER'],
   ['credential_problem', '/onboarding/pharmacist?step=basic', '/pharmacist/profile-basic-info', 'PHARMACIST'],
+  ['timesheet_correction_requested', '/dashboard/workforce/timesheets?timesheet=31', '/workforce-timesheets/31', 'OWNER'],
+  ['timesheet_correction_responded', '/dashboard/my-hours?timesheet=31', '/my-hours/31', 'PHARMACIST'],
 ]) {
   test(`${kind} actual cold-start gate and inbox both verify the current receipt before navigation`, async () => {
     const data = { kind };
@@ -240,6 +360,16 @@ test('money receipts use only the authenticated own inbox and retain their verif
     assert.equal(navigation.verifiedAccountNotificationFamily({ kind }), kind);
     for (const actionUrl of ['/dashboard/alerts?user_id=2', '/marketplace', '/invoices/99', '//evil.test']) {
       assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: { kind } }), null);
+    }
+  }
+});
+
+test('correction routes retain exact own or manager destination and reject malformed timesheet context', () => {
+  for (const [kind, base] of [['timesheet_correction_requested', '/dashboard/workforce/timesheets'], ['timesheet_correction_responded', '/dashboard/my-hours']]) {
+    assert.equal(navigation.verifiedAccountNotificationFamily({ kind }), kind);
+    for (const actionUrl of [`${base}?timesheet=01`, `${base}?timesheet=0`, `${base}?timesheet=9007199254740992`, `${base}?timesheet=31\n`,
+      `${base}?timesheet=31&timesheet=32`, `${base}?timesheet=31#hidden`, `https://chemisttasker.com.au${base}?timesheet=31`, '/dashboard/alerts']) {
+      assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: { kind } }), null, actionUrl);
     }
   }
 });

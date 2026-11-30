@@ -97,6 +97,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     leave_minutes = 0
     leave_rows = []
     counted_leave_intervals = []
+    from workforce.leave_pay_treatment import projected_leave_pay_treatment
     for leave in modern_leave:
         requested_start = max(leave.start_at, start_bound)
         requested_end = min(leave.end_at, end_bound)
@@ -112,13 +113,17 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
             segments.append({
                 "segment_type": "LEAVE", "started_at": s, "ended_at": e, "minutes": mins,
                 "source_type": "WORKFORCE_LEAVE", "source_id": str(leave.pk),
-                "metadata": {"leave_type": leave.leave_type, "assignment_id": roster["assignment_id"]},
+                "metadata": {"leave_type": leave.leave_type, "assignment_id": roster["assignment_id"],
+                             **({'pay_treatment': projected_leave_pay_treatment(leave, s, e, roster=roster)}
+                                if leave.pay_treatment_snapshot else {})},
             })
         leave_rows.append({
             "id": leave.pk, "leave_type": leave.leave_type,
             "start_at": requested_start.isoformat(), "end_at": requested_end.isoformat(),
             "minutes": scheduled_minutes,
             "note": "Approved leave minutes count only overlap with published rostered work in this non-payroll phase.",
+            **({'pay_treatment': projected_leave_pay_treatment(leave, requested_start, requested_end)}
+               if leave.pay_treatment_snapshot else {}),
         })
 
     # Sum the union of scheduled leave intervals so overlapping records cannot
@@ -146,7 +151,12 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
 
     rostered_minutes = sum(r["minutes"] for r in roster_rows)
     planned_break_minutes = sum(r["planned_break_minutes"] for r in roster_rows)
-    worked_minutes = sum(s["minutes"] for s in segments if s["segment_type"] == "WORK")
+    actual_work_minutes = sum(s["minutes"] for s in segments if s["segment_type"] == "WORK")
+    recorded_paid_break_minutes = sum(s["minutes"] for s in segments
+        if s["segment_type"] == "BREAK" and s["metadata"].get("break_kind") == "PAID")
+    recorded_unpaid_break_minutes = sum(s["minutes"] for s in segments
+        if s["segment_type"] == "BREAK" and s["metadata"].get("break_kind") != "PAID")
+    worked_minutes = actual_work_minutes + recorded_paid_break_minutes
     contracted_minutes = _contracted_minutes(membership, period)
 
     source_payload = {
@@ -168,6 +178,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
                         "effective_timestamp": _serialize_dt(ev["effective_timestamp"]),
                         "correction_id": ev["correction_id"],
                         **({"clock_out_note": ev["clock_out_note"]} if ev["clock_out_note"] else {}),
+                        **({"break_kind": ev["break_kind"]} if ev.get("break_kind") else {}),
                     } for ev in row["timeline"]
                 ],
             } for row in session_rows
@@ -185,11 +196,25 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "period": {"id": period.pk, "start_date": str(period.start_date), "end_date": str(period.end_date), "timezone": tz_name},
         "employment_engagements": engagement_rows,
         "roster": source_payload["roster"],
+        # Capture exactly the evidence already used by this build. A later event
+        # must never become a selectable correction event in a reviewed revision.
+        "attendance_context": [{"session_id": row["session_id"], "events": [
+            {"event_id": event["event_id"], "event_type": event["event_type"],
+             "original_timestamp": _serialize_dt(event["original_timestamp"]),
+             "effective_timestamp": _serialize_dt(event["effective_timestamp"]),
+             "correction_id": event["correction_id"]}
+            for event in row["timeline"]]} for row in session_rows],
         "days": day_rows,
         "leave": leave_rows,
         "totals": {
             "rostered_minutes": rostered_minutes,
             "planned_break_minutes": planned_break_minutes,
+            "planned_paid_break_minutes": sum(r["planned_paid_break_minutes"] for r in roster_rows),
+            "planned_unpaid_break_minutes": planned_break_minutes,
+            "planned_total_break_minutes": sum(r["planned_total_break_minutes"] for r in roster_rows),
+            "actual_work_minutes": actual_work_minutes,
+            "recorded_paid_break_minutes": recorded_paid_break_minutes,
+            "recorded_unpaid_break_minutes": recorded_unpaid_break_minutes,
             "contracted_minutes": contracted_minutes,
             "worked_minutes": worked_minutes,
             "approved_leave_minutes": leave_minutes,

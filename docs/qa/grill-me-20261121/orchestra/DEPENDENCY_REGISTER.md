@@ -1,4 +1,25 @@
+## Package C checkpoint 02 — 30 November 2026
+
+## Package C checkpoint 03 — 30 November 2026
+
+Published C implementation `1b51bba3ceff6f6adf9514117967cbd7e2c5b22f` exactly matches local `1af72f7c`; unchanged B `4196e8a8` is integrated. See [PACKAGE_C_CHECKPOINT_03_20261130.md](PACKAGE_C_CHECKPOINT_03_20261130.md) and publication map 02 for source-specific local tests, migration reconciliation, retained failed controls and open gates. Native calendar, actual admin OTP routing and current sharing are integrated. Lifecycle, canonical cancellations/support and final acceptance remain active. No release or A+B acceptance is claimed.
+
+Draft PR #281 remains isolated. Integrated reviewed A+B `de785c8c`, Explorer consent/current-audience shares, private-calendar backend and support/kiosk safeguards. Exact local test cohorts, failed evidence, migration reconciliation, active dependencies and hosted observations are recorded in [PACKAGE_C_CHECKPOINT_02_20261130.md](PACKAGE_C_CHECKPOINT_02_20261130.md). Package C and cumulative release acceptance remain open; no production operations are authorized.
+
 # Dependency register — Package A checkpoint
+
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_01_20261130.md](PACKAGE_C_CHECKPOINT_01_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+- M8 owns canonical cancellation/incident records, policy and financial remedy composition. M13 account deletion must call that canonical service, never a parallel cancellation engine.
+- Latest upstream reserves `client_profile/0106_shiftslot_planned_breaks`, `attendance/0010`, `workforce/0013`; M13 consent migration is reserved as `client_profile/0107` with dependency reconciliation before publication.
+- M13 `talent/0015_daily_post_views` is integrated. M16 `talent/0016_personal_calendar` must depend on it before publication. M17 support history uses a new `support` app. M8 records use the `shifts` app.
+- Shared composition/notification/shared-core exports will receive reviewed additive merges. A+B remains responsible for its unfinished offer, post, booking-note, contracted-hours and leave-classification requirements.
+
+---
 
 ## Current status — 30 November 2026
 

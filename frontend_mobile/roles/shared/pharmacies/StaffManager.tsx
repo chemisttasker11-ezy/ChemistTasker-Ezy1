@@ -5,7 +5,7 @@ import MembershipRemovalDialog from "@/features/workforce/MembershipRemovalDialo
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { FlatList, StyleSheet, View, ScrollView } from 'react-native';
+import { FlatList, StyleSheet, View, ScrollView, Linking } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { ShareQr } from '@/features/parity/ShareQr';
 import {
@@ -99,6 +99,7 @@ type Staff = {
     role: Role;
     workType: WorkType;
     jobTitle?: string | null;
+    membership: MembershipDTO;
 };
 
 type StaffManagerProps = {
@@ -207,6 +208,7 @@ export default function StaffManager({
                     role: safeRole,
                     workType: safeType,
                     jobTitle: m.job_title ?? null,
+                    membership: m,
                 };
             });
     }, [memberships, user?.id, user?.email]);
@@ -285,7 +287,7 @@ export default function StaffManager({
                 updated.error = null;
             }
             if (field === 'role') {
-                updated.error = describeRoleMismatch(value as Role, updated.existingUserRole);
+                updated.error = describeRoleMismatch(value as Role, updated.existingUserRole, true);
             }
             if (field === 'employment_type' && !employmentNeedsJobTitle(value)) {
                 updated = { ...updated, job_title: '' };
@@ -328,7 +330,7 @@ export default function StaffManager({
                         ...row,
                         checking: false,
                         existingUserRole: fetchedRole,
-                        error: describeRoleMismatch(row.role, fetchedRole),
+                        error: describeRoleMismatch(row.role, fetchedRole, true),
                     };
                     return next;
                 });
@@ -398,7 +400,7 @@ export default function StaffManager({
                 }
             }
 
-            const mismatch = describeRoleMismatch(row.role, userRole);
+            const mismatch = describeRoleMismatch(row.role, userRole, true);
             if (mismatch) hasErrors = true;
 
             if (employmentNeedsJobTitle(row.employment_type) && !row.job_title.trim()) {
@@ -555,6 +557,11 @@ export default function StaffManager({
                         onPress={() => setConfirmRemove(item)}
                         style={styles.deleteButton}
                     />
+                    {(item.membership as any)?.explorerConnection || (item.membership as any)?.explorer_connection ? <View>
+                      <Text style={styles.staffDetails}>{((item.membership as any).explorerConnection ?? (item.membership as any).explorer_connection).mobileNumber ?? ((item.membership as any).explorer_connection?.mobile_number || '')}</Text>
+                      {((item.membership as any).explorerConnection ?? (item.membership as any).explorer_connection)?.resume ? <Button
+                        onPress={() => void Linking.openURL(((item.membership as any).explorerConnection ?? (item.membership as any).explorer_connection).resume).catch(() => setToast({ message: 'The CV could not be opened. Please try again.', severity: 'error' }))}>Open shared CV</Button> : null}
+                    </View> : null}
                     <View style={styles.cardActions}>
                         {onMessageMember ? (
                             <Button
@@ -703,6 +710,7 @@ export default function StaffManager({
                                     error={!!row.error}
                                 />
 
+                                {row.existingUserRole === 'EXPLORER' ? <Text style={styles.staffDetails}>This person will be asked to agree to a staff account upgrade. Membership, CV and contact sharing begin after acceptance.</Text> : null}
                                 <View style={styles.rowInputs}>
                                     <View style={{ flex: 1 }}>
                                         <Menu

@@ -1,3 +1,4 @@
+import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import type {
   PharmacySummary,
   RosterAssignment,
@@ -19,6 +20,8 @@ export interface UserDetail {
 }
 
 export interface SlotDetail {
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_break_minutes?: number;
   id: number;
   date: string;
   start_time: string;
@@ -111,6 +114,8 @@ export const mapAssignmentToView = (
     date: assignment.slotDetail.date,
     start_time: assignment.slotDetail.startTime,
     end_time: assignment.slotDetail.endTime,
+    planned_breaks: assignment.slotDetail.plannedBreaks?.map(({kind,minutes,startTime})=>({kind,minutes,start_time:startTime})),
+    planned_break_minutes: assignment.slotDetail.plannedBreakMinutes,
   },
   shift_detail: {
     id: assignment.shiftDetail.id,

@@ -184,6 +184,10 @@ async function pairing({ options = pharmacies, pharmacyId = 9, issue, load, page
       find('TextField', (p) => /terminal name|device name/i.test(p.label)).onChange({ target: { value } });
       await flush();
     },
+    async terminalType(value) {
+      find('TextField', (p) => p.label === 'Terminal type').onChange({ target: { value } });
+      await flush();
+    },
     displayedValues() { return nodes(tree, () => true).map((p) => p.value).filter((v) => typeof v === 'string'); },
     async advance(seconds) {
       now += seconds * 1000;
@@ -205,7 +209,7 @@ test('owner/manager pharmacy detail opens the pairing dialog for its selected ph
   await ui.click(/pair new terminal/i);
   await ui.name();
   await ui.click(/generate|create.*code/i);
-  assert.deepEqual(ui.issues, [['issue', 9, 'Front counter', 'web']]);
+  assert.deepEqual(ui.issues, [['issue', 9, 'Front counter', 'web', 'WEB_ONLINE']]);
 });
 
 for (const adminLevel of ['ROSTER_MANAGER', 'COMMUNICATION_MANAGER']) {
@@ -234,7 +238,7 @@ test('dialog uses manageable pairing options and the authenticated shared-core w
   assert.doesNotMatch(ui.text, /Unmanageable pharmacy/);
   await ui.name();
   await ui.click(/generate|create.*code/i);
-  assert.deepEqual(ui.issues, [['issue', 9, 'Front counter', 'web']]);
+  assert.deepEqual(ui.issues, [['issue', 9, 'Front counter', 'web', 'WEB_ONLINE']]);
 });
 
 test('an out-of-scope pharmacy cannot issue even if a generate handler is invoked', async () => {
@@ -381,4 +385,19 @@ test('a response from a closed dialog cannot replace a newer issuance after reop
   await ui.flush();
   assert.ok(ui.text.includes('654321') || ui.displayedValues().includes('654321'));
   assert.equal(ui.issues.length, 2);
+});
+
+
+test('terminal target is explicit and changing it discards the incompatible code', async () => {
+  const ui = await pairing();
+  await ui.name();
+  await ui.click(/generate|create.*code/i);
+  assert.ok(ui.text.includes('012345'));
+  await ui.terminalType('NATIVE_OFFLINE');
+  assert.ok(!ui.text.includes('012345'));
+  await ui.click(/generate|create.*code/i);
+  assert.deepEqual(ui.issues, [
+    ['issue', 9, 'Front counter', 'web', 'WEB_ONLINE'],
+    ['issue', 9, 'Front counter', 'web', 'NATIVE_OFFLINE'],
+  ]);
 });

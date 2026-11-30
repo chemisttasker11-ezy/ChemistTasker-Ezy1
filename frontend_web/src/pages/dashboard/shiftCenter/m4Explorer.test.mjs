@@ -48,6 +48,11 @@ function createHost(apiOverrides = {}) {
         state[index] = typeof update === 'function' ? update(state[index]) : update;
       }];
     },
+    useRef(initial) {
+      const index = stateIndex++;
+      if (!(index in state)) state[index] = { current: initial };
+      return state[index];
+    },
     useMemo(fn) { stateIndex++; return fn(); },
     useCallback(fn) { stateIndex++; return fn; },
     useEffect(fn) { stateIndex++; effects.push(fn); },
@@ -86,6 +91,7 @@ function createHost(apiOverrides = {}) {
       workspace: 'platform', selectedPharmacyId: null }) },
     './ShiftsBoard': { __esModule: true, default: 'ShiftsBoard' },
     './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
+    '../../../features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'WorkerOfferRequirementsInbox' },
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },

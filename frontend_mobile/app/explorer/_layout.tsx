@@ -20,6 +20,7 @@ const titles: Record<string, string> = {
   chat: 'Chat',
   'messages/[id]': 'Chat',
   profile: 'Profile',
+  memberships: 'Memberships',
   'talent-board': 'Talent Board',
   calendar: 'Calendar',
   availability: 'Availability',
@@ -53,6 +54,7 @@ const more: MoreGroup[] = [
 
 const account: MoreItem[] = [
   { label: 'Profile', icon: UserRound, route: '/explorer/profile' },
+  { label: 'Memberships', icon: Briefcase, route: '/explorer/memberships' },
   { label: 'Interests', icon: Heart, route: '/explorer/profile-interests' },
   { label: 'My ratings', icon: Star, route: '/profile/ratings' },
   { label: 'Pill rewards', icon: Gift, route: '/rewards/pills' },

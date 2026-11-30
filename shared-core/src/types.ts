@@ -669,7 +669,22 @@ export interface ShiftPayBandsApi {
     super_percent?: string | null;
 }
 
+/** Optional pharmacy-local roster plan; recorded attendance is separate evidence. */
+export interface PlannedRosterBreakApi {
+    kind: 'PAID' | 'UNPAID';
+    minutes: 10 | 30;
+    start_time: string;
+    start_at?: string;
+    end_at?: string;
+    timezone?: string;
+    source?: 'ROSTER_PLAN';
+    slot_id?: number | null;
+}
+export type PlannedRosterBreak = CamelCasedPropertiesDeep<PlannedRosterBreakApi>;
+
 export interface ShiftSlotApi {
+    planned_breaks?: PlannedRosterBreakApi[];
+    planned_break_minutes?: number;
     id: number;
     date: string;
     start_time: string;
@@ -842,7 +857,17 @@ export interface ShiftRatingCommentApi {
     user?: ShiftUserApi | null;
 }
 
+export interface ShiftPostingStateApi {
+    shift_id: number;
+    revision: number;
+    state: 'OPEN' | 'WITHDRAWN';
+    withdrawn_at: string | null;
+}
+
 export interface ShiftApi {
+    /** Readonly lifecycle projection; mutations use the versioned posting-state operation. */
+    posting_state?: ShiftPostingStateApi;
+    management_context?: { pharmacy_id: number; persona: 'owner' | 'organization' | 'admin' } | null;
     can_apply?: boolean | null;
     published_rates_visible?: boolean;
     dedicated_user?: number | null;
@@ -990,6 +1015,8 @@ export interface ShiftEngagementOccurrenceApi {
 
 export interface ShiftEngagementTermsApi {
     version?: number;
+    requirements_version?: number;
+    requirements?: Array<import('./domains/shifts/offerRequirements').OfferRequirementChoice & { label: string }>;
     /** Hash of the exact server-built terms; must be echoed when accepting. */
     terms_version?: string;
     blocked?: boolean;
@@ -1113,6 +1140,7 @@ export interface ShiftOfferApi {
     user: number;
     status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
     engagement_terms_preview?: ShiftEngagementTermsApi | null;
+    booking_requirements?: import('./domains/shifts/offerRequirements').OfferRequirements | null;
     reduced_date_proposal?: ReducedDateProposalApi | null;
     payment_preference_snapshot?: string | null;
     settlement_channel?: string | null;
@@ -1470,6 +1498,8 @@ export interface RosterUserDetailApi {
 export type RosterUserDetail = CamelCasedPropertiesDeep<RosterUserDetailApi>;
 
 export interface RosterSlotDetailApi {
+    planned_breaks?: PlannedRosterBreakApi[];
+    planned_break_minutes?: number;
     id: number;
     date: string;
     start_time: string;

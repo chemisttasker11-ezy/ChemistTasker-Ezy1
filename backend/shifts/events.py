@@ -27,6 +27,8 @@ roster_assignment_admission = Signal()
 
 # Booking-domain events consumed by optional notification transports.
 booking_alert = Signal()
+# Optional offer conditions persist their notice with the same domain command.
+offer_requirements_alert = Signal()
 
 
 def publish_booking_alert(*, event_key, kind, recipient_ids, action_url=''):

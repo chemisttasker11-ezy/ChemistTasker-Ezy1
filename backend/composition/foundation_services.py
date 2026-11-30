@@ -15,7 +15,7 @@ from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
 from marketplace.notification_port import configure_marketplace_notifications
-from notifications.receivers import receive_booking_alert, receive_financial_alert
+from notifications.receivers import receive_booking_alert, receive_current_recipient_alert, receive_current_booking_alert, receive_financial_alert
 from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
 from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
@@ -24,6 +24,8 @@ from public_hub import permissions as content_permissions, sitemap_sources as co
 from rewards import registration, services as reward_services, alerts as reward_alerts
 from rewards import cancellation as reward_cancellation
 from onboarding import credential_alerts
+from onboarding.services import upgrade as onboarding_upgrade
+from memberships.upgrade_port import ExplorerUpgradeServices, configure_explorer_upgrade_services
 from onboarding.credential_scope_port import CredentialNoticeScopes, configure_credential_notice_scopes
 from composition import credential_scopes
 from ratings import private_blocks as rating_private_blocks
@@ -40,11 +42,14 @@ from shifts import public_sitemap as shift_sitemap
 from shifts import talent_availability
 from shifts import opportunity_delivery
 from shifts import offer_withdrawals
+from shifts import offer_requirements
+from shifts import booking_notes, booking_note_alerts
 from shifts import unfilled_reminders
-from shifts import clashing_intents
+from shifts import clashing_intents, post_lifecycle_alerts
 from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
+from workforce import correction_notices
 from worker_finance import events as finance_events
 from worker_finance import cancellation_invoices
 
@@ -53,6 +58,8 @@ from memberships.employment_port import EmploymentServices, configure_employment
 from onboarding.feature_port import VerificationFeatures, configure_verification_features
 from organizations.feature_port import PharmacyFeatures, configure_pharmacy_features
 from users.feature_port import UserFeatures, configure_user_features
+from talent.personal_calendar_port import configure_personal_work_calendar
+from workforce import personal_calendar as workforce_personal_calendar
 from talent.booking_port import TalentBookingServices, configure_talent_booking_services
 
 
@@ -65,6 +72,27 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    booking_notes.booking_note_notice.connect(receive_current_recipient_alert,
+        dispatch_uid='notifications.booking_note_added', weak=False)
+    configure_alert_content(booking_notes.KIND, _live(booking_note_alerts, 'booking_note_content'))
+    configure_alert_delivery_policy(booking_notes.KIND, _live(booking_note_alerts, 'authorize_booking_note'))
+    correction_notices.correction_notice.connect(receive_current_recipient_alert,
+        dispatch_uid='notifications.timesheet_correction', weak=False)
+    for kind in correction_notices.KINDS:
+        configure_alert_content(kind, _live(correction_notices, 'correction_notice_content'))
+        configure_alert_delivery_policy(kind, _live(correction_notices, 'authorize_correction_notice'))
+    configure_personal_work_calendar(_live(workforce_personal_calendar, 'own_work_calendar'))
+    configure_explorer_upgrade_services(ExplorerUpgradeServices(
+        upgrade_newcomer=_live(onboarding_upgrade, 'upgrade_newcomer'),
+        connected_profile=_live(onboarding_upgrade, 'connected_profile'),
+    ))
+    events.offer_requirements_alert.connect(receive_current_booking_alert,
+        dispatch_uid='notifications.offer_requirements_alert', weak=False)
+    configure_alert_content(offer_requirements.KIND, _live(offer_requirements, 'requirement_alert_content'))
+    configure_alert_delivery_policy(offer_requirements.KIND, _live(offer_requirements, 'authorize_requirement_alert'))
+    for kind in post_lifecycle_alerts.KINDS:
+        configure_alert_content(kind, _live(post_lifecycle_alerts, 'posting_alert_content'))
+        configure_alert_delivery_policy(kind, _live(post_lifecycle_alerts, 'authorize_posting_alert'))
     configure_cancellation_services(CancellationServices(
         qualifies_public_reliability=_live(rating_policy, 'qualifies_public_reliability'),
         request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
@@ -138,6 +166,7 @@ def configure_foundation_services():
     configure_alert_delivery_policy('subscription_grace_ended', _live(subscription_grace, 'authorize_renewal_alert'))
     for template_name in ('emails/shift_posted.html', 'emails/shift_availability_match.html'):
         configure_email_delivery_policy(template_name, _live(opportunity_delivery, 'authorize_opportunity_email'))
+    configure_email_delivery_policy('emails/shift_updated.html', _live(opportunity_delivery, 'authorize_shift_update_email'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )

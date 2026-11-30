@@ -22,6 +22,7 @@ from django.views.decorators.cache import never_cache
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from talent.post_visibility import visible_profile_posts
+from talent.post_views import record_post_view
 from talent.serializers.explorer import (
     ExplorerPostReadSerializer,
     ExplorerPostWriteSerializer,
@@ -72,6 +73,14 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         from ratings.models import Rating
 
         qs = super().get_queryset()
+        own_list = self.action == 'list' and self.request.user.is_authenticated and self.request.query_params.get('mine') == 'true'
+        if self.action not in ('update', 'partial_update', 'destroy') and not own_list:
+            # Pausing preserves the author's post for a later resume, but removes
+            # it from current discovery. Both modern and legacy ownership apply.
+            closed_states = ('PAUSED', 'DELETION_PENDING', 'DELETED')
+            qs = qs.exclude(author_user__account_lifecycle__state__in=closed_states).exclude(
+                explorer_profile__user__account_lifecycle__state__in=closed_states,
+            )
         if self.action == "public_feed":
             # Narrow QR lookup BEFORE the visibility walk; the public rule still applies.
             public_reference = self.request.query_params.get('reference_code')
@@ -284,6 +293,8 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
     def _require_public_staff_access(self):
         """An owner invitation grants internal membership, not public Talent access."""
         user = self.request.user
+        from users.lifecycle_policy import require_current_account_participation
+        require_current_account_participation(user)
         if user.role == "EXPLORER":
             profile = ExplorerOnboarding.objects.filter(user=user).first()
             if not user.is_active or not profile or not profile.verified:
@@ -363,13 +374,9 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
     # --------- Lightweight counters ---------
     @action(detail=True, methods=["post"], url_path="view")
     def add_view(self, request, pk=None):
-        """
-        Increment view count; any authenticated user can call.
-        """
+        """Count a currently visible post once per authenticated viewer per day."""
         post = self.get_object()
-        ExplorerPost.objects.filter(pk=post.pk).update(view_count=models.F("view_count") + 1)
-        post.refresh_from_db(fields=["view_count"])
-        return Response({"view_count": post.view_count})
+        return Response({"view_count": record_post_view(post, request.user)})
 
     # Historical like/unlike routes now represent private per-reader bookmarks.
     @action(detail=True, methods=["post"], url_path="like")

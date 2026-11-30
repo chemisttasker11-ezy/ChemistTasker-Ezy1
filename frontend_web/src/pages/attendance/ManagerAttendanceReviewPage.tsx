@@ -70,6 +70,7 @@ type PendingReview = {
 };
 
 type TimelineEvent = {
+  break_kind?: 'PAID' | 'UNPAID' | '';
   event_id: number;
   event_type: string;
   original_timestamp: string;
@@ -541,6 +542,7 @@ export default function ManagerAttendanceReviewPage() {
                       <TableRow key={ev.event_id}>
                         <TableCell>
                           <Pill tone={EVENT_TONES[ev.event_type] ?? "amber"} label={humanizeEnum(ev.event_type)} />
+                          {ev.event_type === "BREAK_START" && <Typography variant="body2">{ev.break_kind === 'PAID' ? 'Paid' : ev.break_kind === 'UNPAID' ? 'Unpaid' : 'Legacy untyped'}</Typography>}
                         </TableCell>
                         <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>{timeOf(ev.original_timestamp, pharmacyTimezone)}</TableCell>
                         <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>

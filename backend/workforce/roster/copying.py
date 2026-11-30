@@ -116,6 +116,7 @@ def copy_roster_week(source_period, target_week_start, user, include_assignments
                 created_by=user,
                 visibility="FULL_PART_TIME",
                 rate_type=slot.shift.rate_type,
+                fixed_rate=slot.shift.fixed_rate,
             )
             shifts_copied += 1
 
@@ -124,6 +125,7 @@ def copy_roster_week(source_period, target_week_start, user, include_assignments
                 date=new_date,
                 roster_period=target_period,
                 planned_break_minutes=slot.planned_break_minutes,
+                planned_breaks=slot.planned_breaks,
                 start_time=slot.start_time,
                 end_time=slot.end_time,
                 rate=slot.rate,

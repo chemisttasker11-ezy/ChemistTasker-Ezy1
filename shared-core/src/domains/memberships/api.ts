@@ -116,6 +116,12 @@ export async function rejectMembershipApplicationService(applicationId: number |
 /** Accepted, rejected and quit membership decisions stay server-owned.
  * Preserve the historical bodyless POST; do not conflate with admin invitations.
  */
-export function respondToMyMembership(id: number | string, action: 'accept' | 'reject' | 'quit') {
-    return fetchApi(`/my-memberships/${id}/${action}/`, { method: 'POST' });
+export function respondToMyMembership(id: number | string, action: 'accept' | 'reject' | 'quit',
+    upgrade?: { acceptUpgrade: true; consentToken: string }) {
+    return fetchApi(`/my-memberships/${id}/${action}/`, {
+        method: 'POST',
+        ...(action === 'accept' && upgrade ? {
+            body: JSON.stringify({ accept_upgrade: upgrade.acceptUpgrade, upgrade_consent_token: upgrade.consentToken }),
+        } : {}),
+    });
 }

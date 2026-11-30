@@ -59,6 +59,7 @@ const ROLE_MEMBERSHIP_ROUTE_MAP: Record<string, string> = {
   owner: '/owner/pharmacies',
   pharmacist: '/pharmacist/memberships',
   otherstaff: '/otherstaff/memberships',
+  explorer: '/explorer/memberships',
   organization: '/organization/pharmacies',
   admin: '/admin/pharmacies',
 };
@@ -89,7 +90,7 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
 };
 
 export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
-  ['booking_cancellation_update', 'booking_reliability_warning', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['booking_cancellation_update', 'booking_reliability_warning', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
 
 /** Finite account destinations also use the authenticated receipt lookup before opening. */
 export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
@@ -99,6 +100,25 @@ export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput
     if (payload?.kind !== 'booking_cancellation_update' || typeof actionUrl !== 'string') return null;
     const match = /^\/dashboard\/booking-cancellations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(actionUrl);
     return match ? `/booking-cancellations/${match[1]}` : null;
+  }
+  if (String(payload?.kind).startsWith('booking_note_')) {
+    return payload?.kind === 'booking_note_added' && actionUrl === '/dashboard/alerts' ? '/notifications' : null;
+  }
+  if (String(payload?.kind).startsWith('offer_requirements_')) {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/offer-requirements\/([1-9]\d*)$/.exec(actionUrl);
+    return payload?.kind === 'offer_requirements_changed' && match && Number.isSafeInteger(Number(match[1]))
+      && (payload?.offer_id == null || String(payload.offer_id) === match[1]) ? `/offer-requirements/${match[1]}` : null;
+  }
+  if (['timesheet_correction_requested', 'timesheet_correction_responded'].includes(String(payload?.kind))) {
+    const manager = payload?.kind === 'timesheet_correction_requested';
+    const path = manager ? '/dashboard/workforce/timesheets' : '/dashboard/my-hours';
+    const match = typeof actionUrl === 'string' ? actionUrl.match(/^(.+)\?timesheet=([1-9]\d*)$/) : null;
+    return match && actionUrl === `${path}?timesheet=${match[2]}` && Number.isSafeInteger(Number(match[2])) ? `${manager ? '/workforce-timesheets' : '/my-hours'}/${match[2]}` : null;
+  }
+  const postKind = String(payload?.kind);
+  if (postKind.startsWith('shift_post_') || postKind === 'shift_interest_withdrawn') {
+    return ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn'].includes(postKind)
+      && actionUrl === '/dashboard/alerts' ? '/notifications' : null;
   }
   if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? '/notifications' : null;
   if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? '/rewards/pills' : null;
@@ -357,8 +377,11 @@ export const resolveShiftNotificationRoute = ({
   persona,
   adminCan,
 }: ResolveRouteInput): string | null => {
+  if (String(payload?.kind).startsWith('shift_post_') || payload?.kind === 'shift_interest_withdrawn') return null;
+  // These private receipts must pass their own current-account lookup and finite route check.
+  if (String(payload?.kind).startsWith('offer_requirements_') || String(payload?.kind).startsWith('booking_note_')) return null;
   // These notices must retain their pharmacy scope in the team-cover screen.
-  if (['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
+  if (String(payload?.kind).startsWith('offer_requirements_') || ['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
   const actionMatch = parseShiftFromActionUrl(actionUrl);
   const shiftId = actionMatch?.shiftId ?? parseShiftIdFromPayload(payload);
   const offerId = actionMatch?.offerId ?? parseOfferIdFromPayload(payload);

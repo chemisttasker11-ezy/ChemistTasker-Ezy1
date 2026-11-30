@@ -13,9 +13,10 @@ export type LogoutSessionOptions = {
     isBrowser?: boolean;
     csrfToken?: string | null;
     deviceToken?: string | null;
+    calendarDeviceId?: string | null;
 };
 export function logoutSession(
-    { refreshToken = null, isBrowser = false, csrfToken = null, deviceToken = null }: LogoutSessionOptions = {},
+    { refreshToken = null, isBrowser = false, csrfToken = null, deviceToken = null, calendarDeviceId = null }: LogoutSessionOptions = {},
     transport?: { baseUrl: string; fetchImpl?: typeof fetch },
 ) {
     const headers = {
@@ -25,7 +26,8 @@ export function logoutSession(
     };
     const request = {
         method: 'POST',
-        body: JSON.stringify(isBrowser ? {} : { refresh: refreshToken, ...(deviceToken ? { device_token: deviceToken } : {}) }),
+        body: JSON.stringify(isBrowser ? {} : { refresh: refreshToken, ...(deviceToken ? { device_token: deviceToken } : {}),
+            ...(calendarDeviceId ? { calendar_device_id: calendarDeviceId } : {}) }),
         headers,
         credentials: isBrowser ? 'include' as const : 'omit' as const,
         signal: AbortSignal.timeout?.(15000),
@@ -68,8 +70,47 @@ export function skipMobileOverseas(data: { first_name: string; last_name: string
 export function mobileResendOtp(data: unknown) {
     return fetchApi('/users/mobile/resend-otp/', { method: 'POST', body: JSON.stringify(data) });
 }
-export function deleteAccount() {
-    return fetchApi(API_ENDPOINTS.deleteAccount, { method: 'DELETE' });
+export type AccountLifecycleState = 'ACTIVE' | 'PAUSED' | 'DELETION_PENDING' | 'DELETED';
+export type AccountBookingObligation = {
+    assignment_id: number; shift_id: number; pharmacy_id: number;
+    kind: 'BOOKING' | 'INTERNAL_ROSTER'; party?: string; end_at?: string;
+};
+export type AccountLifecycleStatus = {
+    state: AccountLifecycleState; can_participate: boolean; waiting_days: number;
+    financial_retention_years: number; paused_at: string | null; requested_at: string | null;
+    deletion_due_at: string | null; erased_at: string | null; cleanup_pending: boolean;
+    booking_obligations: AccountBookingObligation[]; cancellation_path: string; detail: string;
+};
+function verifiedAccountLifecycle(value: unknown, expected?: readonly AccountLifecycleState[]): AccountLifecycleStatus {
+    const row = value as AccountLifecycleStatus | null;
+    const states: readonly string[] = ['ACTIVE', 'PAUSED', 'DELETION_PENDING', 'DELETED'];
+    const dateFields = ['paused_at', 'requested_at', 'deletion_due_at', 'erased_at'] as const;
+    if (!row || typeof row !== 'object' || !states.includes(row.state)
+        || (expected && !expected.includes(row.state))
+        || typeof row.can_participate !== 'boolean' || typeof row.cleanup_pending !== 'boolean'
+        || (row.state !== 'ACTIVE' && row.can_participate)
+        || row.waiting_days !== 30 || row.financial_retention_years !== 7
+        || typeof row.detail !== 'string' || row.cancellation_path !== '/dashboard/booking-cancellations'
+        || dateFields.some(field => row[field] !== null && (typeof row[field] !== 'string' || !Number.isFinite(Date.parse(row[field]!))))
+        || (row.state === 'DELETION_PENDING' && (!row.requested_at || !row.deletion_due_at))
+        || !Array.isArray(row.booking_obligations)
+        || row.booking_obligations.some(booking => !booking || !['BOOKING', 'INTERNAL_ROSTER'].includes(booking.kind)
+            || !['assignment_id', 'shift_id', 'pharmacy_id'].every(key => Number.isSafeInteger((booking as unknown as Record<string, unknown>)[key])))) {
+        throw new Error('Your account status could not be verified. Check your account and retry.');
+    }
+    return row;
+}
+export async function getAccountLifecycle() {
+    return verifiedAccountLifecycle(await fetchApi<unknown>(API_ENDPOINTS.deleteAccount));
+}
+export async function updateAccountLifecycle(action: 'pause' | 'resume' | 'cancel_deletion' | 'retry_cleanup') {
+    return verifiedAccountLifecycle(await fetchApi<unknown>(API_ENDPOINTS.deleteAccount, { method: 'POST', body: JSON.stringify({ action }) }),
+        action === 'pause' ? ['PAUSED'] : action === 'retry_cleanup' ? ['ACTIVE', 'DELETION_PENDING'] : ['ACTIVE']);
+}
+export async function deleteAccount(data: { reason: string; pauseOffered: true }) {
+    return verifiedAccountLifecycle(await fetchApi<unknown>(API_ENDPOINTS.deleteAccount, {
+        method: 'DELETE', body: JSON.stringify({ reason: data.reason, pause_offered: data.pauseOffered }),
+    }), ['DELETION_PENDING', 'DELETED']);
 }
 export function getCurrentUser() {
     return fetchApi<CurrentUserApi>('/users/me/');

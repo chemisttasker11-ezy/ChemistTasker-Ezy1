@@ -22,7 +22,7 @@ function text(node) {
   return text(node.props?.children);
 }
 
-async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, offline = false, timers } = {}) {
+async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers } = {}) {
   let now = Date.parse('2026-10-28T00:00:00Z');
   class ControlledDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
@@ -52,7 +52,7 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
       if (!equal(deps[index], next)) { deps[index] = next; effects.push(fn); }
     },
   };
-  const calls = [], setupCalls = [], captures = [], prepared = [], receipts = [], networkCalls = [];
+  const calls = [], setupCalls = [], captures = [], prepared = [], receipts = [], networkCalls = [], pairingCalls = [];
   let serverPending = false;
   const unresolvedRequest = new Promise(() => {});
   let setupPending = true;
@@ -65,6 +65,10 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
       networkCalls.push(url);
       if (serverPending) return unresolvedRequest;
       if (!serverReachable) throw new Error('Network unavailable');
+      if (url.endsWith('/pairing/request/')) {
+        pairingCalls.push(structuredClone(body));
+        return { data: { message: 'Pairing notification sent' } };
+      }
       if (url.endsWith('/qr/')) return { data: qr() };
       if (url.endsWith('/worker-pin/status/')) return { data: {
         status: 'NEEDS_SETUP', worker_name: 'Casey', masked_email: 'c***@example.test',
@@ -94,7 +98,7 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
   };
   const bridge = {
     isDesktopKiosk: () => desktop,
-    getDesktopKioskStatus: async () => ({ paired: true, pharmacy_name: 'CLOCK Pharmacy' }),
+    getDesktopKioskStatus: async () => ({ paired, pharmacy_name: 'CLOCK Pharmacy' }),
     getDesktopOnlineQr: async () => {
       networkCalls.push('native/qr');
       if (serverPending) return unresolvedRequest;
@@ -104,8 +108,8 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     prepareDesktopCaptureRequest: async (identifier, action) => {
       const id = randomUUID(); prepared.push({ identifier, action, id }); return id;
     },
-    captureDesktopPinAttendance: async (identifier, pin, action, requestId) => {
-      captures.push({ identifier, pin, action, requestId });
+    captureDesktopPinAttendance: async (identifier, pin, action, requestId, breakKind) => {
+      captures.push({ identifier, pin, action, requestId, breakKind });
       return { action: action === 'CLOCK_IN' ? 'CLOCKED_IN' : action === 'CLOCK_OUT' ? 'CLOCKED_OUT' : action,
         worker_name: 'Casey', event: { event_id: randomUUID(), captured_at: new ControlledDate().toISOString() } };
     },
@@ -120,7 +124,7 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     '../../constants/api': { API_BASE_URL: '/api/v1' }, '../../utils/tokenService': { clearTokens() {} },
     '../../kiosk/KioskSetup': 'KioskSetup', './KioskActivationView': 'KioskActivationView', './KioskBreakDialog': 'KioskBreakDialog',
   };
-  const storage = new Map([['token', 'device-token'], ['name', 'CLOCK Pharmacy']]);
+  const storage = new Map(paired ? [['token', 'device-token'], ['name', 'CLOCK Pharmacy']] : []);
   const { outputText } = ts.transpileModule(readFileSync(new URL('./KioskPage.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   });
@@ -175,7 +179,9 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     return { type: 'Dialog', props: found };
   }
   const ui = {
-    calls, setupCalls, captures, prepared, receipts, networkCalls, flush, dialog,
+    calls, setupCalls, captures, prepared, receipts, networkCalls, pairingCalls, flush, dialog,
+    get activation() { return nodes(tree, 'KioskActivationView')[0]; },
+    get nativeSetup() { return nodes(tree, 'KioskSetup')[0]; },
     network, requestQr: bridge.getDesktopOnlineQr,
     disconnectServer() { serverReachable = false; },
     hangServer() { serverPending = true; },
@@ -208,13 +214,32 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     async confirmWithoutWaiting() {
       return clickWithoutWaiting(/^(confirm(?: clock (?:in|out))?|clock (?:in|out)(?: now)?|yes(?:,? clock (?:in|out))?)$/i, dialog());
     },
-    async choose(action) { await click(new RegExp(`^${action}$`, 'i')); },
+    async choose(action) { await click(new RegExp(`^${action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')); },
     async confirm() { await click(/^(confirm(?: clock (?:in|out))?|clock (?:in|out)(?: now)?|yes(?:,? clock (?:in|out))?)$/i, dialog()); },
     async cancel() { await click(/^cancel$|^no$|keep/i, dialog()); },
   };
   await flush();
   return ui;
 }
+
+test('unpaired browser kiosk requests a code bound to WEB_ONLINE from its real page handler', async () => {
+  const ui = await kiosk({ paired: false });
+  assert.ok(ui.activation);
+  ui.activation.setActivationPharmacyId('17');
+  ui.activation.setActivationDeviceName('Synthetic browser terminal');
+  await ui.flush();
+  await ui.activation.handleRequestPairingNotification();
+  await ui.flush();
+  assert.deepEqual(ui.pairingCalls, [{ pharmacy_id: 17, device_name: 'Synthetic browser terminal', client_kind: 'WEB_ONLINE' }]);
+  assert.equal(ui.activation.requestNotificationSuccess, 'Pairing notification sent');
+});
+
+test('unpaired native kiosk uses secure setup without exposing the browser activation flow', async () => {
+  const ui = await kiosk({ paired: false, desktop: true });
+  assert.ok(ui.nativeSetup);
+  assert.equal(ui.activation, undefined);
+  assert.equal(ui.pairingCalls.length, 0);
+});
 
 for (const [lastAction, wording] of [['CLOCK_IN', 'You just clocked in. Clock out now?'], ['CLOCK_OUT', 'You just clocked out. Clock in now?']]) {
   test(`web kiosk ${lastAction}: 409 prompts and explicit confirm resubmits the same request`, async () => {
@@ -303,9 +328,10 @@ test('desktop kiosk recent action is scoped to the worker identifier', async () 
 test('desktop kiosk break capture keeps the last clock action for the 60 s prompt', async () => {
   const ui = await kiosk({ desktop: true });
   await ui.enter(); await ui.submit(); ui.advance(10);
-  await ui.choose('Start Break'); await ui.enter(); await ui.submit(); ui.advance(10);
+  await ui.choose('Paid break (10 min)'); await ui.enter(); await ui.submit(); ui.advance(10);
   await ui.choose('End Break'); await ui.enter(); await ui.submit(); ui.advance(10);
   assert.deepEqual(ui.captures.map((row) => row.action), ['CLOCK_IN', 'BREAK_START', 'BREAK_END']);
+  assert.equal(ui.captures[1].breakKind, 'PAID');
   await ui.choose('Clock Out'); await ui.enter(); await ui.submit();
   assert.equal(ui.captures.length, 3, 'Breaks must not erase the recent clock-in');
   assert.match(text(ui.dialog()), /You just clocked in\. Clock out now\?/);

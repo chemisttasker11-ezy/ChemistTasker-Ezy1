@@ -56,7 +56,8 @@ for (const native of [false, true]) {
 for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
   test(`${surface} real board handler passes the flag, resets page, preserves it on page/refresh, then clears it`, async () => {
     const native = surface === 'expo', anonymous = surface.startsWith('anonymous');
-    const scheduler = createHookScheduler(), requests = [], timers = new Map();
+    const scheduler = createHookScheduler(), requests = [], timers = new Map(), requirementRequests = [];
+    let requirementGuards = 0;
     let timer = 0;
     const auth = { user: anonymous ? null : { id: 17, role: 'PHARMACIST', verified: true } };
     const query = new URLSearchParams();
@@ -98,6 +99,28 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       '../components/PublicLogoTopBar': 'PublicLogoTopBar', '../layouts/AuthLayout': 'AuthLayout',
       '../utils/seo': { setCanonical() {}, setPageMeta() {}, setSocialMeta() {} },
     };
+    if (surface === 'vite') {
+      const events = { addEventListener() {}, removeEventListener() {} };
+      const prefix = '../frontend_web/src/features/offers';
+      const requirementApi = load('../shared-core/src/domains/shifts/offerRequirements.ts', {
+        '../../transport/application': { fetchApi: async url => { requirementRequests.push(url); return []; } },
+      });
+      const requirementHook = load(`${prefix}/useOfferRequirements.ts`, {
+        react: scheduler.react,
+        '@chemisttasker/shared-core': { ...requirementApi, getApiConfig: () => ({ getSessionGeneration: () => 1 }) },
+        '../../contexts/AuthContext': { useAuth: () => auth },
+      }, { window: events, document: { ...events, visibilityState: 'visible' } });
+      imports['../../../features/offers/OfferRequirements'] = load(`${prefix}/OfferRequirements.tsx`, {
+        react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+        '@mui/material': widgets, 'react-router-dom': navigation,
+        './requirementPresentation': load(`${prefix}/requirementPresentation.ts`, {}),
+        './useOfferRequirements': requirementHook,
+        '../../hooks/useUnsavedChangesGuard': { useUnsavedChangesGuard: () => {
+          requirementGuards++;
+          return { markClean() {}, confirmDiscard: async action => { action?.(); return true; } };
+        } },
+      });
+    }
     const file = native ? 'roles/shared/shifts/PublicShiftsView.tsx'
       : surface === 'anonymous-next' ? '../frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx'
       : anonymous ? '../frontend_web/src/pages/PublicJobBoardPage.tsx'
@@ -137,6 +160,18 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
     old.resolve({ results: [{ id: 777, slots: [] }], count: 1, next: null });
     await refreshing; board = await settle();
     assert.deepEqual(Array.from(board.shifts, row => row.id), [800], 'late old response cannot replace the newly filtered page');
+    if (surface === 'vite') {
+      board.onActiveTabChange('accepted');
+      const controls = await scheduler.settle(Screen);
+      const requirements = controls.find(node => node.type === 'Button' && node.props.children === 'Review requested booking requirements');
+      assert.ok(requirements, 'the real sibling requirement control remains available on the offers tab');
+      assert.deepEqual(requirementRequests, [], 'a closed requirement dialog performs no private request');
+      assert.equal(requirementGuards, 0, 'a closed requirement dialog registers no router blocker');
+      requirements.props.onClick();
+      await scheduler.settle(Screen);
+      assert.deepEqual(requirementRequests, ['/shift-offer-requirements/']);
+      assert.ok(requirementGuards > 0, 'only the opened dialog registers its guard');
+    }
     scheduler.unmount();
   });
 }

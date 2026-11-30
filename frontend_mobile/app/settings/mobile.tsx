@@ -238,6 +238,7 @@ function MobileSettingsContent({ user }: { user: any }) {
       <Button icon="arrow-left" mode="text" onPress={() => router.back()}>Back</Button>
       <Text variant="headlineMedium" style={styles.heading}>Mobile settings</Text>
       {userId != null ? <Card mode="outlined" style={styles.card}><Card.Content><LegalAgreementsPanel key={userId} accountId={userId} /></Card.Content></Card> : null}
+      <Button mode="outlined" icon="calendar-sync" onPress={() => router.push('/personal-calendar' as any)}>Personal calendar</Button>
       <Text style={styles.muted}>Your device controls camera, location and notifications. ChemistTasker only requests permissions when the corresponding feature needs them.</Text>
       {loading ? <ActivityIndicator accessibilityLabel="Loading mobile security settings" /> : null}
       <Card mode="outlined" style={styles.card}><Card.Content style={styles.group}>

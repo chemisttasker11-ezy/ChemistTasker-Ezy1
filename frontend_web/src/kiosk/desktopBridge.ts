@@ -81,9 +81,11 @@ export const captureDesktopPinAttendance = (
   pin: string,
   requestedAction: 'CLOCK_IN' | 'CLOCK_OUT' | 'BREAK_START' | 'BREAK_END',
   localRequestId: string,
+  breakKind?: 'PAID' | 'UNPAID',
 ) => invoke<OfflinePinResult>('capture_pin_attendance', {
   identifier,
   pin,
   requestedAction,
   localRequestId,
+  ...(breakKind ? { breakKind } : {}),
 });

@@ -125,6 +125,7 @@ def record_staffing_decisions(leave, actor, choices):
             details={"leave_request_id": leave.pk, "staffing_decision": snapshot},
         )
     leave.staffing_decisions = snapshots
+    return assignments
 
 
 def assignment_staffing_action(leave, assignment):

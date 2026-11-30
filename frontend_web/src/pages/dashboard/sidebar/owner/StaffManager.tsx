@@ -237,7 +237,7 @@ export default function StaffManager({
         updated.error = null;
       }
       if (field === "role") {
-        updated.error = describeRoleMismatch(value as Role, updated.existingUserRole);
+        updated.error = describeRoleMismatch(value as Role, updated.existingUserRole, true);
       }
       if (field === "employment_type" && !employmentNeedsJobTitle(value)) {
         updated = { ...updated, job_title: "" };
@@ -288,7 +288,7 @@ export default function StaffManager({
             ...row,
             checking: false,
             existingUserRole: fetchedRole,
-            error: describeRoleMismatch(row.role, fetchedRole),
+            error: describeRoleMismatch(row.role, fetchedRole, true),
           };
           return next;
         });
@@ -392,7 +392,7 @@ export default function StaffManager({
         }
       }
 
-      const mismatch = describeRoleMismatch(row.role, userRole);
+      const mismatch = describeRoleMismatch(row.role, userRole, true);
       if (mismatch) {
         hasErrors = true;
       }
@@ -495,6 +495,9 @@ export default function StaffManager({
       { label: "Award classification", value: membershipClassification(m) },
       { label: "Member since", value: joined },
       { label: "Invited by", value: typeof user?.id === "number" && invitedBy === user.id ? "You" : "" },
+      { label: "Contact shared after Explorer upgrade", value: (m as any).explorer_connection?.mobile_number || "" },
+      { label: "CV shared after Explorer upgrade", value: (m as any).explorer_connection?.resume
+        ? <Box component="a" href={(m as any).explorer_connection.resume} target="_blank" rel="noopener noreferrer">Open CV</Box> : "" },
       { label: "Email", value: item.email ? <Box component="a" href={`mailto:${item.email}`} sx={{ color: "var(--ct-accent-strong)" }}>{item.email}</Box> : "" },
     ];
   };
@@ -638,6 +641,7 @@ export default function StaffManager({
                 fullWidth
                 sx={inviteTextFieldSx}
               />
+              {row.existingUserRole === 'EXPLORER' ? <Alert severity="info">This person will be asked to agree to a staff account upgrade. Their membership, CV and contact sharing begin after they accept.</Alert> : null}
               <FormControl fullWidth error={Boolean(row.error)}>
                 <InputLabel id={`role-${idx}`}>Role</InputLabel>
                 <Select labelId={`role-${idx}`} label="Role" value={row.role} onChange={(e) => handleInviteFieldChange(idx, "role", e.target.value as Role)}>
@@ -647,7 +651,7 @@ export default function StaffManager({
                       requiredRole !== null &&
                       row.existingUserRole !== undefined &&
                       row.existingUserRole !== null &&
-                      row.existingUserRole !== requiredRole;
+                      row.existingUserRole !== requiredRole && row.existingUserRole !== 'EXPLORER';
                     return (
                       <MenuItem key={opt.value} value={opt.value} disabled={disableOption}>
                         {opt.label}

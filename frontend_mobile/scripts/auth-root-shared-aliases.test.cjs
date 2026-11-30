@@ -59,6 +59,7 @@ function runAuthGateInVM(transpiledCode, {
   ahpra = { summary: { state: 'active', frozen: false }, loading: false, refusal: null, clearRefusal: () => {} },
   hasCapability = () => false,
   selectedPharmacyId = null,
+  sanitize = (url) => (url && typeof url === 'string' && url.startsWith('/') ? url : null),
 } = {}) {
   const routerCalls = [];
   const routerMock = {
@@ -112,7 +113,7 @@ function runAuthGateInVM(transpiledCode, {
     AhpraStatus: 'AhpraStatus',
     ownerSetupPaths: { dashboard: '/owner/dashboard' },
     getOwnerSetupStatus: async () => ({ nextPath: null, isComplete: true }),
-    sanitizeReturnTo: (url) => (url && typeof url === 'string' && url.startsWith('/') ? url : null),
+    sanitizeReturnTo: sanitize,
     evaluateRouteDecision: () => ({ type: 'allow' }),
     isPublicShiftRoute: () => false,
     getAssignmentPharmacyId: () => null,
@@ -164,6 +165,7 @@ test('Authenticated roles (OWNER, PHARMACIST, OTHER_STAFF) on root invoices, not
     { pathname: '/access-denied', segments: ['access-denied'] },
     { pathname: '/contact', segments: ['contact'] },
     { pathname: '/ratings', segments: ['ratings'] },
+    { pathname: '/offer-requirements/18', segments: ['offer-requirements', '[id]'], params: { id: '18' } },
   ];
 
   for (const role of roles) {
@@ -233,6 +235,22 @@ test('Guest navigating to /invoices redirects to login with returnTo=/invoices',
   assert.equal(routerCalls[0].action, 'replace');
   assert.equal(routerCalls[0].target.pathname, '/login');
   assert.equal(routerCalls[0].target.params.returnTo, '/invoices');
+});
+
+test('an exact offer requirements deep link retains sign-in and return-route protection', async () => {
+  const returnRoutes = {};
+  const helper = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../utils/authReturnRoute.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  vm.runInNewContext(helper, { exports: returnRoutes, URLSearchParams });
+  const runner = runAuthGateInVM(extractAuthGateBundle(), {
+    route: { pathname: '/offer-requirements/18', segments: ['offer-requirements', '[id]'], params: { id: '18' } }, user: null,
+    sanitize: returnRoutes.sanitizeReturnTo,
+  });
+  const { routerCalls } = await runner.flush();
+  assert.equal(routerCalls.length, 1);
+  assert.equal(routerCalls[0].target.pathname, '/login');
+  assert.equal(routerCalls[0].target.params.returnTo, '/offer-requirements/18');
 });
 
 test('Mobile-unverified PHARMACIST navigating to /invoices redirects to /mobile-verify', async () => {
@@ -318,5 +336,20 @@ test('actual root gate allows calendar and cancellation maintenance without gran
     if (pathname === '/personal-calendar' || pathname === '/booking-cancellations') {
       assert.deepEqual(result.routerCalls, [], pathname); assert.equal(runner.tree, null);
     } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], pathname);
+  }
+});
+
+test('personal calendar is reachable through the real role gate, including permission withdrawal for frozen accounts', async () => {
+  const code = extractAuthGateBundle();
+  for (const role of ['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'PHARMACY_MANAGER', 'ORG_ADMIN']) {
+    for (const frozen of [false, true]) {
+      const runner = runAuthGateInVM(code, {
+        route: { pathname: '/personal-calendar', segments: ['personal-calendar'] },
+        user: { role, is_mobile_verified: true },
+        ahpra: { summary: { state: frozen ? 'suspended' : 'active', frozen }, loading: false, refusal: null, clearRefusal() {} },
+      });
+      assert.deepEqual((await runner.flush()).routerCalls, [], `${role}: frozen=${frozen}`);
+      assert.equal(runner.tree, null);
+    }
   }
 });

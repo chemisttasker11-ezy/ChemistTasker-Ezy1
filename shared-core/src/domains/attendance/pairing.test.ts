@@ -38,9 +38,16 @@ describe('PR-C authenticated web pairing uses the existing mobile-compatible ope
         const [url, request] = fetchMock.mock.calls[0];
         expect(String(url)).toBe('https://example.test/api/v1/attendance/kiosk/pairing/request/');
         expect(request.method).toBe('POST');
-        expect(JSON.parse(String(request.body))).toEqual({ pharmacy_id: 9, device_name: 'Front counter' });
+        expect(JSON.parse(String(request.body))).toEqual({ pharmacy_id: 9, device_name: 'Front counter', client_kind: platform === 'web' ? 'WEB_ONLINE' : 'NATIVE_OFFLINE' });
         expect(new Headers(request.headers).get('X-Client-Platform')).toBe(platform);
         expect(new Headers(request.headers).get('Authorization')).toBe('Bearer pairing-owner-token');
+    });
+
+    it('a manager can explicitly authorize a desktop terminal from web and a browser from mobile', async () => {
+        await attendance.createKioskPairingCode(9, 'Desktop', 'web', 'NATIVE_OFFLINE');
+        await attendance.createKioskPairingCode(9, 'Browser', 'mobile', 'WEB_ONLINE');
+        expect(fetchMock.mock.calls.map(([, request]) => JSON.parse(String(request.body)).client_kind))
+            .toEqual(['NATIVE_OFFLINE', 'WEB_ONLINE']);
     });
 
     it('web calls do not change the default mobile platform for subsequent callers', async () => {
@@ -80,6 +87,6 @@ describe('Expo kiosk pairing consumes shared-core, not Windows kiosk Rust', () =
         expect((url as URL).pathname).toBe('/api/v1/attendance/kiosk/pairing/request/');
         expect(request.method).toBe('POST');
         expect(new Headers(request.headers).get('X-Client-Platform')).toBe('mobile');
-        expect(JSON.parse(String(request.body))).toEqual({ pharmacy_id: 9, device_name: 'Front counter' });
+        expect(JSON.parse(String(request.body))).toEqual({ pharmacy_id: 9, device_name: 'Front counter', client_kind: 'NATIVE_OFFLINE' });
     });
 });

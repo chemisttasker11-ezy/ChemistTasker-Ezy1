@@ -114,9 +114,10 @@ class WorkerBreakStartView(APIView):
 
     def post(self, request):
         try:
-            event = start_break(request.user)
+            event = start_break(request.user, break_kind=request.data.get("break_kind", ""))
             return Response({
                 "status": "ON_BREAK",
+                "break_kind": event.break_kind,
                 "event_id": event.id,
                 "started_at": event.occurred_at.isoformat(),
             })

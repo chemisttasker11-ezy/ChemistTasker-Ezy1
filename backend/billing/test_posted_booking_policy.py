@@ -232,17 +232,65 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
 
-    def test_public_missing_identity_is_refused_before_any_provider_charge(self):
+    def test_explicitly_requested_identity_is_refused_before_any_provider_charge(self):
+        from uuid import uuid4
         self.shift.visibility = 'PLATFORM'
         self.shift.save(update_fields=['visibility'])
+        requested = self.client.post(f'/api/v1/shift-offers/{self.offer.pk}/requirements/', {
+            'request_id': str(uuid4()), 'expected_version': 0,
+            'requirements': [{'code': 'ID', 'mode': 'VERIFIED'}],
+        }, format='json')
+        self.assertEqual(requested.status_code, 201, requested.data)
+        reviewed = client_for(self.worker).post(f'/api/v1/shift-offers/{self.offer.pk}/review-requirements/',
+            {'version': 1}, format='json')
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
         response = self.client.post(self.url, {'offer_ids': [self.offer.pk]}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(response.data['code'], 'worker_id_required')
+        self.assertEqual(response.data['code'], 'worker_requirements_unmet')
         self.checkout.assert_not_called()
         self.assertFalse(FulfillmentCheckout.objects.filter(shift=self.shift).exists())
         self.assertFalse(self.shift.slot_assignments.exists())
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_verified_paid_fulfillment_rechecks_requested_evidence_and_keeps_existing_refund_replay(self):
+        from uuid import uuid4
+        from onboarding.models import PharmacistOnboarding
+
+        self.shift.visibility = 'PLATFORM'
+        self.shift.save(update_fields=['visibility'])
+        profile = PharmacistOnboarding.objects.get(user=self.worker)
+        profile.gov_id_verified = True
+        profile.save(update_fields=['gov_id_verified'])
+        requested = self.client.post(f'/api/v1/shift-offers/{self.offer.pk}/requirements/', {
+            'request_id': str(uuid4()), 'expected_version': 0,
+            'requirements': [{'code': 'ID', 'mode': 'VERIFIED'}],
+        }, format='json')
+        self.assertEqual(requested.status_code, 201, requested.data)
+        reviewed = client_for(self.worker).post(f'/api/v1/shift-offers/{self.offer.pk}/review-requirements/',
+            {'version': 1}, format='json')
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        attempt = self.checkout_for(self.offer, session_id='cs_requested_identity')
+        frozen_terms = self.offer.engagement_terms_snapshot
+
+        # Evidence may change after checkout creation. The signed paid event must
+        # recheck it at fulfillment and reuse the existing reconciliation policy.
+        profile.gov_id_verified = False
+        profile.save(update_fields=['gov_id_verified'])
+        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_identity_changed'}) as refund:
+            self.paid(attempt, intent='pi_identity_changed')
+            self.paid(attempt, intent='pi_identity_changed', event_id='evt_identity_changed_replay')
+            refund.assert_called_once_with(payment_intent='pi_identity_changed',
+                idempotency_key='shift-booking-refund:pi_identity_changed')
+        payment = ShiftPayment.objects.get(stripe_payment_intent_id='pi_identity_changed')
+        self.assertTrue(payment.reconciliation_required)
+        self.assertEqual(payment.reconciliation_reason, 'paid_work_unavailable')
+        self.assertEqual(payment.stripe_refund_id, 're_identity_changed')
+        self.assertEqual(ShiftPayment.objects.filter(stripe_payment_intent_id='pi_identity_changed').count(), 1)
+        self.assertFalse(self.shift.slot_assignments.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertEqual(self.offer.engagement_terms_snapshot, frozen_terms)
 
     def test_mixed_legacy_and_modern_selection_is_refused_without_charge(self):
         later = self.next_slot()

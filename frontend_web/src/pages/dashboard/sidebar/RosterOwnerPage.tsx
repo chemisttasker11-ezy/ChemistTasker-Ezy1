@@ -1,3 +1,4 @@
+import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { SyntheticEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -139,6 +140,7 @@ export default function RosterOwnerPage() {
   const [isAddAssignmentDialogOpen, setIsAddAssignmentDialogOpen] = useState(false);
   const [dialogShiftStartTime, setDialogShiftStartTime] = useState<string | null>(null);
   const [dialogShiftEndTime, setDialogShiftEndTime] = useState<string | null>(null);
+  const [plannedBreaks, setPlannedBreaks] = useState<PlannedRosterBreak[]>([]);
   const [dialogShiftDate, setDialogShiftDate] = useState<string | null>(null);
   const [newShiftRoleNeeded, setNewShiftRoleNeeded] = useState<string>('');
   const [editIsOpenShift, setEditIsOpenShift] = useState(false);
@@ -166,6 +168,8 @@ export default function RosterOwnerPage() {
     userId: number | null;
     userName: string;
     isOpenShift: boolean;
+    plannedBreaks?: PlannedRosterBreak[];
+    plannedBreakMinutes?: number;
   } | null>(null);
   const [filteredMembers, setFilteredMembers] = useState<RosterPharmacyMember[]>([]);
   const [escalationLevel, setEscalationLevel] = useState<string>('');
@@ -375,6 +379,7 @@ export default function RosterOwnerPage() {
         start_time: dialogShiftStartTime,
         end_time: dialogShiftEndTime,
         user_id: selectedUserForAssignment,
+        planned_breaks: plannedBreaks.map(({ kind, minutes, startTime }) => ({ kind, minutes, start_time: startTime })),
       });
       showSnackbar("Shift created and assigned successfully!");
       setIsAddAssignmentDialogOpen(false);
@@ -465,11 +470,15 @@ export default function RosterOwnerPage() {
     setIsActionLoading(true);
     const payload: Record<string, unknown> = {
       role_needed: shiftToEdit.roleNeeded,
-      slots: shiftToEdit.slots.map(({ id, date, startTime, endTime }) => ({
+      slots: shiftToEdit.slots.map(({ id, date, startTime, endTime, plannedBreaks, plannedBreaksEdited }) => ({
         id,
         date,
         start_time: startTime,
         end_time: endTime,
+        ...(plannedBreaksEdited ? {
+          planned_breaks: (plannedBreaks ?? []).map(({ kind, minutes, startTime }) => ({ kind, minutes, start_time: startTime })),
+          planned_break_minutes: (plannedBreaks ?? []).filter(row => row.kind === 'UNPAID').reduce((sum, row) => sum + row.minutes, 0),
+        } : {}),
       })),
     };
     if (selectedUserForAssignment) {
@@ -626,6 +635,8 @@ export default function RosterOwnerPage() {
       userId: userId,
       userName: userName,
       isOpenShift: Boolean(res.isOpenShift),
+      plannedBreaks: res.slotDetail?.plannedBreaks,
+      plannedBreakMinutes: res.slotDetail?.plannedBreakMinutes,
     });
     setDuplicateTargetDates([]);
     setDuplicateCustomDate('');
@@ -657,6 +668,8 @@ export default function RosterOwnerPage() {
           start_time: duplicateShiftData.startTime,
           end_time: duplicateShiftData.endTime,
           user_id: duplicateKeepUser ? duplicateShiftData.userId : null,
+          planned_breaks: (duplicateShiftData.plannedBreaks ?? []).map(({ kind, minutes, startTime }) => ({ kind, minutes, start_time: startTime })),
+          planned_break_minutes: duplicateShiftData.plannedBreakMinutes ?? 0,
         });
         count += 1;
       }
@@ -674,6 +687,7 @@ export default function RosterOwnerPage() {
 
   // --- UI HANDLERS (Updated) ---
   const handleSelectSlot = (slotInfo: { start: Date, end: Date }) => {
+    setPlannedBreaks([]);
     setIsAddAssignmentDialogOpen(true);
     setDialogShiftDate(moment(slotInfo.start).format('YYYY-MM-DD'));
     setDialogShiftStartTime(moment(slotInfo.start).format('HH:mm'));
@@ -1228,6 +1242,7 @@ export default function RosterOwnerPage() {
 
       <RosterOwnerDialogs
         addAssignment={{
+          plannedBreaks, setPlannedBreaks,
           open: isAddAssignmentDialogOpen,
           setOpen: setIsAddAssignmentDialogOpen,
           isDialogDataLoading,

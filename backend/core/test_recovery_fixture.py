@@ -92,7 +92,7 @@ def verify_candidate():
         assert render_document_pdf(serialize_revision(record, revision)).startswith(b'%PDF-')
 
 
-def inventory(destination):
+def inventory(destination, *, baseline=None):
     guard()
     result = {'encrypted_identity': verify_identity(), 'tables': {}, 'columns': [], 'constraints': [], 'sequences': []}
     with connection.cursor() as cursor:
@@ -106,5 +106,19 @@ def inventory(destination):
         result['constraints'] = cursor.fetchall()
         cursor.execute("SELECT sequencename,start_value,increment_by,last_value FROM pg_sequences WHERE schemaname='public' ORDER BY sequencename")
         result['sequences'] = cursor.fetchall()
+        if baseline is not None:
+            # A whole-row JSON hash changes when a migration adds even a NULL
+            # column. Keep the complete inventory above for exact restore checks,
+            # and separately hash every original column in its original order.
+            before = json.loads(Path(baseline).read_text())
+            result['preexisting_tables'] = {}
+            for table in before['tables']:
+                columns = [row[1] for row in before['columns'] if row[0] == table]
+                if table not in result['tables'] or not columns or len(set(columns)) != len(columns):
+                    raise AssertionError(f'Invalid or missing pre-existing table/columns: {table}')
+                names = ', '.join(connection.ops.quote_name(name) for name in columns)
+                qualified = f'{connection.ops.quote_name("public")}.{connection.ops.quote_name(table)}'
+                cursor.execute(f"SELECT count(*), md5(coalesce(string_agg(row_to_json(t)::text, E'\\n' ORDER BY row_to_json(t)::text), '')) FROM (SELECT {names} FROM {qualified}) t")
+                result['preexisting_tables'][table] = cursor.fetchone()
     Path(destination).write_text(json.dumps(result, sort_keys=True, indent=2, default=str) + '\n')
     print(f'RECOVERY_INVENTORY={len(result["tables"])} tables')

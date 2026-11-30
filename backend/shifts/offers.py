@@ -93,6 +93,11 @@ class ShiftInterestViewSet(viewsets.ModelViewSet):
         # tie-breaker also covers interests created together for multiple slots.
         return qs.order_by('expressed_at', 'pk')
 
+    def destroy(self, request, *args, **kwargs):
+        from shifts.post_lifecycle import withdraw_interest
+        withdraw_interest(interest_id=self.kwargs['pk'], actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     # Add a custom list method to ensure a 200 OK with content
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
@@ -447,6 +452,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             offer.engagement_kind = accepted_terms.get("engagement_kind", "")
             offer.engagement_terms_snapshot = accepted_terms
             offer.engagement_terms_accepted_at = terms_accepted_at
+            if accepted_terms.get('requirements_version') is not None and engagement_terms.get('acceptance_required'):
+                from shifts.offer_requirements import acknowledge_requirements
+                acknowledge_requirements(offer, request.user, accepted_terms['requirements_version'])
             ensure_worker_booking_available(offer)
             offer.save(update_fields=[
                 "payment_preference_snapshot",
@@ -777,6 +785,10 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         shift, offer = lock_offer_for_acceptance(self.get_object(), request.user)
         if offer.user_id != request.user.id:
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
+        if 'requirements_version' in request.data:
+            from shifts.offer_requirements import requirement_decline
+            if requirement_decline(offer, request.user, request.data['requirements_version']):
+                return Response({'detail': 'Offer declined.'})
         pending = offer.status == ShiftOffer.Status.PENDING
         waiting = (offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT and not shift.is_roster_container)
         if not pending and not waiting:

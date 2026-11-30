@@ -1,4 +1,4 @@
-const ALLOWED_EXACT_PATHS = new Set(['/admin-invitations', '/explore']);
+const ALLOWED_EXACT_PATHS = new Set(['/admin-invitations', '/explore', '/shifts/link']);
 
 const SAFE_QUERY_PARAMS = new Set([
   'referral_code',
@@ -17,6 +17,7 @@ const SAFE_QUERY_PARAMS = new Set([
  * - /membership/apply/[token]
  * - /admin-invitations
  * - /explore and /explore/*
+ * - /offer-requirements/[positive offer id] (current account is checked by its detail API)
  * Rejects external, protocol-relative, backslash, traversal, and encoded escape routes.
  */
 export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null {
@@ -60,6 +61,10 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
     if (values.length !== 1 || values[0].length > 1800 || !/^[A-Za-z0-9_.-]+:[A-Za-z0-9]+:[A-Za-z0-9_-]+$/.test(values[0])) return null;
     return `/booking-cancellations/referral?token=${encodeURIComponent(values[0])}`;
   }
+  // Expo includes a dynamic segment in localParams during sign-in handoff.
+  // Reconstruct the exact receipt path; never let query parameters select an offer.
+  const offerRequirement = /^\/offer-requirements\/([1-9]\d*)$/.exec(pathPart);
+  if (offerRequirement) return Number.isSafeInteger(Number(offerRequirement[1])) ? pathPart : null;
 
   const isAllowedPath =
     ALLOWED_EXACT_PATHS.has(pathPart) ||

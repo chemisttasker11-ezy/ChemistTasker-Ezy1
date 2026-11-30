@@ -1,5 +1,6 @@
 import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import RatingNotificationGate from '@/features/ratings/RatingNotificationGate';
+import PersonalCalendarSyncGate from '@/features/personalCalendar/PersonalCalendarSyncGate';
 import { resolveVerifiedAccountNotificationRoute } from '@/utils/notificationNavigation';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
@@ -338,7 +339,7 @@ function AuthGate() {
 
     // `kiosk-link` is intentionally reachable only by an explicit deep link.
     // It is never included in normal startup or navigation menus.
-    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'ratings', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'team-cover', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations', 'booking-cancellations', 'personal-calendar']);
+    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'ratings', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'team-cover', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations', 'offer-requirements', 'booking-cancellations', 'personal-calendar']);
     const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts', 'offline-changes']);
     const isSharedAuthenticatedRoute = allowAuthenticatedAccess.has(top ?? '') || sharedProductPrefixes.has(top ?? '');
     const isOwnerSetupRoute = top === 'setup' && second === 'owner';
@@ -606,6 +607,7 @@ export default function RootLayout() {
                     <GuardedRootContent>
                       <KioskLinkNotificationGate />
                       <RatingNotificationGate />
+                      <PersonalCalendarSyncGate />
                       <UpdatePrompt />
                       <OfflineBanner />
                       <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />

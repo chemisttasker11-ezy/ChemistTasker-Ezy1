@@ -48,3 +48,5 @@ export { mapShift } from './mappers';
 
 export * from './bookedRate';
 export * from './cancellations';
+
+export * from './sharedHandoff';

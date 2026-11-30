@@ -3,6 +3,7 @@ from rest_framework import serializers
 from shifts.access import _user_can_perform_shift_role
 from shifts.models import Shift
 from organizations.serializers import PharmacySerializer
+from organizations.access import CAPABILITY_MANAGE_ROSTER, has_admin_capability, user_can_manage_pharmacy
 from organizations.timezone import get_booking_timezone
 from shifts.occurrences import assignment_occurrence
 from .shifts import ShiftSerializer
@@ -158,6 +159,15 @@ class SharedShiftSerializer(serializers.ModelSerializer):
         data = ShiftSerializer(instance, context=self.context).data
         user = getattr(self.context.get('request'), 'user', None)
         data['can_apply'] = _user_can_perform_shift_role(user, instance.role_needed) if user and user.is_authenticated else None
+        data['management_context'] = None
+        if user and user.is_authenticated and user.role != 'EXPLORER' and user_can_manage_pharmacy(user, instance.pharmacy):
+            if instance.pharmacy.owner_id and instance.pharmacy.owner.user_id == user.pk:
+                persona = 'owner'
+            elif has_admin_capability(user, instance.pharmacy, CAPABILITY_MANAGE_ROSTER):
+                persona = 'admin'
+            else:
+                persona = 'organization'
+            data['management_context'] = {'pharmacy_id': instance.pharmacy_id, 'persona': persona}
 
         for field in self.SENSITIVE_TOP_LEVEL_FIELDS:
             data.pop(field, None)

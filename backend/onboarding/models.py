@@ -174,6 +174,20 @@ class GovIdDeletionJob(models.Model):
         app_label = "client_profile"
 
 
+class ProfileFileErasureJob(models.Model):
+    """Durable account erasure for CV/photos; never government ID or retained proof."""
+    subject_reference = models.PositiveBigIntegerField(db_index=True)
+    key_digest = models.CharField(max_length=64, unique=True, editable=False)
+    source_model = models.CharField(max_length=40)
+    field_name = models.CharField(max_length=32)
+    storage_name = EncryptedTextField(editable=False)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        app_label = 'client_profile'
+
+
 class GovIdResult(models.Model):
     gov_id_checked_at = models.DateTimeField(blank=True, null=True, editable=False)
     gov_id_check_method = models.CharField(

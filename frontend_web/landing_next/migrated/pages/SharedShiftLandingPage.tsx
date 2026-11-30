@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from '@/public/navigation';
 import {
   Alert,
@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import dayjs from 'dayjs';
-import { getViewSharedShift, Shift } from '@chemisttasker/shared-core';
+import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout';
 import { setCanonical, setJsonLd, setPageMeta, setSocialMeta, setRobotsMeta } from '../utils/seo';
 import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
@@ -41,13 +41,19 @@ const SharedShiftLandingPage: React.FC = () => {
   const [loading, setLoading] = useState(true); // This is for the local API call loading state
   const [error, setError] = useState('');
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
+  const [requiresLogin, setRequiresLogin] = useState(false);
+  const [loadedScope, setLoadedScope] = useState('');
+  const requestGeneration = useRef(0);
 
   const token = searchParams.get('token');
   const referralCode = searchParams.get('referral_code');
   const referralEventId = searchParams.get('referral_event_id');
+  const requestScope = `${token || ''}:${user?.id || ''}:${user?.role || ''}`;
+  const returnTo = `/shifts/link?${searchParams.toString()}`;
+  const loginTo = `/login?next=${encodeURIComponent(returnTo)}`;
   const registerTo = (() => {
-    if (!referralCode) return '/register';
-    const params = new URLSearchParams({ referral_code: referralCode });
+    const params = new URLSearchParams({ next: returnTo });
+    if (referralCode) params.set('referral_code', referralCode);
     if (referralEventId) {
       params.set('referral_event_id', referralEventId);
     }
@@ -124,7 +130,7 @@ const SharedShiftLandingPage: React.FC = () => {
     const fallbackUrl = `${origin}/shifts/link`;
     const defaultImage = `${origin}/images/ChatGPT Image Jan 18, 2026, 08_14_43 PM.png`;
 
-    if (!shift) {
+    if (!shift || !(shift as any).is_public_share) {
       setPageMeta(defaultTitle, defaultDescription);
       setCanonical(fallbackUrl);
       setSocialMeta({
@@ -135,7 +141,7 @@ const SharedShiftLandingPage: React.FC = () => {
         type: 'website',
       });
       setJsonLd('shared-shift');
-      setRobotsMeta();
+      setRobotsMeta('noindex,follow');
       return;
     }
 
@@ -231,71 +237,51 @@ const SharedShiftLandingPage: React.FC = () => {
     };
   }, [shift]);
 
-  useEffect(() => {
-    // The effect will now re-run when the 'user' object changes (e.g., from null to a user object after login check)
-    const fetchShift = async () => {
-        try {
-            // Avoid sending literal "null"/"undefined" tokens; only include the param when it is real.
-            const params: Record<string, string> = {};
-            if (token) params.token = token;
-            const response: any = await getViewSharedShift(params);
-            const fetchedShift = response?.data ?? response;
-            const mappedShift = mapSharedShift(fetchedShift);
-            setShift(mappedShift);
-
-            // If user is logged in, redirect them to the internal dashboard page
-            if (user && mappedShift) {
-                const rolePath = user.role.toLowerCase().replace('_', '');
-                navigate(`/dashboard/${rolePath}/shifts/${mappedShift.id}`, { replace: true });
-            }
-        } catch (err: any) {
-            setError(err.response?.data?.detail || "Could not load this shift.");
-        } finally {
-            // Only stop loading if the user is not logged in.
-            // If they are logged in, the page will redirect away, so we don't need to change the loading state.
-            if (!user) {
-              setLoading(false);
-            }
-        }
-    };
-
-    if (!token) {
-        setError("No shift specified. A link must contain a share token.");
-        setLoading(false);
-    } else {
-        fetchShift();
-    }
-
-  // FIX: The dependency array is simplified to not include the non-existent 'authLoading'.
-  }, [token, user, navigate]);
-
-
-  const retrySharedShift = async () => {
-    if (!token) return;
+  const loadSharedShift = useCallback(async () => {
+    const generation = ++requestGeneration.current;
+    setShift(null);
     setError('');
+    setRequiresLogin(false);
     setLoading(true);
     try {
+      if (!token) throw new Error('No shift specified. A link must contain a share token.');
       const response: any = await getViewSharedShift({ token });
-      const fetchedShift = response?.data ?? response;
-      setShift(mapSharedShift(fetchedShift));
+      if (generation !== requestGeneration.current) return;
+      const mappedShift = mapSharedShift(response?.data ?? response);
+      setShift(mappedShift);
+      if (user && mappedShift?.id) {
+        const management = sharedShiftManagementContext(mappedShift);
+        const destination = resolveSharedShiftDestination({ user, shiftId: mappedShift.id,
+          targetPharmacyId: management?.pharmacyId, canManageShift: Boolean(management), managementPersona: management?.persona });
+        if (destination) navigate(sharedShiftDestinationPath(destination, 'web'), { replace: true });
+      }
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Could not load this shift.");
+      if (generation !== requestGeneration.current) return;
+      const detail = err?.payload ?? err?.response?.data;
+      setRequiresLogin(detail?.code === 'shared_shift_login_required');
+      setError(detail?.detail || err?.message || 'Could not load this shift.');
     } finally {
-      setLoading(false);
+      if (generation === requestGeneration.current) {
+        setLoading(false);
+        setLoadedScope(requestScope);
+      }
     }
-  };
+  }, [token, requestScope, user, navigate, mapSharedShift]);
 
-  // Signed-in users intentionally remain in the loading presentation while the
-  // resolved share link redirects into their authenticated shift-detail route.
+  useEffect(() => {
+    void loadSharedShift();
+    return () => { requestGeneration.current++; };
+  }, [loadSharedShift]);
+
   const renderContent = () => {
-    if (loading || user) {
+    if (loading || loadedScope !== requestScope) {
       return (
         <ShiftsBoard
           title="Shift Details"
           shifts={shift ? [shift] : []}
           loading
-          onApplyAll={() => setLoginDialogOpen(true)}
-          onApplySlot={() => setLoginDialogOpen(true)}
+          onApplyAll={() => { if (!user) setLoginDialogOpen(true); }}
+          onApplySlot={() => { if (!user) setLoginDialogOpen(true); }}
           enableSaved={false}
           hideSaveToggle
           readOnlyActions
@@ -314,7 +300,8 @@ const SharedShiftLandingPage: React.FC = () => {
             <Typography variant="h5" sx={{ mb: .75 }}>This shared shift is unavailable</Typography>
             <Typography variant="body2" sx={{ mb: 2 }}>{error}</Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              {token && <Button variant="contained" onClick={retrySharedShift}>Try again</Button>}
+              {requiresLogin && !user && <Button variant="contained" component={RouterLink} to={loginTo}>Sign in to view</Button>}
+              {token && <Button variant="contained" onClick={loadSharedShift}>Try again</Button>}
               <Button variant="outlined" component={RouterLink} to="/shifts/public-board">Explore other shifts</Button>
             </Stack>
           </Alert>
@@ -346,7 +333,7 @@ const SharedShiftLandingPage: React.FC = () => {
             </Box>
             {!isClosed && (
               <Typography sx={{ maxWidth: 330, color: 'text.secondary', fontSize: 13, lineHeight: 1.6 }}>
-                You can review the full shared opportunity here. Sign in or create an account only when you are ready to take an account action.
+                {user ? 'The shared opportunity remains available to review here.' : 'You can review the full shared opportunity here. Sign in or create an account when you are ready to apply.'}
               </Typography>
             )}
           </Stack>
@@ -358,12 +345,15 @@ const SharedShiftLandingPage: React.FC = () => {
             <Typography variant="body2" sx={{ mt: .35 }}>{closedReason}</Typography>
           </Alert>
         )}
+        {user && <Typography role="status" sx={{ mb: 2 }}>
+          You can review this shared opportunity. Applications require an eligible worker account.
+        </Typography>}
         <ShiftsBoard
           title="Shift Details"
           shifts={shift ? [shift] : []}
           loading={loading}
-          onApplyAll={() => setLoginDialogOpen(true)}
-          onApplySlot={() => setLoginDialogOpen(true)}
+          onApplyAll={() => { if (!user) setLoginDialogOpen(true); }}
+          onApplySlot={() => { if (!user) setLoginDialogOpen(true); }}
           enableSaved={false}
           hideSaveToggle
           readOnlyActions
@@ -372,10 +362,10 @@ const SharedShiftLandingPage: React.FC = () => {
           hideFiltersAndSort
           hideTabs
         rejectActionGuard={() => isClosed}
-        actionDisabledGuard={() => isClosed}
+        actionDisabledGuard={() => isClosed || Boolean(user)}
         fallbackToAllShiftsWhenEmpty
         showAllSlots={isClosed}
-        onRefresh={retrySharedShift}
+        onRefresh={loadSharedShift}
         />
       </>
     );

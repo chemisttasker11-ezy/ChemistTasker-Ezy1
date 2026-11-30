@@ -13,6 +13,21 @@ const authReturnExports = {};
 vm.runInNewContext(transpile('./authReturnRoute.ts'), { exports: authReturnExports, URLSearchParams });
 const { sanitizeReturnTo } = authReturnExports;
 
+test('offer requirement sign-in restoration reconstructs only a finite exact current-offer route', () => {
+  assert.equal(sanitizeReturnTo('/offer-requirements/18'), '/offer-requirements/18');
+  assert.equal(sanitizeReturnTo('/offer-requirements/18?id=999&action=confirm'), '/offer-requirements/18');
+  for (const path of ['/offer-requirements/0', '/offer-requirements/018', '/offer-requirements/9007199254740992',
+    '/offer-requirements/%31%38', '/offer-requirements/18/', '/offer-requirements/18/confirm', '//evil.test/offer-requirements/18']) {
+    assert.equal(sanitizeReturnTo(path), null, path);
+  }
+});
+
+test('limited share link survives canonical sign-in without permitting arbitrary return routes', () => {
+  assert.equal(sanitizeReturnTo('/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631'), '/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631');
+  assert.equal(sanitizeReturnTo('/shifts/link/other?token=secret'), null);
+  assert.equal(sanitizeReturnTo('/shifts/link?token=ok&redirect=evil'), '/shifts/link?token=ok');
+});
+
 test('allows valid existing membership apply, admin-invitations, and explore routes', () => {
   assert.equal(sanitizeReturnTo('/membership/apply/token123'), '/membership/apply/token123');
   assert.equal(sanitizeReturnTo('/admin-invitations'), '/admin-invitations');
@@ -140,6 +155,8 @@ test('VerifyOTPScreen actual handler: web success routes login, native success r
       '@chemisttasker/shared-core': { getRegistrationCorrection: () => null, clearRegistrationCorrection: () => { clearedCorrection++; } },
       '@/utils/authReturnRoute': { sanitizeReturnTo },
       '../context/AuthContext': { useAuth: () => ({ verifyOTP: async (_, e) => { verifiedEmail = e; } }) },
+      '@chemisttasker/shared-core': { getRegistrationCorrection: () => null, clearRegistrationCorrection() {} },
+      '@/utils/authReturnRoute': authReturnExports,
       'expo-router': { useLocalSearchParams: () => ({ email: 'test@example.com' }) },
       '@/components/ui': { Button: 'Button', TextField: 'TextField' },
       '../components/AuthLayout': { default: (p) => p.children, AuthNotice: 'AuthNotice', AuthLink: 'AuthLink', AuthPrompt: 'AuthPrompt', OtpCodeInput: 'OtpCodeInput', __esModule: true },

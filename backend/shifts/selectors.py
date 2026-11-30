@@ -22,6 +22,8 @@ def shifts_managed_by(queryset, user):
 
 def community_membership_q(user):
     """Member audiences accumulate as shifts widen, independently of notification settings."""
+    if getattr(user, 'role', None) == 'EXPLORER':
+        return Q(pk__in=[])  # GM-24-Q22, including historical Explorer membership rows.
     memberships = Membership.objects.filter(user=user, is_active=True, status=Membership.Status.ACCEPTED)
     staff = memberships.filter(employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES)
     favourites = memberships.filter(employment_type__in=FAVORITE_STAFF_EMPLOYMENT_TYPES)

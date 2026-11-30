@@ -100,7 +100,7 @@ def release_cancelled_booking(instance, case, *, at):
                               guard, (), {'update_fields': ['cover_released_at']})
 
 
-SLOT_SOURCE_FIELDS = ('shift_id', 'date', 'start_time', 'end_time', 'planned_break_minutes',
+SLOT_SOURCE_FIELDS = ('shift_id', 'date', 'start_time', 'end_time', 'planned_break_minutes', 'planned_breaks',
                       'is_recurring', 'recurring_days', 'recurring_end_date')
 
 
@@ -113,6 +113,15 @@ def persist_slot(instance, save, validate, args, kwargs):
         if instance.pk:
             previous = type(instance).objects.using(using).select_for_update(of=('self',)).filter(pk=instance.pk).values(
                 *SLOT_SOURCE_FIELDS, 'shift__pharmacy_id').first()
+        if update_fields is None or 'planned_breaks' in update_fields:
+            if previous and previous['planned_breaks'] and not instance.planned_breaks:
+                # A mutually accepted booking amendment can deliberately retire
+                # the schedule while writing its newly agreed unpaid duration.
+                if update_fields is None or 'planned_break_minutes' not in update_fields:
+                    instance.planned_break_minutes = 0
+            if update_fields is not None:
+                update_fields = set(update_fields) | {'planned_break_minutes'}
+                kwargs['update_fields'] = update_fields
         validate()
         relevant = [field for field in SLOT_SOURCE_FIELDS if update_fields is None or field in update_fields
                     or (field.endswith('_id') and field[:-3] in update_fields)]

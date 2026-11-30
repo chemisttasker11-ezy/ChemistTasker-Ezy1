@@ -1,0 +1,171 @@
+SOURCE_START 14925407161f6103cf4d3d7ac1530693c8eff2f9; lane=m13; postgres=16; delta_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+[INFO 2026-11-30 19:12:34 26] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 67 test(s).
+[INFO 2026-11-30 19:12:40 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 19:12:40 26] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 19:12:40 26] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 19:12:40 26] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 19:12:40 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 19:12:40 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+..System check identified no issues (0 silenced).
+[WARNING 2026-11-30 19:12:47 26] django.request Bad Request: /api/v1/my-memberships/278/accept/
+.[WARNING 2026-11-30 19:12:47 26] django.request Bad Request: /api/v1/my-memberships/279/accept/
+[WARNING 2026-11-30 19:12:47 26] django.request Gone: /api/v1/my-memberships/279/accept/
+.[WARNING 2026-11-30 19:12:47 26] django.request Bad Request: /api/v1/my-memberships/283/accept/
+[WARNING 2026-11-30 19:12:47 26] django.request Bad Request: /api/v1/my-memberships/283/accept/
+[WARNING 2026-11-30 19:12:47 26] django.request Bad Request: /api/v1/my-memberships/283/accept/
+[WARNING 2026-11-30 19:12:47 26] django.request Bad Request: /api/v1/my-memberships/283/accept/
+[WARNING 2026-11-30 19:12:47 26] django.request Not Found: /api/v1/my-memberships/283/accept/
+..[WARNING 2026-11-30 19:12:48 26] django.request Bad Request: /api/v1/my-memberships/285/accept/
+.[WARNING 2026-11-30 19:12:48 26] django.request Bad Request: /api/v1/memberships/
+..[WARNING 2026-11-30 19:12:48 26] django.request Bad Request: /api/v1/my-memberships/287/accept/
+.[WARNING 2026-11-30 19:12:48 26] django.request Bad Request: /api/v1/my-memberships/288/accept/
+.[WARNING 2026-11-30 19:12:48 26] django.request Bad Request: /api/v1/my-memberships/289/accept/
+.[ERROR 2026-11-30 19:12:48 26] django.request Internal Server Error: /api/v1/my-memberships/290/accept/
+Traceback (most recent call last):
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/viewsets.py", line 124, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/edcae5380c29/lanes/m13/backend/memberships/views.py", line 460, in accept
+    membership.save(update_fields=['status', 'is_active', 'responded_at', 'updated_at'])
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+RuntimeError: simulated interrupted acceptance
+..[WARNING 2026-11-30 19:12:49 26] django.request Bad Request: /api/v1/membership-applications/31/approve/
+[WARNING 2026-11-30 19:12:49 26] django.request Not Found: /api/v1/membership-applications/31/approve/
+[WARNING 2026-11-30 19:12:49 26] django.request Bad Request: /api/v1/membership-applications/31/award-preview/
+[WARNING 2026-11-30 19:12:49 26] django.request Bad Request: /api/v1/membership-applications/31/reject/
+.[INFO 2026-11-30 19:12:49 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-11-30 19:12:49 26] django.request Bad Request: /api/v1/membership-applications/32/approve/
+.[WARNING 2026-11-30 19:12:50 26] django.request Method Not Allowed: /api/v1/membership-applications/
+[WARNING 2026-11-30 19:12:50 26] django.request Method Not Allowed: /api/v1/membership-applications/
+[WARNING 2026-11-30 19:12:50 26] django.request Gone: /api/v1/magic/memberships/06a6790f-50d1-451e-88b9-4c834e5f84ca/apply/
+[WARNING 2026-11-30 19:12:50 26] django.request Method Not Allowed: /api/v1/membership-applications/
+[WARNING 2026-11-30 19:12:50 26] django.request Gone: /api/v1/magic/memberships/430e86b1-760c-454e-8d62-c44dacd18972/apply/
+..[INFO 2026-11-30 19:12:50 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+.[WARNING 2026-11-30 19:12:50 26] django.request Bad Request: /api/v1/membership-applications/36/approve/
+..[WARNING 2026-11-30 19:12:51 26] django.request Bad Request: /api/v1/membership-invite-links/55/
+[WARNING 2026-11-30 19:12:51 26] django.request Bad Request: /api/v1/membership-invite-links/55/
+[WARNING 2026-11-30 19:12:51 26] django.request Bad Request: /api/v1/membership-invite-links/55/
+[WARNING 2026-11-30 19:12:51 26] django.request Bad Request: /api/v1/membership-invite-links/55/
+.[WARNING 2026-11-30 19:12:51 26] django.request Forbidden: /api/v1/membership-invite-links/
+[WARNING 2026-11-30 19:12:51 26] django.request Bad Request: /api/v1/membership-invite-links/
+/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'memberships.models.MembershipInviteLink'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+[WARNING 2026-11-30 19:12:51 26] django.request Not Found: /api/v1/magic/memberships/not-a-uuid/
+[WARNING 2026-11-30 19:12:51 26] django.request Gone: /api/v1/magic/memberships/32779217-14bb-4db1-b30a-c137c66c24ba/
+.[WARNING 2026-11-30 19:12:51 26] django.request Not Found: /api/v1/membership-invite-links/57/
+[WARNING 2026-11-30 19:12:51 26] django.request Gone: /api/v1/magic/memberships/9b3c4c50-a9dd-4c84-8960-1e552ddedede/
+.[INFO 2026-11-30 19:12:52 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[INFO 2026-11-30 19:12:52 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-11-30 19:12:52 26] django.request Bad Request: /api/v1/memberships/
+.[INFO 2026-11-30 19:12:52 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-11-30 19:12:52 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-11-30 19:12:52 26] django.request Bad Request: /api/v1/memberships/bulk_invite/
+.[INFO 2026-11-30 19:12:52 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-11-30 19:12:52 26] django.request Gone: /api/v1/my-memberships/298/accept/
+[WARNING 2026-11-30 19:12:52 26] django.request Forbidden: /api/v1/magic/memberships/direct-WzI5OCwiMjAyNi0xMS0yM1QwODoxMjo1Mi4zOTAwODkrMDA6MDAiXQ:1xXwVI:Xqj3V2wo9IZhTsX5CnrEOBSCRXH5mLWIZxIRO8qv-io/apply/
+[INFO 2026-11-30 19:12:52 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-11-30 19:12:52 26] django.request Bad Request: /api/v1/my-memberships/298/accept/
+.[INFO 2026-11-30 19:12:52 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+.[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Not Found: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+.[INFO 2026-11-30 19:12:53 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/
+.[INFO 2026-11-30 19:12:53 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-11-30 19:12:53 26] axes.handlers.database AXES: Reset 0 access attempts from database.
+.[INFO 2026-11-30 19:12:53 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-11-30 19:12:53 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-11-30 19:12:53 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-11-30 19:12:53 26] django.request Forbidden: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Forbidden: /api/v1/memberships/
+[INFO 2026-11-30 19:12:53 26] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-11-30 19:12:53 26] django.request Forbidden: /api/v1/memberships/
+[WARNING 2026-11-30 19:12:53 26] django.request Forbidden: /api/v1/memberships/
+.[WARNING 2026-11-30 19:12:53 26] django.request Bad Request: /api/v1/memberships/311/
+.[WARNING 2026-11-30 19:12:54 26] django.request Bad Request: /api/v1/memberships/312/
+[WARNING 2026-11-30 19:12:54 26] django.request Bad Request: /api/v1/memberships/312/
+..[WARNING 2026-11-30 19:12:54 26] django.request Forbidden: /api/v1/memberships/315/
+[WARNING 2026-11-30 19:12:55 26] django.request Forbidden: /api/v1/memberships/315/
+[WARNING 2026-11-30 19:12:55 26] django.request Forbidden: /api/v1/memberships/315/
+[WARNING 2026-11-30 19:12:55 26] django.request Forbidden: /api/v1/memberships/315/
+../workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'organizations.models.PharmacyAdmin'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+..[WARNING 2026-11-30 19:12:55 26] django.request Conflict: /api/v1/memberships/319/
+.[WARNING 2026-11-30 19:12:57 26] django.request Forbidden: /api/v1/memberships/320/
+[WARNING 2026-11-30 19:12:57 26] django.request Forbidden: /api/v1/memberships/320/
+...[WARNING 2026-11-30 19:12:58 26] django.request Bad Request: /api/v1/my-memberships/327/accept/
+[WARNING 2026-11-30 19:12:58 26] django.request Not Found: /api/v1/my-memberships/327/quit/
+[WARNING 2026-11-30 19:12:58 26] django.request Bad Request: /api/v1/my-memberships/328/quit/
+[WARNING 2026-11-30 19:12:58 26] django.request Bad Request: /api/v1/my-memberships/329/accept/
+..[INFO 2026-11-30 19:12:59 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-11-30 19:12:59 26] django.request Not Found: /api/v1/pharmacy-admins/178/accept-invitation/
+[INFO 2026-11-30 19:12:59 26] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-11-30 19:12:59 26] django.request Not Found: /api/v1/pharmacy-admins/179/accept-invitation/
+.[WARNING 2026-11-30 19:12:59 26] django.request Bad Request: /api/v1/pharmacy-admins/181/accept-invitation/
+[WARNING 2026-11-30 19:12:59 26] django.request Bad Request: /api/v1/my-memberships/343/accept/
+.[WARNING 2026-11-30 19:12:59 26] django.request Bad Request: /api/v1/owner-onboarding/claim/
+..[WARNING 2026-11-30 19:12:59 26] django.request Bad Request: /api/v1/owner-onboarding/claim/
+..[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+[WARNING 2026-11-30 19:13:01 26] django.request Bad Request: /api/v1/pharmacy-admins/
+.........[WARNING 2026-11-30 19:13:02 26] django.request Bad Request: /api/v1/pharmacies/
+.[WARNING 2026-11-30 19:13:02 26] django.request Bad Request: /api/v1/pharmacy-admins/
+..[WARNING 2026-11-30 19:13:02 26] django.request Bad Request: /api/v1/magic/memberships/5653a3fb-9099-4592-8305-cf557853c8a1/apply/
+....
+----------------------------------------------------------------------
+Ran 67 tests in 28.395s
+
+OK
+Preserving test database for alias 'default'...
+SOURCE_END 14925407161f6103cf4d3d7ac1530693c8eff2f9; unchanged=True; exit=0

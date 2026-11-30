@@ -121,6 +121,7 @@ export default function KioskPage() {
   const [requestedPinAction, setRequestedPinAction] = useState<
     "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
   >("CLOCK_IN");
+  const [requestedBreakKind, setRequestedBreakKind] = useState<'PAID' | 'UNPAID' | null>(null);
   // shortcut: lost on kiosk restart, upgrade by asking the native store
   const desktopRecentActions = useRef<Map<string, { action: string; timestamp: number }>>(new Map());
   // Same canonical form as the native credential store (identifier.trim().to_lowercase()).
@@ -404,6 +405,7 @@ export default function KioskPage() {
       const res = await kioskClient.post("/attendance/kiosk/pairing/request/", {
         pharmacy_id: parseInt(activationPharmacyId),
         device_name: activationDeviceName,
+        client_kind: desktopRuntime ? "NATIVE_OFFLINE" : "WEB_ONLINE",
       });
       setRequestNotificationSuccess(
         res.data.message || "Pairing code notification sent to owner's mobile device!"
@@ -679,6 +681,7 @@ export default function KioskPage() {
     pinVal: string,
     action: "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
   ) => {
+    if (action === "BREAK_START" && !requestedBreakKind) throw new Error("Choose a paid or unpaid break first.");
     const requestId = await prepareDesktopCaptureRequest(
       ident,
       action,
@@ -688,6 +691,7 @@ export default function KioskPage() {
       pinVal,
       action,
       requestId,
+      action === "BREAK_START" ? requestedBreakKind! : undefined,
     );
     // Only clock actions feed the 60 s prompt: a break must not erase the last clock action.
     if (action === "CLOCK_IN" || action === "CLOCK_OUT") {
@@ -1946,11 +1950,16 @@ export default function KioskPage() {
                       <Grid size={{ xs: 6 }}>
                         <Button
                           fullWidth
-                          variant={requestedPinAction === "BREAK_START" ? "contained" : "outlined"}
-                          onClick={() => setRequestedPinAction("BREAK_START")}
+                          variant={requestedPinAction === "BREAK_START" && requestedBreakKind === 'PAID' ? "contained" : "outlined"}
+                          onClick={() => { setRequestedBreakKind('PAID'); setRequestedPinAction("BREAK_START"); }}
                           disabled={pinSubmitting}
                         >
-                          Start Break
+                          Paid break (10 min)
+                        </Button>
+                        <Button fullWidth disabled={pinSubmitting}
+                          variant={requestedPinAction === "BREAK_START" && requestedBreakKind === 'UNPAID' ? "contained" : "outlined"}
+                          onClick={() => { setRequestedBreakKind('UNPAID'); setRequestedPinAction("BREAK_START"); }}>
+                          Unpaid break (30 min)
                         </Button>
                       </Grid>
                       <Grid size={{ xs: 6 }}>

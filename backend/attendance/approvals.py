@@ -410,6 +410,7 @@ def get_effective_session_timeline(session: AttendanceSession) -> List[dict]:
             "event_id": ev.id,
             "event_type": ev.event_type,
             "clock_out_note": ev.clock_out_note,
+            "break_kind": ev.break_kind,
             "source": ev.source,
             "manager_entry_reason": creation_audit.reason if creation_audit else None,
             "manager_entry_by_id": creation_audit.created_by_id if creation_audit else None,

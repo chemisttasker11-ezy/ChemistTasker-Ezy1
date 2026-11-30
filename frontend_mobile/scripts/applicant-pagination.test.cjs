@@ -22,6 +22,9 @@ function mount(native) {
   const api = load('../shared-core/src/domains/shifts/api.ts', {
     '../../utils/serialization': serialization, '../../transport/application': transport,
     '../../constants/endpoints': { API_ENDPOINTS: {} }, './mappers': mappers,
+    ...Object.fromEntries(['offerRequirements', 'postLifecycle', 'bookingNotes'].map(name => [
+      `./${name}`, load(`../shared-core/src/domains/shifts/${name}.ts`, { '../../transport/application': transport }),
+    ])),
   });
   const prefix = native ? 'roles/shared/shifts/ActiveShiftsPage'
     : '../frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage';

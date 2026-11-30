@@ -301,6 +301,8 @@ def generate_kiosk_pairing_code(
     pharmacy: Pharmacy,
     device_name: str = "Counter Terminal",
     ttl_seconds: int = KIOSK_PAIR_TTL_SECONDS,
+    *,
+    client_kind: str = KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE,
 ) -> str:
     """Generate a single-use 6-digit numeric pairing code for an authorized pharmacy owner/manager.
 
@@ -308,6 +310,9 @@ def generate_kiosk_pairing_code(
     """
     if not is_authorized_kiosk_manager(user, pharmacy):
         raise PermissionDenied("Only the pharmacy owner or manager can request a kiosk pairing code.")
+
+    if client_kind not in KioskPairingAuthorization.ClientKind.values:
+        raise ValidationError("Choose a web terminal or an offline desktop terminal.")
 
     payload = {
         "pharmacy_id": pharmacy.id,
@@ -328,7 +333,7 @@ def generate_kiosk_pairing_code(
                 authorized_by=user,
                 code_digest=_pairing_code_digest(code),
                 device_name=payload["device_name"],
-                allowed_client_kind=KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE,
+                allowed_client_kind=client_kind,
                 expires_at=expires_at,
             )
             break
@@ -386,7 +391,8 @@ def get_pairing_notice_code(user, authorization_id):
     if not code or _pairing_code_digest(code) != authorization.code_digest:
         return None
     return {"code": code, "pharmacy_id": authorization.pharmacy_id,
-            "device_name": authorization.device_name, "expires_at": authorization.expires_at}
+            "device_name": authorization.device_name, "expires_at": authorization.expires_at,
+            "client_kind": authorization.allowed_client_kind}
 
 
 def redeem_kiosk_pairing_code(
@@ -414,7 +420,10 @@ def redeem_kiosk_pairing_code(
     _count_security_attempt("kiosk-pair:redeem:minute", limit=300, window=60)
     _count_security_attempt("kiosk-pair:redeem:day", limit=3000, window=86400)
 
-    native = str(platform or "").lower() in {"windows", "macos", "linux"}
+    platform = str(platform or "").strip().lower()
+    if platform not in {"", "web", "windows", "macos", "linux"}:
+        raise ValidationError("This kiosk platform is not supported.")
+    native = platform in {"windows", "macos", "linux"}
     public_signing_key = _validate_kiosk_public_key(public_signing_key, required=native)
     attempt_uuid = None
     if native:
@@ -437,6 +446,11 @@ def redeem_kiosk_pairing_code(
             raise ValidationError(
                 "Invalid or expired pairing code. Please request a new code from the owner's mobile app."
             )
+
+        expected_kind = (KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE if native
+                         else KioskPairingAuthorization.ClientKind.WEB_ONLINE)
+        if authorization.allowed_client_kind != expected_kind:
+            raise ValidationError("This code was authorized for a different terminal type. Request a new code for this terminal.")
 
         if authorization.consumed_at is not None:
             if (
@@ -464,8 +478,6 @@ def redeem_kiosk_pairing_code(
             device.save(update_fields=["device_token", "last_seen_at"])
             recovered = True
         else:
-            if native and authorization.allowed_client_kind != KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE:
-                raise ValidationError("This pairing authorization does not allow an offline native kiosk.")
             if native:
                 if authorization.client_attempt_id and authorization.client_attempt_id != attempt_uuid:
                     raise ValidationError("Pairing authorization is already bound to another native attempt.")

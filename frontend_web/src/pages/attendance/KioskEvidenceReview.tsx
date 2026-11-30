@@ -200,6 +200,9 @@ export default function KioskEvidenceReview({ pharmacyId }: KioskEvidenceReviewP
                 <Typography variant="body2" sx={{ mt: 0.5 }}>
                   Event: {item.event_type} Â· Flags: {item.integrity_flags.join(", ")}
                 </Typography>
+                {item.event_type === "BREAK_START" && <Typography variant="body2">
+                  Break type: {item.break_kind === 'PAID' ? 'Paid (worker recorded)' : item.break_kind === 'UNPAID' ? 'Unpaid (worker recorded)' : 'Legacy untyped (existing unpaid calculation)'}
+                </Typography>}
                 {!item.can_approve && item.approval_block_reason && (
                   <Typography variant="body2" color="error" sx={{ mt: 0.5, fontWeight: 500 }}>
                     {item.approval_block_reason}

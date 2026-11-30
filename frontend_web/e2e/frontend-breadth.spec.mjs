@@ -60,14 +60,20 @@ async function openAuthenticatedRoute(page, user, path) {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
 
-  await installApiFixture(page, user);
+  const communityRequests = [];
+  await installApiFixture(page, user, async (route, { path: apiPath }) => {
+    if (user.role === 'EXPLORER' && apiPath.includes('/community-shifts/')) {
+      communityRequests.push(apiPath);
+      return json(route, [{ id: 999, description: 'FORBIDDEN_EXPLORER_COMMUNITY_CONTENT' }]);
+    }
+  });
   await page.goto(path);
   await page.waitForLoadState('networkidle');
 
   const expectedPath =
     path.split('?')[0].endsWith('/pharmacy-hub')
       ? '/dashboard/pharmacy-hub'
-      : /^\/dashboard\/explorer\/shifts\/(confirmed|history)\/?$/.test(path.split('?')[0])
+      : /^\/dashboard\/explorer\/shifts\/(community|confirmed|history)\/?$/.test(path.split('?')[0])
         ? '/dashboard/explorer/shifts/public'
         : path.split('?')[0];
   await expect.poll(() => new URL(page.url()).pathname, { message: `canonical route while opening ${path}` }).toBe(expectedPath);
@@ -75,6 +81,15 @@ async function openAuthenticatedRoute(page, user, path) {
   await expect(page.locator('body')).not.toContainText('Page not found');
   await expect(page.locator('body')).not.toContainText('Not Found');
   await expect(page.locator('body')).not.toContainText('Application error');
+  if (user.role === 'EXPLORER') {
+    // GM-24-Q22: the retired URL must redirect without mounting a Community
+    // view or fetching its data. Real API denial is pinned separately by the
+    // legacy-membership regression in memberships.test_explorer_upgrade_invites.
+    expect(communityRequests, 'Explorer must not request Community shift data').toEqual([]);
+    await expect(page.getByRole('heading', { name: 'Community Shifts', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Community Shifts', exact: true })).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText('FORBIDDEN_EXPLORER_COMMUNITY_CONTENT');
+  }
   expect(pageErrors, `page errors while opening ${path}`).toEqual([]);
 
   const actionableConsoleErrors = consoleErrors.filter(

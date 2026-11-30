@@ -399,7 +399,8 @@ class AhpraSupportCorrectionTests(TestCase):
         request.user = make_user('OWNER', is_superuser=True, is_staff=True)
         form = model_admin.get_form(request, profile)(instance=profile)
         form.cleaned_data = {'user': profile.user, 'ahpra_number': number, 'phone_number': getattr(profile, 'phone_number', None),
-                             'role': getattr(profile, 'role', None)}
+                             'role': getattr(profile, 'role', None), 'history_reason': 'SUPPORT_CORRECTION',
+                             'history_version': form.initial['history_version']}
         form._errors = {}
         form.clean()
         if form.errors:
@@ -446,7 +447,8 @@ class AhpraSupportCorrectionTests(TestCase):
         request = RequestFactory().post('/admin/')
         request.user = make_user('OWNER', is_superuser=True, is_staff=True)
         form = model_admin.get_form(request, canonical)(instance=canonical)
-        form.cleaned_data = {'user': replacement, 'ahpra_number': 'PHA401'}
+        form.cleaned_data = {'user': replacement, 'ahpra_number': 'PHA401', 'history_reason': 'SUPPORT_CORRECTION',
+                             'history_version': form.initial['history_version']}
         form._errors = {}
         form.clean()
         self.assertIn('user', form.errors)
@@ -467,7 +469,8 @@ class AhpraSupportCorrectionTests(TestCase):
         request = RequestFactory().post('/admin/')
         request.user = make_user('OWNER', is_superuser=True, is_staff=True)
         form = model_admin.get_form(request, profile)(instance=profile)
-        form.cleaned_data = {'user': profile.user, 'ahpra_number': 'PHA402'}
+        form.cleaned_data = {'user': profile.user, 'ahpra_number': 'PHA402', 'history_reason': 'SUPPORT_CORRECTION',
+                             'history_version': form.initial['history_version']}
         form._errors = {}
         form.clean()
         self.assertFalse(form.errors)

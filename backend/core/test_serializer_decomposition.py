@@ -105,10 +105,13 @@ class SerializerDecompositionContracts(SimpleTestCase):
                 if qualified in ("shifts.MyShiftSerializer", "shifts.ShiftSerializer"):
                     self.assertEqual(actual["fields"].pop("booking_changes", None), method_field)
                 if qualified == "shifts.ShiftOfferSerializer":
-                    for name in ("booked_occurrences", "reduced_date_proposal"):
+                    for name in ("booked_occurrences", "reduced_date_proposal", "booking_requirements"):
                         self.assertEqual(actual["fields"].pop(name, None), method_field)
                     self.assertEqual(actual["fields"]["shift_detail"]["fields"].pop("booking_changes", None),
                                      method_field)
+                if qualified in ('shifts.ShiftSerializer', 'shifts.ShiftOfferSerializer'):
+                    posting_fields = actual['fields'] if qualified == 'shifts.ShiftSerializer' else actual['fields']['shift_detail']['fields']
+                    self.assertEqual(posting_fields.pop('posting_state', None), method_field)
                 # Optional proprietor confirmation adds the existing business
                 # phone to the nested pharmacy projection. Pin this extension
                 # explicitly; every original serializer hash remains unchanged.
@@ -121,6 +124,25 @@ class SerializerDecompositionContracts(SimpleTestCase):
                         "max_length": "32", "allow_blank": "True", "default": "empty",
                         "validators": ["MaxLengthValidator", "ProhibitNullCharactersValidator",
                                        "ProhibitSurrogateCharactersValidator"],
+                    })
+                # GM-08-Q09 exposes the optional roster plan read-only through
+                # each existing slot projection. Pin every nested extension;
+                # keep the original hashes and all legacy write fields intact.
+                planned_break_paths = {
+                    "shifts.ShiftSlotSerializer": ("fields",),
+                    "shifts.OpenShiftSerializer": ("fields", "slots", "child", "fields"),
+                    "shifts.ShiftCounterOfferSerializer": ("fields", "slots", "child", "fields", "slot", "fields"),
+                    "shifts.ShiftCounterOfferSlotSerializer": ("fields", "slot", "fields"),
+                    "shifts.ShiftOfferSerializer": ("fields", "slot_detail", "fields"),
+                }
+                if qualified in planned_break_paths:
+                    slot_fields = actual
+                    for key in planned_break_paths[qualified]:
+                        slot_fields = slot_fields[key]
+                    self.assertEqual(slot_fields.pop("planned_breaks", None), {
+                        "required": False, "read_only": True, "write_only": False,
+                        "allow_null": False, "type": "JSONField", "source": "planned_breaks",
+                        "validators": [], "default": "empty",
                     })
                 self.assertEqual(sorted(actual["fields"]), contract["fields"])
                 digest = hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(",", ":")).encode()).hexdigest()

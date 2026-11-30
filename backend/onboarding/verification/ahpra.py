@@ -9,11 +9,10 @@ import dateutil.parser
 from django.apps import apps
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from scrapingbee import ScrapingBeeClient
 
-from onboarding.verification.support import fetch_instance_with_retries
 
 logger = logging.getLogger(__name__)
 
@@ -273,6 +272,7 @@ def evaluate_ahpra_record(record: dict, *, first_name, last_name, role) -> tuple
     return ("verified", "AHPRA registration is valid and current.")
 
 
+@transaction.atomic
 def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, reg_status=None, expiry_date=None, *, expected_requested_at=None):
     note = (note or "")[:255]
     Model = apps.get_model("client_profile", model_name)
@@ -285,9 +285,12 @@ def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, r
                 values[field] = value
         return Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at).update(**values)
     try:
-        obj = fetch_instance_with_retries(Model, object_pk)
+        obj = Model.objects.select_for_update().get(pk=object_pk)
     except Model.DoesNotExist:
         logger.info(f"[AHPRA TASK] Skipping update: record {model_name} with pk={object_pk} does not exist.")
+        return
+    from onboarding.services.account_access import profile_accepts_verification
+    if not profile_accepts_verification(obj):
         return
     obj.ahpra_verified = verified
     obj.ahpra_verification_note = note

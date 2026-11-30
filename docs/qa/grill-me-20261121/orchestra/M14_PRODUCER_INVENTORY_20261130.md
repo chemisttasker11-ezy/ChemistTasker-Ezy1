@@ -71,3 +71,28 @@ Pills uses `/dashboard/rewards/pills`, a shared authenticated Vite entry into th
 - `git diff --check` passed. No schema migration is required in this slice.
 
 Scratch evidence: `ci-recovery-evidence/m14-credential-pills-backend-fixed.log`, `m14-native-notices-final.log`, `m14-web-notices-final.log`, and corresponding type/build logs. Initial run exposed stale legacy-transport assertions; these now assert the real durable event/channel receipts. All 37 existing AHPRA-access test methods were retained, along with the existing policy and rollback assertions.
+
+
+## Integrated continuation update
+
+The separate money lanes described above are implemented in the current
+continuation: see `M14_BILLING_RECEIPTS_CLOSEOUT_20261130.md` and
+`INVOICE_MONEY_NOTICES_CLOSEOUT_20261130.md`. Their exact persisted payment,
+refund, subscription and invoice records own the notices; no payment is inferred
+from client state. The original slice's evidence and legacy-adapter distinctions
+above remain historical and unchanged.
+
+The integrated catalogue also contains the following retained owner requirements:
+
+| Event | Current owning producer and private receipt boundary |
+| --- | --- |
+| `offer_requirements_changed` | `shifts/offer_requirements.py`: current offer requirement revision, worker and exact guarded review destination. |
+| `shift_post_withdrawn` / `shift_post_reopened` | `shifts/post_lifecycle.py` and `post_lifecycle_alerts.py`: persisted transition, current revision/source and affected current worker audience. |
+| `shift_interest_withdrawn` | The same retained lifecycle domain: the worker's immutable application-withdrawal receipt and current pharmacy manager scope. |
+| `booking_note_added` | `shifts/booking_notes.py` and `booking_note_alerts.py`: immutable exact booking context, original worker, current booking version and finite own-inbox link. |
+| `timesheet_correction_requested` / `timesheet_correction_responded` | `workforce/correction_requests.py` and `correction_notices.py`: exact recorded request/context, current actor authority and a role-specific finite timesheet destination. |
+
+Current Award-source notices and the additional employment/reminder producers
+retain their dedicated closeouts. Checkpoint 05 and PR #280's final fixed-source
+acceptance entry govern the cumulative result; these producer rows do not claim
+live-provider or physical-device acceptance.

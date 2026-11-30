@@ -41,6 +41,7 @@ test('real manager leave component enforces explicit staffing, online commit, re
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
       if (name === '@chemisttasker/shared-core') return {};
       if (name === './LeaveCoverActions') return { default: 'LeaveCoverActions' };
+      if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
       if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
       if (name === './api') return {
         listWorkforceLeave: async () => [{ id: 9, status: 'PENDING', leave_type: 'ANNUAL', start_at: occurrence.start_at, end_at: occurrence.end_at, affected_assignments: [occurrence] }],
@@ -97,6 +98,7 @@ test('pharmacy selection exposes loading, failed retry and empty results before 
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
       if (name === '@chemisttasker/shared-core') return { fetchPharmaciesService: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) };
       if (name === './LeaveCoverActions') return { default: 'LeaveCoverActions' };
+      if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
       if (name === '../../contexts/AuthContext' || name === './api') return {};
       throw new Error(`Unmocked dependency ${name}`);
     },

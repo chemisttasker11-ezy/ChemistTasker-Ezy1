@@ -10,6 +10,7 @@ import logging
 from django.contrib.auth.tokens import default_token_generator
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -17,6 +18,7 @@ from rest_framework import serializers
 
 from users.task_dispatch import async_task
 from memberships.access import user_can_invite_members_to_pharmacy
+from memberships.explorer_upgrade import is_explorer_staff_invite, record_upgrade_invitation, notify_upgrade_inviter, has_legacy_explorer_admin_assignment, UPGRADE_NOTICE
 from memberships.labels import membership_role_label
 from memberships.models import DIRECT_INVITE_DURATION, Membership, MembershipApplication
 from memberships.role_resolution import membership_role_refusal
@@ -86,6 +88,11 @@ def direct_application_category(membership):
 
 def activate_first_password_invites(user):
     """Join current direct invites when the invitee sets their first password."""
+    from users.lifecycle_policy import current_account_can_participate
+    if not current_account_can_participate(user.pk):
+        return
+    if user.role == 'EXPLORER':
+        return  # A password reset cannot stand in for explicit account-upgrade consent.
     now = timezone.now()
     remaining = MAX_ACTIVE_PHARMACY_MEMBERSHIPS - _count_active_memberships(user)
     if remaining <= 0:
@@ -107,6 +114,9 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
     A failure after a write (e.g. a new user account) rolls this invite's atomic block back, so nothing of a
     failed invite is committed; unexpected errors are logged and reported with a stable message.
     """
+    from users.lifecycle_policy import current_account_can_participate
+    if not current_account_can_participate(getattr(inviter, 'pk', None)):
+        return None, 'Resume your account before inviting someone to a new connection.'
     try:
         email_raw = (data.get('email') or data.get('user_email') or '').strip().lower()
         email = clean_email(email_raw)
@@ -143,11 +153,14 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
                 "Review that application instead of creating a duplicate invitation."
             )
 
-        # Find or create user
-        # Serialize the cross-pharmacy active-membership cap on the worker row.
-        # Pharmacy locks alone do not coordinate two simultaneous invites to
-        # different pharmacies for the same existing user.
-        user = User.objects.select_for_update().filter(email__iexact=email).first()
+        # Both parties can pause while the request waits for pharmacy scope.
+        # Sorted User locks also preserve the cross-pharmacy membership cap and
+        # prevent reciprocal invitations from taking those locks in reverse.
+        parties = list(User.objects.select_for_update().filter(Q(pk=inviter.pk) | Q(email__iexact=email)).order_by('pk'))
+        inviter = next((party for party in parties if party.pk == inviter.pk), None)
+        if inviter is None or not current_account_can_participate(inviter.pk):
+            return None, 'Resume your account before inviting someone to a new connection.'
+        user = next((party for party in parties if party.email.casefold() == email.casefold()), None)
         if not user:
             try:
                 if role == "PHARMACIST":
@@ -171,8 +184,10 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
                 transaction.set_rollback(True)
                 return None, 'Failed to create the user account for this invitation.'
         else:
+            if not current_account_can_participate(user.pk):
+                return None, 'This account is not accepting new connections.'
             refusal = membership_role_refusal(user, role)
-            if refusal:
+            if refusal and not is_explorer_staff_invite(user, role, employment_type):
                 return None, f"{user.email}: {refusal}"
 
         # Enforce maximum active pharmacy memberships per user
@@ -208,8 +223,13 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
             'intern_half': data.get('intern_half', None),
             'student_year': data.get('student_year', None),
         }
+        explorer_upgrade = is_explorer_staff_invite(user, role, employment_type)
+        if explorer_upgrade and not user_can_invite_members_to_pharmacy(inviter, pharmacy):
+            return None, 'Not permitted to invite into this pharmacy.'
+        if explorer_upgrade and has_legacy_explorer_admin_assignment(user):
+            return None, 'An existing administrator assignment needs support review before this account can upgrade.'
         needs_first_password = not user.has_usable_password() and not user.is_otp_verified
-        activate_immediately = bool(data.get('activate_immediately')) and (
+        activate_immediately = not explorer_upgrade and bool(data.get('activate_immediately')) and (
             not needs_first_password or source_application_id is not None
         )
         if activate_immediately:
@@ -223,7 +243,7 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
         # stay identical across manual invites and magic-link approvals.
         serializer_kwargs = {
             'data': membership_data,
-            'context': {'request': request},
+            'context': {'request': request, 'explorer_upgrade_invite': explorer_upgrade},
         }
         if existing_membership:
             serializer_kwargs['instance'] = existing_membership
@@ -236,6 +256,9 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
             )
             if existing_membership:
                 membership.revoke_admin_access()
+            if explorer_upgrade:
+                record_upgrade_invitation(membership)
+                transaction.on_commit(lambda: notify_upgrade_inviter(membership))
             desired_status = membership_data.get('status', Membership.Status.ACCEPTED)
             desired_active = bool(membership_data.get('is_active', True))
             force_update_fields = []
@@ -279,6 +302,7 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
                 "pharmacy_name": pharmacy.name,
                 "inviter": inviter.get_full_name() or inviter.email or "A pharmacy admin",
                 "role": membership_role_label(role),
+                "explorer_upgrade_notice": UPGRADE_NOTICE if explorer_upgrade else "",
                 "is_admin": is_admin_role,                    # <-- NEW
                 "admin_landing_url": admin_landing_url,       # <-- NEW
             }
@@ -311,7 +335,7 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
             elif activate_immediately:
                 pass
             else:
-                worker_role = "pharmacist" if getattr(user, "role", "") == "PHARMACIST" else "otherstaff"
+                worker_role = {"PHARMACIST": "pharmacist", "EXPLORER": "explorer"}.get(user.role, "otherstaff")
                 membership_url = f"{base}/dashboard/{worker_role}/memberships"
                 context["frontend_dashboard_link"] = admin_landing_url if is_admin_role else membership_url
                 context["membership_url"] = membership_url
@@ -332,7 +356,7 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
                     notification={
                         "user_ids": [user.id],
                         "title": f"Invitation to join {pharmacy.name}",
-                        "body": f"You have been invited as {membership_role_label(role)}. Accept or reject the invitation from Manage Memberships.",
+                        "body": UPGRADE_NOTICE if explorer_upgrade else f"You have been invited as {membership_role_label(role)}. Accept or reject the invitation from Manage Memberships.",
                         "type": Notification.Type.ALERT,
                         "action_url": membership_url,
                         "payload": {

@@ -125,16 +125,24 @@ class InvoiceReminderTests(ReminderFixture, TransactionTestCase):
         self.assertFalse(Delivery.objects.filter(purpose='reminder').exists())
 
     def test_payment_while_pdf_is_prepared_cancels_before_smtp_claim(self):
+        from notifications.models import AlertEvent
         from worker_finance.documents import render_document_pdf
         def render_then_pay(document):
             pdf = render_document_pdf(document)
             self.mark_paid()
             return pdf
-        with patch('worker_finance.documents.render_document_pdf', side_effect=render_then_pay), \
-                patch('django.core.mail.EmailMessage.send') as smtp:
+        with patch('worker_finance.documents.render_document_pdf', side_effect=render_then_pay):
             response = self.remind()
         self.assertEqual(response.status_code, 409, response.content)
-        smtp.assert_not_called()
+        # Mark-paid sends its mandatory financial receipt to the issuer. The
+        # cancelled reminder must send neither its customer email nor its PDF.
+        receipt = AlertEvent.objects.get(user=self.worker, kind='invoice_payment_recorded')
+        self.assertEqual(receipt.email_status, 'sent')
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual((message.subject, message.recipients(), message.attachments),
+                         (receipt.notification.title, [self.worker.email], []))
+        self.assertIn(f'INV-{self.invoice.pk:06d}', message.body)
         self.assertEqual(Delivery.objects.get(purpose='reminder').status, 'cancelled')
         self.invoice.refresh_from_db()
         self.assertEqual(self.invoice.status, 'paid')

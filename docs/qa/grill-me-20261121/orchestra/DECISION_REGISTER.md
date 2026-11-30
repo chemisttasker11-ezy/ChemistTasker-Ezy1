@@ -1,5 +1,46 @@
 # Decision register
 
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_03_20261130.md](PACKAGE_C_CHECKPOINT_03_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+| Classification | Current disposition |
+| --- | --- |
+| Confirmed owner authorization | Begin isolated C now; new draft PR stacked on B; no writes to A/B branches or production. |
+| Confirmed policy | Lower cancellation notice boundary; exact commencement follows original explicit at/after commencement 20% clause. Record source rationale and boundary tests with M8 closeout. |
+| Unresolved commercial dependency | Partial refunds of bundled multi-day platform payments require an authoritative allocation policy; do not invent proration. Isolate support review while independent cancellation functionality proceeds. |
+| Internal engineering defects | Reproduced native pairing client-kind downgrade and logout audit actor loss; fixing with negative controls and independent review. These are not owner-policy questions. |
+| Provider/device acceptance | Actual Android/iPhone calendar behavior, hosted staging/provider tests and production-only actions remain separately evidenced obligations. |
+
+### Checkpoint 03 consolidated follow-ups
+
+| Classification | Evidence-backed disposition |
+| --- | --- |
+| Confirmed retention duration | Seven years for required financial records; retain canonical invoice/assignment snapshots, revoke ordinary account access, erase unnecessary profile data. Exact retention start-clock remains unconfirmed; no automatic financial deletion date is invented. |
+| Genuine unresolved commercial rule | Partial multi-day platform-payment refund allocation requires an approved rule. Current M8 routes it to support review. |
+| Genuine unresolved no-show threshold | GM15-16 refers to a no-show line without a numeric interval; GM08-Q03 prevents optional clock evidence becoming automatic proof. Explicit attested release is separate from the 48-hour response window and adjudication. A revised future replacement offer is required for already-started work. |
+| Internal engineering defect, corrected | Actual model-admin URLs bypassed OTP because their ModelAdmin objects retained the old site. Negative controls reproduced the bypass; verified OTP/CSRF/rollback tests pass after binding the site. No owner policy decision is required. |
+| Internal engineering dependency, active | M8 invoice access must track current pharmacy authority under canonical revocation/delivery locks. Account deletion and device-calendar logout require canonical composition bindings. These are implementation work, not external blockers. |
+| Provider/device/owner obligations | No browser visual acceptance, native simulator/physical-device coverage or live provider result has been substituted with component tests. No production operations authorized. |
+
+### Recovered cancellation authority and implementation review — 30 November 2026
+
+The original [PR184 owner register](evidence/package-c-20261130/PR184_OWNER_DECISION_REGISTER.md) was retrieved from immutable commit `c786a4b8182ebf9b505d47cd81980eb3b9851ce3`, blob `71757ab6f54d3b40c59caa8e999c962efd2551a6`. These explicit owner decisions are authoritative unless a later explicit owner answer changes them; later developer suggestions do not provide that approval.
+
+| Classification | Decision and current engineering disposition |
+| --- | --- |
+| Confirmed policy, NOPEN | No worker monetary cancellation penalty, wage or invoice deduction, automatic debt or cancellation checkout. The later FEES notice bands change pharmacy-side cancellation pay; they do not expressly approve a worker penalty. The provisional worker-to-pharmacy fee is an implementation defect being corrected in isolated C before its publication. Existing historical financial facts are preserved and unauthorized collection is blocked. |
+| Confirmed policy, pharmacy cancellation pay | The worker may invoice approved pharmacy-initiated cancellation pay under FEES / GM15-04 / GM17-Q05. Apply lower notice boundaries, no super on cancellation pay, and the explicit commencement clause. Separate platform refund/credit policy and incident findings remain distinct. |
+| Genuine policy contradiction, P10 mapping | Original P10 specifies warning and escalating application-only restrictions with fair-process notice, response and appeal, including 14/28/56-day stages and later permanent restriction. The later confirmed rule starts a warning at three qualifying public-origin incidents in six months and clears it after six clear months. No explicit answer remaps the old stage numbers to the new warning threshold. Owner confirmation is needed for that mapping; neither invent new automatic thresholds nor claim all restrictions were rejected. Login, wages and unrelated work access are not a substitute restriction. |
+| Internal engineering work, independently reviewed | Calendar logout uses the signed refresh token's account and exact device; late synchronization and failed revocation cannot acknowledge a completed logout. Paused/deletion-pending accounts cannot enter platform administration. Canonical M8 support decisions and the permanent M17 action ledger commit together, with affected-account exports excluding private proof and unrelated identities. Local evidence is source-specific; hosted exact-head acceptance remains separate. |
+| Upstream dependency | A+B advanced to `cf70bb3a0c85c9defe5731d9307daf176c12b76c`. Its published corrections are being reviewed for C integration; A+B remains draft and unaccepted while its hosted cumulative gates run. Its historical Package C HOLD text does not revoke this owner's explicit isolated-C authorization. |
+
+The existing financial retention-clock, partial multi-day refund-allocation and numeric no-show-threshold questions above remain open. Provider access, physical devices and production actions are separate evidence categories, not substitutes for unfinished internal engineering.
+
+---
+
 ## Current status — 30 November 2026
 
 **A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the verified implementation source, test evidence, published ancestry and remaining gates. This implementation batch is frozen; its publication records and handover are documentation follow-ups.

@@ -5,6 +5,7 @@ import { API_ENDPOINTS } from '../../constants/endpoints';
 import { operationalRequest } from '../../transport/operational';
 import type { RosterPublicationResult, RosterPublishCommand } from '../rosterPublication';
 import { downloadPayrollCsv } from './payrollExport';
+import type { WorkforceCorrectionWorkspace, WorkforceCorrectionRequest, WorkforceCorrectionWrite } from '../../contracts/workforce';
 export const workforce = {
     downloadPayrollCsv,
     getRosterWorkspace: (pharmacyId: number | string, weekStart: string) => operationalRequest<WorkforceRosterWorkspace>(API_ENDPOINTS.workforce.rosterWorkspace, { query: { pharmacy_id: pharmacyId, week_start: weekStart } }),
@@ -46,6 +47,9 @@ export const workforce = {
     approveTimesheet: (id: number | string, revisionNumber: number, reason = '') => operationalRequest(API_ENDPOINTS.workforce.timesheetApprove(id), { method: 'POST', body: { revision_number: revisionNumber, reason } }),
     reopenTimesheet: (id: number | string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetReopen(id), { method: 'POST', body: { reason } }),
     addTimesheetComment: (id: number | string, body: unknown, workerVisible = true) => operationalRequest(API_ENDPOINTS.workforce.timesheetComments(id), { method: 'POST', body: { body, worker_visible: workerVisible } }),
+    getCorrectionRequests: (id: number | string) => operationalRequest<WorkforceCorrectionWorkspace>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id)),
+    requestTimesheetCorrection: (id: number | string, body: WorkforceCorrectionWrite) => operationalRequest<WorkforceCorrectionRequest>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id), { method: 'POST', body }),
+    decideTimesheetCorrection: (id: number | string, requestId: number, body: { status: 'RESOLVED' | 'DECLINED'; manager_response: string }) => operationalRequest<WorkforceCorrectionRequest>(API_ENDPOINTS.workforce.timesheetCorrectionDecision(id, requestId), { method: 'POST', body }),
     decideTimesheetCheck: (id: number | string, decision: string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetCheckDecision(id), { method: 'POST', body: { decision, reason } }),
     getMyHours: (query?: Record<string, unknown>) => operationalRequest<WorkforceMyHoursRow[]>(API_ENDPOINTS.workforce.myHours, { query }),
 };

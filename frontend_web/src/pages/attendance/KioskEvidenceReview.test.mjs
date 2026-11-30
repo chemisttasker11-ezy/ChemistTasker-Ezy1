@@ -36,6 +36,11 @@ function nodes(tree, type) {
   return found;
 }
 
+test('offline review shows the recorded paid break type before manager approval', async () => {
+  const ui = await review({ rows: [{ ...evidence, event_type: 'BREAK_START', break_kind: 'PAID' }] });
+  assert.match(ui.text, /Paid \(worker recorded\)/);
+});
+
 // Same real-handler hook/JSX host used by TimesheetAdjustTimesDialog.test.mjs.
 // T4 component contract: default export KioskEvidenceReview({ pharmacyId }).
 async function review({ rows = [evidence], load, decide, page = false, loadPins, managePin } = {}) {

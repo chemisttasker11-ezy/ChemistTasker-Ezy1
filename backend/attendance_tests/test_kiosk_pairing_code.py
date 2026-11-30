@@ -144,6 +144,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_owner_generates_pairing_code(self):
         """The owner gets a code; the notification contains only a protected link."""
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.owner_user,
             pharmacy=self.pharmacy,
             device_name="Front Counter Tablet",
@@ -185,6 +186,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_manager_generates_pairing_code(self):
         """Pharmacy manager can also request pairing code."""
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.manager_user,
             pharmacy=self.pharmacy,
             device_name="Dispense Terminal",
@@ -196,6 +198,7 @@ class KioskPairingCodeTests(unittest.TestCase):
         """Unrelated user is rejected with PermissionDenied."""
         with self.assertRaises(PermissionDenied):
             generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
                 user=self.unauth_user,
                 pharmacy=self.pharmacy,
             )
@@ -203,6 +206,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_redeem_pairing_code_success(self):
         """Physical kiosk can redeem a 6-digit code and receive valid device token."""
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.owner_user,
             pharmacy=self.pharmacy,
             device_name="Front iPad",
@@ -232,6 +236,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_redeem_with_spaces_or_dashes(self):
         """Code entry formats like '849-201' or '849 201' are normalized."""
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.owner_user,
             pharmacy=self.pharmacy,
         )
@@ -248,7 +253,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_real_code_expires_after_fifteen_minutes_even_with_cached_payload(self):
         issued_at = timezone.now()
         with patch("django.utils.timezone.now", return_value=issued_at):
-            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy)
+            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy, client_kind="WEB_ONLINE")
         authorization = KioskPairingAuthorization.objects.get()
         self.assertEqual(authorization.expires_at, issued_at + timedelta(minutes=15))
         # Advance the service clock, retaining the compatibility cache entry:
@@ -267,7 +272,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_real_code_remains_usable_just_before_expiry(self):
         issued_at = timezone.now()
         with patch("django.utils.timezone.now", return_value=issued_at):
-            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy)
+            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy, client_kind="WEB_ONLINE")
         with patch("django.utils.timezone.now", return_value=issued_at + timedelta(seconds=899)):
             device, token = redeem_kiosk_pairing_code(pairing_code=code)
         self.assertEqual(device.pharmacy_id, self.pharmacy.pk)
@@ -287,6 +292,7 @@ class KioskPairingCodeTests(unittest.TestCase):
         res_req = self.client.post("/attendance/kiosk/pairing/request/", {
             "pharmacy_id": self.pharmacy.id,
             "device_name": "Counter POS 1",
+            "client_kind": "WEB_ONLINE",
         }, format="json")
         self.assertEqual(res_req.status_code, status.HTTP_200_OK)
         code = res_req.data.get("pairing_code")

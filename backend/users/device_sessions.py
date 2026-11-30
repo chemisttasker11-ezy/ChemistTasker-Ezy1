@@ -179,7 +179,7 @@ def revoke_device_session(user, sid):
 
 
 @transaction.atomic
-def logout_device_session(raw_token, device_token):
+def logout_device_session(raw_token, device_token, *, calendar_device_id=None):
     if not isinstance(raw_token, str):
         return
     try:
@@ -189,6 +189,19 @@ def logout_device_session(raw_token, device_token):
         user = User.objects.select_for_update().get(pk=refresh["user_id"])
     except (TokenError, KeyError, User.DoesNotExist):
         return
+    if calendar_device_id is not None:
+        from uuid import UUID
+        try:
+            device_id = UUID(calendar_device_id) if isinstance(calendar_device_id, str) else None
+        except (ValueError, AttributeError):
+            device_id = None
+        if device_id is None:
+            raise ValidationError({'calendar_device_id': 'Use the authorized device calendar identifier.'})
+        from users.lifecycle_port import account_lifecycle_services
+        # A valid signed refresh token owns this account, even after rotation.
+        # Never select an account from a body ID or an unrelated current login.
+        # Revocation and session logout commit together; failure remains retryable.
+        account_lifecycle_services().revoke_calendar_device(user, device_id)
     # A rotated-away refresh token can still sign out its original session.
     _revoke_tokens(user.pk, sid=refresh.get("sid", refresh["jti"]))
     if isinstance(device_token, str) and device_token:

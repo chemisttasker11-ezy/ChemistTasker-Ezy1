@@ -185,7 +185,10 @@ function cardFixture() {
     '@chemisttasker/shared-core': { ...audienceModule.exports, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
     './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
     '../OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
+    '@/features/offers/OfferRequirements': { ManagerOfferRequirements: 'ManagerOfferRequirements' },
+    '@/features/shifts/PostLifecycle': { PostLifecycleControl: 'PostLifecycleControl' },
     './components/Escalation/EscalationStepper': { default: 'EscalationStepper' },
     './components/Candidates/PublicLevelView': { default: 'PublicLevelView' },
     './components/Candidates/CommunityLevelView': { default: 'CommunityLevelView' },
@@ -203,7 +206,9 @@ function cardFixture() {
     setDeleteConfirmDialog: x => { state.dialog = x; }, setSelectedLevelByShift: noop };
   const actions = { getTabKey: (id, level) => `${id}:${level}`, resolveSlotId: runtime.resolveSlotIdAny,
     isDedicatedShift: () => false, toggleShiftExpansion: id => state.expandedShifts.has(id) ? state.expandedShifts.delete(id) : state.expandedShifts.add(id),
-    handleShare: s => { state.shared = s.id; }, handleEditShift: s => { state.edited = s.id; } };
+    handleShare: s => { state.shared = s.id; }, handleEditShift: s => { state.edited = s.id; },
+    loadTabDataForShift: async (s, level) => { state.reloadedTab = [s.id, level]; },
+    loadShifts: async () => { state.reloadedShifts = true; } };
   const data = { orderedShifts: [shift], tabData: { '12:FULL_PART_TIME': { membersBySlot: { 34: [
     { userId: 1, status: 'interested' }, { userId: 2, status: 'interested' }, { userId: 1, status: 'interested' },
   ] } } }, counterOffersByShift: {}, counterOffersLoadingByShift: {} };
@@ -212,6 +217,24 @@ function cardFixture() {
 const findNodes = (tree, predicate) => collect(tree, predicate);
 const labels = tree => findNodes(tree, n => n.type === 'Pill').map(n => n.props.label);
 const button = (tree, label) => findNodes(tree, n => n.props && (n.props.accessibilityLabel === label || (n.type === 'Button' && n.props.children === label)))[0];
+test('booking notes mount for actual confirmed assignments, never an accepted offer awaiting confirmation', () => {
+  const f = cardFixture(); button(f.render(), 'Manage candidates').props.onPress();
+  assert.equal(new Set(findNodes(f.render(), node => node.type === 'BookingNotes')).size, 0);
+  f.shift.slotAssignments = [{ slotId: 34, userId: 21 }];
+  const controls = [...new Set(findNodes(f.render(), node => node.type === 'BookingNotes'))];
+  assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, f.shift.id);
+  assert.equal(Boolean(controls[0].props.readOnly), false);
+  assert.ok(new Set(findNodes(f.render(), node => node.type === 'BookingAgreements')).size >= 1);
+});
+test('expanded active post mounts booking requirements for that exact shift beside offer withdrawal', () => {
+  const f = cardFixture();
+  assert.equal(findNodes(f.render(), node => node.type === 'ManagerOfferRequirements').length, 0);
+  button(f.render(), 'Manage candidates').props.onPress();
+  // collect follows the mocked PaperCard's children twice; deduplicate the same node identity.
+  const controls = [...new Set(findNodes(f.render(), node => node.type === 'ManagerOfferRequirements'))];
+  assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, f.shift.id);
+  assert.equal(new Set(findNodes(f.render(), node => node.type === 'OfferWithdrawals')).size, 1);
+});
 test('R audience_pill: internal and platform labels and reach hints', () => {
   const f = cardFixture(); let tree = f.render();
   assert.ok(labels(tree).includes('Internal \u00b7 My Pharmacy'));
@@ -242,12 +265,21 @@ test('R manage_candidates_toggle: expanded state and candidate workspace', () =>
   button(tree, 'Hide candidates').props.onPress();
   assert.equal(button(f.render(), 'Manage candidates').props.accessibilityState.expanded, false);
 });
-test('C card body and edit/delete actions retain their handlers', () => {
+test('C card body and edit remain available while ordinary-post deletion becomes reviewable withdrawal', async () => {
   const f = cardFixture(); const tree = f.render();
   button(tree, 'Edit shift').props.onPress({ stopPropagation() {} }); assert.equal(f.state.edited, 12);
-  button(tree, 'Delete shift').props.onPress({ stopPropagation() {} }); assert.equal(f.state.dialog.shiftId, 12);
+  assert.equal(button(tree, 'Delete shift'), undefined);
+  const controls = [...new Set(findNodes(tree, n => n.type === 'PostLifecycleControl'))];
+  assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, 12);
+  await controls[0].props.onChanged();
+  assert.deepEqual(f.state.reloadedTab, [12, 'FULL_PART_TIME']); assert.equal(f.state.reloadedShifts, true);
   findNodes(tree, n => n.type === 'TouchableOpacity' && !n.props.accessibilityLabel)[0].props.onPress();
   assert.equal(f.state.expandedShifts.has(12), true);
+});
+test('R withdrawn posts stay on the active card with the canonical current state and visible status', () => {
+  const f = cardFixture(); f.shift.postingState = { shiftId: 12, revision: 3, state: 'WITHDRAWN', withdrawnAt: '2026-11-30T12:00:00Z' };
+  const tree = f.render(), controls = [...new Set(findNodes(tree, n => n.type === 'PostLifecycleControl'))];
+  assert.equal(controls[0].props.postingState, f.shift.postingState); assert.ok(labels(tree).includes('Post withdrawn'));
 });
 test('R share_label: share action retains its handler', () => {
   const f = cardFixture(); const share = button(f.render(), 'Share shift link');

@@ -351,3 +351,6 @@ class MembershipApplication(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} → {self.pharmacy.name} ({self.status})"
+
+
+from memberships.explorer_upgrade import ExplorerUpgradeConsent  # noqa: E402,F401

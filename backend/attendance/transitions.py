@@ -270,8 +270,11 @@ def start_break(
     device: Optional[KioskDevice] = None,
     ip_address: Optional[str] = None,
     occurred_at=None,
+    break_kind="",
 ) -> AttendanceEvent:
     """Start a break for the worker's active open session."""
+    if break_kind not in ("", AttendanceEvent.BreakKind.PAID, AttendanceEvent.BreakKind.UNPAID):
+        raise ValidationError({"break_kind": "Choose PAID or UNPAID for this break."})
     with transaction.atomic():
         session = (
             AttendanceSession.objects.select_for_update()
@@ -295,6 +298,7 @@ def start_break(
             source=source,
             device=device,
             ip_address=ip_address,
+            break_kind=break_kind,
         )
         return break_event
 

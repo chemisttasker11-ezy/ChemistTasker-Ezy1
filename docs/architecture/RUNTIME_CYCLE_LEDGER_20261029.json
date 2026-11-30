@@ -897,7 +897,7 @@
       "sources": [
         {
           "path": "onboarding/verification/state.py",
-          "line": 290,
+          "line": 293,
           "import": "memberships.models",
           "kind": "delayed"
         }
@@ -1035,7 +1035,7 @@
         },
         {
           "path": "onboarding/verification/state.py",
-          "line": 291,
+          "line": 294,
           "import": "users.models",
           "kind": "delayed"
         }
@@ -1407,7 +1407,7 @@
       "sources": [
         {
           "path": "shifts/offers.py",
-          "line": 361,
+          "line": 366,
           "import": "billing.utils",
           "kind": "delayed"
         },
@@ -1419,7 +1419,7 @@
         },
         {
           "path": "shifts/serialization/shifts.py",
-          "line": 476,
+          "line": 481,
           "import": "billing.posted_trial",
           "kind": "delayed"
         }
@@ -1449,13 +1449,13 @@
       "sources": [
         {
           "path": "shifts/announcements.py",
-          "line": 25,
+          "line": 26,
           "import": "talent.models",
           "kind": "module"
         },
         {
           "path": "shifts/announcements.py",
-          "line": 26,
+          "line": 27,
           "import": "talent.availability_rules",
           "kind": "module"
         }
@@ -1533,13 +1533,13 @@
         },
         {
           "path": "shifts/models.py",
-          "line": 289,
+          "line": 294,
           "import": "workforce.models",
           "kind": "delayed"
         },
         {
           "path": "shifts/models.py",
-          "line": 307,
+          "line": 312,
           "import": "workforce.models",
           "kind": "delayed"
         },
@@ -1730,6 +1730,12 @@
           "kind": "module"
         },
         {
+          "path": "workforce/correction_context.py",
+          "line": 8,
+          "import": "attendance.models",
+          "kind": "module"
+        },
+        {
           "path": "workforce/rostered_recovery.py",
           "line": 19,
           "import": "attendance.approvals",
@@ -1904,6 +1910,18 @@
           "kind": "module"
         },
         {
+          "path": "workforce/roster/hours_comparison.py",
+          "line": 9,
+          "import": "shifts.breaks",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/roster/hours_comparison.py",
+          "line": 10,
+          "import": "shifts.models",
+          "kind": "module"
+        },
+        {
           "path": "workforce/roster/periods.py",
           "line": 5,
           "import": "shifts.models",
@@ -1913,6 +1931,12 @@
           "path": "workforce/roster/periods.py",
           "line": 6,
           "import": "shifts.occurrences",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/roster/periods.py",
+          "line": 7,
+          "import": "shifts.breaks",
           "kind": "module"
         },
         {
@@ -2012,6 +2036,12 @@
           "kind": "module"
         },
         {
+          "path": "workforce/roster/v2_views.py",
+          "line": 6,
+          "import": "shifts.breaks",
+          "kind": "module"
+        },
+        {
           "path": "workforce/roster/validation.py",
           "line": 8,
           "import": "shifts.models",
@@ -2093,6 +2123,12 @@
           "path": "workforce/roster/week_templates.py",
           "line": 8,
           "import": "shifts.engagement",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/roster/week_templates.py",
+          "line": 13,
+          "import": "shifts.breaks",
           "kind": "module"
         },
         {
@@ -2181,25 +2217,25 @@
         },
         {
           "path": "workforce/roster/periods.py",
-          "line": 86,
+          "line": 89,
           "import": "shifts.pricing",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/publication.py",
-          "line": 70,
+          "line": 72,
           "import": "shifts.engagement",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/publication.py",
-          "line": 239,
+          "line": 242,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/publication.py",
-          "line": 273,
+          "line": 276,
           "import": "shifts.models",
           "kind": "delayed"
         },
@@ -2223,13 +2259,13 @@
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 206,
+          "line": 207,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 225,
+          "line": 226,
           "import": "shifts.models",
           "kind": "delayed"
         },
@@ -2255,6 +2291,12 @@
           "path": "workforce/roster/worker_actions.py",
           "line": 73,
           "import": "shifts.engagement",
+          "kind": "delayed"
+        },
+        {
+          "path": "workforce/timesheet_data.py",
+          "line": 158,
+          "import": "shifts.breaks",
           "kind": "delayed"
         }
       ]

@@ -145,6 +145,28 @@ def retry_due_gov_id_deletions(*, limit=100):
     return deleted
 
 
+@transaction.atomic
+def queue_account_identity_erasure(user):
+    """An explicit account-erasure request uses the existing durable ID queue.
+
+    No verification outcome is invented. Removing this account's references does
+    not remove another account's pending evidence, including cross-role aliases.
+    """
+    using = user._state.db or 'default'
+    jobs = []
+    for model in ID_MODELS:
+        for profile in model.objects.using(using).select_for_update().filter(user=user):
+            jobs.extend(_queue_deletion_jobs(profile, _id_files(profile), using))
+            model.objects.using(using).filter(pk=profile.pk).update(
+                government_id=None, identity_secondary_file=None, government_id_type=None,
+                identity_meta={}, gov_id_verification_note=None,
+            )
+    for job_id in set(jobs):
+        transaction.on_commit(lambda job_id=job_id: _try_process_gov_id_deletion_job(job_id, using=using),
+                              using=using, robust=True)
+    return len(set(jobs))
+
+
 def record_gov_id_result(profile, verified, method, checked_by=None, note="", *, only_if_pending=False):
     """A null checker with the automatic OCR method represents the system."""
     using = profile._state.db
@@ -167,6 +189,10 @@ def record_gov_id_result(profile, verified, method, checked_by=None, note="", *,
     if only_if_pending:
         rows = rows.exclude(RECORDED)
     with transaction.atomic(using=using):
+        from onboarding.services.account_access import profile_accepts_verification
+        current = rows.select_for_update().first()
+        if current is None or not profile_accepts_verification(current):
+            return
         if rows.update(**result):
             # The durable intent and decision commit together, before external I/O.
             job_ids = _queue_deletion_jobs(profile, files, using)

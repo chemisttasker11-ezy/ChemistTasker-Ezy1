@@ -15,6 +15,19 @@ from shifts.rate_visibility import published_rates_visible
 AUDIENCES = frozenset({'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'})
 
 
+def authorize_shift_update_email(*, template_name, recipient_list, context, cc=None):
+    """Keep queued edit notices behind the current post lifecycle boundary.
+
+    Existing booking update recipients keep their current behavior; only a
+    withdrawn or deleted post suppresses this established template.
+    """
+    if template_name != 'emails/shift_updated.html' or not isinstance(context, dict):
+        return False
+    shift_id = context.get('shift_id')
+    return (type(shift_id) is int and shift_id > 0
+            and Shift.objects.filter(pk=shift_id, withdrawn_at__isnull=True).exists())
+
+
 def authorize_opportunity_email(*, template_name, recipient_list, context, cc=None):
     if not isinstance(context, dict) or cc:
         return False

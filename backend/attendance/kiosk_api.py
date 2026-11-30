@@ -169,6 +169,12 @@ class KioskRequestPairingCodeView(APIView):
     def post(self, request):
         pharmacy_id = request.data.get("pharmacy_id")
         device_name = request.data.get("device_name", "Pharmacy Counter Terminal")
+        # Authenticated managers authorize the terminal type explicitly. Older
+        # web issuers remain web-only; mobile setup links default to native.
+        client_kind = request.data.get("client_kind", (
+            "WEB_ONLINE" if request.headers.get("X-Client-Platform", "").lower() == "web"
+            else "NATIVE_OFFLINE"
+        ))
 
         if not pharmacy_id:
             return Response({"error": "pharmacy_id is required."}, status=status.HTTP_400_BAD_REQUEST)
@@ -180,9 +186,11 @@ class KioskRequestPairingCodeView(APIView):
                 user=request.user,
                 pharmacy=pharmacy,
                 device_name=device_name,
+                client_kind=client_kind,
             )
             return Response({
                 "success": True,
+                "client_kind": client_kind,
                 "message": f"Pairing code sent to your mobile device for {pharmacy.name}.",
                 "expires_in_seconds": 900,
                 "pairing_code": code,
@@ -895,6 +903,10 @@ class KioskStaffBreakActionView(APIView):
                     "error": "action must be either 'START' or 'END'.",
                 }, status=status.HTTP_400_BAD_REQUEST)
 
+            if action == "START" and break_type not in ("LUNCH_30", "TEA_10"):
+                return Response({"error": "Choose LUNCH_30 (unpaid) or TEA_10 (paid)."},
+                                status=status.HTTP_400_BAD_REQUEST)
+
             worker = get_object_or_404(User, id=worker_id)
 
             # Verify active session at this pharmacy
@@ -946,8 +958,10 @@ class KioskStaffBreakActionView(APIView):
                     source=AttendanceEvent.Source.KIOSK_PIN,
                     device=device,
                     ip_address=ip_addr,
+                    break_kind=({"LUNCH_30": "UNPAID", "TEA_10": "PAID"}[break_type]
+                                if "break_type" in request.data else ""),
                 )
-                label = "Lunch Break (30 mins)" if break_type == "LUNCH_30" else "Tea Break (10 mins)"
+                label = "Unpaid lunch break (30 mins)" if break_type == "LUNCH_30" else "Paid tea break (10 mins)"
                 message = f"{worker.get_full_name() or worker.username} started {label}."
             else:
                 event = end_break(
@@ -964,6 +978,7 @@ class KioskStaffBreakActionView(APIView):
                 "worker_id": worker.id,
                 "worker_name": worker.get_full_name() or worker.username,
                 "break_type": break_type,
+                "break_kind": event.break_kind,
                 "occurred_at": event.occurred_at.isoformat(),
                 "message": message,
             })

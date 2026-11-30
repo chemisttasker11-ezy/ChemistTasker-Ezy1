@@ -70,7 +70,7 @@ test('seller listing submit and audience mutations are synchronous single-flight
  const src=read('features/parity/marketplace.tsx');
  assert.match(src,/function MyListingDetail\(/);
  assert.match(src,/const actionBusyRef=useRef\(false\)/);
- assert.match(src,/if\(!row\|\|actionBusyRef\.current\)return/);
+ assert.match(src,/if\(!row\|\|actionBusyRef\.current\|\|!stillCurrent\(\)\|\|!row\.allowed_actions\?\.includes\(action\)\)return/);
  assert.match(src,/if\(!row\|\|!next\|\|actionBusyRef\.current\)return/);
  assert.match(src,/finally\{actionBusyRef\.current=false;setBusy\(false\);\}/);
  assert.match(src,/title="Listing action could not be completed"/);

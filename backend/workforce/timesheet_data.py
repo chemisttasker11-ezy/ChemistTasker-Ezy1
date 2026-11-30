@@ -155,6 +155,7 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
         if not published_week_cache[monday]:
             continue
         from workforce.leave_staffing import assignment_interval
+        from shifts.breaks import planned_break_summary
         start, end = assignment_interval(assignment)
         rows.append({
             "assignment_id": assignment.pk,
@@ -164,7 +165,8 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
             "start": start,
             "end": end,
             "minutes": _minutes(start, end),
-            "planned_break_minutes": int(assignment.slot.planned_break_minutes or 0),
+            **planned_break_summary(assignment.slot, work_date=work_date,
+                                    terms=assignment.engagement_terms_snapshot),
             "role": assignment.shift.role_needed,
             "payment_preference": assignment.payment_preference_snapshot or None,
             "settlement_channel": assignment.settlement_channel or None,
@@ -274,34 +276,69 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
         for event in timeline:
             ts = event["effective_timestamp"]
             if event["event_type"] == AttendanceEvent.EventType.BREAK_START:
-                break_stack.append((event["event_id"], ts))
+                break_stack.append((event["event_id"], ts, event.get("break_kind", "")))
             elif event["event_type"] == AttendanceEvent.EventType.BREAK_END:
                 if break_stack:
-                    start_event_id, break_start = break_stack.pop(0)
+                    start_event_id, break_start, break_kind = break_stack.pop(0)
                     if break_start < ts:
-                        breaks.append((max(break_start, start_bound), min(ts, end_bound), start_event_id, event["event_id"]))
+                        breaks.append((max(break_start, start_bound), min(ts, end_bound), start_event_id, event["event_id"], break_kind))
                 else:
                     checks.append(_check(
                         "UNMATCHED_BREAK_END", "WARNING", "Break end has no matching break start.",
                         work_date=_local_date(ts, tz), identity_parts=["event", event["event_id"]],
                         details={"event_id": event["event_id"], "session_id": session.pk},
                     ))
-        for start_event_id, break_start in break_stack:
+        for start_event_id, break_start, _kind in break_stack:
             checks.append(_check(
                 "UNMATCHED_BREAK_START", "WARNING", "Break start has no matching break end.",
                 work_date=_local_date(break_start, tz), identity_parts=["event", start_event_id],
                 details={"event_id": start_event_id, "session_id": session.pk},
             ))
 
-        valid_breaks = [(s, e, se, ee) for s, e, se, ee in breaks if s < e and s < clipping_end and e > clipping_start]
+        valid_breaks = [(max(s, clipping_start), min(e, clipping_end), se, ee, kind)
+                        for s, e, se, ee, kind in breaks if s < e and s < clipping_end and e > clipping_start]
+        boundaries = sorted({stamp for row in valid_breaks for stamp in row[:2]})
+        disjoint_breaks = []
+        overlapping_event_ids = set()
+        for start, end in zip(boundaries, boundaries[1:]):
+            contributing = [row for row in valid_breaks if row[0] < end and row[1] > start]
+            if not contributing:
+                continue
+            # Corrections can make separately recorded breaks overlap. Count
+            # their union once. Contradictory paid/unpaid evidence stays non-paid
+            # pending explicit review; retain every recorded type and event ID.
+            source = next((row for row in contributing if row[4] != AttendanceEvent.BreakKind.PAID), contributing[0])
+            overlap = {}
+            if len(contributing) > 1:
+                overlapping_event_ids.update(event_id for row in contributing for event_id in row[2:4])
+                overlap = {"classification_source": "OVERLAPPING_EVIDENCE_REVIEW", "recorded_breaks": [
+                    {"start_event_id": row[2], "end_event_id": row[3], "break_kind": row[4]}
+                    for row in contributing
+                ]}
+            disjoint_breaks.append((start, end, source[2], source[3], source[4], overlap))
+        if overlapping_event_ids:
+            checks.append(_check(
+                "OVERLAPPING_BREAK_EVIDENCE", "BLOCKER",
+                "Effective break times overlap. Review attendance before approval; contested paid/unpaid minutes are held as unpaid.",
+                work_date=work_date, identity_parts=["session", session.pk, "break-overlap"],
+                details={"session_id": session.pk, "event_ids": sorted(overlapping_event_ids)},
+            ))
+
+        def segment_minutes(start, end):
+            if overlapping_event_ids:
+                # Splitting at extra correction boundaries must not create an
+                # extra rounded minute. Valid legacy sessions keep their math.
+                return max(0, _minutes(clipping_start, end) - _minutes(clipping_start, start))
+            return _minutes(start, end)
+
         cursor = clipping_start
         session_work_minutes = 0
         session_break_minutes = 0
-        for break_start, break_end, start_event_id, end_event_id in sorted(valid_breaks, key=lambda b: b[0]):
-            break_start = max(break_start, clipping_start)
-            break_end = min(break_end, clipping_end)
+        session_paid_break_minutes = 0
+        session_legacy_break_minutes = 0
+        for break_start, break_end, start_event_id, end_event_id, break_kind, overlap in disjoint_breaks:
             if cursor < break_start:
-                mins = _minutes(cursor, break_start)
+                mins = segment_minutes(cursor, break_start)
                 session_work_minutes += mins
                 all_segments.append({
                     "segment_type": "WORK", "started_at": cursor, "ended_at": break_start,
@@ -309,16 +346,22 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
                     "metadata": {"session_id": session.pk},
                 })
             if break_start < break_end:
-                mins = _minutes(break_start, break_end)
+                mins = segment_minutes(break_start, break_end)
                 session_break_minutes += mins
+                if break_kind == AttendanceEvent.BreakKind.PAID:
+                    session_paid_break_minutes += mins
+                elif not break_kind:
+                    session_legacy_break_minutes += mins
                 all_segments.append({
                     "segment_type": "BREAK", "started_at": break_start, "ended_at": break_end,
                     "minutes": mins, "source_type": "ATTENDANCE_BREAK", "source_id": f"{start_event_id}:{end_event_id}",
-                    "metadata": {"session_id": session.pk, "start_event_id": start_event_id, "end_event_id": end_event_id},
+                    "metadata": {"session_id": session.pk, "start_event_id": start_event_id, "end_event_id": end_event_id,
+                                 "break_kind": break_kind, "classification_source": "WORKER_RECORDED" if break_kind else "LEGACY",
+                                 **overlap},
                 })
             cursor = max(cursor, break_end)
         if cursor < clipping_end:
-            mins = _minutes(cursor, clipping_end)
+            mins = segment_minutes(cursor, clipping_end)
             session_work_minutes += mins
             all_segments.append({
                 "segment_type": "WORK", "started_at": cursor, "ended_at": clipping_end,
@@ -332,7 +375,13 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
             "date": work_date,
             "actual_start": actual_start,
             "actual_end": actual_end,
-            "work_minutes": session_work_minutes,
+            # Only an explicit recorded PAID choice adds paid time. A roster plan
+            # never changes evidence or adds a second deduction.
+            "work_minutes": session_work_minutes + session_paid_break_minutes,
+            "actual_work_minutes": session_work_minutes,
+            "paid_break_minutes": session_paid_break_minutes,
+            "unpaid_break_minutes": session_break_minutes - session_paid_break_minutes,
+            "legacy_break_minutes": session_legacy_break_minutes,
             "break_minutes": session_break_minutes,
             "is_provisional": session.is_provisional,
             "timeline": timeline,

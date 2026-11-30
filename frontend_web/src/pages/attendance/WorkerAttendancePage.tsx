@@ -20,7 +20,7 @@ import moment from "moment";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { attendance, rosterV2, formatAttendanceMinutes } from "@chemisttasker/shared-core";
-import type { ShiftOffer, WorkerCoverTerms } from "@chemisttasker/shared-core";
+import type { ShiftOffer, WorkerCoverTerms, PlannedRosterBreakApi } from "@chemisttasker/shared-core";
 import ShiftEngagementTermsDialog from "../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog";
 import PageHeader from "../../components/ui/PageHeader";
 import IconTile from "../../components/ui/IconTile";
@@ -35,6 +35,8 @@ const PAGE_SUBTITLE = "Clock in at the pharmacy counter, manage your kiosk PIN a
 
 
 export interface WorkerRosterShift {
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_break_minutes?: number;
   assignment_id: number;
   period_id: number | null;
   pharmacy_id: number;
@@ -291,11 +293,11 @@ export default function WorkerAttendancePage() {
   }, [statusInfo]);
 
   // Handle Break Start
-  const handleStartBreak = async () => {
+  const handleStartBreak = async (kind: 'PAID' | 'UNPAID') => {
     try {
       setSubmittingAction(true);
       setErrorMsg(null);
-      await attendance.breakStart();
+      await attendance.breakStart(kind);
       setSuccessMsg("Break started.");
       await fetchStatus();
     } catch (err: any) {
@@ -518,17 +520,18 @@ export default function WorkerAttendancePage() {
                           End break
                         </Button>
                       ) : (
-                        <Button
+                        <Stack spacing={1}><Button
                           fullWidth
                           variant="outlined"
                           color="warning"
                           startIcon={submittingAction ? <CircularProgress size={16} color="inherit" /> : <Pause size={18} />}
-                          onClick={handleStartBreak}
+                          onClick={() => void handleStartBreak('PAID')}
                           disabled={submittingAction}
                           sx={{ minHeight: 48 }}
                         >
-                          Start break
+                          Paid break (10 min)
                         </Button>
+                        <Button fullWidth variant="outlined" disabled={submittingAction} onClick={() => void handleStartBreak('UNPAID')}>Unpaid break (30 min)</Button></Stack>
                       )}
                       <Button
                         fullWidth
@@ -741,6 +744,7 @@ export default function WorkerAttendancePage() {
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, fontVariantNumeric: "tabular-nums" }}>
                           {moment(shift.slot_date).format("ddd D MMM YYYY")} · {timeBand}
                         </Typography>
+                        {shift.planned_breaks?.map((row,index)=><Typography key={index} variant="body2">Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time} (pharmacy local time)</Typography>)}
                       </Box>
                     </Stack>
 
