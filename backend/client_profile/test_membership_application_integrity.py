@@ -471,6 +471,8 @@ class ExternalShiftSettlementRoutingTests(TestCase):
             date=date(2026, 9, 21),
             start_time="09:00:00",
             end_time="17:00:00",
+            # This routing fixture represents a full eight hours of paid work.
+            planned_break_minutes=0,
             rate=None,
         )
         shift = SimpleNamespace(
