@@ -520,6 +520,33 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
         self.assertEqual(row.changed_fields, ["job_title"])
 
 
+    def test_pharmacy_creator_provenance_ignores_forged_add_and_change_fields(self):
+        self.assignment.delete()
+        impostor = make_user("OWNER")
+        client = self.verified_client()
+        add_url = reverse("otpadmin:client_profile_pharmacyadmin_add")
+        self.assertEqual(client.get(add_url).status_code, 200)
+        response = client.post(add_url, {
+            "user": self.worker.pk, "pharmacy": self.pharmacy.pk, "membership": "",
+            "admin_level": "MANAGER", "staff_role": "PHARMACIST", "job_title": "", "is_active": "on",
+            "created_by": impostor.pk, "history_reason": "USER_REQUEST", "history_version": "",
+            "csrfmiddlewaretoken": client.cookies["csrftoken"].value, "_save": "Save",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assignment = PharmacyAdmin.objects.get(user=self.worker, pharmacy=self.pharmacy)
+        self.assertEqual(self.assignment.created_by_id, self.staff.pk)
+        response = client.post(self.url(self.assignment),
+            self.assignment_data(client, created_by=impostor.pk, job_title="Reviewed title"))
+        self.assertEqual(response.status_code, 302)
+        self.assignment.refresh_from_db()
+        self.assertEqual(self.assignment.created_by_id, self.staff.pk)
+        rows = list(DomainAction.objects.filter(category="authority").order_by("occurred_at", "id"))
+        self.assertEqual([row.operation for row in rows], ["admin_add", "admin_change"])
+        for row in rows:
+            self.assertEqual(row.actor_reference, str(self.staff.pk))
+            self.assertNotIn("created_by", row.changed_fields)
+
+
 class OrganizationInvitationInvariantTests(AuthorityRouteFixture, TestCase):
     """The existing invite endpoint is a role writer when the account already exists."""
 

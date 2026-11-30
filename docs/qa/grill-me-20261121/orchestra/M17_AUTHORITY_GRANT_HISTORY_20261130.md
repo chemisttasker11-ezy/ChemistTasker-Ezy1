@@ -88,3 +88,12 @@ The separate **API-to-API** concurrent last-Org-Admin self-demotion race remains
 ## Separate canonical API mutex follow-up
 
 The API-to-API race identified above is addressed by the forward M08 correction documented in [M17_ORGANIZATION_API_MUTEX_20261130.md](M17_ORGANIZATION_API_MUTEX_20261130.md). Membership update/delete and invitation/regrant take the existing parent foundation locks before their sorted User mutex and recheck the captured target after waiting. Four ordinary HTTP methods and ten PostgreSQL interleavings are authored; none is reported as executed here. The prior admin/API race observes the earlier Organization wait and retains its original assertions. Full source review and exact-source hosted gates are still required.
+
+
+## Strict admin registry and creator provenance follow-up
+
+The intentional Decision 61 / GM26-Q38 administration contract now uses the canonical PharmacyAdminGrantForm and makes created_by read-only. The strict registry fixture updates only those two expected values for client_profile.PharmacyAdmin. Every existing registry assertion and every other registered model's expected contract is preserved; this is not a relaxed discovery or comparison gate.
+
+One additional actual OTP/CSRF route test submits a forged created_by through both add and change forms. It requires the persisted creator and both permanent action actors to remain the verified current staff account, and excludes the injected field from changed_fields. The route test module now contains 29 authored methods (including the four invitation controls); the original nine PostgreSQL methods and the separate API mutex module remain distinct cohorts. No test execution is claimed.
+
+This forward test-only child follows independently source-reviewed API mutex commit de60db47535d6f18d730c9024f792828c9a16aa5. Exact-source hosted registry, route and PostgreSQL gates remain required. The separately identified region-only before/after history gap and broader foundation/global support guard obligations are not closed by these fixture controls.
