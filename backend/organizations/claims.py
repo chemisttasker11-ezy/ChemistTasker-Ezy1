@@ -2,12 +2,13 @@
 from rest_framework import mixins, permissions, status, viewsets
 from organizations.membership_port import membership_operations
 from organizations.models import Pharmacy, PharmacyAdmin, PharmacyClaim
-from access_control.admin_roles import validate_admin_user_for_api
+from access_control.admin_roles import can_use_admin_authority, validate_admin_user_for_api
 from onboarding.models import OwnerOnboarding
 from notifications.models import Notification
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.db.models import Q
 from django.utils import timezone
 from users.normalization import sanitize_email_text as clean_email
@@ -20,6 +21,8 @@ from users.task_dispatch import async_task
 from organizations.access import _collect_org_access_scope
 from django.db import transaction
 from users.models import OrganizationMembership, User
+from users.authority_lock import current_authority_actor, lock_authority_users
+from organizations.identity_reads import lock_admin_foundations
 from users.org_roles import ORG_WIDE_ADMIN_ROLES, OrgCapability, membership_capabilities
 from users.utils import build_pharmacy_manager_invite_context
 import re
@@ -28,6 +31,49 @@ from organizations.serializers import (
     PharmacyClaimSerializer,
     PharmacySerializer,
 )
+
+
+class ClaimScopeChanged(APIException):
+    status_code = 409
+    default_detail = 'The pharmacy or claim scope changed. Reload before responding.'
+
+
+def _lock_claim_response(captured, actor):
+    """Organization -> Shift -> Pharmacy -> sorted Users -> claim rows.
+
+    Read every affected organization before locking parents. A changed parent
+    set is refused instead of acquiring a new parent below an account lock.
+    """
+    captured_parents = dict(PharmacyClaim.objects.filter(pharmacy_id=captured.pharmacy_id)
+                            .values_list('pk', 'organization_id'))
+    try:
+        lock_admin_foundations([captured.organization_id, *captured_parents.values()],
+                               [captured.pharmacy_id], strong_pharmacies=True)
+    except ModelValidationError as failure:
+        raise ClaimScopeChanged() from failure
+    pharmacy = Pharmacy.objects.select_related('owner__user').get(pk=captured.pharmacy_id)
+    if pharmacy.organization_id != captured.pharmacy.organization_id:
+        raise ClaimScopeChanged()
+    owner_user_id = pharmacy.owner.user_id if pharmacy.owner_id else None
+    locked = lock_authority_users([actor.pk, owner_user_id])
+    current_actor = current_authority_actor(locked, actor)
+    owner_profile = OwnerOnboarding.objects.filter(pk=pharmacy.owner_id).first()
+    if (not can_use_admin_authority(current_actor) or owner_profile is None
+            or owner_profile.user_id != current_actor.pk or owner_profile.user_id != owner_user_id):
+        raise PermissionDenied('Only the current pharmacy owner can respond to this claim.')
+    owner_profile.user = current_actor
+    pharmacy.owner = owner_profile
+    claims = list(PharmacyClaim.objects.select_for_update().filter(
+        pharmacy_id=pharmacy.pk).order_by('pk'))
+    if {row.pk: row.organization_id for row in claims} != captured_parents:
+        raise ClaimScopeChanged()
+    current = next((row for row in claims if row.pk == captured.pk), None)
+    if current is None or current.organization_id != captured.organization_id:
+        raise ClaimScopeChanged()
+    if current.status != PharmacyClaim.Status.PENDING:
+        raise ValidationError({'detail': 'Only pending claims can be updated.'})
+    current.pharmacy = pharmacy
+    return current, current_actor
 
 
 def _build_owner_claims_url(owner_user):
@@ -446,13 +492,6 @@ class PharmacyClaimViewSet(mixins.ListModelMixin,
 
     def update(self, request, *args, **kwargs):
         claim = self.get_object()
-        owner_profile = OwnerOnboarding.objects.filter(user=request.user).select_related('user').first()
-        if not owner_profile or claim.pharmacy.owner_id != owner_profile.id:
-            raise PermissionDenied("Only the pharmacy owner can respond to this claim.")
-
-        if claim.status != PharmacyClaim.Status.PENDING:
-            raise ValidationError({'detail': 'Only pending claims can be updated.'})
-
         status_value = request.data.get('status')
         if status_value not in [PharmacyClaim.Status.ACCEPTED, PharmacyClaim.Status.REJECTED]:
             raise ValidationError({'status': 'Status must be ACCEPTED or REJECTED.'})
@@ -461,10 +500,12 @@ class PharmacyClaimViewSet(mixins.ListModelMixin,
 
         impacted_ids = []
         with transaction.atomic():
+            claim, actor = _lock_claim_response(claim, request.user)
+            request.user = actor
             if status_value == PharmacyClaim.Status.ACCEPTED:
-                impacted_ids = self._accept_claim(claim, request.user, response_message)
+                impacted_ids = self._accept_claim(claim, actor, response_message)
             else:
-                impacted_ids = self._reject_claim(claim, request.user, response_message)
+                impacted_ids = self._reject_claim(claim, actor, response_message)
 
         impacted_ids = list(dict.fromkeys(impacted_ids or []))
 
