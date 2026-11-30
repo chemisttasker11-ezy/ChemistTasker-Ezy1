@@ -1,6 +1,12 @@
+from functools import wraps
+
 from django.contrib import admin
+from django.db import transaction
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django_otp.admin import OTPAdminAuthenticationForm, OTPAdminSite
 
+from support.audit import prepare_admin_action, record_admin_request
 from users.two_factor import API_DEVICE_NAMES
 
 
@@ -17,6 +23,29 @@ class ChemistTaskerOTPAdminSite(OTPAdminSite):
     site_title = "ChemistTasker Admin"
     index_title = "ChemistTasker Administration"
     login_form = AdminOTPAuthenticationForm
+
+    def admin_view(self, view, cacheable=False):
+        protected_view = super().admin_view(view, cacheable=cacheable)
+
+        @wraps(protected_view)
+        def audited_view(request, *args, **kwargs):
+            # Existing OTP/admin authorization still protects the entire action.
+            # Read-only browsing never creates a mutation record.
+            if request.method in ("GET", "HEAD", "OPTIONS") or not self.has_permission(request):
+                return protected_view(request, *args, **kwargs)
+            metadata = prepare_admin_action(request, view=view)
+            try:
+                with transaction.atomic():
+                    response = protected_view(request, *args, **kwargs)
+                    record_admin_request(metadata=metadata, status=response.status_code)
+                    return response
+            except (PermissionDenied, Http404) as exc:
+                # Django converts these exceptions into responses outside this
+                # wrapper. The inner mutation has rolled back; retain the denial.
+                record_admin_request(metadata=metadata, status=403 if isinstance(exc, PermissionDenied) else 404)
+                raise
+
+        return audited_view
 
     def get_urls(self):
         from onboarding.ahpra_test_lookup import lookup_urls

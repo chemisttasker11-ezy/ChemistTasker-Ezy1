@@ -158,6 +158,7 @@ INSTALLED_APPS = [
     "invoicing.apps.InvoicingConfig",
     "memberships.apps.MembershipsConfig",
     "notifications.apps.NotificationsConfig",
+    "support.apps.SupportConfig",
     "organizations.apps.OrganizationsConfig",
     "onboarding.apps.OnboardingConfig",
     "pharmacy_hub.apps.PharmacyHubConfig",
