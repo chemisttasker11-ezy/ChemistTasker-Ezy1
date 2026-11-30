@@ -28,7 +28,9 @@ identity and the existing paid/trial reveal boundary remain protected. Independe
 source review found no conflict with C's current pharmacy validation or claim
 controls. Its actual joined PostgreSQL cohort passed **43/43, zero skips** on
 local merge `f6c59048c`; this is functional/privacy evidence, not device or visual
-acceptance. The original correction note retains the earlier negative controls
+acceptance. Its registered actual component cohort also passed **25/25, zero
+skips**, with reviewed inputs byte-identical to the original preserved commit.
+The original correction note retains the earlier negative controls
 and source-specific evidence. This existing authorization is no longer treated
 as an unresolved new owner decision.
 
@@ -60,6 +62,15 @@ findings disposition on the final published source remains required; successful
 analysis alone is not clearance. SARIF artifacts are now retained for public
 and private repositories.
 
+The completed `91fea9d9` membership stage exposed six synthetic routing slots
+missing the newly required `planned_break_minutes` field. Only the fixture's
+explicit zero-minute value was added; its eight-hour semantics and every routing
+assertion remain. The original stage passed 140 controls plus two existing
+PostgreSQL-only skips; the expanded current stage passed 155 plus the same two
+skips. Both skipped reminder controls and all six repaired routing controls
+passed together on real PostgreSQL, **8/8, zero skips**. Exact source, commands
+and log hashes are recorded in `M17_EXTERNAL_ROUTING_FIXTURE_20261201.md`.
+
 ## Native scope
 
 The new guarded fixture and actual device subflow exercise cancellation dispute
@@ -73,6 +84,10 @@ journey. The iOS system-share XCTest still immediately follows invoices.
 The fixture passed seven controls on PostgreSQL and seven on SQLite. The changed
 screens received inert test IDs only; signed bearer tokens are excluded. Local
 component/controller, existing native/iOS and new flow-structure controls passed.
+The final calendar observation strengthening passed eleven actual-screen and
+nine structural controls. It requires a visible healthy container and absence
+of the full-viewport error marker after each settled load; an offscreen error or
+unexposed marker cannot satisfy the journey.
 The joined native-fixture, finance-privacy and populated-recovery run passed
 **22/22 on PostgreSQL, zero skips**, before the disjoint anonymous-context merge.
 These checks do not establish installed-device success. Full calendar export,
