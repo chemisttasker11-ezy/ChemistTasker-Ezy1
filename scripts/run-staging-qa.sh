@@ -232,7 +232,8 @@ common_env=(
 )
 
 backend_run() {
-  docker run --rm "${common_env[@]}" "$backend_image" "$@"
+  # Architecture contracts read the checked-in review ledgers beside /app.
+  docker run --rm -v "$ROOT_DIR/docs:/docs:ro" "${common_env[@]}" "$backend_image" "$@"
 }
 
 backend_run python manage.py check --settings=core.contract_test_settings
