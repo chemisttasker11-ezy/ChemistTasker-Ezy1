@@ -693,10 +693,12 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
+            '()': 'infrastructure.logging_privacy.RefereeLinkLogFormatter',
             'format': '[%(levelname)s %(asctime)s %(process)d] %(name)s %(message)s',
             'datefmt': "%Y-%m-%d %H:%M:%S",
         },
         'simple': {
+            '()': 'infrastructure.logging_privacy.RefereeLinkLogFormatter',
             'format': '[%(levelname)s] %(name)s: %(message)s'
         },
     },
