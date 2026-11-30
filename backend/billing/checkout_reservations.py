@@ -69,7 +69,8 @@ def release_cancelled_paid_work(shift_id):
         if ShiftOffer.objects.filter(pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT).exists():
             continue
         booked = {f"{row.shift_id}:{row.slot_id}:{row.slot_date or row.slot.date}" for row in
-                  ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids).select_related("slot")}
+                  ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids,
+                                                     cover_released_at__isnull=True).select_related("slot")}
         # A slotless shift is booked by its accepted offer alone: it never gets an assignment row.
         whole_owned = bool(booked) or ShiftOffer.objects.filter(
             pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED).exists()

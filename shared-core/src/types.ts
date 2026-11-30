@@ -846,6 +846,7 @@ export interface ShiftRatingSummaryApi {
     count: number;
     would_work_again_yes?: number;
     would_work_again_no?: number;
+    reliability?: { qualifying_incidents: number; warning_active: boolean; completed_bookings: number };
 }
 
 export interface ShiftRatingCommentApi {

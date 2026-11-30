@@ -255,6 +255,7 @@ ETHICAL_INVENTORY_ENABLED = env.bool("ETHICAL_INVENTORY_ENABLED", default=False)
 ETHICAL_NEW_TRANSFERS_ENABLED = env.bool("ETHICAL_NEW_TRANSFERS_ENABLED", default=False)
 ETHICAL_ESCALATION_ENABLED = env.bool("ETHICAL_ESCALATION_ENABLED", default=False)
 ETHICAL_S8_ENABLED = env.bool("ETHICAL_S8_ENABLED", default=False)
+BILLING_CANCELLATION_REFUNDS_ENABLED = env.bool("BILLING_CANCELLATION_REFUNDS_ENABLED", default=False)
 CELERY_TASK_ROUTES = {
     "users.tasks.send_email_task": {"queue": "email"},
     "pharmacy_hub.tasks.deliver_tag_email": {"queue": "email"},
@@ -265,6 +266,7 @@ CELERY_TASK_ROUTES = {
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
+    "shifts.tasks.send_due_cancellation_support_reminders": {"queue": "notifications"},
     "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},
     "workforce.tasks.send_award_update_notices": {"queue": "notifications"},
     "shifts.tasks.deliver_pending_agreements": {"queue": "email"},
@@ -377,6 +379,19 @@ CELERY_BEAT_SCHEDULE = {
         "task": "shifts.tasks.send_due_unfilled_reminders",
         "schedule": 300.0,
         "options": {"queue": "notifications"},
+    },
+    "cancellation-support-deadlines-every-five-minutes": {
+        "task": "shifts.tasks.send_due_cancellation_support_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "retry-booking-cancellation-refunds": {
+        "task": "billing.tasks.retry_booking_cancellation_refunds",
+        "schedule": 300.0,
+    },
+    "settle-booking-cancellation-reposts": {
+        "task": "billing.tasks.settle_booking_cancellation_reposts",
+        "schedule": 300.0,
     },
     "recover-clashing-intents-every-five-minutes": {
         "task": "shifts.tasks.recover_clashing_intents",

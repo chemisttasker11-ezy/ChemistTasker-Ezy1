@@ -127,3 +127,4 @@ export * from './domains/talent/availabilityDatesOff';
 export * from './domains/ratings/completionReviews';
 
 export * from './domains/talent/personalCalendar';
+export * from './domains/shifts/cancellations';

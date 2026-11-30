@@ -34,3 +34,9 @@ def deliver_pending_agreements():
 def recover_clashing_intents():
     from shifts.clashing_intents import recover_clashing_intents as recover
     return recover()
+
+
+@shared_task(name='shifts.tasks.send_due_cancellation_support_reminders', queue='notifications')
+def send_due_cancellation_support_reminders():
+    from shifts.cancellation_notifications import emit_due_support_reminders
+    return emit_due_support_reminders()

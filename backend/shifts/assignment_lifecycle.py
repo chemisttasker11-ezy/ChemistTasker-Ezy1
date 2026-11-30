@@ -74,6 +74,32 @@ def persist_assignment(instance, save, roster_guard, args, kwargs):
         return save(*args, **kwargs)
 
 
+def release_cancelled_booking(instance, case, *, at):
+    """Release only a case's accepted booking, retaining its published history.
+
+    A recorded cancellation is distinct from editing the published roster. The
+    ordinary model guard remains unchanged. This narrowly scoped transition
+    still runs payroll source invalidation and locked-timesheet protection.
+    """
+    from django.db.models import Model
+    from shifts.cancellation_policy import cancellable_posted_assignment
+
+    def guard(row):
+        previous = type(row).objects.get(pk=row.pk)
+        if (case.shift_id != row.shift_id or case.worker_id != row.user_id
+                or case.kind not in ('cancel', 'mutual', 'no_show')
+                or not case.occurrences.filter(original_assignment_id=row.pk, active=True).exists()
+                or previous.cover_released_at or not cancellable_posted_assignment(previous)):
+            raise ValidationError('A current recorded posted-booking cancellation is required.')
+        if any(_normalized(row, field, getattr(previous, field)) != _normalized(row, field, getattr(row, field))
+               for field in SETTLEMENT_FIELDS if field != 'cover_released_at'):
+            raise ValidationError('Cancelling a booking cannot rewrite its accepted financial history.')
+
+    instance.cover_released_at = at
+    return persist_assignment(instance, lambda *args, **kwargs: Model.save(instance, *args, **kwargs),
+                              guard, (), {'update_fields': ['cover_released_at']})
+
+
 SLOT_SOURCE_FIELDS = ('shift_id', 'date', 'start_time', 'end_time', 'planned_break_minutes', 'planned_breaks',
                       'is_recurring', 'recurring_days', 'recurring_end_date')
 

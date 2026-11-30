@@ -1018,3 +1018,8 @@ class SuspensionRepostCredit(models.Model):
     class Meta:
         app_label = 'client_profile'
         indexes = [models.Index(fields=['shift_id', 'used_at'], name='shift_suspension_repost_open')]
+
+
+# New cancellation records belong to the installed shifts app. Existing models
+# retain their historic client_profile identity and database tables.
+from shifts.cancellation_models import BookingCancellation, CancellationAction, CancellationOccurrence  # noqa: E402,F401
