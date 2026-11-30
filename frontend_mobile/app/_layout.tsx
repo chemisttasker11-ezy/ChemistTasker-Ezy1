@@ -22,7 +22,7 @@ import OfflineBanner from '../components/OfflineBanner';
 import '../config/api'; // Configure shared-core on app load
 import { en, registerTranslation } from 'react-native-paper-dates';
 import { getOwnerSetupStatus, ownerSetupPaths } from '../utils/ownerSetup';
-import { sanitizeReturnTo, updateSessionReturnRoute } from '@/utils/authReturnRoute';
+import { refereeEntry, sanitizeReturnTo, updateSessionReturnRoute } from '@/utils/authReturnRoute';
 import { initializeMobileSslPinning } from '../utils/sslPinning';
 import { evaluateRouteDecision, isPublicShiftRoute } from '../roles/shared/shifts/publicShiftRoute';
 import { UnsavedChangesDialogProvider } from '../roles/shared/forms/UnsavedChangesDialogProvider';
@@ -308,12 +308,13 @@ function AuthGate() {
     || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
     || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
   const onCalendarMaintenance = routeSegments[0] === 'personal-calendar';
+  const reference = refereeEntry(pathname);
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
 
   useEffect(() => {
-    if (!user && expiredSession && routedExpiry.current !== expiredSession) {
+    if (!user && expiredSession && routedExpiry.current !== expiredSession && (!reference || reference.requiresAccount)) {
       routedExpiry.current = expiredSession;
       if (pathname !== '/login' || localParams.sessionEnded !== '1') {
         router.replace({ pathname: '/login', params: {
@@ -322,9 +323,9 @@ function AuthGate() {
       }
       return;
     }
-    if (isLoading || ahpraLoading) return;
+    if (isLoading || (ahpraLoading && !reference)) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onCalendarMaintenance) router.replace(ahpraPath as any);
+      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onCalendarMaintenance && !reference) router.replace(ahpraPath as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -360,6 +361,13 @@ function AuthGate() {
     let active = true;
     const runGate = async () => {
       const normalizedRole = String(user?.role || '').toUpperCase();
+
+      // Providing a reference does not start work or confer a pharmacy role.
+      // Email capabilities are public; an app request uses the invited account.
+      if (reference) {
+        if (reference.requiresAccount && !user?.id) router.replace({ pathname: '/login', params: { returnTo: reference.path } });
+        return;
+      }
 
       if (top === 'shifts') {
         const ownerNextPath = normalizedRole === 'OWNER' ? (await getOwnerSetupStatus(user)).nextPath : null;
@@ -549,9 +557,9 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onCalendarMaintenance, pathname, localParams, expiredSession]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onCalendarMaintenance, pathname, localParams, expiredSession, reference?.path, reference?.requiresAccount]);
 
-  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onCalendarMaintenance))) {
+  if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onCalendarMaintenance))) {
     return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;

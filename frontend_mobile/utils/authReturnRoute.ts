@@ -1,5 +1,29 @@
 const ALLOWED_EXACT_PATHS = new Set(['/admin-invitations', '/explore', '/shifts/link']);
 
+/** Emailed capabilities stay in memory; app notifications use an account-bound UUID. */
+export function refereeToken(value: unknown): string | null {
+  return typeof value === 'string' && /^[A-Za-z0-9_:-]{1,256}$/.test(value) ? value : null;
+}
+
+export function refereeUsesAccount(token: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token);
+}
+
+export function refereeDestination(token: string, mode: 'questionnaire' | 'decline' = 'questionnaire'): string | null {
+  return refereeToken(token) ? `/${mode === 'decline' ? 'onboarding/referee-reject' : 'referee/questionnaire'}/${encodeURIComponent(token)}` : null;
+}
+
+export function refereeEntry(raw: unknown): { token: string; path: string; requiresAccount: boolean } | null {
+  if (typeof raw !== 'string' || /[\\\s#]/.test(raw)) return null;
+  const match = /^\/(referee\/questionnaire|onboarding\/referee-reject)\/([^/?]+)(?:\?[^#]*)?$/.exec(raw);
+  if (!match) return null;
+  try {
+    const token = refereeToken(decodeURIComponent(match[2]));
+    if (!token) return null;
+    return { token, path: refereeDestination(token, match[1] === 'referee/questionnaire' ? 'questionnaire' : 'decline')!, requiresAccount: refereeUsesAccount(token) };
+  } catch { return null; }
+}
+
 const SAFE_QUERY_PARAMS = new Set([
   'referral_code',
   'referral_event_id',
@@ -27,6 +51,11 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
   // Strip fragment junk
   const clean = candidate.split('#')[0].trim();
   if (!clean.startsWith('/') || clean.startsWith('//')) return null;
+
+  // Only these two finite paths may contain a signed capability's colon. Ignore
+  // untrusted candidate-name query hints; the current request API supplies them.
+  const reference = refereeEntry(clean);
+  if (reference) return reference.path;
 
   if (mode === 'session') {
     const path = clean.split('?')[0];
