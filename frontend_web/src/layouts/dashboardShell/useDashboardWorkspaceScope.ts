@@ -176,9 +176,9 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     setSearchParams((current) => {
       const nextParams = new URLSearchParams(current);
       nextParams.set("workspace", "internal");
-      nextParams.delete("pharmacy_id");
+      // Leave explicit values, including invalid or duplicate ones, for the page to validate.
       // Keep page-level params: roster/calendar/post-shift read `pharmacy`, the pharmacy page reads `pharmacyId`.
-      if (fallbackPharmacyId != null) {
+      if (!nextParams.has("pharmacy_id") && fallbackPharmacyId != null) {
         nextParams.set("pharmacy_id", String(fallbackPharmacyId));
       }
       return nextParams;

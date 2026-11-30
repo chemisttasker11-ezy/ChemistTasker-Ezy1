@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
 
+test.describe.configure({ retries: 0 });
+
 const caseId = '826ec7d7-c83f-4d48-a048-ac820087e226';
 const token = 'eyJjYXNlIjoiMTIzIn0:1vTest:synthetic_signature';
 const occurrence = (extra = {}) => ({ assignment_id: 901, shift_id: 501, slot_id: 701, date: '2026-12-10',
@@ -118,6 +120,7 @@ test('current permission loss removes case contents and invalid pharmacy filters
   let denied = false;
   const requests = [];
   await installApiFixture(page, roleUsers.owner, async (route, { path, method, url }) => {
+    if (path.endsWith('/pharmacies/') && method === 'GET') return json(route, roleUsers.owner.pharmacies);
     if (path.endsWith('/booking-cancellations/') && method === 'GET') {
       requests.push(url.search);
       return denied ? json(route, { detail: 'Current access withdrawn.' }, 403)
@@ -130,11 +133,43 @@ test('current permission loss removes case contents and invalid pharmacy filters
   await page.getByRole('button', { name: 'Refresh current bookings', exact: true }).click();
   await expect(page.getByText(/no longer have access to this booking/)).toBeVisible();
   await expect(page.getByText('Reason: Private authorized case reason', { exact: true })).toHaveCount(0);
-  for (const query of ['pharmacy_id=0', 'pharmacy_id=101&pharmacy_id=102', 'pharmacy_id=9007199254740992']) {
+  for (const query of ['pharmacy_id=0', 'pharmacy_id=', 'pharmacy_id=not-a-pharmacy', 'pharmacy_id=101&pharmacy_id=102', 'pharmacy_id=9007199254740992']) {
     await page.goto(`/dashboard/booking-cancellations?${query}`);
+    // Observe the completed owner workspace transition, not its transient invalid page.
+    await expect(page).toHaveURL(url => url.searchParams.get('workspace') === 'internal');
+    expect(new URL(page.url()).searchParams.getAll('pharmacy_id')).toEqual(new URLSearchParams(query).getAll('pharmacy_id'));
     await expect(page.getByText('This booking selection is invalid.', { exact: true })).toBeVisible();
+    expect(requests).toHaveLength(2);
   }
-  expect(requests).toHaveLength(2);
+  // A deliberate selection can recover the URL; the server's current denial still applies.
+  await page.getByRole('button', { name: /^Select pharmacy workspace\./ }).click();
+  await page.getByRole('menuitem', { name: /Smoke Pharmacy/ }).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('workspace') === 'internal' && url.searchParams.getAll('pharmacy_id').join() === '101');
+  await expect(page.getByText(/no longer have access to this booking/)).toBeVisible();
+  await expect(page.getByText('Reason: Private authorized case reason', { exact: true })).toHaveCount(0);
+  expect(requests).toHaveLength(3);
+});
+
+test('workspace normalization defaults missing pharmacy scope and preserves an explicit valid selection', async ({ page }) => {
+  const pharmacies = [...roleUsers.owner.pharmacies, { id: 102, name: 'West Pharmacy' }];
+  const user = { ...roleUsers.owner, pharmacies, memberships: [...roleUsers.owner.memberships,
+    { id: 1021, pharmacy_id: 102, pharmacy_name: 'West Pharmacy', role: 'OWNER', status: 'ACCEPTED', is_active: true }] };
+  const requests = [];
+  await installApiFixture(page, user, async (route, { path, method, url }) => {
+    if (path.endsWith('/pharmacies/') && method === 'GET') return json(route, pharmacies);
+    if (path.endsWith('/booking-cancellations/') && method === 'GET') {
+      requests.push(url.searchParams.getAll('pharmacy_id'));
+      return json(route, board({ bookings: [], cases: [] }));
+    }
+  });
+  for (const [query, expected] of [['', '101'], ['?pharmacy_id=102', '102']]) {
+    const before = requests.length;
+    await page.goto(`/dashboard/booking-cancellations${query}`);
+    await expect(page).toHaveURL(url => url.searchParams.get('workspace') === 'internal' && url.searchParams.getAll('pharmacy_id').join() === expected);
+    await expect(page.getByRole('heading', { name: 'Cancellations and incidents', exact: true })).toBeVisible();
+    await expect.poll(() => requests.slice(before).some(values => values.length === 1 && values[0] === expected)).toBe(true);
+    if (query) expect(requests.slice(before).every(values => values.length === 1 && values[0] === expected)).toBe(true);
+  }
 });
 
 test('worker cancellation records a manager request and permits reasoned withdrawal without claiming release', async ({ page }) => {
