@@ -12,6 +12,20 @@ const navigation = load('utils/notificationNavigation.ts', {
 const resolve = navigation.resolveMarketplaceNotificationRoute;
 const payload = { kind: 'marketplace_update', category: 'marketplace', important: true };
 const destinations = ['/marketplace', '/marketplace/mine', '/marketplace/exchanges', '/marketplace/transfers', '/marketplace/catalogue', '/terms-of-service'];
+
+test('offer requirement receipts admit only a finite exact offer route and never fall through to shifts', () => {
+  const payload = { kind: 'offer_requirements_changed', offer_id: 18 };
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/offer-requirements/18', payload }), '/offer-requirements/18');
+  assert.equal(navigation.verifiedAccountNotificationFamily(payload), 'offer_requirements_changed');
+  for (const actionUrl of ['/dashboard/offer-requirements/018', '/dashboard/offer-requirements/0', '/dashboard/offer-requirements/19',
+    '/dashboard/offer-requirements/18?version=3', '/dashboard/offer-requirements/18#confirm', '/dashboard/offer-requirements/18/',
+    '/dashboard/offer-requirements/9007199254740992', 'https://chemisttasker.com.au/dashboard/offer-requirements/18',
+    '//evil.test/dashboard/offer-requirements/18', '/dashboard/offer-requirements/%31%38', '/dashboard/offer-requirements/18\n']) {
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload }), null, actionUrl);
+  }
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/offer-requirements/18', payload: { kind: 'offer_requirements_future' } }), null);
+  assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: '/dashboard/offer-requirements/18', payload: { ...payload, shift_id: 9 }, userRole: 'PHARMACIST' }), null);
+});
 const row = (id = 901, action_url = '/marketplace/mine', data = payload) => ({ id, action_url, payload: data,
   title: 'Marketplace update', body: 'Review your marketplace account.', type: 'alert', read_at: null, created_at: '2026-11-30T00:00:00Z' });
 const response = (id = 901, action_url = '/marketplace/mine', data = payload) => ({ notification: { request: { content: { data: { ...data, notification_id: id, action_url } } } } });
@@ -55,6 +69,36 @@ function gate(options = {}) {
   }).default;
   return { state, settle: () => engine.settle(component), unmount: engine.unmount };
 }
+
+test('offer requirement push verifies the persisted receipt before opening the exact current offer', async () => {
+  const data = { kind: 'offer_requirements_changed', offer_id: 18 }, action = '/dashboard/offer-requirements/18';
+  const h = gate({ last: response(901, action, data) }); await h.settle();
+  assert.equal(h.state.requests.length, 1); assert.deepEqual(h.state.routes, []);
+  h.state.requests[0].resolve(row(901, action, data)); await h.settle();
+  assert.deepEqual(h.state.routes, ['/offer-requirements/18']); h.unmount();
+});
+
+test('offer requirement push denies revoked or wrong-family receipts and late account changes', async () => {
+  const data = { kind: 'offer_requirements_changed', offer_id: 18 }, action = '/dashboard/offer-requirements/18';
+  for (const control of ['revoked', 'wrong family', 'wrong id', 'logout', 'account', 'unmount']) {
+    const h = gate(); await h.settle(); h.state.listeners[0](response(901, action, data));
+    if (control === 'logout') h.state.session++;
+    if (control === 'account') { h.state.user = { id: 8 }; await h.settle(); }
+    if (control === 'unmount') h.unmount();
+    if (control === 'revoked') h.state.requests[0].reject(Object.assign(new Error('Revoked'), { status: 404 }));
+    else h.state.requests[0].resolve(control === 'wrong family' ? row() : row(control === 'wrong id' ? 902 : 901, action, data));
+    await h.settle(); assert.deepEqual(h.state.routes, []); h.unmount();
+  }
+});
+
+test('native inbox verifies the current offer requirements receipt before navigation', async () => {
+  const data = { kind: 'offer_requirements_changed', offer_id: 18 }, action = '/dashboard/offer-requirements/18';
+  const record = row(901, action, data), h = createInbox(), request = deferred();
+  h.waitFor(1, { results: [record], next: null }); h.waitForAlert(901, request);
+  await h.focus(); await h.press(901); assert.deepEqual(h.routes, []);
+  request.resolve(record); await h.settle();
+  assert.deepEqual(h.routes, ['/offer-requirements/18']); h.unmount();
+});
 
 test('cold-start marketplace waits for authentication, verifies persisted destination and deduplicates the live tap', async () => {
   const h = gate({ signedOut: true, last: response() }); await h.settle();

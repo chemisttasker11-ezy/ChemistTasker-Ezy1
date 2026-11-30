@@ -2,6 +2,7 @@ import { bookingOptionsOverlap, postedBookingSelection } from '@chemisttasker/sh
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
 import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
+import { ManagerOfferRequirements } from '../../../../features/offers/OfferRequirements';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
     Box,
@@ -561,6 +562,7 @@ export default function ActiveShiftCard({
                         sx={{ px: { xs: 2, md: 3 }, py: { xs: 2.5, md: 3 }, borderTop: '1px solid var(--ct-border-color)' }}
                     >
                         <OfferWithdrawals shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                        <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                         <EscalationStepper
                             shift={shift}
                             currentLevel={shiftLevel}

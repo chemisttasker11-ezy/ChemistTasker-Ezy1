@@ -1,4 +1,5 @@
 import { AwaitingBookingReview } from './AwaitingBookingReview';
+import { WorkerOfferRequirementsInbox } from '../../../features/offers/OfferRequirements';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Typography, Box, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -561,6 +562,7 @@ export default function CommunityShiftsPage({
                 border: `1px dashed ${alpha(theme.palette.divider, 0.8)}`,
               }}
             >
+              <WorkerOfferRequirementsInbox />
               {!offersLoading && <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />}
               {offersLoading ? (
                 <Typography color="text.secondary">Loading offers...</Typography>

@@ -59,6 +59,7 @@ function runAuthGateInVM(transpiledCode, {
   ahpra = { summary: { state: 'active', frozen: false }, loading: false, refusal: null, clearRefusal: () => {} },
   hasCapability = () => false,
   selectedPharmacyId = null,
+  sanitize = (url) => (url && typeof url === 'string' && url.startsWith('/') ? url : null),
 } = {}) {
   const routerCalls = [];
   const routerMock = {
@@ -112,7 +113,7 @@ function runAuthGateInVM(transpiledCode, {
     AhpraStatus: 'AhpraStatus',
     ownerSetupPaths: { dashboard: '/owner/dashboard' },
     getOwnerSetupStatus: async () => ({ nextPath: null, isComplete: true }),
-    sanitizeReturnTo: (url) => (url && typeof url === 'string' && url.startsWith('/') ? url : null),
+    sanitizeReturnTo: sanitize,
     evaluateRouteDecision: () => ({ type: 'allow' }),
     isPublicShiftRoute: () => false,
     getAssignmentPharmacyId: () => null,
@@ -164,6 +165,7 @@ test('Authenticated roles (OWNER, PHARMACIST, OTHER_STAFF) on root invoices, not
     { pathname: '/access-denied', segments: ['access-denied'] },
     { pathname: '/contact', segments: ['contact'] },
     { pathname: '/ratings', segments: ['ratings'] },
+    { pathname: '/offer-requirements/18', segments: ['offer-requirements', '[id]'], params: { id: '18' } },
   ];
 
   for (const role of roles) {
@@ -233,6 +235,22 @@ test('Guest navigating to /invoices redirects to login with returnTo=/invoices',
   assert.equal(routerCalls[0].action, 'replace');
   assert.equal(routerCalls[0].target.pathname, '/login');
   assert.equal(routerCalls[0].target.params.returnTo, '/invoices');
+});
+
+test('an exact offer requirements deep link retains sign-in and return-route protection', async () => {
+  const returnRoutes = {};
+  const helper = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../utils/authReturnRoute.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  vm.runInNewContext(helper, { exports: returnRoutes, URLSearchParams });
+  const runner = runAuthGateInVM(extractAuthGateBundle(), {
+    route: { pathname: '/offer-requirements/18', segments: ['offer-requirements', '[id]'], params: { id: '18' } }, user: null,
+    sanitize: returnRoutes.sanitizeReturnTo,
+  });
+  const { routerCalls } = await runner.flush();
+  assert.equal(routerCalls.length, 1);
+  assert.equal(routerCalls[0].target.pathname, '/login');
+  assert.equal(routerCalls[0].target.params.returnTo, '/offer-requirements/18');
 });
 
 test('Mobile-unverified PHARMACIST navigating to /invoices redirects to /mobile-verify', async () => {
