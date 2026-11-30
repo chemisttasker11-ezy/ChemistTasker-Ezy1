@@ -1,0 +1,26 @@
+[
+  {
+    "package": "marked",
+    "version": "12.0.2",
+    "metadata_url": "https://registry.npmjs.org/marked/12.0.2",
+    "repository": {
+      "url": "git://github.com/markedjs/marked.git",
+      "type": "git"
+    },
+    "dist_tarball": "https://registry.npmjs.org/marked/-/marked-12.0.2.tgz",
+    "dist_integrity": "sha512-qXUm7e/YKFoqFPYPa3Ukg9xlI5cyAtGmyEIzMfW//m6kXwCy2Ps9DYf5ioijFKQ8qyuscrHoY04iJGctu2Kg0Q==",
+    "archive_integrity_verified": true
+  },
+  {
+    "package": "dompurify",
+    "version": "3.1.6",
+    "metadata_url": "https://registry.npmjs.org/dompurify/3.1.6",
+    "repository": {
+      "url": "git://github.com/cure53/DOMPurify.git",
+      "type": "git"
+    },
+    "dist_tarball": "https://registry.npmjs.org/dompurify/-/dompurify-3.1.6.tgz",
+    "dist_integrity": "sha512-cTOAhc36AalkjtBpfG6O8JimdTMWNXjiePT2xQH/ppBGi/4uIpmj8eKyIkMJErXWARyINV/sB38yf8JCLF5pbQ==",
+    "archive_integrity_verified": true
+  }
+]
