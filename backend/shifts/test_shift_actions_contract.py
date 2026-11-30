@@ -1493,17 +1493,28 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertIn(f'{DAY + timedelta(days=1)} 07:00', str(response.data['detail']))
 
     def test_bl12_accept_and_finalization_lock_the_worker_row(self):
+        from shifts.booking import lock_booking_workers
         from shifts.finalize import finalize_shift_offer
 
         worker = self.worker()
         offer = self.offer(self.shift(), worker)
         users = type(worker).objects
-        with mock.patch.object(users, 'select_for_update', wraps=users.select_for_update) as lock:
+        expected_participants = {self.owner.pk, worker.pk}
+
+        def assert_booking_mutex(worker_ids):
+            # Eager post-commit email delivery also locks its current recipient.
+            # Keep the exact assertion on the real booking mutex, so a later
+            # delivery lock cannot satisfy a missing booking-participant lock.
+            with mock.patch.object(users, 'select_for_update', wraps=users.select_for_update) as lock:
+                lock_booking_workers(worker_ids)
+                lock.assert_called_once_with(no_key=True)
+
+        with mock.patch('shifts.booking.lock_booking_workers', side_effect=assert_booking_mutex) as booking_lock:
             self.assertEqual(self.accept(offer).status_code, 200)
-            lock.assert_called_once_with(no_key=True)
-            lock.reset_mock()
+            booking_lock.assert_called_once_with(expected_participants)
+            booking_lock.reset_mock()
             self.assertEqual(len(finalize_shift_offer(offer)[0]), 1)
-            lock.assert_called_once_with(no_key=True)
+            booking_lock.assert_called_once_with(expected_participants)
 
     def test_offer_terms_version_requires_reviewed_snapshot_and_preserves_pending_on_stale(self):
         """D2: missing and changed terms cannot reserve work; unchanged reviewed terms still can."""
