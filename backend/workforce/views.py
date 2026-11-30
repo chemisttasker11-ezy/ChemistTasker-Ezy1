@@ -52,6 +52,7 @@ from workforce.roster.revisions import serialize_workspace
 from workforce.roster.command_api import RosterPublishRevisionView, RosterValidateRevisionView
 from .tasks import rebuild_timesheet_period_task, rebuild_timesheet_task
 from users.presentation import user_display_name
+from users.models import User
 from .timesheets import (
     add_comment,
     approve_timesheet,
@@ -290,11 +291,17 @@ class EmploymentEngagementListCreateView(APIView):
             effective_from = _parse_required_date(request.data.get("effective_from"), "effective_from")
             effective_to_raw = request.data.get("effective_to")
             effective_to = _parse_required_date(effective_to_raw, "effective_to") if effective_to_raw else None
-            payload = build_employment_engagement_payload(request.data, membership, effective_from=effective_from, effective_to=effective_to)
             supersedes_public_id = request.data.get("supersedes_public_id")
 
             with transaction.atomic():
-                Membership.objects.select_for_update().get(pk=membership.pk)
+                # Serialize dated-term changes with roster publication and
+                # membership removal in the shared worker -> membership order.
+                User.objects.select_for_update(no_key=True).only("pk").get(pk=membership.user_id)
+                membership = Membership.objects.select_for_update(of=("self",)).select_related(
+                    "pharmacy", "user").get(pk=membership.pk)
+                require_manage_workforce_pharmacy(request.user, membership.pharmacy)
+                payload = build_employment_engagement_payload(request.data, membership,
+                    effective_from=effective_from, effective_to=effective_to)
 
                 if supersedes_public_id:
                     try:
@@ -354,13 +361,16 @@ class EmploymentEngagementDetailView(APIView):
 
     def patch(self, request, public_id):
         try:
+            initial = EmploymentEngagement.objects.select_related("membership__pharmacy").get(public_id=public_id)
+            require_manage_workforce_pharmacy(request.user, initial.membership.pharmacy)
             with transaction.atomic():
+                User.objects.select_for_update(no_key=True).only("pk").get(pk=initial.membership.user_id)
+                Membership.objects.select_for_update().only("pk").get(pk=initial.membership_id)
                 # Lock only the engagement row: Postgres refuses FOR UPDATE across nullable joins.
                 row = EmploymentEngagement.objects.select_for_update(of=("self",)).select_related(
                     "membership__pharmacy", "membership__user"
                 ).get(public_id=public_id)
                 require_manage_workforce_pharmacy(request.user, row.membership.pharmacy)
-                Membership.objects.select_for_update().get(pk=row.membership_id)
 
                 started = row.effective_from <= timezone.localdate()
                 if started:

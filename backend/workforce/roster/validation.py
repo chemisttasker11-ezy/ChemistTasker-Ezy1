@@ -47,6 +47,12 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
         error("ROLE_MISMATCH", f"Worker {name} role does not match required role {role}.", required_role=role)
 
     start, end = work_interval(pharmacy, work_date, start_time, end_time)
+    from workforce.employment_lifecycle import uncovered_employment_date
+    uncovered = uncovered_employment_date(memberships, start, end)
+    if uncovered is not None:
+        error("EMPLOYMENT_TERMS_EXPIRED", f"Worker {name} needs employment terms covering {uncovered}. "
+              "Review or renew their dated terms before rostering or publishing this shift.",
+              uncovered_date=str(uncovered))
     nearby = ShiftSlotAssignment.objects.filter(user=worker, cover_released_at__isnull=True).filter(
         Q(slot_date__range=(work_date - timedelta(days=2), work_date + timedelta(days=2)))
         | Q(slot_date__isnull=True, slot__date__range=(work_date - timedelta(days=2), work_date + timedelta(days=2)))

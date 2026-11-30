@@ -323,6 +323,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'talent.tasks.send_due_talent_reminders',
         'schedule': crontab(hour=9, minute=0),
     },
+    'employment-expiry-reminders-daily': {
+        'task': 'workforce.tasks.send_due_employment_expiry_reminders',
+        'schedule': crontab(hour=21, minute=0),
+        'options': {'queue': 'notifications'},
+    },
     'cleanup-pitch-receipts-daily': {
         'task': 'talent.tasks.cleanup_expired_pitch_receipts',
         'schedule': crontab(hour=2, minute=30),

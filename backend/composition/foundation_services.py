@@ -29,7 +29,7 @@ from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import unfilled_reminders
 from talent import account_cleanup, availability_review
-from workforce import award_rates, membership_services, permissions as workforce_permissions
+from workforce import award_rates, employment_lifecycle, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
@@ -50,6 +50,8 @@ def _live(module, name):
 
 def configure_foundation_services():
     configure_alert_delivery_policy('availability_review_due', _live(availability_review, 'authorize_review_alert'))
+    configure_alert_content(employment_lifecycle.KIND, _live(employment_lifecycle, 'expiry_alert_content'))
+    configure_alert_delivery_policy(employment_lifecycle.KIND, _live(employment_lifecycle, 'authorize_expiry_alert'))
     configure_marketplace_notifications(_live(marketplace_notifications, 'record_marketplace_update'))
     for kind in marketplace_notifications.KINDS:
         configure_alert_content(kind, _live(marketplace_notifications, 'marketplace_alert_content'))
