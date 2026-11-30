@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+{% load admin_urls %}
+{% block object-tools-items %}
+  {% if perms.support.export_domainaction %}<li><a href="{% url opts|admin_urlname:'export_case' %}">Export an affected account's case history</a></li>{% endif %}
+  {{ block.super }}
+{% endblock %}

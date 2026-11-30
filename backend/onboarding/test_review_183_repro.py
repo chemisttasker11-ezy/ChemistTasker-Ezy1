@@ -12,7 +12,7 @@ from client_profile.characterization_support import client_for, make_assignment,
 from onboarding.admin import AhpraCheckAdmin
 from onboarding.models import AhpraCheck, PharmacistOnboarding
 from onboarding.serializers import PharmacistOnboardingV2Serializer
-from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, check_fixture, profile_fixture, result
+from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, admin_review_request, check_fixture, profile_fixture, result
 from onboarding.verification.desktop import apply_ahpra_result, claim_checks, handle_verifier_result
 from onboarding.verification.state import ahpra_frozen, ahpra_state, queue_public_recheck
 from shifts.models import ShiftOffer, ShiftSlot, ShiftSlotAssignment
@@ -68,7 +68,7 @@ class Review183Repro(TestCase):
         self.profile.verified = self.profile.ahpra_verified = True
         self.profile.save(update_fields=['verified', 'ahpra_verified'])
         AhpraCheckAdmin(AhpraCheck, AdminSite()).mark_rejected(
-            SimpleNamespace(user=self.user), AhpraCheck.objects.filter(pk=check.pk))
+            admin_review_request(), AhpraCheck.objects.filter(pk=check.pk))
         self.profile.refresh_from_db()
         offer = self.public_offer()
         response = self.client.post(f'/api/v1/shift-offers/{offer.pk}/accept/', ACCEPT, format='json')
