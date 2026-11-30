@@ -38,6 +38,7 @@ import type { TimesheetCheck, TimesheetDetail } from './types';
 import TimesheetAdjustTimesDialog from './TimesheetAdjustTimesDialog';
 import TimesheetRosteredRecoveryDialog from './TimesheetRosteredRecoveryDialog';
 import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
+import LeavePayTreatment from './LeavePayTreatment';
 import { useAuth } from '../../contexts/AuthContext';
 
 const clock = (value: string | null, timeZone?: string) => {
@@ -322,6 +323,14 @@ function TimesheetDetailContent({
                 </Stack>
               )}
             </Box>
+
+            {!!data.snapshot?.leave?.length && <Box component="section">
+              <Typography component="h3" sx={sectionTitleSx}>Approved leave</Typography>
+              {data.snapshot.leave.map(row => <Box key={row.id} sx={{ ...boxSx, p: 1.5, mb: 1 }}>
+                <Typography variant="body2">{row.leave_type} · {formatHours(row.minutes)} overlapping rostered time</Typography>
+                <LeavePayTreatment value={row.pay_treatment} />
+              </Box>)}
+            </Box>}
 
             <Box component="section">
               <Typography component="h3" sx={sectionTitleSx}>Checks</Typography>

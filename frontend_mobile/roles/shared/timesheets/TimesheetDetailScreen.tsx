@@ -11,6 +11,7 @@ import { canApproveTimesheet, formatPharmacyClock, formatTimesheetMinutes, isSou
 import TimesheetAdjustTimesSheet from './TimesheetAdjustTimesSheet';
 import TimesheetRosteredRecoverySheet from './TimesheetRosteredRecoverySheet';
 import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
+import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 
 export default function TimesheetDetailScreen({ managerMode }: { managerMode: boolean }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -207,6 +208,14 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
                 <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecoveringDay(day)}>Use rostered times</Button> : null}
             </View>)}
         </Card.Content></Card>
+
+        {data.snapshot?.leave?.length ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.section}>
+          <Text style={styles.sectionTitle}>Approved leave</Text>
+          {data.snapshot.leave.map(row => <View key={row.id} style={styles.record}>
+            <Text>{row.leave_type} · {formatTimesheetMinutes(row.minutes)} overlapping rostered time</Text>
+            <LeavePayTreatment value={row.pay_treatment} />
+          </View>)}
+        </Card.Content></Card> : null}
 
         {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
           key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}

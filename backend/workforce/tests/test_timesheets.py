@@ -1,7 +1,7 @@
 from datetime import datetime, time, timedelta
 from importlib import import_module
 from queue import Queue
-from threading import Barrier, Thread
+from threading import Barrier, Thread, local
 from unittest import skipUnless
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -526,12 +526,18 @@ class LeaveOverlapApprovalPostgresTests(LeaveOverlapFixture, TransactionTestCase
     def test_concurrent_overlapping_approvals_approve_one(self):
         # B60: each approval locks only its own row; both must not pass the overlap check.
         barrier = Barrier(2)
+        permission_phase = local()
         results = Queue()
         from workforce.leave_service import can_manage_pharmacy as real_can_manage_pharmacy
 
         def synchronize_permission(*args, **kwargs):
             allowed = real_can_manage_pharmacy(*args, **kwargs)
-            barrier.wait(timeout=10)
+            # Synchronize the two initial scope checks only. The winning
+            # approval now rechecks current scope after its worker/terms waits;
+            # waiting at the same barrier there would manufacture a deadlock.
+            if not getattr(permission_phase, 'initial_checked', False):
+                permission_phase.initial_checked = True
+                barrier.wait(timeout=10)
             return allowed
 
         def approve(leave_id):
@@ -558,7 +564,7 @@ class LeaveOverlapApprovalPostgresTests(LeaveOverlapFixture, TransactionTestCase
             for thread in threads:
                 thread.join(timeout=30)
             self.assertFalse(any(thread.is_alive() for thread in threads))
-            self.assertEqual(permission_check.call_count, 2)
+            self.assertEqual(permission_check.call_count, 3)  # two initial checks + winning post-lock check
         self.assertIs(import_module("workforce.leave_service").can_manage_pharmacy,
                       real_can_manage_pharmacy)
         self.assertEqual(sorted(results.get(timeout=2) for _ in threads), ["approved", "refused"])
