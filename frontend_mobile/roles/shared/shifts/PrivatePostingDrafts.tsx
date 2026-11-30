@@ -12,13 +12,16 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState('');
   const selected = useRef<PrivatePostingDraft | null>(null), pending = useRef<PrivatePostingDraftWrite | null>(null);
+  const currentDraft = useRef(draft);
+  currentDraft.current = draft;
   const running = useRef(false), alive = useRef(true);
+  const operation = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const run = async (action: (current: () => boolean) => Promise<void>) => {
     if (running.current || disabled) return;
     running.current = true; setBusy(true); setError(''); setMessage('');
-    const session = getSessionGeneration();
-    const current = () => alive.current && getSessionGeneration() === session;
+    const session = getSessionGeneration(), intent = ++operation.current;
+    const current = () => alive.current && getSessionGeneration() === session && operation.current === intent;
     try { await action(current); }
     catch (cause: any) { if (current()) {
       if ([401, 403].includes(cause?.status)) { setRows([]); setOpen(false); }
@@ -34,10 +37,13 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     if (asNew) { selected.current = null; pending.current = null; }
     pending.current ??= { id: selected.current?.id ?? idempotencyKey(), pharmacy_id: pharmacyId,
       expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(draft()) };
-    const row = await privatePostingDrafts.save(pending.current);
+    const submitted = pending.current;
+    const row = await privatePostingDrafts.save(submitted);
     if (!current()) return;
     selected.current = row; pending.current = null;
-    setMessage('Draft saved privately until you delete it.');
+    setMessage(JSON.stringify(capturePrivatePostingDraft(currentDraft.current())) !== JSON.stringify(submitted.payload)
+      ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
+      : 'Draft saved privately until you delete it.');
   });
   const load = (id: string) => run(async current => {
     const row = await privatePostingDrafts.get(id);

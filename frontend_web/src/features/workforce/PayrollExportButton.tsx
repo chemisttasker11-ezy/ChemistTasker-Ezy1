@@ -16,12 +16,19 @@ export default function PayrollExportButton({ periodId, pharmacyId, disabled }: 
   scopeRef.current = scope;
   const alive = useRef(true);
   const running = useRef(false);
+  const operation = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    operation.current++;
+    running.current = false;
+    setBusy(false);
+    setError('');
+  }, [scope]);
   const download = async () => {
     if (running.current || disabled || !user?.id) return;
     running.current = true;
-    const session = getSessionGeneration();
-    const current = () => alive.current && scopeRef.current === scope && getSessionGeneration() === session;
+    const session = getSessionGeneration(), intent = ++operation.current;
+    const current = () => alive.current && scopeRef.current === scope && getSessionGeneration() === session && operation.current === intent;
     setBusy(true);
     setError('');
     try {
@@ -36,7 +43,7 @@ export default function PayrollExportButton({ periodId, pharmacyId, disabled }: 
     } catch (cause: any) {
       if (current()) setError(cause?.message || 'Unable to download payroll time. Refresh the period and try again.');
     } finally {
-      running.current = false;
+      if (operation.current === intent) running.current = false;
       if (current()) setBusy(false);
     }
   };

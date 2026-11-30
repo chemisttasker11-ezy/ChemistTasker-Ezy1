@@ -9,14 +9,17 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [laterEdits, setLaterEdits] = useState(false);
   const [error, setError] = useState('');
   const selected = useRef<PrivatePostingDraft | null>(null);
   const pending = useRef<PrivatePostingDraftWrite | null>(null);
+  const currentDraft = useRef(draft);
+  currentDraft.current = draft;
   const running = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const run = async (action: (current: () => boolean) => Promise<void>) => {
     if (running.current || disabled) return;
-    running.current = true; setBusy(true); setError(''); setMessage('');
+    running.current = true; setBusy(true); setError(''); setMessage(''); setLaterEdits(false);
     const generation = getApiConfig().getSessionGeneration?.();
     const current = () => alive.current && getApiConfig().getSessionGeneration?.() === generation;
     try { await action(current); }
@@ -36,10 +39,15 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       id: selected.current?.id ?? crypto.randomUUID(), pharmacy_id: pharmacyId,
       expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(draft()),
     };
-    const result = await privatePostingDrafts.save(pending.current);
+    const submitted = pending.current;
+    const result = await privatePostingDrafts.save(submitted);
     if (!current()) return;
     selected.current = result; pending.current = null;
-    setMessage('Draft saved privately. It stays available until you delete it.');
+    const changed = JSON.stringify(capturePrivatePostingDraft(currentDraft.current())) !== JSON.stringify(submitted.payload);
+    setLaterEdits(changed);
+    setMessage(changed
+      ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
+      : 'Draft saved privately. It stays available until you delete it.');
   });
   const load = (id: string) => run(async current => {
     const row = await privatePostingDrafts.get(id);
@@ -62,7 +70,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       <Button onClick={() => void browse()} disabled={disabled || busy}>My saved drafts</Button>
       <Button disabled={disabled || busy} onClick={() => void save(true)}>Save as new draft</Button>
     </Stack>
-    {message && <Alert severity="success">{message}</Alert>}
+    {message && <Alert severity={laterEdits ? 'warning' : 'success'}>{message}</Alert>}
     {error && <Alert severity="error">{error}</Alert>}
     <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
       <DialogTitle>My saved drafts</DialogTitle>

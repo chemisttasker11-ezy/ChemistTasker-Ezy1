@@ -36,3 +36,44 @@ describe('native payroll CSV receipt and scope', () => {
     if (change === 'rejected') expect(errors).toContain('Lock the current period first.');
   });
 });
+
+it('web exporter resets on account change and an old completion cannot unlock a newer request', async () => {
+  const state: any[] = [], effects: Array<() => void> = [];
+  let index = 0, account = 1, session = 1, clicks = 0;
+  const react = {
+    useState(initial: any) { const id = index++; if (!(id in state)) state[id] = initial; return [state[id], (value: any) => { state[id] = value; }]; },
+    useRef(initial: any) { return state[index++] ??= { current: initial }; },
+    useEffect(fn: () => void, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old[i])) effects.push(fn); state[id] = deps; },
+  };
+  const finish: Array<(value: any) => void> = [];
+  const componentSource = readFileSync(new URL('../../../../frontend_web/src/features/workforce/PayrollExportButton.tsx', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(componentSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const exports: any = {};
+  new Function('exports', 'require', 'URL', 'window', compiled)(exports, (name: string) => {
+    if (name === 'react') return react;
+    if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
+    if (name === '@mui/material') return { Alert: 'Alert', Button: 'Button', Stack: 'Stack' };
+    if (name === 'lucide-react') return { Download: 'Download' };
+    if (name === '@chemisttasker/shared-core') return { workforce: { downloadPayrollCsv: () => new Promise(resolve => finish.push(resolve)) } };
+    if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: { id: account } }) };
+    if (name.endsWith('browser-session')) return { getSessionGeneration: () => session };
+    throw new Error(name);
+  }, { createObjectURL: () => 'blob:csv', revokeObjectURL() {} }, { document: { createElement: () => ({ click: () => clicks++ }) }, setTimeout: (fn: () => void) => fn() });
+  const render = () => { index = 0; const tree = exports.default({ periodId: 7, pharmacyId: 5 }); while (effects.length) effects.shift()!(); return tree.props.children[0].props; };
+  render().onClick();
+  expect(render().disabled).toBe(true);
+  account = 2; session++;
+  render();
+  expect(render().disabled).toBe(false);
+  render().onClick();
+  finish[0]({ csv: 'old account', filename: 'old.csv' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(clicks).toBe(0);
+  expect(render().disabled).toBe(true);
+  render().onClick();
+  expect(finish).toHaveLength(2);
+  finish[1]({ csv: 'new account', filename: 'new.csv' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(clicks).toBe(1);
+  expect(render().disabled).toBe(false);
+});

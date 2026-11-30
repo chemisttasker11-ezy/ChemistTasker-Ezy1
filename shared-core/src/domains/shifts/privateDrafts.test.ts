@@ -15,9 +15,10 @@ function hooks() {
 }
 const nodes = (tree: any, name: string): any[] => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(item => nodes(item, name)) : [...(tree.type === name ? [tree.props] : []), ...nodes(tree.props?.children, name)];
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
-function client(platform: string, api: any) {
+function client(platform: string, api: any, confirmImmediately = true) {
   const hook = hooks(), restored: any[] = [];
   let session = 1, description = 'First saved copy';
+  let confirm: (() => void) | undefined;
   const exports: any = {};
   const file = platform === 'web' ? '../../../../frontend_web/shared/postShift/PrivatePostingDrafts.tsx' : '../../../../frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx';
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
@@ -26,16 +27,16 @@ function client(platform: string, api: any) {
     if (name === 'react') return hook.react;
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
     if (name === '@mui/material' || name === 'react-native-paper') return ui;
-    if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView', Alert: { alert: (_title: string, _body: string, choices: any[]) => choices.at(-1).onPress() } };
+    if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView', Alert: { alert: (_title: string, _body: string, choices: any[]) => { confirm = choices.at(-1).onPress; if (confirmImmediately) confirm?.(); } } };
     if (name === '@chemisttasker/shared-core') return { capturePrivatePostingDraft, privatePostingDrafts: api, getApiConfig: () => ({ getSessionGeneration: () => session }) };
     if (name === '@/features/parity/utils') return { idempotencyKey: () => '11111111-1111-4111-8111-111111111111' };
     if (name === '@/utils/authSession') return { getSessionGeneration: () => session };
     throw new Error(name);
   };
   new Function('exports', 'require', 'window', 'crypto', code)(exports, require, { confirm: () => true }, { randomUUID: () => '11111111-1111-4111-8111-111111111111' });
-  const props = { pharmacyId: 5, draft: () => ({ pharmacyId: 5, description, slotRateRows: [] }), onRestore: (row: any) => restored.push(row), disabled: false };
-  const render = () => hook.render(exports.default, props);
-  return { render, restored, edit(value: string) { description = value; }, switchSession() { session++; },
+  const props = { pharmacyId: 5, onRestore: (row: any) => restored.push(row), disabled: false };
+  const render = () => { const renderedText = description; return hook.render(exports.default, { ...props, draft: () => ({ pharmacyId: 5, description: renderedText, slotRateRows: [] }) }); };
+  return { render, restored, confirm: () => confirm?.(), edit(value: string) { description = value; }, switchSession() { session++; },
     press(label: string) { const button = nodes(render(), 'Button').find(row => row.children === label); if (!button) throw new Error(label); (button.onClick || button.onPress)(); }, unmount: hook.unmount };
 }
 
@@ -56,9 +57,24 @@ describe('private saved posting drafts', () => {
     app.edit('New unsaved typing');
     app.press('Save private draft'); await tick();
     expect(requests[1]).toEqual(requests[0]);
+    expect(nodes(app.render(), platform === 'web' ? 'Alert' : 'Text').some(row => String(row.children).includes('newer edits are still unsaved'))).toBe(true);
     app.press('Save private draft'); await tick();
     expect(requests[2].payload.description).toBe('New unsaved typing');
     expect(requests[2].expected_revision).toBe(1);
+    expect(nodes(app.render(), platform === 'web' ? 'Alert' : 'Text').some(row => String(row.children).includes('newer edits are still unsaved'))).toBe(false);
+  });
+  it('native late load confirmation cannot replace a newer draft operation', async () => {
+    const row = { id: 'private-id', pharmacy_id: 5, revision: 3, payload: { description: 'Saved' }, updated_at: '2026-11-30T01:00:00Z' };
+    const app = client('mobile', { list: async () => [row], get: async () => row, save: async (body: any) => ({ ...row, payload: body.payload }) }, false);
+    app.press('My saved drafts'); await tick(); app.press('Load draft'); await tick();
+    app.press('Save private draft'); await tick(); app.confirm(); await tick();
+    expect(app.restored).toEqual([]);
+  });
+  it.each(['web', 'mobile'])('%s labels newer typing while the original save is in flight', async platform => {
+    let complete: () => void = () => {};
+    const app = client(platform, { save: (body: any) => new Promise(resolve => { complete = () => resolve({ id: body.id, revision: 1, payload: body.payload }); }) });
+    app.press('Save private draft'); app.edit('Typed while saving'); app.render(); complete(); await tick();
+    expect(nodes(app.render(), platform === 'web' ? 'Alert' : 'Text').some(row => String(row.children).includes('newer edits are still unsaved'))).toBe(true);
   });
   it.each(['web', 'mobile'])('%s rejects late private loads after an account session change', async platform => {
     let finish: (row: any) => void = () => {};

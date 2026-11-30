@@ -68,6 +68,10 @@ node --test frontend_web/scripts/post-shift-time-validation.test.mjs frontend_we
 
 The isolated work environment had an ambient `NODE_PATH` pointing to unrelated global modules. Package commands were run with `env -u NODE_PATH` so checks inspect the pinned dependency graph. No dependency gate, security baseline or package lock was weakened.
 
+### Light Senior Review follow-up
+
+Review identified two client states needing clarification. A recovered earlier save now explicitly says that newer form edits are still unsaved, and checks the current form callback even if typing occurred during the network request. The web payroll exporter resets busy state on an account/pharmacy/period change while an operation token prevents an old completion from unlocking a newer request. Native saved-draft load confirmations are invalidated by a newer draft operation. The updated real-control tests cover these behaviors (16 passed across the two changed test files).
+
 ### Failed-run history
 
 Initial backend setup attempts lacked the full synthetic settings environment. Another attempt began loading the application while its new model was being edited, so it failed on import before running tests; source was then held stable. The first completed focused run had 11 passes and one test-fixture error: a cached reverse relation prevented reopening a period between two settlement cases. The fixture now explicitly reopens before the second case. The final 12-test and 55-test runs passed with the production refusal of locked-period recalculation intact.
