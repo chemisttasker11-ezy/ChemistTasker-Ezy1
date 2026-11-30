@@ -112,6 +112,29 @@ retention policy merely to make an acceptance list shorter.
 
 ## Provider, staging and physical acceptance
 
+The fresh [browser review](browser-review/README.md) retains a concrete open
+visual finding, **BROWSER-DARK-001**: desktop dark-mode workspace/page text is
+nearly invisible on the pale header, and the navy logo has poor contrast against
+the dark sidebar. Its affected pixels and source blobs match the existing
+approved-main reference. That establishes its inherited origin; it does not
+accept the defect. The bounded foreground/logo-backing proposal still requires
+implementation and inspected light/dark, desktop/mobile output before any
+reference update. The proposed artwork changes also remain unapproved.
+
+The OfflineBanner inset correction has four passing actual component controls.
+Installed appearance is a separate observation: the final native review must
+state whether any retained screenshot actually displays the banner. A passing
+component suite or an online native journey cannot establish that visual state.
+The retained iOS welcome screenshot also establishes **NATIVE-IOS-STATUS-001**:
+black time, signal and battery indicators have poor contrast against the dark
+blue welcome background. There is no observed header overlap in that capture;
+the inspected light-background dispute and calendar screens have readable
+status content. The root layout's global dark-content status-bar setting
+corroborates the finding. It remains an explicit UI correction and installed
+visual-verification obligation, separate from the calendar harness recovery.
+Likewise, the browser wiring inventory records cumulative differences; successful
+inventory generation does not approve every page, route or migrated copy.
+
 | Environment | Required concrete evidence and limit |
 | --- | --- |
 | Payments and financial delivery | Authorized test-mode Stripe lifecycle, signed callbacks, refund/replay/subscription behavior, configured issuer/tax details and real invoice/agreement delivery. Local fixtures and native unchanged-finance checks do not create this provider evidence. |

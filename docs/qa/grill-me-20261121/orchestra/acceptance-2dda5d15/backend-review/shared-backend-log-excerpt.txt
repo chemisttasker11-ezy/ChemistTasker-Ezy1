@@ -1,0 +1,128 @@
+Workflow: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580
+Job: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177657752
+Candidate: 2dda5d155c578cf191db422968598e6308ef23d8; tree 038830417a93d107b3c5e063c14e0e1a8b9fe032.
+Selected original timestamped log lines; omitted lines are not separate passes.
+
+2026-11-30T21:00:41.9384498Z HEAD is now at e1f3f63 Merge 2dda5d155c578cf191db422968598e6308ef23d8 into f3496d2f0acd4ef89edf6661ce0cbeff53a5a982
+2026-11-30T21:00:41.9483077Z e1f3f638fe2389326a579c0f45a390e1ac5b83cd
+2026-11-30T21:01:17.2080985Z ##[group]Run python backend/manage.py check --settings=core.contract_test_settings
+2026-11-30T21:01:20.7840176Z System check identified no issues (0 silenced).
+2026-11-30T21:01:21.2099034Z ##[group]Run python -m unittest discover -s scripts -p test_deploy_staging.py -v
+2026-11-30T21:03:12.8729872Z Ran 60 tests in 111.590s
+2026-11-30T21:03:12.8730123Z OK
+2026-11-30T21:03:12.8857677Z ##[group]Run python scripts/test_staging_resources.py
+2026-11-30T21:03:13.3567867Z Ran 6 tests in 0.410s
+2026-11-30T21:03:13.3568115Z OK
+2026-11-30T21:03:13.3686391Z ##[group]Run python scripts/test_staging_assets.py
+2026-11-30T21:03:16.7105314Z Ran 2 tests in 3.264s
+2026-11-30T21:03:16.7105855Z OK
+2026-11-30T21:03:16.7288691Z ##[group]Run python -m unittest discover -s scripts -p test_refresh_gateway.py -v
+2026-11-30T21:03:17.2040353Z Ran 1 test in 0.406s
+2026-11-30T21:03:17.2040604Z OK
+2026-11-30T21:03:17.2176267Z ##[group]Run python backend/manage.py makemigrations --check --dry-run --settings=core.contract_test_settings
+2026-11-30T21:03:20.0161353Z No changes detected
+2026-11-30T21:03:20.4846579Z ##[group]Run python backend/manage.py test users billing --settings=core.contract_test_settings
+2026-11-30T21:05:32.2934665Z System check identified no issues (0 silenced).
+2026-11-30T21:06:13.6523975Z Ran 645 tests in 41.375s
+2026-11-30T21:06:13.6524319Z OK (skipped=38)
+2026-11-30T21:06:14.5223550Z ##[group]Run python backend/manage.py test shifts.test_operational_outages --settings=core.contract_test_settings
+2026-11-30T21:08:27.9470602Z System check identified no issues (0 silenced).
+2026-11-30T21:08:28.0822058Z Ran 3 tests in 0.199s
+2026-11-30T21:08:28.0822292Z OK
+2026-11-30T21:08:28.7193718Z ##[group]Run python backend/manage.py test users.test_legal_agreements users.test_access_requests --settings=core.contract_test_settings
+2026-11-30T21:10:40.1786867Z System check identified no issues (0 silenced).
+2026-11-30T21:10:40.3210917Z Ran 14 tests in 0.198s
+2026-11-30T21:10:40.3211161Z OK
+2026-11-30T21:10:40.8726936Z ##[group]Run python backend/manage.py test billing.test_money_alerts shifts.test_credential_alerts onboarding.test_credential_alerts rewards.test_ledger_alerts notifications.test_push_preferences notifications.test_delivery_isolation --settings=core.contract_test_settings
+2026-11-30T21:12:50.9910644Z System check identified no issues (0 silenced).
+2026-11-30T21:12:54.1480715Z Ran 68 tests in 3.441s
+2026-11-30T21:12:54.1481073Z OK (skipped=3)
+2026-11-30T21:12:54.8466966Z ##[group]Run python backend/manage.py test talent.test_availability_dates_off talent.test_saved_professional_contacts --settings=core.contract_test_settings
+2026-11-30T21:15:09.6529662Z System check identified no issues (0 silenced).
+2026-11-30T21:15:09.9711953Z Ran 17 tests in 0.368s
+2026-11-30T21:15:09.9712332Z OK (skipped=3)
+2026-11-30T21:15:10.6573925Z ##[group]Run python backend/manage.py test talent.test_daily_views talent.test_personal_calendar talent.test_personal_calendar_migrations support.test_admin_history core.test_admin_route_security attendance.test_pairing_client_kind --settings=core.contract_test_settings
+2026-11-30T21:17:28.0587319Z System check identified no issues (0 silenced).
+2026-11-30T21:17:37.2827086Z Ran 54 tests in 9.260s
+2026-11-30T21:17:37.2827388Z OK (skipped=4)
+2026-11-30T21:17:38.1092986Z ##[group]Run python backend/manage.py test marketplace.test_catalogue_proposals marketplace.test_notification_producers marketplace.test_relist marketplace.test_agreement_terms marketplace.test_current_trade_policy marketplace.test_owner_publication marketplace.test_receiving_manager marketplace.tests marketplace.test_listing_policy ethical_marketplace.tests ethical_marketplace.test_finalisation marketplace.test_pr201_b24_b25 marketplace.test_m4_submission marketplace.test_replay --settings=core.contract_test_settings
+2026-11-30T21:19:51.1254826Z System check identified no issues (0 silenced).
+2026-11-30T21:20:09.8063880Z Ran 185 tests in 18.792s
+2026-11-30T21:20:09.8064268Z OK (skipped=21)
+2026-11-30T21:20:10.5405612Z ##[group]Run python backend/manage.py test core.test_module_size_ratchet --settings=core.contract_test_settings
+2026-11-30T21:20:15.5958376Z Ran 5 tests in 2.884s
+2026-11-30T21:20:15.5958725Z OK
+2026-11-30T21:20:15.5959028Z System check identified no issues (0 silenced).
+2026-11-30T21:20:15.9739127Z ##[group]Run python backend/manage.py test public_hub.tests public_hub.test_community_capability --settings=public_hub.test_settings
+2026-11-30T21:22:28.5863395Z System check identified no issues (0 silenced).
+2026-11-30T21:22:30.4058074Z Ran 24 tests in 1.846s
+2026-11-30T21:22:30.4058434Z OK
+2026-11-30T21:22:31.0762603Z ##[group]Run python backend/manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity invoicing.test_payment_notifications worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol invoicing.test_serializer_runtime worker_finance.test_reminders core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture --settings=core.contract_test_settings
+2026-11-30T21:24:46.3192219Z System check identified no issues (0 silenced).
+2026-11-30T21:25:02.2493072Z Ran 157 tests in 16.341s
+2026-11-30T21:25:02.2493471Z OK (skipped=2)
+2026-11-30T21:25:02.9227458Z ##[group]Run python backend/manage.py test core.test_pdf_rendering_contract --settings=core.contract_test_settings
+2026-11-30T21:25:05.0701955Z System check identified no issues (0 silenced).
+2026-11-30T21:25:05.5534052Z Ran 2 tests in 0.490s
+2026-11-30T21:25:05.5534354Z OK
+2026-11-30T21:25:06.0328800Z ##[group]Run python backend/manage.py test client_profile attendance.test_break_kind attendance.test_clock_out_notes attendance.test_shift_evidence attendance.test_offline_evidence_migrations attendance.test_m4_scope attendance.test_approval_locking attendance.test_favourite_cover attendance.test_helpers attendance.test_pin_clock attendance.test_rostered_corrections attendance.test_timezone_resolution chat invoicing notifications pharmacy_hub ratings rewards talent team_calendar core.test_admin_registry_contract --settings=core.contract_test_settings
+2026-11-30T21:27:21.2753559Z System check identified no issues (0 silenced).
+2026-11-30T21:33:52.2462207Z Ran 964 tests in 391.174s
+2026-11-30T21:33:52.2462563Z OK (skipped=61)
+2026-11-30T21:33:53.1604213Z ##[group]Run python backend/manage.py test organizations.test_pharmacy_access_characterization organizations.test_pharmacy_upload_contract --settings=core.contract_test_settings
+2026-11-30T21:36:04.5434517Z System check identified no issues (0 silenced).
+2026-11-30T21:36:05.1021438Z Ran 20 tests in 0.595s
+2026-11-30T21:36:05.1021792Z OK
+2026-11-30T21:36:05.7086056Z ##[group]Run python backend/manage.py test shifts memberships organizations onboarding dashboards core.test_client_profile_api_composition core.test_shift_domain_contract core.test_membership_domain_contract core.test_organization_domain_contract core.test_onboarding_domain_contract core.test_dashboard_read_model_contract core.test_client_profile_common_contract core.test_kernel_utility_ownership core.test_upload_infrastructure_contract core.test_serializer_values_boundary core.test_encrypted_field_boundary core.test_runtime_ownership_cleanup core.test_serializer_runtime_boundary core.test_foundation_startup core.test_foundation_dependencies users.test_cross_client_authority_contract users.test_worker_organization_boundary core.test_operational_model_import_ownership core.test_promoted_model_import_ownership core.test_serializer_lifecycle_ownership core.test_backend_ownership_boundaries core.test_public_error_surface core.test_task_contracts core.test_task_dispatch_registration shifts.test_submission_replay shifts.test_submission_replay_postgres client_profile.test_shift_submission_receipt --settings=core.contract_test_settings
+2026-11-30T21:38:22.0336824Z System check identified no issues (0 silenced).
+2026-11-30T21:46:02.8267637Z Ran 1731 tests in 461.257s
+2026-11-30T21:46:02.8268035Z OK (skipped=166)
+2026-11-30T21:46:03.8936304Z ##[group]Run python backend/manage.py test public_hub.test_editorial public_hub.test_m4_articles public_hub.test_m4_community --settings=core.contract_test_settings
+2026-11-30T21:48:15.4242452Z System check identified no issues (0 silenced).
+2026-11-30T21:48:17.8677525Z Ran 31 tests in 2.579s
+2026-11-30T21:48:17.8677816Z OK
+2026-11-30T21:48:18.4498524Z ##[group]Run python -m unittest attendance_tests.test_attendance_credentials
+2026-11-30T21:48:19.2153970Z Ran 16 tests in 0.215s
+2026-11-30T21:48:19.2154267Z OK
+2026-11-30T21:48:20.0754522Z Ran 15 tests in 0.230s
+2026-11-30T21:48:20.0754923Z OK
+2026-11-30T21:48:21.0291346Z Ran 13 tests in 0.338s
+2026-11-30T21:48:21.0291646Z OK
+2026-11-30T21:48:22.1267306Z Ran 7 tests in 0.478s
+2026-11-30T21:48:23.0931862Z OK
+2026-11-30T21:48:23.0933345Z Ran 10 tests in 0.315s
+2026-11-30T21:48:23.0933688Z OK
+2026-11-30T21:48:23.9135222Z Ran 7 tests in 0.152s
+2026-11-30T21:48:23.9136384Z OK
+2026-11-30T21:48:25.3446291Z Ran 25 tests in 0.780s
+2026-11-30T21:48:25.3446768Z OK
+2026-11-30T21:48:26.3473130Z Ran 3 tests in 0.327s
+2026-11-30T21:48:26.3473629Z OK
+2026-11-30T21:48:28.0296358Z Ran 36 tests in 1.016s
+2026-11-30T21:48:28.0296840Z OK
+2026-11-30T21:48:29.0555327Z Ran 7 tests in 0.350s
+2026-11-30T21:48:29.0556048Z OK
+2026-11-30T21:48:29.9874696Z Ran 4 tests in 0.245s
+2026-11-30T21:48:29.9875160Z OK
+2026-11-30T21:48:31.0937035Z Ran 11 tests in 0.469s
+2026-11-30T21:48:31.0937500Z OK
+2026-11-30T21:48:31.8154444Z Ran 5 tests in 0.009s
+2026-11-30T21:48:31.8154903Z OK
+2026-11-30T21:48:32.8160726Z Ran 1 test in 0.374s
+2026-11-30T21:48:32.8161103Z OK
+2026-11-30T21:48:32.9475140Z ##[group]Run python backend/manage.py test shifts.test_post_lifecycle shifts.test_booking_notes workforce.tests.test_leave_pay_treatment workforce.tests.test_roster_hours_comparison shifts.test_offer_requirements workforce.tests.test_correction_context workforce.tests.test_correction_context_postgres workforce.tests.test_planned_breaks workforce.tests.test_award_updates workforce.tests.test_member_removal workforce.tests.test_employment_lifecycle workforce.tests.test_worker_request_timing workforce.tests.test_rostered_recovery workforce.tests.test_team_cover workforce.tests.test_team_cover_alert_delivery workforce.tests.test_assignment_protection workforce.tests.test_leave_staffing workforce.tests.test_employment workforce.tests.test_pr201_roster workforce.tests.test_publication_contract workforce.tests.test_roster_admin_capabilities workforce.tests.test_roster_escalation workforce.tests.test_roster_escalation_lock workforce.tests.test_roster_revision workforce.tests.test_roster_shift_republish workforce.tests.test_roster_slot_concurrency workforce.tests.test_roster_slot_http_contract workforce.tests.test_sibling_posting_window workforce.tests.test_rostered_corrections workforce.tests.test_timesheet_state_machine workforce.tests.test_payroll_activation_locking workforce.tests.test_assignment_freeze workforce.tests.test_assignment_freeze_postgres workforce.tests.test_payroll_export workforce.tests.test_timesheets workforce.tests.test_timezone_resolution worker_finance.tests worker_finance.test_explorer_access workforce.test_m4_correction_requests worker_finance.test_m4_presentation_contract --settings=core.contract_test_settings
+2026-11-30T21:50:48.0490880Z System check identified no issues (0 silenced).
+2026-11-30T21:51:28.7307723Z Ran 547 tests in 40.758s
+2026-11-30T21:51:28.7308573Z OK (skipped=69)
+2026-11-30T21:51:29.5589379Z ##[group]Run python backend/manage.py test worker_finance.tests --settings=worker_finance.tests.settings
+2026-11-30T21:51:31.1784001Z Ran 57 tests in 0.971s
+2026-11-30T21:51:31.1784247Z OK (skipped=8)
+2026-11-30T21:51:31.1785124Z System check identified no issues (0 silenced).
+2026-11-30T21:51:31.2808954Z ##[group]Run python backend/manage.py test shifts.test_post_lifecycle_producers --settings=core.contract_test_settings
+2026-11-30T21:53:47.6102396Z System check identified no issues (0 silenced).
+2026-11-30T21:53:48.5791840Z Ran 9 tests in 1.122s
+2026-11-30T21:53:48.5792195Z OK
+2026-11-30T21:53:49.3025464Z ##[group]Run python backend/manage.py test core.test_signal_registry_contract --settings=core.contract_test_settings
+2026-11-30T21:53:51.5230736Z Ran 5 tests in 0.020s
+2026-11-30T21:53:51.5231099Z OK
+2026-11-30T21:53:51.5231398Z System check identified no issues (0 silenced).

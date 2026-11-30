@@ -1,0 +1,484 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "prior_source": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "kind": "Skip-predicate source equivalence only; fresh execution receipts still required",
+  "case_ids_checked": 358,
+  "files": [
+    {
+      "path": "backend/attendance/test_approval_locking.py",
+      "sha256": "267695d7129b8083e1e8464111e6f4c196a5449423379a9d16c944d3300e98c5",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/attendance/test_rostered_corrections.py",
+      "sha256": "b9ffce8bbd377c9972f92066a79204ae2372bb8185e30100ffb8f2381d78d338",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_checkout_reservations_postgres.py",
+      "sha256": "34b2d8610d902c10d80df5cb24d9ef3305943e180a193fe7816bc678ba27a82c",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_fulfillment_fee_postgres.py",
+      "sha256": "8812ae9d146cd43e52b11fa642a188b90a460f252ff718b0f53ebe08583d8cb0",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_money_alerts.py",
+      "sha256": "70f535ce58e56fb1fa4891a99acbaf72004970956eae60365f007a503b287ac4",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_platform_invoices_postgres.py",
+      "sha256": "c99c7eb2fe15a905624f5f00dceff0015a80b18083660d384a5c94cb875f6836",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_pr201_finance_pg.py",
+      "sha256": "6c9f0d7ce736834ba9f87bfc3ec1fa963d27620a23eadbc33e0b7f1b97dd2da7",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_subscription_cancellation_postgres.py",
+      "sha256": "a7f8ee0e9e83def1c87ef6913284ec1edf48d47cbfd89c7b9bba9b4b1c661138",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_subscription_grace_postgres.py",
+      "sha256": "e5b65e50eae808d272dbb1a56c48069b8496d1882d91362bc5ca6fb67f536833",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/billing/test_subscription_purchase_postgres.py",
+      "sha256": "78086fb69977c05e7fa14b21ac613bbd5d6d5adde8d24e681c3e0721a8024ef9",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/chat/test_attachment_security.py",
+      "sha256": "f549ede4db862e88c1ab8f055dabbced4ec41e1e24e50ea220fca2809bded435",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/client_profile/test_postgres_concurrency.py",
+      "sha256": "411dd7d0844b24fc02564a2cb887c5f75a6a9aeb0deaf4527a66036aa76da7e0",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/core/contract_test_settings.py",
+      "sha256": "fabf3336561bbb3e8df2fcca4f2b5891324a68956f5ca9e0c1ab79200730e4ea",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/core/postgres_test_settings.py",
+      "sha256": "e61bbad3df45265e3ac973cd63dd0373625bf731a2a76b7664b111f5b022e81f",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/invoicing/test_assignment_terms_postgres.py",
+      "sha256": "5fcea600e52e5d28e3a4e03fd2433a88a92b7c6dd2b1761b4982d3892e4520a0",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/invoicing/test_delivery_postgres.py",
+      "sha256": "db9e16f7c8f3a82825de4ecdbddb4404e9d7ac91b96e123476846c622a54a39b",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/invoicing/test_payment_notifications_postgres.py",
+      "sha256": "311480b7165e5273f4ffad93a12366a1cdd23f1b463d76b16c81c5f369e0de9a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/test_agreement_terms.py",
+      "sha256": "2c38fad7592af7235584213a379becf9ae205e7b6f0de125bb0cbeb7f07cdc30",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/test_catalogue_proposals.py",
+      "sha256": "3cdd91863e42ea981a713fc870a428ff50ea6b8bf92cf846f4ea3d11a07cd2cf",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/test_notification_producers.py",
+      "sha256": "1c2bc29e32913ec8179ffa2df6f6a4ab4b4ac4a0698112868cf741bfd3f1e70f",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/test_owner_publication.py",
+      "sha256": "3ae0142f88b509e1c4d75ceb13a8e502d4815cbcdf0db622ebe617b2d65f6dd3",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/test_receiving_manager.py",
+      "sha256": "94fa77fca6c69ccdffc83a5cf8395ab2fcf8e69a8428faabc16b097e0586aa6b",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/test_relist.py",
+      "sha256": "ebbdd9c6c8906a9ec2a52d91ffe7084b9ffc8a7f00b73bcc1503a8897f41794c",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/test_replay.py",
+      "sha256": "f31d9453f575ef3ecd2c9bd071ecccc23fd543d010d7c49aa319b8d7beda4f13",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/marketplace/tests.py",
+      "sha256": "3053c050336a2a0ee7f34ea9d12112518659dd2bb9901e230e6454dc5bead23a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/memberships/test_account_lifecycle_fences.py",
+      "sha256": "6b25528700f1d5b8ecdecf519d96cf4c6a9490aab7ac67c7b1e4ba9eda75c9b8",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/memberships/test_explorer_upgrade_invites.py",
+      "sha256": "d0172666302388b583e49094290a3fd5d00bb4ab91dd3a6c9db41a3888b46379",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/notifications/test_account_erasure_postgres.py",
+      "sha256": "3630279ea8129d014a21022d615582913a0199a9d7f358b8986604e15e921985",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_account_erasure_fences.py",
+      "sha256": "b798dfd9308accba6a9301aa5f042397235f2f05a7d6cd0e79226268cf581fad",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_admin_erasure_postgres.py",
+      "sha256": "95f28427db205c4fabb92b8d688137ec497f26014819ebacd4b02a3e03aa6547",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_ahpra_provider_handover.py",
+      "sha256": "16a81e4ef3f373fc5302e0b1b412b562f01c9ffabc6e0319f63aec1614cd520e",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_ahpra_provider_lifecycle.py",
+      "sha256": "755729cf6e8b9da81fca302289ea9783492997d7b9db32a93dc1c1a738be0b21",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_ahpra_server_postgres.py",
+      "sha256": "01cc41f7f6318bff87281bd53034d392e88a4dcd7867917323c65896ab5ebef7",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_profile_draft_postgres.py",
+      "sha256": "1c3532049159e63adec0ed0fa5320842872d8148c2dc4768244c81472a959122",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_referee_recipient_postgres.py",
+      "sha256": "c670c5d7d4864c06edc649199289b1ec701644b7210786c0c5c14a480640ba0f",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_scrapling_adapter.py",
+      "sha256": "98f5374ce253dd0e4d289f47ca912bc5bdab4f241aeb01cdd6cfc8e1c9847e39",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/onboarding/test_verification_transitions.py",
+      "sha256": "8daabd466b4fdcff61e81316b94d769937d1f63fb30d701c51b3ed124b0b6e0d",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_admin_authority_postgres.py",
+      "sha256": "ede425e87bb06ed4cccd0373872fd94fc5de9ae2c657a500cfcdc788df14b2db",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_authority_mutation_postgres.py",
+      "sha256": "860ac2dd2ebd556e026c8f8d3bd2e5942865d2def3622cb1e5638b3a514f305a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_claim_creation_postgres.py",
+      "sha256": "259e810f4a3e5c0f00e9a7aaba944faec2bfd8b5407c3a78a016c465555092ee",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_claim_delivery_postgres.py",
+      "sha256": "a453b6ebd8661ba53caf800087e8e12c705992f0517249238dcf05b6771ca54a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_claim_foundation_postgres.py",
+      "sha256": "677003a63a64c6869bd54e0ec7b1178368d703ba39f8e744e2b6be5ef26bcb91",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_foundation_admin_postgres.py",
+      "sha256": "e1e181fd1493b25a487e0743a15af4d6388a6ffcc52bdec14fd10ca339c50e02",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_org_admin_api_postgres.py",
+      "sha256": "45e491551f34bc5b04ebd3a5761816d0e4576c8b93063cfdc7599647422c5133",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/organizations/test_proprietor_verification.py",
+      "sha256": "b706615099aadf60f4c94c4075f00926a3fec6a4b20630d83f0906015ddb6c90",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/ratings/test_completion_reviews.py",
+      "sha256": "0329f4d1b8e3c10b9369b47866197caf5176b5628f4e4572f3af373446f374d3",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/ratings/test_private_blocks.py",
+      "sha256": "14fa35da6ef7be538b0acff572e9d30a6c26b9c7117db9bc7211a30cc809aa2b",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/requirements.txt",
+      "sha256": "45c3a782c69e65546035c22ac2d73e83157d3ba658869cbca998aa1dd634db67",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/rewards/test_rewards.py",
+      "sha256": "707dae504e25038d055a04221e25dd4914a302e88747aa969d85e225608b7eb3",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_account_intents.py",
+      "sha256": "97ac6985aaf030c9c6d38d0bced8a3a4b70ea29d651b5814ba576af8a8fdea3d",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_agreement_delivery_postgres.py",
+      "sha256": "2299f2ca3b3162b15359d7cb5d2215e914a78a664c6ff4e92e381e4e83201ced",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_booking_cancellation_postgres.py",
+      "sha256": "2c017379a70bf7f1dbbf00c9e4a0ef24228e0bae1104666fb32355198bf328c6",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_booking_notes_postgres.py",
+      "sha256": "7de6b5d0738305234b843a6cd4280780f7a815746b5cabf7991dc563996c26eb",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_cancellation_replacements.py",
+      "sha256": "a4319a204734b191c35a87803c5bd7079fbc9b6a572c4c7532aa82a1ad43c05f",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_clashing_intents.py",
+      "sha256": "e9765b5c4c373a0b2bc8acdc78e4b2243d3080188a091ee6f91c3d3edc5a8127",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_offer_requirements.py",
+      "sha256": "4fb4787c8ad0da65ecc11af976cc826b705c48e42be08e2d6ddea69669c7ca1d",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_offer_terms_version_postgres.py",
+      "sha256": "538f91a4a779b57eb64db4ab27180611fdd05cedd86e4f67af705c980d64d48a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_offer_withdrawals_postgres.py",
+      "sha256": "763da7e609813565555950243b367656884f5710f3f25a8ebef3ebd060d88c6e",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_post_lifecycle_postgres.py",
+      "sha256": "ec0c3ba69dfabf8646f2a500bda18d4d221b1993195e16508d491fed877eacce",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_posting_drafts_postgres.py",
+      "sha256": "56178315f66c97e25662c32da4b772ff6af7fe37224b1bfa6bc9f42c05575a3d",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_shift_actions_contract.py",
+      "sha256": "07e6d11fc10df8e7c580e108a8eed8d9c15e84885a5fb6f30705218c7cdb83bd",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_submission_replay.py",
+      "sha256": "c2c62d1c4f6b8c6d6d9af3954660766e4ced587f8acad1d9d662826bd9ce7c4c",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_submission_replay_postgres.py",
+      "sha256": "6653b5d406fc1975d93102e370a053b21928e70adbc9c61757610a2017a3ffd1",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_unfilled_reminders.py",
+      "sha256": "6c41dbdd1eeecfd0b40d361c580e005c3820373e15179b1e411b6e4112eb3c9e",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/shifts/test_worker_cancellation_approval.py",
+      "sha256": "dbe9b804fbd1e64f8fe18d5f83dbdcde03b5cab59ee757e609822479d4a6f37d",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/talent/test_availability_dates_off.py",
+      "sha256": "5f8251a82a03871b26c59d1bbc2f9bf62799eb84ad0df88fa3f5d2b45eff7d7d",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/talent/test_availability_review.py",
+      "sha256": "2485a5d642b8a5102fc52f42a311fc853690a2638b377e0a5220d355d6b22d2a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/talent/test_daily_views.py",
+      "sha256": "4901490553fa4c85cdbc5f4501ccc5493406cec661120f72968cf8679f12ee44",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/talent/test_personal_calendar.py",
+      "sha256": "a43e598d09c999bb3402423854d624f39eda46be79c5e4ebcef4537d988c6b51",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/talent/test_pharmacy_unavailability.py",
+      "sha256": "5efd69a5927d4dfe180719433846cf1dfc9b0517860eecdfa9654a1f1a9fd69b",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/talent/test_pitch_idempotency.py",
+      "sha256": "4942ed04e59feb1275f6bc64637a397dbc44f09a8341d424c65ff6238c2574e7",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/team_calendar/test_concurrency.py",
+      "sha256": "c91549796ef2c164e8a36fd72944e04e91f4f52436ce934b9a363e278c8bc516",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/users/test_account_lifecycle.py",
+      "sha256": "729fbf4b5783c89b0225f83b038ff8d77ab45a6044485a1d08e03c0ca67200b6",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/users/test_calendar_logout.py",
+      "sha256": "b90c52e8224cafd3e918f5b9a5f333669239b7905b09889652d5349f800192e7",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/users/test_contact_erasure.py",
+      "sha256": "5f67322987e1357138b121db189602ca806e88bc777bbe220de4ce10db98ea0b",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/users/test_private_write_erasure_postgres.py",
+      "sha256": "55688703ed20e3c2687f668a2b126e7685189a141ed5c6cec543e881667b815f",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/worker_finance/test_reminders.py",
+      "sha256": "c747a51ad7e396745502e9940ed9d2c7462e84f7f97a93df9e4caa22f3acf675",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/worker_finance/tests/settings.py",
+      "sha256": "a2ab99fc19cf9653d228fe7cd3d1732b265cf71b1c2eb862340da2bf252a686e",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_assignment_freeze_postgres.py",
+      "sha256": "f2a85b42d0d99dcec01d6476e01804437455aa8739e9d527976cc51a232be01a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_award_updates.py",
+      "sha256": "afa4af1f1b554246ede15eee4329f6b99973a51641ee0816d9422a4038e4971e",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_correction_context_postgres.py",
+      "sha256": "9ec96b43a5bdfc4c1ba60cd0fd52586cc282a7b5fde28e55579a0a12142bb85a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_cover_terms_authority.py",
+      "sha256": "147cb4cadfe5761c1897e01ad4961433e45c9f63b1f060352fd9872b43331b32",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_leave_pay_treatment_postgres.py",
+      "sha256": "54bb72a1f674b772d83eda55ca49356ac8f5738045ff4e4f230fbf9ae102fba2",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_leave_roster_concurrency.py",
+      "sha256": "e4ced563299652d63710dde27917d3f913f7f7dfdfbd118b83ef632c22f2fc48",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_locum_approval_gate.py",
+      "sha256": "a3229bc815ac780edb2dd473c5d4471c6c85ee44087a3b1430ad86f64aeabd84",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_payroll_activation_locking.py",
+      "sha256": "eca52531751d6ebedfddc04665826fcf2d3a9e23e7ebbc2c3fcbfeb54c1b4ae3",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_publication_contract.py",
+      "sha256": "d1928e7ed310fe861cfd44938d70e1688251f6c52ebc7cf5e7973d2e1ece69f6",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_roster_escalation_lock.py",
+      "sha256": "342de5f0604da19fdf4de3029159f17d180c7a2b75fa515e9055d4e89450de81",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_roster_hours_comparison.py",
+      "sha256": "2a36dc54c687b1b24d744c38ca81dda9c5801c7c5f6cc4c444d6d80e431852a0",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_roster_slot_concurrency.py",
+      "sha256": "5f3affff7537622cf6da5552a468387967878bd2b6575c1a4672d76f0fba828a",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_rostered_corrections.py",
+      "sha256": "9f5ee9aa32c0a45156e42ab94ff073be479839f50b56b7149376f66838b100ac",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_rostered_recovery.py",
+      "sha256": "783d30b063da2795cb172d59c3cea0b8d89e772845729c56c056bd145b45d7b6",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_team_cover.py",
+      "sha256": "fcbb199086971baa2279f3a207732a59044f1a0dfe9aaac99a29ddb48299166e",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_team_cover_alert_delivery.py",
+      "sha256": "32b86a24aac3d0ebf90f1a6786f185c6fcb77fceb5e4093a5bb8741ecce3a75c",
+      "unchanged_from_122": true
+    },
+    {
+      "path": "backend/workforce/tests/test_timesheets.py",
+      "sha256": "6e4a2272e635db001366c304a5a02b2b78f64e78bf996ef2829aa43c7ffb13ff",
+      "unchanged_from_122": true
+    }
+  ]
+}

@@ -1,0 +1,1232 @@
+{
+  "schema_version": 1,
+  "reviewed_at_utc": "2026-11-30T21:54:26.925132+00:00",
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "source_verification": "source-verification.json",
+  "backend_scope_result": "PASSED: complete Shared Core backend, PostgreSQL concurrency, both serializer databases and both finalization databases on this source.",
+  "counting_rule": "Independent runner cohorts overlap and must not be summed into a unique-test total. Every quoted execution receipt below is fresh on 2dda or its independently verified identical merge tree.",
+  "aggregate_unique_test_total": null,
+  "jobs": [
+    {
+      "lane": "shared-backend",
+      "run_id": 46512039580,
+      "job_id": 142177657752,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177657752",
+      "actual_checkout_shas": [
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "Staging deployment safety contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 60,
+          "duration_seconds": 111.59,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 60
+        },
+        {
+          "name": "Staging runtime resource and log contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 6,
+          "duration_seconds": 0.41,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 6
+        },
+        {
+          "name": "Staging asset proxy compression",
+          "cohort_within_group": 1,
+          "reported_tests": 2,
+          "duration_seconds": 3.264,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 2
+        },
+        {
+          "name": "Staging refresh gateway preflight contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 1,
+          "duration_seconds": 0.406,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 1
+        },
+        {
+          "name": "Auth and account contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 645,
+          "duration_seconds": 41.375,
+          "terminal_summary": "OK (skipped=38)",
+          "skipped": 38,
+          "errors": 0,
+          "failures": 0,
+          "passed": 607
+        },
+        {
+          "name": "Bounded notification outage contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 3,
+          "duration_seconds": 0.199,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 3
+        },
+        {
+          "name": "Versioned legal agreement contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 14,
+          "duration_seconds": 0.198,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 14
+        },
+        {
+          "name": "Notification preference isolation and quiet-hours contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 68,
+          "duration_seconds": 3.441,
+          "terminal_summary": "OK (skipped=3)",
+          "skipped": 3,
+          "errors": 0,
+          "failures": 0,
+          "passed": 65
+        },
+        {
+          "name": "Saved availability and professional QR contact isolation contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 17,
+          "duration_seconds": 0.368,
+          "terminal_summary": "OK (skipped=3)",
+          "skipped": 3,
+          "errors": 0,
+          "failures": 0,
+          "passed": 14
+        },
+        {
+          "name": "Package C private calendar and support contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 54,
+          "duration_seconds": 9.26,
+          "terminal_summary": "OK (skipped=4)",
+          "skipped": 4,
+          "errors": 0,
+          "failures": 0,
+          "passed": 50
+        },
+        {
+          "name": "Marketplace contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 185,
+          "duration_seconds": 18.792,
+          "terminal_summary": "OK (skipped=21)",
+          "skipped": 21,
+          "errors": 0,
+          "failures": 0,
+          "passed": 164
+        },
+        {
+          "name": "Large-module ratchet",
+          "cohort_within_group": 1,
+          "reported_tests": 5,
+          "duration_seconds": 2.884,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 5
+        },
+        {
+          "name": "Public content contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 24,
+          "duration_seconds": 1.846,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 24
+        },
+        {
+          "name": "Membership, engagement and invoice contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 157,
+          "duration_seconds": 16.341,
+          "terminal_summary": "OK (skipped=2)",
+          "skipped": 2,
+          "errors": 0,
+          "failures": 0,
+          "passed": 155
+        },
+        {
+          "name": "Real PDF rendering contract",
+          "cohort_within_group": 1,
+          "reported_tests": 2,
+          "duration_seconds": 0.49,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 2
+        },
+        {
+          "name": "Kernel and domain app tests",
+          "cohort_within_group": 1,
+          "reported_tests": 964,
+          "duration_seconds": 391.174,
+          "terminal_summary": "OK (skipped=61)",
+          "skipped": 61,
+          "errors": 0,
+          "failures": 0,
+          "passed": 903
+        },
+        {
+          "name": "Pharmacy authorization and multipart preservation contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 20,
+          "duration_seconds": 0.595,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 20
+        },
+        {
+          "name": "Promoted domain app and architecture contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 1731,
+          "duration_seconds": 461.257,
+          "terminal_summary": "OK (skipped=166)",
+          "skipped": 166,
+          "errors": 0,
+          "failures": 0,
+          "passed": 1565
+        },
+        {
+          "name": "Public hub editorial and community contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 31,
+          "duration_seconds": 2.579,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 31
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 16,
+          "duration_seconds": 0.215,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 16,
+          "command": "python -m unittest attendance_tests.test_attendance_credentials"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 2,
+          "reported_tests": 15,
+          "duration_seconds": 0.23,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 15,
+          "command": "python -m unittest attendance_tests.test_attendance_eligibility"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 3,
+          "reported_tests": 13,
+          "duration_seconds": 0.338,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 13,
+          "command": "python -m unittest attendance_tests.test_attendance_transitions"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 4,
+          "reported_tests": 7,
+          "duration_seconds": 0.478,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 7,
+          "command": "python -m unittest attendance_tests.test_attendance_api"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 5,
+          "reported_tests": 10,
+          "duration_seconds": 0.315,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 10,
+          "command": "python -m unittest attendance_tests.test_kiosk_pairing_code"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 6,
+          "reported_tests": 7,
+          "duration_seconds": 0.152,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 7,
+          "command": "python -m unittest attendance_tests.test_kiosk_qr_pin_security"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 7,
+          "reported_tests": 25,
+          "duration_seconds": 0.78,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 25,
+          "command": "python -m unittest attendance_tests.test_kiosk_offline_protocol"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 8,
+          "reported_tests": 3,
+          "duration_seconds": 0.327,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 3,
+          "command": "python -m unittest attendance_tests.test_kiosk_release_blockers"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 9,
+          "reported_tests": 36,
+          "duration_seconds": 1.016,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 36,
+          "command": "python -m unittest attendance_tests.test_pr201_b29_kiosk"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 10,
+          "reported_tests": 7,
+          "duration_seconds": 0.35,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 7,
+          "command": "python -m unittest attendance_tests.test_kiosk_staff_breaks"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 11,
+          "reported_tests": 4,
+          "duration_seconds": 0.245,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 4,
+          "command": "python -m unittest attendance_tests.test_pharmacy_pin_scope"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 12,
+          "reported_tests": 11,
+          "duration_seconds": 0.469,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 11,
+          "command": "python -m unittest attendance_tests.test_worker_pin_setup"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 13,
+          "reported_tests": 5,
+          "duration_seconds": 0.009,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 5,
+          "command": "python -m unittest attendance_tests.test_security_boundaries"
+        },
+        {
+          "name": "Attendance and kiosk contracts",
+          "cohort_within_group": 14,
+          "reported_tests": 1,
+          "duration_seconds": 0.374,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 1,
+          "command": "python -m unittest attendance_tests.test_roster_worker_actions.RosterWorkerActionsTests.test_acknowledgement_action_available_only_on_published_week"
+        },
+        {
+          "name": "Workforce and finance contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 547,
+          "duration_seconds": 40.758,
+          "terminal_summary": "OK (skipped=69)",
+          "skipped": 69,
+          "errors": 0,
+          "failures": 0,
+          "passed": 478
+        },
+        {
+          "name": "Isolated finance API contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 57,
+          "duration_seconds": 0.971,
+          "terminal_summary": "OK (skipped=8)",
+          "skipped": 8,
+          "errors": 0,
+          "failures": 0,
+          "passed": 49
+        },
+        {
+          "name": "Withdrawn-post sharing and producer contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 9,
+          "duration_seconds": 1.122,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 9
+        },
+        {
+          "name": "Signal and startup contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 5,
+          "duration_seconds": 0.02,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 5
+        }
+      ],
+      "migration_drift_status": "success",
+      "migration_rehearsal_status": "not_run",
+      "receipt": "shared-backend.json",
+      "receipt_sha256": "0dcffad413c01c589b3c86773f63b1ddb4e217ce2a32cea4b741b3c23d6217de"
+    },
+    {
+      "lane": "shared-postgres",
+      "run_id": 46512039580,
+      "job_id": 142177658085,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177658085",
+      "actual_checkout_shas": [
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "PostgreSQL withdrawn-post sharing and producer contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 9,
+          "duration_seconds": 1.23,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 9
+        },
+        {
+          "name": "PostgreSQL concurrency contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 2126,
+          "duration_seconds": 950.847,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 2126
+        }
+      ],
+      "migration_drift_status": "not_run",
+      "migration_rehearsal_status": "success",
+      "receipt": "shared-postgres.json",
+      "receipt_sha256": "f53dd5fccb4a74955fc4dceedbee48e472d054de0f8840540b43cf5cebbc683d"
+    },
+    {
+      "lane": "serializers-sqlite",
+      "run_id": 46512037950,
+      "job_id": 142177653015,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037950/job/142177653015",
+      "actual_checkout_shas": [
+        "2dda5d155c578cf191db422968598e6308ef23d8"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "Serializer contracts and affected domain suites",
+          "cohort_within_group": 1,
+          "reported_tests": 1840,
+          "duration_seconds": 159.261,
+          "terminal_summary": "OK (skipped=205)",
+          "skipped": 205,
+          "errors": 0,
+          "failures": 0,
+          "passed": 1635
+        }
+      ],
+      "migration_drift_status": "success",
+      "migration_rehearsal_status": "not_run",
+      "receipt": "serializers-sqlite.json",
+      "receipt_sha256": "0c2118573ec570c853a47b48f5f0c715004370794b314434a71d116faafd95b8"
+    },
+    {
+      "lane": "serializers-postgres",
+      "run_id": 46512037950,
+      "job_id": 142177652952,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037950/job/142177652952",
+      "actual_checkout_shas": [
+        "2dda5d155c578cf191db422968598e6308ef23d8"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "Serializer contracts and affected domain suites",
+          "cohort_within_group": 1,
+          "reported_tests": 1840,
+          "duration_seconds": 656.036,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 1840
+        }
+      ],
+      "migration_drift_status": "success",
+      "migration_rehearsal_status": "not_run",
+      "receipt": "serializers-postgres.json",
+      "receipt_sha256": "7d89ab4db13e88886bc8cb7a818eacf49161b37fcdf6990e9f925b4aac268b6d"
+    },
+    {
+      "lane": "finalization-sqlite",
+      "run_id": 46512037886,
+      "job_id": 142177652085,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037886/job/142177652085",
+      "actual_checkout_shas": [
+        "2dda5d155c578cf191db422968598e6308ef23d8"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "Roster HTTP identity and publication contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 77,
+          "duration_seconds": 2.898,
+          "terminal_summary": "OK (skipped=9)",
+          "skipped": 9,
+          "errors": 0,
+          "failures": 0,
+          "passed": 68
+        },
+        {
+          "name": "attendance_tests.test_roster_api",
+          "cohort_within_group": 1,
+          "reported_tests": 3,
+          "duration_seconds": 1.522,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 3
+        },
+        {
+          "name": "attendance_tests.test_roster_v2_acceptance",
+          "cohort_within_group": 2,
+          "reported_tests": 9,
+          "duration_seconds": 2.383,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 9
+        },
+        {
+          "name": "attendance_tests.test_roster_safety_regression",
+          "cohort_within_group": 3,
+          "reported_tests": 9,
+          "duration_seconds": 1.03,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 9
+        }
+      ],
+      "migration_drift_status": "success",
+      "migration_rehearsal_status": "not_run",
+      "receipt": "finalization-sqlite.json",
+      "receipt_sha256": "d0f263bd76065188063938195d96a59e651af2a4e29fffd072c3054e49cf3d9d"
+    },
+    {
+      "lane": "finalization-postgres",
+      "run_id": 46512037886,
+      "job_id": 142177652490,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037886/job/142177652490",
+      "actual_checkout_shas": [
+        "2dda5d155c578cf191db422968598e6308ef23d8"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "Roster HTTP identity and publication contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 77,
+          "duration_seconds": 14.288,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 77
+        }
+      ],
+      "migration_drift_status": "success",
+      "migration_rehearsal_status": "not_run",
+      "receipt": "finalization-postgres.json",
+      "receipt_sha256": "3abe7389846ff336c3dfae8d78675d961f3ab882a1ac16a909bc74ddd54c44b7"
+    },
+    {
+      "lane": "sdk-browser-production",
+      "run_id": 46512038041,
+      "job_id": 142177653598,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038041/job/142177653598",
+      "actual_checkout_shas": [
+        "2dda5d155c578cf191db422968598e6308ef23d8"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "Container startup/PDF contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 4,
+          "duration_seconds": 0.784,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 4
+        },
+        {
+          "name": "Actual SDK/browser synthetic acceptance",
+          "cohort_within_group": 2,
+          "reported_tests": 2,
+          "duration_seconds": 1.881,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 2
+        }
+      ],
+      "migration_drift_status": "not_run",
+      "migration_rehearsal_status": "not_run",
+      "receipt": "sdk-browser-production.json",
+      "receipt_sha256": "e71e9609625e16267aa5f9c828634678d950c54c03e0264cf872d2c6172571e4"
+    },
+    {
+      "lane": "sdk-browser-development",
+      "run_id": 46512038041,
+      "job_id": 142177653416,
+      "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038041/job/142177653416",
+      "actual_checkout_shas": [
+        "2dda5d155c578cf191db422968598e6308ef23d8"
+      ],
+      "conclusion": "success",
+      "cohorts": [
+        {
+          "name": "Container startup/PDF contracts",
+          "cohort_within_group": 1,
+          "reported_tests": 4,
+          "duration_seconds": 0.835,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 4
+        },
+        {
+          "name": "Actual SDK/browser synthetic acceptance",
+          "cohort_within_group": 2,
+          "reported_tests": 2,
+          "duration_seconds": 1.95,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "errors": 0,
+          "failures": 0,
+          "passed": 2
+        }
+      ],
+      "migration_drift_status": "not_run",
+      "migration_rehearsal_status": "not_run",
+      "receipt": "sdk-browser-development.json",
+      "receipt_sha256": "8c66eeb4d273ca1fb1100ee6a56dde97937b0bae1435dfeb832ba8b1094136db"
+    }
+  ],
+  "repaired_attendance_gate": {
+    "job_id": 142177657752,
+    "independent_subprocess_cohorts": 14,
+    "all_successful": true,
+    "all_zero_skips": true,
+    "cohorts": [
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 1,
+        "reported_tests": 16,
+        "duration_seconds": 0.215,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 16,
+        "command": "python -m unittest attendance_tests.test_attendance_credentials"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 2,
+        "reported_tests": 15,
+        "duration_seconds": 0.23,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 15,
+        "command": "python -m unittest attendance_tests.test_attendance_eligibility"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 3,
+        "reported_tests": 13,
+        "duration_seconds": 0.338,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 13,
+        "command": "python -m unittest attendance_tests.test_attendance_transitions"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 4,
+        "reported_tests": 7,
+        "duration_seconds": 0.478,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 7,
+        "command": "python -m unittest attendance_tests.test_attendance_api"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 5,
+        "reported_tests": 10,
+        "duration_seconds": 0.315,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 10,
+        "command": "python -m unittest attendance_tests.test_kiosk_pairing_code"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 6,
+        "reported_tests": 7,
+        "duration_seconds": 0.152,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 7,
+        "command": "python -m unittest attendance_tests.test_kiosk_qr_pin_security"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 7,
+        "reported_tests": 25,
+        "duration_seconds": 0.78,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 25,
+        "command": "python -m unittest attendance_tests.test_kiosk_offline_protocol"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 8,
+        "reported_tests": 3,
+        "duration_seconds": 0.327,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 3,
+        "command": "python -m unittest attendance_tests.test_kiosk_release_blockers"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 9,
+        "reported_tests": 36,
+        "duration_seconds": 1.016,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 36,
+        "command": "python -m unittest attendance_tests.test_pr201_b29_kiosk"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 10,
+        "reported_tests": 7,
+        "duration_seconds": 0.35,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 7,
+        "command": "python -m unittest attendance_tests.test_kiosk_staff_breaks"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 11,
+        "reported_tests": 4,
+        "duration_seconds": 0.245,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 4,
+        "command": "python -m unittest attendance_tests.test_pharmacy_pin_scope"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 12,
+        "reported_tests": 11,
+        "duration_seconds": 0.469,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 11,
+        "command": "python -m unittest attendance_tests.test_worker_pin_setup"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 13,
+        "reported_tests": 5,
+        "duration_seconds": 0.009,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 5,
+        "command": "python -m unittest attendance_tests.test_security_boundaries"
+      },
+      {
+        "name": "Attendance and kiosk contracts",
+        "cohort_within_group": 14,
+        "reported_tests": 1,
+        "duration_seconds": 0.374,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "errors": 0,
+        "failures": 0,
+        "passed": 1,
+        "command": "python -m unittest attendance_tests.test_roster_worker_actions.RosterWorkerActionsTests.test_acknowledgement_action_available_only_on_published_week"
+      }
+    ]
+  },
+  "all_four_previously_blocked_downstream_steps": [
+    {
+      "name": "Workforce and finance contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 547,
+      "duration_seconds": 40.758,
+      "terminal_summary": "OK (skipped=69)",
+      "skipped": 69,
+      "errors": 0,
+      "failures": 0,
+      "passed": 478
+    },
+    {
+      "name": "Isolated finance API contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 57,
+      "duration_seconds": 0.971,
+      "terminal_summary": "OK (skipped=8)",
+      "skipped": 8,
+      "errors": 0,
+      "failures": 0,
+      "passed": 49
+    },
+    {
+      "name": "Withdrawn-post sharing and producer contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 9,
+      "duration_seconds": 1.122,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 9
+    },
+    {
+      "name": "Signal and startup contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 5,
+      "duration_seconds": 0.02,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 5
+    }
+  ],
+  "automatic_cancellation_pg_cases": {
+    "receipt": "cancellation-postgres-registration.json",
+    "receipt_sha256": "95de2e62ec357542a2ab78505e9e171e54c0c4b22a9f39d2ce8ec8695bffc36c",
+    "status": "Included in the fresh hosted PostgreSQL command containing 2126 cases, zero skips; no local supplemental execution substituted."
+  },
+  "skip_reconciliation": {
+    "mapping": "skip-map.json",
+    "mapping_sha256": "5bad296096233177b49acf5605fec5cd0cbe0306cf812564dd52c2612aa374c1",
+    "cohorts": [
+      {
+        "lane": "shared-backend",
+        "cohort": "Auth and account contracts",
+        "reported_tests": 645,
+        "observed_skips": 38,
+        "reason_counts": {
+          "Real PostgreSQL contact/identity contention": 3,
+          "Real PostgreSQL locks required": 3,
+          "Requires PostgreSQL independent connections and row locks.": 1,
+          "Requires PostgreSQL row locks": 7,
+          "Requires PostgreSQL row locks and independent connections.": 4,
+          "Requires PostgreSQL row locks and independent database connections.": 3,
+          "Requires independent PostgreSQL connections and row locks.": 2,
+          "Requires independent PostgreSQL row locks.": 3,
+          "Requires real PostgreSQL row locks.": 3,
+          "Requires real User/FK waits": 9
+        },
+        "companion_counts": {
+          "shared-postgres:PostgreSQL concurrency contracts": 38
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Notification preference isolation and quiet-hours contracts",
+        "reported_tests": 68,
+        "observed_skips": 3,
+        "reason_counts": {
+          "Requires independent PostgreSQL row locks.": 3
+        },
+        "companion_counts": {
+          "shared-postgres:PostgreSQL concurrency contracts": 3
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Saved availability and professional QR contact isolation contracts",
+        "reported_tests": 17,
+        "observed_skips": 3,
+        "reason_counts": {
+          "Requires independent PostgreSQL connections and row locks.": 3
+        },
+        "companion_counts": {
+          "shared-postgres:PostgreSQL concurrency contracts": 3
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Package C private calendar and support contracts",
+        "reported_tests": 54,
+        "observed_skips": 4,
+        "reason_counts": {
+          "Real PostgreSQL concurrency contract": 1,
+          "Row-lock behavior requires PostgreSQL": 3
+        },
+        "companion_counts": {
+          "shared-postgres:PostgreSQL concurrency contracts": 4
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Marketplace contracts",
+        "reported_tests": 185,
+        "observed_skips": 21,
+        "reason_counts": {
+          "Agreement/reservation races require real PostgreSQL row locks.": 2,
+          "Different source/receiving actors need the common PostgreSQL stock lock.": 1,
+          "Genuine listing/exchange serialization requires PostgreSQL.": 3,
+          "PostgreSQL row locks required.": 10,
+          "Real PostgreSQL row locks required.": 3,
+          "Real PostgreSQL uniqueness and row locks required.": 1,
+          "Real outbox and SMTP claims require PostgreSQL row locks.": 1
+        },
+        "companion_counts": {
+          "shared-postgres:PostgreSQL concurrency contracts": 21
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Membership, engagement and invoice contracts",
+        "reported_tests": 157,
+        "observed_skips": 2,
+        "reason_counts": {
+          "Requires migrated PostgreSQL independent row locks.": 2
+        },
+        "companion_counts": {
+          "shared-postgres:PostgreSQL concurrency contracts": 2
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Kernel and domain app tests",
+        "reported_tests": 964,
+        "observed_skips": 61,
+        "reason_counts": {
+          "No real clamd configured for acceptance": 1,
+          "PostgreSQL constraint/lock semantics required": 8,
+          "PostgreSQL row locks required.": 2,
+          "PostgreSQL row-lock/constraint semantics required.": 10,
+          "Real PostgreSQL concurrency contract": 1,
+          "Real PostgreSQL inbox/erasure contention": 6,
+          "Real PostgreSQL row locks are required.": 3,
+          "Requires independent PostgreSQL connections and row locks.": 3,
+          "Requires independent PostgreSQL transactions and row locks.": 7,
+          "Requires migrated PostgreSQL and independent row locks.": 4,
+          "Requires migrated PostgreSQL cover and row locks.": 2,
+          "Requires real PostgreSQL row-lock waiting.": 3,
+          "Requires real PostgreSQL row/FK locks.": 7,
+          "Row-lock behavior requires PostgreSQL": 3,
+          "Row-lock evidence requires PostgreSQL": 1
+        },
+        "companion_counts": {
+          "isolated-live-clamav": 1,
+          "shared-postgres:PostgreSQL concurrency contracts": 60
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Promoted domain app and architecture contracts",
+        "reported_tests": 1731,
+        "observed_skips": 166,
+        "reason_counts": {
+          "Actual AHPRA provider contention requires PostgreSQL.": 7,
+          "Actual draft commit and User waits require PostgreSQL.": 6,
+          "Actual provider/profile row-lock waits require PostgreSQL.": 4,
+          "Database doesn't support feature(s): has_select_for_update": 2,
+          "PostgreSQL durable email claim race": 1,
+          "PostgreSQL row locking required.": 1,
+          "PostgreSQL separate-connection draft races": 3,
+          "PostgreSQL separate-connection replay races": 3,
+          "PostgreSQL separate-connection withdrawal races": 4,
+          "Provider handover requires actual PostgreSQL locks.": 2,
+          "Real PostgreSQL NOWAIT locks required.": 1,
+          "Real PostgreSQL User row locking required.": 3,
+          "Real PostgreSQL admin authority contention": 9,
+          "Real PostgreSQL booking-note interleavings": 7,
+          "Real PostgreSQL cancellation contention": 5,
+          "Real PostgreSQL claim creation contention": 8,
+          "Real PostgreSQL claim/foundation contention": 8,
+          "Real PostgreSQL foundation administration contention": 12,
+          "Real PostgreSQL foundation authority contention": 9,
+          "Real PostgreSQL manager decision contention": 4,
+          "Real PostgreSQL organization API contention": 12,
+          "Real PostgreSQL posting row-lock interleavings": 6,
+          "Real PostgreSQL profile/identity contention": 2,
+          "Real PostgreSQL remaining-work contention and schema proof": 6,
+          "Real PostgreSQL user/consent row locks": 1,
+          "Real claim delivery/account contention": 4,
+          "Reminder deduplication uses PostgreSQL Shift row locks": 1,
+          "Requires PostgreSQL row locks": 6,
+          "Requires PostgreSQL row-lock contention": 6,
+          "Requires independent PostgreSQL connections and row locks.": 6,
+          "Requires independent PostgreSQL transactions and row locks.": 1,
+          "Requires real PostgreSQL locks and independent transactions.": 4,
+          "Requires real PostgreSQL transactions and Shift row locks.": 1,
+          "Requires real PostgreSQL transactions and participant row locks.": 1,
+          "Requires real PostgreSQL transactions and row locks.": 7,
+          "Run the dedicated synthetic SDK/browser gate.": 2,
+          "needs real concurrent writes: runs in the PostgreSQL job (SQLite locks the table)": 1
+        },
+        "companion_counts": {
+          "sdk-browser-production and sdk-browser-development": 2,
+          "shared-postgres:PostgreSQL concurrency contracts": 164
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Workforce and finance contracts",
+        "reported_tests": 547,
+        "observed_skips": 69,
+        "reason_counts": {
+          "Actual PostgreSQL uniqueness/row-lock concurrency is required.": 2,
+          "Consent transfer concurrency requires PostgreSQL": 2,
+          "Opposing recipient FKs require PostgreSQL row locks": 1,
+          "Real PostgreSQL row locks and independent connections required": 3,
+          "Real PostgreSQL row-lock acceptance": 3,
+          "Requires PostgreSQL row locks": 2,
+          "Requires PostgreSQL row locks.": 2,
+          "Requires independent PostgreSQL connections and row locks.": 6,
+          "Requires independent PostgreSQL row locks and commits.": 1,
+          "Requires independent PostgreSQL transactions and row locks.": 6,
+          "Requires migrated cover acceptance fixtures": 2,
+          "Requires real PostgreSQL row locks and independent transactions.": 6,
+          "Separate-connection PostgreSQL row-lock proof": 4,
+          "Use the isolated finance contract settings.": 29
+        },
+        "companion_counts": {
+          "shared-backend:Isolated finance API contracts": 29,
+          "shared-postgres:PostgreSQL concurrency contracts": 40
+        }
+      },
+      {
+        "lane": "shared-backend",
+        "cohort": "Isolated finance API contracts",
+        "reported_tests": 57,
+        "observed_skips": 8,
+        "reason_counts": {
+          "Needs the full project apps (admin, users, onboarding).": 5,
+          "Requires production invoice and pharmacy models.": 3
+        },
+        "companion_counts": {
+          "shared-backend:Workforce and finance contracts": 8
+        }
+      },
+      {
+        "lane": "finalization-sqlite",
+        "cohort": "Roster HTTP identity and publication contracts",
+        "reported_tests": 77,
+        "observed_skips": 9,
+        "reason_counts": {
+          "Actual PostgreSQL uniqueness/row-lock concurrency is required.": 2,
+          "Requires independent PostgreSQL transactions and row locks.": 2,
+          "Requires real PostgreSQL row locks and independent transactions.": 5
+        },
+        "companion_counts": {
+          "finalization-postgres": 9
+        }
+      },
+      {
+        "lane": "serializers-sqlite",
+        "cohort": "Serializer contracts and affected domain suites",
+        "reported_tests": 1840,
+        "observed_skips": 205,
+        "reason_counts": {
+          "Actual PostgreSQL uniqueness/row-lock concurrency is required.": 2,
+          "Consent transfer concurrency requires PostgreSQL": 2,
+          "Cover terms authority contracts require PostgreSQL.": 25,
+          "Database doesn't support feature(s): has_select_for_update": 2,
+          "Explicit PostgreSQL User/participant/Shift row-lock predicate; reviewed source guard.": 5,
+          "Opposing recipient FKs require PostgreSQL row locks": 1,
+          "PostgreSQL durable email claim race": 1,
+          "PostgreSQL row locking required.": 1,
+          "PostgreSQL separate-connection draft races": 3,
+          "PostgreSQL separate-connection replay races": 3,
+          "PostgreSQL separate-connection withdrawal races": 4,
+          "Real PostgreSQL admin authority contention": 9,
+          "Real PostgreSQL booking-note interleavings": 7,
+          "Real PostgreSQL cancellation contention": 5,
+          "Real PostgreSQL claim creation contention": 8,
+          "Real PostgreSQL claim/foundation contention": 8,
+          "Real PostgreSQL foundation administration contention": 12,
+          "Real PostgreSQL foundation authority contention": 9,
+          "Real PostgreSQL manager decision contention": 4,
+          "Real PostgreSQL organization API contention": 12,
+          "Real PostgreSQL posting row-lock interleavings": 6,
+          "Real PostgreSQL remaining-work contention and schema proof": 6,
+          "Real PostgreSQL row locks and independent connections required": 3,
+          "Real PostgreSQL row-lock acceptance": 3,
+          "Real PostgreSQL user/consent row locks": 1,
+          "Real claim delivery/account contention": 4,
+          "Reminder deduplication uses PostgreSQL Shift row locks": 1,
+          "Requires PostgreSQL row locks": 8,
+          "Requires PostgreSQL row locks.": 2,
+          "Requires PostgreSQL worker row locks and independent connections.": 3,
+          "Requires actual separate-connection PostgreSQL row locks.": 3,
+          "Requires independent PostgreSQL connections and row locks.": 6,
+          "Requires independent PostgreSQL row locks and commits.": 1,
+          "Requires independent PostgreSQL transactions and row locks.": 7,
+          "Requires migrated cover acceptance fixtures": 2,
+          "Requires real PostgreSQL locks and independent transactions.": 4,
+          "Requires real PostgreSQL row locks and independent transactions.": 6,
+          "Requires real PostgreSQL transactions and row locks.": 7,
+          "Separate-connection PostgreSQL row-lock proof": 4,
+          "Unbooked locum approval contracts require PostgreSQL.": 5
+        },
+        "companion_counts": {
+          "serializers-postgres": 205
+        }
+      }
+    ],
+    "unmatched_cases": [],
+    "scanner": {
+      "receipt": "../scanner-review/independent-review.json",
+      "sanitized_summary_sha256": "09a66c65f9792cfb93bf90d96c0ae3c21442b466b82e66f4c0d3694798a62732",
+      "authoritative_original_artifact_sha256": "22570de89a3e140de0ccf1d1e924938a5b1621eff811acc1311b6207539dc1a9",
+      "run_id": 46512674610,
+      "job_id": 142179874150,
+      "result": {
+        "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+        "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+        "workflow_commit": "bb73f782e72eb72bf13d6169bca7dcfa7809bcc2",
+        "test_id": "chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured",
+        "settings": "core.contract_test_settings",
+        "ran": 1,
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "duration_seconds": 0.014,
+        "database_created": false,
+        "test_timeout_seconds": 5,
+        "assertions_unchanged": true
+      },
+      "scope": "Actual isolated ClamAV protocol evidence using pinned definitions; no deployed-scanner or signature-freshness claim."
+    },
+    "sdk_browser_scope": "Both exact SDK/browser methods passed in the production and development container companions; intercepted synthetic DOM, no live provider claim."
+  },
+  "scope_limits": "This is backend and companion-gate evidence; it does not itself certify native journeys, physical devices, staging or real providers."
+}

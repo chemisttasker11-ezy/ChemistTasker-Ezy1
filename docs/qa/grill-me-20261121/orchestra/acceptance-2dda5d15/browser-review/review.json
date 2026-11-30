@@ -1,0 +1,526 @@
+{
+  "source": {
+    "commit": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032"
+  },
+  "run_id": 46512037927,
+  "conclusion": "success",
+  "jobs": {
+    "vite_playwright": {
+      "job_id": 142177652657,
+      "stats": {
+        "total": 251,
+        "expected": 221,
+        "unexpected": 0,
+        "flaky": 0,
+        "skipped": 30,
+        "ok": true
+      },
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "skipped": [
+        {
+          "title": "invoices light 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "invoice-review light 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-overview light 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-settings light 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "chat light 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "shift-filters light 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "invoices dark 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "invoice-review dark 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-overview dark 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-settings dark 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "chat dark 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "shift-filters dark 390px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "invoices light 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "invoice-review light 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-overview light 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-settings light 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "chat light 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "shift-filters light 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "invoices dark 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "invoice-review dark 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-overview dark 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "pharmacy-settings dark 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "chat dark 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "shift-filters dark 1440px keeps its appearance",
+          "file": "frontend-appearance.spec.mjs",
+          "reason": [
+            "Run the appearance suite on Windows against the captured Windows baselines."
+          ]
+        },
+        {
+          "title": "real Vite dashboard logo navigates to running Next public home",
+          "file": "frontend-next-live.spec.mjs",
+          "reason": [
+            "Only run with live Next server in vite-to-next-live CI job"
+          ]
+        },
+        {
+          "title": "seeded Next login preserves the return destination and real candidate work profiles",
+          "file": "frontend-seeded-acceptance.spec.mjs",
+          "reason": [
+            "Requires the disposable seeded backend and live Next/Vite servers."
+          ]
+        },
+        {
+          "title": "Next public board preserves server ranking and sends organisation, search, role and urgency filters",
+          "file": "frontend-seeded-acceptance.spec.mjs",
+          "reason": [
+            "Requires a live isolated Next server."
+          ]
+        },
+        {
+          "title": "login as A restores A drafts after logout; login as B shows none of them",
+          "file": "frontend-smoke.spec.mjs",
+          "reason": [
+            "hub pages are served by the Next app"
+          ]
+        },
+        {
+          "title": "login with reaction-only hub access cannot open a post or comment composer",
+          "file": "frontend-smoke.spec.mjs",
+          "reason": [
+            "hub pages are served by the Next app"
+          ]
+        },
+        {
+          "title": "cross-tab login drops A's identity and draft while the check is slow and after it fails",
+          "file": "frontend-smoke.spec.mjs",
+          "reason": [
+            "hub pages are served by the Next app"
+          ]
+        }
+      ],
+      "reverse_login_case": [
+        {
+          "title": "real Vite login announces account change to an already-open tab",
+          "outcome": "expected"
+        }
+      ]
+    },
+    "windows_appearance": {
+      "job_id": 142177652888,
+      "stats": {
+        "total": 24,
+        "expected": 24,
+        "unexpected": 0,
+        "flaky": 0,
+        "skipped": 0,
+        "ok": true
+      },
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "skipped": [],
+      "reverse_login_case": [],
+      "candidate_duration_seconds": 38.3,
+      "separate_approved_main_capture": {
+        "passed": 24,
+        "duration_seconds": 49.3,
+        "source": "25ef200f0c32b2b6fc764a4d05a648b604038794",
+        "not_counted_as_candidate_tests": true
+      }
+    },
+    "live_next": {
+      "job_id": 142177652150,
+      "next_login": {
+        "passed": 22,
+        "skipped": 1,
+        "failed": 0
+      },
+      "navigation": {
+        "stats": {
+          "total": 1,
+          "expected": 1,
+          "unexpected": 0,
+          "flaky": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+        "skipped": [],
+        "reverse_login_case": []
+      },
+      "three_next_hub_cases_executed": true
+    },
+    "proposed_shift_centre_capture": {
+      "job_id": 142177652633,
+      "passed": 4,
+      "duration_seconds": 27.1,
+      "approval": false
+    },
+    "wiring_evidence": {
+      "job_id": 142177653150,
+      "changed_pages": 65,
+      "removed_global_entries": 7,
+      "added_global_entries": 122,
+      "migrated_copy_drift_entries": 45,
+      "interpretation": "Informational main-to-candidate change inventory; workflow success does not establish that the inventory is empty or approve each change."
+    }
+  },
+  "artifacts": [
+    {
+      "id": 15424040510,
+      "name": "vite-playwright-artifacts",
+      "bytes": 455278,
+      "sha256": "3e5ad3632dbd193a218cdd6de324d36574f5c766bf5851616f90e512f9bc52e0",
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "sha256_independently_verified": true,
+      "local_archive": "vite-playwright.zip"
+    },
+    {
+      "id": 15423751978,
+      "name": "frontend-main-vs-pr160-wiring",
+      "bytes": 4327,
+      "sha256": "fb6fb12dfc33f983d6abad703b146a1b6f95d36eeab94336a9549ea4aedd8722",
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "sha256_independently_verified": true,
+      "local_archive": "wiring.zip"
+    },
+    {
+      "id": 15423452876,
+      "name": "shift-centre-proposed-windows-baselines",
+      "bytes": 1238758,
+      "sha256": "332bf342cc8ea93a4fda1f15beaacee1a70a0ab9505ac7464431df028e6f46f2",
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "sha256_independently_verified": true,
+      "local_archive": "snapshots.zip"
+    },
+    {
+      "id": 15423204011,
+      "name": "approved-main-appearance-reference",
+      "bytes": 3959415,
+      "sha256": "977c0034216927aebe9935e509f359cefb5d0da3dfe7106897e57501d766128a",
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "sha256_independently_verified": true,
+      "local_archive": "approved-main.zip",
+      "workflow_source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "content_source": "25ef200f0c32b2b6fc764a4d05a648b604038794"
+    },
+    {
+      "id": 15422408712,
+      "name": "proposed-expo-skill-artwork",
+      "bytes": 134052,
+      "sha256": "aef56673f874847dad57aab404862f50b29e15047bb9247e479a3fc8b07c6d74",
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "sha256_independently_verified": true,
+      "local_archive": "artwork.zip"
+    },
+    {
+      "id": 15422233831,
+      "name": "vite-next-live-artifacts",
+      "bytes": 219248,
+      "sha256": "4aaf6f5485a27dd279f6fbd032d04a9e7ed61087a778420fde7465b3f1318a36",
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "sha256_independently_verified": true,
+      "local_archive": "live-next.zip"
+    },
+    {
+      "id": 15421993923,
+      "name": "vite-appearance-artifacts",
+      "bytes": 282335,
+      "sha256": "164ae76a593f32925af914f593ae2c234340d0a48680189b2c311559a05af0ee",
+      "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "sha256_independently_verified": true,
+      "local_archive": "appearance.zip"
+    }
+  ],
+  "images": [
+    {
+      "file": "shift-filters-dark-1440-actual.png",
+      "sha256": "8b85528c22819af877f3aeae4c9167d756e5e9a95793fc50f76c763aa7f5da1b",
+      "directly_viewed": true,
+      "finding": "BROWSER-DARK-001"
+    },
+    {
+      "file": "shift-filters-dark-390-actual.png",
+      "sha256": "7919c5c76d224314f1f7995ffd9b18a15b024be0e844a976d92aa62ba7dd20e2",
+      "directly_viewed": true,
+      "finding": "Readable within the captured viewport; no obvious overlap or horizontal clipping."
+    },
+    {
+      "file": "shift-filters-light-1440-actual.png",
+      "sha256": "1e3da4f00b155fa08192e95fd066dc0b054b6fd52304a934eb3755a1b1ebe590",
+      "directly_viewed": true,
+      "finding": "Readable within the captured viewport; no obvious overlap or horizontal clipping."
+    },
+    {
+      "file": "shift-filters-light-390-actual.png",
+      "sha256": "49c572aa3d1eb2c7cdc0e9c2de28415d729289f4a627f0446fdc14ccd2045619",
+      "directly_viewed": true,
+      "finding": "Readable within the captured viewport; no obvious overlap or horizontal clipping."
+    }
+  ],
+  "visual_finding": {
+    "pixel_region_equality": {
+      "header": true,
+      "desktop_title": true,
+      "sidebar_logo": true
+    },
+    "regions": {
+      "header": [
+        0,
+        0,
+        1440,
+        86
+      ],
+      "desktop_title": [
+        600,
+        14,
+        815,
+        75
+      ],
+      "sidebar_logo": [
+        12,
+        5,
+        148,
+        77
+      ]
+    },
+    "source_blob_equality": {
+      "frontend_web/src/layouts/DashboardTopShell.tsx": {
+        "candidate": "0e03219b4dc0d0d3d35a1b02163995a94e46bb66",
+        "approved_main": "0e03219b4dc0d0d3d35a1b02163995a94e46bb66",
+        "equal": true
+      },
+      "frontend_web/src/layouts/DashboardSideNav.tsx": {
+        "candidate": "35c6e869b710566e911dc12687dc019db08a8ecc",
+        "approved_main": "35c6e869b710566e911dc12687dc019db08a8ecc",
+        "equal": true
+      },
+      "frontend_web/src/theme/sleekTheme.tsx": {
+        "candidate": "e8e628284b8192d281dcfff8389a4b836291adf4",
+        "approved_main": "e8e628284b8192d281dcfff8389a4b836291adf4",
+        "equal": true
+      },
+      "frontend_web/src/assets/clipsnap-edit-6-1-2026.png": {
+        "candidate": "26bc3b45d43960b167aebe7f9a69b864b6bed3e7",
+        "approved_main": "26bc3b45d43960b167aebe7f9a69b864b6bed3e7",
+        "equal": true
+      }
+    },
+    "approved_main_png_sha256": "0a00e3f9d22ecf5e06ce3dfe8edd30b833feb0fe69c6e8720ade25d2098140f8",
+    "pixel_comparison_method": "Exact RGB pixel bytes; alpha-channel-only comparison is not used.",
+    "whole_image_equal": false,
+    "id": "BROWSER-DARK-001",
+    "status": "open",
+    "affected": "Desktop dark-mode workspace/page header text and sidebar logo contrast.",
+    "golden_approval": false,
+    "new_product_source_change": false,
+    "actual_theme_with_synthetic_data": true,
+    "approved_main_source": "25ef200f0c32b2b6fc764a4d05a648b604038794"
+  },
+  "proposed_artwork": {
+    "png_count": 67,
+    "different_from_tracked": [
+      "CANNABIS.png",
+      "INVENTORY_CONTROL.png"
+    ],
+    "approved_or_replaced": false
+  },
+  "skip_companions": {
+    "windows_only_24": "24 passed on same-source Windows job",
+    "next_hub_3": "Executed in same-source 22-pass Next login selection",
+    "live_navigation_1": "Separate same-source navigation test passed",
+    "seeded_2": {
+      "run_id": 46512039502,
+      "job_id": 142177657994,
+      "result": {
+        "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+        "stats": {
+          "total": 2,
+          "expected": 2,
+          "unexpected": 0,
+          "flaky": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "ci_event_commit": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+        "tests": [
+          {
+            "title": "seeded Next login preserves the return destination and real candidate work profiles",
+            "outcome": "expected",
+            "attempt_count": 1,
+            "status": [
+              "passed"
+            ],
+            "error_counts": [
+              0
+            ]
+          },
+          {
+            "title": "Next public board preserves server ranking and sends organisation, search, role and urgency filters",
+            "outcome": "expected",
+            "attempt_count": 1,
+            "status": [
+              "passed"
+            ],
+            "error_counts": [
+              0
+            ]
+          }
+        ]
+      },
+      "artifact": {
+        "id": 15423404835,
+        "sha256": "8715f21dd57636493516a2f2486d096d15705bb8fe3cc2cc50f03b20127a2b3f",
+        "sha256_independently_verified": true,
+        "members": 9,
+        "source": "2dda5d155c578cf191db422968598e6308ef23d8"
+      }
+    },
+    "reverse_vite_login_skip": "Actual Vite report marks the Vite-specific account-change broadcast case expected/passed.",
+    "grep_excluded_real_stack": "Separate F07 real Next login handoff test is outside the 251 selected and 30 skips; no current-source execution is claimed by these workflows."
+  },
+  "scope_limits": [
+    "Four captures are synthetic pharmacist zero-result Shift Centre views; they do not cover all roles/pages/populated states.",
+    "Proposed reference copies are not golden approval.",
+    "Existing desktop dark contrast finding remains open."
+  ],
+  "reviewed_at_utc": "2026-11-30T21:14:56.194165+00:00",
+  "all_30_selected_vite_skips_have_observed_fresh_companions": true,
+  "review_complete": true,
+  "image_publication": {
+    "repository_copies": false,
+    "candidate_artifact_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037927/artifacts/15423452876",
+    "approved_main_artifact_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037927/artifacts/15423204011",
+    "file_name_meaning": "Artifact image names or local inspection labels, not repository file paths.",
+    "reason": "Automatic approval review rejected repository screenshot publication on potential internal/test-data disclosure; only findings, hashes and existing artifact links are published."
+  }
+}

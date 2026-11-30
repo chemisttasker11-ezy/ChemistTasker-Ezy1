@@ -1,0 +1,29 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "scope": "Final frozen backend evidence files; no raw Docker inspection, host bindings, or runtime screenshots included.",
+  "files": {
+    "README.md": "28a1e946e35f2829c8f3fd2d0e5f38701cbb5b04562011d7856fcf08879e69dc",
+    "backend-evidence.json": "8769067c54167900f32e412267e5dde47a9bdc489b2a720bfa8e80f5d849d121",
+    "cancellation-postgres-registration.json": "95de2e62ec357542a2ab78505e9e171e54c0c4b22a9f39d2ce8ec8695bffc36c",
+    "finalization-postgres-log-excerpt.txt": "08ba0d4d80f730425b1e87a3d38b83ad33e6ad71356513664e3c037a39950f2e",
+    "finalization-postgres.json": "3abe7389846ff336c3dfae8d78675d961f3ab882a1ac16a909bc74ddd54c44b7",
+    "finalization-sqlite-log-excerpt.txt": "60559852123074dcfdcf5dcb24ffff300e57c8782765b002784eb5ea714b4872",
+    "finalization-sqlite.json": "d0f263bd76065188063938195d96a59e651af2a4e29fffd072c3054e49cf3d9d",
+    "sdk-browser-development-log-excerpt.txt": "03923e6c0561c05a7cc6919b5d019705074998a09a4d2e31f3b10fdd6e72629a",
+    "sdk-browser-development.json": "8c66eeb4d273ca1fb1100ee6a56dde97937b0bae1435dfeb832ba8b1094136db",
+    "sdk-browser-production-log-excerpt.txt": "ea5a5f8a5ab18bd45c40b770781be7575971acee00ba9087974b38f02aec0601",
+    "sdk-browser-production.json": "e71e9609625e16267aa5f9c828634678d950c54c03e0264cf872d2c6172571e4",
+    "serializers-postgres-log-excerpt.txt": "b9444cda706e9c06097b993d30c23c2fc0dea22eecfcc50c483d66ce963744f4",
+    "serializers-postgres.json": "7d89ab4db13e88886bc8cb7a818eacf49161b37fcdf6990e9f925b4aac268b6d",
+    "serializers-sqlite-log-excerpt.txt": "e8709189cd3ca239f06a0365588e28d76d5edeac504868b094a3f172fa2efa4a",
+    "serializers-sqlite.json": "0c2118573ec570c853a47b48f5f0c715004370794b314434a71d116faafd95b8",
+    "shared-backend-log-excerpt.txt": "f7e38c31eeb31280f1acc0053d08b1a98a742b725a3cc399aba20f23e025feb1",
+    "shared-backend.json": "0dcffad413c01c589b3c86773f63b1ddb4e217ce2a32cea4b741b3c23d6217de",
+    "shared-postgres-log-excerpt.txt": "bf3147c3d09457e09123badcfcd548a1df31421793b398cc900cb4e8383d9584",
+    "shared-postgres.json": "f53dd5fccb4a74955fc4dceedbee48e472d054de0f8840540b43cf5cebbc683d",
+    "skip-map.json": "5bad296096233177b49acf5605fec5cd0cbe0306cf812564dd52c2612aa374c1",
+    "skip-predicate-source-bindings.json": "1df5bcf7684174da853e54305e72c8b246e31bc742220734df27280d310449ab",
+    "source-verification.json": "54ad4ccf17d6cecfd1a3e0b69d0c20bdcc7cb5bb44eb5ffee183887aa2cbb2f8"
+  }
+}

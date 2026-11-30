@@ -1,0 +1,615 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "run_id": 46512039580,
+  "job_id": 142177657752,
+  "lane": "shared-backend",
+  "name": "backend",
+  "status": "completed",
+  "conclusion": "success",
+  "run_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580",
+  "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177657752",
+  "actual_checkout_shas": [
+    "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+  ],
+  "merge_tree_verification": "source-verification.json",
+  "migration_drift_passed": true,
+  "migration_drift_status": "success",
+  "migration_rehearsal_status": "not_run",
+  "cohorts": [
+    {
+      "name": "Staging deployment safety contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 60,
+      "duration_seconds": 111.59,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 60
+    },
+    {
+      "name": "Staging runtime resource and log contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 6,
+      "duration_seconds": 0.41,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 6
+    },
+    {
+      "name": "Staging asset proxy compression",
+      "cohort_within_group": 1,
+      "reported_tests": 2,
+      "duration_seconds": 3.264,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 2
+    },
+    {
+      "name": "Staging refresh gateway preflight contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 1,
+      "duration_seconds": 0.406,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 1
+    },
+    {
+      "name": "Auth and account contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 645,
+      "duration_seconds": 41.375,
+      "terminal_summary": "OK (skipped=38)",
+      "skipped": 38,
+      "errors": 0,
+      "failures": 0,
+      "passed": 607
+    },
+    {
+      "name": "Bounded notification outage contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 3,
+      "duration_seconds": 0.199,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 3
+    },
+    {
+      "name": "Versioned legal agreement contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 14,
+      "duration_seconds": 0.198,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 14
+    },
+    {
+      "name": "Notification preference isolation and quiet-hours contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 68,
+      "duration_seconds": 3.441,
+      "terminal_summary": "OK (skipped=3)",
+      "skipped": 3,
+      "errors": 0,
+      "failures": 0,
+      "passed": 65
+    },
+    {
+      "name": "Saved availability and professional QR contact isolation contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 17,
+      "duration_seconds": 0.368,
+      "terminal_summary": "OK (skipped=3)",
+      "skipped": 3,
+      "errors": 0,
+      "failures": 0,
+      "passed": 14
+    },
+    {
+      "name": "Package C private calendar and support contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 54,
+      "duration_seconds": 9.26,
+      "terminal_summary": "OK (skipped=4)",
+      "skipped": 4,
+      "errors": 0,
+      "failures": 0,
+      "passed": 50
+    },
+    {
+      "name": "Marketplace contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 185,
+      "duration_seconds": 18.792,
+      "terminal_summary": "OK (skipped=21)",
+      "skipped": 21,
+      "errors": 0,
+      "failures": 0,
+      "passed": 164
+    },
+    {
+      "name": "Large-module ratchet",
+      "cohort_within_group": 1,
+      "reported_tests": 5,
+      "duration_seconds": 2.884,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 5
+    },
+    {
+      "name": "Public content contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 24,
+      "duration_seconds": 1.846,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 24
+    },
+    {
+      "name": "Membership, engagement and invoice contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 157,
+      "duration_seconds": 16.341,
+      "terminal_summary": "OK (skipped=2)",
+      "skipped": 2,
+      "errors": 0,
+      "failures": 0,
+      "passed": 155
+    },
+    {
+      "name": "Real PDF rendering contract",
+      "cohort_within_group": 1,
+      "reported_tests": 2,
+      "duration_seconds": 0.49,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 2
+    },
+    {
+      "name": "Kernel and domain app tests",
+      "cohort_within_group": 1,
+      "reported_tests": 964,
+      "duration_seconds": 391.174,
+      "terminal_summary": "OK (skipped=61)",
+      "skipped": 61,
+      "errors": 0,
+      "failures": 0,
+      "passed": 903
+    },
+    {
+      "name": "Pharmacy authorization and multipart preservation contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 20,
+      "duration_seconds": 0.595,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 20
+    },
+    {
+      "name": "Promoted domain app and architecture contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 1731,
+      "duration_seconds": 461.257,
+      "terminal_summary": "OK (skipped=166)",
+      "skipped": 166,
+      "errors": 0,
+      "failures": 0,
+      "passed": 1565
+    },
+    {
+      "name": "Public hub editorial and community contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 31,
+      "duration_seconds": 2.579,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 31
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 16,
+      "duration_seconds": 0.215,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 16,
+      "command": "python -m unittest attendance_tests.test_attendance_credentials"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 2,
+      "reported_tests": 15,
+      "duration_seconds": 0.23,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 15,
+      "command": "python -m unittest attendance_tests.test_attendance_eligibility"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 3,
+      "reported_tests": 13,
+      "duration_seconds": 0.338,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 13,
+      "command": "python -m unittest attendance_tests.test_attendance_transitions"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 4,
+      "reported_tests": 7,
+      "duration_seconds": 0.478,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 7,
+      "command": "python -m unittest attendance_tests.test_attendance_api"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 5,
+      "reported_tests": 10,
+      "duration_seconds": 0.315,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 10,
+      "command": "python -m unittest attendance_tests.test_kiosk_pairing_code"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 6,
+      "reported_tests": 7,
+      "duration_seconds": 0.152,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 7,
+      "command": "python -m unittest attendance_tests.test_kiosk_qr_pin_security"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 7,
+      "reported_tests": 25,
+      "duration_seconds": 0.78,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 25,
+      "command": "python -m unittest attendance_tests.test_kiosk_offline_protocol"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 8,
+      "reported_tests": 3,
+      "duration_seconds": 0.327,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 3,
+      "command": "python -m unittest attendance_tests.test_kiosk_release_blockers"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 9,
+      "reported_tests": 36,
+      "duration_seconds": 1.016,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 36,
+      "command": "python -m unittest attendance_tests.test_pr201_b29_kiosk"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 10,
+      "reported_tests": 7,
+      "duration_seconds": 0.35,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 7,
+      "command": "python -m unittest attendance_tests.test_kiosk_staff_breaks"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 11,
+      "reported_tests": 4,
+      "duration_seconds": 0.245,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 4,
+      "command": "python -m unittest attendance_tests.test_pharmacy_pin_scope"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 12,
+      "reported_tests": 11,
+      "duration_seconds": 0.469,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 11,
+      "command": "python -m unittest attendance_tests.test_worker_pin_setup"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 13,
+      "reported_tests": 5,
+      "duration_seconds": 0.009,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 5,
+      "command": "python -m unittest attendance_tests.test_security_boundaries"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "cohort_within_group": 14,
+      "reported_tests": 1,
+      "duration_seconds": 0.374,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 1,
+      "command": "python -m unittest attendance_tests.test_roster_worker_actions.RosterWorkerActionsTests.test_acknowledgement_action_available_only_on_published_week"
+    },
+    {
+      "name": "Workforce and finance contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 547,
+      "duration_seconds": 40.758,
+      "terminal_summary": "OK (skipped=69)",
+      "skipped": 69,
+      "errors": 0,
+      "failures": 0,
+      "passed": 478
+    },
+    {
+      "name": "Isolated finance API contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 57,
+      "duration_seconds": 0.971,
+      "terminal_summary": "OK (skipped=8)",
+      "skipped": 8,
+      "errors": 0,
+      "failures": 0,
+      "passed": 49
+    },
+    {
+      "name": "Withdrawn-post sharing and producer contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 9,
+      "duration_seconds": 1.122,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 9
+    },
+    {
+      "name": "Signal and startup contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 5,
+      "duration_seconds": 0.02,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 5
+    }
+  ],
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run pip install -r backend/requirements.txt",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Django checks",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Staging deployment safety contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Staging runtime resource and log contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Staging asset proxy compression",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Staging refresh gateway preflight contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Migration drift check",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Auth and account contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Bounded notification outage contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Versioned legal agreement contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Notification preference isolation and quiet-hours contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Saved availability and professional QR contact isolation contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Package C private calendar and support contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Marketplace contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Large-module ratchet",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Public content contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Membership, engagement and invoice contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Real PDF rendering contract",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Kernel and domain app tests",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Pharmacy authorization and multipart preservation contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Promoted domain app and architecture contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Public hub editorial and community contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Attendance and kiosk contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Workforce and finance contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Isolated finance API contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Withdrawn-post sharing and producer contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Signal and startup contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "explicit_verbose_skip_reasons": {},
+  "excerpt": "shared-backend-log-excerpt.txt",
+  "excerpt_sha256": "f7e38c31eeb31280f1acc0053d08b1a98a742b725a3cc399aba20f23e025feb1",
+  "raw_log_text_sha256": "c8de6226949a4a009e7a4db0ecd626638ece095247a5f9c9b960281ce5420baf",
+  "raw_log_encoding": "UTF-8, LF-terminated retrieved job-log text",
+  "aggregate_unique_test_total": null
+}

@@ -1,0 +1,31 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "kind": "Hosted automatic PostgreSQL selection and successful complete cohort; no supplemental local pass substituted",
+  "run_id": 46512039580,
+  "job_id": 142177658085,
+  "receipt": "shared-postgres.json",
+  "label": "billing.test_subscription_cancellation_postgres",
+  "label_occurrences_in_command": 1,
+  "test_ids": [
+    "billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component",
+    "billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation"
+  ],
+  "module": "backend/billing/test_subscription_cancellation_postgres.py",
+  "module_sha256": "a7f8ee0e9e83def1c87ef6913284ec1edf48d47cbfd89c7b9bba9b4b1c661138",
+  "discovered_full_cohort": 2126,
+  "observed_full_cohort": {
+    "name": "PostgreSQL concurrency contracts",
+    "cohort_within_group": 1,
+    "reported_tests": 2126,
+    "duration_seconds": 950.847,
+    "terminal_summary": "OK",
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0,
+    "passed": 2126
+  },
+  "discovery_sha256": "067e67d5beb9c0b2ab8df92f60ef5fc5bdc0e1e31bfcc820d05d0b19191d7f44",
+  "proof_boundary": "The hosted default-verbosity log names the exact expanded command and reports all 2126 tests successful with zero skips. Individual cancellation method IDs come from same-source discovery of that exact command, not per-method verbose hosted output.",
+  "provider_boundary": "Real PostgreSQL concurrency with synthetic provider fixtures; no real financial provider mutation claimed."
+}

@@ -1,0 +1,81 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "run_id": 46512038041,
+  "job_id": 142177653598,
+  "lane": "sdk-browser-production",
+  "name": "container-Dockerfile",
+  "status": "completed",
+  "conclusion": "success",
+  "run_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038041",
+  "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038041/job/142177653598",
+  "actual_checkout_shas": [
+    "2dda5d155c578cf191db422968598e6308ef23d8"
+  ],
+  "merge_tree_verification": null,
+  "migration_drift_passed": null,
+  "cohorts": [
+    {
+      "name": "Container startup/PDF contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 4,
+      "duration_seconds": 0.784,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 4
+    },
+    {
+      "name": "Actual SDK/browser synthetic acceptance",
+      "cohort_within_group": 2,
+      "reported_tests": 2,
+      "duration_seconds": 1.881,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 2
+    }
+  ],
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Build backend from the supported repository-root context",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify installed graph, startup, PDF rendering and synthetic browser",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "explicit_verbose_skip_reasons": {},
+  "excerpt": "sdk-browser-production-log-excerpt.txt",
+  "excerpt_sha256": "ea5a5f8a5ab18bd45c40b770781be7575971acee00ba9087974b38f02aec0601",
+  "raw_log_text_sha256": "99db4c3fb39cdec046cf3960385bf9ae4808f085f63e7946681b08f044bfff40",
+  "raw_log_encoding": "UTF-8, LF-terminated retrieved job-log text",
+  "aggregate_unique_test_total": null,
+  "migration_drift_status": "not_run",
+  "migration_rehearsal_status": "not_run"
+}

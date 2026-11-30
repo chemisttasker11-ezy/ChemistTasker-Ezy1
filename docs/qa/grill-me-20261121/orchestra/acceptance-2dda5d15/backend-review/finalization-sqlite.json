@@ -1,0 +1,142 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "run_id": 46512037886,
+  "job_id": 142177652085,
+  "lane": "finalization-sqlite",
+  "name": "roster-http-sqlite",
+  "status": "completed",
+  "conclusion": "success",
+  "run_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037886",
+  "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037886/job/142177652085",
+  "actual_checkout_shas": [
+    "2dda5d155c578cf191db422968598e6308ef23d8"
+  ],
+  "merge_tree_verification": null,
+  "migration_drift_passed": true,
+  "cohorts": [
+    {
+      "name": "Roster HTTP identity and publication contracts",
+      "cohort_within_group": 1,
+      "reported_tests": 77,
+      "duration_seconds": 2.898,
+      "terminal_summary": "OK (skipped=9)",
+      "skipped": 9,
+      "errors": 0,
+      "failures": 0,
+      "passed": 68
+    },
+    {
+      "name": "attendance_tests.test_roster_api",
+      "cohort_within_group": 1,
+      "reported_tests": 3,
+      "duration_seconds": 1.522,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 3
+    },
+    {
+      "name": "attendance_tests.test_roster_v2_acceptance",
+      "cohort_within_group": 2,
+      "reported_tests": 9,
+      "duration_seconds": 2.383,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 9
+    },
+    {
+      "name": "attendance_tests.test_roster_safety_regression",
+      "cohort_within_group": 3,
+      "reported_tests": 9,
+      "duration_seconds": 1.03,
+      "terminal_summary": "OK",
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0,
+      "passed": 9
+    }
+  ],
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Initialize containers",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Record exact tested commit",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install pinned backend requirements",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Migration drift",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Roster HTTP identity and publication contracts",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Transitional roster HTTP adapters (isolated SQLite fixtures)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Stop containers",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "explicit_verbose_skip_reasons": {
+    "Requires real PostgreSQL row locks and independent transactions.": 5,
+    "Actual PostgreSQL uniqueness/row-lock concurrency is required.": 2,
+    "Requires independent PostgreSQL transactions and row locks.": 2
+  },
+  "excerpt": "finalization-sqlite-log-excerpt.txt",
+  "excerpt_sha256": "60559852123074dcfdcf5dcb24ffff300e57c8782765b002784eb5ea714b4872",
+  "raw_log_text_sha256": "764413e895fa4c680e22d52ba55a58179f540b83be3fa7ceb8ac935c2cd78b71",
+  "raw_log_encoding": "UTF-8, LF-terminated retrieved job-log text",
+  "aggregate_unique_test_total": null,
+  "migration_drift_status": "success",
+  "migration_rehearsal_status": "not_run"
+}

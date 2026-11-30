@@ -102,5 +102,38 @@
     ],
     "tree_matches_candidate": true,
     "verification": "GitHub commit API and independent Git fetch by backend reviewer"
+  },
+  "cumulative_recovery_scope": {
+    "original_source": "76407f0cf346ab3c1653000c68e4824b81aced21",
+    "original_tree": "02462a0bd0ffa4046ad7bee16b3bd67a0b5c95b9",
+    "current_source": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "changed_path_count": 17,
+    "changed_paths": [
+      ".github/workflows/native_mobile_acceptance.yml",
+      ".github/workflows/shared_core_consolidation_ci.yml",
+      "backend/attendance_tests/test_kiosk_pairing_code.py",
+      "backend/onboarding/referee_requests.py",
+      "backend/onboarding/test_referee_requests.py",
+      "docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json",
+      "docs/qa/grill-me-20261121/orchestra/IOS_CREDENTIAL_FOCUS_RECOVERY_20261201.md",
+      "docs/qa/grill-me-20261121/orchestra/PACKAGE_C_ACCEPTANCE_RECOVERY_20261201.md",
+      "frontend_mobile/.maestro/package-c-acceptance.yaml",
+      "frontend_mobile/app/login.tsx",
+      "frontend_mobile/components/OfflineBanner.tsx",
+      "frontend_mobile/components/ui/TextField.tsx",
+      "frontend_mobile/scripts/login-biometric-prompt.test.cjs",
+      "frontend_mobile/scripts/offline-banner.test.cjs",
+      "frontend_mobile/scripts/test_native_acceptance_config.py",
+      "frontend_mobile/scripts/test_package_c_native_config.py",
+      "scripts/run-staging-qa.sh"
+    ],
+    "production_source_paths": [
+      "backend/onboarding/referee_requests.py",
+      "frontend_mobile/app/login.tsx",
+      "frontend_mobile/components/OfflineBanner.tsx",
+      "frontend_mobile/components/ui/TextField.tsx"
+    ],
+    "other_changes": "Regression tests, acceptance workflows/launchers, standalone fixture schema, two generated ledger line numbers and source-bound explanation.",
+    "stack_preservation": "Original C, Package B and Package A are all ancestors of the published candidate."
   }
 }

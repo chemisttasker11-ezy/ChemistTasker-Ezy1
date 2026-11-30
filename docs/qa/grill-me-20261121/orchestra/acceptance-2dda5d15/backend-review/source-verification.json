@@ -1,0 +1,14 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "github_merge": {
+    "sha": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+    "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+    "ordered_parents": [
+      "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+      "2dda5d155c578cf191db422968598e6308ef23d8"
+    ],
+    "verified_via": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/git/commits/e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+  },
+  "scope": "Source identity only; each gate requires its own fresh execution receipt."
+}

@@ -1,0 +1,100 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "run_id": 46512037950,
+  "job_id": 142177653015,
+  "lane": "serializers-sqlite",
+  "name": "serializers-sqlite",
+  "status": "completed",
+  "conclusion": "success",
+  "run_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037950",
+  "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037950/job/142177653015",
+  "actual_checkout_shas": [
+    "2dda5d155c578cf191db422968598e6308ef23d8"
+  ],
+  "merge_tree_verification": null,
+  "migration_drift_passed": true,
+  "cohorts": [
+    {
+      "name": "Serializer contracts and affected domain suites",
+      "cohort_within_group": 1,
+      "reported_tests": 1840,
+      "duration_seconds": 159.261,
+      "terminal_summary": "OK (skipped=205)",
+      "skipped": 205,
+      "errors": 0,
+      "failures": 0,
+      "passed": 1635
+    }
+  ],
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Initialize containers",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Record exact tested commit",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install pinned backend requirements",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Migration drift",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Serializer contracts and affected domain suites",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Stop containers",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "explicit_verbose_skip_reasons": {},
+  "excerpt": "serializers-sqlite-log-excerpt.txt",
+  "excerpt_sha256": "e8709189cd3ca239f06a0365588e28d76d5edeac504868b094a3f172fa2efa4a",
+  "raw_log_text_sha256": "2968b5a17e188b70e02660102bacac703a9230b2707ad00e112a1347e7b31c40",
+  "raw_log_encoding": "UTF-8, LF-terminated retrieved job-log text",
+  "aggregate_unique_test_total": null,
+  "migration_drift_status": "success",
+  "migration_rehearsal_status": "not_run"
+}

@@ -1,0 +1,16 @@
+Workflow: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038041
+Job: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038041/job/142177653598
+Candidate: 2dda5d155c578cf191db422968598e6308ef23d8; tree 038830417a93d107b3c5e063c14e0e1a8b9fe032.
+Selected original timestamped log lines; omitted lines are not separate passes.
+
+2026-11-30T21:00:18.2021469Z HEAD is now at 2dda5d1 fix: complete Package C native and backend acceptance recovery
+2026-11-30T21:00:18.2101968Z 2dda5d155c578cf191db422968598e6308ef23d8
+2026-11-30T21:02:22.0060279Z System check identified no issues (0 silenced).
+2026-11-30T21:02:24.7857146Z System check identified no issues (0 silenced).
+2026-11-30T21:02:25.5694124Z Ran 4 tests in 0.784s
+2026-11-30T21:02:25.5694300Z OK
+2026-11-30T21:02:28.3990849Z System check identified no issues (0 silenced).
+2026-11-30T21:02:29.5255283Z test_real_browser_search_click_and_parser_reach_the_synthetic_exact_record (onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests.test_real_browser_search_click_and_parser_reach_the_synthetic_exact_record) ... ok
+2026-11-30T21:02:30.2797008Z test_real_pinned_sdk_and_browser_probe_uses_only_intercepted_synthetic_dom (onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests.test_real_pinned_sdk_and_browser_probe_uses_only_intercepted_synthetic_dom) ... ok
+2026-11-30T21:02:30.2798331Z Ran 2 tests in 1.881s
+2026-11-30T21:02:30.2798539Z OK

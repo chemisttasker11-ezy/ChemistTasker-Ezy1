@@ -1,0 +1,358 @@
+{
+  "schema_version": 1,
+  "review_state": "final_frozen_source_and_artifact_review_complete",
+  "source": {
+    "head_sha": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "tree_sha": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+    "actual_application_checkout": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "checkout_verification_steps": "Both jobs explicitly checked out the candidate and passed Verify source identity.",
+    "reusable_workflow_source_sha": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+    "reusable_workflow_tree_matches_candidate": true,
+    "source_file_sha256": {
+      ".github/workflows/native_mobile_acceptance.yml": "739817ddd74790147050fad28217d2bee41b3f1eb449c9afabf9364efef73f5b",
+      "frontend_mobile/.maestro/package-c-acceptance.yaml": "45cc70f1a2571bca940fafe7ec1bb596130f9f6a384331a61cce93a0c0dd5119",
+      "frontend_mobile/.maestro/invoice-acceptance.yaml": "01d8579389b86ad972014ca3d9c54724b42b4b1bbc32ca4ad2b99410a54e263e",
+      "frontend_mobile/app/login.tsx": "ec5908ac0cb84548233ef617a25d719a085d160ba313ee7984fab3d7ff53ae41",
+      "frontend_mobile/components/ui/TextField.tsx": "44b9db77c91ce843674f95939d1d3fb79402f853d78f7140877f77be001f4ecf",
+      "frontend_mobile/scripts/native-share-acceptance.swift": "9a9ba1a2cc03820a66e8787e5d5b080288fd7bd56ca0e231935fc3de65e28070",
+      "frontend_mobile/scripts/login-biometric-prompt.test.cjs": "e0bda185c17de0a5fe82ea7bc073e5bf801f4deabc152e35e24a9d82cbc7e712",
+      "frontend_mobile/scripts/test_native_acceptance_config.py": "e81879435f4308cf094507d42f90aca3a53e2a4eb6e932a451aecfe89bbd4872",
+      "frontend_mobile/scripts/test_package_c_native_config.py": "f2fe684a7be78808cd4413c224fd116fb851a6c3c7c2fc538e42178a00c90d8b",
+      "frontend_mobile/features/personalCalendar/PersonalCalendarScreen.tsx": "7b25ff76850dd7de93c51692ef57924a3a09733e5422f647e530f5ebc63e4e55",
+      "frontend_mobile/features/personalCalendar/device.ts": "078679bc91ca5bd0174e67fffce476217d2ac4f8656bf8b859d9ba05f22820b0",
+      "frontend_mobile/package-lock.json": "a330517a47359135adb07c0db49d4e535f67b642351762657e76ec7624892a2f",
+      "frontend_mobile/app/_layout.tsx": "75917da68faa5ac6a25b0cd70254494fc31cc3f14da33c3c51f15ab7b68acc4a"
+    }
+  },
+  "workflow": {
+    "id": 46512038373,
+    "name": "Architecture Mainline Native Full QA",
+    "path": ".github/workflows/architecture_native_full_qa.yml",
+    "head_sha": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "head_tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+    "status": "completed",
+    "conclusion": "failure",
+    "run_attempt": 1,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038373",
+    "updated_at": "2026-11-30T22:02:43Z",
+    "referenced_workflows": [
+      {
+        "path": "chemisttasker11-ezy/ChemistTasker-Ezy1/.github/workflows/native_mobile_acceptance.yml@e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+        "sha": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+        "ref": "refs/pull/281/merge"
+      }
+    ]
+  },
+  "command_count_scope": "Maestro command records include nested controls and parent runFlow records. They are not a unique test-case total.",
+  "android": {
+    "job_id": 142177654441,
+    "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038373/job/142177654441",
+    "status": "completed",
+    "conclusion": "success",
+    "artifact": {
+      "id": 15426885266,
+      "name": "native-android-diagnostics",
+      "size_bytes": 4850708,
+      "digest": "sha256:5b646d20c666eff429936b3f24c7013a293a9911c55c80886a6ed6229ef339e0",
+      "source_sha": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "run_id": 46512038373,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038373/artifacts/15426885266",
+      "archive_sha256_independently_matched": true
+    },
+    "command_receipts": [
+      {
+        "label": "common plus Package C",
+        "sha256": "6abc6128640c98ea76ac86c84e00f5f46fdf65a6ee9afdfbf253bf6c84a8477e",
+        "record_count": 195,
+        "statuses": {
+          "COMPLETED": 171,
+          "WARNED": 5,
+          "SKIPPED": 19
+        },
+        "conditional_skip_counts": [
+          {
+            "condition": {
+              "visible": {
+                "optional": false,
+                "textRegex": "Open in .*ChemistTasker.*"
+              }
+            },
+            "count": 9
+          },
+          {
+            "condition": {
+              "platform": "IOS"
+            },
+            "count": 9
+          },
+          {
+            "condition": {
+              "visible": {
+                "optional": false,
+                "textRegex": "Switch workspace. Current: Admin"
+              }
+            },
+            "count": 1
+          }
+        ],
+        "warning_counts": [
+          {
+            "selector": {
+              "optional": true,
+              "textRegex": "Not now"
+            },
+            "count": 3
+          },
+          {
+            "selector": {
+              "optional": true,
+              "textRegex": "Not Now"
+            },
+            "count": 2
+          }
+        ]
+      },
+      {
+        "label": "invoice journey",
+        "sha256": "3f8c9938fcad01780b2a2a0d342441eb94dc95edc5dd14b7b549c7f595cd6f32",
+        "record_count": 55,
+        "statuses": {
+          "COMPLETED": 52,
+          "SKIPPED": 3
+        },
+        "conditional_skip_counts": [
+          {
+            "condition": {
+              "visible": {
+                "optional": false,
+                "textRegex": "Open in .*ChemistTasker.*"
+              }
+            },
+            "count": 1
+          },
+          {
+            "condition": {
+              "platform": "IOS"
+            },
+            "count": 2
+          }
+        ],
+        "warning_counts": []
+      }
+    ],
+    "mandatory_commands_failed": 0,
+    "skip_reconciliation": "Nine absent custom-scheme dialogs, nine iOS-only branches, and one already-selected Pharmacist branch account for all 19 common/C skips. Invoice skips are one absent custom-scheme dialog and two iOS-only branches.",
+    "warning_reconciliation": "Five optional prompt-dismissal selectors were absent: three Not now and two Not Now. No required command failed.",
+    "verified_runtime_markers": [
+      "NATIVE_PACKAGE_C_DISPUTE_DECLINE_SCOPE_NO_FINANCE=PASS",
+      "NATIVE_INVOICE_REVISIONS_PDF_CAPTURED_DELIVERY=PASS",
+      "ANDROID_PREALLOCATION_MITIGATION=PASS"
+    ],
+    "continuous_renderer_evidence": {
+      "true_observations": 4,
+      "false_observations": 0,
+      "stderr_bytes": 0,
+      "final_ring_buffer_tail_bytes": 0,
+      "continuous_capture_sha256": "6e498b8385f6a2b2b055f10d689356c86b8bff687114f7fabf1eb01a0375f487",
+      "empty_stderr_and_tail_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "meaning": "Continuous capture retained startup evidence that was absent from the final ring-buffer tail."
+    },
+    "coverage_boundary": "Installed Android emulator journey with synthetic accounts/backend and captured delivery; no physical-device, staging, live-provider or production-payment claim."
+  },
+  "ios": {
+    "job_id": 142177653987,
+    "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038373/job/142177653987",
+    "status": "completed",
+    "conclusion": "failure",
+    "artifact": {
+      "id": 15427433713,
+      "name": "native-ios-diagnostics",
+      "size_bytes": 40101586,
+      "digest": "sha256:12b65b3aa22d86f3b979e3e1a33be9a02fbf388bf8d3bca3f65c3c989a2eabb4",
+      "source_sha": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "run_id": 46512038373,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512038373/artifacts/15427433713",
+      "archive_sha256_independently_matched": true
+    },
+    "command_receipts": [
+      {
+        "label": "initial custom-scheme consent",
+        "sha256": "5ab1696c4c7abb7870cfcea06bd15c1bf3f92fb97331ae1524828bdf0c8e27f7",
+        "record_count": 7,
+        "statuses": {
+          "COMPLETED": 7
+        },
+        "conditional_skip_counts": [],
+        "warning_counts": []
+      },
+      {
+        "label": "custom-scheme consent finish",
+        "sha256": "42add98a42591db3030af49d3a7ddd419ef895ca6a662c3f8b79f0c7f5e586dd",
+        "record_count": 4,
+        "statuses": {
+          "COMPLETED": 3,
+          "WARNED": 1
+        },
+        "conditional_skip_counts": [],
+        "warning_counts": [
+          {
+            "selector": {
+              "optional": true,
+              "textRegex": "Open"
+            },
+            "count": 1
+          }
+        ]
+      },
+      {
+        "label": "common plus partial Package C",
+        "sha256": "9057921532ab79f80f6f9b85c4f4916b3cb6d12fd7422116338ac61a61cf672a",
+        "record_count": 81,
+        "statuses": {
+          "COMPLETED": 74,
+          "SKIPPED": 5,
+          "FAILED": 2
+        },
+        "conditional_skip_counts": [
+          {
+            "condition": {
+              "visible": {
+                "optional": false,
+                "textRegex": "Open in .*ChemistTasker.*"
+              }
+            },
+            "count": 4
+          },
+          {
+            "condition": {
+              "platform": "ANDROID"
+            },
+            "count": 1
+          }
+        ],
+        "warning_counts": []
+      }
+    ],
+    "failure_count_scope": "The two FAILED records are the same calendar scroll failure and its enclosing Package C runFlow; this is one failed assertion path.",
+    "skip_reconciliation": "Four absent custom-scheme dialogs and one Android-only branch account for the five main-journey skips before failure.",
+    "first_login": {
+      "email_focus": "passed",
+      "exact_email_value_while_focused": "passed",
+      "keyboard_next_and_password_focus": "passed",
+      "email_blur": "passed",
+      "mandatory_enrollment_prompt_appearance": "passed",
+      "mandatory_not_now_tap": "passed",
+      "mandatory_enrollment_prompt_disappearance": "passed",
+      "enrollment_timeout_ms": 30000,
+      "actual_biometric_enrollment_claim": false,
+      "zero_based_artifact_sequences": [
+        8,
+        10,
+        12,
+        13,
+        17,
+        18,
+        19
+      ]
+    },
+    "completed_before_failure": [
+      "Common installed restart, persona, deep-link and camera journey",
+      "Package C dispute submission",
+      "Disputed status and dispute-history observation",
+      "Private evidence text excluded from the visible dispute history"
+    ],
+    "failure": {
+      "zero_based_artifact_sequence": 80,
+      "screenshot_step_number": 81,
+      "command": "scrollUntilVisible",
+      "selector_id": "personal-calendar-allow-access",
+      "required_enabled": true,
+      "timeout_ms": 30000,
+      "optional": false,
+      "logged_failure_at_utc": "2026-11-30T22:01:37.890691Z",
+      "preceding_permission_command": {
+        "calendar": "deny",
+        "command_status": "COMPLETED"
+      },
+      "actual_observation": {
+        "healthy_screen_marker_present": true,
+        "screen_error_marker_present": false,
+        "allow_access_control_present": false,
+        "save_control_enabled": true,
+        "import_toggle_value": 0,
+        "link_status": "Calendar link disconnected"
+      },
+      "hierarchy_sha256": "0111c1cf5da58f5a59bbb664bf6051efb2887055248291d3ab77809b73025fe2",
+      "screenshot_sha256": "ff34c63a5533f2c9a5135a0b4c1b5071c21e1c984526f71f6c3d03dcaf259238",
+      "raw_maestro_log_sha256": "9a407e00bc6c5ae48f4cc7ae30d7819eb71bbcd73d1ea69550ba4e9d30ecaa6a"
+    },
+    "not_executed": [
+      "Mandatory calendar-denied assertions after the failing scroll",
+      "Calendar permission regrant and no-consent observations",
+      "Invited-referee sign-in and decline",
+      "Original-account sign-in and final account/workspace restoration",
+      "Final Package C backend account-scope and unchanged-finance verifier",
+      "Invoice journey and its backend verifier",
+      "Revision-2 PDF in actual iOS system share sheet"
+    ],
+    "system_share_step_conclusion": "skipped",
+    "coverage_boundary": "Only completed observations are credited. The first login does not certify the two later logins or the final iOS gate."
+  },
+  "calendar_cause_review": {
+    "status": "upstream_path_verified_runtime_cause_provisional",
+    "tool_binding": {
+      "maestro_version_observed": "2.11.0",
+      "maestro_tag_commit": "c8c361be1cc89b2e742f185466a302a22778be6b",
+      "upstream_bundled_applesimutils_git_blob": "f683cc136ef740e6748d419f14f62ff8c2fabc1c",
+      "installed_binary_bytes_verified": false,
+      "binding_scope": "Pinned upstream source/history bundles 0.9.10; the actual job log uses the bundled executable path. No installed binary hash or separate version receipt was retained.",
+      "same_binary_update_commit": "c1a9f5a8d8bbd6cca6a71047ac5fdafb454657c2",
+      "applesimutils_0_9_10_tag_commit": "bf4aefd132894dc8b6737db0c49232170b6ef0b7"
+    },
+    "observed": "The intended denied state did not reach the first mounted calendar screen; actual full-access UI remained enabled.",
+    "application_review": "Permission starts false, is read from nativeCalendar.permission() on load, and must be true before Save enables. There was no earlier calendar visit or intervening launchApp after denial.",
+    "maestro_runtime_review": "The artifact records bundled AppleSimulatorUtils calendar=NO and completion. The following simctl logging is not an OS calendar mutation: the pinned implementation routes only location through that path.",
+    "verified_upstream_path": "Maestro 2.11.0 routes calendar through AppleSimulatorUtils 0.9.10. AppleSimulatorUtils maps calendar to kTCCServiceCalendar and writes the simulator TCC database directly. Its calendar branch does not request a SpringBoard restart.",
+    "unproven_detail": "The specific simulator daemon/cache mechanism that retained authorization is inferred, not directly measured. A supported host permission mutation still requires a fresh installed journey and all mandatory UI observations.",
+    "expo_package": {
+      "version": "58.0.8",
+      "url": "https://registry.npmjs.org/expo-calendar/-/expo-calendar-58.0.8.tgz",
+      "bytes": 1024820,
+      "sha256": "56238599b965fbca467ce522885a45936daf3d9f0f92a38648143b189fb68d78",
+      "lockfile_integrity_matched": true,
+      "integrity": "sha512-Ook/xp9V1m82pmOVNBnszpqoAigtCdRd5LER5isiYkRQxHqKOvXrqGS39Jw+sB3KJdC24FqPU6taJpYGC0qVKg==",
+      "permission_router_blob": "cc8fe641960a5390652781e99478f6d457e403e8",
+      "permission_router_sha256": "933254493e4f1bcddb0537d5a32520146f6a391352590c1fdc6d6e445abdb2f8",
+      "full_access_requester_blob": "97ee65cd607f65f2042893e0d3f02b84f8c02b89",
+      "full_access_requester_sha256": "2152295c9798e6e78159c90d9bfa182f740884819b287ea8eacafa52791cae25",
+      "mapping": "getCalendarPermissions(false) reads EventKit authorization; fullAccess is granted, writeOnly/denied/restricted are denied."
+    },
+    "primary_sources": [
+      "https://github.com/mobile-dev-inc/Maestro/commit/c1a9f5a8d8bbd6cca6a71047ac5fdafb454657c2",
+      "https://github.com/mobile-dev-inc/Maestro/blob/c8c361be1cc89b2e742f185466a302a22778be6b/maestro-ios-driver/src/main/kotlin/util/LocalSimulatorUtils.kt",
+      "https://github.com/mobile-dev-inc/Maestro/blob/c8c361be1cc89b2e742f185466a302a22778be6b/maestro-ios-driver/src/main/kotlin/device/SimctlIOSDevice.kt",
+      "https://github.com/wix/AppleSimulatorUtils/blob/bf4aefd132894dc8b6737db0c49232170b6ef0b7/applesimutils/applesimutils/main.m",
+      "https://github.com/wix/AppleSimulatorUtils/blob/bf4aefd132894dc8b6737db0c49232170b6ef0b7/applesimutils/applesimutils/SetServicePermission.m",
+      "https://github.com/expo/expo/blob/97aaeff9a8661783331b67e15e1c6a123162bb3b/packages/expo-calendar/ios/Next/Requesters/CalendarNextPermissionsRequester.swift"
+    ],
+    "correction_acceptance": "Open: no timeout extension, optional permission assertion, application permission override, authentication bypass, or future-source pass is credited."
+  },
+  "visual_findings": [
+    {
+      "id": "NATIVE-IOS-STATUS-001",
+      "status": "open",
+      "scope": "Observed iOS welcome screen",
+      "observation": "Black clock, signal and battery content has poor contrast against the dark blue welcome background. No header overlap was observed.",
+      "screenshot_sha256": "4099958a66864919901bbfd95fa3833bd9609512c21f62d7774f8f0bfaf4e11d",
+      "source_correspondence": "frontend_mobile/app/_layout.tsx globally specifies StatusBar dark-content.",
+      "other_observations": "Reviewed light-background dispute and calendar states have readable status content. OfflineBanner was absent from the reviewed captures; its visible state remains unobserved.",
+      "scope_boundary": "Open UI finding kept separate from the permission harness repair; not a full accessibility or visual acceptance."
+    }
+  ],
+  "publication": {
+    "raw_screenshots_published": false,
+    "raw_runtime_logs_published": false,
+    "retained": "Sanitized conclusions, immutable source identities, command counts, archive/member hashes and original Actions artifact links."
+  },
+  "overall_native_acceptance": "not_accepted"
+}

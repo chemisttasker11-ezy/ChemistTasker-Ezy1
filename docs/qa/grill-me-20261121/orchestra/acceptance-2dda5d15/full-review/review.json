@@ -1,0 +1,836 @@
+{
+  "source": {
+    "commit": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032"
+  },
+  "full_isolated": {
+    "run_id": 46512037832,
+    "job_id": 142177833740,
+    "run_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037832",
+    "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512037832/job/142177833740",
+    "status": "completed",
+    "terminal_result": "success",
+    "final_marker": "QA_SUITE=PASS",
+    "final_marker_at": "2026-11-30T22:08:17.2508748Z",
+    "actual_checkout": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "actual_checkout_hash_observations": [
+      "2026-11-30T21:03:03.0069209Z 2dda5d155c578cf191db422968598e6308ef23d8",
+      "2026-11-30T21:03:03.5536769Z 2dda5d155c578cf191db422968598e6308ef23d8"
+    ],
+    "comparison_base": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "launcher": {
+      "path": "scripts/run-staging-qa.sh",
+      "sha256": "838f64997de3a8106be30922ae48eef2a8c4d55d343dc203c3eea3492f956df4"
+    },
+    "counts": {
+      "shared_core": {
+        "files": 117,
+        "passed": 888,
+        "skipped": 0,
+        "failed": 0
+      },
+      "javascript_node_cohorts": [
+        {
+          "name": "Vite",
+          "reported": 598,
+          "passed": 598,
+          "failed": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        {
+          "name": "Next",
+          "reported": 62,
+          "passed": 62,
+          "failed": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        {
+          "name": "Mobile",
+          "reported": 1207,
+          "passed": 1207,
+          "failed": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "todo": 0
+        }
+      ],
+      "django_sqlite_settings_cohorts": [
+        {
+          "index": 1,
+          "name": "Auth and selected billing contracts",
+          "command_labels_and_settings": "users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 145,
+          "duration_seconds": 21.247,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 145,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:16:50.4140699Z"
+        },
+        {
+          "index": 2,
+          "name": "Dependency and task contracts",
+          "command_labels_and_settings": "shifts.test_dependency_boundary core.test_task_dispatch_registration core.test_task_contracts --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 80,
+          "duration_seconds": 19.127,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 80,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:19:17.5588779Z"
+        },
+        {
+          "index": 3,
+          "name": "Chat, profile and runtime ownership",
+          "command_labels_and_settings": "chat.test_api.ChatAttachmentTests core.test_client_profile_api_composition core.test_serializer_values_boundary core.test_encrypted_field_boundary core.test_runtime_ownership_cleanup core.test_serializer_runtime_boundary users.test_cross_client_authority_contract users.test_worker_organization_boundary --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 73,
+          "duration_seconds": 16.558,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 73,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:21:42.6305956Z"
+        },
+        {
+          "index": 4,
+          "name": "Organizations, memberships and invitations",
+          "command_labels_and_settings": "organizations memberships client_profile.test_admin_invitations client_profile.test_characterization_chains client_profile.test_characterization_claims --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 366,
+          "duration_seconds": 32.987,
+          "terminal_summary": "OK (skipped=68)",
+          "skipped": 68,
+          "passed": 298,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:24:25.6073893Z"
+        },
+        {
+          "index": 5,
+          "name": "Newcomer and assigned-profile contracts",
+          "command_labels_and_settings": "users.test_current_user_newcomer_contract shifts.test_shift_listing_contract.AssignedProfileTests --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 7,
+          "duration_seconds": 0.607,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 7,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:26:34.9139807Z"
+        },
+        {
+          "index": 6,
+          "name": "Marketplace and ethical marketplace",
+          "command_labels_and_settings": "marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 39,
+          "duration_seconds": 1.889,
+          "terminal_summary": "OK (skipped=1)",
+          "skipped": 1,
+          "passed": 38,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:28:45.2181699Z"
+        },
+        {
+          "index": 7,
+          "name": "Public hubs",
+          "command_labels_and_settings": "public_hub.tests --settings=public_hub.test_settings",
+          "settings": "public_hub.test_settings",
+          "reported": 18,
+          "duration_seconds": 0.586,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 18,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:30:55.2963827Z"
+        },
+        {
+          "index": 8,
+          "name": "Membership, invoice and acceptance fixtures",
+          "command_labels_and_settings": "client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 120,
+          "duration_seconds": 14.597,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 120,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:33:21.9086196Z"
+        },
+        {
+          "index": 9,
+          "name": "Post lifecycle, producers and booking notes",
+          "command_labels_and_settings": "shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 42,
+          "duration_seconds": 5.072,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 42,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:35:38.0093710Z"
+        },
+        {
+          "index": 10,
+          "name": "Booking, profile, serializer and availability contracts",
+          "command_labels_and_settings": "billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 93,
+          "duration_seconds": 8.087,
+          "terminal_summary": "OK",
+          "skipped": 0,
+          "passed": 93,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:37:55.6079473Z"
+        },
+        {
+          "index": 11,
+          "name": "Workforce and finance under full application settings",
+          "command_labels_and_settings": "workforce.tests worker_finance.tests --settings=core.contract_test_settings",
+          "settings": "core.contract_test_settings",
+          "reported": 509,
+          "duration_seconds": 32.841,
+          "terminal_summary": "OK (skipped=99)",
+          "skipped": 99,
+          "passed": 410,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:40:39.5159320Z"
+        },
+        {
+          "index": 12,
+          "name": "Isolated finance API",
+          "command_labels_and_settings": "worker_finance.tests --settings=worker_finance.tests.settings",
+          "settings": "worker_finance.tests.settings",
+          "reported": 57,
+          "duration_seconds": 0.945,
+          "terminal_summary": "OK (skipped=8)",
+          "skipped": 8,
+          "passed": 49,
+          "failures": 0,
+          "errors": 0,
+          "completed_at": "2026-11-30T21:40:42.6173004Z"
+        }
+      ],
+      "sqlite_settings_summary": {
+        "reported": 1549,
+        "passed": 1373,
+        "skipped": 176,
+        "failures": 0,
+        "errors": 0,
+        "meaning": "Reported executions across the twelve settings cohorts, not a project-wide unique test total."
+      },
+      "postgresql": {
+        "reported": 2055,
+        "duration_seconds": 1152.82,
+        "terminal_summary": "OK",
+        "skipped": 0,
+        "passed": 2055,
+        "failures": 0,
+        "errors": 0,
+        "completed_at": "2026-11-30T22:04:14.0361276Z"
+      },
+      "rust": [
+        {
+          "target": "library unit tests",
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0,
+          "measured": 0,
+          "filtered_out": 0,
+          "duration_seconds": 0
+        },
+        {
+          "target": "binary unit tests",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0,
+          "measured": 0,
+          "filtered_out": 0,
+          "duration_seconds": 0
+        },
+        {
+          "target": "documentation tests",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0,
+          "measured": 0,
+          "filtered_out": 0,
+          "duration_seconds": 0
+        }
+      ],
+      "aggregate_unique_test_total": null
+    },
+    "browser_tests_in_this_script": 0,
+    "migration_drift_check_passed": true,
+    "architecture_boundary_passed": true,
+    "strict_shared_core_audit_pass_count": 2,
+    "sequential_typecheck_build_lint_commands_completed": true,
+    "service_container_and_network_removal_observed": true,
+    "cleanup_step_conclusion": "success",
+    "workflow_steps": [
+      {
+        "name": "Set up job",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Initialize containers",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Resolve full PR comparison baseline (no shallow or HEAD^ shortcuts)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Verify entire PR strict shared-core audit against its actual base",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Full isolated staging QA on exact source",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Stop containers",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "artifacts_returned": 0,
+    "evidence_kind": "Completed hosted job log; this workflow does not upload an artifact archive.",
+    "raw_log_text_sha256": "0b0df57fb2ac154c2cd12173d969b8f4555b573b2bff60d7ba3b0dfe864df3dd",
+    "raw_log_hash_encoding": "Exact retrieved content, UTF-8, with original BOM and newline preservation.",
+    "raw_log_payload_published": false,
+    "terminal_log_retrieved_at": "2026-11-30T22:08:52Z"
+  },
+  "recovery": {
+    "source_receipt": {
+      "candidate": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "baseline": "1f00f6b4c8e9f9d85f94110741211998b38c7465"
+    },
+    "artifact": {
+      "id": 15422004827,
+      "sha256": "2e80892630b8be3eda32287a9fadd118548297d600182e63d201fb5ab476e9c5",
+      "member_count": 11,
+      "sha256_independently_verified": true
+    },
+    "result_marker": "CANDIDATE_RESTORE_AND_BASELINE_ROLLBACK=PASS",
+    "inventories": {
+      "baseline.json": {
+        "tables": 199,
+        "populated_tables": 5,
+        "row_count": 1313,
+        "columns": 2215,
+        "constraints": 870,
+        "sequences": 191
+      },
+      "upgraded.json": {
+        "tables": 254,
+        "populated_tables": 5,
+        "row_count": 1660,
+        "columns": 2818,
+        "constraints": 1157,
+        "sequences": 233
+      },
+      "candidate.json": {
+        "tables": 254,
+        "populated_tables": 27,
+        "row_count": 1691,
+        "columns": 2818,
+        "constraints": 1157,
+        "sequences": 233
+      },
+      "restored-baseline.json": {
+        "tables": 199,
+        "populated_tables": 5,
+        "row_count": 1313,
+        "columns": 2215,
+        "constraints": 870,
+        "sequences": 191
+      },
+      "restored-candidate.json": {
+        "tables": 254,
+        "populated_tables": 27,
+        "row_count": 1691,
+        "columns": 2818,
+        "constraints": 1157,
+        "sequences": 233
+      }
+    },
+    "read_only_comparisons": [
+      {
+        "arguments": [
+          "candidate.json",
+          "restored-candidate.json"
+        ],
+        "exit_code": 0,
+        "stdout": "Equivalent PostgreSQL text-array deparse verified: provisional_decision_timestamp_matches_status"
+      },
+      {
+        "arguments": [
+          "baseline.json",
+          "restored-baseline.json"
+        ],
+        "exit_code": 0,
+        "stdout": "Equivalent PostgreSQL text-array deparse verified: provisional_decision_timestamp_matches_status"
+      },
+      {
+        "arguments": [
+          "--upgrade",
+          "baseline.json",
+          "upgraded.json",
+          "candidate.json"
+        ],
+        "exit_code": 0,
+        "stdout": ""
+      }
+    ],
+    "encrypted_identity_preserved_all_five": true,
+    "preexisting_projection_tables": 199,
+    "preexisting_application_fingerprints_equal": true,
+    "preexisting_application_tables_compared": 196,
+    "constraint_differences_per_restore": {
+      "baseline": 1,
+      "candidate": 1
+    },
+    "fixture_matches_candidate": true,
+    "fixture_sha256": "3872075660777d812bb30d17f872076ffd16b868c648edb843ee778d7c93193f",
+    "nonempty_recovery_domain_tables": {
+      "billing_accountfinancialidentity": 1,
+      "billing_fulfillmentreservation": 1,
+      "onboarding_refereerequest": 1,
+      "shifts_bookingcancellation": 1,
+      "shifts_cancellationaction": 1,
+      "shifts_cancellationoccurrence": 1,
+      "shifts_cancellationreplacementoccurrence": 1,
+      "support_domainaction": 1,
+      "talent_personalcalendarbusyinterval": 2,
+      "talent_personalcalendarconnection": 1,
+      "worker_finance_invoicerevision": 2
+    },
+    "member_sha256": {
+      "baseline.json": "55d0fd75146f69c26515e9ef33797896508ce52b225ed55591a55567c3384125",
+      "before-upgrade.dump": "29a4c2bd2f6459506521d7ce39f40bde67fd13d253a6b538e6eeebefc77e0c48",
+      "__pycache__/recovery_fixture.cpython-312.pyc": "f3de9fc8e2b7ace5e8cf223fcec79e75463d5d95517a97cb637af80fcd6f54c6",
+      "candidate.dump": "c12662ce574b2947ec0ba2c4e6448af9d30de9216c8d8bd2cc1487fae33809e0",
+      "candidate.json": "e2f07c46560375d9d33c501c4d1696514cddbae3e30c3a47a7ee9f61b7ac1889",
+      "recovery_fixture.py": "3872075660777d812bb30d17f872076ffd16b868c648edb843ee778d7c93193f",
+      "restored-baseline.json": "d7e523b230eabc8caea20b1282429fab3137d8e0a0239ac1c0d9d071abf7d964",
+      "restored-candidate.json": "98cf689743f1dc32c19181dc9975f5d4ed35073f60f5e2ab492485d049fd8633",
+      "result.txt": "ecbb5dc4ce9488d4c383e568d203776bd2a2693b77d57ebabe12a65db66ae69f",
+      "source-identity.txt": "e80f673d2cdb1fc7dde6a8a8ede3c8ac7f9a7e68cf2c314c4292ee469603fac8",
+      "upgraded.json": "44377803771b78b98f5ff2801f9f45f34d6f68fc9cf4a1828e85cab6a94a6880"
+    },
+    "run_id": 46512037898,
+    "job_id": 142177652878,
+    "conclusion": "success",
+    "preceding_controls": [
+      {
+        "name": "strict inventory controls",
+        "run": 12,
+        "passed": 12,
+        "skipped": 0
+      },
+      {
+        "name": "historical identity and startup contracts",
+        "run": 94,
+        "passed": 94,
+        "skipped": 0
+      }
+    ],
+    "service_container_and_network_removed": true,
+    "limits": [
+      "Synthetic isolated PostgreSQL rehearsal; no deployed staging backup exercise.",
+      "Direct domain seed records validate restoration, not end-to-end business action execution.",
+      "Database dump payloads and row fingerprints are not republished."
+    ]
+  },
+  "e2e_smoke": {
+    "run_id": 46512039502,
+    "login_smoke": {
+      "job_id": 142177657299,
+      "conclusion": "success",
+      "artifact": {
+        "id": 15423477872,
+        "name": "e2e-runner-proof",
+        "bytes": 707190,
+        "sha256": "a0c1a9b56b24b997cb3b8f305eec3bd0dd1ab740303f54cda105cb3f6ddc3730",
+        "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+        "sha256_independently_verified": true,
+        "local_archive": "smoke.zip"
+      },
+      "report": {
+        "source": {
+          "commit": "2dda5d155c578cf191db422968598e6308ef23d8",
+          "dirty": false
+        },
+        "summary": {
+          "discovered": 1,
+          "selected": 1,
+          "executed": 1,
+          "passed": 1,
+          "failed": 0,
+          "interrupted": 0,
+          "flaky": 0,
+          "skipped": 0
+        },
+        "status": "passed",
+        "errors": [],
+        "tests": [
+          {
+            "title": [
+              "login renders and rejects an empty submission"
+            ],
+            "status": "passed",
+            "attempts": 1,
+            "cleanup": [
+              "complete"
+            ]
+          }
+        ]
+      }
+    },
+    "authenticated_web": {
+      "job_id": 142177657994,
+      "status": "completed",
+      "conclusion": "success",
+      "artifact": {
+        "id": 15423404835,
+        "sha256": "8715f21dd57636493516a2f2486d096d15705bb8fe3cc2cc50f03b20127a2b3f",
+        "sha256_independently_verified": true,
+        "members": 9,
+        "source": "2dda5d155c578cf191db422968598e6308ef23d8"
+      },
+      "authenticated_result": {
+        "source": {
+          "commit": "2dda5d155c578cf191db422968598e6308ef23d8",
+          "dirty": false
+        },
+        "summary": {
+          "discovered": 3,
+          "selected": 3,
+          "executed": 3,
+          "passed": 3,
+          "failed": 0,
+          "interrupted": 0,
+          "flaky": 0,
+          "skipped": 0
+        },
+        "status": "passed",
+        "exit_code": 0,
+        "errors": [],
+        "tests": [
+          {
+            "title": [
+              "real invoice preview, Save, immutable revisions, PDF and captured delivery agree"
+            ],
+            "file": "authenticated/invoice.e2e.ts",
+            "status": "passed",
+            "attempts": 1,
+            "cleanup": [
+              "complete"
+            ]
+          },
+          {
+            "title": [
+              "real owner login preserves pharmacy scope, cookie session, refresh protection and logout"
+            ],
+            "file": "authenticated/session.e2e.ts",
+            "status": "passed",
+            "attempts": 1,
+            "cleanup": [
+              "complete"
+            ]
+          },
+          {
+            "title": [
+              "real delegated manager remains confined to the assigned pharmacy"
+            ],
+            "file": "authenticated/session.e2e.ts",
+            "status": "passed",
+            "attempts": 1,
+            "cleanup": [
+              "complete"
+            ]
+          }
+        ]
+      },
+      "seeded_result": {
+        "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+        "stats": {
+          "total": 2,
+          "expected": 2,
+          "unexpected": 0,
+          "flaky": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "ci_event_commit": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+        "tests": [
+          {
+            "title": "seeded Next login preserves the return destination and real candidate work profiles",
+            "outcome": "expected",
+            "attempt_count": 1,
+            "status": [
+              "passed"
+            ],
+            "error_counts": [
+              0
+            ]
+          },
+          {
+            "title": "Next public board preserves server ranking and sends organisation, search, role and urgency filters",
+            "outcome": "expected",
+            "attempt_count": 1,
+            "status": [
+              "passed"
+            ],
+            "error_counts": [
+              0
+            ]
+          }
+        ]
+      },
+      "limits": "Disposable synthetic data and captured delivery; no live provider or production financial acceptance."
+    },
+    "conclusion": "success"
+  },
+  "skip_source_analysis": {
+    "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+    "kind": "source_discovery_and_reviewed_predicates_reconciled_with_terminal_execution",
+    "cohorts": [
+      {
+        "cohort": 1,
+        "reported": 145,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 2,
+        "reported": 80,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 3,
+        "reported": 73,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 4,
+        "reported": 366,
+        "observed_skips": 68,
+        "matched_conditional_ids": 68,
+        "companion_counts": {
+          "full_isolated_postgresql": 67,
+          "shared_core_postgresql": 1
+        }
+      },
+      {
+        "cohort": 5,
+        "reported": 7,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 6,
+        "reported": 39,
+        "observed_skips": 1,
+        "matched_conditional_ids": 1,
+        "companion_counts": {
+          "full_isolated_postgresql": 1
+        }
+      },
+      {
+        "cohort": 7,
+        "reported": 18,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 8,
+        "reported": 120,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 9,
+        "reported": 42,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 10,
+        "reported": 93,
+        "observed_skips": 0,
+        "matched_conditional_ids": 0,
+        "companion_counts": {}
+      },
+      {
+        "cohort": 11,
+        "reported": 509,
+        "observed_skips": 99,
+        "matched_conditional_ids": 99,
+        "companion_counts": {
+          "full_isolated_postgresql": 70,
+          "isolated_finance_settings": 29
+        }
+      },
+      {
+        "cohort": 12,
+        "reported": 57,
+        "observed_skips": 8,
+        "matched_conditional_ids": 8,
+        "companion_counts": {
+          "full_application_finance_settings": 8
+        }
+      }
+    ],
+    "runtime_predicates": [
+      {
+        "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_acceptance_rechecks_inviter_pause_before_upgrading_or_connecting",
+        "kind": "possible_runtime",
+        "hook": "setUp",
+        "file": "backend/memberships/test_account_lifecycle_fences.py",
+        "reason_expressions": [
+          "'Real PostgreSQL User row locking required.'"
+        ],
+        "source": "def setUp(self):\n    super().setUp()\n    if connection.vendor != 'postgresql': self.skipTest('Real PostgreSQL User row locking required.')\n    self.owner, self.pharmacy = make_owner_with_pharmacy()\n    self.explorer = make_user('EXPLORER')\n"
+      },
+      {
+        "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_invite_rechecks_the_inviter_after_waiting_on_the_lifecycle_lock",
+        "kind": "possible_runtime",
+        "hook": "setUp",
+        "file": "backend/memberships/test_account_lifecycle_fences.py",
+        "reason_expressions": [
+          "'Real PostgreSQL User row locking required.'"
+        ],
+        "source": "def setUp(self):\n    super().setUp()\n    if connection.vendor != 'postgresql': self.skipTest('Real PostgreSQL User row locking required.')\n    self.owner, self.pharmacy = make_owner_with_pharmacy()\n    self.explorer = make_user('EXPLORER')\n"
+      },
+      {
+        "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_reciprocal_connections_lock_users_in_one_order_without_deadlock",
+        "kind": "possible_runtime",
+        "hook": "setUp",
+        "file": "backend/memberships/test_account_lifecycle_fences.py",
+        "reason_expressions": [
+          "'Real PostgreSQL User row locking required.'"
+        ],
+        "source": "def setUp(self):\n    super().setUp()\n    if connection.vendor != 'postgresql': self.skipTest('Real PostgreSQL User row locking required.')\n    self.owner, self.pharmacy = make_owner_with_pharmacy()\n    self.explorer = make_user('EXPLORER')\n"
+      }
+    ],
+    "method": "Exact source selection and reviewed skip predicates match all actual per-cohort totals. Default-verbosity logs report cohort results, not individual skipped method names. Matching fresh companion selections execute the mapped IDs; source discovery alone is not an execution pass.",
+    "unmatched_ids": [],
+    "conditional_ids_sha256": "2b3cea5eeb386a06181d270de2f52105f2ca2dfb8abd6e0a659b7effc7524562",
+    "conditional_ids_hash_encoding": "Sorted unique test IDs joined by LF with a final LF, UTF-8.",
+    "identity_cross_reference": {
+      "file": "../backend-review/skip-map.json",
+      "sha256": "5bad296096233177b49acf5605fec5cd0cbe0306cf812564dd52c2612aa374c1",
+      "all_176_full_isolated_conditional_ids_present": true,
+      "note": "This backend map has broader cohorts. Full Isolated counts and companion assignments are recorded separately here."
+    }
+  },
+  "unfinished_launch_requirements": [
+    "FT/PT upfront posting purchase engine",
+    "Leave balance/accrual/enforcement engine"
+  ],
+  "acceptance_limit": "These source-bound gates passed for 2dda only. Its failed iOS native acceptance still prevents overall candidate acceptance. Existing owner inputs, configured providers, staging and physical-device obligations remain open; these results do not implement or accept the unfinished launch engines.",
+  "reviewed_at_utc": "2026-11-30T22:11:57.091404+00:00",
+  "skip_reconciliation": {
+    "conditional_cases": 176,
+    "matched_cases": 176,
+    "unmatched_cases": 0,
+    "groups": {
+      "full_isolated_postgresql": 138,
+      "shared_core_postgresql": 1,
+      "isolated_finance_settings": 29,
+      "full_application_finance_settings": 8
+    },
+    "own_postgresql": {
+      "run_id": 46512037832,
+      "job_id": 142177833740,
+      "actual_checkout": "2dda5d155c578cf191db422968598e6308ef23d8",
+      "selected_and_reported": 2055,
+      "passed": 2055,
+      "skipped": 0,
+      "covers_conditional_cases": 138
+    },
+    "shared_postgresql": {
+      "run_id": 46512039580,
+      "job_id": 142177658085,
+      "actual_checkout": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+      "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+      "same_product_tree_independently_verified": true,
+      "source_receipt": "../backend-review/source-verification.json",
+      "result_receipt": "../backend-review/shared-postgres.json",
+      "selected_and_reported": 2126,
+      "passed": 2126,
+      "skipped": 0,
+      "separate_producer_tests": 9,
+      "covers_conditional_cases": 1,
+      "exact_external_companion_test": "memberships.test_explorer_upgrade_invites.ConcurrentExplorerAcceptanceTests.test_duplicate_requests_commit_one_role_transition_and_one_consent"
+    },
+    "settings_companions": [
+      {
+        "covered_cases": 29,
+        "executed_in_full_isolated_cohort": 12,
+        "reported": 57,
+        "passed": 49,
+        "skipped": 8,
+        "all_mapped_ids_active_under_companion_settings": true
+      },
+      {
+        "covered_cases": 8,
+        "executed_in_full_isolated_cohort": 11,
+        "reported": 509,
+        "passed": 410,
+        "skipped": 99,
+        "all_mapped_ids_active_under_companion_settings": true
+      }
+    ],
+    "browser_companions": "../browser-review/review.json",
+    "scope": "The 30 Vite conditional skips have fresh browser companions; the separate grep-excluded F07 case is not claimed as newly executed."
+  }
+}
