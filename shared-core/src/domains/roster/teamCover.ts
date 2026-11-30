@@ -1,6 +1,7 @@
 import { fetchApi } from '../../transport/application';
 import { buildQuery } from '../../utils/serialization';
 import { rosterV2 } from './api';
+import type { WorkerRequestTimingApi } from '../../types';
 
 export interface TeamCoverInvitation {
   id: number; target_id: number; target_name: string;
@@ -11,6 +12,7 @@ export interface TeamCoverRequest {
   kind: 'SWAP' | 'COVER'; date: string; start_time: string; end_time: string; role: string; timezone: string;
   status: string; team_visible: boolean; can_invite: boolean; can_respond: boolean;
   note: string | null; candidates: Array<{ id: number; name: string }>; invitations: TeamCoverInvitation[];
+  request_timing?: WorkerRequestTimingApi;
 }
 export interface TeamCoverBoard {
   pharmacy_id: number; pharmacy_name: string; can_manage: boolean; worker_publication_enabled: boolean;

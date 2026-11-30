@@ -260,6 +260,12 @@ class WorkerShiftRequestViewSet(viewsets.ModelViewSet):
                 if req.status != "PENDING":
                     return Response({"detail": f"Already {req.status.lower()}."}, status=status.HTTP_400_BAD_REQUEST)
 
+                self._assert_decider_permissions(req)
+                from workforce.roster.request_timing import request_window, require_open_request
+                try:
+                    require_open_request(request_window(req))
+                except DjangoValidationError as exc:
+                    raise ValidationError(exc.message_dict)
                 validate_posting_window(pharmacy, [{'date': req.slot_date}])
 
                 # Request was for an unassigned shift; create open community shift

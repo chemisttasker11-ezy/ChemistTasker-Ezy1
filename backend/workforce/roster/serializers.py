@@ -34,6 +34,7 @@ class RosterShiftDetailSerializer(serializers.ModelSerializer):
 
 
 class RosterAssignmentSerializer(serializers.ModelSerializer):
+    request_timing = serializers.SerializerMethodField()
     user_detail = RosterUserDetailSerializer(source='user', read_only=True)
     slot_detail = ShiftSlotSerializer(source='slot', read_only=True)
     shift_detail = RosterShiftDetailSerializer(source='shift', read_only=True)
@@ -56,6 +57,7 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
             "shift_detail",
             "leave_request",
             "origin",
+            "request_timing",
         ]
         # Routing and consent come from server-built terms and the worker's own acceptance, never a manager PATCH.
         read_only_fields = [
@@ -85,6 +87,10 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
 
     def get_is_unpublished(self, obj):
         return bool(getattr(obj.slot, "unpublished_at", None))
+
+    def get_request_timing(self, obj):
+        from workforce.roster.request_timing import assignment_request_window
+        return assignment_request_window(obj)
 
     def get_is_published_roster(self, obj):
         linked = getattr(obj.slot, "roster_period", None)

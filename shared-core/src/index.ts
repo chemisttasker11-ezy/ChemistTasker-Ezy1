@@ -99,6 +99,7 @@ export * from './domains/shifts/draftSlots';
 export * from './domains/talent/presentation';
 export * from './domains/talent/pharmacyUnavailability';
 export * from './domains/roster/teamCover';
+export * from './domains/roster/workerRequestTiming';
 export * from './domains/onboarding/qualifications';
 export * from './domains/onboarding/verification';
 export * from './domains/onboarding/ahpra';

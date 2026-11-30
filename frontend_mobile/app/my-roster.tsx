@@ -15,6 +15,7 @@ import {
   updateLeaveRequestService,
   updateWorkerShiftRequestService,
   WORKFORCE_LEAVE_TYPE_OPTIONS,
+  workerRequestTimingState,
   type LeaveRequest,
   type WorkforceLeaveType,
   type WorkerShiftRequest,
@@ -130,6 +131,15 @@ function MyRosterScreenInner({
   useUnsavedChangesGuard(null, { enabled: false, saving: isBusy });
   const [error, setError] = useState('');
   const [edit, setEdit] = useState<EditState>(null);
+  const [coverNotice, setCoverNotice] = useState('');
+  const [timingNow, setTimingNow] = useState(Date.now());
+  useEffect(() => { setCoverNotice(''); }, [accountKey, pharmacyId]);
+  useEffect(() => {
+    if (edit?.type !== 'cover') return;
+    setTimingNow(Date.now());
+    const timer = setInterval(() => setTimingNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [edit?.type]);
   const [leaveType, setLeaveType] = useState<WorkforceLeaveType>('ANNUAL');
   const [note, setNote] = useState('');
 
@@ -368,6 +378,8 @@ function MyRosterScreenInner({
 
   const saveCover = async () => {
     if (!edit || edit.type !== 'cover' || !pharmacyId || busy || busyRef.current) return;
+    const timing = workerRequestTimingState(edit.existing?.requestTiming || edit.assignment?.requestTiming || edit.assignment?.request_timing);
+    if (!timing.canSubmit) { setError(timing.message); return; }
     const seq = ++actionRequestRef.current;
     const currentScope = accountKey;
     const requestedPharmacy = pharmacyId;
@@ -384,9 +396,9 @@ function MyRosterScreenInner({
     try {
       const payload = coverPayload(edit.assignment);
       const existingId = Number(edit.existing?.id ?? 0);
-      if (existingId) await updateWorkerShiftRequestService(existingId, payload);
-      else await createWorkerShiftRequestService(payload);
+      const saved = existingId ? await updateWorkerShiftRequestService(existingId, payload) : await createWorkerShiftRequestService(payload);
       if (!isCurrent()) return;
+      setCoverNotice(workerRequestTimingState((saved as any)?.requestTiming).message);
       setEdit(null);
       setNote('');
       await loadRoster();
@@ -466,6 +478,8 @@ function MyRosterScreenInner({
 
   const pendingRequests = requests.filter((row) => String(row?.status || '').toUpperCase() === 'PENDING');
   const selectedPharmacy = pharmacies.find((row) => pharmacyIdOf(row) === pharmacyId);
+  const coverTiming = workerRequestTimingState(edit?.type === 'cover'
+    ? edit.existing?.requestTiming || edit.assignment?.requestTiming || edit.assignment?.request_timing : undefined, timingNow);
 
   return (
     <ParityPage
@@ -494,6 +508,7 @@ function MyRosterScreenInner({
       ) : null}
 
       <PublishedRosterNotice />
+      {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
       {pharmacyId ? <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} /> : null}
       {pharmacyId ? <TeamCover pharmacyId={pharmacyId} /> : null}
       <Section title="Week" description="The same weekly roster window used by the web workspace.">
@@ -604,6 +619,7 @@ function MyRosterScreenInner({
           <Dialog.Title>{edit && edit.type === 'cover' && edit.existing ? 'Manage cover request' : 'Request cover'}</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">Your current assignment stays in place until a manager approves a replacement.</Text>
+            {coverTiming.message ? <InfoNote title="Request timing">{coverTiming.message}</InfoNote> : null}
             <View style={{ marginTop: 14 }}>
               <Field label="Note" value={note} onChangeText={setNote} multiline disabled={busy} />
             </View>
@@ -613,7 +629,7 @@ function MyRosterScreenInner({
               ? <Button textColor="#C53B47" disabled={busy} onPress={() => void cancelCover()}>Cancel request</Button>
               : null}
             <Button disabled={busy} onPress={() => setEdit(null)}>Close</Button>
-            <Button mode="contained" loading={busy} disabled={busy} onPress={() => void saveCover()}>Save</Button>
+            <Button mode="contained" loading={busy} disabled={busy || !coverTiming.canSubmit} onPress={() => void saveCover()}>Save</Button>
           </Dialog.Actions>
         </Dialog>
 

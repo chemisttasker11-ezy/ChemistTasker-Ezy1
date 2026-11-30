@@ -5,6 +5,7 @@ from shifts.models import Shift, WorkerShiftRequest
 
 
 class WorkerShiftRequestSerializer(serializers.ModelSerializer):
+    request_timing = serializers.SerializerMethodField()
     requested_by = serializers.HiddenField(default=serializers.CurrentUserDefault())
     pharmacy_name = serializers.CharField(source="pharmacy.name", read_only=True)
     requester_name = serializers.CharField(source="requested_by.get_full_name", read_only=True)
@@ -26,8 +27,13 @@ class WorkerShiftRequestSerializer(serializers.ModelSerializer):
             "status",
             "created_at",
             "updated_at",
+            "request_timing",
         ]
         read_only_fields = ["status", "created_at", "updated_at"]
+
+    def get_request_timing(self, obj):
+        from workforce.roster.request_timing import request_window
+        return request_window(obj)
 
     @staticmethod
     def _normalize_shift_role(value):
@@ -76,6 +82,8 @@ class WorkerShiftRequestSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from workforce.roster.request_timing import assignment_request_window, request_window, worker_request_window, require_open_request
         assignment = attrs["shift"] if "shift" in attrs else getattr(self.instance, "shift", None)
         if assignment is not None:
             requester = self.context["request"].user
@@ -83,6 +91,23 @@ class WorkerShiftRequestSerializer(serializers.ModelSerializer):
             # Managers approve on the request's pharmacy, so it must be the assignment's own pharmacy.
             if assignment.user_id != requester.pk or assignment.shift.pharmacy_id != getattr(pharmacy, "pk", None):
                 raise serializers.ValidationError({"shift": "Select one of your own assignments at this pharmacy."})
+        try:
+            if self.instance:
+                # Changing the submitted dates cannot revive a closed request.
+                require_open_request(request_window(self.instance))
+                if self.instance.shift_id:
+                    for field in ('shift', 'pharmacy', 'slot_date', 'start_time', 'end_time'):
+                        if field in attrs and attrs[field] != getattr(self.instance, field):
+                            raise serializers.ValidationError({field: 'This request keeps its original assignment and schedule. Create a new request for different work.'})
+            window = assignment_request_window(assignment) if assignment else worker_request_window(
+                attrs.get('pharmacy', getattr(self.instance, 'pharmacy', None)),
+                attrs.get('slot_date', getattr(self.instance, 'slot_date', None)),
+                attrs.get('start_time', getattr(self.instance, 'start_time', None)),
+                attrs.get('end_time', getattr(self.instance, 'end_time', None)),
+            )
+            require_open_request(window)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.message_dict)
         if "role" in attrs:
             attrs["role"] = self._resolve_role(attrs)
         return attrs
@@ -102,4 +127,20 @@ class WorkerShiftRequestSerializer(serializers.ModelSerializer):
             except (PermissionDenied, ValidationError) as exc:
                 raise serializers.ValidationError({'shift': str(exc)})
             return request
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from workforce.roster.request_timing import require_open_request, worker_request_window
+        try:
+            require_open_request(worker_request_window(validated_data['pharmacy'], validated_data['slot_date'],
+                validated_data['start_time'], validated_data['end_time']))
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.message_dict)
         return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from workforce.roster.request_timing import require_open_request, request_window
+        try:
+            require_open_request(request_window(instance))
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.message_dict)
+        return super().update(instance, validated_data)

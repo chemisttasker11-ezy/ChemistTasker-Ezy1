@@ -40,6 +40,7 @@ import {
   createWorkerShiftRequestService,
   updateWorkerShiftRequestService,
   deleteWorkerShiftRequestService,
+  workerRequestTimingState,
 } from '@chemisttasker/shared-core';
 import {
   type Pharmacy,
@@ -324,6 +325,7 @@ const reloadAssignments = async () => {
         isOpenShift: false,
         originalShiftId: undefined,
         swap_request: req,
+        request_timing: req.request_timing,
       };
     });
     const normalizedAssignments: Assignment[] = assignments.map((a: Assignment) => ({
@@ -502,6 +504,11 @@ const handleSubmitLeaveRequest = async () => {
     }
   };
   const handleSubmitSwapRequest = async () => {
+    const timing = workerRequestTimingState(selectedAssignment?.request_timing || selectedAssignment?.swap_request?.request_timing);
+    if (!timing.canSubmit) {
+      setSnackbar({ open: true, message: timing.message, severity: 'warning' });
+      return;
+    }
     if (!selectedPharmacyId || !selectedSlotDate || !selectedStart || !selectedEnd) {
       setSnackbar({ open: true, message: "Missing date or time information for this request.", severity: "warning" });
       return;
@@ -546,11 +553,13 @@ const handleSubmitLeaveRequest = async () => {
         note: swapNote,
       };
       if (isUpdate && existingSwap?.id) {
-        await updateWorkerShiftRequestService(existingSwap.id, payload);
-        setSnackbar({ open: true, message: "Cover request updated successfully.", severity: "success" });
+        const result = await updateWorkerShiftRequestService(existingSwap.id, payload) as any;
+        const latest = workerRequestTimingState(result?.requestTiming);
+        setSnackbar({ open: true, message: latest.message || "Cover request updated successfully.", severity: latest.message ? 'warning' : "success" });
       } else {
-        await createWorkerShiftRequestService(payload);
-        setSnackbar({ open: true, message: "Cover request submitted successfully.", severity: "success" });
+        const result = await createWorkerShiftRequestService(payload);
+        const latest = workerRequestTimingState(result?.requestTiming);
+        setSnackbar({ open: true, message: latest.message || "Cover request submitted successfully.", severity: latest.message ? 'warning' : "success" });
       }
       setIsSwapDialogOpen(false);
       setIsEditingSwapRequest(false);

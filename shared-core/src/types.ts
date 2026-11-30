@@ -1499,6 +1499,19 @@ export interface LeaveRequestApi {
 
 export type LeaveRequest = CamelCasedPropertiesDeep<LeaveRequestApi>;
 
+export interface WorkerRequestTimingApi {
+    state: 'OPEN' | 'LATE' | 'CLOSED';
+    can_submit: boolean;
+    message: string;
+    timezone: string;
+    starts_at: string;
+    ends_at: string;
+    late_at: string;
+    closes_at: string;
+}
+
+export type WorkerRequestTiming = CamelCasedPropertiesDeep<WorkerRequestTimingApi>;
+
 export interface WorkerShiftRequestApi {
     id: number;
     pharmacy: number | null;
@@ -1514,6 +1527,7 @@ export interface WorkerShiftRequestApi {
     status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'AUTO_PUBLISHED';
     created_at?: string | null;
     updated_at?: string | null;
+    request_timing?: WorkerRequestTimingApi;
 }
 
 export type WorkerShiftRequest = CamelCasedPropertiesDeep<WorkerShiftRequestApi>;
@@ -1525,6 +1539,7 @@ export interface RosterAssignmentApi {
     rate_reason?: Record<string, unknown> | null;
     is_rostered?: boolean;
     cover_released_at?: string | null;
+    request_timing?: WorkerRequestTimingApi;
     payment_preference_snapshot?: string | null;
     settlement_channel?: 'PAYROLL' | 'TIMESHEET_ONLY' | 'INVOICE' | string | null;
     engagement_kind?: string | null;

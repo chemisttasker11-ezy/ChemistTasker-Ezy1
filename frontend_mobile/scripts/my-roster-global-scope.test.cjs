@@ -8,6 +8,11 @@ const vm = require('node:vm');
 const localTypescript = path.resolve(__dirname, fs.existsSync(path.resolve(__dirname, '../node_modules/typescript')) ? '../node_modules/typescript' : '../frontend_mobile/node_modules/typescript');
 const assemblyTypescript = path.resolve(__dirname, '../node_modules/typescript');
 const ts = require(fs.existsSync(localTypescript) ? localTypescript : assemblyTypescript);
+const timingExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,
+  '../../shared-core/src/domains/roster/workerRequestTiming.ts'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText,
+  { exports: timingExports });
 
 function createHarness() {
   const state = [];
@@ -89,6 +94,8 @@ function createRosterHarness({
   initialUser = { id: 42, email: 'worker@test.com' },
   initialSelectedPharmacyId = null,
   initialWorkspaceLoading = false,
+  assignmentTiming = undefined,
+  createdTiming = undefined,
   pharmaciesList = [
     { id: 10, name: 'Pharmacy Alpha' },
     { id: 20, name: 'Pharmacy Beta' },
@@ -100,6 +107,7 @@ function createRosterHarness({
   let currentWorkspaceLoading = initialWorkspaceLoading;
 
   const rosterAssignmentCalls = [];
+  const coverCalls = [];
   const pharmaciesCalls = [];
   let pendingPharmaciesDeferred = null;
   let pendingSaveDeferred = null;
@@ -110,6 +118,7 @@ function createRosterHarness({
     slotDate: '2026-11-02',
     startTime: '09:00',
     endTime: '17:00',
+    requestTiming: assignmentTiming,
   };
 
   const workforceMock = {
@@ -133,11 +142,12 @@ function createRosterHarness({
       return { id, ...body };
     },
     deleteLeaveRequestService: async () => {},
-    createWorkerShiftRequestService: async () => {},
+    createWorkerShiftRequestService: async (body) => { coverCalls.push(body); return { requestTiming: createdTiming }; },
     updateWorkerShiftRequestService: async () => {},
     deleteWorkerShiftRequestService: async () => {},
     claimShiftService: async () => {},
     WORKFORCE_LEAVE_TYPE_OPTIONS: [{ value: 'ANNUAL', label: 'Annual' }],
+    workerRequestTimingState: timingExports.workerRequestTimingState,
   };
 
   const exports = {};
@@ -213,6 +223,8 @@ function createRosterHarness({
       throw new Error(`Unmocked dependency ${id}`);
     },
     console,
+    setInterval: () => 1,
+    clearInterval: () => {},
     Date,
     Promise,
     Set,
@@ -252,6 +264,7 @@ function createRosterHarness({
     setWorkspaceLoading: (l) => { currentWorkspaceLoading = l; },
     rosterAssignmentCalls,
     pharmaciesCalls,
+    coverCalls,
     setPendingPharmaciesDeferred: (d) => { pendingPharmaciesDeferred = d; },
     setPendingSaveDeferred: (d) => { pendingSaveDeferred = d; },
   };
@@ -572,4 +585,55 @@ test('my-roster: scoped wrapper isolation, explicit null scope, and busy existin
   // Cleanup
   deferredLeave({ id: 999 });
   env.harness.unmount();
+});
+
+const coverTiming = (state) => ({ state, canSubmit: state !== 'CLOSED', message: '',
+  timezone: 'Australia/Sydney', lateAt: '2099-10-03T14:00:00Z', closesAt: '2099-10-05T06:00:00Z' });
+async function openCoverDialog(env) {
+  let tree;
+  for (let round = 0; round < 3; round += 1) {
+    env.harness.reset(); tree = env.MyRosterScreen({ scopedPharmacyId: 10 }); env.harness.flush();
+    for (let tick = 0; tick < 15; tick += 1) await Promise.resolve();
+  }
+  findTreeNodes(tree, node => node.type === 'Button' && node.props.children === 'Request cover')[0].props.onPress();
+  env.harness.reset(); tree = env.MyRosterScreen({ scopedPharmacyId: 10 }); env.harness.flush();
+  return findTreeNodes(tree, node => node.type === 'Dialog' && node.props.visible)[0];
+}
+test('my-roster: same-day cover remains possible with manager warning and single-flight save', async () => {
+  const env = createRosterHarness({ assignmentTiming: coverTiming('LATE'), createdTiming: coverTiming('LATE') });
+  try {
+    const dialog = await openCoverDialog(env);
+    assert.match(JSON.stringify(dialog), /Contact your pharmacy manager directly/);
+    const save = findTreeNodes(dialog, node => node.type === 'Button' && node.props.children === 'Save')[0];
+    assert.equal(save.props.disabled, false);
+    save.props.onPress(); save.props.onPress();
+    for (let tick = 0; tick < 20; tick += 1) await Promise.resolve();
+    assert.equal(env.coverCalls.length, 1);
+    assert.equal(env.coverCalls[0].shift, 101);
+    env.harness.reset();
+    assert.match(JSON.stringify(env.MyRosterScreen({ scopedPharmacyId: 10 })), /Contact your pharmacy manager directly/);
+  } finally { env.harness.unmount(); }
+});
+test('my-roster: closed cover dialog disables save and rejects a stale callback without a mutation', async () => {
+  const env = createRosterHarness({ assignmentTiming: coverTiming('CLOSED') });
+  try {
+    const dialog = await openCoverDialog(env);
+    assert.match(JSON.stringify(dialog), /24 hours after the shift ends/);
+    const save = findTreeNodes(dialog, node => node.type === 'Button' && node.props.children === 'Save')[0];
+    assert.equal(save.props.disabled, true);
+    save.props.onPress();
+    for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+    assert.equal(env.coverCalls.length, 0);
+  } finally { env.harness.unmount(); }
+});
+test('my-roster: a same-day server response displays its warning even after an earlier open projection', async () => {
+  const env = createRosterHarness({ assignmentTiming: coverTiming('OPEN'), createdTiming: coverTiming('LATE') });
+  try {
+    const dialog = await openCoverDialog(env);
+    findTreeNodes(dialog, node => node.type === 'Button' && node.props.children === 'Save')[0].props.onPress();
+    for (let tick = 0; tick < 20; tick += 1) await Promise.resolve();
+    env.harness.reset();
+    assert.match(JSON.stringify(env.MyRosterScreen({ scopedPharmacyId: 10 })), /Contact your pharmacy manager directly/);
+    assert.equal(env.coverCalls.length, 1);
+  } finally { env.harness.unmount(); }
 });

@@ -2363,7 +2363,12 @@ class UnlinkedCoverApprovalPostgresTests(UnlinkedCoverFixture, TransactionTestCa
 
         def synchronized_permissions(view, req):
             permissions(view, req)
-            barrier.wait(timeout=10)
+            # Align the initial checks before either request takes the row
+            # lock. Approval rechecks current permission after acquiring it;
+            # that second check must not wait for the blocked opponent.
+            if not getattr(view, '_initial_permissions_synchronized', False):
+                view._initial_permissions_synchronized = True
+                barrier.wait(timeout=10)
 
         def approve():
             close_old_connections()

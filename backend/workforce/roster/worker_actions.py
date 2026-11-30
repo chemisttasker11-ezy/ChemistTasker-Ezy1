@@ -100,12 +100,15 @@ def request_direct_swap(
     if assignment.user_id != requesting_user.id:
         raise PermissionDenied("You can only request swaps for shifts assigned to you.")
 
+    from workforce.roster.request_timing import assignment_request_window, require_open_request
+    timing = require_open_request(assignment_request_window(assignment))
+
     if target_user.id == requesting_user.id:
         raise ValidationError("Cannot swap a shift with yourself.")
 
     pharmacy = assignment.shift.pharmacy
     slot = assignment.slot
-    slot_date = assignment.slot_date
+    slot_date = assignment.slot_date or slot.date
     role_needed = assignment.shift.role_needed
 
     # Check eligibility of target worker
@@ -121,6 +124,7 @@ def request_direct_swap(
 
     with transaction.atomic():
         # Create WorkerShiftRequest linking to the existing assignment
+        timing = require_open_request(assignment_request_window(assignment))
         target_name = user_display_name(target_user)
         req = WorkerShiftRequest.objects.create(
             pharmacy=pharmacy,
@@ -145,6 +149,7 @@ def request_direct_swap(
                 "target_user_id": target_user.id,
                 "target_user_name": target_name,
                 "notes": notes,
+                "request_timing": timing,
             },
         )
 
@@ -184,12 +189,16 @@ def submit_cover_request(
     if assignment.user_id != requesting_user.id:
         raise PermissionDenied("You can only request cover for shifts assigned to you.")
 
+    from workforce.roster.request_timing import assignment_request_window, require_open_request
+    timing = require_open_request(assignment_request_window(assignment))
+
     pharmacy = assignment.shift.pharmacy
     slot = assignment.slot
-    slot_date = assignment.slot_date
+    slot_date = assignment.slot_date or slot.date
     role_needed = assignment.shift.role_needed
 
     with transaction.atomic():
+        timing = require_open_request(assignment_request_window(assignment))
         req = WorkerShiftRequest.objects.create(
             pharmacy=pharmacy,
             requested_by=requesting_user,
@@ -210,6 +219,7 @@ def submit_cover_request(
             details={
                 "request_id": req.id,
                 "reason": reason,
+                "request_timing": timing,
             },
         )
 
@@ -239,6 +249,8 @@ def release_worker_from_assignment(
             raise ValidationError(f"Request is already {req.status.lower()}.")
         if not is_authorized_attendance_manager(manager, req.pharmacy):
             raise PermissionDenied("You are not authorized to release workers for this pharmacy.")
+        from workforce.roster.request_timing import request_window, require_open_request
+        require_open_request(request_window(req))
         if not req.shift_id:
             raise ValidationError("Associated shift assignment no longer exists.")
         assignment = req.shift

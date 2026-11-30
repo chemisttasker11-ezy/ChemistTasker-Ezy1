@@ -27,6 +27,7 @@ from workforce.roster.worker_actions import (
     request_direct_swap,
     submit_cover_request,
 )
+from workforce.roster.request_timing import assignment_request_window, request_window
 from workforce.roster.command_api import (
     RosterPublishRevisionView as RosterPublishView,
     RosterValidateRevisionView as RosterValidateView,
@@ -311,6 +312,7 @@ class WorkerPublishedRosterView(APIView):
                     "is_acknowledged": pid in acked_period_ids and can_acknowledge,
                     "can_acknowledge": can_acknowledge,
                     "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
+                    "request_timing": assignment_request_window(a),
                 }
                 for a, pid, can_acknowledge in shift_items
                 for occurrence in [assignment_occurrence(a)]
@@ -609,6 +611,7 @@ class RosterWorkerSwapRequestView(APIView):
                 "audit_id": audit.id,
                 "assignment_id": assignment.id,
                 "target_user_id": target_user.id,
+                "request_timing": request_window(req),
                 "message": "Direct swap request submitted successfully. Assignment is retained until approval.",
             }, status=status.HTTP_201_CREATED)
         except DjangoValidationError as e:
@@ -649,6 +652,7 @@ class RosterWorkerCoverRequestView(APIView):
                 "audit_id": audit.id,
                 "assignment_id": assignment.id,
                 "message": "Cover request submitted successfully. Assignment is retained until replacement or release.",
+                "request_timing": request_window(req),
             }, status=status.HTTP_201_CREATED)
         except DjangoValidationError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)

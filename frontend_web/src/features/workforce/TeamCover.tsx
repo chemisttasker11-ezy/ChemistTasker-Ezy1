@@ -65,6 +65,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged }: { pharmacyId: number; 
       {board.requests.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 1.5 }}><Stack spacing={1}>
         <Typography fontWeight={600}>{row.requester_name} · {row.kind === 'SWAP' ? 'Named colleague request' : 'Cover request'}</Typography>
         <Typography>{row.date} · {row.start_time.slice(0, 5)}–{row.end_time.slice(0, 5)} · {row.timezone} · {row.role.replaceAll('_', ' ')}</Typography>
+        {row.request_timing?.message && <Alert severity="warning">{row.request_timing.message}</Alert>}
         {row.note && <Typography variant="body2">{row.note}</Typography>}
         <Typography variant="caption">{row.team_visible ? 'Shared with the internal pharmacy team' : 'Visible to the requester, managers and invited colleagues'}</Typography>
         {row.can_invite && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>

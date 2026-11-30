@@ -22,6 +22,7 @@ from users.presentation import user_display_name
 from workforce.models import RosterActionAudit
 from workforce.permissions import can_manage_roster_pharmacy
 from workforce.roster.slot_locking import lock_roster_workers, locked_roster_slots
+from workforce.roster.request_timing import request_window, require_open_request
 
 
 def team_members(pharmacy):
@@ -71,6 +72,7 @@ def _current_assignment(request):
 def _pending(request):
     if request.status != 'PENDING':
         raise ValidationError('This request is no longer pending.')
+    require_open_request(request_window(request))
 
 
 def _may_invite(actor, request):
@@ -278,10 +280,11 @@ def approve_consented_cover(request_id, target, manager, *, direct_swap=False):
 
 
 def request_summary(request, actor):
+    timing = request_window(request)
     manager = can_manage_roster_pharmacy(actor, request.pharmacy)
     own = request.requested_by_id == actor.pk
     target_id = swap_target(request)
-    can_invite = manager or (own and request.pharmacy.auto_publish_worker_requests)
+    can_invite = timing['can_submit'] and (manager or (own and request.pharmacy.auto_publish_worker_requests))
     candidates = []
     if can_invite:
         from shifts.access import staff_membership_can_claim_role
@@ -297,7 +300,7 @@ def request_summary(request, actor):
         current = False
         if invitation.status == 'ACCEPTED':
             try:
-                current = invitation.accepted_snapshot == _snapshot(request, invitation.target)
+                current = timing['can_submit'] and invitation.accepted_snapshot == _snapshot(request, invitation.target)
             except ValidationError:
                 pass
         responses.append({'id': invitation.pk, 'target_id': invitation.target_id,
@@ -308,7 +311,8 @@ def request_summary(request, actor):
         'start_time': str(request.start_time), 'end_time': str(request.end_time), 'role': request.role,
         'timezone': str(get_pharmacy_timezone(request.pharmacy)), 'status': request.status,
         'team_visible': request.team_visible_at is not None, 'can_invite': can_invite,
-        'can_respond': not own and target_id in (None, actor.pk) and team_members(request.pharmacy).filter(user=actor).exists(),
+        'can_respond': timing['can_submit'] and not own and target_id in (None, actor.pk) and team_members(request.pharmacy).filter(user=actor).exists(),
+        'request_timing': timing,
         'note': request.note if manager or own else None, 'candidates': candidates, 'invitations': responses}
 
 
@@ -323,6 +327,8 @@ def authorize_cover_alert(event):
         return False
     request = row.request
     if request.status != 'PENDING':
+        return False
+    if not request_window(request)['can_submit']:
         return False
     try:
         _current_assignment(request)
