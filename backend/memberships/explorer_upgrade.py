@@ -82,8 +82,11 @@ def upgrade_details(membership, viewer):
 
 def connected_explorer_profile(membership, request):
     from memberships.access import user_can_invite_members_to_pharmacy
+    from users.lifecycle_policy import current_account_can_participate
 
     if request is None or membership.status != 'ACCEPTED' or not membership.is_active:
+        return None
+    if not current_account_can_participate(membership.user_id) or not current_account_can_participate(request.user.pk):
         return None
     receipt = upgrade_receipt(membership)
     if receipt is None or receipt.accepted_at is None:
@@ -113,6 +116,9 @@ def accept_explorer_upgrade(membership, data):
     """Inside the user -> membership transaction; True means an accepted retry."""
     from memberships.access import user_can_invite_members_to_pharmacy
     from memberships.invites import direct_invite_expired
+    from users.lifecycle_policy import require_current_account_participation
+
+    require_current_account_participation(membership.user)
 
     receipt = upgrade_receipt(membership, for_update=True)
     if receipt is None:
@@ -133,6 +139,7 @@ def accept_explorer_upgrade(membership, data):
     if (inviter is None or not inviter.is_active or inviter.deleted_at
             or not user_can_invite_members_to_pharmacy(inviter, membership.pharmacy)):
         raise ValidationError({'detail': 'The inviter no longer has permission to connect this pharmacy.'})
+    require_current_account_participation(inviter)
     if has_legacy_explorer_admin_assignment(membership.user):
         raise ValidationError({'detail': 'An existing administrator assignment needs support review before this account can upgrade.'})
     if (membership.user.role != 'EXPLORER' or membership.role != receipt.staff_role

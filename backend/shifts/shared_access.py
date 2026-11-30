@@ -17,6 +17,7 @@ def shared_shift_visible_to_user(shift, user):
 
 
 def shared_shift_for_user(shift, user):
+    from users.lifecycle_policy import current_account_can_participate
     # Re-read even when a caller holds an earlier model instance. A withdrawn
     # publication, changed audience or dedicated worker revokes the old link.
     current = (Shift.objects.select_related('pharmacy', 'pharmacy__owner')
@@ -28,7 +29,8 @@ def shared_shift_for_user(shift, user):
     if current is None:
         return None
     authenticated = bool(getattr(user, 'is_authenticated', False))
-    if authenticated and (not user.is_active or getattr(user, 'deleted_at', None)):
+    if authenticated and (not user.is_active or getattr(user, 'deleted_at', None)
+                          or not current_account_can_participate(user.pk)):
         return None
     if not filter_shift_opportunities(Shift.objects.filter(pk=current.pk), user, preserve_existing=True).exists():
         return None

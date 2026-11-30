@@ -6,12 +6,9 @@ from rest_framework.throttling import ScopedRateThrottle
 from users.models import ContactMessage
 from users.serializers import ContactMessageCreateSerializer
 from django.conf import settings
-from users.task_dispatch import async_task
 from rest_framework.views import APIView
 from users.tasks import send_async_email
 from rest_framework.exceptions import ValidationError
-from django.db import transaction
-from users.account_deletion import _anonymize_user, _delete_verification_docs_for_user, _revoke_user_sessions, _revoke_user_tokens
 from users.recaptcha import verify_recaptcha
 from users.delivery import deliver_email_best_effort
 
@@ -64,41 +61,33 @@ class ContactMessageCreateView(generics.CreateAPIView):
 
 
 class DeleteAccountView(APIView):
+    """Own-account pause and delayed deletion; all policies live in users.lifecycle."""
     permission_classes = [permissions.IsAuthenticated]
 
+    def get(self, request):
+        from users.lifecycle import account_status
+        return Response(account_status(request.user))
+
+    def post(self, request):
+        from users.lifecycle import change_account_state
+        from users.sessions import clear_auth_cookies, clear_trusted_device_cookie
+        action = request.data.get('action')
+        payload = change_account_state(request.user, action)
+        response = Response(payload)
+        if action == 'pause':
+            clear_auth_cookies(response)
+            clear_trusted_device_cookie(response)
+        return response
+
     def delete(self, request):
-        user = request.user
-        if getattr(user, "deleted_at", None):
-            return Response({"success": True}, status=status.HTTP_200_OK)
-
-        original_email = (user.email or "").strip()
-        original_name = user.get_full_name() or original_email or "there"
-
-        with transaction.atomic():
-            _anonymize_user(user)
-            user.device_tokens.all().delete()
-            user.ws_tickets.all().delete()
-            _revoke_user_sessions(user)
-            _revoke_user_tokens(user)
-            _delete_verification_docs_for_user(user)
-
-        if original_email:
-            deliver_email_best_effort(
-                async_task,
-                'users.tasks.send_async_email',
-                subject="Your ChemistTasker account deletion",
-                recipient_list=[original_email],
-                template_name="emails/account_deleted.html",
-                context={
-                    "name": original_name,
-                    "support_email": "info@chemisttasker.com",
-                },
-                text_template="emails/account_deleted.txt",
-                event="account_deleted",
-                user_id=user.id,
-            )
-
-        return Response({"success": True}, status=status.HTTP_200_OK)
+        from users.lifecycle import request_account_deletion
+        from users.sessions import clear_auth_cookies, clear_trusted_device_cookie
+        payload = request_account_deletion(request.user, reason=request.data.get('reason'),
+                                           pause_offered=request.data.get('pause_offered'))
+        response = Response({'success': True, **payload}, status=status.HTTP_202_ACCEPTED)
+        clear_auth_cookies(response)
+        clear_trusted_device_cookie(response)
+        return response
 
 
 class ChooseAccountTypeView(APIView):

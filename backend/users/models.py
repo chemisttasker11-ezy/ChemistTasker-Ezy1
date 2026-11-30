@@ -250,3 +250,6 @@ class UserTwoFactor(models.Model):
     email_code_sent_at = models.DateTimeField(null=True, blank=True)
     email_code_guesses = models.PositiveSmallIntegerField(default=0)
     trusted_device_version = models.PositiveIntegerField(default=0)
+
+
+from users.lifecycle_models import AccountLifecycle, AccountLifecycleAction  # noqa: E402,F401
