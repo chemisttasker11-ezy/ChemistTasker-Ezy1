@@ -43,7 +43,7 @@ and the one active seeded post. The existing seed still refuses a populated data
 the helper also refuses non-test settings. No production/provider configuration is
 changed.
 
-## Local evidence and required hosted follow-through
+## Initial local evidence and required hosted follow-through
 
 - JavaScript syntax checks and dedicated Playwright discovery passed: **exactly two
   cases in one file**, with the original names above.
@@ -54,7 +54,7 @@ changed.
   passed interest/current-role serialization, hidden counter-offer, explicit reveal,
   active-board identity, non-test-settings refusal, and populated-database refusal.
   This is backend fixture evidence, not a browser pass.
-- Local full browser execution is **not claimed**. Docker is absent; the system
+- At that checkpoint, local full browser execution was **not claimed**. Docker is absent; the system
   Chromium launcher points to a missing binary; the ordinary Playwright browser CDN
   download returns HTTP 403. No network bypass or assertion/skip relaxation was used.
 - Final acceptance requires the new fixed-head hosted step to report **two passed,
@@ -79,3 +79,44 @@ role, stale-skill exclusion, privacy, session, reveal, and experience assertions
 No product verification rule or fixture evidence is changed, and an unverified Photo ID
 label cannot satisfy these assertions. A new fixed-head hosted **two-pass, zero-skip**
 result is still required after this correction.
+
+## Second enabled hosted result and matching correction
+
+At published `cf70bb3a0c85c9defe5731d9307daf176c12b76c`,
+[authenticated/seeded job 141743386530](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46388093629/job/141743386530)
+passed the three original authenticated cases. The seeded journey passed both
+corrected identity checks and the private-profile state, then failed at the retained
+`Reveal offer` assertion. The actual fixture response contained a same-worker
+whole-shift private interest and a slotted offer. Each client's private presentation
+matcher required an exact slot and incorrectly displayed `Review offer`, while the
+existing review action and backend correctly found the whole-shift interest.
+
+Source `23d422475647337846a7a6134c78673bc8e5f355` aligns Vite and Expo presentation
+with the canonical review matcher. It prefers an exact same-worker slot and falls
+back only to that worker's whole-shift interest; a slotless request only matches the
+whole-shift interest. Six added cases fail on the original source and pass on the
+fix. All original seeded assertions, the privacy boundary and the public-board case
+remain unchanged. Full details and source-specific client evidence are in
+`CONTINUATION_ACCEPTANCE_FIXES_20261130.md`.
+
+The local runtime blocker was resolved using the exact official Chrome Headless
+Shell 153.0.8010.12 build locked by Playwright and its official FFmpeg runtime. The
+guarded Python stack then completed the **unchanged two-case seeded suite: two
+passed, zero failed/skipped**, including the actual reveal POST returning HTTP 200.
+No repository runtime fallback, mock, skip or assertion relaxation was introduced.
+This is complete local browser evidence on the correction; it does not change the
+published `cf70bb3a` result of **one passed, one failed, zero skipped**. The next
+published candidate still requires its own hosted two-pass result.
+
+The same-head `cf70bb3a` environment skip reconciliation is also complete: the
+[Vite functional job](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46388093721/job/141743387256)
+passed 213 of 243 discovered cases and skipped the same 30 listed above. The
+[Windows job](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46388093721/job/141743386872)
+passed all 24 actual candidate appearance comparisons with unchanged tolerances and
+the approved references. Its separate 24 reference captures are not additional
+candidate comparisons. The
+[live Next job](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46388093721/job/141743387283)
+passed the 22-case cohort with its one expected inverse Vite-only skip and separately
+passed the actual Vite-to-Next navigation case. Those alternate-job results account
+for 28 of the ordinary Vite skips; the two seeded cases retain the precise failure
+and correction status above.

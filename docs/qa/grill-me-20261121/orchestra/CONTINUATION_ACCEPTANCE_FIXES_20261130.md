@@ -115,9 +115,12 @@ email assertions are unchanged. Deterministic actual-helper proofs reproduce bot
 leaks on the original source and verify exact restoration of every affected symbol
 on the fix. Independent review found no blocker. No production notification or
 Celery configuration change was justified. The original ordered local cohort also
-reproduced the exact hosted receipt failure. Verification of the complete ordered
-108-label cohort on the immutable fix continues alongside the next draft candidate's
-hosted acceptance; it is not claimed as passed here. PR #280 records its actual result.
+reproduced the exact hosted receipt failure: **1,383 tests, one failure, zero skips**.
+The complete identical 108-label cohort on the immutable fix then passed **all 1,383
+tests, zero failures/skips**, with unchanged source. The independent receipt was
+actually sent while the paid invoice's reminder remained cancelled. The subsequent
+published `cf70bb3a` Shared Core PostgreSQL run passed the expanded **1,397-test**
+cohort, zero skips, after the three module registrations below.
 
 ## Register the remaining PostgreSQL-only workforce cases
 
@@ -134,6 +137,42 @@ three registered modules on real PostgreSQL, zero skips/failures and unchanged c
 source. The separate initial proof executed all nine formerly skipped lock cases,
 also with zero skips/failures. Both command-list changes and both evidence logs were
 independently reviewed. No test body or assertion changed.
+
+## Candidate presentation and review use the same interest
+
+At published `cf70bb3a0c85c9defe5731d9307daf176c12b76c`,
+[seeded job 141743386530](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46388093629/job/141743386530)
+passed the corrected Photo ID and privacy checks, then exposed an actual client
+inconsistency. A slotted counteroffer had a private whole-shift interest (`slot=null`).
+The review handler and backend found that interest, but each client's presentation
+used its own exact-slot-only matcher and displayed `Review offer` instead of the
+required `Reveal offer`. The public-board case passed; the full seeded result was
+**one passed, one failed, zero skipped**.
+
+Source `23d422475647337846a7a6134c78673bc8e5f355`, integrated locally as
+`5c0917f1f1abb5bff6d45c183dfd1da977e2a08b`, removes the conflicting private matcher in
+both Vite and Expo. Presentation and actions now share the existing canonical
+helper: match the same worker, prefer the exact slot, then accept the whole-shift
+interest. A slotless request accepts only the whole-shift interest. Foreign slots,
+foreign workers and missing identities cannot supply a candidate profile. This
+matches both backend branches without changing API, schema or disclosure policy.
+
+The reviewed five-file delta
+`09ba86a2c8dcc3db4d4fa91ad820dd31eed74ed61a04034a59c55e158a335d87`
+retains all original seeded assertions and adds six regressions in the existing
+registered applicant test file. All six fail on the original source. The focused
+actual-module cohort passed **18 tests**, and the complete registered 103-file native
+union passed **1,038 tests**, both with zero skips/failures. Shared-core build and the
+explicit complete Vite/Expo application typechecks passed.
+
+The complete unchanged local seeded browser journey also passed **two cases, zero
+failures/skips**, on the frozen source. It exercised real login, return destination,
+cookie/session, private candidate state, the actual reveal POST returning HTTP 200,
+current role/profile assertions and the public-board filters. The matching official
+Playwright browser runtime was installed in scratch without source, guard, fixture
+or assertion changes; the earlier unavailable system launcher is no longer a local
+execution blocker. Both independent source reviews passed. The next published
+candidate still requires its own complete hosted seeded and native acceptance.
 
 ## Release boundaries
 
