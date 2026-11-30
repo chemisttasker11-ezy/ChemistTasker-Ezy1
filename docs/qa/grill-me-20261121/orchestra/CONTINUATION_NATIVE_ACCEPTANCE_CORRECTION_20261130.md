@@ -43,6 +43,16 @@ The verbose iOS release compiler output is retained in `/tmp/native-ios-build.lo
 
 The workflow also captures the restore action's actual `cache-primary-key`, `cache-matched-key` and `cache-hit` outputs in `/tmp/ios-ccache-restore.txt`, plus actual `ccache --show-stats` output in `/tmp/ios-ccache-stats.txt`. The outputs were verified against the [existing pinned cache action](https://github.com/actions/cache/blob/0400d5f644dc74513175e3cd8d07132dd4860809/restore/action.yml). Missing or partial matches remain visible as returned; no cache hit or performance improvement is assumed. Existing cache keys, restore policy, build-success cache save, toolchain and job limits are retained.
 
+## Android source-build dependency follow-up
+
+On published `7872e84ac36740ce80b866b480738a661ff708b1`, [Android job 141834469210](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46414752476/job/141834469210) installed the exact RN 0.88.1 patch successfully and added the read-only startup observer. The new source build then failed before any emulator/runtime proof. Both `downloadHermes` and `unzipHermes` completed, but `configureBuildForHermes` found no `CMakeLists.txt` at the expected `sdks/hermes` root. Gradle exited unsuccessfully after 5 minutes 45 seconds.
+
+This exactly matches [React Native issue 59587](https://github.com/react/react-native/issues/59587): the Hermes repository moved from `facebook/hermes` to `meta/hermes`, changing the archive's enclosing directory, while RN 0.88.1 only stripped the old owner-specific prefix. The source is present, but its extraction root is wrong.
+
+The existing version-scoped RN patch now also includes the exact merged [upstream fix 59589](https://github.com/react/react-native/pull/59589), commit `f6a5042c8445c29d169a8b0a641fdd5e47794ecd`: use the canonical repository URL, strip the archive's single top-level directory independently of its owner, and omit empty directories. Both hunk bodies and their line counts were checked against the exact v0.88.1 file; only their header line numbers are adjusted by one line for that release. The original preallocation mitigation is byte-preserved.
+
+The RN and Hermes versions, engine, architecture, JSI and CMake settings remain pinned. RN still selects `hermes-v260318099.0.5`; no dependency upgrade or alternate composite-build substitution is introduced. The complete source build, effective native flag and unchanged device journey remain required. Android will first be verified through the existing reusable acceptance workflow on an isolated branch, with an explicit immutable tested SHA, while the already-running iOS compile is preserved.
+
 ## Validation and source limits
 
 The local executor became unavailable after the earlier publication and clean-worktree verification. This correction was prepared from immutable published source using Git objects, independently reviewed, and must be executed in the normal hosted gates. There is no new local-equivalent commit or local-test claim.
