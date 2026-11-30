@@ -117,7 +117,7 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
         flow = FLOW.read_text()
         variants = (
             ('      - tapOn: "^Not now$"\n',
-             '      - tapOn:\n          text: "Not now"\n          optional: true\n'),
+             '      - tapOn:\n          text: "^Not now$"\n          optional: true\n'),
             ('      platform: iOS\n    commands:\n      - extendedWaitUntil:\n',
              '      platform: Android\n    commands:\n      - extendedWaitUntil:\n'),
         )
