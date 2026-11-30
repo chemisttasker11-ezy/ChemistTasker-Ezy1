@@ -148,3 +148,12 @@ The new forward grant-admin implementation is described in [M17_AUTHORITY_GRANT_
 Shared source ownership: users owns OrganizationMembership/API non-orphan policy and the canonical User mutex; organizations owns parent foundation locks and PharmacyAdmin adapters; memberships owns pending-invitation rejection and administrator unlink through its existing port; support owns reasoned append-only facts and recipient-scoped export; composition supplies additive existing-port callbacks. Admin history is written after actual M2M persistence in the same transaction. New source adds two acyclic dependency edges without loosening cycle baselines.
 
 The separate invitation/regrant last-Org-Admin writer correction, broader owner/organization foundation history and global OTP/support Explorer guard remain open. B was rechecked at 7872e84ac36740ce80b866b480738a661ff708b1 before the source artifact; its native-only delta has no overlap. A/B refs remain untouched.
+
+
+## Package C forward organization API mutex — 30 November 2026
+
+The separately assigned API-to-API last-Org-Admin race is corrected in source on the reviewed grant-history base `577452e97e7df83b1a352da6317d17f52e2727a8`. See [source and pending exact-source evidence](M17_ORGANIZATION_API_MUTEX_20261130.md). Existing membership update/delete and invitation/regrant now share the organizations-owned parent foundation port before the users-owned sorted account mutex. Fresh captured-target checks refuse moved parents/holders without acquiring late locks; original authority, delegation and 403/400 semantics remain.
+
+M08 owns this bounded users API synchronization and its separate real HTTP/PostgreSQL regression module. The M17 grant-history adapter remains the reviewed canonical writer, including actual M2M persistence and permanent facts. Handbooks owns its independent review and subsequent registry/creator-attribution controls. The existing admin/API PG observer now watches the earliest Organization mutex without changing any assertions. No new migration or runtime domain edge is introduced.
+
+B `7872e84ac36740ce80b866b480738a661ff708b1` was reviewed as native-only; no overlapping backend writer was observed. Hosted SQLite/PostgreSQL and architecture gates remain required. No local execution or final acceptance is claimed; unavailable original source and production/device/provider obligations remain open.

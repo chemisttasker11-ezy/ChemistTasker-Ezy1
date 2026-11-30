@@ -83,3 +83,8 @@ B was rechecked immediately before this follow-up and remains `7872e84ac36740ce8
 Independent review additionally confirmed that an organization's region field participates in delegation and target-member matching, even though selected pharmacies determine its pharmacy scope. An inaccessible historical subject therefore cannot change region. A real route control covers inactive, deleted and paused subjects and preserves the permitted job-title-only maintenance path. This adds one test to the endpoint module; no test has been executed here.
 
 The separate **API-to-API** concurrent last-Org-Admin self-demotion race remains open at this source. Root assigned M08 a forward canonical mutex correction with genuine two-request PostgreSQL proof. The admin-to-API protections and invitation count correction in this chain do not establish that broader invariant.
+
+
+## Separate canonical API mutex follow-up
+
+The API-to-API race identified above is addressed by the forward M08 correction documented in [M17_ORGANIZATION_API_MUTEX_20261130.md](M17_ORGANIZATION_API_MUTEX_20261130.md). Membership update/delete and invitation/regrant take the existing parent foundation locks before their sorted User mutex and recheck the captured target after waiting. Four ordinary HTTP methods and ten PostgreSQL interleavings are authored; none is reported as executed here. The prior admin/API race observes the earlier Organization wait and retains its original assertions. Full source review and exact-source hosted gates are still required.

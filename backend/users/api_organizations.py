@@ -27,9 +27,14 @@ from users.utils import build_org_invite_context
 from django.db.models import Q
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from users.authority_lock import lock_authority_users, current_authority_actor
 from users.organization_admin_policy import ensure_org_admin_retained
+from users.organization_authority import (
+    OrganizationAuthorityChanged, existing_requested_pharmacies,
+    lock_organization_membership_scope,
+)
+from users.organization_port import organization_reads
 from django.core.exceptions import ValidationError as DomainValidationError
 
 User = get_user_model()
@@ -86,9 +91,29 @@ class InviteOrgUserView(generics.CreateAPIView):
         organization = data['organization']
 
         target = User.objects.filter(email__iexact=data['email']).first()
-        locked = lock_authority_users([self.request.user.pk, target.pk if target else None])
+        target_id = target.pk if target else None
+        original_membership = OrganizationMembership.objects.filter(
+            user_id=target_id, organization_id=organization.pk,
+        ).first() if target_id else None
+        requested_pharmacy_ids = [pharmacy.pk for pharmacy in data.get('pharmacies') or []]
+        scope = lock_organization_membership_scope(
+            organization_id=organization.pk, membership=original_membership,
+            pharmacy_ids=requested_pharmacy_ids,
+        )
+        locked = lock_authority_users([self.request.user.pk, target_id])
         self.request.user = current_authority_actor(locked, self.request.user)
-        validate_admin_user_for_api(locked[target.pk] if target else None)
+        current_target_id = User.objects.filter(email__iexact=data['email']).values_list('pk', flat=True).first()
+        if current_target_id != target_id or (target_id is not None and target_id not in locked):
+            raise OrganizationAuthorityChanged()
+        validate_admin_user_for_api(locked[target_id] if target_id is not None else None)
+        # Serializer FK objects were read before the parent wait. Rebind only
+        # the exact reviewed IDs and refuse a pharmacy that changed organization.
+        current_pharmacies = list(organization_reads().pharmacies_in_organization(
+            requested_pharmacy_ids, organization.pk,
+        ))
+        if {pharmacy.pk for pharmacy in current_pharmacies} != set(requested_pharmacy_ids):
+            raise OrganizationAuthorityChanged()
+        data['pharmacies'] = current_pharmacies
 
         actor_membership = self.request.user.organization_memberships.filter(
             organization=organization
@@ -97,8 +122,9 @@ class InviteOrgUserView(generics.CreateAPIView):
             raise PermissionDenied("You do not have permission to invite staff for this organization.")
 
         existing_membership = OrganizationMembership.objects.filter(
-            user__email__iexact=data['email'], organization=organization
-        ).first()
+            user_id=target_id, organization_id=organization.pk,
+        ).first() if target_id else None
+        scope.require_current(existing_membership)
         _enforce_org_delegation(
             actor_membership,
             role=data['role'],
@@ -115,19 +141,22 @@ class InviteOrgUserView(generics.CreateAPIView):
         except DomainValidationError as exc:
             raise PermissionDenied(exc.messages[0]) from exc
 
-        # 1) Find or create the User
-        try:
-            user = User.objects.get(email__iexact=data['email'])
-            temp_password = None
-        except User.DoesNotExist:
-            temp_password = None
-            user = User.objects.create_user(
-                email    = data['email'],
-                password = None,
-                role     = 'ORG_STAFF'
-            )
-            user.set_unusable_password()
-            user.save(update_fields=['password'])
+        # 1) Use the exact locked target, or create a new account. A competing
+        # registration in another organization must not substitute an unlocked
+        # identity between the eligibility check and the grant write.
+        temp_password = None
+        if target_id is not None:
+            user = locked[target_id]
+        else:
+            try:
+                with transaction.atomic():
+                    user = User.objects.create_user(
+                        email=data['email'], password=None, role='ORG_STAFF',
+                    )
+                    user.set_unusable_password()
+                    user.save(update_fields=["password"])
+            except IntegrityError as exc:
+                raise OrganizationAuthorityChanged() from exc
 
         # 2) Find or create the membership; update if it already exists
         invitee_membership, created = OrganizationMembership.objects.get_or_create(
@@ -210,8 +239,14 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
     @transaction.atomic
     def update(self, request, *args, **kwargs):
         membership = self.get_object()
-        request.user = current_authority_actor(lock_authority_users([request.user.pk, membership.user_id]), request.user)
+        scope = lock_organization_membership_scope(
+            organization_id=membership.organization_id, membership=membership,
+            pharmacy_ids=existing_requested_pharmacies(membership.organization_id,
+                _scope_change(request.data.get('pharmacy_ids')).get('pharmacy_ids', ())),
+        )
+        request.user = current_authority_actor(lock_authority_users([request.user.pk, scope.user_id]), request.user)
         membership = self.get_object()
+        scope.require_current(membership)
         validate_admin_user_for_api(membership.user, assignment=membership, changes={
             field: request.data[field] for field in ("role", "admin_level") if field in request.data
         } | _scope_change(request.data.get("pharmacy_ids")))
@@ -497,8 +532,12 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
 
     @transaction.atomic
     def perform_destroy(self, instance):
-        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk, instance.user_id]), self.request.user)
+        scope = lock_organization_membership_scope(
+            organization_id=instance.organization_id, membership=instance,
+        )
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk, scope.user_id]), self.request.user)
         instance = self.get_object()
+        scope.require_current(instance)
         request_user = self.request.user
         if instance.user_id == request_user.id:
             raise PermissionDenied("You cannot remove your own organization membership.")

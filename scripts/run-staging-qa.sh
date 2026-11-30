@@ -299,6 +299,7 @@ docker run --rm \
     organizations.test_authority_mutation_postgres \
     organizations.test_admin_authority \
     organizations.test_admin_authority_postgres \
+    organizations.test_org_admin_api_postgres \
     organizations.test_explorer_runtime_authority \
     shifts.test_account_intents \
     shifts.test_booking_cancellation \

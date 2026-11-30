@@ -209,7 +209,7 @@ class AuthorityHistoryPostgresTests(AuthorityRouteFixture, TransactionTestCase):
                 Event(), User._meta.db_table)
             try:
                 self.assertTrue(recorded.wait(5))
-                second = pool.submit(self.invoke, demote_other, attempted, User._meta.db_table)
+                second = pool.submit(self.invoke, demote_other, attempted, Organization._meta.db_table)
                 self.assertTrue(attempted.wait(5))
                 self.assertFalse(second.done())
             finally:
