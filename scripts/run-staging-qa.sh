@@ -286,6 +286,9 @@ docker run --rm \
     shifts.test_post_lifecycle_postgres \
     shifts.test_booking_notes_postgres \
     workforce.tests.test_leave_pay_treatment_postgres \
+    workforce.tests.test_leave_roster_concurrency \
+    workforce.tests.test_roster_escalation_lock \
+    workforce.tests.test_rostered_corrections \
     workforce.tests.test_roster_hours_comparison \
     shifts.test_offer_requirements \
     workforce.tests.test_correction_context \

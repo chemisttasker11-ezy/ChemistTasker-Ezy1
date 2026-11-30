@@ -17,12 +17,18 @@ from workforce.timesheet_builder import build_timesheet
 
 @skipUnless(connection.vendor == "postgresql", "Separate-connection PostgreSQL row-lock proof")
 class TimesheetCorrectionPostgresContracts(CorrectionContextFixture, TransactionTestCase):
+    def setUp(self):
+        super().setUp()
+        # These module globals are shared by every worker. Own their lifetime
+        # here so overlapping thread exits cannot restore another thread's mock
+        # into the notification transport used by later tests.
+        self.enterContext(patch("notifications.alerts.queue_alert_email"))
+        self.enterContext(patch("notifications.alerts.deliver_created_notification"))
+
     def in_connection(self, action):
         close_old_connections()
         try:
-            # Tasks remain synthetic; the durable receipts are the tested output.
-            with patch("notifications.alerts.queue_alert_email"), patch("notifications.services.deliver_created_notification"):
-                return action()
+            return action()
         finally:
             close_old_connections()
 

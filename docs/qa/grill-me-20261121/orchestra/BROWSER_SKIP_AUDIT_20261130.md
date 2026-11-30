@@ -33,8 +33,8 @@ its guarded seed. Its dedicated Playwright config selects exactly the original t
 cases, requires their seeded gate to be enabled, and uses one worker with no retries.
 The runner supplies ephemeral credentials and free loopback ports. The hosted
 `authenticated-web` job invokes it after the existing three-case acceptance step and
-uploads both seeded reports and failure artifacts. The original two test bodies and
-assertions remain unchanged.
+uploads both seeded reports and failure artifacts. The initial wiring retained the
+original two test bodies and assertions.
 
 The additive candidate fixture uses the existing disposable database, email capture,
 and settings checks. It creates only synthetic users/work. Its real API validation
@@ -60,3 +60,22 @@ changed.
 - Final acceptance requires the new fixed-head hosted step to report **two passed,
   zero skipped**. Until that actual result exists, the two retained browser journeys
   remain unaccepted even though their execution path is now wired.
+
+## First enabled hosted result and exact badge assertion correction
+
+At published head `4196e8a8604e7a63b9771740faf03af5c4b2bcea`,
+[authenticated/seeded job 141726249439](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46382969557/job/141726249439)
+passed its three original authenticated cases, installed Chromium, and executed both
+seeded cases: **one passed, one failed, zero skipped**. The public-board ordering/filter
+case passed. The candidate case passed actual login, return destination, pharmacy scope,
+HttpOnly refresh cookie, current-role API skill assertions, and the student-profile
+dialog; it then failed looking for the obsolete literal `ID verified`.
+
+The current shared badge component renders `Photo ID` with an accessible verified-state
+name, rather than that old literal. Both dormant lookups now require the exact visible
+accessible badge `Photo ID: Verified. Photo ID checked against their name.`. Both actual
+API projections also explicitly assert `{code: 'ID', state: 'verified'}`. The original
+role, stale-skill exclusion, privacy, session, reveal, and experience assertions remain.
+No product verification rule or fixture evidence is changed, and an unverified Photo ID
+label cannot satisfy these assertions. A new fixed-head hosted **two-pass, zero-skip**
+result is still required after this correction.

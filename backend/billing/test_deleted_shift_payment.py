@@ -22,6 +22,16 @@ class Claim2DeletedShiftWebhook(_ShiftMixin, TransactionTestCase):
         self.make_shift()
         self.o = self.offer(self.day)
 
+    def reviewed_withdrawal(self):
+        client = client_for(self.owner)
+        url = f"/api/v1/shifts/{self.shift.pk}/posting-state/"
+        review = client.get(url)
+        self.assertEqual(review.status_code, 200, review.data)
+        return client.post(url, {
+            "action": "withdraw", "expected_revision": review.data["revision"],
+            "request_id": str(uuid4()), "reason": "The owner reviewed this unconfirmed post.",
+        }, format="json")
+
     def webhook(self, shift_id):
         event = _S(id=f"evt_{uuid4().hex}", type="checkout.session.completed", data=_S(object=_S(
             mode="payment", payment_status="paid", amount_total=1500, payment_intent="pi_204",
@@ -40,6 +50,23 @@ class Claim2DeletedShiftWebhook(_ShiftMixin, TransactionTestCase):
         self.assertEqual(r.status_code, 409)
         self.assertIn("pending payment", r.data["detail"])
         self.assertTrue(Shift.objects.filter(pk=self.shift.pk).exists())
+
+    def test_reviewed_withdrawal_preserves_pending_payment_and_offer(self):
+        payment = ShiftPayment.objects.create(
+            owner=self.owner, shift=self.shift, payment_type="fulfillment",
+            payment_method="card", amount_aud=15, status="pending",
+        )
+        reviewed = self.reviewed_withdrawal()
+        self.assertEqual(reviewed.status_code, 409, reviewed.data)
+        self.shift.refresh_from_db()
+        self.o.refresh_from_db()
+        payment.refresh_from_db()
+        self.assertIsNone(self.shift.withdrawn_at)
+        self.assertEqual(self.o.status, "ACCEPTED_AWAITING_PAYMENT")
+        self.assertEqual((payment.shift_id, payment.status, str(payment.amount_aud)),
+                         (self.shift.pk, "pending", "15.00"))
+        self.assertEqual(ShiftPayment.objects.filter(shift=self.shift).count(), 1)
+        self.assertFalse(self.shift.posting_transitions.exists())
 
     def test_claim2_paid_webhook_after_delete_records_payment_bug(self):
         shift_id = self.shift.pk
@@ -82,8 +109,23 @@ class Claim2DeletedShiftWebhook(_ShiftMixin, TransactionTestCase):
                                     payment_method='card', amount_aud=15, status='pending')
         self.assertEqual(client_for(self.owner).delete(f'/api/v1/shifts/{self.shift.pk}/').status_code, 409)
 
-    def test_shift_without_pending_payment_can_be_deleted(self):
+    def test_shift_without_pending_payment_requires_reviewed_withdrawal(self):
         self.shift.offers.all().delete()
         self.shift.payment_status = 'NOT_REQUIRED'
         self.shift.save(update_fields=['payment_status'])
-        self.assertEqual(client_for(self.owner).delete(f'/api/v1/shifts/{self.shift.pk}/').status_code, 204)
+        deletion = client_for(self.owner).delete(f'/api/v1/shifts/{self.shift.pk}/')
+        self.assertEqual(deletion.status_code, 409, deletion.data)
+        self.assertEqual(deletion.data['code'], 'POST_WITHDRAWAL_REQUIRES_REVIEW')
+        self.assertTrue(Shift.objects.filter(pk=self.shift.pk).exists())
+        self.assertFalse(self.shift.posting_transitions.exists())
+
+        reviewed = self.reviewed_withdrawal()
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        self.assertEqual((reviewed.data['shift_id'], reviewed.data['state']), (self.shift.pk, 'WITHDRAWN'))
+        self.shift.refresh_from_db()
+        self.assertIsNotNone(self.shift.withdrawn_at)
+        self.assertEqual(self.shift.posting_revision, 1)
+        self.assertTrue(self.shift.slots.filter(pk=self.slot.pk).exists())
+        transition = self.shift.posting_transitions.get()
+        self.assertEqual((transition.actor_id, transition.action), (self.owner.pk, 'withdraw'))
+        self.assertFalse(ShiftPayment.objects.filter(shift=self.shift).exists())

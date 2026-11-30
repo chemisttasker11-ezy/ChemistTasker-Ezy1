@@ -19,11 +19,16 @@ from workforce.tests.test_leave_pay_treatment import LeaveTreatmentFixture
 
 @skipUnless(connection.vendor == 'postgresql', 'Requires actual separate-connection PostgreSQL row locks.')
 class LeaveTreatmentPostgresContracts(LeaveTreatmentFixture, TransactionTestCase):
+    def setUp(self):
+        super().setUp()
+        # One parent-owned patch spans all joined workers; per-worker patches
+        # can restore another worker's mock when they exit out of order.
+        self.enterContext(patch('workforce.leave_service.async_task'))
+
     def in_connection(self, action):
         close_old_connections()
         try:
-            with patch('workforce.leave_service.async_task'):
-                return action()
+            return action()
         finally:
             close_old_connections()
 

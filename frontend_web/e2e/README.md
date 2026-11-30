@@ -96,7 +96,9 @@ remains private until the manager explicitly reveals it through the real API.
 The first journey uses actual Django login, session cookies, interest serialization,
 and candidate reveal. The second uses a live isolated Next app and the existing API
 fixture to check that server ordering and organization/search/role/urgency filters are
-preserved. Their existing assertions are unchanged. Reports, traces, and screenshots
+preserved. Identity checks require the current accessible verified badge and the real
+API's verified state. The role, privacy, session, and reveal checks remain in place.
+Reports, traces, and screenshots
 are written under `.e2e/seeded-report` and `.e2e/seeded-results`.
 
 `E2E Runner Smoke` runs this after its authenticated acceptance step, on the exact
