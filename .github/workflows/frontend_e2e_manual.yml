@@ -105,6 +105,8 @@ jobs:
         run: node scripts/apply-reviewed-chat-appearance.mjs
       - name: Apply independently reviewed next24-hour filter references
         run: node scripts/apply-reviewed-shift-appearance.mjs
+      - name: Apply inspected cancellation navigation references
+        run: node scripts/apply-reviewed-cancellation-navigation-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e
