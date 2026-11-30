@@ -25,7 +25,7 @@ from organizations.models import Pharmacy
 from .models import (ListingEscalationStep, MarketplaceAuditEvent, MarketplaceCategory, MarketplaceExchange,
                      MarketplaceCatalogueProduct, MarketplaceExchangeParticipant, MarketplaceImage, MarketplaceInternalTransfer, MarketplaceListing, MarketplaceMessage,
                      MarketplaceReport, MarketplaceRequestReceipt, MarketplaceSavedListing, MarketplaceTermsAcceptance)
-from .policy import CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pharmacy
+from .policy import pharmacy_trade_blocker, CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pharmacy
 from .listing_policy import can_list_category
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
 from .services import (accept_exchange, allowed_exchange_actions, assert_listing_manager, buyer_can_contact,
@@ -150,6 +150,8 @@ class Listings(APIView):
             pharmacy = get_object_or_404(Pharmacy, pk=data.get("pharmacy"))
             if not owns_pharmacy(request.user, pharmacy):
                 raise PermissionDenied("Verified current ownership is required.")
+            if blocker := pharmacy_trade_blocker(pharmacy):
+                raise PermissionDenied(blocker)
         data["slug"] = slugify(data.get("title", "listing"))[:160] or "listing"
         payload = dict(data)
         if request_id:
@@ -161,6 +163,8 @@ class Listings(APIView):
                 pharmacy.refresh_from_db()
             if pharmacy and not owns_pharmacy(request.user, pharmacy):
                 raise PermissionDenied("Verified current ownership is required.")
+            if blocker := pharmacy_trade_blocker(pharmacy):
+                raise PermissionDenied(blocker)
             if existing:
                 if not MarketplaceListing.objects.filter(pk=existing.outcome["id"]).exists():
                     return Response({"code": "LISTING_DELETED"}, status=410)
@@ -564,7 +568,10 @@ class ExchangeAction(APIView):
             if exchange.buyer_confirmed and exchange.seller_confirmed:
                 exchange.state = "COMPLETED"
                 exchange.listing.availability_status = "COMPLETED"
-                exchange.listing.save(update_fields=("availability_status", "updated_at"))
+                # Existing accepted custody can finish after a later trading
+                # restriction; do not re-run the new-listing pre-save policy.
+                MarketplaceListing.objects.filter(pk=exchange.listing_id).update(
+                    availability_status='COMPLETED', updated_at=timezone.now())
         else:
             raise Http404
         exchange.version += 1
@@ -611,6 +618,8 @@ class InternalTransfers(APIView):
         destination = get_object_or_404(Pharmacy, pk=request.data.get("destination_pharmacy"))
         if not listing.pharmacy or destination.id == listing.pharmacy_id or not owns_pharmacy(request.user, destination):
             raise PermissionDenied("A distinct eligible pharmacy owned by the same owner is required.")
+        if blocker := pharmacy_trade_blocker(destination):
+            raise PermissionDenied(blocker)
         if listing.publication_status != 'PUBLISHED' or listing.availability_status != 'AVAILABLE':
             return Response({'code': 'LISTING_UNAVAILABLE'}, status=409)
         terms = request.data.get('transport_terms', {})

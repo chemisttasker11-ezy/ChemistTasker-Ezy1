@@ -11,7 +11,8 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 
 from organizations.access import user_can_manage_pharmacy
 from marketplace.models import MarketplaceAuditEvent, MarketplaceInternalTransfer, MarketplaceListing, MarketplaceRequestReceipt
-from marketplace.services import assert_listing_manager, request_receipt
+from marketplace.services import assert_listing_manager, can_read_listing, request_receipt
+from marketplace.policy import pharmacy_trade_blocker, user_restriction_blocker
 from marketplace.notification_port import record_marketplace_update
 
 
@@ -33,17 +34,24 @@ TRANSITIONS = {
 
 
 def transfer_scope(user, row):
-    source = False
-    try:
-        assert_listing_manager(user, row.listing)
-        source = user.pk == row.accountable_owner_id and row.listing.pharmacy_id == row.source_pharmacy_id
-    except PermissionDenied:
-        pass
+    # Read access follows current ownership/receiving scope. New trading policy
+    # is checked at the action boundary so historical custody receipts survive.
+    source = bool(can_read_listing(user, row.listing) and user.pk == row.accountable_owner_id
+                  and row.listing.pharmacy_id == row.source_pharmacy_id)
     same_network = (bool(row.source_pharmacy.owner_id) and row.source_pharmacy.verified and row.destination_pharmacy.verified
                     and row.source_pharmacy_id != row.destination_pharmacy_id
                     and row.source_pharmacy.owner_id == row.destination_pharmacy.owner_id)
     destination = bool(same_network and user_can_manage_pharmacy(user, row.destination_pharmacy))
     return {'source': source, 'destination': destination}
+
+
+def source_can_trade(row):
+    owner = get_user_model().objects.get(pk=row.accountable_owner_id)
+    try:
+        assert_listing_manager(owner, row.listing)
+    except PermissionDenied:
+        return False
+    return transfer_scope(owner, row)['source']
 
 
 def transfer_payload(user, row):
@@ -56,6 +64,12 @@ def transfer_payload(user, row):
         actions = [action for action in actions if action != 'authorise']
     if row.listing.publication_status != 'PUBLISHED' or row.listing.availability_status != 'AVAILABLE':
         actions = [action for action in actions if action != 'authorise']
+    source_trade = source_can_trade(row) if any(action in actions for action in ('authorise', 'dispatch')) else True
+    if 'authorise' in actions and (not source_trade or pharmacy_trade_blocker(row.destination_pharmacy)
+            or user_restriction_blocker(user)):
+        actions.remove('authorise')
+    if 'dispatch' in actions and not source_trade:
+        actions.remove('dispatch')
     return {
         'id': row.pk, 'listing_id': str(row.listing_id), 'listing_title': row.listing.title,
         'source_pharmacy': {'id': row.source_pharmacy_id, 'label': row.source_pharmacy.name},
@@ -111,9 +125,10 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
             raise TransferUnavailable({'code': 'NEW_COMMITMENTS_DISABLED'})
         # A pharmacy owner still controls whether stock can leave the source.
         # Receiving authority grants consent only for an already proposed item.
-        owner = get_user_model().objects.get(pk=row.accountable_owner_id)
-        if not transfer_scope(owner, row)['source']:
+        if not source_can_trade(row):
             raise TransferConflict({'code': 'SOURCE_AUTHORITY_CHANGED'})
+        if blocker := pharmacy_trade_blocker(row.destination_pharmacy) or user_restriction_blocker(actor):
+            raise PermissionDenied(blocker)
         if (listing.publication_status != 'PUBLISHED' or listing.availability_status != 'AVAILABLE'
                 or not listing.category.is_active or listing.category.is_medicine
                 or listing.reservations.filter(active=True).exists()):
@@ -124,6 +139,7 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
             raise TransferConflict({'code': 'TRANSFER_STOCK_STATE_CHANGED'})
         listing.availability_status = 'COMPLETED'
     elif action == 'dispatch':
+        assert_listing_manager(actor, listing)
         if not scope['destination'] or listing.availability_status != 'RESERVED':
             raise TransferConflict({'code': 'TRANSFER_STOCK_OR_DESTINATION_CHANGED'})
     if action in ('authorise', 'receive'):

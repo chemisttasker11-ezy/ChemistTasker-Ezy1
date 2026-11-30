@@ -7,7 +7,7 @@ from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import MarketplaceAuditEvent, MarketplaceExchange, MarketplaceListing, MarketplaceRequestReceipt, MarketplaceReservation
-from .policy import evaluate_marketplace_access, owns_pharmacy
+from .policy import evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker
 from .notification_port import record_marketplace_update
 from .agreement_terms import acceptance_blocker, record_agreed_delivery, validate_terms
 
@@ -42,6 +42,8 @@ def assert_listing_manager(user, listing):
         raise PermissionDenied({"code": decision.blockers[0]["code"], "detail": decision.blockers[0]["message"]})
     if listing.pharmacy_id and not owns_pharmacy(user, listing.pharmacy):
         raise PermissionDenied("Current pharmacy ownership is required.")
+    if blocker := pharmacy_trade_blocker(listing.pharmacy):
+        raise PermissionDenied(blocker)
 
 
 def listing_has_commitment(listing):
@@ -81,9 +83,13 @@ def allowed_exchange_actions(user, exchange):
     actions = ['message']
     seller = user.pk == exchange.listing.creator_id
     if exchange.state in ('ENQUIRY', 'TERMS_PROPOSED') and not MarketplaceReservation.objects.filter(exchange=exchange, active=True).exists():
-        actions.extend(['propose-terms', 'decline' if seller else 'cancel'])
-        if seller and settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED and settings.MARKETPLACE_ALL_WRITES_ENABLED and not acceptance_blocker(exchange):
-            actions.append('accept')
+        actions.append('decline' if seller else 'cancel')
+        can_negotiate = (settings.MARKETPLACE_ALL_WRITES_ENABLED
+                         and buyer_can_contact(exchange.buyer, exchange.listing, exchange.buying_pharmacy)[0])
+        if can_negotiate:
+            actions.append('propose-terms')
+            if seller and settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED and not acceptance_blocker(exchange):
+                actions.append('accept')
     if exchange.state in ('ACCEPTED', 'AWAITING_COMPLETION'):
         already_confirmed = exchange.seller_confirmed if seller else exchange.buyer_confirmed
         if not already_confirmed:
@@ -118,9 +124,16 @@ def buyer_can_contact(user, listing, buying_pharmacy=None):
         return False, {"code": "AUDIENCE_NOT_CONFIGURED", "message": "The listing audience is not configured."}
     if listing.pharmacy_id and not owns_pharmacy(listing.creator, listing.pharmacy):
         return False, {"code": "SELLER_UNAVAILABLE", "message": "This seller context is no longer eligible."}
+    if evaluate_marketplace_access(listing.creator).blockers or pharmacy_trade_blocker(listing.pharmacy):
+        return False, {"code": "SELLER_UNAVAILABLE", "message": "This seller context is no longer eligible."}
     decision = evaluate_marketplace_access(user)
     if decision.blockers:
         return False, decision.blockers[0]
+    if buying_pharmacy:
+        if not owns_pharmacy(user, buying_pharmacy):
+            return False, {"code": "OWNER_CONTEXT_REQUIRED", "message": "Use an eligible pharmacy you own."}
+        if blocker := pharmacy_trade_blocker(buying_pharmacy):
+            return False, blocker
     if user.id == listing.creator_id:
         return False, {"code": "SELF_CONTACT", "message": "You cannot enquire on your own listing."}
     allowed = set(audience.allowed_buyer_roles) & set(listing.category.maximum_buyer_roles)
