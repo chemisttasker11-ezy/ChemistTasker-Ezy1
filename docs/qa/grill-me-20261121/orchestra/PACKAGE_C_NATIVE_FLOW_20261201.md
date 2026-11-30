@@ -88,3 +88,21 @@ are observed, but captured or external message delivery is not asserted.
 Final acceptance still requires the exact cumulative candidate's hosted native
 result and review of its actual route screenshots, server-verifier markers and
 unchanged invoice/system-share evidence.
+
+## Calendar enumeration-error follow-up
+
+The screen records granted permission before its asynchronous calendar-list
+read finishes. Permission and an enabled Save control alone therefore cannot
+prove successful native enumeration. The follow-up adds an inert observation
+ID to the existing full-viewport container when the screen has an error, plus
+an ID on its existing error text. After each load-settled control wait, Maestro
+requires the error-state container to be absent. This remains observable when
+the error text itself has scrolled out of view. No screen behavior, layout,
+permission logic or consent action changes.
+
+The focused actual-screen cohort passes **11/11**, including the native calendar
+projection error after permission is already granted and both healthy/error
+container observations. The strengthened structural cohort passes **8/8**;
+removing the no-error observations is rejected. Both have zero skips. These
+focused follow-up results are separate from the earlier overlapping 74-test
+component checkpoint, and neither is hosted device proof.

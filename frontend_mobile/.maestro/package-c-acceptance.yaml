@@ -139,6 +139,8 @@ appId: com.chemisttasker.app
 - assertVisible:
     id: "personal-calendar-allow-access"
     enabled: true
+- assertNotVisible:
+    id: "personal-calendar-screen-error"
 - scrollUntilVisible:
     element:
       id: "personal-calendar-save"
@@ -181,6 +183,8 @@ appId: com.chemisttasker.app
 - assertVisible:
     id: "personal-calendar-save"
     enabled: true
+- assertNotVisible:
+    id: "personal-calendar-screen-error"
 - assertNotVisible:
     id: "personal-calendar-allow-access"
 - scrollUntilVisible:
@@ -328,6 +332,8 @@ appId: com.chemisttasker.app
 - assertVisible:
     id: "personal-calendar-save"
     enabled: true
+- assertNotVisible:
+    id: "personal-calendar-screen-error"
 - assertNotVisible: "Calendars to import"
 - scrollUntilVisible:
     element:

@@ -30,6 +30,7 @@ function harness(){
 }
 test('actual screen explains separate consent and never requests OS access on load',async()=>{
  const h=harness();const tree=await h.settle();assert.match(text(tree),/Only start and end times/);assert.match(text(tree),/does not replace your manual availability or cancel confirmed work/);
+ assert.ok(tree.some(row=>row.type==='SafeAreaView'&&row.props.testID==='personal-calendar-screen'));
  assert.equal(h.state.prompts,0);assert.equal(h.state.calls.length,0);assert.equal((await h.button('Save and synchronize')).props.disabled,true);
  const toggles=tree.filter(row=>row.type==='Switch');assert.equal(toggles[0].props.value,true);assert.equal(toggles[1].props.value,false);h.unmount();
 });
@@ -50,6 +51,13 @@ test('empty native calendar list has clear recovery and cannot import arbitrary 
  const h=harness();h.state.choices=[];await h.press('Allow calendar access');
  (await h.settle()).find(row=>row.type==='Switch'&&row.props.accessibilityLabel==='Import private busy times').props.onValueChange(true);
  assert.match(text(await h.settle()),/No visible personal calendars/);assert.equal((await h.button('Save and synchronize')).props.disabled,true);assert.equal(h.state.calls.length,0);h.unmount();
+});
+test('a device calendar read failure is observable even after permission has been granted',async()=>{
+ const h=harness();h.state.permission=true;h.state.choices=null;
+ const tree=await h.settle();const error=tree.find(row=>row.type==='Text'&&row.props.testID==='personal-calendar-error');
+ assert.ok(error,'The installed flow must reject device-module errors, not only inspect permission.');
+ assert.ok(tree.some(row=>row.type==='SafeAreaView'&&row.props.testID==='personal-calendar-screen-error'),'The error observation stays in the viewport when its text is scrolled away.');
+ assert.equal(error.props.accessibilityRole,'alert');assert.ok(text(error));assert.equal(h.state.calls.length,0);h.unmount();
 });
 test('offline failure is displayed without success and can be retried',async()=>{
  const h=harness();await h.press('Allow calendar access');h.state.fail='A connection is needed. Existing busy times were kept.';

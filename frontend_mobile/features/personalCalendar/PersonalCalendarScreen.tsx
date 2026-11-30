@@ -67,13 +67,13 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
     const rows=await nativeCalendar.calendars();if(current())setCalendars(rows.filter(row=>row.id!==state?.outputCalendarId && !row.title.startsWith('ChemistTasker work ')));
   });
 
-  return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}><ScrollView contentContainerStyle={styles.content}>
+  return <SafeAreaView testID={error?'personal-calendar-screen-error':'personal-calendar-screen'} style={styles.page} edges={['top','left','right','bottom']}><ScrollView contentContainerStyle={styles.content}>
     <Button onPress={()=>router.back()} icon="arrow-left">Back</Button>
     <Text variant="headlineMedium">Personal calendar</Text>
     <Text>Your own booked and published roster shifts can appear in your phone calendar. Synchronization runs while this app is open and when you return online. Open the app after a booking changes.</Text>
     <Text>Links cover the next 180 days and previous 7 days. Your pharmacy communication calendar, colleagues, birthdays, work notes and pay are never exported.</Text>
     {loading?<BrandActivityIndicator accessibilityLabel="Loading personal calendar settings"/>:null}
-    {error?<Text accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
+    {error?<Text testID="personal-calendar-error" accessibilityRole="alert" style={styles.error}>{error}</Text>:null}
     {message?<Text accessibilityRole="alert">{message}</Text>:null}
     {!loading&&!state?<Button onPress={()=>void load()}>Retry loading settings</Button>:null}
     <Card mode="outlined"><Card.Content style={styles.group}>

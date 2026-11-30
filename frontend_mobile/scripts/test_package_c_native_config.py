@@ -72,6 +72,9 @@ def require_account_and_calendar_flow(flow):
     assert 'frontendmobile://personal-calendar' in flow[denied:granted]
     assert 'id: "personal-calendar-save"\n    enabled: false' in flow[denied:granted]
     assert 'id: "personal-calendar-save"\n    enabled: true' in flow[granted:invited]
+    no_calendar_error = '- assertNotVisible:\n    id: "personal-calendar-screen-error"'
+    assert no_calendar_error in flow[denied:granted], 'Permission denial must not hide a device-module failure.'
+    assert no_calendar_error in flow[granted:invited], 'Granted permission alone does not prove calendars were enumerated.'
     assert 'text: "Calendars to import"' in flow[granted:invited]
     assert '- launchApp' not in flow[denied:granted], 'Default grants would undo the permission denial.'
     assert not re.search(r'- tapOn:\s*\n\s+id: "personal-calendar-save"', flow), 'This journey must not create calendar consent.'
@@ -119,11 +122,16 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
             with self.subTest(changed=changed[-70:]), self.assertRaises(AssertionError):
                 require_account_and_calendar_flow(changed)
 
+    def test_calendar_module_error_cannot_be_ignored_after_permission_is_granted(self):
+        flow = FLOW.read_text().replace('- assertNotVisible:\n    id: "personal-calendar-screen-error"\n', '')
+        with self.assertRaises(AssertionError):
+            require_account_and_calendar_flow(flow)
+
     def test_observation_ids_are_on_actual_controls_and_never_contain_signed_tokens(self):
         referee = (ROOT / 'frontend_mobile/features/referees/RefereeScreen.tsx').read_text()
         self.assertIn('testID={refereeUsesAccount(token) ? `referee-${mode}-${token}` : undefined}', referee)
         calendar = (ROOT / 'frontend_mobile/features/personalCalendar/PersonalCalendarScreen.tsx').read_text()
-        for name in ('import', 'allow-access', 'save', 'status'):
+        for name in ('import', 'allow-access', 'save', 'status', 'error'):
             self.assertIn(f'testID="personal-calendar-{name}"', calendar)
         cancellation = (ROOT / 'frontend_mobile/features/cancellations/BookingCancellationsScreen.tsx').read_text()
         for name in ('status', 'dispute', 'action-title', 'action-message', 'action-evidence', 'action-confirm'):
