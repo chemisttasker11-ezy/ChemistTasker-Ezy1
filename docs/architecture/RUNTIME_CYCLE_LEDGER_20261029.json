@@ -1449,13 +1449,13 @@
       "sources": [
         {
           "path": "shifts/announcements.py",
-          "line": 25,
+          "line": 26,
           "import": "talent.models",
           "kind": "module"
         },
         {
           "path": "shifts/announcements.py",
-          "line": 26,
+          "line": 27,
           "import": "talent.availability_rules",
           "kind": "module"
         }

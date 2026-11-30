@@ -1,3 +1,5 @@
+> Historical checkpoint: [Continuation checkpoint 05](CONTINUATION_CHECKPOINT_05_20261130.md) records the completed implementation integration and final acceptance requirements. The source-specific evidence below remains intact.
+
 # Continuation checkpoint 04 — 30 November 2026
 
 This continues the recovered Package A+B work on draft PR #280, stacked on the fixed Package A base `5caa191befb3c66bf08d99a98f4a941d1c735bb2`. The last verified remote head at this checkpoint is `5202032c571aa193499dc800393bce617e1d2dca`, identical in source tree to local `6ddd0e0f4ae8609a07e808352d4c45099f32649e`. Publication 05 records all 50 recovered continuation mappings through that head. The branch is not force-pushed.

@@ -14,7 +14,28 @@ author's observation or row marked **My call** is not new owner approval.
 Source inspection establishes the distinctions below; it does not replace
 the final integrated tests, installed devices, or provider acceptance.
 
-## Actual implementation remainders found
+## Integrated continuation status
+
+The finite remainders below have now been implemented on the continuing branch.
+Their original audit evidence is retained under the historical heading that
+follows. Final cumulative acceptance must be recorded on the exact published head
+in PR #280 after those runs; implementation presence alone is not release approval.
+
+| Original rows | Integrated source / current closeout |
+| --- | --- |
+| 027 / 029 / 104 | Requirements backend `047ab79c`, both clients `9ca281e9`, and reviewed follow-ups; `OFFER_REQUIREMENTS_20261130.md` and client closeout. |
+| 073 / 075 / 100 | Post lifecycle backend `ba2f824f`, both clients `273db4b0`, and current producer checks; post lifecycle closeouts. |
+| 142 | Context-bound requests and responses `023ed9b4`; `TIMESHEET_CORRECTION_CONTEXT_CLOSEOUT_20261130.md`. |
+| 171 | Both organization menus now reach the existing invoice workspace; navigation correction is published in the continuation. |
+| 199 | Exact confirmed-booking notes backend `b6f0e9b8`, clients `be6613ac`; both booking-note closeouts. |
+| 206 | Roster-hours warning `6359bfbf`; `ROSTER_HOURS_WARNING_CLOSEOUT_20261130.md`. |
+| 207 | Frozen leave classification `ac5f2bb2`; `LEAVE_PAY_CLASSIFICATION_CLOSEOUT_20261130.md`. Row 208 remains the separate unresolved balance/accrual decision. |
+
+See `CONTINUATION_CHECKPOINT_05_20261130.md` for integration, migration and
+acceptance boundaries. No historical answer row or owner decision was silently
+rewritten to mark this work complete.
+
+## Implementation remainders found at the audit anchor
 
 | Original rows / exact IDs | Owner instruction and current evidence | Continuation owner / boundary |
 | --- | --- | --- |
