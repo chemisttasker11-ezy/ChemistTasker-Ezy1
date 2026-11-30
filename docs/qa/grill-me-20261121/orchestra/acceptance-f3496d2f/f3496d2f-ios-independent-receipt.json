@@ -1,0 +1,190 @@
+{
+  "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+  "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+  "job": 141977444422,
+  "run": 46455554103,
+  "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455554103/job/141977444422",
+  "artifact": 15399598362,
+  "bytes": 38407548,
+  "sha256": "5ecfe4c6b1fb52148ec2776647f65948edac8f3722f32d783ab3059f43987af5",
+  "crc": "all pass",
+  "command_entry": "Users/runner/.maestro/tests/2026-11-30_163251/native-acceptance/commands.json",
+  "command_counts": {
+    "COMPLETED": 89,
+    "SKIPPED": 6
+  },
+  "biometric_and_admin_commands": [
+    {
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": "^Use device authentication for this account[?]$",
+              "optional": false
+            }
+          },
+          "timeout": "30000",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "status": "COMPLETED",
+        "timestamp": 1796056494558,
+        "duration": 29803,
+        "sequenceNumber": 13,
+        "depth": 0,
+        "evaluatedCommand": {
+          "assertConditionCommand": {
+            "condition": {
+              "visible": {
+                "textRegex": "^Use device authentication for this account[?]$",
+                "optional": false
+              }
+            },
+            "timeout": "30000",
+            "optional": false
+          }
+        }
+      }
+    },
+    {
+      "command": {
+        "tapOnElement": {
+          "selector": {
+            "textRegex": "^Not now$",
+            "optional": false
+          },
+          "retryIfNoChange": false,
+          "waitUntilVisible": false,
+          "longPress": false,
+          "optional": false
+        }
+      },
+      "metadata": {
+        "status": "COMPLETED",
+        "timestamp": 1796056524366,
+        "duration": 2478,
+        "sequenceNumber": 14,
+        "depth": 0,
+        "evaluatedCommand": {
+          "tapOnElement": {
+            "selector": {
+              "textRegex": "^Not now$",
+              "optional": false
+            },
+            "retryIfNoChange": false,
+            "waitUntilVisible": false,
+            "longPress": false,
+            "optional": false
+          }
+        }
+      }
+    },
+    {
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "notVisible": {
+              "textRegex": "^Use device authentication for this account[?]$",
+              "optional": false
+            }
+          },
+          "timeout": "30000",
+          "optional": false
+        }
+      },
+      "metadata": {
+        "status": "COMPLETED",
+        "timestamp": 1796056526846,
+        "duration": 807,
+        "sequenceNumber": 15,
+        "depth": 0,
+        "evaluatedCommand": {
+          "assertConditionCommand": {
+            "condition": {
+              "notVisible": {
+                "textRegex": "^Use device authentication for this account[?]$",
+                "optional": false
+              }
+            },
+            "timeout": "30000",
+            "optional": false
+          }
+        }
+      }
+    },
+    {
+      "command": {
+        "tapOnElement": {
+          "selector": {
+            "textRegex": "Admin, Native Pharmacy A",
+            "optional": false
+          },
+          "retryIfNoChange": false,
+          "waitUntilVisible": false,
+          "longPress": false,
+          "optional": false
+        }
+      },
+      "metadata": {
+        "status": "COMPLETED",
+        "timestamp": 1796056530325,
+        "duration": 5328,
+        "sequenceNumber": 18,
+        "depth": 0,
+        "evaluatedCommand": {
+          "tapOnElement": {
+            "selector": {
+              "textRegex": "Admin, Native Pharmacy A",
+              "optional": false
+            },
+            "retryIfNoChange": false,
+            "waitUntilVisible": false,
+            "longPress": false,
+            "optional": false
+          }
+        }
+      }
+    }
+  ],
+  "xctest": {
+    "entry": "tmp/native-share-test.log",
+    "method": "testRevisionTwoPDFIsPresentedInSystemShareSheet",
+    "passed": 1,
+    "failed": 0,
+    "seconds": 4.703
+  },
+  "screenshot": {
+    "entry": "tmp/ios-simulator.png",
+    "bytes": 700191,
+    "sha256": "d7dfea8b69d49abf802f8b1347d38c20f8422af4ebd8f5345a83d35a8f482b38",
+    "visually_reviewed": true,
+    "observed": "Actual iOS system share sheet presents invoice-1-INV-000001-revision-2, PDF Document13KB, with Copy, Markup, Print and Save to Files. Background app shows Sent, $616.00, Revision2 and GST$56.00."
+  },
+  "cache": {
+    "cacheable_calls": 2333,
+    "hits": 2214,
+    "direct_hits": 2214,
+    "misses": 119,
+    "uncacheable_calls": 1,
+    "restored_bytes": 215532777,
+    "restore_commit_key_suffix": "c83424ddcb709c688fad93455b61c1aa97169e78",
+    "saved_commit_key_suffix": "080ba92afa8c5da86449c3b1f421cccdbd5fe6a6",
+    "scope": "Actual current-job counters; no extrapolation to other builds."
+  },
+  "raw_log": {
+    "bytes": 447326,
+    "sha256": "dc2b50851f7859b76c139292f3afd2046b1fcb6295a7a6cb3e50327c77998c02",
+    "source_line": 219,
+    "cache_counter_lines": [
+      3503,
+      3504,
+      3505,
+      3507,
+      3508
+    ],
+    "xctest_pass_line": 4051,
+    "invoice_runtime_pass_line": 4090
+  },
+  "scope": "Independent archive hash/CRC, full command statuses, actual biometric barrier and admin selection, native XCTest and visual screenshot review. No rerun; physical devices and production providers remain outside this synthetic job."
+}

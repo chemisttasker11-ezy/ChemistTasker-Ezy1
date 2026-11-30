@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "document_kind": "recovered_compact_skip_receipt",
+  "recovery_notice": "Reconstructed from verified tool results and the completed independent review after the workspace became unavailable. This is not the original 117,879-byte ID-level file, and its new SHA-256 must not be confused with the original file hash. No new tests, source discovery or source changes were performed.",
+  "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+  "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+  "original_frozen_file": {
+    "filename": "f3496d2f-shared-skip-coverage.json",
+    "bytes": 117879,
+    "sha256": "67d6d21645d9d1e5f57b27388d2457d353fe879ab3cf9e9f533fbd975ea9abc9",
+    "original_bytes_included": false
+  },
+  "independent_review": {
+    "verdict": "PASS",
+    "filename": "f3496d2f-shared-skip-independent-review.json",
+    "sha256": "20d0436ec84cae1d4f3c21f10eebcb02892c7444093bd3d0cfa5b39cf2727374",
+    "checks": {
+      "immutable_source_hashes": 49,
+      "guard_declarations": 50,
+      "case_guard_and_label_bindings": 158,
+      "stage_totals_verified": true,
+      "actual_current_companions_verified": true
+    },
+    "review_body_included": false
+  },
+  "scope": "Seven Shared backend SQLite skip groups previously listed only by counts. Kernel and reciprocal isolated-finance skips are separately reconciled below.",
+  "totals": {
+    "skip_occurrences": 167,
+    "unique_test_ids": 158,
+    "repeated_occurrences": 9,
+    "covered_unique_ids": 158,
+    "uncovered_unique_ids": 0,
+    "primary_companions": {
+      "shared_pg": 125,
+      "m1_broad_named": 2,
+      "m1_focused_named": 2,
+      "isolated_finance": 29
+    },
+    "overlap_with_existing_110_inventory": 66,
+    "additional_ids_reconciled": 92
+  },
+  "stages": [
+    {
+      "name": "Auth and account contracts",
+      "ran": 568,
+      "passed": 545,
+      "skipped": 23,
+      "companions": {
+        "shared_pg": 21,
+        "m1_broad_named": 2
+      }
+    },
+    {
+      "name": "Notification preference isolation and quiet-hours contracts",
+      "ran": 68,
+      "passed": 65,
+      "skipped": 3,
+      "companions": {
+        "shared_pg": 3
+      }
+    },
+    {
+      "name": "Saved availability and professional QR contact isolation contracts",
+      "ran": 17,
+      "passed": 14,
+      "skipped": 3,
+      "companions": {
+        "shared_pg": 3
+      }
+    },
+    {
+      "name": "Marketplace contracts",
+      "ran": 185,
+      "passed": 164,
+      "skipped": 21,
+      "companions": {
+        "shared_pg": 21
+      }
+    },
+    {
+      "name": "Membership, engagement and invoice contracts",
+      "ran": 142,
+      "passed": 140,
+      "skipped": 2,
+      "companions": {
+        "shared_pg": 2
+      }
+    },
+    {
+      "name": "Promoted domain app and architecture contracts",
+      "ran": 1276,
+      "passed": 1230,
+      "skipped": 46,
+      "companions": {
+        "shared_pg": 44,
+        "m1_focused_named": 2
+      }
+    },
+    {
+      "name": "Workforce and finance contracts",
+      "ran": 546,
+      "passed": 477,
+      "skipped": 69,
+      "companions": {
+        "shared_pg": 40,
+        "isolated_finance": 29
+      }
+    }
+  ],
+  "companions": {
+    "shared_pg": {
+      "run_id": 46455553516,
+      "job_id": 141979770125,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979770125",
+      "selected_labels": 112,
+      "passed": 1406,
+      "failed": 0,
+      "skipped": 0,
+      "evidence_type": "Exact immutable case definitions and guards, actual selecting labels and successful zero-skip cohort; individual method output is not claimed."
+    },
+    "m1_broad_named": {
+      "run_id": 46455553474,
+      "job_id": 141980864714,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553474/job/141980864714",
+      "cohort_passed": 1685,
+      "cohort_skipped": 0,
+      "cases": [
+        {
+          "id": "billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component",
+          "raw_log_line": 10280,
+          "outcome": "ok"
+        },
+        {
+          "id": "billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation",
+          "raw_log_line": 10281,
+          "outcome": "ok"
+        }
+      ]
+    },
+    "m1_focused_named": {
+      "run_id": 46455553474,
+      "job_id": 141980864714,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553474/job/141980864714",
+      "cohort_passed": 312,
+      "cohort_skipped": 0,
+      "cases": [
+        {
+          "id": "organizations.test_proprietor_verification.ProprietorConcurrencyTests.test_concurrent_bad_codes_cannot_lose_attempts",
+          "raw_log_line": 3753,
+          "outcome": "ok"
+        },
+        {
+          "id": "organizations.test_proprietor_verification.ProprietorConcurrencyTests.test_simultaneous_resend_delivers_once_and_returns_one_current_code",
+          "raw_log_line": 3754,
+          "outcome": "ok"
+        }
+      ]
+    },
+    "isolated_finance": {
+      "run_id": 46455553516,
+      "job_id": 141979770463,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979770463",
+      "ran": 57,
+      "passed": 49,
+      "failed": 0,
+      "skipped": 8,
+      "active_setting": "FINANCE_CONTRACT_TESTS=True",
+      "covered_inverse_setting_ids": 29,
+      "evidence_type": "Exact current source settings guards, selected package and successful cohort; not a claim that all 57 passed.",
+      "selection": {
+        "labels": [
+          "worker_finance.tests"
+        ],
+        "settings": "worker_finance.tests.settings"
+      }
+    }
+  },
+  "existing_inventory": {
+    "filename": "f3496d2f-backend-skip-inventory.json",
+    "canonical_records_sha256": "955240e67a30904980eb960530e7b6458751fe8b514a619b179ed495cfb3e829",
+    "immutable_defining_source_hashes": 46,
+    "definition_use_only": true
+  },
+  "complete_shared_backend": {
+    "command_count": 36,
+    "total_declared_skip_occurrences": 226,
+    "seven_groups": 167,
+    "kernel": 51,
+    "isolated_finance": 8,
+    "all_groups_have_current_companions": true,
+    "unique_project_test_total_claimed": false
+  },
+  "separate_groups": {
+    "kernel": {
+      "ran": 928,
+      "passed": 877,
+      "skipped": 51,
+      "pg_only": 50,
+      "pg_companion_passed": 1406,
+      "pg_companion_skipped": 0,
+      "live_scanner": 1,
+      "live_companion_run": 46458593995,
+      "live_companion_job": 141988345217,
+      "live_companion_passed": 1,
+      "live_companion_failed": 0,
+      "live_companion_skipped": 0
+    },
+    "reciprocal_isolated_finance": {
+      "skipped": 8,
+      "production_invoice_pharmacy_cases": 3,
+      "full_app_content_type_cases": 5,
+      "normal_full_app_selection": "worker_finance.tests",
+      "normal_cohort_ran": 546,
+      "normal_cohort_passed": 477,
+      "normal_cohort_skipped": 69,
+      "active_setting": "FINANCE_CONTRACT_TESTS=False",
+      "proof": "Current source guards and explicit successful full-app selection. These eight are distinct from the inverse 29 finance-setting methods."
+    },
+    "serializer": {
+      "sqlite_ran": 1499,
+      "sqlite_passed": 1384,
+      "sqlite_skipped": 115,
+      "postgres_passed": 1499,
+      "postgres_skipped": 0,
+      "proof": "Same selecting labels; database settings are the command difference."
+    }
+  },
+  "limits": [
+    "The original complete 158-ID list, 50 guard bodies and 49 source hashes were verified before the outage but their full JSON bodies are not embedded in this compact reconstruction.",
+    "All aggregate coverage conclusions and four named M1 exceptions above were retained in verified tool results and independently reviewed.",
+    "No prior-source execution is promoted to f349.",
+    "Skips remain skips; overlapping cohorts are not summed into a unique project total."
+  ]
+}

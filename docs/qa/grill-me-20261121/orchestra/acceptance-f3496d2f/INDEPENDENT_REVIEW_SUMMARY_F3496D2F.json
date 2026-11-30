@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+  "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+  "provenance": "Regenerated from completed independent reviews and retained tool outputs after executor disconnection. Historical hashes identify original reviewed files; they do not describe this new JSON or imply those original bodies are included.",
+  "shared_skips": {
+    "result": "PASS",
+    "original_map_bytes": 117879,
+    "original_map_sha256": "67d6d21645d9d1e5f57b27388d2457d353fe879ab3cf9e9f533fbd975ea9abc9",
+    "original_review_sha256": "20d0436ec84cae1d4f3c21f10eebcb02892c7444093bd3d0cfa5b39cf2727374",
+    "occurrences": 167,
+    "distinct_ids": 158,
+    "uncovered": 0,
+    "stage_counts": {
+      "auth": 23,
+      "notifications": 3,
+      "qr": 3,
+      "marketplace": 21,
+      "membership": 2,
+      "promoted": 46,
+      "workforce": 69
+    },
+    "actual_companions": {
+      "shared_pg": {
+        "ids": 125,
+        "passed": 1406,
+        "skipped": 0,
+        "job_id": 141979770125
+      },
+      "m1_broad": {
+        "ids": 2,
+        "passed": 1685,
+        "skipped": 0,
+        "job_id": 141980864714,
+        "named_ok_lines": [
+          10280,
+          10281
+        ]
+      },
+      "m1_focused": {
+        "ids": 2,
+        "passed": 312,
+        "skipped": 0,
+        "job_id": 141980864714,
+        "named_ok_lines": [
+          3753,
+          3754
+        ]
+      },
+      "isolated_finance": {
+        "ids": 29,
+        "ran": 57,
+        "passed": 49,
+        "skipped": 8,
+        "job_id": 141979770463
+      }
+    },
+    "verified_before_disconnection": {
+      "source_hashes": 49,
+      "exact_guard_declarations": 50,
+      "class_method_guard_label_bindings": 158,
+      "overlap_with_110_inventory": 66,
+      "additional_ids": 92,
+      "finance_guard": "FINANCE_CONTRACT_TESTS=True in the actual isolated settings"
+    },
+    "full_id_array_included": false
+  },
+  "row085": {
+    "result": "PASS",
+    "original_review_sha256": "f5a6caf3e6fc31387cd5f22e6bed1296c59c1247ca666a2fd8ce4cc130adc572",
+    "component_job": 141980478707,
+    "component_log_sha256": "73a8e5663430197525e070904b150c7bc78dabb779ca5869947fb4fe48679b42",
+    "component_ok_lines": [
+      2481,
+      2487,
+      2493,
+      2499,
+      2505,
+      2511
+    ],
+    "overlapping_repeat_lines": [
+      7319,
+      7325,
+      7331,
+      7337,
+      7343,
+      7349
+    ],
+    "distinct_component_cases": 6,
+    "backend_named": {
+      "job_id": 141980864714,
+      "lines": {
+        "unbooked_offer": 8558,
+        "existing_terms_mask": 8557,
+        "verified_payment": [
+          982,
+          4784
+        ],
+        "explicit_trial": [
+          981,
+          4783
+        ]
+      }
+    },
+    "canonical_projection": {
+      "job_id": 141977441844,
+      "checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+      "command_labels": [
+        "organizations",
+        "shifts"
+      ],
+      "settings": "core.postgres_test_settings",
+      "passed": 1499,
+      "skipped": 0,
+      "command_lines": [
+        732,
+        733
+      ],
+      "result_lines": [
+        4742,
+        4744
+      ],
+      "log_sha256": "7aa0fd56ce1b4123a12c07630360a613bd001e7cc940006d723d0b01eec899bd",
+      "qualification": "Three unguarded canonical projection methods bind to the actual zero-skip selecting cohort; default verbosity does not print individual names."
+    },
+    "new_backend_cases": 6,
+    "strengthened_existing_backend_cases": 1
+  },
+  "scanner": {
+    "result": "PASS",
+    "run_id": 46458593995,
+    "job_id": 141988345217,
+    "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "artifact_id": 15397602634,
+    "archive_bytes": 19522,
+    "archive_sha256": "9ec7b0848535dd2a11d15ec52cb873d8f2b94d220bfd538b7f35ab35f3922148",
+    "original_review_sha256": "86e80970101c0820e5667ccb99456fca0683bbb761b115aa8ee5667cb63b3dba",
+    "actual_test": "chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 0.014,
+    "deadline_seconds": 5,
+    "verified": {
+      "manifest_files": 19,
+      "canonical_source_inputs": 8,
+      "source_after_unchanged": true,
+      "loopback": "127.0.0.1:13310 -> container3310",
+      "actual_results": [
+        "clean OK",
+        "Heuristics.Encrypted.PDF FOUND",
+        "Eicar-Test-Signature FOUND"
+      ],
+      "cvd_signatures": [
+        "main63 Verification OK",
+        "daily28184 Verification OK",
+        "bytecode339 Verification OK"
+      ],
+      "cleanup": "Named container cleanup completed; retained container inspect is pre-cleanup, not a claimed post-removal inspection."
+    },
+    "definition_limit": "Pinned November15 daily28184 snapshot; actual older-than-seven-days warning retained. No production definition-freshness or operational claim."
+  }
+}

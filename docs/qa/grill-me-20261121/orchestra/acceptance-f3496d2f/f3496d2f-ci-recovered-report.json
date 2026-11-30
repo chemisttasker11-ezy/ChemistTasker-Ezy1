@@ -1,0 +1,1077 @@
+{
+  "schema_version": 1,
+  "document_kind": "recovered_compact_ci_report",
+  "recovery": {
+    "date_utc": "2026-11-30",
+    "reason": "Workspace became unavailable after reports, raw logs and source checks were completed and independently reviewed.",
+    "method": "Reconstructed only from retained verified tool results, messages and completed receipts. No shell access, new test execution, source discovery, workflow rerun or application change.",
+    "exact_original_file_bodies_recovered": false,
+    "warning": "This is a new compact artifact. Original frozen SHA-256 values below identify the original unavailable bytes, not this reconstruction.",
+    "omitted_bodies": [
+      "Original 69,686-byte full CI JSON",
+      "Original 117,879-byte complete 158-ID skip map",
+      "All 18 raw job logs",
+      "Original source-hash lists and scanner archive bodies"
+    ]
+  },
+  "tested_source": {
+    "published_head": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+    "synthetic_merge": "080ba92afa8c5da86449c3b1f421cccdbd5fe6a6",
+    "base": "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+    "merge_parents": [
+      "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+      "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982"
+    ],
+    "merge_tree_matches_product": true,
+    "source_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/f3496d2f0acd4ef89edf6661ce0cbeff53a5a982"
+  },
+  "status": "six_assigned_workflows_and_eighteen_jobs_successful",
+  "workflows": [
+    {
+      "name": "Shared Core Consolidation",
+      "run_id": 46455553516,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 141979769882,
+          "name": "architecture-audit",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 14,
+              "passed": 14,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 5,
+              "passed": 5,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 3,
+              "ran": 1,
+              "passed": 1,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "runtime_ledger": {
+            "module": 122,
+            "delayed": 57,
+            "direct_mutual": 0,
+            "direct_cyclic_edges": 0,
+            "combined_cyclic_edges": 36
+          },
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979769882"
+        },
+        {
+          "id": 141979770125,
+          "name": "postgres-concurrency",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 9,
+              "passed": 9,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 1406,
+              "passed": 1406,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "expanded_pg_unique_labels": 112,
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979770125"
+        },
+        {
+          "id": 141979770223,
+          "name": "boundary-audit",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 6,
+              "passed": 6,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979770223"
+        },
+        {
+          "id": 141979770418,
+          "name": "shared-core",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 8,
+              "passed": 8,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 791,
+              "passed": 791,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "vitest_files": 110,
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979770418"
+        },
+        {
+          "id": 141979770460,
+          "name": "kiosk",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 5,
+              "passed": 5,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 0,
+              "passed": 0,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 3,
+              "ran": 0,
+              "passed": 0,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "qualification": "Five actual Rust tests; two empty test/doc-test targets are not skipped tests.",
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979770460"
+        },
+        {
+          "id": 141979770463,
+          "name": "backend",
+          "source_checkout": "synthetic_merge",
+          "command_count": 36,
+          "stages": [
+            {
+              "name": "Staging deployment safety contracts",
+              "commands": 1,
+              "ran": 60,
+              "passed": 60,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Staging runtime resource and log contracts",
+              "commands": 1,
+              "ran": 6,
+              "passed": 6,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Staging asset proxy compression",
+              "commands": 1,
+              "ran": 2,
+              "passed": 2,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Staging refresh gateway preflight contracts",
+              "commands": 1,
+              "ran": 1,
+              "passed": 1,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Auth and account contracts",
+              "commands": 1,
+              "ran": 568,
+              "passed": 545,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 23
+            },
+            {
+              "name": "Bounded notification outage contracts",
+              "commands": 1,
+              "ran": 3,
+              "passed": 3,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Versioned legal agreement contracts",
+              "commands": 1,
+              "ran": 14,
+              "passed": 14,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Notification preference isolation and quiet-hours contracts",
+              "commands": 1,
+              "ran": 68,
+              "passed": 65,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 3
+            },
+            {
+              "name": "Saved availability and professional QR contact isolation contracts",
+              "commands": 1,
+              "ran": 17,
+              "passed": 14,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 3
+            },
+            {
+              "name": "Marketplace contracts",
+              "commands": 1,
+              "ran": 185,
+              "passed": 164,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 21
+            },
+            {
+              "name": "Large-module ratchet",
+              "commands": 1,
+              "ran": 5,
+              "passed": 5,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Public content contracts",
+              "commands": 1,
+              "ran": 24,
+              "passed": 24,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Membership, engagement and invoice contracts",
+              "commands": 1,
+              "ran": 142,
+              "passed": 140,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 2
+            },
+            {
+              "name": "Real PDF rendering contract",
+              "commands": 1,
+              "ran": 2,
+              "passed": 2,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Kernel and domain app tests",
+              "commands": 1,
+              "ran": 928,
+              "passed": 877,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 51
+            },
+            {
+              "name": "Pharmacy authorization and multipart preservation contracts",
+              "commands": 1,
+              "ran": 20,
+              "passed": 20,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Promoted domain app and architecture contracts",
+              "commands": 1,
+              "ran": 1276,
+              "passed": 1230,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 46
+            },
+            {
+              "name": "Public hub editorial and community contracts",
+              "commands": 1,
+              "ran": 31,
+              "passed": 31,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Attendance and kiosk contracts",
+              "commands": 14,
+              "ran": 160,
+              "passed": 160,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Workforce and finance contracts",
+              "commands": 1,
+              "ran": 546,
+              "passed": 477,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 69
+            },
+            {
+              "name": "Isolated finance API contracts",
+              "commands": 1,
+              "ran": 57,
+              "passed": 49,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 8
+            },
+            {
+              "name": "Withdrawn-post sharing and producer contracts",
+              "commands": 1,
+              "ran": 9,
+              "passed": 9,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "name": "Signal and startup contracts",
+              "commands": 1,
+              "ran": 5,
+              "passed": 5,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141979770463"
+        },
+        {
+          "id": 141980478331,
+          "name": "web-next",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 11,
+              "passed": 11,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 14,
+              "passed": 14,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 3,
+              "ran": 2,
+              "passed": 2,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 4,
+              "ran": 33,
+              "passed": 33,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 5,
+              "ran": 2,
+              "passed": 2,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141980478331"
+        },
+        {
+          "id": 141980478707,
+          "name": "mobile",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 44,
+              "passed": 44,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 468,
+              "passed": 468,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 3,
+              "ran": 218,
+              "passed": 218,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 4,
+              "ran": 36,
+              "passed": 36,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 5,
+              "ran": 136,
+              "passed": 136,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 6,
+              "ran": 119,
+              "passed": 119,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 7,
+              "ran": 73,
+              "passed": 73,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "qualification": "The initial 44 are dependency checks. Behavior groups overlap and are not summed into a unique union.",
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141980478707"
+        },
+        {
+          "id": 141980478796,
+          "name": "web-vite",
+          "source_checkout": "synthetic_merge",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 49,
+              "passed": 49,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 4,
+              "passed": 4,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 3,
+              "ran": 1,
+              "passed": 1,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 4,
+              "ran": 130,
+              "passed": 130,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 5,
+              "ran": 14,
+              "passed": 14,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 6,
+              "ran": 51,
+              "passed": 51,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 7,
+              "ran": 110,
+              "passed": 110,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 8,
+              "ran": 108,
+              "passed": 108,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/141980478796"
+        },
+        {
+          "id": 142002225456,
+          "name": "release-gate",
+          "source_checkout": "none",
+          "qualification": "Aggregation requires all nine Shared jobs; no unit count.",
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516/job/142002225456"
+        }
+      ]
+    },
+    {
+      "name": "Serializer Decomposition Contracts",
+      "run_id": 46455553489,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553489",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 141977441844,
+          "name": "serializers-postgres",
+          "source_checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 1499,
+              "passed": 1499,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553489/job/141977441844"
+        },
+        {
+          "id": 141977442473,
+          "name": "serializers-sqlite",
+          "source_checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 1499,
+              "passed": 1384,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 115
+            }
+          ],
+          "qualification": "Same selected labels as PostgreSQL; database settings are the command difference.",
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553489/job/141977442473"
+        }
+      ]
+    },
+    {
+      "name": "Grill M1 PostgreSQL Triage",
+      "run_id": 46455553474,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553474",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 141980863780,
+          "name": "M1 PG integration-baseline",
+          "source_checkout": "7dd48c6b75bf96a37f8c7efbea01db5a365ba32c",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 1030,
+              "passed": 1030,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "candidate_execution": false,
+          "conditionally_skipped_workflow_steps": 3,
+          "qualification": "Pinned historical comparator. Three candidate-only workflow steps are skipped actions, not skipped test cases.",
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553474/job/141980863780"
+        },
+        {
+          "id": 141980864714,
+          "name": "M1 PG candidate",
+          "source_checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 171,
+              "passed": 171,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 69,
+              "passed": 69,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 3,
+              "ran": 312,
+              "passed": 312,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 4,
+              "ran": 1685,
+              "passed": 1685,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553474/job/141980864714"
+        }
+      ]
+    },
+    {
+      "name": "E2E Runner Smoke",
+      "run_id": 46455553851,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553851",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 141977442442,
+          "name": "login-smoke",
+          "source_checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 1,
+              "passed": 1,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553851/job/141977442442"
+        },
+        {
+          "id": 141977442880,
+          "name": "authenticated-web",
+          "source_checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+          "cohorts": [
+            {
+              "ordinal": 1,
+              "ran": 3,
+              "passed": 3,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            },
+            {
+              "ordinal": 2,
+              "ran": 2,
+              "passed": 2,
+              "failed": 0,
+              "errors": 0,
+              "skipped": 0
+            }
+          ],
+          "seeded_passed": 2,
+          "seeded_skipped": 0,
+          "qualification": "Seeded candidate login/reveal uses the real disposable backend; public-board case retains its existing network fixture.",
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553851/job/141977442880"
+        }
+      ]
+    },
+    {
+      "name": "Public Repository Security",
+      "run_id": 46455555004,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455555004",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 141977446372,
+          "name": "repository-secret-hygiene",
+          "source_checkout": "synthetic_merge",
+          "unit_count_claimed": false,
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455555004/job/141977446372"
+        }
+      ]
+    },
+    {
+      "name": "Frontend Static and Mobile Lint",
+      "run_id": 46455553493,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553493",
+      "conclusion": "success",
+      "jobs": [
+        {
+          "id": 141977440593,
+          "name": "lint",
+          "source_checkout": "synthetic_merge",
+          "errors": 0,
+          "warnings": 75,
+          "unit_count_claimed": false,
+          "conclusion": "success",
+          "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553493/job/141977440593"
+        }
+      ]
+    }
+  ],
+  "row085": {
+    "profile_and_api_cases": [
+      "organizations.test_pharmacy_profile_contract.PharmacyProfileContractTests.test_anonymous_context_keeps_only_canonical_service_and_software_codes",
+      "organizations.test_pharmacy_profile_contract.PharmacyProfileContractTests.test_anonymous_context_safely_discards_malformed_and_free_text_values",
+      "organizations.test_pharmacy_profile_contract.PharmacyProfileContractTests.test_anonymous_context_normalizes_legacy_json_arrays_without_adding_absent_fields",
+      "shifts.test_shift_actions_contract.PharmacyAnonymityTests.test_unbooked_offer_api_retains_canonical_context_without_pharmacy_identity"
+    ],
+    "profile_and_api_evidence": {
+      "shared_labels": [
+        "organizations",
+        "shifts"
+      ],
+      "shared_stage": "Promoted domain app and architecture contracts",
+      "ran": 1276,
+      "passed": 1230,
+      "skipped": 46,
+      "serializer_pg_passed": 1499,
+      "serializer_pg_skipped": 0,
+      "proof": "Immutable definitions, absence of skip guards, actual selected labels and successful cohorts. Default-verbosity named method output is not claimed.",
+      "additional_named_m1_case_index": 4,
+      "additional_named_m1_raw_log_line": 8558
+    },
+    "payment_and_trial_cases": [
+      {
+        "id": "billing.test_posted_booking_policy.PostedBookingPolicyTests.test_anonymous_context_stays_visible_while_identity_waits_for_verified_payment",
+        "m1_named_ok_raw_log_lines": [
+          982,
+          4784
+        ]
+      },
+      {
+        "id": "billing.test_posted_booking_policy.PostedBookingPolicyTests.test_anonymous_context_stays_visible_while_identity_waits_for_explicit_trial_confirmation",
+        "m1_named_ok_raw_log_lines": [
+          981,
+          4783
+        ]
+      }
+    ],
+    "payment_and_trial_evidence": {
+      "shared_label": "billing",
+      "shared_stage": "Auth and account contracts",
+      "ran": 568,
+      "passed": 545,
+      "skipped": 23,
+      "proof": "Separate actual billing selection plus named M1 passes. The serializer four-case increase is not substituted for these two cases."
+    },
+    "strengthened_existing_case": {
+      "id": "shifts.test_shift_actions_contract.PharmacyAnonymityTests.test_terms_and_snapshot_stay_masked_until_the_worker_is_booked",
+      "m1_named_ok_raw_log_line": 8557
+    },
+    "components": {
+      "source_path": "frontend_mobile/scripts/m5-post-shift-components.test.cjs",
+      "source_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/f3496d2f0acd4ef89edf6661ce0cbeff53a5a982/frontend_mobile/scripts/m5-post-shift-components.test.cjs",
+      "distinct_added_cases": 6,
+      "platforms": [
+        "shared web",
+        "Expo"
+      ],
+      "coverage_descriptions": [
+        "Anonymous list/detail/public-board software display without adding shift requirements",
+        "Canonical software labels and malformed/free-text suppression",
+        "Services retained when software and identity are absent"
+      ],
+      "descriptions_are_not_literal_test_names": true,
+      "named_ok_mobile_raw_log_lines": [
+        2481,
+        2487,
+        2493,
+        2499,
+        2505,
+        2511
+      ],
+      "overlapping_repeat_raw_log_lines": [
+        7319,
+        7325,
+        7331,
+        7337,
+        7343,
+        7349
+      ],
+      "qualification": "Six distinct cases; twelve appearances are not twelve unique tests. Literal long component names were present in the original JSON but are not reconstructed here."
+    },
+    "source_selection_receipt_sha256": "c0a4d0096dba4b19c99522566486090c8aa6241946d17e5f51d3ae7180004c7f",
+    "m1_named_method_receipt_sha256": "230d6cae1fdeed9806ea4cc805407ef5973e24bb0984cf3d5104411349bf1fab",
+    "independent_review_sha256": "5b7873bd49d4f8a6194227cdaf92c5951cc2e4429c6eb101fc30790a4d9bd8d1"
+  },
+  "skip_coverage": {
+    "recovered_receipt": "f3496d2f-shared-skip-coverage-summary.json",
+    "recovered_receipt_sha256": "2f1a9941932aa159838afe9e5fbae9ded7bac2d5b88a5573370e6cd0e5182797",
+    "original_full_map_sha256": "67d6d21645d9d1e5f57b27388d2457d353fe879ab3cf9e9f533fbd975ea9abc9",
+    "seven_groups": {
+      "occurrences": 167,
+      "distinct_ids": 158,
+      "shared_pg": 125,
+      "named_m1": 4,
+      "isolated_finance": 29,
+      "uncovered": 0
+    },
+    "all_shared_backend_declared_occurrences": 226,
+    "kernel_occurrences": 51,
+    "reciprocal_isolated_occurrences": 8,
+    "serializer_sqlite_skips": 115,
+    "all_have_current_companions": true,
+    "selection_vs_named_output_preserved": true
+  },
+  "scanner": {
+    "tested_application_source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "tested_application_tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+    "wrapper_source": "8027bcb179c58ff8dcd7b9a0df9eb872ce117b1c",
+    "wrapper_tree": "19703500727221b79b7aac9b4d39de4b6b630445",
+    "wrapper_parent": "d715ce1fd1c8cc4f9a618965c8a04bacc10abfd9",
+    "wrapper_sha256": "e254c96d26c411b4c6afaf7b48d107640e95b7bfb96e26a676cb59107eb4be67",
+    "run_id": 46458593995,
+    "job_id": 141988345217,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46458593995/job/141988345217",
+    "conclusion": "success",
+    "test": "chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured",
+    "ran": 1,
+    "passed": 1,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "duration_seconds": 0.014,
+    "unchanged_deadline_seconds": 5,
+    "no_database": true,
+    "readiness_seconds": 10.08,
+    "daemon_outcomes": [
+      "OK",
+      "Heuristics.Encrypted.PDF FOUND",
+      "Eicar-Test-Signature FOUND"
+    ],
+    "version": "ClamAV 1.4.6",
+    "platform": "linux/amd64",
+    "image_manifest_digest": "sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144",
+    "image_config_digest": "sha256:4157a36a7d8e6c75920bca95385e64d021769e6a8c804488f6c6ff1ae844d965",
+    "signatures": {
+      "main": 63,
+      "daily": 28184,
+      "bytecode": 339,
+      "all_three_cryptographic_verifications": "Verification OK",
+      "loaded": 3628275,
+      "daily_snapshot_date": "2026-11-15",
+      "older_than_seven_days_warning_retained": true
+    },
+    "artifact": {
+      "id": 15397602634,
+      "bytes": 19522,
+      "sha256": "9ec7b0848535dd2a11d15ec52cb873d8f2b94d220bfd538b7f35ab35f3922148",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46458593995/artifacts/15397602634",
+      "manifest_records_verified": 19,
+      "canonical_source_inputs_verified": 8,
+      "archive_body_included": false
+    },
+    "runtime_guards": {
+      "host_binding": "127.0.0.1:13310",
+      "only_mount": "read-only daemon configuration",
+      "source_before_after_equal": true,
+      "cleanup_success": true,
+      "post_removal_inspection_claimed": false,
+      "archived_code_executed": false
+    },
+    "original_acceptance_summary_sha256": "d4cd8b3890840cc696dec1752aa93567b25f2970789a8ab1ebc21a79090ea3de",
+    "independent_review_sha256": "86e80970101c0820e5667ccb99456fca0683bbb761b115aa8ee5667cb63b3dba",
+    "qualification": "Integration proof against the pinned November 15 definition snapshot, not production freshness or deployed scanner acceptance.",
+    "raw_job_log": {
+      "job_id": 141988345217,
+      "bytes": 111415,
+      "sha256": "9a4ffef63813e6d3963a516501e1c6e0be3fd45dee1d2f88f463d399e94cc666"
+    }
+  },
+  "original_frozen_artifacts": [
+    {
+      "filename": "f3496d2f-final-ci-report.md",
+      "bytes": 14545,
+      "sha256": "5ed39c97192ceb8ae236116dfd3ddc4c022cebbe4552d703ae3f437b2b49e03c"
+    },
+    {
+      "filename": "f3496d2f-final-ci-report.json",
+      "bytes": 69686,
+      "sha256": "f26df90cf7aad7d5c2d7aa507bf456cfa5776f700d5b6ab37dd492a926fbbb60"
+    },
+    {
+      "filename": "f3496d2f-shared-skip-coverage.json",
+      "bytes": 117879,
+      "sha256": "67d6d21645d9d1e5f57b27388d2457d353fe879ab3cf9e9f533fbd975ea9abc9"
+    },
+    {
+      "filename": "f3496d2f-ci-summary.json",
+      "bytes": 171427,
+      "sha256": "caab76c8623054d5181001de2f2d648da1f040098520d08a4fbd2d8f68fa71ec"
+    },
+    {
+      "filename": "f3496d2f-log-manifest.json",
+      "bytes": 4461,
+      "sha256": "4898d6ae26654d24f79b7fa583edd34a54b0bcee1255645a179b51258abff673"
+    }
+  ],
+  "raw_log_integrity": {
+    "verified_before_workspace_loss": true,
+    "files": 18,
+    "total_bytes": 7572951,
+    "all_matched_original_manifest": true,
+    "bodies_included": false,
+    "retained_hashes": [
+      {
+        "job_id": 141979770463,
+        "bytes": 1786787,
+        "sha256": "1482fa5970ca210734e1f3dd458aae89e011e9f5be65776fbe357dc4da4f70c9"
+      },
+      {
+        "job_id": 141980864714,
+        "bytes": 1502541,
+        "sha256": "d640c7e1da4013cad401ed60b729f8295096fd55f1501dd4d8a3f59ea5807aee"
+      },
+      {
+        "job_id": 141980478707,
+        "sha256": "73a8e5663430197525e070904b150c7bc78dabb779ca5869947fb4fe48679b42"
+      },
+      {
+        "job_id": 142002225456,
+        "bytes": 3371,
+        "sha256": "d58a2404b463a59795295479571746cfae53b4310263195f2f8b1416d43245c9"
+      }
+    ],
+    "retained_hashes_scope": "Subset of the 18 assigned workflow logs; the separate scanner log is recorded under scanner.raw_job_log."
+  },
+  "bounded_full_qa_review": {
+    "own_six_workflow_scope": false,
+    "independent_read_only_consistency_review_completed": true,
+    "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "run_id": 46455553633,
+    "job_id": 141977628606,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553633/job/141977628606",
+    "terminal_receipt_sha256": "784d71aab786e3a826c2230afe5167aa51648575b3c35e9dbd15db73323710cb",
+    "raw_log": {
+      "bytes": 2271312,
+      "sha256": "1fec8237f2a2c137aed60fc21db8da7bb2fc05dfe5950a35b63afc8d4e13ea16"
+    },
+    "actual_result_pairs_verified": 13,
+    "pg_passed": 1415,
+    "pg_skipped": 0,
+    "pg_unique_labels": 113,
+    "full_app": {
+      "ran": 508,
+      "passed": 409,
+      "skipped": 99
+    },
+    "isolated_finance": {
+      "ran": 57,
+      "passed": 49,
+      "skipped": 8
+    },
+    "javascript_passed": {
+      "shared_core": 791,
+      "vite": 464,
+      "next": 62,
+      "expo": 1050
+    },
+    "suite_marker": "2026-11-30T16:54:37.1750420Z QA_SUITE=PASS",
+    "covered_skip_ids": 110,
+    "uncovered": 0,
+    "companion_groups": {
+      "same_run_pg": 71,
+      "current_named_m1": 2,
+      "normal_to_isolated": 29,
+      "isolated_to_full_app": 8
+    },
+    "inventory_sha256": "4476cde79bffb7f0e5ed85f71444e447cac6ebeb60fea7306480eb46b9f0f2dc",
+    "canonical_records_sha256": "955240e67a30904980eb960530e7b6458751fe8b514a619b179ed495cfb3e829",
+    "runner_sha256": "701005ab55fa5a5a80597b80ada8757ec6da0d7a2dac856218cc6061ad21d68e",
+    "workflow_sha256": "b3db0550f8a1f2b949a7a56fce8b9e50eb90ab94f3a443dfdb9e5f347cd66c02",
+    "qualification": "The sequential runner does not echo every backend argv or print a final source digest. Command binding uses immutable source order and observed successful results, not invented command echoes or named method lines."
+  },
+  "limits": [
+    "No predecessor pass is counted as current-source acceptance.",
+    "Overlapping cohorts and derived groups are not added into a unique project total.",
+    "Original skip counts are retained; successful companions do not turn skipped executions into passes.",
+    "Mobile component behavior results do not establish native device acceptance; those receipts are owned separately.",
+    "Native, recovery, Frontend Manual and other backend workflow evidence is published in separate reports.",
+    "The approved leave balance/accrual/enforcement and FT/PT upfront posting-purchase engines remain unbuilt with owner inputs unresolved; this CI report does not alter their scope.",
+    "Package C remains on hold. Engineering test results do not establish production readiness."
+  ]
+}

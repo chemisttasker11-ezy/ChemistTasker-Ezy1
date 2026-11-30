@@ -1,0 +1,578 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+    "head": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+    "base": "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+    "synthetic_merge": "080ba92afa8c5da86449c3b1f421cccdbd5fe6a6",
+    "merge_tree_equals_product": true
+  },
+  "provenance": {
+    "kind": "regenerated compact summary",
+    "reason": "The executor became unavailable after validation and independent review. This JSON is newly generated; it is not represented as the original local receipt.",
+    "raw_log_recovery": "All six Full QA/frontend terminal logs were rehashed in cloud memory and match their previously saved SHA-256 and byte counts exactly. No test was rerun.",
+    "exact_preserved_file": "f3496d2f-full-qa-jobs-terminal.json"
+  },
+  "full_qa": {
+    "run_id": 46455553633,
+    "job_id": 141977628606,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553633/job/141977628606",
+    "conclusion": "success",
+    "attempt": 1,
+    "checkout_raw_log_line": 559,
+    "base_comparison_raw_log_line": 600,
+    "runner": {
+      "path": "scripts/run-staging-qa.sh",
+      "git_blob": "033ed027d9099235bbdd0e49343fc3ae22b1ba65",
+      "bytes": 19185,
+      "sha256": "701005ab55fa5a5a80597b80ada8757ec6da0d7a2dac856218cc6061ad21d68e"
+    },
+    "command_binding": "The exact runner contains 12 normal commands and one 113-label PG command. It does not echo every argv. Commands bind the immutable source order to actual Ran/OK results; no individual default-verbosity method output or separate end-of-source digest is invented.",
+    "backend_cohorts": [
+      {
+        "ordinal": 1,
+        "name": "User, billing and checkout",
+        "source_line": 241,
+        "command": "python manage.py test users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings",
+        "ran": 143,
+        "passed": 143,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 20.072,
+        "raw_log_line": 14455,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 2,
+        "name": "Shift dependency and task dispatch",
+        "source_line": 242,
+        "command": "python manage.py test shifts.test_dependency_boundary core.test_task_dispatch_registration core.test_task_contracts --settings=core.contract_test_settings",
+        "ran": 80,
+        "passed": 80,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 17.352,
+        "raw_log_line": 14538,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 3,
+        "name": "Chat, API composition and serializer boundaries",
+        "source_line": 243,
+        "command": "python manage.py test chat.test_api.ChatAttachmentTests core.test_client_profile_api_composition core.test_serializer_values_boundary core.test_encrypted_field_boundary core.test_runtime_ownership_cleanup core.test_serializer_runtime_boundary users.test_cross_client_authority_contract users.test_worker_organization_boundary --settings=core.contract_test_settings",
+        "ran": 72,
+        "passed": 72,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 15.875,
+        "raw_log_line": 14716,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 4,
+        "name": "Organizations and memberships",
+        "source_line": 244,
+        "command": "python manage.py test organizations memberships client_profile.test_admin_invitations client_profile.test_characterization_chains client_profile.test_characterization_claims --settings=core.contract_test_settings",
+        "ran": 209,
+        "passed": 207,
+        "skipped": 2,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 18.096,
+        "raw_log_line": 14985,
+        "outcome": "OK (skipped=2)"
+      },
+      {
+        "ordinal": 5,
+        "name": "Current-user and assigned profiles",
+        "source_line": 247,
+        "command": "python manage.py test users.test_current_user_newcomer_contract shifts.test_shift_listing_contract.AssignedProfileTests --settings=core.contract_test_settings",
+        "ran": 7,
+        "passed": 7,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 0.701,
+        "raw_log_line": 15010,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 6,
+        "name": "Marketplace and ethical marketplace",
+        "source_line": 248,
+        "command": "python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings",
+        "ran": 39,
+        "passed": 38,
+        "skipped": 1,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 1.878,
+        "raw_log_line": 15059,
+        "outcome": "OK (skipped=1)"
+      },
+      {
+        "ordinal": 7,
+        "name": "Public hub",
+        "source_line": 249,
+        "command": "python manage.py test public_hub.tests --settings=public_hub.test_settings",
+        "ran": 18,
+        "passed": 18,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 0.516,
+        "raw_log_line": 15108,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 8,
+        "name": "Membership, invoice and delivery",
+        "source_line": 250,
+        "command": "python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture --settings=core.contract_test_settings",
+        "ran": 105,
+        "passed": 105,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 8.566,
+        "raw_log_line": 16269,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 9,
+        "name": "Post lifecycle, producers and booking notes",
+        "source_line": 251,
+        "command": "python manage.py test shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings",
+        "ran": 42,
+        "passed": 42,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 4.941,
+        "raw_log_line": 16367,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 10,
+        "name": "Posted-booking, serializer, notification and availability",
+        "source_line": 252,
+        "command": "python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings",
+        "ran": 93,
+        "passed": 93,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 7.727,
+        "raw_log_line": 16622,
+        "outcome": "OK"
+      },
+      {
+        "ordinal": 11,
+        "name": "Full-app workforce and finance",
+        "source_line": 253,
+        "command": "python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings",
+        "ran": 508,
+        "passed": 409,
+        "skipped": 99,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 32.493,
+        "raw_log_line": 16969,
+        "outcome": "OK (skipped=99)"
+      },
+      {
+        "ordinal": 12,
+        "name": "Isolated finance",
+        "source_line": 254,
+        "command": "python manage.py test worker_finance.tests --settings=worker_finance.tests.settings",
+        "ran": 57,
+        "passed": 49,
+        "skipped": 8,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 0.819,
+        "raw_log_line": 17017,
+        "outcome": "OK (skipped=8)"
+      },
+      {
+        "ordinal": 13,
+        "name": "Expanded PostgreSQL migration and concurrency",
+        "source_line": 282,
+        "command": "python manage.py test shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes workforce.tests.test_leave_pay_treatment shifts.test_post_lifecycle_postgres shifts.test_booking_notes_postgres workforce.tests.test_leave_pay_treatment_postgres workforce.tests.test_leave_roster_concurrency workforce.tests.test_roster_escalation_lock workforce.tests.test_rostered_corrections workforce.tests.test_roster_hours_comparison shifts.test_offer_requirements workforce.tests.test_correction_context workforce.tests.test_correction_context_postgres workforce.tests.test_planned_breaks attendance.test_break_kind billing.test_money_alerts shifts.test_credential_alerts onboarding.test_credential_alerts rewards.test_ledger_alerts workforce.tests.test_award_updates ratings.test_completion_reviews workforce.tests.test_member_removal shifts.test_clashing_intents shifts.test_unfilled_reminders shifts.test_next_24_hours shifts.test_applicant_ordering talent.test_availability_review talent.test_availability_dates_off talent.test_pharmacy_unavailability attendance.test_clock_out_notes attendance.test_rostered_corrections workforce.tests.test_employment_lifecycle workforce.tests.test_worker_request_timing workforce.tests.test_rostered_recovery workforce.tests.test_team_cover workforce.tests.test_team_cover_alert_delivery marketplace.test_catalogue_proposals marketplace.test_notification_producers marketplace.test_relist marketplace.test_agreement_terms marketplace.test_current_trade_policy team_calendar shifts.test_offer_withdrawals shifts.test_withdrawal_checkout shifts.test_offer_withdrawals_postgres shifts.test_posting_drafts_postgres shifts.test_agreement_delivery_postgres shifts.test_agreements notifications.test_rating_receipt_navigation marketplace.test_owner_publication marketplace.test_receiving_manager users.test_legal_agreements users.test_access_requests shifts.test_posting_drafts ratings.test_notifications client_profile.test_postgres_concurrency ratings.test_private_blocks ratings.test_private_block_cover shifts.test_owner_worker_offers shifts.test_opportunity_delivery billing.test_fulfillment_fee_postgres billing.test_platform_invoices_postgres billing.test_subscription_purchase_postgres billing.test_subscription_grace_postgres attendance.test_offline_evidence_postgres rewards.test_rewards billing.test_pr201_finance_pg billing.test_checkout_reservations_postgres worker_finance.test_preview_source ethical_marketplace.test_pr201_b31_pg marketplace.tests marketplace.test_pr201_b24_b25 marketplace.test_m4_submission attendance.test_approval_locking attendance.test_kiosk_pairing attendance.test_kiosk_review attendance.test_clock_locking attendance.test_pin_eligibility attendance.test_unbooked_locum_cover attendance.test_cover_terms_acceptance attendance.test_cover_terms_concurrency attendance.test_cover_terms_review invoicing.test_payment_notifications invoicing.test_payment_notifications_postgres invoicing.test_assignment_terms_postgres invoicing.test_delivery_postgres invoicing.test_serializer_runtime worker_finance.test_reminders workforce.tests.test_leave_staffing workforce.tests.test_cover_terms_authority workforce.tests.test_locum_approval_gate attendance_tests.test_double_clock_guard onboarding.test_verification_transitions shifts.test_shift_actions_contract shifts.test_offer_terms_version_postgres shifts.test_m5_posting_scope shifts.test_posting_date_window workforce.tests.test_sibling_posting_window workforce.tests.test_publication_contract workforce.tests.test_roster_slot_concurrency workforce.tests.test_payroll_export workforce.tests.test_timesheets workforce.tests.test_timesheet_state_machine workforce.tests.test_payroll_activation_locking workforce.tests.test_assignment_freeze workforce.tests.test_assignment_freeze_postgres client_profile.test_membership_application_integrity.DeferredPayrollActivationTests talent.test_pitch_idempotency shifts.test_submission_replay shifts.test_submission_replay_postgres client_profile.test_shift_submission_receipt marketplace.test_replay --settings=core.postgres_test_settings",
+        "ran": 1415,
+        "passed": 1415,
+        "skipped": 0,
+        "failed": 0,
+        "errors": 0,
+        "seconds": 883.889,
+        "raw_log_line": 21401,
+        "outcome": "OK"
+      }
+    ],
+    "postgres_labels": [
+      "shifts.test_post_lifecycle",
+      "shifts.test_post_lifecycle_producers",
+      "shifts.test_booking_notes",
+      "workforce.tests.test_leave_pay_treatment",
+      "shifts.test_post_lifecycle_postgres",
+      "shifts.test_booking_notes_postgres",
+      "workforce.tests.test_leave_pay_treatment_postgres",
+      "workforce.tests.test_leave_roster_concurrency",
+      "workforce.tests.test_roster_escalation_lock",
+      "workforce.tests.test_rostered_corrections",
+      "workforce.tests.test_roster_hours_comparison",
+      "shifts.test_offer_requirements",
+      "workforce.tests.test_correction_context",
+      "workforce.tests.test_correction_context_postgres",
+      "workforce.tests.test_planned_breaks",
+      "attendance.test_break_kind",
+      "billing.test_money_alerts",
+      "shifts.test_credential_alerts",
+      "onboarding.test_credential_alerts",
+      "rewards.test_ledger_alerts",
+      "workforce.tests.test_award_updates",
+      "ratings.test_completion_reviews",
+      "workforce.tests.test_member_removal",
+      "shifts.test_clashing_intents",
+      "shifts.test_unfilled_reminders",
+      "shifts.test_next_24_hours",
+      "shifts.test_applicant_ordering",
+      "talent.test_availability_review",
+      "talent.test_availability_dates_off",
+      "talent.test_pharmacy_unavailability",
+      "attendance.test_clock_out_notes",
+      "attendance.test_rostered_corrections",
+      "workforce.tests.test_employment_lifecycle",
+      "workforce.tests.test_worker_request_timing",
+      "workforce.tests.test_rostered_recovery",
+      "workforce.tests.test_team_cover",
+      "workforce.tests.test_team_cover_alert_delivery",
+      "marketplace.test_catalogue_proposals",
+      "marketplace.test_notification_producers",
+      "marketplace.test_relist",
+      "marketplace.test_agreement_terms",
+      "marketplace.test_current_trade_policy",
+      "team_calendar",
+      "shifts.test_offer_withdrawals",
+      "shifts.test_withdrawal_checkout",
+      "shifts.test_offer_withdrawals_postgres",
+      "shifts.test_posting_drafts_postgres",
+      "shifts.test_agreement_delivery_postgres",
+      "shifts.test_agreements",
+      "notifications.test_rating_receipt_navigation",
+      "marketplace.test_owner_publication",
+      "marketplace.test_receiving_manager",
+      "users.test_legal_agreements",
+      "users.test_access_requests",
+      "shifts.test_posting_drafts",
+      "ratings.test_notifications",
+      "client_profile.test_postgres_concurrency",
+      "ratings.test_private_blocks",
+      "ratings.test_private_block_cover",
+      "shifts.test_owner_worker_offers",
+      "shifts.test_opportunity_delivery",
+      "billing.test_fulfillment_fee_postgres",
+      "billing.test_platform_invoices_postgres",
+      "billing.test_subscription_purchase_postgres",
+      "billing.test_subscription_grace_postgres",
+      "attendance.test_offline_evidence_postgres",
+      "rewards.test_rewards",
+      "billing.test_pr201_finance_pg",
+      "billing.test_checkout_reservations_postgres",
+      "worker_finance.test_preview_source",
+      "ethical_marketplace.test_pr201_b31_pg",
+      "marketplace.tests",
+      "marketplace.test_pr201_b24_b25",
+      "marketplace.test_m4_submission",
+      "attendance.test_approval_locking",
+      "attendance.test_kiosk_pairing",
+      "attendance.test_kiosk_review",
+      "attendance.test_clock_locking",
+      "attendance.test_pin_eligibility",
+      "attendance.test_unbooked_locum_cover",
+      "attendance.test_cover_terms_acceptance",
+      "attendance.test_cover_terms_concurrency",
+      "attendance.test_cover_terms_review",
+      "invoicing.test_payment_notifications",
+      "invoicing.test_payment_notifications_postgres",
+      "invoicing.test_assignment_terms_postgres",
+      "invoicing.test_delivery_postgres",
+      "invoicing.test_serializer_runtime",
+      "worker_finance.test_reminders",
+      "workforce.tests.test_leave_staffing",
+      "workforce.tests.test_cover_terms_authority",
+      "workforce.tests.test_locum_approval_gate",
+      "attendance_tests.test_double_clock_guard",
+      "onboarding.test_verification_transitions",
+      "shifts.test_shift_actions_contract",
+      "shifts.test_offer_terms_version_postgres",
+      "shifts.test_m5_posting_scope",
+      "shifts.test_posting_date_window",
+      "workforce.tests.test_sibling_posting_window",
+      "workforce.tests.test_publication_contract",
+      "workforce.tests.test_roster_slot_concurrency",
+      "workforce.tests.test_payroll_export",
+      "workforce.tests.test_timesheets",
+      "workforce.tests.test_timesheet_state_machine",
+      "workforce.tests.test_payroll_activation_locking",
+      "workforce.tests.test_assignment_freeze",
+      "workforce.tests.test_assignment_freeze_postgres",
+      "client_profile.test_membership_application_integrity.DeferredPayrollActivationTests",
+      "talent.test_pitch_idempotency",
+      "shifts.test_submission_replay",
+      "shifts.test_submission_replay_postgres",
+      "client_profile.test_shift_submission_receipt",
+      "marketplace.test_replay"
+    ],
+    "javascript": {
+      "shared_core": {
+        "passed": 791,
+        "skipped": 0,
+        "raw_log_line": 800
+      },
+      "vite": {
+        "passed": 464,
+        "skipped": 0,
+        "raw_log_line": 3939
+      },
+      "next": {
+        "passed": 62,
+        "skipped": 0,
+        "raw_log_line": 4687
+      },
+      "expo": {
+        "passed": 1050,
+        "skipped": 0,
+        "raw_log_line": 12222
+      },
+      "types_and_builds": "Immutable sequential runner completed shared-core build, Vite tsconfig.app.json --noEmit, Expo --noEmit and Next build."
+    },
+    "rust": {
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "result_line": 23712,
+      "empty_targets": [
+        {
+          "passed": 0,
+          "result_line": 23718
+        },
+        {
+          "passed": 0,
+          "result_line": 23724
+        }
+      ],
+      "qualification": "Empty test/doc-test targets are not skipped tests."
+    },
+    "suite_marker": {
+      "raw_log_line": 23726,
+      "text": "2026-11-30T16:54:37.1750420Z QA_SUITE=PASS"
+    },
+    "skip_disposition": {
+      "unique_ids": 110,
+      "occurrences": 110,
+      "uncovered": 0,
+      "same_run_pg": 71,
+      "m1_proprietor_pg": 2,
+      "normal_to_isolated_settings": 29,
+      "isolated_to_full_app_settings": 8,
+      "m1": {
+        "run_id": 46455553474,
+        "job_id": 141980864714,
+        "cohort_passed": 312,
+        "skipped": 0,
+        "named_ok_lines": [
+          3753,
+          3754
+        ],
+        "log_sha256": "d640c7e1da4013cad401ed60b729f8295096fd55f1501dd4d8a3f59ea5807aee"
+      },
+      "full_app": {
+        "ran": 508,
+        "passed": 409,
+        "skipped": 99
+      },
+      "isolated": {
+        "ran": 57,
+        "passed": 49,
+        "skipped": 8
+      },
+      "detailed_map_included": false,
+      "qualification": "The reconciliation of all 110 exact method IDs completed and received independent review before disconnection. Its original local JSON bytes are unavailable; this summary does not pretend to reproduce its ID array.",
+      "historical_original_inventory_sha256": "4476cde79bffb7f0e5ed85f71444e447cac6ebeb60fea7306480eb46b9f0f2dc",
+      "canonical_records_sha256": "955240e67a30904980eb960530e7b6458751fe8b514a619b179ed495cfb3e829"
+    },
+    "historical_original_terminal_receipt_sha256": "784d71aab786e3a826c2230afe5167aa51648575b3c35e9dbd15db73323710cb",
+    "independent_review": "Root and CI separately rehashed the actual log and checked13 result pairs, source/runner binding, PG/Rust/suite results and companion counts before recovery."
+  },
+  "frontend": {
+    "run_id": 46455553800,
+    "conclusion": "success",
+    "jobs": [
+      {
+        "id": 141977442253,
+        "name": "wiring-diff-evidence",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442253"
+      },
+      {
+        "id": 141977442668,
+        "name": "vite-appearance",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442668"
+      },
+      {
+        "id": 141977442777,
+        "name": "vite-playwright",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442777"
+      },
+      {
+        "id": 141977442794,
+        "name": "vite-to-next-live",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442794"
+      },
+      {
+        "id": 141977442902,
+        "name": "Capture new Shift Centre snapshots for visual review",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442902"
+      }
+    ],
+    "vite": {
+      "discovered": 243,
+      "passed": 213,
+      "skipped": 30,
+      "result_lines": [
+        1029,
+        1030
+      ]
+    },
+    "next_smoke": {
+      "passed": 22,
+      "skipped": 1,
+      "result_lines": [
+        516,
+        517
+      ]
+    },
+    "cross_origin_live_next": {
+      "passed": 1,
+      "skipped": 0,
+      "result_line": 863
+    },
+    "windows": {
+      "approved_reference_captures": 24,
+      "candidate_comparisons_passed": 24,
+      "skipped": 0,
+      "result_lines": [
+        1098,
+        1496
+      ],
+      "reference": "25ef200f0c32b2b6fc764a4d05a648b604038794",
+      "reviewed_chat_references": 4,
+      "reviewed_desktop_filter_references": 2,
+      "zero_difference_tolerance_unchanged": true
+    },
+    "proposed_capture": {
+      "passed": 4,
+      "skipped": 0,
+      "result_line": 646,
+      "qualification": "Capture only, not a comparison or approval of replacement artwork."
+    },
+    "wiring": {
+      "changedPages": 50,
+      "removedGlobal": 3,
+      "addedGlobal": 103,
+      "nextCopiesDrifted": 45,
+      "result_lines": [
+        493,
+        494,
+        495,
+        496
+      ],
+      "qualification": "Successful evidence generation does not mean zero drift."
+    },
+    "artwork_warning": "Generated raster candidates differ from approved tracked art; tracked artwork remains unchanged and candidate replacements are unapproved.",
+    "skip_companions": {
+      "vite": 30,
+      "covered": 30,
+      "inverse_next": 1,
+      "inverse_next_covered": 1,
+      "uncovered": 0,
+      "groups": {
+        "windows": 24,
+        "cross_origin_next": 1,
+        "next_hub_account_draft": 3,
+        "seeded": 2
+      },
+      "seeded": {
+        "run_id": 46455553851,
+        "job_id": 141977442880,
+        "passed": 2,
+        "skipped": 0,
+        "failed": 0,
+        "result_line": 1504,
+        "log_sha256": "208a43ad852125be40bec0b9fa146942ad3706c3f3fa228907a5c5754dbf82f2"
+      },
+      "inverse": "The Next-only skipped login/account-change case passed in the actual Vite213 cohort.",
+      "detailed_map_included": false,
+      "historical_original_map_sha256": "45db0f279ea3afe4a4e20194fee091fb3c90f4f5e9401aa2377fa818068254e4",
+      "qualification": "The exact file/title reconciliation was completed before disconnection. This regenerated summary retains observed categories/results, not the unavailable original 30+1 record array."
+    }
+  },
+  "raw_log_manifest": [
+    {
+      "job_id": 141977628606,
+      "bytes": 2271312,
+      "sha256": "1fec8237f2a2c137aed60fc21db8da7bb2fc05dfe5950a35b63afc8d4e13ea16",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553633/job/141977628606",
+      "raw_log_included": false
+    },
+    {
+      "job_id": 141977442253,
+      "bytes": 63092,
+      "sha256": "3908c2704cf016f7b4d65c699b5d28a47845203b2dfc760bca3eca527f27ab85",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442253",
+      "raw_log_included": false
+    },
+    {
+      "job_id": 141977442668,
+      "bytes": 184661,
+      "sha256": "c6f26e89e66791451b5fd9b53b9dc7fd7d66b044178522c6065bf9c5d0c263ec",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442668",
+      "raw_log_included": false
+    },
+    {
+      "job_id": 141977442777,
+      "bytes": 124711,
+      "sha256": "d69a5bb873b9ff3081bc9dfbefb1fb224b8b6d152cda78fadf043640a825b553",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442777",
+      "raw_log_included": false
+    },
+    {
+      "job_id": 141977442794,
+      "bytes": 93063,
+      "sha256": "f4c47a38e2b969b02762a334499088a9e131d29c8a76b432e330a8223770d68f",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442794",
+      "raw_log_included": false
+    },
+    {
+      "job_id": 141977442902,
+      "bytes": 76239,
+      "sha256": "dac7c57ddcaa825dbf09d6bc5109b90b83bd7889c0a907a127ae5b8bc4f5fd23",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800/job/141977442902",
+      "raw_log_included": false
+    }
+  ],
+  "limits": [
+    "Overlapping cohorts are not added into a unique project test total.",
+    "Earlier-source passes are historical and are not promoted to this candidate.",
+    "The report is evidence only; production-provider, physical-device and owner-policy obligations remain separate."
+  ]
+}

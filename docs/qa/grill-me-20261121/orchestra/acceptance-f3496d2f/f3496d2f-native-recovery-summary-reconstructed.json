@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "report_kind": "Reconstructed compact native, recovery and security summary",
+  "provenance": {
+    "reconstructed_on": "2026-11-30",
+    "reason": "Executor became unavailable after completed verification. This compact JSON was regenerated from retained verified tool results and exact recovered independent receipts; it is not the original detailed frozen JSON.",
+    "original_evidence_frozen_at": "2026-11-30T16:56:27Z",
+    "original_detailed_json_unrecovered": {
+      "filename": "f3496d2f-native-recovery-receipt.json",
+      "bytes": 19872,
+      "historical_sha256_only": "9332fb6995aa8a0eda128edb45a7085ba762841a26cbc19112c9e4ce5c9a95b9",
+      "note": "Historical digest identifies the unavailable original. It does not identify this regenerated summary."
+    },
+    "exact_recovered_companions": [
+      {
+        "path": "f3496d2f-recovery-independent-receipt.json",
+        "bytes": 527,
+        "sha256": "07bdb69e36e80d1cc75a1ebc9b05e69a9ac8b22c989d073a658e4423f2bacf72"
+      },
+      {
+        "path": "f3496d2f-android-independent-receipt.json",
+        "bytes": 5644,
+        "sha256": "4500c3e0b58a6f207b27be3975ffa713ad857f6aae43b6d16d99ba42cc4d32d8"
+      },
+      {
+        "path": "f3496d2f-ios-independent-receipt.json",
+        "bytes": 5547,
+        "sha256": "c72f5bf2a42bffb5a5ae93378b81c2502e168639024655cb6f528dcd05f3b9ed"
+      },
+      {
+        "path": "f3496d2f-native-recovery-receipt.md",
+        "bytes": 8437,
+        "sha256": "7c6adf8e959743e0e5cdb3e993cf3b335fd00756f6d3a3c2754eef2d1e9e58b5"
+      }
+    ],
+    "recovery_actions": "No shell calls, test reruns, native reruns, source edits, artifact-code execution, commit creation or ref changes performed to recover these report contents."
+  },
+  "source": {
+    "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+    "commit": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "commit_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+    "parent": "7fd4d8dabbbc37e2aaa946b302691661146ac9b8",
+    "workflow_event_merge": "080ba92afa8c5da86449c3b1f421cccdbd5fe6a6",
+    "workflow_event_merge_tree_identical": true,
+    "native_workflow_path": ".github/workflows/native_mobile_acceptance.yml",
+    "native_workflow_sha256": "f0413f353ce0224131417061bd2edcceca546fa44be662274fd78cba10f8222c",
+    "final_commit_scope": {
+      "files": [
+        ".github/workflows/native_mobile_acceptance.yml",
+        "docs/qa/grill-me-20261121/orchestra/IOS_ENROLLMENT_ACCEPTANCE_SYNC_20261130.md"
+      ],
+      "change": "Simulator preference setup step limit changed from one to two minutes, with evidence-note amendment; commands, assertions and business/driver limits unchanged."
+    }
+  },
+  "android": {
+    "run_id": 46455554103,
+    "job_id": 141977443954,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455554103/job/141977443954",
+    "conclusion": "success",
+    "completed_at": "2026-11-30T16:32:20Z",
+    "checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "build": {
+      "react_native_version": "0.88.1",
+      "installed_patch_confirmed": true,
+      "configuration_contracts_passed": 21,
+      "embedded_javascript": true,
+      "step_started_at": "2026-11-30T15:58:19Z",
+      "step_completed_at": "2026-11-30T16:26:19Z",
+      "actual_result": "BUILD SUCCESSFUL in 27m 54s"
+    },
+    "runtime": {
+      "maestro_version": "2.11.0",
+      "device": "emulator-5554",
+      "model": "sdk_gphone64_x86_64",
+      "device_name": "emu64xa",
+      "started_at": "2026-11-30T16:27:59Z",
+      "completed_at": "2026-11-30T16:32:12Z"
+    },
+    "commands": {
+      "entry": "home/runner/.maestro/tests/2026-11-30_162802/native-acceptance/commands.json",
+      "sha256": "809147be48b33e7b28657e9eeea0854f2fac6ba42c39e2867217ffa576b806c2",
+      "total": 91,
+      "completed": 87,
+      "warned": 1,
+      "skipped_conditional": 3,
+      "failed": 0,
+      "warnings": [
+        {
+          "sequence": 13,
+          "reason": "Existing optional Not now action; prompt absent."
+        }
+      ],
+      "conditional_branches": [
+        {
+          "sequence": 39,
+          "reason": "Open-in-app prompt absent."
+        },
+        {
+          "sequence": 50,
+          "reason": "iOS-only invoice scrolling branch."
+        },
+        {
+          "sequence": 67,
+          "reason": "iOS-only invoice scrolling branch."
+        }
+      ],
+      "decisive_completed_sequences": [
+        16,
+        17,
+        22,
+        30,
+        32,
+        74,
+        75,
+        80,
+        84,
+        85,
+        86,
+        88,
+        90
+      ],
+      "verified_journey": "Persona and pharmacy selection; restart persistence; deep links; Shift Centre and camera screen; invoice revision 2, Sent, 616.00, captured test PDF delivery and Share PDF; required native chooser assertion."
+    },
+    "compiled_flag": {
+      "name": "disableViewPreallocationAndroid",
+      "effective_value": true,
+      "process_ids": [
+        3661,
+        4806,
+        5166
+      ],
+      "entry": "tmp/android-native-flags.txt",
+      "sha256": "b532359a5c837bb4ec6796617da8a1c7540ce2091e79406c2d5dd34e095d4ce4",
+      "marker": "ANDROID_PREALLOCATION_MITIGATION=PASS"
+    },
+    "share": {
+      "required_chooser_assertion_sequence": 90,
+      "status": "COMPLETED",
+      "actual_android_activity": "com.android.intentresolver/.ChooserActivityLauncher",
+      "log_entry": "tmp/android-logcat.txt",
+      "invoice_marker": "NATIVE_INVOICE_REVISIONS_PDF_CAPTURED_DELIVERY=PASS",
+      "screenshot_claim": false,
+      "screenshot_limit": "Archive contains only an unrelated optional-prompt warning PNG; no successful Android share screenshot is claimed."
+    },
+    "artifact": {
+      "id": 15399536922,
+      "name": "native-android-diagnostics",
+      "bytes": 2149441,
+      "sha256": "20b4cbd0927e6e0a84b75719a7b5d68db9b95840f141111787453f3d5b4de3e0",
+      "metadata_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/artifacts/15399536922",
+      "archive_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/artifacts/15399536922/zip",
+      "expires_at": "2027-02-28T15:53:45Z",
+      "verification": "Downloaded bytes and SHA-256 verified before executor loss; root independently verified hash and ZIP CRC."
+    },
+    "decoded_raw_log": {
+      "bytes": 516881,
+      "sha256": "ede7bb354ea359373be856c37a77abdc8542c8af11ec7514e967d7ad061e337b"
+    },
+    "independent_receipt": "f3496d2f-android-independent-receipt.json"
+  },
+  "ios": {
+    "run_id": 46455554103,
+    "job_id": 141977444422,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455554103/job/141977444422",
+    "conclusion": "success",
+    "completed_at": "2026-11-30T16:43:10Z",
+    "checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "simulator": {
+      "model": "iPhone 17 Pro",
+      "os": "iOS 26.4.1",
+      "architecture": "arm64",
+      "uuid": "6F076DFB-80FD-49B9-9B76-5B3E028B2E1E",
+      "boot_started_at": "2026-11-30T15:59:33Z",
+      "boot_completed_at": "2026-11-30T16:02:40Z"
+    },
+    "preference": {
+      "domain": "com.apple.WebUI",
+      "key": "AutoFillPasswords",
+      "observed_value": 0,
+      "entry": "tmp/ios-simulator-preferences.txt",
+      "started_at": "2026-11-30T16:02:41Z",
+      "completed_at": "2026-11-30T16:03:28Z",
+      "elapsed_seconds": 47,
+      "timeout_minutes": 2,
+      "scope": "Selected acceptance simulator only; production app autofill unchanged."
+    },
+    "build": {
+      "configuration_contracts_passed": 21,
+      "driver_bootstrap_contracts_passed": 7,
+      "native_share_runner_result": "TEST BUILD SUCCEEDED",
+      "app_configuration": "Release",
+      "embedded_javascript": true,
+      "step_started_at": "2026-11-30T16:04:45Z",
+      "step_completed_at": "2026-11-30T16:29:04Z",
+      "actual_result": "BUILD SUCCEEDED"
+    },
+    "cache": {
+      "binary": "/opt/homebrew/bin/ccache",
+      "directory": "/Users/runner/.ccache-ios",
+      "restored_key": "ios-ccache-macOS-98d7424f00be2b6a86818dc3cca5ba342818858329685901daf345721ef4c7c8-c83424ddcb709c688fad93455b61c1aa97169e78",
+      "restored_bytes": 215532777,
+      "exact_primary_key_hit": false,
+      "restore_match": "prefix",
+      "cacheable_calls": 2333,
+      "total_calls": 2334,
+      "hits": 2214,
+      "direct_hits": 2214,
+      "preprocessed_hits": 0,
+      "hit_percent": 94.9,
+      "misses": 119,
+      "uncacheable_calls": 1,
+      "saved_key": "ios-ccache-macOS-98d7424f00be2b6a86818dc3cca5ba342818858329685901daf345721ef4c7c8-080ba92afa8c5da86449c3b1f421cccdbd5fe6a6",
+      "saved_bytes": 219058100,
+      "saved_at": "2026-11-30T16:29:18.680977Z",
+      "entries": [
+        "tmp/ios-ccache-restore.txt",
+        "tmp/ios-ccache-environment.txt",
+        "tmp/ios-ccache-stats.txt"
+      ],
+      "stats_sha256": "c06f3911cdfd5d5a9f72d1970279b896ba6ffee41fe106009e57c02600dd0ab2",
+      "interpretation": "Actual current-job measurements; no future build or speed guarantee."
+    },
+    "maestro": {
+      "version": "2.11.0",
+      "main": {
+        "entry": "Users/runner/.maestro/tests/2026-11-30_163251/native-acceptance/commands.json",
+        "bytes": 107872,
+        "sha256": "e3ea80d38aeb2be9f9ba37bfc8f1e84d5439f8a0b04f5826e731153521dc6068",
+        "total": 95,
+        "completed": 89,
+        "warned": 0,
+        "skipped_conditional": 6,
+        "failed": 0,
+        "conditional_branches": [
+          {
+            "sequence": 32,
+            "reason": "Open-in-app prompt absent."
+          },
+          {
+            "sequence": 35,
+            "reason": "Open-in-app prompt absent."
+          },
+          {
+            "sequence": 42,
+            "reason": "Open-in-app prompt absent."
+          },
+          {
+            "sequence": 56,
+            "reason": "Android-only keyboard branch."
+          },
+          {
+            "sequence": 74,
+            "reason": "Android-only keyboard branch."
+          },
+          {
+            "sequence": 94,
+            "reason": "Android-only chooser assertion; iOS actual share validated by separate native XCTest."
+          }
+        ],
+        "mandatory_biometric_barrier": {
+          "completed_sequences": [
+            13,
+            14,
+            15
+          ],
+          "actions": [
+            "Wait for exact biometric enrollment title.",
+            "Tap exact Not now.",
+            "Assert title absent."
+          ]
+        },
+        "admin_selection": {
+          "sequence": 18,
+          "status": "COMPLETED"
+        },
+        "invoice_completed_sequences": [
+          79,
+          80,
+          85,
+          89,
+          90,
+          91,
+          93
+        ]
+      },
+      "bootstrap": {
+        "entry": "Users/runner/.maestro/tests/2026-11-30_162944/native-link-consent/commands.json",
+        "completed": 7
+      },
+      "consent_finish": {
+        "entry": "Users/runner/.maestro/tests/2026-11-30_163117/ios-link-consent-finish/commands.json",
+        "completed": 3,
+        "optional_open_warnings": 1
+      }
+    },
+    "actual_native_share": {
+      "xctest_method": "testRevisionTwoPDFIsPresentedInSystemShareSheet",
+      "passed": 1,
+      "failed": 0,
+      "seconds": 4.703,
+      "result": "TEST EXECUTE SUCCEEDED",
+      "log_entry": "tmp/native-share-test.log",
+      "log_bytes": 3798,
+      "log_sha256": "f2f2ae8dd9c23bae046ea8ebf4c245a96391dbf494a0ad08630919fada0cdf30",
+      "result_bundle": "tmp/native-share-acceptance.xcresult/",
+      "screenshot": {
+        "entry": "tmp/ios-simulator.png",
+        "bytes": 700191,
+        "sha256": "d7dfea8b69d49abf802f8b1347d38c20f8422af4ebd8f5345a83d35a8f482b38",
+        "visually_reviewed_by_lane_and_root": true,
+        "observed": "Native system share sheet with invoice-1-INV-000001-revision-2, PDF Document 13 KB, Copy/Markup/Print/Save to Files; app behind shows Sent, Revision 2, $616.00 and GST $56.00."
+      },
+      "invoice_marker": "NATIVE_INVOICE_REVISIONS_PDF_CAPTURED_DELIVERY=PASS"
+    },
+    "artifact": {
+      "id": 15399598362,
+      "name": "native-ios-diagnostics",
+      "bytes": 38407548,
+      "sha256": "5ecfe4c6b1fb52148ec2776647f65948edac8f3722f32d783ab3059f43987af5",
+      "metadata_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/artifacts/15399598362",
+      "archive_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/artifacts/15399598362/zip",
+      "expires_at": "2027-02-28T15:53:45Z",
+      "verification": "Downloaded bytes and SHA-256 verified before executor loss; root independently verified hash and ZIP CRC."
+    },
+    "decoded_raw_log": {
+      "bytes": 447326,
+      "sha256": "dc2b50851f7859b76c139292f3afd2046b1fcb6295a7a6cb3e50327c77998c02"
+    },
+    "independent_receipt": "f3496d2f-ios-independent-receipt.json"
+  },
+  "recovery": {
+    "run_id": 46455553575,
+    "job_id": 141977444873,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553575/job/141977444873",
+    "conclusion": "success",
+    "completed_at": "2026-11-30T16:03:07Z",
+    "checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "baseline": "1f00f6b4c8e9f9d85f94110741211998b38c7465",
+    "postgresql": "16.16 (Debian 16.16-1.pgdg13+1), x86_64",
+    "comparator_controls_passed": 12,
+    "historical_contracts_passed": 94,
+    "inventory_table_counts": {
+      "baseline": 199,
+      "restored_baseline": 199,
+      "candidate": 238,
+      "restored_candidate": 238,
+      "original_table_projections_after_upgrade": 199
+    },
+    "original_assertions_completed": [
+      "Candidate restore equality.",
+      "Baseline restore equality.",
+      "Every original projected cell preserved through upgrade."
+    ],
+    "marker": "CANDIDATE_RESTORE_AND_BASELINE_ROLLBACK=PASS",
+    "artifact": {
+      "id": 15397461417,
+      "name": "candidate-recovery-evidence",
+      "bytes": 481662,
+      "sha256": "e9de68df1fc144755a821db53965fbeaf899587361cb087d2b0c9ad8e347cdd9",
+      "metadata_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/artifacts/15397461417",
+      "archive_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/artifacts/15397461417/zip",
+      "expires_at": "2027-02-28T15:53:45Z",
+      "verification": "Downloaded bytes and SHA-256 verified before executor loss; root independently verified hash and ZIP CRC."
+    },
+    "independent_receipt": "f3496d2f-recovery-independent-receipt.json",
+    "local_review_scope": "Archive bytes/hash/source/result/inventory counts read before executor loss; independent CRC/source/result verification. No local DB replay or production restore."
+  },
+  "security": {
+    "run_id": 46455553575,
+    "job_id": 141977444221,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553575/job/141977444221",
+    "conclusion": "success",
+    "completed_at": "2026-11-30T15:57:36Z",
+    "checkout": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "contracts_passed": 7,
+    "marker": "PRODUCTION_SECURITY=PASS"
+  },
+  "scope": {
+    "gates_covered_by_this_report": [
+      "Android native acceptance",
+      "iOS native acceptance",
+      "Fixed candidate recovery",
+      "Production configuration/security contracts"
+    ],
+    "all_covered_gates_passed": true,
+    "limits": [
+      "Finite emulator/simulator journeys and synthetic recovery/security contracts.",
+      "No physical-device, App Store distribution, comprehensive visual/product, live-provider or production restore acceptance.",
+      "Earlier-source and isolated-probe results are not substituted for this candidate.",
+      "Other project gates and unresolved owner/release decisions are tracked separately."
+    ]
+  }
+}

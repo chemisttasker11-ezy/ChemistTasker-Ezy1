@@ -1,0 +1,11 @@
+{
+  "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+  "run": 46455553575,
+  "artifact": 15397461417,
+  "bytes": 481662,
+  "sha256": "e9de68df1fc144755a821db53965fbeaf899587361cb087d2b0c9ad8e347cdd9",
+  "crc": "all pass",
+  "source_identity": "candidate=f3496d2f0acd4ef89edf6661ce0cbeff53a5a982\nbaseline=1f00f6b4c8e9f9d85f94110741211998b38c7465\n",
+  "result": "CANDIDATE_RESTORE_AND_BASELINE_ROLLBACK=PASS\n",
+  "scope": "Independent archive/source/result verification; no local DB replay or artifact code execution."
+}

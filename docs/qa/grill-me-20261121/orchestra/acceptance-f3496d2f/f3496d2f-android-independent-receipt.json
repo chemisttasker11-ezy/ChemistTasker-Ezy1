@@ -1,0 +1,211 @@
+{
+  "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+  "run": 46455554103,
+  "job": 141977443954,
+  "job_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455554103/job/141977443954",
+  "artifact": 15399536922,
+  "bytes": 2149441,
+  "sha256": "20b4cbd0927e6e0a84b75719a7b5d68db9b95840f141111787453f3d5b4de3e0",
+  "crc": "all pass",
+  "command_entry": "home/runner/.maestro/tests/2026-11-30_162802/native-acceptance/commands.json",
+  "command_counts": {
+    "COMPLETED": 87,
+    "WARNED": 1,
+    "SKIPPED": 3
+  },
+  "decisive_commands": [
+    {
+      "sequence": 74,
+      "status": "COMPLETED",
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": "Revision 2.*",
+              "optional": false
+            }
+          },
+          "timeout": "30000",
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 75,
+      "status": "COMPLETED",
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": "Revision 2.*",
+              "optional": false
+            }
+          },
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 80,
+      "status": "COMPLETED",
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": "Sent",
+              "below": {
+                "textRegex": "INV-000001",
+                "optional": false
+              },
+              "optional": false
+            }
+          },
+          "timeout": "30000",
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 84,
+      "status": "COMPLETED",
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": "Revision 2.*",
+              "optional": false
+            }
+          },
+          "timeout": "30000",
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 85,
+      "status": "COMPLETED",
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": "Sent",
+              "optional": false
+            }
+          },
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 86,
+      "status": "COMPLETED",
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": ".*616.00.*",
+              "optional": false
+            }
+          },
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 87,
+      "status": "COMPLETED",
+      "command": {
+        "scrollUntilVisible": {
+          "selector": {
+            "textRegex": "Share PDF",
+            "optional": false
+          },
+          "direction": "DOWN",
+          "scrollDuration": "40",
+          "visibilityPercentage": 100,
+          "timeout": "30000",
+          "centerElement": true,
+          "originalSpeedValue": "40",
+          "optional": false,
+          "visibilityPercentageNormalized": 1.0
+        }
+      }
+    },
+    {
+      "sequence": 88,
+      "status": "COMPLETED",
+      "command": {
+        "tapOnElement": {
+          "selector": {
+            "textRegex": "Share PDF",
+            "index": "0",
+            "optional": false
+          },
+          "retryIfNoChange": false,
+          "waitUntilVisible": false,
+          "longPress": false,
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 89,
+      "status": "COMPLETED",
+      "command": {
+        "runFlowCommand": {
+          "commands": [
+            {
+              "assertConditionCommand": {
+                "condition": {
+                  "visible": {
+                    "textRegex": "Copy|Save to Files|Quick Share|Bluetooth|Nearby Share",
+                    "optional": false
+                  }
+                },
+                "timeout": "30000",
+                "optional": false
+              }
+            }
+          ],
+          "condition": {
+            "platform": "ANDROID"
+          },
+          "optional": false
+        }
+      }
+    },
+    {
+      "sequence": 90,
+      "status": "COMPLETED",
+      "command": {
+        "assertConditionCommand": {
+          "condition": {
+            "visible": {
+              "textRegex": "Copy|Save to Files|Quick Share|Bluetooth|Nearby Share",
+              "optional": false
+            }
+          },
+          "timeout": "30000",
+          "optional": false
+        }
+      }
+    }
+  ],
+  "effective_flag_lines": [
+    "11-30 16:28:49.635  3661  3661 I ChemistTaskerNativeFlags: disableViewPreallocationAndroid=true",
+    "11-30 16:29:59.929  4806  4806 I ChemistTaskerNativeFlags: disableViewPreallocationAndroid=true",
+    "11-30 16:30:17.623  5166  5166 I ChemistTaskerNativeFlags: disableViewPreallocationAndroid=true"
+  ],
+  "chooser_log_records": 36,
+  "screenshot_limit": "Only the optional Not now warning screenshot is present; no successful sharing screenshot is claimed. Actual required chooser assertion90 completed and ChooserActivity appears in logcat.",
+  "scope": "Independent archive hash/CRC, commands, effective flag and chooser log reading; no journey replay.",
+  "raw_log": {
+    "bytes": 516881,
+    "sha256": "ede7bb354ea359373be856c37a77abdc8542c8af11ec7514e967d7ad061e337b",
+    "source_checkout_line": 165,
+    "actual_gradle_success_line": 4122,
+    "invoice_runtime_pass_line": 4997,
+    "effective_flag_pass_line": 5047,
+    "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982"
+  }
+}

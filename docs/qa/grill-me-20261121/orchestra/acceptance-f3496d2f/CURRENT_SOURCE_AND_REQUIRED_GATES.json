@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "document_kind": "Regenerated publication receipt from verified cached GitHub responses and the recorded final local check",
+  "source": {
+    "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+    "branch": "grill/orchestra-package-b-candidate",
+    "commit": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+    "sole_parent": "7fd4d8dabbbc37e2aaa946b302691661146ac9b8",
+    "merge": "080ba92afa8c5da86449c3b1f421cccdbd5fe6a6",
+    "merge_parents": [
+      "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+      "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982"
+    ],
+    "merge_tree_identical": true,
+    "original_checkpoint": "00eabc49a259c6506d65dd942570861928f5f4bd",
+    "ahead_of_original": 78,
+    "behind_original": 0
+  },
+  "last_verified_local_state": {
+    "observed_at_utc": "2026-11-30T16:57:40Z",
+    "head": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "remote": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "clean": true,
+    "ahead": 0,
+    "behind": 0,
+    "verification": "Actual git fetch followed by HEAD/origin/tree/status/tracking reads. Executor subsequently became unavailable during report preparation."
+  },
+  "pull_requests": [
+    {
+      "number": 280,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280",
+      "head": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+      "base": "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+      "commits": 259,
+      "changed_files": 1273,
+      "state": "open",
+      "draft": true,
+      "merged": false
+    },
+    {
+      "number": 279,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/279",
+      "head": "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+      "base": "eddd590dce32d002a25767ea44edbc96e55a3619",
+      "commits": 50,
+      "changed_files": 102,
+      "state": "open",
+      "draft": true,
+      "merged": false
+    }
+  ],
+  "acceptance": {
+    "observed_at_utc": "2026-11-30T16:56:56Z",
+    "status": "ALL_TWELVE_REQUIRED_WORKFLOW_GROUPS_SUCCEEDED",
+    "required_workflows": [
+      {
+        "id": 46455555004,
+        "name": "Public Repository Security",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455555004"
+      },
+      {
+        "id": 46455553942,
+        "name": "Backend Runtime Audit",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553942"
+      },
+      {
+        "id": 46455554103,
+        "name": "Architecture Mainline Native Full QA",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455554103"
+      },
+      {
+        "id": 46455553493,
+        "name": "Frontend Static and Mobile Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553493"
+      },
+      {
+        "id": 46455553413,
+        "name": "Backend Finalization Contracts",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553413"
+      },
+      {
+        "id": 46455553851,
+        "name": "E2E Runner Smoke",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553851"
+      },
+      {
+        "id": 46455553800,
+        "name": "Frontend E2E Manual Verification",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553800"
+      },
+      {
+        "id": 46455553575,
+        "name": "Fixed Candidate Recovery Acceptance",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553575"
+      },
+      {
+        "id": 46455553489,
+        "name": "Serializer Decomposition Contracts",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553489"
+      },
+      {
+        "id": 46455553474,
+        "name": "Grill M1 PostgreSQL Triage",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553474"
+      },
+      {
+        "id": 46455553516,
+        "name": "Shared Core Consolidation",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553516"
+      },
+      {
+        "id": 46455553633,
+        "name": "Full Isolated QA",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46455553633"
+      }
+    ],
+    "passed": 12,
+    "failed": 0,
+    "running": 0
+  },
+  "raw_full_qa_confirmation": {
+    "run": 46455553633,
+    "job": 141977628606,
+    "source": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "log_bytes": 2271312,
+    "log_sha256": "1fec8237f2a2c137aed60fc21db8da7bb2fc05dfe5950a35b63afc8d4e13ea16",
+    "actual_marker": "QA_SUITE=PASS",
+    "marker_timestamp": "2026-11-30T16:54:37.1750420Z",
+    "raw_line": 23726,
+    "backend_cohorts": 13,
+    "postgres_passed": 1415,
+    "postgres_skipped": 0,
+    "rust_passed": 5,
+    "companion_method_ids": 110,
+    "uncovered_companions": 0
+  },
+  "publication_boundary": {
+    "product_commit_unchanged": true,
+    "report_branch": "grill/acceptance-report-f3496d2f-20261130",
+    "report_changes_only": true,
+    "production_readiness_approved": false,
+    "remaining_unbuilt_engines": [
+      "Launch leave balance/accrual/enforcement",
+      "FT/PT upfront posting purchase"
+    ],
+    "owner_input_bundles": 6,
+    "package_c": "M8/M13/M16/M17 HOLD"
+  },
+  "integrity_note": "This JSON was regenerated after executor disconnection. Its own new content hash is recorded in REPORT_INDEX.json. Historical raw-log and artifact hashes describe the previously verified original bytes, not this JSON."
+}

@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "prepared_at_utc": "2026-11-30 17:10:28 UTC",
+  "tested_application": {
+    "commit": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "tree": "c2a8d494572cec1807bec6f3641fed7f70ef42e2",
+    "merge": "080ba92afa8c5da86449c3b1f421cccdbd5fe6a6",
+    "required_workflows_passed": 12,
+    "required_workflows_failed": 0
+  },
+  "report_publication": {
+    "branch": "grill/acceptance-report-f3496d2f-20261130",
+    "base_commit": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "directory": "docs/qa/grill-me-20261121/orchestra/acceptance-f3496d2f",
+    "scope": "Documentation only; application branch remains at tested source"
+  },
+  "status": "CURRENT_SOURCE_ENGINEERING_GATES_PASSED; OWNER_INPUTS_AND_RELEASE_OBLIGATIONS_REMAIN",
+  "production_readiness_approved": false,
+  "owner_input_bundles": 6,
+  "unbuilt_engines": [
+    "Launch leave balances/accrual/enforcement",
+    "FT/PT upfront posting purchases"
+  ],
+  "package_c": "M8/M13/M16/M17 HOLD",
+  "recovery_provenance": "Executor disconnected after completed validation. Exact recovered files and regenerated compact summaries are individually identified. Historical original-file hashes are not hashes of new summaries. Complete original detailed method-map bodies/raw log collection are not embedded.",
+  "entries_exclude_this_manifest": true,
+  "files": [
+    {
+      "path": "CURRENT_SOURCE_AND_REQUIRED_GATES.json",
+      "bytes": 6419,
+      "sha256": "ab3ed78d8768352b5c3ddf7b31bcdf73e66fdad006d3455e544498f7df6604b9",
+      "provenance": "New publication record prepared from verified cached responses"
+    },
+    {
+      "path": "EVIDENCE_RECOVERY_NOTE.md",
+      "bytes": 2229,
+      "sha256": "3ec51d0fef16703f0bcc855f58609f2851437d7f2d4a300c039b20a40da30e5d",
+      "provenance": "New publication record prepared from verified cached responses"
+    },
+    {
+      "path": "PR280_PROGRESS_HISTORY_20261130.md",
+      "bytes": 57076,
+      "sha256": "f9d1b69a59f1002571a8d789758bc31cd17cd79d9f82dd35f15850b0ac519bf5",
+      "provenance": "New publication record prepared from verified cached responses"
+    },
+    {
+      "path": "f3496d2f-android-independent-receipt.json",
+      "bytes": 5644,
+      "sha256": "4500c3e0b58a6f207b27be3975ffa713ad857f6aae43b6d16d99ba42cc4d32d8",
+      "git_blob_sha": "1369221a9e2b07d84d5bef42d3e9dc2607ab2e93",
+      "provenance": "Exact original bytes recovered and hash-verified"
+    },
+    {
+      "path": "f3496d2f-ios-independent-receipt.json",
+      "bytes": 5547,
+      "sha256": "c72f5bf2a42bffb5a5ae93378b81c2502e168639024655cb6f528dcd05f3b9ed",
+      "git_blob_sha": "20ce11cc92ed7f19c0d26a71320091c44dcb9fd9",
+      "provenance": "Exact original bytes recovered and hash-verified"
+    },
+    {
+      "path": "f3496d2f-native-recovery-receipt.md",
+      "bytes": 8437,
+      "sha256": "7c6adf8e959743e0e5cdb3e993cf3b335fd00756f6d3a3c2754eef2d1e9e58b5",
+      "git_blob_sha": "615615a24d9e2a43a931b92cf1452776a98ceda0",
+      "provenance": "Exact original bytes recovered and hash-verified"
+    },
+    {
+      "path": "f3496d2f-native-recovery-summary-reconstructed.json",
+      "bytes": 15942,
+      "sha256": "a03b3fac191e1d7337f53e697c58aaac642631b81eac492f0eafb3628f779984",
+      "git_blob_sha": "cc2c46a7bd25c75720de492f225d3a3b0c606594",
+      "provenance": "Regenerated compact summary; historical original-file hash separately labeled"
+    },
+    {
+      "path": "f3496d2f-recovery-independent-receipt.json",
+      "bytes": 527,
+      "sha256": "07bdb69e36e80d1cc75a1ebc9b05e69a9ac8b22c989d073a658e4423f2bacf72",
+      "git_blob_sha": "074615cf6a2351312f9bc71620c34b959688f7dd",
+      "provenance": "Exact original bytes recovered and hash-verified"
+    },
+    {
+      "path": "f3496d2f-ci-recovered-report.json",
+      "bytes": 35805,
+      "sha256": "fa5d73e86af743d1ac3a5520ab9e2e9d4f3e94134ee928d6ab5aab74b4f99aad",
+      "git_blob_sha": "e48be626123281a9311a714b511c3dd40b680d7e",
+      "provenance": "Regenerated compact report from verified records; original detailed-file hashes identified as historical"
+    },
+    {
+      "path": "f3496d2f-ci-recovered-report.md",
+      "bytes": 16395,
+      "sha256": "adbc068a6109bcab7856366fd8ac98ce5332d1685ca10f9afe96c61462fe5d79",
+      "git_blob_sha": "1146b9783bee5054ae2fefbb27eb8cc86129670d",
+      "provenance": "Regenerated compact report from verified records; original detailed-file hashes identified as historical"
+    },
+    {
+      "path": "f3496d2f-shared-skip-coverage-summary.json",
+      "bytes": 8099,
+      "sha256": "2f1a9941932aa159838afe9e5fbae9ded7bac2d5b88a5573370e6cd0e5182797",
+      "git_blob_sha": "fc8104a96e08cab91b7b1465f0f5c410de95f134",
+      "provenance": "Regenerated compact report from verified records; original detailed-file hashes identified as historical"
+    },
+    {
+      "path": "CONTINUATION_HANDOVER_F3496D2F_20261130.md",
+      "bytes": 12925,
+      "sha256": "70444e5360c0d12003ac3fad2074fe1ff7d7660df53e32e379510aefa971edf2",
+      "git_blob_sha": "b4e608ba1dc17a447572322781fd44dff4bce616",
+      "provenance": "Regenerated final handover/compact receipt; historical original-file hashes separately labeled"
+    },
+    {
+      "path": "FULL_QA_AND_FRONTEND_F3496D2F.json",
+      "bytes": 25919,
+      "sha256": "8dea39476f5f7abdf203f34d16be3a1c704efa3a7cca0448292941de5d2f4f9b",
+      "git_blob_sha": "93580c9e0ddf9bba35fd5e6b74ab119841e72746",
+      "provenance": "Regenerated final handover/compact receipt; historical original-file hashes separately labeled"
+    },
+    {
+      "path": "INDEPENDENT_REVIEW_SUMMARY_F3496D2F.json",
+      "bytes": 4908,
+      "sha256": "1510861cb4e912f6183073d3ca116981b4d44f7bd93086ed5bae193aa2696080",
+      "git_blob_sha": "5ec0a4e13949007976ca023389d301dd65f6a1df",
+      "provenance": "Regenerated final handover/compact receipt; historical original-file hashes separately labeled"
+    },
+    {
+      "path": "OWNER_DECISION_CARD_F3496D2F.md",
+      "bytes": 5199,
+      "sha256": "8900c86ea44e07e055d3758cb501ac650014b06185835486955b1e7d31ade2dd",
+      "git_blob_sha": "4368e42f675f52ee3077fcdbc20fc5462e457533",
+      "provenance": "Regenerated final handover/compact receipt; historical original-file hashes separately labeled"
+    },
+    {
+      "path": "f3496d2f-full-qa-jobs-terminal.json",
+      "bytes": 1786,
+      "sha256": "caab31318772b62004ecccab9bbb3d20d6170c99594c5232634ca294707eaf0f",
+      "git_blob_sha": "c4bb8d1eb53a739f53b44d3171db47484c6bd104",
+      "provenance": "Exact original cached metadata recovered and hash-verified"
+    }
+  ]
+}
