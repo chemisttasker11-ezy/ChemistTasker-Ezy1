@@ -286,6 +286,7 @@ function createMarketplace(shared = {}) {
     } },
     '@/config/api': { chemistTaskerApi: { marketplace: api } },
     '@/context/AuthContext': { useAuth: () => ({ user: env.user }) },
+    '@/utils/authSession': { getSessionGeneration: () => env.generation || 0 },
     '@chemisttasker/shared-core': sharedCore,
     'expo-file-system': fileSystem,
     './ParityUI': widgets,
@@ -339,4 +340,4 @@ function createMarketplace(shared = {}) {
     pauseNextRead, draftModule, files, purgeLocal, restart, bytesOf,
     unmount: scheduler.unmount, flush: scheduler.flush };
 }
-module.exports = { createMarketplace, deferred };
+module.exports = { createMarketplace, deferred, createScheduler, load };

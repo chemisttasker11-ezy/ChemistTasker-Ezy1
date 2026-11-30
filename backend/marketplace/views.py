@@ -28,6 +28,7 @@ from .policy import CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pha
 from .listing_policy import can_list_category
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
 from .services import accept_exchange, assert_listing_manager, buyer_can_contact, request_receipt, public_listing_queryset
+from .transfers import scoped_transfers, transfer_payload, transition_transfer
 
 
 @contextmanager
@@ -520,29 +521,60 @@ class Reports(APIView):
 
 class InternalTransfers(APIView):
     permission_classes = (IsAuthenticated,)
+    @replayable("TRANSFER_CREATE")
     def post(self, request, pk):
-        if not settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED:
+        if not settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED or not settings.MARKETPLACE_ALL_WRITES_ENABLED:
             return Response({"code": "NEW_COMMITMENTS_DISABLED"}, status=503)
         listing = get_object_or_404(MarketplaceListing.objects.select_related("pharmacy", "pharmacy__owner"), pk=pk)
         assert_listing_manager(request.user, listing)
         destination = get_object_or_404(Pharmacy, pk=request.data.get("destination_pharmacy"))
         if not listing.pharmacy or destination.id == listing.pharmacy_id or not owns_pharmacy(request.user, destination):
             raise PermissionDenied("A distinct eligible pharmacy owned by the same owner is required.")
+        if listing.publication_status != 'PUBLISHED' or listing.availability_status != 'AVAILABLE':
+            return Response({'code': 'LISTING_UNAVAILABLE'}, status=409)
+        terms = request.data.get('transport_terms', {})
+        if not isinstance(terms, dict):
+            raise ValidationError({'transport_terms': 'Provide an object of transport details.'})
+        existing = MarketplaceInternalTransfer.objects.filter(listing=listing, destination_pharmacy=destination,
+            state__in=('PROPOSED', 'AUTHORISED', 'IN_TRANSIT')).first()
+        if existing:
+            if existing.transport_terms != terms:
+                return Response({'code': 'TRANSFER_ALREADY_PROPOSED'}, status=409)
+            return Response({'id': existing.pk, 'state': existing.state, 'version': existing.version})
         row = MarketplaceInternalTransfer.objects.create(listing=listing, source_pharmacy=listing.pharmacy, destination_pharmacy=destination, accountable_owner=request.user, transport_terms=request.data.get("transport_terms", {}))
+        MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=listing.pharmacy,
+            action='TRANSFER_PROPOSED', target_type='internal_transfer', target_id=str(row.pk),
+            safe_changes={'state': row.state, 'version': row.version})
         return Response({"id": row.id, "state": row.state, "version": row.version}, status=201)
+
+
+class MyInternalTransfers(APIView):
+    permission_classes = (IsAuthenticated,)
+    def get(self, request):
+        from rest_framework.pagination import PageNumberPagination
+        paginator = PageNumberPagination()
+        paginator.page_size = 30
+        page = paginator.paginate_queryset(scoped_transfers(request.user), request)
+        response = paginator.get_paginated_response([transfer_payload(request.user, row) for row in page])
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+
+class InternalTransferDetail(APIView):
+    permission_classes = (IsAuthenticated,)
+    def get(self, request, pk):
+        row = get_object_or_404(MarketplaceInternalTransfer.objects.select_related(
+            'listing__pharmacy__owner', 'source_pharmacy__owner', 'destination_pharmacy__owner'), pk=pk)
+        return Response(transfer_payload(request.user, row), headers={'Cache-Control': 'private, no-store'})
 
 
 class InternalTransferAction(APIView):
     permission_classes = (IsAuthenticated,)
     def post(self, request, pk, action):
-        row = get_object_or_404(MarketplaceInternalTransfer.objects.select_related("source_pharmacy", "destination_pharmacy"), pk=pk, accountable_owner=request.user)
-        states = {"authorise": ("PROPOSED", "AUTHORISED"), "dispatch": ("AUTHORISED", "IN_TRANSIT"), "receive": ("IN_TRANSIT", "RECEIVED"), "cancel": ("PROPOSED", "CANCELLED")}
-        previous, target = states.get(action, (None, None))
-        if row.state != previous or request.data.get("expected_version") != row.version:
-            return Response({"code": "INVALID_OR_STALE_TRANSITION"}, status=409)
-        row.state, row.version = target, row.version + 1
-        row.save(update_fields=("state", "version", "updated_at"))
-        return Response({"state": row.state, "version": row.version})
+        return Response(transition_transfer(actor=request.user, transfer_id=pk, action=action,
+            expected_version=request.data.get('expected_version'),
+            idempotency_key=request.headers.get('Idempotency-Key')),
+            headers={'Cache-Control': 'private, no-store'})
 
 
 class CatalogueLookup(APIView):

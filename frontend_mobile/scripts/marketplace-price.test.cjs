@@ -55,6 +55,18 @@ test('accepted or free listings do not expose a price editor', async () => {
   }
 });
 
+test('a new session for the same seller resets private drafts and suppresses the prior session completion', async () => {
+  const h = await ready(), pending = deferred();
+  price(h).props.onChangeText('25.00'); await h.render();
+  h.queue('update', pending); h.click('Save price'); await h.flush();
+  h.env.generation = 1; await h.render();
+  assert.equal(price(h).props.value, '20.00');
+  const reads = h.callsOf('dashboard').length;
+  pending.resolve({id, amount: '25.00', version: 3}); await h.flush(); await h.render();
+  assert.equal(h.callsOf('dashboard').length, reads);
+  assert.equal(price(h).props.value, '20.00');
+});
+
 test('invalid price remains local and sends no mutation', async () => {
   const h = await ready();
   for (const value of ['0', '-1', '1.234', 'not a number']) {

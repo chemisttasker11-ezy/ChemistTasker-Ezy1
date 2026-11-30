@@ -19,11 +19,13 @@ urlpatterns = [
     path("listings/<uuid:pk>/<str:action>/", views.ListingAction.as_view()),
     path("images/<int:pk>/", views.ImageDetail.as_view()),
     path("me/exchanges/", views.Exchanges.as_view()),
+    path("me/internal-transfers/", views.MyInternalTransfers.as_view()),
     path("exchanges/<uuid:pk>/", views.ExchangeDetail.as_view()),
     path("exchanges/<uuid:pk>/messages/", views.ExchangeMessages.as_view()),
     path("exchanges/<uuid:pk>/<str:action>/", views.ExchangeAction.as_view()),
     path("saved/<uuid:pk>/", views.Saved.as_view()),
     path("reports/", views.Reports.as_view()),
     path("internal-transfers/<int:pk>/<str:action>/", views.InternalTransferAction.as_view()),
+    path("internal-transfers/<int:pk>/", views.InternalTransferDetail.as_view()),
     path("catalogue/lookup/", views.CatalogueLookup.as_view()),
 ]

@@ -62,6 +62,8 @@ export const PLATFORM_ENDPOINTS = {
     images: (id: string) => `/marketplace/listings/${id}/images/`,
     enquiries: (id: string) => `/marketplace/listings/${id}/enquiries/`,
     internalTransfers: (id: string) => `/marketplace/listings/${id}/internal-transfers/`,
+    myInternalTransfers: '/marketplace/me/internal-transfers/',
+    internalTransfer: (id: number) => `/marketplace/internal-transfers/${id}/`,
     listingAction: (id: string, action: string) => `/marketplace/listings/${id}/${action}/`,
     image: (id: number) => `/marketplace/images/${id}/`,
     exchanges: '/marketplace/me/exchanges/',

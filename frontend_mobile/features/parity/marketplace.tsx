@@ -7,6 +7,7 @@ import*as ImagePicker from'expo-image-picker';
 import{File,Paths}from'expo-file-system';
 import{chemistTaskerApi}from'@/config/api';
 import{useAuth}from'@/context/AuthContext';
+import{getSessionGeneration}from'@/utils/authSession';
 import{NEW_LISTINGS_CLOSED,categoriesForSellerContext,clampMaximumAudience,nextMarketplaceAudience,permittedBuyerRolesForCategory,permittedModesForCategory,type MarketplaceCategory,type MarketplaceDashboardListing,type MarketplaceExchange,type MarketplaceListingOptions,type MarketplacePublicListing}from'@chemisttasker/shared-core';
 import{ActionButtons,ChoiceChips,DataRow,EmptyState,Field,InfoNote,MetricGrid,ParityPage,Section,palette}from'./ParityUI';
 import{asArray,dateLabel,errorMessage,idempotencyKey,money,replaceUnderscore,toNumber}from'./utils';
@@ -23,7 +24,7 @@ const api=chemistTaskerApi.marketplace;
  */
 export function MarketplaceParityScreen({screen}:{screen:MarketplaceScreen}){
  const {user}=useAuth();
- return <MarketplaceParityContent key={`${user?.id??'signed-out'}:${screen}`} screen={screen}/>;
+ return <MarketplaceParityContent key={`${user?.id??'signed-out'}:${getSessionGeneration()}:${screen}`} screen={screen}/>;
 }
 function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  const router=useRouter();const{user}=useAuth();const draftScope=String(user?.id??user?.email??user?.username??'anonymous');const params=useLocalSearchParams<{id?:string;search?:string;category?:string;mode?:string}>();const id=String(params.id||'');
@@ -75,7 +76,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  if(screen==='filters')return <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type." loading={loading} error={error} onRetry={load}><Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace"/><Section title="Categories"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Chip selected={!categoryFilter} onPress={()=>setCategoryFilter('')}>All</Chip>{categories.map(category=><Chip key={category.id} selected={categoryFilter===categorySlug(category)} onPress={()=>setCategoryFilter(categorySlug(category))}>{category.name}</Chip>)}</View></Section><Section title="Exchange type"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{browseModes.map(mode=><Chip key={mode.value||'all'} selected={modeFilter===mode.value} onPress={()=>setModeFilter(mode.value)}>{mode.label}</Chip>)}</View></Section><ActionButtons><Button mode="outlined" onPress={()=>{setQuery('');setCategoryFilter('');setModeFilter('');}}>Clear filters</Button><Button mode="contained" onPress={()=>router.replace({pathname:'/marketplace',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Show results</Button></ActionButtons></ParityPage>;
  if(screen==='mine')return <ParityPage title="My Marketplace listings" subtitle="Manage publication and audience escalation." loading={loading} error={error} onRetry={load} right={<IconButton icon="plus" onPress={()=>router.push('/marketplace/new/seller' as any)}/>}><Section title="Listings">{mine.length?mine.map(row=><DataRow key={row.id} title={row.title} subtitle={(row.category?.name||'Marketplace')+' · '+(row.current_circle||'Private')+' · updated '+dateLabel(row.updated_at)} status={replaceUnderscore(row.publication_status)+' / '+replaceUnderscore(row.availability_status)} onPress={()=>router.push(('/marketplace/mine/'+row.id) as any)}/>):<EmptyState title="No listings yet" body="Create your first Marketplace listing." actionLabel="Add item" onAction={()=>router.push('/marketplace/new/seller' as any)}/>}</Section></ParityPage>;
  if(screen==='exchanges')return <ParityPage title="My exchanges" subtitle="Enquiries, agreed terms and transfer state." loading={loading} error={error} onRetry={load}><Section title="Exchanges">{exchanges.length?exchanges.map(row=><DataRow key={row.id} title={row.listing_title||'Marketplace exchange'} subtitle={replaceUnderscore(row.state)+' · updated '+dateLabel(row.updated_at)} status={replaceUnderscore(row.state)} onPress={()=>router.push(('/marketplace/exchanges/'+row.id) as any)}/>):<EmptyState title="No exchanges" body="Marketplace enquiries and agreed exchanges will appear here."/>}</Section></ParityPage>;
- return <ParityPage title="Marketplace" subtitle="Tools, books, fixtures, workwear and approved non-medicine goods." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={()=>router.push('/marketplace/new/seller' as any)}/>}><Searchbar value={query} onChangeText={setQuery} onSubmitEditing={()=>void load()} placeholder="Search listings"/><ActionButtons><Button mode="outlined" icon="filter-variant" onPress={()=>router.push({pathname:'/marketplace/filters',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Filters</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/mine' as any)}>My listings</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/exchanges' as any)}>Exchanges</Button></ActionButtons><Section title={listingCount===null?'Approved listings':`${listingCount} approved ${listingCount===1?'listing':'listings'}`} description={[categoryFilter?'Category selected':'',modeFilter||''].filter(Boolean).join(' · ')||undefined}>{listings.length?listings.map(row=><ListingCard key={row.id} row={row} onPress={()=>router.push(('/marketplace/items/'+row.id) as any)}/>):<EmptyState title="No listings found" body="Try a different search or category."/>}
+ return <ParityPage title="Marketplace" subtitle="Tools, books, fixtures, workwear and approved non-medicine goods." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={()=>router.push('/marketplace/new/seller' as any)}/>}><Searchbar value={query} onChangeText={setQuery} onSubmitEditing={()=>void load()} placeholder="Search listings"/><ActionButtons><Button mode="outlined" icon="filter-variant" onPress={()=>router.push({pathname:'/marketplace/filters',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Filters</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/mine' as any)}>My listings</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/exchanges' as any)}>Exchanges</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/transfers' as any)}>Internal transfers</Button></ActionButtons><Section title={listingCount===null?'Approved listings':`${listingCount} approved ${listingCount===1?'listing':'listings'}`} description={[categoryFilter?'Category selected':'',modeFilter||''].filter(Boolean).join(' · ')||undefined}>{listings.length?listings.map(row=><ListingCard key={row.id} row={row} onPress={()=>router.push(('/marketplace/items/'+row.id) as any)}/>):<EmptyState title="No listings found" body="Try a different search or category."/>}
  {moreError?<InfoNote title="More listings unavailable" tone="warning">{moreError}</InfoNote>:null}
  {(nextPage!==null||loadingMore)?<Button mode="outlined" icon="chevron-down" loading={loadingMore} disabled={loadingMore||nextPage===null} onPress={()=>void loadMore()}>Load more listings</Button>:null}</Section></ParityPage>;
 }
@@ -518,6 +519,27 @@ function ReviewStep({draft,loading,error}:{draft:MarketplaceMobileDraft;loading:
    {blocked?<Button mode="text" disabled={busy} onPress={()=>void resolveBlocked()}>{blocked==='unreadable'?'Clear unreadable saved change':'Discard saved change'}</Button>:null}
  </ParityPage>;
 }
+function InternalTransferProposal({row}:{row:MarketplaceDashboardListing}){
+ const router=useRouter();
+ const[choices,setChoices]=useState<{id:number;label:string}[]>([]),[destination,setDestination]=useState<number|null>(null),[instructions,setInstructions]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ const active=useRef(true),sending=useRef(false),session=useRef(getSessionGeneration()).current;
+ useEffect(()=>{active.current=true;void api.getAccess().then(access=>{if(active.current&&session===getSessionGeneration()&&!access.blockers.length)setChoices(access.eligible_pharmacies.filter(pharmacy=>pharmacy.id!==row.pharmacy?.id));}).catch(()=>{});return()=>{active.current=false;};},[row.pharmacy?.id,session]);
+ const propose=async()=>{
+  if(sending.current||!active.current||session!==getSessionGeneration()||!choices.some(pharmacy=>pharmacy.id===destination))return;
+  sending.current=true;setBusy(true);setMessage('');
+  try{await api.createInternalTransfer(row.id,{destination_pharmacy:destination!,transport_terms:{instructions}},idempotencyKey());if(active.current&&session===getSessionGeneration())setMessage('Transfer proposed. The receiving manager can review it in Internal transfers.');}
+  catch{if(active.current&&session===getSessionGeneration())setMessage('The transfer could not be proposed. Refresh to check its current state.');}
+  finally{sending.current=false;if(active.current&&session===getSessionGeneration())setBusy(false);}
+ };
+ if(!choices.length)return null;
+ return <Section title="Internal transfer" description="Propose this item to another pharmacy you own for its receiving manager to review.">
+  <ChoiceChips disabled={busy} value={destination==null?'':String(destination)} options={choices.map(pharmacy=>({value:String(pharmacy.id),label:pharmacy.label}))} onChange={value=>setDestination(Number(value))}/>
+  <Field label="Transport instructions" value={instructions} multiline disabled={busy} onChangeText={value=>setInstructions(value.slice(0,2000))}/>
+  <Button mode="outlined" disabled={busy||!destination} loading={busy} onPress={()=>void propose()}>Propose internal transfer</Button>
+  {message?<InfoNote title="Transfer proposal">{message}</InfoNote>:null}
+  <Button onPress={()=>router.push('/marketplace/transfers' as any)}>Internal transfers</Button>
+ </Section>;
+}
 function ListingPriceEditor({row,onSaved}:{row:MarketplaceDashboardListing;onSaved:()=>Promise<void>}){
  const[draft,setDraft]=useState({amount:row.amount,version:row.version,dirty:false}),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const active=useRef(true),sending=useRef(false);
@@ -559,6 +581,7 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
    <MetricGrid items={[{label:'Publication',value:replaceUnderscore(row.publication_status)},{label:'Availability',value:replaceUnderscore(row.availability_status)},{label:'Audience',value:replaceUnderscore(row.current_circle||'PRIVATE')}]}/>
    <DataRow title={row.title} subtitle={row.category?.name||'Marketplace listing'}/>
    {row.mode==='SELL'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'?<ListingPriceEditor key={row.id} row={row} onSaved={onReload}/>:null}
+   {row.pharmacy&&row.seller_context==='PHARMACY'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'?<InternalTransferProposal key={'transfer-'+row.id} row={row}/>:null}
    <ActionButtons>
     {['DRAFT','REJECTED','PENDING_REVIEW'].includes(String(row.publication_status||'').toUpperCase())?<Button mode="contained" loading={busy} onPress={()=>void act('submit')}>Publish listing</Button>:null}
     {['PUBLISHED','PENDING_REVIEW'].includes(String(row.publication_status||'').toUpperCase())?<Button mode="outlined" disabled={busy} onPress={()=>void act('withdraw')}>Withdraw</Button>:null}

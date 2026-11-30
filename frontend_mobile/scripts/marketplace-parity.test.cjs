@@ -59,10 +59,10 @@ test('catalogue load-more honors backend pagination and abandons stale filter re
 });
 
 
-test('private seller and enquiry screens remount when authenticated account changes',()=>{
+test('private seller and enquiry screens remount when authenticated account or session changes',()=>{
  const src=read('features/parity/marketplace.tsx');
  assert.match(src,/MarketplaceParityScreen\(\{screen\}/);
- assert.match(src,/MarketplaceParityContent key=\{\`\$\{user\?\.id\?\?'signed-out'\}:\$\{screen\}\`\}/);
+ assert.match(src,/MarketplaceParityContent key=\{\`\$\{user\?\.id\?\?'signed-out'\}:\$\{getSessionGeneration\(\)\}:\$\{screen\}\`\}/);
  assert.match(src,/const draftScope=String\(user\?\.id/);
 });
 

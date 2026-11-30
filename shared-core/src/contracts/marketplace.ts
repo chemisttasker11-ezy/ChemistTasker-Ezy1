@@ -155,6 +155,21 @@ export interface MarketplaceMessage {
   created_at: string;
 }
 
+export type MarketplaceInternalTransferAction = 'authorise' | 'decline' | 'dispatch' | 'receive' | 'cancel';
+export interface MarketplaceInternalTransfer {
+  id: number;
+  listing_id: string;
+  listing_title: string;
+  source_pharmacy: {id: number; label: string};
+  destination_pharmacy: {id: number; label: string};
+  transport_terms: Record<string, JsonValue>;
+  state: 'PROPOSED' | 'AUTHORISED' | 'DECLINED' | 'IN_TRANSIT' | 'RECEIVED' | 'CANCELLED';
+  version: number;
+  allowed_actions: MarketplaceInternalTransferAction[];
+  created_at: string;
+  updated_at: string;
+}
+
 export interface MarketplaceExchange {
   id: string;
   listing: string;
