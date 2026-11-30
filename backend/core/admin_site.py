@@ -48,6 +48,13 @@ class ChemistTaskerOTPAdminSite(OTPAdminSite):
         return audited_view
 
     def get_urls(self):
+        # Sharing the registry alone leaves ModelAdmin.admin_site pointing at
+        # Django's ordinary site. Its model URLs (and custom actions) would then
+        # construct their wrappers without OTP or our transaction audit. Bind
+        # each registered instance before asking it for any URL. Inlines are
+        # constructed from this same site by ModelAdmin.get_inline_instances.
+        for model_admin in self._registry.values():
+            model_admin.admin_site = self
         from onboarding.ahpra_test_lookup import lookup_urls
         return lookup_urls(self) + super().get_urls()
 
