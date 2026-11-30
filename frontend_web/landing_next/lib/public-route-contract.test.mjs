@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 const read = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -37,14 +37,43 @@ const personas = read('app/persona-data.ts');
 const routes = read('public/routes.ts');
 
 test('emailed referee decline URLs have a single signed-token route in both web clients', () => {
-  const email = read('../../backend/onboarding/emails.py');
-  assert.match(email, /onboarding\/referee-reject\/\{token\}/);
-  assert.match(read('../src/main.tsx'), /onboarding\/referee-reject\/:token'/);
-  assert.match(read('app/(public)/onboarding/referee-reject/[token]/page.tsx'), /onboarding\/RefereeRejectPage/);
-  for (const page of ['../src/pages/onboarding/RefereeRejectPage.tsx', 'migrated/pages/onboarding/RefereeRejectPage.tsx']) {
-    const source = read(page);
-    assert.match(source, /browserRejectReferee\(\{ baseUrl: API_BASE_URL \}, token\)/);
-    assert.doesNotMatch(source, /refIndex/);
+  const assertRouteChain = sourceFor => {
+    // The producer queues identity only; the authorized delivery worker owns
+    // the signed link, and both public wrappers use the same request controller.
+    const producer = sourceFor('../../backend/onboarding/emails.py');
+    assert.match(producer, /transaction\.on_commit\(lambda request_id=str\(invitation\.pk\): async_task\(/);
+    assert.match(producer, /'onboarding\.tasks\.deliver_referee_message', request_id/);
+    const delivery = sourceFor('../../backend/onboarding/referee_delivery.py');
+    assert.match(delivery, /token = request_token\(row\)/);
+    assert.match(delivery, /'reject_url': f'\{origin\}\/onboarding\/referee-reject\/\{token\}'/);
+    assert.match(sourceFor('../src/main.tsx'), /path: 'onboarding\/referee-reject\/:token', element: <RefereeRejectPage \/>/);
+    assert.match(sourceFor('app/(public)/onboarding/referee-reject/[token]/page.tsx'), /page="onboarding\/RefereeRejectPage"/);
+    assert.match(sourceFor('public/runtime.tsx'), /"onboarding\/RefereeRejectPage": dynamic\(\(\) => import\("@\/migrated\/pages\/onboarding\/RefereeRejectPage"\)/);
+    for (const page of ['../src/pages/onboarding/RefereeRejectPage.tsx', 'migrated/pages/onboarding/RefereeRejectPage.tsx']) {
+      const source = sourceFor(page);
+      const imported = source.match(/import RefereeRequest from '([^']+)';/);
+      assert.ok(imported, `${page} must use the common reference controller`);
+      assert.equal(resolve(dirname(resolve(process.cwd(), page)), `${imported[1]}.tsx`),
+        resolve(process.cwd(), 'shared/referees/RefereeRequest.tsx'));
+      assert.match(source, /<RefereeRequest token=\{token\} mode="decline" baseUrl=\{API_BASE_URL\}/);
+      assert.doesNotMatch(source, /refIndex/);
+    }
+    assert.match(sourceFor('shared/referees/RefereeRequest.tsx'), /browserRejectReferee\(transport\(id\), token\)/);
+  };
+  assertRouteChain(read);
+
+  // A moved owner must not make this guard accept a broken link or a wrapper
+  // that drops the signed token. Mutate only in-memory source fixtures.
+  for (const [path, before, after] of [
+    ['../../backend/onboarding/referee_delivery.py', '/onboarding/referee-reject/{token}', '/onboarding/referee-reject/{token}/1'],
+    ['../src/main.tsx', 'onboarding/referee-reject/:token', 'onboarding/referee-reject/:token/:refIndex'],
+    ['migrated/pages/onboarding/RefereeRejectPage.tsx', 'token={token}', 'token={undefined}'],
+    ['shared/referees/RefereeRequest.tsx', 'browserRejectReferee(transport(id), token)', "browserRejectReferee(transport(id), 'other-token')"],
+  ]) {
+    const original = read(path);
+    assert.ok(original.includes(before), `Missing negative-control input in ${path}`);
+    assert.throws(() => assertRouteChain(file => file === path ? original.replace(before, after) : read(file)),
+      assert.AssertionError, `A broken reference route must fail: ${path}`);
   }
 });
 
