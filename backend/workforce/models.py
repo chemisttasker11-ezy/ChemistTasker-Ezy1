@@ -518,6 +518,10 @@ class TimesheetCorrectionRequest(models.Model):
     )
     kind = models.CharField(max_length=24, choices=Kind.choices, default=Kind.GENERAL)
     body = models.TextField()
+    request_key = models.UUIDField(null=True, blank=True)
+    request_fingerprint = models.CharField(max_length=64, blank=True)
+    context = models.JSONField(default=dict)
+    context_fingerprint = models.CharField(max_length=64, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
     manager_response = models.TextField(blank=True)
     decided_by = models.ForeignKey(
@@ -530,6 +534,9 @@ class TimesheetCorrectionRequest(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["timesheet", "status", "created_at"])]
+        constraints = [models.UniqueConstraint(
+            fields=["requested_by", "request_key"], name="wf_correction_request_key_unique",
+        )]
 
 
 class TimesheetApproval(models.Model):

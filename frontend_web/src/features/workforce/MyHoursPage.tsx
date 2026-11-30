@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { createAsyncScope, getApiConfig } from '@chemisttasker/shared-core';
 import {
   Alert,
   Box,
@@ -14,38 +16,64 @@ import { fetchMyHours, submitMyTimesheet } from './api';
 import TimesheetDetailDrawer from './TimesheetDetailDrawer';
 import { formatHours } from './timesheetDisplay';
 import type { TimesheetRow } from './types';
+import { useAuth } from '../../contexts/AuthContext';
 
 type MyHoursRow = TimesheetRow & { pharmacy: { id: number; name: string }; start_date: string; end_date: string };
 
 export default function MyHoursPage() {
+  const { user } = useAuth();
+  return <MyHoursContent key={`${user?.id ?? ''}:${getApiConfig().getSessionGeneration?.() ?? 0}`} signedIn={Boolean(user?.id)} />;
+}
+
+function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+  const [params] = useSearchParams();
+  const deepLink = params.get('timesheet');
+  const consumedLink = useRef<string | null>(null);
+  const scope = useRef(createAsyncScope()).current;
+  const session = getApiConfig().getSessionGeneration?.() ?? 0;
+  const current = () => signedIn && (getApiConfig().getSessionGeneration?.() ?? 0) === session;
   const [rows, setRows] = useState<MyHoursRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
+    if (!current()) return;
+    const ticket = scope.begin('read');
     setLoading(true);
+    setLoaded(false); setRows([]);
     setError('');
     try {
-      setRows(await fetchMyHours());
+      const next = await ticket.run(() => fetchMyHours());
+      if (current()) { setRows(next); setLoaded(true); }
     } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'Unable to load your hours.');
+      if (ticket.isCurrent() && current()) { setSelectedId(null); setError(err?.response?.data?.error || err?.message || 'Unable to load your hours.'); }
     } finally {
-      setLoading(false);
+      if (ticket.isCurrent() && current()) setLoading(false);
     }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
+  }, [scope, session, signedIn]);
+  useEffect(() => { scope.activate(); void load(); return () => scope.dispose(); }, [load, scope]);
+  useEffect(() => {
+    if (!loaded || !deepLink || consumedLink.current === deepLink) return;
+    consumedLink.current = deepLink;
+    const id = Number(deepLink);
+    if (params.getAll('timesheet').length === 1 && Number.isSafeInteger(id) && id > 0 && String(id) === deepLink && rows.some(row => row.id === id)) setSelectedId(id);
+    else { setSelectedId(null); setError('That timesheet is not available in your own history.'); }
+  }, [deepLink, loaded, rows]);
 
   const submit = async (row: MyHoursRow) => {
-    if (!row.revision_number) return;
+    if (!row.revision_number || !current() || loading) return;
+    const ticket = scope.begin('write');
     setLoading(true);
     try {
-      await submitMyTimesheet(row.id, row.revision_number);
+      await ticket.run(() => submitMyTimesheet(row.id, row.revision_number!));
+      if (!current()) return;
       await load();
     } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'Unable to submit timesheet.');
+      if (ticket.isCurrent() && current()) setError(err?.response?.data?.error || err?.message || 'Unable to submit timesheet.');
     } finally {
-      setLoading(false);
+      if (ticket.isCurrent() && current()) setLoading(false);
     }
   };
 
@@ -58,7 +86,7 @@ export default function MyHoursPage() {
         </Box>
         {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
         {loading && <CircularProgress size={28} />}
-        {!loading && rows.length === 0 && <Alert severity="info">No timesheet periods are available yet.</Alert>}
+        {!loading && rows.length === 0 && <Alert severity="info">No timesheet periods are available yet. If an invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</Alert>}
         {rows.map((row) => (
           <Paper key={row.id} variant="outlined" sx={{ p: 2.25, borderRadius: 3 }}>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>

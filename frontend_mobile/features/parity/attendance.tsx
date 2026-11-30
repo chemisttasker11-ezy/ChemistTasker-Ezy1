@@ -196,7 +196,9 @@ function AttendanceParityContent({
   }
 
   if(screen==='clock') return <ClockScreen status={status} loading={loading} error={error} onReload={load}/>;
-  if(screen==='correction') return <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />;
+  if(screen==='correction') return manager
+    ? <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />
+    : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} />;
   if(screen==='kiosk-status') return <KioskStatus rows={pinPharmacies} devices={kioskDevices} canManageKiosk={canManageKiosk} pharmacyId={pharmacyId} loading={loading} error={error} onReload={load} />;
 
   if(screen==='reviews'){
@@ -556,13 +558,23 @@ function ReviewDetail({screen,row,timeline,loading,error,onReload}:{screen:Atten
   </ParityPage>;
 }
 
-function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
+function WorkerCorrectionTimesheets({ rows, loading, error }: { rows: any[]; loading: boolean; error: string }) {
+  const router = useRouter();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  return <ParityPage title="Attendance correction" subtitle="Choose your historical timesheet, then select the exact shift or attendance event for review." loading={loading} error={error}>
+    <InfoNote title="Worker correction request">Your manager receives the selected shift details with your note. Invoice and attendance changes keep their existing review steps.</InfoNote>
+    {!loading && !rows.length ? <InfoNote title="No timesheets available">If this invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</InfoNote> : null}
+    <Section title="Your timesheets">{rows.map(row => <DataRow key={row.id} title={row.pharmacy?.name || 'Pharmacy'}
+      subtitle={`${row.start_date || ''} – ${row.end_date || ''} · ${replaceUnderscore(row.status || '')}`}
+      onPress={() => { if (mounted.current && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0) router.push(`/my-hours/${row.id}` as any); }} />)}</Section>
+  </ParityPage>;
+}
+
+function CorrectionScreen({manager,pharmacyId,params,loading,error}:{
   manager:boolean;pharmacyId:number|null;rows:any[];params:any;loading:boolean;error:string;
 }) {
   const [eventId,setEventId]=useState(String(params.eventId||''));
-  const [timesheetId,setTimesheetId]=useState(String(params.timesheetId||''));
-  const [sessionId,setSessionId]=useState(String(params.sessionId||''));
-  const [kind,setKind]=useState<'CLOCK_IN'|'CLOCK_OUT'>('CLOCK_IN');
   const [timestamp,setTimestamp]=useState('');
   const [reason,setReason]=useState('');
   const [busy,setBusy]=useState(false);
@@ -609,7 +621,6 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
     return()=>{active=false;};
   },[manager,pharmacyId,params.eventId,params.sessionId]);
 
-  const selectedTimesheet=rows.find((row:any)=>String(row.id)===timesheetId);
   const submit=async()=>{
     if(busyRef.current)return;
     if(!reason.trim()){setLocalError('Explain the requested attendance change.');return;}
@@ -626,14 +637,6 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
         const instant=correctionTimestamp(timestamp,context.event.effective_timestamp,context.timeZone);
         await attendance.correct(toNumber(eventId),instant,reason.trim());
         if(mounted.current)setSuccess('Correction appended to the attendance audit history.');
-      }else{
-        if(!selectedTimesheet)throw new Error('Select one of your own timesheets before requesting a correction.');
-        const requested='Missing '+(kind==='CLOCK_IN'?'clock in':'clock out')+
-          ' ('+kind+') on '+timestamp+' pharmacy local time'+
-          (sessionId.trim()?', session '+sessionId.trim():'')+
-          '. Reason: '+reason.trim()+'. This is a request, not a completed attendance event.';
-        await workforce.addTimesheetComment(toNumber(timesheetId),requested,true);
-        if(mounted.current)setSuccess('Request sent to the timesheet reviewer.');
       }
     }catch(e){if(mounted.current)setLocalError(errorMessage(e,'Unable to submit attendance correction.'));}
     finally{busyRef.current=false;if(mounted.current)setBusy(false);}
@@ -647,20 +650,7 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
     {manager?<>
       <InfoNote title="Audited event context">Open an event from the selected pharmacy's session timeline. Freehand event IDs and device-local time are not accepted.</InfoNote>
       {context?<DataRow title={'Event '+eventId} subtitle={'Session '+String(params.sessionId)+' · '+context.timeZone}/>:null}
-    </>:<>
-      <InfoNote title="Worker correction request">Choose your timesheet and describe the missing clock entry. This records a comment for the manager; it does not change recorded attendance.</InfoNote>
-      {rows.length?<Section title="Your timesheets">{rows.map((row:any)=>
-        <DataRow key={row.id} title={row.pharmacy?.name||'Pharmacy'}
-          subtitle={String(row.start_date||'')+' – '+String(row.end_date||'')+' · '+replaceUnderscore(row.status||'')}
-          status={timesheetId===String(row.id)?'Selected':undefined}
-          onPress={()=>setTimesheetId(String(row.id))}/>)}</Section>:null}
-      <Field label="Timesheet ID" value={timesheetId} keyboardType="numeric" onChangeText={setTimesheetId}/>
-      <Field label="Session ID (optional)" value={sessionId} keyboardType="numeric" onChangeText={setSessionId}/>
-      <View style={{flexDirection:'row',gap:8}}>
-        <Chip selected={kind==='CLOCK_IN'} onPress={()=>setKind('CLOCK_IN')}>Missing clock in</Chip>
-        <Chip selected={kind==='CLOCK_OUT'} onPress={()=>setKind('CLOCK_OUT')}>Missing clock out</Chip>
-      </View>
-    </>}
+    </>:null}
     <Field label="Corrected date/time" value={timestamp} onChangeText={setTimestamp}/>
     <Field label="Reason" value={reason} multiline onChangeText={setReason}/>
     <Button mode="contained" loading={busy} disabled={busy||!reason.trim()||(manager&&!context)}

@@ -89,11 +89,17 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
 };
 
 export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
-  ['pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
 
 /** Finite account destinations also use the authenticated receipt lookup before opening. */
 export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
   const { actionUrl, payload, userRole } = input;
+  if (['timesheet_correction_requested', 'timesheet_correction_responded'].includes(String(payload?.kind))) {
+    const manager = payload?.kind === 'timesheet_correction_requested';
+    const path = manager ? '/dashboard/workforce/timesheets' : '/dashboard/my-hours';
+    const match = typeof actionUrl === 'string' ? actionUrl.match(/^(.+)\?timesheet=([1-9]\d*)$/) : null;
+    return match && actionUrl === `${path}?timesheet=${match[2]}` && Number.isSafeInteger(Number(match[2])) ? `${manager ? '/workforce-timesheets' : '/my-hours'}/${match[2]}` : null;
+  }
   if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? '/notifications' : null;
   if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? '/rewards/pills' : null;
   if (payload?.kind === 'credential_problem') {

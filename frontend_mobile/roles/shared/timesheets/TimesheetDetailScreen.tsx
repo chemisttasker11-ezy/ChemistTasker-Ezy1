@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import { canApproveTimesheet, formatPharmacyClock, formatTimesheetMinutes, isSourceCorrectionRequired } from './timesheetDetailPolicy';
 import TimesheetAdjustTimesSheet from './TimesheetAdjustTimesSheet';
 import TimesheetRosteredRecoverySheet from './TimesheetRosteredRecoverySheet';
+import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
 
 export default function TimesheetDetailScreen({ managerMode }: { managerMode: boolean }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -257,6 +258,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           </View>
         </Card.Content></Card> : null}
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.section}>
+          <TimesheetCorrectionRequests key={`${accountKey}:${timesheetId}`} timesheetId={timesheetId} revisionNumber={data.revision_number} managerMode={managerMode} />
           <Text style={styles.sectionTitle}>Comments</Text>
           {data.comments.length === 0 ? <Text style={styles.subtitle}>No comments yet.</Text> : data.comments.filter(row => managerAllowed || row.worker_visible).map(row =>
             <View key={row.id} style={styles.record}><Text style={styles.day}>{row.author_name}{managerAllowed && !row.worker_visible ? ' · Managers only' : ''}</Text><Text style={styles.value}>{row.body}</Text><Text style={styles.small}>{new Date(row.created_at).toLocaleString('en-AU')}</Text></View>)}

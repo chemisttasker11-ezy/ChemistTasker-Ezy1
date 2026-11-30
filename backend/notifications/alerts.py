@@ -45,6 +45,8 @@ CATALOGUE = {
     'roster_republished': ('roster', False, 'Your roster was updated'),
     'roster_cover_invited': ('roster', False, 'A colleague invited you to cover a shift'),
     'roster_cover_responded': ('roster', False, 'A colleague responded to a cover request'),
+    'timesheet_correction_requested': ('roster', False, 'A shift needs timesheet review'),
+    'timesheet_correction_responded': ('roster', False, 'Your timesheet request has a response'),
     'employment_terms_expiring': ('roster', False, 'Employment terms need review'),
     'award_rates_updated': ('roster', False, 'Award rates are ready for payroll review'),
     'booking_reminder_24h': ('reminders', False, 'Your booking starts within 24 hours'),
@@ -203,7 +205,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
+        if event.kind in ('platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

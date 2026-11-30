@@ -179,6 +179,67 @@ export interface WorkforceTimesheetDetail extends WorkforceTimesheetRow {
   comments: Array<{ id: number; author_id: number; author_name: string; body: string; worker_visible: boolean; created_at: string }>;
 }
 
+export interface WorkforceCorrectionEvent {
+  event_id: number;
+  event_type: 'CLOCK_IN' | 'CLOCK_OUT' | 'BREAK_START' | 'BREAK_END';
+  original_timestamp: string;
+  effective_timestamp: string;
+  correction_id: number | null;
+}
+
+export interface WorkforceCorrectionContext {
+  date: string;
+  assignment_id: number | null;
+  shift_id: number | null;
+  slot_id: number | null;
+  session_id: number | null;
+  actual_start: string | null;
+  actual_end: string | null;
+  rostered_start: string | null;
+  rostered_end: string | null;
+  pharmacy_id: number;
+  pharmacy_name: string;
+  worker_id: number;
+  worker_name: string;
+  timezone: string;
+  revision_number: number;
+  event?: WorkforceCorrectionEvent | null;
+}
+
+export interface WorkforceCorrectionRequest {
+  id: number;
+  request_key: string | null;
+  revision_number: number;
+  kind: string;
+  body: string;
+  context: WorkforceCorrectionContext;
+  status: 'OPEN' | 'RESOLVED' | 'DECLINED';
+  manager_response: string;
+  decided_by: number | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface WorkforceCorrectionWorkspace {
+  timesheet_id: number;
+  worker_id: number;
+  revision_number: number | null;
+  can_request: boolean;
+  can_decide: boolean;
+  unavailable_reason: string;
+  contexts: Array<{ key: string; context: WorkforceCorrectionContext; events: WorkforceCorrectionEvent[] }>;
+  requests: WorkforceCorrectionRequest[];
+}
+
+export interface WorkforceCorrectionWrite {
+  request_key: string;
+  revision_number: number;
+  context_key: string;
+  event_id: number | null;
+  kind: string;
+  body: string;
+}
+
 export interface WorkforcePayrollConfiguration {
   pharmacy_id: number;
   pharmacy_name: string;

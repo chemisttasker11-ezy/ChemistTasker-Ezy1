@@ -37,6 +37,7 @@ import { approveButtonLabel, formatHours, plural, timesheetStatus } from './time
 import type { TimesheetCheck, TimesheetDetail } from './types';
 import TimesheetAdjustTimesDialog from './TimesheetAdjustTimesDialog';
 import TimesheetRosteredRecoveryDialog from './TimesheetRosteredRecoveryDialog';
+import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
 import { useAuth } from '../../contexts/AuthContext';
 
 const clock = (value: string | null, timeZone?: string) => {
@@ -331,6 +332,8 @@ function TimesheetDetailContent({
             </Box>
 
             <Box component="section">
+              <TimesheetCorrectionRequests timesheetId={data.id} revisionNumber={data.revision_number} managerMode={managerMode} />
+              <Divider sx={{ my: 2 }} />
               <Typography component="h3" sx={sectionTitleSx}>Comments</Typography>
               <Stack spacing={1.25}>
                 {data.comments.length === 0 && <Typography variant="body2" color="text.secondary">No comments yet.</Typography>}

@@ -113,7 +113,8 @@ test('unknown marketplace intents have no Open action while existing rating aler
   assert.deepEqual(h.routes, ['/dashboard/ratings']); assert.deepEqual(h.documents, []); assert.equal(h.requests.length, 0); h.unmount();
 });
 
-for (const [kind, path] of [['pill_balance_changed', '/dashboard/rewards/pills'], ['credential_problem', '/onboarding/pharmacist?step=basic']]) {
+for (const [kind, path] of [['pill_balance_changed', '/dashboard/rewards/pills'], ['credential_problem', '/onboarding/pharmacist?step=basic'],
+  ['timesheet_correction_requested', '/dashboard/workforce/timesheets?timesheet=31'], ['timesheet_correction_responded', '/dashboard/my-hours?timesheet=31']]) {
   test(`Vite ${kind} receipt verifies before navigating to its existing authenticated surface`, async () => {
     const data = { kind };
     const record = row(path, { payload: data });
@@ -159,5 +160,16 @@ test('money receipts accept only the private inbox destination with an exact eve
     assert.equal(marketplace.verifiedAccountAlertFamily({ kind }), kind);
     assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/alerts?user_id=2', { kind }), null);
     assert.equal(marketplace.verifiedAccountAlertPath('/invoices/99', { kind }), null);
+  }
+});
+
+test('correction receipt destinations retain exact actor journey and one valid timesheet id', () => {
+  for (const [kind, base] of [['timesheet_correction_requested', '/dashboard/workforce/timesheets'], ['timesheet_correction_responded', '/dashboard/my-hours']]) {
+    assert.equal(marketplace.verifiedAccountAlertPath(`${base}?timesheet=31`, { kind }), `${base}?timesheet=31`);
+    assert.equal(marketplace.verifiedAccountAlertFamily({ kind }), kind);
+    for (const path of [`${base}?timesheet=01`, `${base}?timesheet=0`, `${base}?timesheet=9007199254740992`, `${base}?timesheet=31\n`,
+      `${base}?timesheet=31&timesheet=32`, `${base}?timesheet=31#hidden`, `https://chemisttasker.com.au${base}?timesheet=31`, '/dashboard/alerts']) {
+      assert.equal(marketplace.verifiedAccountAlertPath(path, { kind }), null, path);
+    }
   }
 });

@@ -13,7 +13,7 @@ from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
 from marketplace.notification_port import configure_marketplace_notifications
-from notifications.receivers import receive_booking_alert, receive_financial_alert
+from notifications.receivers import receive_booking_alert, receive_current_recipient_alert, receive_financial_alert
 from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
 from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
@@ -37,6 +37,7 @@ from shifts import clashing_intents
 from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
+from workforce import correction_notices
 from worker_finance import events as finance_events
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
@@ -56,6 +57,11 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    correction_notices.correction_notice.connect(receive_current_recipient_alert,
+        dispatch_uid='notifications.timesheet_correction', weak=False)
+    for kind in correction_notices.KINDS:
+        configure_alert_content(kind, _live(correction_notices, 'correction_notice_content'))
+        configure_alert_delivery_policy(kind, _live(correction_notices, 'authorize_correction_notice'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),

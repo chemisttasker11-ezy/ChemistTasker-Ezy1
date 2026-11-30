@@ -191,6 +191,14 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "period": {"id": period.pk, "start_date": str(period.start_date), "end_date": str(period.end_date), "timezone": tz_name},
         "employment_engagements": engagement_rows,
         "roster": source_payload["roster"],
+        # Capture exactly the evidence already used by this build. A later event
+        # must never become a selectable correction event in a reviewed revision.
+        "attendance_context": [{"session_id": row["session_id"], "events": [
+            {"event_id": event["event_id"], "event_type": event["event_type"],
+             "original_timestamp": _serialize_dt(event["original_timestamp"]),
+             "effective_timestamp": _serialize_dt(event["effective_timestamp"]),
+             "correction_id": event["correction_id"]}
+            for event in row["timeline"]]} for row in session_rows],
         "days": day_rows,
         "leave": leave_rows,
         "totals": {

@@ -30,6 +30,7 @@ export * from './contracts/ethicalMarketplace';
 export * from './contracts/attendanceRoster';
 export * from './contracts/offlineActions';
 export * from './contracts/workforce';
+export * from './domains/workforce/correctionRequests';
 
 // Re-export all types
 export * from './types';

@@ -191,6 +191,8 @@ test('credential and Pills routes are finite, keep the current role and reject u
 for (const [kind, path, route, role] of [
   ['pill_balance_changed', '/dashboard/rewards/pills', '/rewards/pills', 'OWNER'],
   ['credential_problem', '/onboarding/pharmacist?step=basic', '/pharmacist/profile-basic-info', 'PHARMACIST'],
+  ['timesheet_correction_requested', '/dashboard/workforce/timesheets?timesheet=31', '/workforce-timesheets/31', 'OWNER'],
+  ['timesheet_correction_responded', '/dashboard/my-hours?timesheet=31', '/my-hours/31', 'PHARMACIST'],
 ]) {
   test(`${kind} actual cold-start gate and inbox both verify the current receipt before navigation`, async () => {
     const data = { kind };
@@ -224,6 +226,16 @@ test('money receipts use only the authenticated own inbox and retain their verif
     assert.equal(navigation.verifiedAccountNotificationFamily({ kind }), kind);
     for (const actionUrl of ['/dashboard/alerts?user_id=2', '/marketplace', '/invoices/99', '//evil.test']) {
       assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: { kind } }), null);
+    }
+  }
+});
+
+test('correction routes retain exact own or manager destination and reject malformed timesheet context', () => {
+  for (const [kind, base] of [['timesheet_correction_requested', '/dashboard/workforce/timesheets'], ['timesheet_correction_responded', '/dashboard/my-hours']]) {
+    assert.equal(navigation.verifiedAccountNotificationFamily({ kind }), kind);
+    for (const actionUrl of [`${base}?timesheet=01`, `${base}?timesheet=0`, `${base}?timesheet=9007199254740992`, `${base}?timesheet=31\n`,
+      `${base}?timesheet=31&timesheet=32`, `${base}?timesheet=31#hidden`, `https://chemisttasker.com.au${base}?timesheet=31`, '/dashboard/alerts']) {
+      assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: { kind } }), null, actionUrl);
     }
   }
 });

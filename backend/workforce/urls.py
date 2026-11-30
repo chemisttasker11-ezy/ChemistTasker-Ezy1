@@ -1,6 +1,7 @@
 from django.urls import path
 from .payroll_export import TimesheetPayrollExportView
 from .rostered_recovery import TimesheetRosteredRecoveryView
+from .correction_request_views import TimesheetCorrectionRequestsView, TimesheetCorrectionDecisionView
 
 from .views import (
     CoverageRequirementDetailView,
@@ -62,6 +63,8 @@ urlpatterns = [
     path("timesheets/<int:pk>/approve-time/", TimesheetApproveView.as_view(), name="timesheet-approve"),
     path("timesheets/<int:pk>/reopen/", TimesheetReopenView.as_view(), name="timesheet-reopen"),
     path("timesheets/<int:pk>/comments/", TimesheetCommentView.as_view(), name="timesheet-comment"),
+    path("timesheets/<int:pk>/correction-requests/", TimesheetCorrectionRequestsView.as_view(), name="timesheet-correction-requests"),
+    path("timesheets/<int:pk>/correction-requests/<int:request_id>/decision/", TimesheetCorrectionDecisionView.as_view(), name="timesheet-correction-decision"),
     path("timesheet-checks/<int:pk>/decision/", TimesheetCheckDecisionView.as_view(), name="timesheet-check-decision"),
     path("my-hours/", MyHoursView.as_view(), name="my-hours"),
 ]
