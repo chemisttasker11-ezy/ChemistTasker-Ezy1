@@ -843,7 +843,7 @@
       "sources": [
         {
           "path": "notifications/consumers.py",
-          "line": 9,
+          "line": 10,
           "import": "users.jwt_ws",
           "kind": "module"
         },
