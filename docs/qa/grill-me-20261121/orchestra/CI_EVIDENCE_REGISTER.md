@@ -1,3 +1,5 @@
+> **Current Package C checkpoint07 — 30 November 2026:** preceding e4 hosted PostgreSQL cohort passed1,741tests; overall workflows remain4success/3failure/3skipped. Two independently reviewed fixture corrections require fresh hosted validation. Package C and final acceptance remain incomplete. See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and [exact evidence](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json). Earlier entries below remain historical.
+
 > **Current Package C correction checkpoint — checkpoint06, 30 November 2026:** reviewed forward corrections close observed CI defects and current-audience gaps. Hosted execution of this new source remains required; Package C and release acceptance remain incomplete. [Current source, reviews and evidence](PACKAGE_C_CHECKPOINT_06_20261130.md) supersedes older current-status labels while preserving their history.
 
 > **Current Package C integration — checkpoint05, 30 November 2026:** reviewed B e7 is now an ancestor of isolated C. The workflow directory-key defect is corrected; all implementation and final-acceptance limits remain open. [Current reconciliation and CI evidence](PACKAGE_C_CHECKPOINT_05_20261130.md) supersedes older current-status labels, which remain historical.
@@ -176,3 +178,10 @@ C a35 run46404465828 failed immediately before creating jobs. Actual source insp
 Reviewed source `ae6240872d1c430ea9c113ff503c187dcfa00f0f`, tree `6c02b73f63a3e1dd6f96b957d2c84f23f700e7ff`, contains ten forward correction commits above C `7d55188e403352503bd6c29575d8f96c6d06c98b`. All ten have closed independent source review; new-head hosted execution remains required. See [checkpoint06](PACKAGE_C_CHECKPOINT_06_20261130.md), [exact corrections and run evidence](PACKAGE_C_CI_REPAIRS_20261130.json), and [379-answer reconciliation](PACKAGE_C_OWNER_ANSWER_RECONCILIATION_20261130.md). Earlier evidence and unpublished work are not silently relabelled.
 
 Prior head 7d55188e completed ten workflows. Shared checkout c4827462 is explicitly source-equivalent (one synthetic merge commit, zero changed files); its cumulative PostgreSQL cohort ran 1,732 tests with two failing inactive-account subtests. Serializer SQLite ran 1,649 with seven failures/one error/139 skips; PostgreSQL ran 1,649 with seven failures and no reported skips. Shared-core 852/115 files, security/static lint, architecture/boundary, browser smoke and relevant wiring jobs passed on that preceding source. Windows appearance remained 10 failed/14 passed; the 113,666,324-byte artifact is retained. Full native/recovery/isolated workflows skipped. No overlapping cohorts are summed. The new bounded PNG diagnostic has source review only; actual pixels and new-head runs remain required.
+
+
+## Package C checkpoint07 — 30 November 2026
+
+Preserve e4's ten completed workflows:4success/3failure/3skipped. Shared actual checkout468eda02 is source-equivalent by zero-file comparison. Record1741PG/692.204seconds and separate9/1.007 producer cohort; no aggregation. Backend and both serializer failures are one legacy fixture; Vite/mobile fixture bindings are corrected in the new source and require rerun. Appearance remains unreviewed.
+
+See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and its [immutable evidence inventory](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json).
