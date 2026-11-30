@@ -19,7 +19,6 @@ jobs:
     timeout-minutes: 20
     env:
       TESTED_SHA: "e888d4154a0faf85431237aa54387886eb74601f"
-      PROBE_ROOT: "${{ runner.temp }}/chemisttasker-ios-runner-probe"
     steps:
       - name: Checkout immutable corrected candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -32,6 +31,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          PROBE_ROOT="$RUNNER_TEMP/chemisttasker-ios-runner-probe"
+          export PROBE_ROOT
+          echo "PROBE_ROOT=$PROBE_ROOT" >> "$GITHUB_ENV"
           [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$TESTED_SHA"
           git diff --quiet
