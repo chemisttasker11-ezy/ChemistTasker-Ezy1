@@ -71,3 +71,21 @@ task root. Its only mutation is a scoped `unittest.mock.patch` replacing
 `organizations.claims.lock_admin_foundations` with a no-op while running the two
 named tests; the production file is unchanged. All isolated database processes
 were shut down cleanly after these commands. `git diff --check` passed.
+
+### Durable raw evidence and joined follow-up
+
+The complete baseline log, exact command/source manifest, booking/claim negative
+and positive logs are now preserved byte-for-byte in
+`evidence/full-postgres-recovery-20261201/`, with per-file SHA-256 values in its
+`manifest.json`. The earlier task-workspace paths above describe their original
+execution location, not the only remaining copies.
+
+The same folder preserves a joined follow-up on local
+`45ca226a3ef82febaae07c549ba20554a4999603`, independently fetched as identical to
+published `91fea9d9eab524b9e360810f9ce98f9b291e9e1c`, tree
+`6a08a4ef2b1b75eea8efc8ae9913e8a37101b027`. That run executed the complete booking
+safety/confirmation-race classes, organization-admin API module, cancellation
+authority-mutation class, profile draft PostgreSQL controls and populated C
+recovery controls: **79 passed, zero skips, 100.660 seconds**. The actual Next
+public route command independently passed **14/14, zero skips** on that same
+source. The complete final-head package remains a separate required gate.
