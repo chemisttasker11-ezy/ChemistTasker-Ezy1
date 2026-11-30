@@ -331,7 +331,7 @@ export const resolveShiftNotificationRoute = ({
   adminCan,
 }: ResolveRouteInput): string | null => {
   // These notices must retain their pharmacy scope in the team-cover screen.
-  if (['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring'].includes(String(payload?.kind || ''))) return null;
+  if (['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
   const actionMatch = parseShiftFromActionUrl(actionUrl);
   const shiftId = actionMatch?.shiftId ?? parseShiftIdFromPayload(payload);
   const offerId = actionMatch?.offerId ?? parseOfferIdFromPayload(payload);
@@ -378,7 +378,7 @@ export const resolveWorkforceNotificationRoute = ({
     const match = typeof actionUrl === 'string' && /^\/dashboard\/(pharmacist|otherstaff|explorer)\/availability$/.exec(actionUrl);
     return match ? `/${match[1]}/availability` : null;
   }
-  if (payload?.kind === 'employment_terms_expiring') {
+  if (['employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) {
     // The receipt is pharmacy scoped. Never replace it with the currently
     // selected workspace, or accept another destination from push metadata.
     const match = typeof actionUrl === 'string'

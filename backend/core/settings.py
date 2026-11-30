@@ -265,6 +265,7 @@ CELERY_TASK_ROUTES = {
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
     "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},
+    "workforce.tasks.send_award_update_notices": {"queue": "notifications"},
     "shifts.tasks.deliver_pending_agreements": {"queue": "email"},
     "client_profile.tasks.run_referee_reminder": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_submitted": {"queue": "notifications"},
@@ -332,6 +333,11 @@ CELERY_BEAT_SCHEDULE = {
     'employment-expiry-reminders-daily': {
         'task': 'workforce.tasks.send_due_employment_expiry_reminders',
         'schedule': crontab(hour=21, minute=0),
+        'options': {'queue': 'notifications'},
+    },
+    'award-source-update-notices-hourly': {
+        'task': 'workforce.tasks.send_award_update_notices',
+        'schedule': 3600.0,
         'options': {'queue': 'notifications'},
     },
     'cleanup-pitch-receipts-daily': {

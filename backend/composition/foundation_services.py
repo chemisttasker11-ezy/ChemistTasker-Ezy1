@@ -31,7 +31,7 @@ from shifts import offer_withdrawals
 from shifts import unfilled_reminders
 from shifts import clashing_intents
 from talent import account_cleanup, availability_review
-from workforce import award_rates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
+from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
@@ -56,6 +56,8 @@ def configure_foundation_services():
     configure_alert_delivery_policy(employment_lifecycle.KIND, _live(employment_lifecycle, 'authorize_expiry_alert'))
     configure_alert_delivery_policy(completion_reviews.KIND, _live(completion_reviews, 'authorize_completion_alert'))
     configure_alert_content(completion_reviews.KIND, _live(completion_reviews, 'completion_alert_content'))
+    configure_alert_content(award_updates.KIND, _live(award_updates, 'award_update_alert_content'))
+    configure_alert_delivery_policy(award_updates.KIND, _live(award_updates, 'authorize_award_update_alert'))
     configure_marketplace_notifications(_live(marketplace_notifications, 'record_marketplace_update'))
     for kind in marketplace_notifications.KINDS:
         configure_alert_content(kind, _live(marketplace_notifications, 'marketplace_alert_content'))

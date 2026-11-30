@@ -41,6 +41,7 @@ CATALOGUE = {
     'roster_cover_invited': ('roster', False, 'A colleague invited you to cover a shift'),
     'roster_cover_responded': ('roster', False, 'A colleague responded to a cover request'),
     'employment_terms_expiring': ('roster', False, 'Employment terms need review'),
+    'award_rates_updated': ('roster', False, 'Award rates are ready for payroll review'),
     'booking_reminder_24h': ('reminders', False, 'Your booking starts within 24 hours'),
     'booking_reminder_2h': ('reminders', False, 'Your booking starts within 2 hours'),
     'unfilled_shift_reminder_48h': ('reminders', False, 'Your shift still needs cover'),
@@ -170,7 +171,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed'):
+        if event.kind in ('marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

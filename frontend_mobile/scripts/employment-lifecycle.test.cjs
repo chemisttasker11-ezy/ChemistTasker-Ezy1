@@ -6,8 +6,8 @@ const nav = load('utils/notificationNavigation.ts', {
   '@/roles/shared/shifts/shiftSurface': load('roles/shared/shifts/shiftSurface.ts', {}),
   '@/features/explore/publicHubRoutes': load('features/explore/publicHubRoutes.ts', {}),
 });
-test('employment reminder has one finite pharmacy destination and cannot fall through to shifts', () => {
-  const input = { payload: { kind: 'employment_terms_expiring' }, actionUrl: '/dashboard/workforce/settings?pharmacy_id=42&tab=employment' };
+for (const kind of ['employment_terms_expiring', 'award_rates_updated']) test(`${kind} has one finite pharmacy destination and cannot fall through to shifts`, () => {
+  const input = { payload: { kind }, actionUrl: '/dashboard/workforce/settings?pharmacy_id=42&tab=employment' };
   assert.equal(nav.resolveShiftNotificationRoute({ ...input, userRole: 'OWNER' }), null);
   assert.equal(nav.resolveWorkforceNotificationRoute(input), '/workforce/employment-engagements?pharmacy_id=42');
   for (const actionUrl of [
