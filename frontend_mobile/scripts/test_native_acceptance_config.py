@@ -5,13 +5,75 @@ supported by the pinned Expo SDK. They do not replace installed-device tests.
 """
 
 from pathlib import Path
+import os
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "native_mobile_acceptance.yml"
 LOGIN = ROOT / "frontend_mobile" / "app" / "login.tsx"
+
+
+class IOSSimulatorPreferenceTests(unittest.TestCase):
+    """Execute the workflow step against the simctl executable-resolution boundary."""
+
+    def run_preferences(self, *, read_value="0", write_status=0, read_status=0, simulator=None):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        step = workflow.split("      - name: Configure password manager on the acceptance simulator\n", 1)[1]
+        step = step.split("      - name:", 1)[0].split("        run: |\n", 1)[1]
+        commands = textwrap.dedent(step)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "preferences.txt"
+            commands = commands.replace("/tmp/ios-simulator-preferences.txt", str(output))
+            # simctl resolves a bare name in the guest PATH; an absolute path
+            # addresses the host filesystem. The latter crashed with dyld 134 in
+            # hosted job 141834469608 before it could run any Maestro journey.
+            shim = '''
+xcrun() {
+  test "$1" = simctl && test "$2" = spawn && test "$3" = "$SIM_UDID" || return 2
+  test "$4" = defaults || return 134
+  test "$6" = com.apple.WebUI && test "$7" = AutoFillPasswords || return 2
+  if test "$5" = write; then
+    test "$8" = '<integer>0</integer>' || return 2
+    return "$CT_WRITE_STATUS"
+  fi
+  test "$5" = read || return 2
+  printf '%s\\n' "$CT_READ_VALUE"
+  return "$CT_READ_STATUS"
+}
+'''
+            env = {**os.environ, "SIM_UDID": simulator or "12345678-1234-1234-1234-123456789abc",
+                   "CT_READ_VALUE": read_value, "CT_WRITE_STATUS": str(write_status),
+                   "CT_READ_STATUS": str(read_status)}
+            result = subprocess.run(["bash", "-c", shim + commands], env=env,
+                                    capture_output=True, text=True, timeout=5)
+            return result, output.read_text() if output.exists() else None
+
+    def test_preferences_use_guest_defaults_and_verify_readback(self):
+        result, evidence = self.run_preferences()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("com.apple.WebUI.AutoFillPasswords=0", evidence)
+
+    def test_wrong_readback_remains_failed(self):
+        result, evidence = self.run_preferences(read_value="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("com.apple.WebUI.AutoFillPasswords=1", evidence)
+
+    def test_preference_command_failures_propagate(self):
+        for settings in ({"write_status": 17}, {"read_status": 17}):
+            with self.subTest(settings=settings):
+                result, evidence = self.run_preferences(**settings)
+                self.assertEqual(result.returncode, 17)
+                self.assertIsNone(evidence)
+
+    def test_ambiguous_simulator_is_rejected(self):
+        result, evidence = self.run_preferences(simulator="booted")
+        self.assertEqual(result.returncode, 1)
+        self.assertIsNone(evidence)
 
 
 class NativeAcceptanceConfigurationTests(unittest.TestCase):
