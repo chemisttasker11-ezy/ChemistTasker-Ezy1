@@ -65,11 +65,14 @@ describe('browser identity and public wire contract parity', () => {
     expect(getRegistrationCorrection('new@example.test')).toBeNull();
   });
   it('public signup, reset and referee calls never leak bearer or cross-origin cookies', async () => {
-    const { seen, options } = make();
+    const { seen, options } = make(path => path.includes('/onboarding/') ? {
+      state: path.includes('/referee-reject/') ? 'DECLINED' : 'SUBMITTED',
+      candidate_name: 'Synthetic Candidate', position_applied_for: 'Pharmacist', referee_name: 'Synthetic Referee',
+    } : {});
     await browserRegisterAccount(options, { email: 'e@test.invalid' });
     await browserRequestPasswordReset(options, 'e@test.invalid');
-    await browserSubmitReferee(options, 'invite-token', { referee_name: 'John' });
-    await browserRejectReferee(options, 'otherstaffonboarding:7:2:signed-token');
+    expect((await browserSubmitReferee(options, 'invite-token', { referee_name: 'John' })).state).toBe('SUBMITTED');
+    expect((await browserRejectReferee(options, 'otherstaffonboarding:7:2:signed-token')).state).toBe('DECLINED');
     await browserMagicMembershipInfo(options, 'invite-token');
     expect(seen.map(s => s.path)).toEqual([
       '/api/v1/users/register/', '/api/v1/users/password-reset/',

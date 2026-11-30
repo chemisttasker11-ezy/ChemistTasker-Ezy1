@@ -36,3 +36,5 @@ Independent integration review found that a late decline can receive HTTP 200 wi
 
 Six new actual wrapper/screen tests failed against the prior implementation (late-decline and incomplete-acknowledgement scenarios on Vite, Next and native). The corrected cohort passes 52/52: 28 browser wrapper tests and 24 native screen tests. The 17 shared referee transport tests and shared, Vite, Next and Expo TypeScript checks pass. Existing success fixtures now carry the canonical context returned by the integrated backend, rather than an empty object.
 
+The subsequent complete shared-core run exposed one additional older browser identity transport fixture which still returned an empty acknowledgement. It now supplies the actual canonical terminal context and additionally asserts the returned submission/decline states while preserving every path, credentials and bearer-isolation assertion. The full suite, including the subsequent public newcomer recovery, passes **888 tests in 117 files** with two workers. This is source-specific shared-core evidence, not cumulative package acceptance.
+
