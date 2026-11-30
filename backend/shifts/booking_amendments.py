@@ -254,6 +254,8 @@ def decide_amendment(*, offer, actor, assignment_id, version, decision):
     assignment.booking_amendment = {}
     assignment.save(update_fields=updates)
     if decision == 'accept':
+        from shifts.agreements import record_booking_agreement
+        record_booking_agreement(offer, assignment=assignment)
         # Preserve existing confirmation event identity for compatibility.
         publish_active_shift_alert(
             event_key=f'booking:{assignment.pk}:amendment:{version}', kind='amendment_confirmed',

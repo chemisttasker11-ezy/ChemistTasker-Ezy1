@@ -25,6 +25,7 @@ from shifts.offers import (
 from shifts.holiday_views import PublicHolidayRegionsView
 from shifts.worker_requests import WorkerShiftRequestViewSet
 from shifts.posting_drafts import PostingDraftDetailView, PostingDraftListView
+from shifts.agreement_views import BookingAgreementListView, BookingAgreementPdfView
 
 
 discovery_router = DefaultRouter()
@@ -62,6 +63,8 @@ router.registry.extend(lifecycle_router.registry)
 router.registry.extend(engagement_router.registry)
 
 urlpatterns = [
+    path('shifts/<int:shift_id>/agreements/', BookingAgreementListView.as_view(), name='booking-agreements'),
+    path('shift-agreements/<uuid:pk>/pdf/', BookingAgreementPdfView.as_view(), name='booking-agreement-pdf'),
     path('shift-posting-drafts/', PostingDraftListView.as_view(), name='shift-posting-draft-list'),
     path('shift-posting-drafts/<uuid:pk>/', PostingDraftDetailView.as_view(), name='shift-posting-draft-detail'),
     path("holidays/regions/", PublicHolidayRegionsView.as_view(), name="holiday-region-choices"),

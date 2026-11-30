@@ -16,3 +16,9 @@ def send_shift_reminders():
 def send_due_booking_reminders():
     from shifts.reminders import emit_due_booking_reminders
     return emit_due_booking_reminders()
+
+
+@shared_task(name='shifts.tasks.deliver_pending_agreements', queue='email', max_retries=0)
+def deliver_pending_agreements():
+    from shifts.agreement_delivery import deliver_pending_agreements as deliver
+    return deliver()

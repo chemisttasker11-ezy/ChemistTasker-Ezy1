@@ -263,6 +263,7 @@ CELERY_TASK_ROUTES = {
     "client_profile.tasks.final_evaluation": {"queue": "default"},
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
+    "shifts.tasks.deliver_pending_agreements": {"queue": "email"},
     "client_profile.tasks.run_referee_reminder": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_submitted": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_approved": {"queue": "notifications"},
@@ -272,6 +273,11 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'deliver-pending-booking-agreements': {
+        'task': 'shifts.tasks.deliver_pending_agreements',
+        'schedule': 60.0,
+        'options': {'queue': 'email'},
+    },
     'retry-subscription-cancellations': {
         'task': 'billing.tasks.retry_subscription_cancellations',
         'schedule': 300.0,

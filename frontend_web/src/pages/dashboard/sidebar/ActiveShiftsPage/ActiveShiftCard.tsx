@@ -1,5 +1,6 @@
 import { bookingOptionsOverlap, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
+import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
     Box,
@@ -639,6 +640,7 @@ export default function ActiveShiftCard({
                                             </Stack>
                                         );
                                     })}
+                                    <BookingAgreements shiftId={shift.id} />
                                     {waitingForRevisedDates && <Typography role="status" variant="body2">Wait for the worker to respond to the revised dates, or select an independent accepted offer.</Typography>}
                                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="flex-end" sx={{ pt: 0.5 }}>
                                         <Button

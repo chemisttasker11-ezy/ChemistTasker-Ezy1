@@ -92,6 +92,7 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': roleIcons, '@/constants/tokens': tokens,
     './BookingChanges': { BookingChanges: 'BookingChanges' },
+    './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
   });
   return {
     render(props) { index = 0; return actual.default(props); },

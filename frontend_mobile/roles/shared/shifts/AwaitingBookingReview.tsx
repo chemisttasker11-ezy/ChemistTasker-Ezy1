@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BookingAgreements } from './BookingAgreements';
 import { View } from 'react-native';
 import { Button, Card, Text } from 'react-native-paper';
 import { space } from '@/constants/tokens';
@@ -52,6 +53,7 @@ function BookingReview({ offer, onChanged }: { offer: ShiftOffer; onChanged: () 
                     <Button disabled={busy} onPress={() => void decide('decline')}>Keep accepted dates</Button>
                 </>
             ) : <Text>The pharmacy still needs to confirm the booking.</Text>}
+            <BookingAgreements shiftId={offer.shift} />
             {error && <Text accessibilityRole="alert">{error}</Text>}
         </Card.Content></Card>
     );

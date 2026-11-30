@@ -32,6 +32,7 @@ import type {
 } from '@chemisttasker/shared-core';
 import { bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
+import { BookingAgreements } from '../BookingAgreements';
 
 import EscalationStepper from './components/Escalation/EscalationStepper';
 import PublicLevelView from './components/Candidates/PublicLevelView';
@@ -640,6 +641,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                         );
                                                     })}
                                                 </View>
+                                                <BookingAgreements shiftId={shift.id} />
                                                 {waitingForRevisedDates && <Text accessibilityLiveRegion="polite">Wait for the worker to respond to the revised dates, or select an independent accepted offer.</Text>}
                                                 <View style={styles.paymentButtonRow}>
                                                     <TouchableOpacity

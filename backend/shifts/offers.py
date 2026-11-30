@@ -493,6 +493,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                         status__in=[ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT],
                     ).exclude(id=offer.id).update(status=ShiftOffer.Status.EXPIRED, updated_at=timezone.now())
 
+        from shifts.agreements import record_booking_agreement
+        record_booking_agreement(offer)
+
         def send_acceptance_notifications():
             from shifts.events import booking_catalogue_handles_delivery
 

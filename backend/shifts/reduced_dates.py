@@ -113,6 +113,9 @@ def decide_reduced_dates(*, offer, worker, version, accept):
 
     offer.reduced_date_proposal = {}
     offer.save(update_fields=updates)
+    if accept:
+        from shifts.agreements import record_booking_agreement
+        record_booking_agreement(offer)
     from shifts.notifications import shift_manager_recipients
     decision = 'accepted' if accept else 'declined'
     from shifts.events import publish_active_shift_alert
