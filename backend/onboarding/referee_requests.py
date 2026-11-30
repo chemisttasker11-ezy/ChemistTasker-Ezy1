@@ -125,6 +125,8 @@ def _locked_identities(candidate_id, bound_referee_id, email, actor_id=None):
     matched_id = get_user_model().objects.filter(email__iexact=email).values_list('pk', flat=True).first()
     ids = {candidate_id, bound_referee_id, matched_id, actor_id} - {None}
     users = {u.pk: u for u in get_user_model().objects.select_for_update().filter(pk__in=ids).order_by('pk')}
+    if get_user_model().objects.filter(email__iexact=email).values_list('pk', flat=True).first() != matched_id:
+        raise PermissionDenied('The referee account changed. Open the current invitation again.')
     require_current_account_participation(users.get(candidate_id))
     for user_id in {bound_referee_id, matched_id} - {None}:
         user = users.get(user_id)
@@ -321,7 +323,7 @@ def authorize_decline_alert(event):
     if event.kind != DECLINED_KIND or not event.event_key.startswith('referee-declined:'):
         return False
     try:
-        row = RefereeRequest.objects.select_related('candidate').filter(pk=UUID(event.event_key[16:])).first()
+        row = RefereeRequest.objects.select_related('candidate').filter(pk=UUID(event.event_key[len('referee-declined:'):])).first()
     except ValueError:
         return False
     if row is None or row.candidate_id != event.user_id or row.state != 'DECLINED' or not current_account_can_participate(row.candidate_id):
