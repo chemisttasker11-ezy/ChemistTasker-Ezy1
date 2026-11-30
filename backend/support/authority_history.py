@@ -143,7 +143,7 @@ class AuthorityHistoryAdminMixin(ReasonedHistoryAdminMixin):
         # not gain a new holder, target, role, level, active state or invitation.
         if current is None or obj.user_id != current.user_id:
             raise ValidationError("The current account cannot receive administration access.")
-        for name in ("organization_id", "pharmacy_id", "role", "admin_level"):
+        for name in ("organization_id", "pharmacy_id", "role", "admin_level", "region"):
             if hasattr(obj, name) and getattr(obj, name) != getattr(current, name):
                 raise ValidationError("The current account cannot receive changed administration access.")
         if getattr(obj, "is_active", False) and not getattr(current, "is_active", False):

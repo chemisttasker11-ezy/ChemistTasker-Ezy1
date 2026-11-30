@@ -494,6 +494,32 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
         self.assertFalse(DomainAction.objects.filter(category="authority").exists())
 
 
+    def test_inaccessible_regional_grant_cannot_change_delegation_region_but_can_update_title(self):
+        from users.models import AccountLifecycle
+        state, _ = AccountLifecycle.objects.get_or_create(user=self.subject)
+        client = self.verified_client()
+        for flags, lifecycle in (({"is_active": False, "deleted_at": None}, "ACTIVE"),
+                                 ({"is_active": True, "deleted_at": timezone.now()}, "ACTIVE"),
+                                 ({"is_active": True, "deleted_at": None}, "PAUSED")):
+            with self.subTest(flags=flags, lifecycle=lifecycle):
+                User.objects.filter(pk=self.subject.pk).update(**flags)
+                state.state = lifecycle
+                state.save(update_fields=["state"])
+                response = client.post(self.url(self.grant), self.grant_data(client, region="Different delegation"))
+                self.assertEqual(response.status_code, 400)
+                self.assert_original_scope()
+        self.assertFalse(DomainAction.objects.filter(category="authority").exists())
+        response = client.post(self.url(self.grant),
+            self.grant_data(client, job_title="Reviewed historical title"))
+        self.assertEqual(response.status_code, 302)
+        self.assert_original_scope()
+        self.grant.refresh_from_db()
+        self.assertEqual(self.grant.job_title, "Reviewed historical title")
+        row = DomainAction.objects.get(category="authority")
+        self.assertEqual(row.before, row.after)
+        self.assertEqual(row.changed_fields, ["job_title"])
+
+
 class OrganizationInvitationInvariantTests(AuthorityRouteFixture, TestCase):
     """The existing invite endpoint is a role writer when the account already exists."""
 

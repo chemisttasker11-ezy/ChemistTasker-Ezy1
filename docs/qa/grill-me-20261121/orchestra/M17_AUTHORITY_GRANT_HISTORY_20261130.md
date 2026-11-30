@@ -76,3 +76,10 @@ After the frozen adapter/test child `58dac3464255e9f102b66f4c64dd2dbd5c6f90b4`, 
 Four additional actual HTTP tests cover refusal of sole-admin demotion through re-invitation with no deferred notice or state change; a valid multiple-admin demotion; a sole-admin invitation that retains the role; and an unrelated caller's permission denial. They live in the already registered organizations.test_admin_authority module. Separately, the deleted-staff route control expects the existing OTP site's login redirect (302); Explorer still expects the new adapter's403. All denial/no-write assertions remain.
 
 B was rechecked immediately before this follow-up and remains `7872e84ac36740ce80b866b480738a661ff708b1`; no shared-file overlap was introduced. This follow-up changes only the C users API writer, its tests and this source/evidence note. **No test or provider execution is claimed.** The invitation bypass is corrected in source, but the complete invariant remains subject to independent review and exact-source hosted HTTP/PostgreSQL verification.
+
+
+## Final bounded review correction: regional delegation
+
+Independent review additionally confirmed that an organization's region field participates in delegation and target-member matching, even though selected pharmacies determine its pharmacy scope. An inaccessible historical subject therefore cannot change region. A real route control covers inactive, deleted and paused subjects and preserves the permitted job-title-only maintenance path. This adds one test to the endpoint module; no test has been executed here.
+
+The separate **API-to-API** concurrent last-Org-Admin self-demotion race remains open at this source. Root assigned M08 a forward canonical mutex correction with genuine two-request PostgreSQL proof. The admin-to-API protections and invitation count correction in this chain do not establish that broader invariant.
