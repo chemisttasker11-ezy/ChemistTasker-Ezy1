@@ -1,0 +1,207 @@
+{
+  "record_kind": "public_ci_status_index",
+  "data_origin": "Public GitHub repository, Git data, pull-request and Actions-run API metadata only.",
+  "observed_at_utc": "2026-11-30 23:49:16 UTC",
+  "repository": {
+    "full_name": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1",
+    "visibility": "public",
+    "owner_type": "User"
+  },
+  "pull_request": {
+    "number": 281,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/281",
+    "state": "open",
+    "draft": true,
+    "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+    "base_sha": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "merged": false
+  },
+  "acceptance_limit": "Workflow conclusions alone do not establish individual test results, artifact review or full release acceptance.",
+  "candidate": {
+    "commit": "823eef17c923f11494e24af638bfaf00ff2a4988",
+    "tree": "9e2f72173df26454212fe03f04c08958e9c5957b",
+    "parents": [
+      "24b396e5eab11dc514edbdabf02000242ece462b"
+    ],
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/823eef17c923f11494e24af638bfaf00ff2a4988"
+  },
+  "merge_commit": {
+    "sha": "7bacbf720a0a4af09cfeb05b505eceb4a6875bb6",
+    "tree": "9e2f72173df26454212fe03f04c08958e9c5957b",
+    "parents": [
+      "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+      "823eef17c923f11494e24af638bfaf00ff2a4988"
+    ]
+  },
+  "runs": [
+    {
+      "id": 46538846976,
+      "name": "E2E Runner Smoke",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:41:52Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846976"
+    },
+    {
+      "id": 46538846545,
+      "name": "Public Repository Security",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:41:55Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846545"
+    },
+    {
+      "id": 46538846885,
+      "name": "Architecture Mainline Native Full QA",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:41:58Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846885"
+    },
+    {
+      "id": 46538846644,
+      "name": "Serializer Decomposition Contracts",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:41:36Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846644"
+    },
+    {
+      "id": 46538846711,
+      "name": "Full Isolated QA",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:41:36Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846711"
+    },
+    {
+      "id": 46538846555,
+      "name": "AHPRA Provider Runtime",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:42:51Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846555"
+    },
+    {
+      "id": 46538846571,
+      "name": "Frontend Static and Mobile Lint",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:42:58Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846571"
+    },
+    {
+      "id": 46538846538,
+      "name": "CodeQL",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:45:09Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846538"
+    },
+    {
+      "id": 46538847101,
+      "name": "Shared Core Consolidation",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:45:11Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538847101"
+    },
+    {
+      "id": 46538846577,
+      "name": "Backend Runtime Audit",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:45:47Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846577"
+    },
+    {
+      "id": 46538846546,
+      "name": "Fixed Candidate Recovery Acceptance",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:46:45Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846546"
+    },
+    {
+      "id": 46538846905,
+      "name": "Frontend E2E Manual Verification",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:48:23Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846905"
+    },
+    {
+      "id": 46538846873,
+      "name": "Backend Finalization Contracts",
+      "event": "pull_request",
+      "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-30T23:41:32Z",
+      "updated_at": "2026-11-30T23:47:34Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46538846873"
+    }
+  ],
+  "supplementary_run": {
+    "id": 46539036543,
+    "name": "Isolated Live ClamAV Acceptance",
+    "event": "push",
+    "head_sha": "dc037df850fa1e2e82ce9570ff33f11b1ba65ebd",
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "created_at": "2026-11-30T23:42:51Z",
+    "updated_at": "2026-11-30T23:44:56Z",
+    "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46539036543"
+  }
+}
