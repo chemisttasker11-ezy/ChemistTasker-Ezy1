@@ -19,7 +19,7 @@ cumulative implementation.
 
 ## PostgreSQL execution
 
-On 1 December 2026 UTC, PostgreSQL 16.14 with durable data and `fsync=on` ran:
+On 30 November 2026 UTC (1 December in the test log timezone), PostgreSQL 16.14 with durable data and `fsync=on` ran:
 
 ```sh
 python backend/manage.py test \
