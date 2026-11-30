@@ -44,6 +44,8 @@ from memberships.employment_port import EmploymentServices, configure_employment
 from onboarding.feature_port import VerificationFeatures, configure_verification_features
 from organizations.feature_port import PharmacyFeatures, configure_pharmacy_features
 from users.feature_port import UserFeatures, configure_user_features
+from talent.personal_calendar_port import configure_personal_work_calendar
+from workforce import personal_calendar as workforce_personal_calendar
 from talent.booking_port import TalentBookingServices, configure_talent_booking_services
 
 
@@ -56,6 +58,7 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_personal_work_calendar(_live(workforce_personal_calendar, 'own_work_calendar'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),

@@ -303,3 +303,6 @@ class AvailabilityReview(models.Model):
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
     last_request_id = models.UUIDField(null=True, blank=True)
     last_request_fingerprint = models.CharField(max_length=64, blank=True)
+
+# Kept in a bounded module while registered under the canonical talent owner.
+from talent.personal_calendar_models import PersonalCalendarConnection, PersonalCalendarBusyInterval  # noqa: E402,F401
