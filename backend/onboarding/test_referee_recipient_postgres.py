@@ -32,7 +32,7 @@ class RecipientFixture:
         for target in (
             'notifications.alerts.queue_alert_email',
             'notifications.alerts.deliver_created_notification',
-            'onboarding.referee_requests.cancel_referee_reminder',
+            'onboarding.verification.reminders._reminder_redis',
             'onboarding.tasks.deliver_referee_message.delay',
         ):
             mocker = patch(target)
