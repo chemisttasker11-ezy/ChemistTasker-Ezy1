@@ -519,6 +519,13 @@ def self_test():
         pass
     else:
         raise Refusal("SELF_TEST_RECOVERY_WITHOUT_BYTES")
+    corrupt_remaining = [*missing[:2], {**missing[2], "data": "AAAA"}, *missing[3:]]
+    try:
+        check_stream(corrupt_remaining, recovery_png=png)
+    except Refusal as error:
+        require(str(error) == "OBSERVED_CHUNK_MISMATCH", "SELF_TEST_PARTIAL_CORRUPTION_PATH")
+    else:
+        raise Refusal("SELF_TEST_PARTIAL_CORRUPTION_ACCEPTED")
     mutations = [
         [{**rows[0], "source_sha": "0" * 40}, *rows[1:]],
         [*rows[:3], rows[2], *rows[3:]],
@@ -536,7 +543,7 @@ def self_test():
         raise Refusal("SELF_TEST_ACCEPTED_INVALID_STREAM")
     emit({"type": "SELF_TEST", "status": "passed", "network_calls": 0, "invalid_stream_controls": len(mutations),
           "reordered_set_control": True, "verified_artifact_recovery_control": True,
-          "missing_recovery_bytes_refused": True})
+          "missing_recovery_bytes_refused": True, "corrupt_remaining_chunk_refused": True})
 
 def main():
     require(len(sys.argv) >= 2, "COMMAND")
