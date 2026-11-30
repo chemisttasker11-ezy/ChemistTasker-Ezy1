@@ -1,3 +1,7 @@
+## Package C checkpoint 02 — 30 November 2026
+
+Draft PR #281 remains isolated. Integrated reviewed A+B `de785c8c`, Explorer consent/current-audience shares, private-calendar backend and support/kiosk safeguards. Exact local test cohorts, failed evidence, migration reconciliation, active dependencies and hosted observations are recorded in [PACKAGE_C_CHECKPOINT_02_20261130.md](PACKAGE_C_CHECKPOINT_02_20261130.md). Package C and cumulative release acceptance remain open; no production operations are authorized.
+
 # Integration register
 
 ## Package C isolated development — 30 November 2026, owner authorization

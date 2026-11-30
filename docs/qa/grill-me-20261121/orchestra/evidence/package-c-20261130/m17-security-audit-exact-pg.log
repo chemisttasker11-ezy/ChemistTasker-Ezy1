@@ -1,0 +1,173 @@
+SOURCE_START 75615fa13d0fa721e9dfa8f2560d127b0096eab4; lane=m17; postgres=16; delta_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+[INFO 2026-11-30 19:21:40 26] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_chemisttasker_ci')...
+Found 59 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, onboarding, organizations, rest_framework, rest_framework_simplejwt, shifts, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-11-30 19:21:43 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 19:21:43 26] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 19:21:43 26] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 19:21:43 26] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 19:21:43 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 19:21:43 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_anonymous_and_nonstaff_cannot_reach_mutation (support.test_admin_history.PermanentAdminHistoryTests.test_anonymous_and_nonstaff_cannot_reach_mutation) ... ok
+test_audit_action_selection_matches_actual_django_response_action (support.test_admin_history.PermanentAdminHistoryTests.test_audit_action_selection_matches_actual_django_response_action) ... ok
+test_bulk_action_uses_the_clicked_selector_and_discards_unsafe_object_references (support.test_admin_history.PermanentAdminHistoryTests.test_bulk_action_uses_the_clicked_selector_and_discards_unsafe_object_references) ... ok
+test_bulk_scope_matches_django_boolean_normalization (support.test_admin_history.PermanentAdminHistoryTests.test_bulk_scope_matches_django_boolean_normalization) ... ok
+test_denied_authorized_staff_action_keeps_http_outcome (support.test_admin_history.PermanentAdminHistoryTests.test_denied_authorized_staff_action_keeps_http_outcome) ... ok
+test_history_cannot_be_modified_or_deleted_through_model_or_queryset (support.test_admin_history.PermanentAdminHistoryTests.test_history_cannot_be_modified_or_deleted_through_model_or_queryset) ... ok
+test_history_export_requires_view_permission_and_preserves_private_cache_control (support.test_admin_history.PermanentAdminHistoryTests.test_history_export_requires_view_permission_and_preserves_private_cache_control) ... ok
+test_logout_keeps_the_authenticated_actor_in_history (support.test_admin_history.PermanentAdminHistoryTests.test_logout_keeps_the_authenticated_actor_in_history) ... ok
+test_missing_audit_persistence_rolls_back_successful_action (support.test_admin_history.PermanentAdminHistoryTests.test_missing_audit_persistence_rolls_back_successful_action) ... ok
+test_not_found_action_rolls_back_and_records_safe_metadata (support.test_admin_history.PermanentAdminHistoryTests.test_not_found_action_rolls_back_and_records_safe_metadata) ... ok
+test_raised_permission_denied_rolls_back_mutation_but_records_denial (support.test_admin_history.PermanentAdminHistoryTests.test_raised_permission_denied_rolls_back_mutation_but_records_denial) ... ok
+test_read_and_unverified_requests_do_not_record_or_execute_mutations (support.test_admin_history.PermanentAdminHistoryTests.test_read_and_unverified_requests_do_not_record_or_execute_mutations) ... ok
+test_registered_action_metadata_retains_safe_references_without_arbitrary_input (support.test_admin_history.PermanentAdminHistoryTests.test_registered_action_metadata_retains_safe_references_without_arbitrary_input) ... ok
+test_success_records_safe_metadata_and_survives_actor_removal (support.test_admin_history.PermanentAdminHistoryTests.test_success_records_safe_metadata_and_survives_actor_removal) ... ok
+test_authenticated_manager_selects_target_independently_of_requesting_client (attendance.test_pairing_client_kind.PairingClientKindTests.test_authenticated_manager_selects_target_independently_of_requesting_client) ... ok
+test_invalid_target_is_refused_without_authorization_or_device (attendance.test_pairing_client_kind.PairingClientKindTests.test_invalid_target_is_refused_without_authorization_or_device) ... System check identified no issues (0 silenced).
+[WARNING 2026-11-30 19:21:44 26] django.request Bad Request: /api/v1/attendance/kiosk/pairing/request/
+ok
+test_native_authorization_cannot_be_redeemed_by_unproved_web_client (attendance.test_pairing_client_kind.PairingClientKindTests.test_native_authorization_cannot_be_redeemed_by_unproved_web_client) ... ok
+test_native_recovery_keeps_one_device_and_rejects_web_replay (attendance.test_pairing_client_kind.PairingClientKindTests.test_native_recovery_keeps_one_device_and_rejects_web_replay) ... ok
+test_web_authorization_cannot_be_upgraded_to_native (attendance.test_pairing_client_kind.PairingClientKindTests.test_web_authorization_cannot_be_upgraded_to_native) ... ok
+test_comms_only_region_admin_cannot_manage_roster_or_staff (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_comms_only_region_admin_cannot_manage_roster_or_staff) ... ok
+test_cross_organization_m2m_never_grants_roster_or_visibility (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_cross_organization_m2m_never_grants_roster_or_visibility) ... ok
+test_inactive_manager_cannot_use_existing_org_role (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_inactive_manager_cannot_use_existing_org_role) ... ok
+test_inactive_pharmacy_admin_and_owner_do_not_retain_authority (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_inactive_pharmacy_admin_and_owner_do_not_retain_authority) ... ok
+test_manager_level_region_admin_and_org_wide_roles_keep_roster_and_staff (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_manager_level_region_admin_and_org_wide_roles_keep_roster_and_staff) ... ok
+test_org_admin_has_own_org_only_and_not_cross_org (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_org_admin_has_own_org_only_and_not_cross_org) ... ok
+test_region_roster_manager_can_manage_assigned_store (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_region_roster_manager_can_manage_assigned_store) ... ok
+test_region_scope_keeps_invitation_staff_roster_and_pairing_actions_distinct (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_region_scope_keeps_invitation_staff_roster_and_pairing_actions_distinct) ... ok
+test_role_removed_immediately_revokes_access (organizations.test_pr201_scoped_roles.ScopedRoleSeparationContracts.test_role_removed_immediately_revokes_access) ... ok
+test_b41_pending_and_rejected_members_cannot_browse_private_shifts (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_b41_pending_and_rejected_members_cannot_browse_private_shifts) ... [WARNING 2026-11-30 19:21:45 26] django.request Not Found: /api/v1/shifts/28/
+[WARNING 2026-11-30 19:21:45 26] django.request Not Found: /api/v1/shifts/28/
+ok
+test_b65_pricing_preview_requires_pharmacy_management (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_b65_pricing_preview_requires_pharmacy_management) ... [WARNING 2026-11-30 19:21:45 26] django.request Forbidden: /api/v1/shifts/calculate-rates/
+ok
+test_c020_n3_recurring_vacancy_remains_on_all_boards_after_start_date (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_c020_n3_recurring_vacancy_remains_on_all_boards_after_start_date) ... ok
+test_c021_n5_boards_and_lifecycle_use_each_pharmacy_clock (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_c021_n5_boards_and_lifecycle_use_each_pharmacy_clock) ... /workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'shifts.models.Shift'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+ok
+test_c021_n6_public_detail_hides_internal_documents_from_browsers (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_c021_n6_public_detail_hides_internal_documents_from_browsers) ... ok
+test_f01_n1_only_manager_and_the_worker_see_booking_identities (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_f01_n1_only_manager_and_the_worker_see_booking_identities) ... ok
+test_widening_through_five_audiences_keeps_earlier_members (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_widening_through_five_audiences_keeps_earlier_members) ... [WARNING 2026-11-30 19:21:50 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:50 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:52 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:52 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:52 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:52 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:54 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:54 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:54 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:54 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:54 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:54 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+[WARNING 2026-11-30 19:21:55 26] django.request Not Found: /api/v1/shifts/34/
+ok
+test_worker_confirmed_occurrences_are_date_specific_and_private (shifts.test_shift_listing_contract.ShiftVisibilitySafetyTests.test_worker_confirmed_occurrences_are_date_specific_and_private)
+A recurring template date is not the date a worker actually accepted. ... ok
+test_calculate_rates_requires_rights_at_requested_pharmacy (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_calculate_rates_requires_rights_at_requested_pharmacy) ... [WARNING 2026-11-30 19:21:56 26] django.request Forbidden: /api/v1/shifts/calculate-rates/
+[WARNING 2026-11-30 19:21:56 26] django.request Forbidden: /api/v1/shifts/calculate-rates/
+ok
+test_communication_manager_cannot_delete_roster_assignment (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_communication_manager_cannot_delete_roster_assignment) ... [WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/roster-owner/25/
+ok
+test_communication_manager_cannot_edit_roster_shift (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_communication_manager_cannot_edit_roster_shift) ... [WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/roster-shifts/38/
+ok
+test_outsider_cannot_post_roster_assignment (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_outsider_cannot_post_roster_assignment) ... [WARNING 2026-11-30 19:21:56 26] django.request Method Not Allowed: /api/v1/roster-owner/
+ok
+test_owner_can_edit_assignment_with_unchanged_shift_and_slot (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_owner_can_edit_assignment_with_unchanged_shift_and_slot) ... ok
+test_owner_cannot_repoint_assignment_shift (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_owner_cannot_repoint_assignment_shift) ... [WARNING 2026-11-30 19:21:56 26] django.request Bad Request: /api/v1/roster-owner/29/
+ok
+test_owner_cannot_repoint_assignment_slot (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_owner_cannot_repoint_assignment_slot) ... [WARNING 2026-11-30 19:21:56 26] django.request Bad Request: /api/v1/roster-owner/30/
+ok
+test_region_admin_without_roster_capability_cannot_create_shift (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_region_admin_without_roster_capability_cannot_create_shift) ... [WARNING 2026-11-30 19:21:56 26] django.request Forbidden: /api/v1/roster-shifts/
+ok
+test_region_assignment_alone_cannot_mutate_roster_or_shifts (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_region_assignment_alone_cannot_mutate_roster_or_shifts) ... [WARNING 2026-11-30 19:21:56 26] django.request Forbidden: /api/v1/roster-shifts/
+[WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/roster-shifts/45/
+[WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/roster-shifts/45/
+[WARNING 2026-11-30 19:21:56 26] django.request Forbidden: /api/v1/shifts/
+[WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/shifts/45/
+[WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/shifts/45/
+[WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/roster-owner/32/
+[WARNING 2026-11-30 19:21:56 26] django.request Not Found: /api/v1/roster-owner/32/
+ok
+test_region_roster_capability_authorizes_mutations (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_region_roster_capability_authorizes_mutations) ... ok
+test_roster_level_region_admin_can_create_and_then_see_roster_shift (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_roster_level_region_admin_can_create_and_then_see_roster_shift) ... ok
+test_roster_manager_can_create_and_retrieve_shift (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_roster_manager_can_create_and_retrieve_shift) ... ok
+test_roster_manager_keeps_roster_mutation_access (workforce.tests.test_roster_admin_capabilities.LegacyRosterAdminCapabilityTests.test_roster_manager_keeps_roster_mutation_access) ... ok
+test_b36_roster_positive_control (workforce.tests.test_roster_admin_capabilities.RosterTenantIsolationContracts.test_b36_roster_positive_control) ... ok
+test_b36_roster_post_denies_unmanaged_pharmacy (workforce.tests.test_roster_admin_capabilities.RosterTenantIsolationContracts.test_b36_roster_post_denies_unmanaged_pharmacy) ... [WARNING 2026-11-30 19:21:58 26] django.request Forbidden: /api/v1/roster-shifts/
+ok
+test_admin_approval_removes_files_and_records_reviewer (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_admin_approval_removes_files_and_records_reviewer) ... [INFO 2026-11-30 19:21:58 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:21:58 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:21:58.370988+00:00
+[INFO 2026-11-30 19:21:58 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:21:58 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+ok
+test_admin_rejection_removes_files_and_records_reviewer_and_reupload_works (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_admin_rejection_removes_files_and_records_reviewer_and_reupload_works) ... [INFO 2026-11-30 19:21:58 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:21:58 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:21:58.479374+00:00
+[INFO 2026-11-30 19:21:58 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:21:58 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=owneronboarding, pk=171, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Name mismatch found in your uploaded document
+ok
+test_automatic_verification_removes_both_files_after_commit_and_keeps_status (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_automatic_verification_removes_both_files_after_commit_and_keeps_status) ... [INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=pharmacistonboarding, pk=22, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=pharmacistonboarding, pk=22, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=otherstaffonboarding, pk=4, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=otherstaffonboarding, pk=4, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=exploreronboarding, pk=5, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=exploreronboarding, pk=5, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=owneronboarding, pk=172, field=government_id
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-11-30 19:21:58 26] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-11-30 19:21:58 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=owneronboarding, pk=172, field=government_id
+ok
+test_command_is_dry_run_by_default_and_apply_removes_only_recorded_ids (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_command_is_dry_run_by_default_and_apply_removes_only_recorded_ids) ... ok
+test_durable_retry_deletes_failed_key_but_not_pending_replacement_or_legacy (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_durable_retry_deletes_failed_key_but_not_pending_replacement_or_legacy) ... [WARNING 2026-11-30 19:21:59 26] onboarding.services.gov_id Could not delete a stored government ID document.
+[WARNING 2026-11-30 19:21:59 26] onboarding.services.gov_id Could not delete a stored government ID document.
+ok
+test_ocr_does_not_record_a_result_for_a_replacement_upload (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_ocr_does_not_record_a_result_for_a_replacement_upload) ... [INFO 2026-11-30 19:21:59 26] onboarding.tasks [VERIFY FILEFIELD TASK] model=pharmacistonboarding, pk=25, field=government_id
+[INFO 2026-11-30 19:21:59 26] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-11-30 19:21:59 26] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-11-30 19:21:59 26] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-11-30 19:21:59 26] onboarding.tasks [verify_filefield_task] Name match result: True
+ok
+test_shared_legacy_files_remain_available_for_a_pending_profile (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_shared_legacy_files_remain_available_for_a_pending_profile) ... ok
+test_storage_failure_leaves_result_and_reference_for_retry (onboarding.test_gov_id_deletion.GovIdDeletionTests.test_storage_failure_leaves_result_and_reference_for_retry) ... ok
+
+----------------------------------------------------------------------
+Ran 59 tests in 16.347s
+
+OK
+Preserving test database for alias 'default' ('test_chemisttasker_ci')...
+SOURCE_END 75615fa13d0fa721e9dfa8f2560d127b0096eab4; unchanged=True; exit=0
