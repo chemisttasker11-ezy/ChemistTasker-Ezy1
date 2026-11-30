@@ -342,7 +342,7 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
         super().setUp()
         self.publish()
 
-    def assert_revocation_serializes_with_claim(self, revoke, expected_status, *, pharmacy_write=False):
+    def assert_revocation_serializes_with_claim(self, revoke, expected_status, *, pharmacy_write=False, booking_scope=False):
         """Pause after actual authorization of a received-invoice mutation.
 
         A worker cannot issue a monetary penalty. These races therefore use the
@@ -351,6 +351,7 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
         from shifts import booking_cancellation
         from users.models import User
         from organizations.models import Pharmacy
+        from shifts.models import Shift
         checked, finish_policy, attempted = Event(), Event(), Event()
         original = booking_cancellation.cancellation_invoice_policy
         def policy(*args, actor=None, **kwargs):
@@ -364,7 +365,9 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
             close_old_connections()
             def gate(execute, sql, params, many, context):
                 if (pharmacy_write and f'UPDATE "{Pharmacy._meta.db_table}"' in sql) or (
-                        not pharmacy_write and f'FROM "{User._meta.db_table}"' in sql and 'FOR NO KEY UPDATE' in sql):
+                        booking_scope and f'FROM "{Shift._meta.db_table}"' in sql and 'FOR UPDATE' in sql) or (
+                        not pharmacy_write and not booking_scope
+                        and f'FROM "{User._meta.db_table}"' in sql and 'FOR NO KEY UPDATE' in sql):
                     attempted.set()
                 return execute(sql, params, many, context)
             try:
@@ -439,24 +442,24 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
     def test_organization_level_change_waits_until_the_authorized_financial_action_commits(self):
         actor, _organization, member, _other = self.organization_authority()
         self.assert_revocation_serializes_with_claim(lambda: client_for(actor).patch(
-            f'/api/v1/users/organization-memberships/{member.pk}/', {'admin_level': 'COMMUNICATION_MANAGER'}, format='json'), 200)
+            f'/api/v1/users/organization-memberships/{member.pk}/', {'admin_level': 'COMMUNICATION_MANAGER'}, format='json'), 200, booking_scope=True)
 
     def test_organization_pharmacy_scope_change_waits_until_the_authorized_financial_action_commits(self):
         actor, _organization, member, other = self.organization_authority()
         self.assert_revocation_serializes_with_claim(lambda: client_for(actor).patch(
-            f'/api/v1/users/organization-memberships/{member.pk}/', {'pharmacy_ids': [other.pk]}, format='json'), 200)
+            f'/api/v1/users/organization-memberships/{member.pk}/', {'pharmacy_ids': [other.pk]}, format='json'), 200, booking_scope=True)
 
     def test_organization_membership_removal_waits_until_the_authorized_financial_action_commits(self):
         actor, _organization, member, _other = self.organization_authority()
         self.assert_revocation_serializes_with_claim(lambda: client_for(actor).delete(
-            f'/api/v1/users/organization-memberships/{member.pk}/'), 204)
+            f'/api/v1/users/organization-memberships/{member.pk}/'), 204, booking_scope=True)
 
     def test_organization_reinvite_scope_change_waits_until_the_authorized_financial_action_commits(self):
         actor, organization, _member, other = self.organization_authority()
         self.assert_revocation_serializes_with_claim(lambda: client_for(actor).post('/api/v1/users/invite-org-user/', {
             'email': self.manager.email, 'organization': organization.pk, 'role': 'REGION_ADMIN',
             'region': 'North', 'job_title': 'Regional manager', 'admin_level': 'MANAGER',
-            'pharmacies': [other.pk]}, format='json'), 201)
+            'pharmacies': [other.pk]}, format='json'), 201, booking_scope=True)
 
     def test_pharmacy_claim_rejection_waits_until_the_authorized_financial_action_commits(self):
         from organizations.models import PharmacyClaim
