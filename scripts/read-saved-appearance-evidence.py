@@ -25,6 +25,9 @@ JOB = 141833444838
 ARTIFACT = 15376661179
 ARCHIVE_SIZE = 114502970
 ARCHIVE_SHA = "e7182fdfc9785b2c5246d64613af98167fb2f833ef7a203e94f70515a1ea304d"
+REFERENCE_ARTIFACT = 15376575760
+REFERENCE_SIZE = 3959350
+REFERENCE_SHA = "3f786c29edd83cb6e5ff98f5d12dd37f5295e3b49bf43fba2617726227045512"
 REPORT = "test-results/appearance-diagnostic.json"
 REPORT_PATH = "frontend_web/e2e/" + REPORT
 PREFIX = "CT_APPEARANCE_PNG_V1 "
@@ -172,30 +175,33 @@ def failures(report):
     require(selected, "NO_FAILED_FIXTURES")
     return selected
 
-def validate_stream(log, report_bytes, archive):
+def validate_stream(log, report_bytes, archive, reference_lookup=None):
     selected = failures(json.loads(report_bytes))
-    manifest, summary, current = None, None, None
-    images, identities = [], set()
+    manifest, summary = None, None
+    images, identities, framing = [], {}, []
     for line_number, line in enumerate(log.decode("utf-8").splitlines(), 1):
         at = line.find(PREFIX)
         if at < 0:
             continue
         before = line[:at].strip()
         if before and not re.fullmatch(r"\d{4}-\d\d-\d\dT[0-9:.]+Z", before):
+            require(len(framing) < 256, "UNFRAMED_RECORD_LIMIT")
+            framing.append(line_number)
             continue
         require(len(line) < 20000, "LOG_RECORD_SIZE")
         row = json.loads(line[at + len(PREFIX):])
         require(isinstance(row, dict), "LOG_RECORD_SHAPE")
         kind = row.get("type")
         if kind == "MANIFEST":
-            require(manifest is None and not images and current is None and summary is None, "MANIFEST_ORDER")
+            require(manifest is None and not images and summary is None, "MANIFEST_ORDER")
             require(row.get("source_sha") == SOURCE and str(row.get("run_id")) == str(RUN)
                     and str(row.get("run_attempt")) == "1" and row.get("report_path") == REPORT_PATH
                     and row.get("report_sha256") == sha(report_bytes) and row.get("final_retry_only") is True
-                    and row.get("failed_fixtures") == len(selected), "MANIFEST_IDENTITY")
+                    and row.get("failed_fixtures") == len(selected)
+                    and row.get("reference_capture_sha") == "25ef200f0c32b2b6fc764a4d05a648b604038794", "MANIFEST_IDENTITY")
             manifest = row
         elif kind == "BEGIN":
-            require(manifest is not None and current is None and summary is None, "IMAGE_ORDER")
+            require(manifest is not None and summary is None, "IMAGE_ORDER")
             fixture = selected.get(row.get("fixture"))
             require(fixture is not None and row.get("kind") in ("expected", "actual", "diff"), "IMAGE_FIXTURE")
             require(row.get("source_sha") == SOURCE and str(row.get("run_id")) == str(RUN)
@@ -206,78 +212,121 @@ def validate_stream(log, report_bytes, archive):
                     and HEX64.fullmatch(str(row.get("sha256", ""))), "IMAGE_BOUNDS")
             identity = sha((SOURCE + ":" + fixture["stem"] + ":" + str(row["retry"]) + ":" + row["kind"] + ":" + row["sha256"]).encode())
             require(row.get("id") == identity and identity not in identities and len(images) < 72, "IMAGE_ID")
-            identities.add(identity)
-            current = {"meta": row, "records": [row], "chunks": []}
+            current = {"meta": row, "chunks": {}, "arrival": [], "end": None}
+            images.append(current)
+            identities[identity] = current
         elif kind == "CHUNK":
-            in_order = (current is not None and row.get("id") == current["meta"]["id"]
-                        and type(row.get("index")) is int and row["index"] == len(current["chunks"])
-                        and row["index"] < current["meta"]["chunks"])
-            if not in_order:
-                # Finite original-stream context only; never print attachment data.
-                observed_index = row.get("index")
-                observed_id = row.get("id")
-                emit({"type": "STREAM_ORDER_DETAIL", "line": line_number,
-                      "fixture": current["meta"]["fixture"] if current else None,
-                      "kind": current["meta"]["kind"] if current else None,
-                      "expected_index": len(current["chunks"]) if current else None,
-                      "expected_chunks": current["meta"]["chunks"] if current else None,
-                      "observed_index": observed_index if type(observed_index) is int and 0 <= observed_index < 10000 else None,
-                      "matching_image": bool(current and observed_id == current["meta"]["id"]),
-                      "observed_image_id": observed_id if isinstance(observed_id, str) and HEX64.fullmatch(observed_id) else None})
-            require(in_order, "CHUNK_ORDER")
+            current = identities.get(row.get("id"))
+            require(manifest is not None and summary is None and current is not None
+                    and type(row.get("index")) is int and 0 <= row["index"] < current["meta"]["chunks"], "CHUNK_INDEX")
+            index = row["index"]
+            # Even identical duplicate records are refused: no ambiguity is hidden.
+            require(index not in current["chunks"], "DUPLICATE_CHUNK")
             data = row.get("data")
             require(isinstance(data, str) and 0 < len(data) <= 12288 and len(data) % 4 == 0, "CHUNK_SIZE")
-            current["chunks"].append(data)
-            current["records"].append(row)
+            current["chunks"][index] = data
+            current["arrival"].append(index)
         elif kind == "END":
-            require(current is not None, "END_ORDER")
-            meta = current["meta"]
-            require(all(row.get(key) == meta[key] for key in ("id", "sha256", "chunks", "bytes"))
-                    and len(current["chunks"]) == meta["chunks"], "END_IDENTITY")
-            raw = canonical_base64("".join(current["chunks"]))
-            fixture = selected[meta["fixture"]]
-            require(len(raw) == meta["bytes"] and sha(raw) == meta["sha256"], "PNG_HASH")
-            require(png_dimensions(raw) == (meta.get("width"), meta.get("height"))
-                    == (fixture["width"], 960), "PNG_VIEWPORT")
-            if meta["kind"] == "expected":
-                require(meta.get("storage") == "file" and meta.get("path") ==
-                        "frontend_web/e2e/frontend-appearance.spec.mjs-snapshots/" + fixture["stem"] + "-chromium-win32.png", "EXPECTED_PATH")
-            else:
-                custom = fixture["width"] == 1440 and fixture["stem"].startswith(("invoices-", "shift-filters-"))
-                wanted = ("actual" if meta["kind"] == "actual" else "outside-date-text-diff") if custom else fixture["stem"] + "-" + meta["kind"] + ".png"
-                attachments = fixture["result"].get("attachments", [])
-                require(isinstance(attachments, list) and len(attachments) <= 32, "REPORT_ATTACHMENTS")
-                matches = [item for item in attachments if item.get("name") == wanted and item.get("contentType") == "image/png"]
-                require(len(matches) == 1, "REPORT_ATTACHMENT_COUNT")
-                if meta.get("storage") == "report_body":
-                    require(custom and meta.get("attachment_name") == wanted and meta.get("path") == REPORT_PATH
-                            and canonical_base64(matches[0].get("body")) == raw, "REPORT_IMAGE_MISMATCH")
-                else:
-                    path = meta.get("path", "")
-                    attachment_path = matches[0].get("path")
-                    require(meta.get("storage") == "file" and isinstance(path, str)
-                            and path.startswith("frontend_web/e2e/test-results/frontend-appearance-")
-                            and isinstance(attachment_path, str)
-                            and attachment_path.replace("\\", "/").endswith("/" + path), "ACTUAL_PATH")
-                    member = safe_member(path[len("frontend_web/e2e/"):])
-                    require(member.endswith(".png") and zip_member(archive, member, MAX_PNG) == raw, "ARTIFACT_IMAGE_MISMATCH")
-            current["records"].append(row)
-            images.append(current)
-            current = None
+            current = identities.get(row.get("id"))
+            require(manifest is not None and summary is None and current is not None
+                    and current["end"] is None, "END_ORDER")
+            require(all(row.get(key) == current["meta"][key] for key in ("id", "sha256", "chunks", "bytes")), "END_IDENTITY")
+            current["end"] = row
         elif kind == "SUMMARY":
-            require(manifest is not None and current is None and summary is None, "SUMMARY_ORDER")
+            require(manifest is not None and summary is None, "SUMMARY_ORDER")
             summary = row
         else:
             raise Refusal("INCOMPLETE_OR_UNKNOWN_DIAGNOSTIC")
-    require(manifest is not None and summary is not None and current is None, "INCOMPLETE_STREAM")
-    total = sum(image["meta"]["bytes"] for image in images)
+    require(manifest is not None and summary is not None and all(image["end"] for image in images), "INCOMPLETE_STREAM")
     expected = {(title, kind) for title in selected for kind in ("expected", "actual", "diff")}
     require({(image["meta"]["fixture"], image["meta"]["kind"]) for image in images} == expected
             and len(images) == len(expected), "MISSING_IMAGE")
+    total = sum(image["meta"]["bytes"] for image in images)
     require(summary.get("complete") is True and summary.get("errors") == 0 and summary.get("omitted_images") == 0
             and summary.get("emitted_images") == len(images) and summary.get("emitted_bytes") == total
             and summary.get("failed_fixtures") == len(selected) and total <= MAX_TOTAL, "INCOMPLETE_SUMMARY")
-    return manifest, summary, images
+
+    report_pngs = None
+    recovery = []
+    def expected_from_artifact(meta, fixture):
+        nonlocal report_pngs
+        if report_pngs is None:
+            report_pngs, scanned = {}, 0
+            entries = [item for item in archive.infolist()
+                       if re.fullmatch(r"playwright-report/data/[0-9a-f]{40}\.png", item.filename)]
+            require(len(entries) <= 512, "REPORT_PNG_COUNT")
+            for item in entries:
+                require(item.file_size <= MAX_PNG, "REPORT_PNG_SIZE")
+                scanned += item.file_size
+                require(scanned <= 64 * 1024 * 1024, "REPORT_PNG_TOTAL")
+                raw = zip_member(archive, item.filename, MAX_PNG)
+                require(hashlib.sha1(raw).hexdigest() + ".png" == PurePosixPath(item.filename).name, "REPORT_PNG_NAME_HASH")
+                png_dimensions(raw)
+                report_pngs.setdefault(sha(raw), (raw, item.filename))
+        if meta["sha256"] in report_pngs:
+            raw, member = report_pngs[meta["sha256"]]
+            return raw, {"origin": "verified appearance artifact PNG", "artifact_id": ARTIFACT, "member": member}
+        require(reference_lookup is not None, "RECOVERY_IMAGE_NOT_FOUND")
+        raw, member = reference_lookup(fixture["stem"])
+        return raw, {"origin": "verified same-run approved-main reference", "artifact_id": REFERENCE_ARTIFACT, "member": member}
+
+    for image in images:
+        meta, observed = image["meta"], image["chunks"]
+        fixture = selected[meta["fixture"]]
+        count = meta["chunks"]
+        missing = [index for index in range(count) if index not in observed]
+        authoritative, origin = None, {"origin": "complete original diagnostic chunk set"}
+        if meta["kind"] == "expected":
+            require(meta.get("storage") == "file" and meta.get("path") ==
+                    "frontend_web/e2e/frontend-appearance.spec.mjs-snapshots/" + fixture["stem"] + "-chromium-win32.png", "EXPECTED_PATH")
+            if missing:
+                authoritative, origin = expected_from_artifact(meta, fixture)
+        else:
+            custom = fixture["width"] == 1440 and fixture["stem"].startswith(("invoices-", "shift-filters-"))
+            wanted = ("actual" if meta["kind"] == "actual" else "outside-date-text-diff") if custom else fixture["stem"] + "-" + meta["kind"] + ".png"
+            attachments = fixture["result"].get("attachments", [])
+            require(isinstance(attachments, list) and len(attachments) <= 32, "REPORT_ATTACHMENTS")
+            matches = [item for item in attachments if item.get("name") == wanted and item.get("contentType") == "image/png"]
+            require(len(matches) == 1, "REPORT_ATTACHMENT_COUNT")
+            if meta.get("storage") == "report_body":
+                require(custom and meta.get("attachment_name") == wanted and meta.get("path") == REPORT_PATH, "REPORT_IMAGE_PATH")
+                authoritative = canonical_base64(matches[0].get("body"))
+                if missing:
+                    origin = {"origin": "verified original JSON attachment body", "artifact_id": ARTIFACT,
+                              "member": REPORT, "attachment_name": wanted}
+            else:
+                path = meta.get("path", "")
+                attachment_path = matches[0].get("path")
+                require(meta.get("storage") == "file" and isinstance(path, str)
+                        and path.startswith("frontend_web/e2e/test-results/frontend-appearance-")
+                        and isinstance(attachment_path, str)
+                        and attachment_path.replace("\\", "/").endswith("/" + path), "ACTUAL_PATH")
+                member = safe_member(path[len("frontend_web/e2e/"):])
+                require(member.endswith(".png"), "ARTIFACT_IMAGE_TYPE")
+                authoritative = zip_member(archive, member, MAX_PNG)
+                if missing:
+                    origin = {"origin": "verified appearance artifact PNG", "artifact_id": ARTIFACT, "member": member}
+        if missing:
+            require(authoritative is not None, "RECOVERY_IMAGE_NOT_FOUND")
+            raw = authoritative
+        else:
+            raw = canonical_base64("".join(observed[index] for index in range(count)))
+            require(authoritative is None or authoritative == raw, "ARTIFACT_IMAGE_MISMATCH")
+        require(len(raw) == meta["bytes"] and sha(raw) == meta["sha256"], "PNG_HASH")
+        require(png_dimensions(raw) == (meta.get("width"), meta.get("height"))
+                == (fixture["width"], 960), "PNG_VIEWPORT")
+        encoded = base64.b64encode(raw).decode("ascii")
+        parts = [encoded[index:index + 12288] for index in range(0, len(encoded), 12288)]
+        require(len(parts) == count and all(parts[index] == value for index, value in observed.items()), "OBSERVED_CHUNK_MISMATCH")
+        reordered = image["arrival"] != sorted(image["arrival"])
+        if missing or reordered:
+            recovery.append({"image_id": meta["id"], "fixture": meta["fixture"], "kind": meta["kind"],
+                             "sha256": meta["sha256"], "missing_original_log_indices": missing,
+                             "unique_chunks_reordered": reordered, **origin})
+        image["records"] = [meta] + [{"type": "CHUNK", "id": meta["id"], "index": index, "data": data}
+                                     for index, data in enumerate(parts)] + [image["end"]]
+    return manifest, summary, images, {"events": recovery, "unframed_prefix_lines": framing,
+                                      "original_chunk_stream_complete": not any(event["missing_original_log_indices"] for event in recovery)}
 
 def prepare(output):
     token = os.environ.get("GH_TOKEN", "")
@@ -299,20 +348,35 @@ def prepare(output):
             and artifact.get("size_in_bytes") == ARCHIVE_SIZE and artifact.get("digest") == "sha256:" + ARCHIVE_SHA
             and artifact.get("expired") is False and artifact.get("workflow_run", {}).get("id") == RUN
             and artifact.get("workflow_run", {}).get("head_sha") == SOURCE, "ARTIFACT_IDENTITY")
-    with tempfile.TemporaryFile() as archive_file, tempfile.TemporaryFile() as log_file:
+    reference_proof = None
+    with tempfile.TemporaryFile() as archive_file, tempfile.TemporaryFile() as log_file, tempfile.TemporaryFile() as reference_file:
         size, digest = download("/actions/artifacts/" + str(ARTIFACT) + "/zip", archive_file, ARCHIVE_SIZE, token)
         require((size, digest) == (ARCHIVE_SIZE, ARCHIVE_SHA), "ARCHIVE_HASH")
         log_size, log_sha = download("/actions/jobs/" + str(JOB) + "/logs", log_file, MAX_LOG, token)
+        def reference_lookup(stem):
+            nonlocal reference_proof
+            if reference_proof is None:
+                metadata = api("/actions/artifacts/" + str(REFERENCE_ARTIFACT), token)
+                require(metadata.get("id") == REFERENCE_ARTIFACT and metadata.get("name") == "approved-main-appearance-reference"
+                        and metadata.get("size_in_bytes") == REFERENCE_SIZE and metadata.get("digest") == "sha256:" + REFERENCE_SHA
+                        and metadata.get("expired") is False and metadata.get("workflow_run", {}).get("id") == RUN
+                        and metadata.get("workflow_run", {}).get("head_sha") == SOURCE, "REFERENCE_IDENTITY")
+                reference_size, reference_sha = download("/actions/artifacts/" + str(REFERENCE_ARTIFACT) + "/zip", reference_file, REFERENCE_SIZE, token)
+                require((reference_size, reference_sha) == (REFERENCE_SIZE, REFERENCE_SHA), "REFERENCE_HASH")
+                reference_proof = {"artifact_id": REFERENCE_ARTIFACT, "bytes": reference_size, "sha256": reference_sha}
+            member = stem + "-chromium-win32.png"
+            with zipfile.ZipFile(reference_file) as reference:
+                return zip_member(reference, member, MAX_PNG), member
         with zipfile.ZipFile(archive_file) as archive:
             report_bytes = zip_member(archive, REPORT, MAX_REPORT)
-            manifest, summary, images = validate_stream(log_file.read(), report_bytes, archive)
+            manifest, summary, images, recovery = validate_stream(log_file.read(), report_bytes, archive, reference_lookup)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     matrix = []
     provenance = {"source_sha": SOURCE, "original_run_id": RUN, "original_job_id": JOB,
                   "artifact_id": ARTIFACT, "archive_bytes": size, "archive_sha256": digest,
                   "report_sha256": sha(report_bytes), "log_bytes": log_size, "log_sha256": log_sha,
-                  "reader_sha": reader_sha, "png_origin": "original completed job diagnostic stream"}
+                  "reader_sha": reader_sha, "png_origin": "original diagnostic PNG bytes; any artifact recovery is recorded in the index"}
     for image in images:
         meta, records = image["meta"], image["records"]
         chunks = records[1:-1]
@@ -330,8 +394,13 @@ def prepare(output):
             require(len(data) <= MAX_GROUP, "GROUP_SIZE")
             (output / (group + ".json")).write_bytes(data)
             matrix.append({"group": group, "sha256": sha(data)})
+    stats = json.loads(report_bytes).get("stats", {})
+    test_counts = {key: stats.get(key) for key in ("expected", "unexpected", "flaky", "skipped")}
+    require(all(type(value) is int and 0 <= value <= 256 for value in test_counts.values())
+            and test_counts["unexpected"] == summary["failed_fixtures"], "REPORT_COUNTS")
     index = {"type": "INDEX", **provenance, "original_manifest": manifest, "original_summary": summary,
-             "groups": matrix, "images": [image["meta"] for image in images]}
+             "groups": matrix, "images": [image["meta"] for image in images],
+             "transport_recovery": recovery, "reference_archive": reference_proof, "test_counts": test_counts}
     emit(index)
     (output / "index.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
     output_path = os.environ.get("GITHUB_OUTPUT")
@@ -395,9 +464,13 @@ def self_test():
     def png_chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
     png = b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1440, 960, 8, 0, 0, 0, 0))
-    png += png_chunk(b"IDAT", zlib.compress((b"\0" * 1441) * 960)) + png_chunk(b"IEND", b"")
+    noise = b"".join(hashlib.sha256(str(index).encode()).digest() for index in range(720))
+    block = b"".join(b"\0" + noise[row * 1440:(row + 1) * 1440] for row in range(16))
+    png += png_chunk(b"IDAT", zlib.compress(block * 60)) + png_chunk(b"IEND", b"")
     title, stem = "invoices light 1440px keeps its appearance", "invoices-light-1440"
     encoded = base64.b64encode(png).decode()
+    encoded_chunks = [encoded[index:index + 12288] for index in range(0, len(encoded), 12288)]
+    require(len(encoded_chunks) > 1, "SELF_TEST_MULTIPLE_CHUNKS")
     result = {"retry": 2, "status": "failed", "attachments": [
         {"name": name, "contentType": "image/png", "body": encoded} for name in ("actual", "outside-date-text-diff")]}
     report = {"config": {"rootDir": "/synthetic/frontend_web/e2e"}, "suites": [{"specs": [{
@@ -406,30 +479,46 @@ def self_test():
     report_bytes = json.dumps(report).encode()
     identity = {"source_sha": SOURCE, "run_id": str(RUN), "run_attempt": "1"}
     rows = [{"type": "MANIFEST", **identity, "report_path": REPORT_PATH,
-             "report_sha256": sha(report_bytes), "final_retry_only": True, "failed_fixtures": 1}]
+             "report_sha256": sha(report_bytes), "final_retry_only": True, "failed_fixtures": 1,
+             "reference_capture_sha": "25ef200f0c32b2b6fc764a4d05a648b604038794"}]
     for kind in ("expected", "actual", "diff"):
         image_id = sha((SOURCE + ":" + stem + ":2:" + kind + ":" + sha(png)).encode())
         meta = {"type": "BEGIN", "id": image_id, **identity, "fixture": title, "retry": 2,
                 "kind": kind, "bytes": len(png), "sha256": sha(png), "width": 1440, "height": 960,
-                "encoding": "base64", "chunks": 1}
+                "encoding": "base64", "chunks": len(encoded_chunks)}
         if kind == "expected":
             meta.update(storage="file", path="frontend_web/e2e/frontend-appearance.spec.mjs-snapshots/" + stem + "-chromium-win32.png")
         else:
             meta.update(storage="report_body", path=REPORT_PATH,
                         attachment_name="actual" if kind == "actual" else "outside-date-text-diff")
-        rows.extend([meta, {"type": "CHUNK", "id": image_id, "index": 0, "data": encoded},
-                     {"type": "END", "id": image_id, "sha256": sha(png), "bytes": len(png), "chunks": 1}])
+        rows.extend([meta, *[{"type": "CHUNK", "id": image_id, "index": index, "data": chunk}
+                             for index, chunk in enumerate(encoded_chunks)],
+                     {"type": "END", "id": image_id, "sha256": sha(png), "bytes": len(png), "chunks": len(encoded_chunks)}])
     rows.append({"type": "SUMMARY", "complete": True, "errors": 0, "omitted_images": 0,
                  "emitted_images": 3, "emitted_bytes": 3 * len(png), "failed_fixtures": 1})
-    def check_stream(candidate, candidate_report=report_bytes):
+    def check_stream(candidate, candidate_report=report_bytes, recovery_png=None):
         stream = "\n".join(PREFIX + json.dumps(row) for row in candidate).encode()
         content = io.BytesIO()
         with zipfile.ZipFile(content, "w") as archive:
             archive.writestr(REPORT, candidate_report)
+            if recovery_png is not None:
+                archive.writestr("playwright-report/data/" + hashlib.sha1(recovery_png).hexdigest() + ".png", recovery_png)
         content.seek(0)
         with zipfile.ZipFile(content) as archive:
             return validate_stream(stream, candidate_report, archive)
     require(len(check_stream(rows)[2]) == 3, "SELF_TEST_STREAM")
+    reordered = [*rows[:2], rows[3], rows[2], *rows[4:]]
+    require(check_stream(reordered)[3]["events"][0]["unique_chunks_reordered"], "SELF_TEST_REORDER")
+    missing = rows[:2] + rows[3:]
+    recovered = check_stream(missing, recovery_png=png)
+    require(recovered[3]["original_chunk_stream_complete"] is False
+            and recovered[3]["events"][0]["missing_original_log_indices"] == [0], "SELF_TEST_RECOVERY")
+    try:
+        check_stream(missing)
+    except Refusal:
+        pass
+    else:
+        raise Refusal("SELF_TEST_RECOVERY_WITHOUT_BYTES")
     mutations = [
         [{**rows[0], "source_sha": "0" * 40}, *rows[1:]],
         [*rows[:3], rows[2], *rows[3:]],
@@ -445,7 +534,9 @@ def self_test():
         except Refusal:
             continue
         raise Refusal("SELF_TEST_ACCEPTED_INVALID_STREAM")
-    emit({"type": "SELF_TEST", "status": "passed", "network_calls": 0, "invalid_stream_controls": len(mutations)})
+    emit({"type": "SELF_TEST", "status": "passed", "network_calls": 0, "invalid_stream_controls": len(mutations),
+          "reordered_set_control": True, "verified_artifact_recovery_control": True,
+          "missing_recovery_bytes_refused": True})
 
 def main():
     require(len(sys.argv) >= 2, "COMMAND")
