@@ -51,7 +51,7 @@ def deliver_current_referee_message(request_id, *, reminder=False, declined=Fals
                     'reject_url': f'{origin}/onboarding/referee-reject/{token}'}
                 from onboarding.emails import get_candidate_role
                 context['position_applied_for'] = get_candidate_role(profile)
-                payload = dict(subject=(f'Gentle Reminder: Reference Request for {profile.user.get_full_name()}'
+                payload = dict(subject=('Gentle Reminder: Reference Request from ChemistTasker'
                     if reminder else 'Reference Request: Please Complete for ChemistTasker'),
                     recipient_list=[row.recipient_email], context=context)
             payload.update(template_name=template + '.html', text_template=template + '.txt')
