@@ -262,6 +262,7 @@ jobs:
             echo "Transient npm transport failure; retrying clean lockfile install ($attempt/3)."
             sleep "$((attempt * 10))"
           done
+          node --test scripts/login-biometric-prompt.test.cjs
 
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -754,6 +755,7 @@ jobs:
             echo "Transient npm transport failure; retrying clean lockfile install ($attempt/3)."
             sleep "$((attempt * 10))"
           done
+          node --test scripts/login-biometric-prompt.test.cjs
 
       - name: Select Xcode 26.6 with Swift 6.3 toolchain
         shell: bash

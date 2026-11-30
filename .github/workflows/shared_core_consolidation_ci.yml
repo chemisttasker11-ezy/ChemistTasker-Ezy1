@@ -263,7 +263,7 @@ jobs:
         run: node --test scripts/public-hub-browser-handoff.test.cjs scripts/m4-public-hubs.test.cjs features/explore/webLinks.test.mjs utils/notificationHubRouting.test.mjs
         working-directory: frontend_mobile
       - name: Offline shift cache lifetime and logout races
-        run: node --test scripts/received-ratings.test.cjs features/nextShift/offlineShiftMarkers.test.mjs features/nextShift/offlineActions.test.mjs scripts/gm01-auth-clients.test.cjs scripts/auth-startup.test.cjs scripts/availability-unsaved-guard.test.cjs scripts/availability-delete-confirmation.test.cjs scripts/billing-notification-routing.test.cjs scripts/m4-notifications.test.cjs
+        run: node --test scripts/received-ratings.test.cjs features/nextShift/offlineShiftMarkers.test.mjs features/nextShift/offlineActions.test.mjs scripts/gm01-auth-clients.test.cjs scripts/auth-startup.test.cjs scripts/login-biometric-prompt.test.cjs scripts/availability-unsaved-guard.test.cjs scripts/availability-delete-confirmation.test.cjs scripts/billing-notification-routing.test.cjs scripts/m4-notifications.test.cjs
         working-directory: frontend_mobile
       - name: Pharmacy private preferences and explicit booking fee confirmation
         run: node --test scripts/pharmacy-worker-block.test.cjs scripts/m5-active-shifts.test.cjs scripts/m5-assigned-boards.test.cjs scripts/m6-posting-fee-preview.test.cjs scripts/m5-post-shift-components.test.cjs

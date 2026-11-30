@@ -18,6 +18,22 @@ WORKFLOW = ROOT / ".github" / "workflows" / "native_mobile_acceptance.yml"
 LOGIN = ROOT / "frontend_mobile" / "app" / "login.tsx"
 
 
+
+def require_ios_enrollment_sequence(workflow):
+    ios = workflow.split("\n  ios-native:\n", 1)[1]
+    normalized = '\n'.join(line.strip() for line in ios.splitlines()
+                           if line.strip() and not line.lstrip().startswith('#'))
+    sequence = '\n'.join((
+        '- tapOn: "Sign in"', '- extendedWaitUntil:',
+        'visible: "^Use device authentication for this account[?]$"', 'timeout: 30000',
+        '- tapOn: "^Not now$"', '- extendedWaitUntil:',
+        'notVisible: "^Use device authentication for this account[?]$"', 'timeout: 30000',
+        '- extendedWaitUntil:',
+        'visible: "Switch workspace. Current: Pharmacist"', 'timeout: 30000',
+    ))
+    assert sequence in normalized, 'Observe and decline native enrollment before touching the background workspace.'
+
+
 class IOSSimulatorPreferenceTests(unittest.TestCase):
     """Execute the workflow step against the simctl executable-resolution boundary."""
 
@@ -181,6 +197,7 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         """The passcode-capable iOS fixture settles app enrollment before workspace input."""
         workflow = WORKFLOW.read_text(encoding="utf-8")
         ios = workflow.split("\n  ios-native:\n", 1)[1]
+        require_ios_enrollment_sequence(workflow)
         title = re.escape("^Use device authentication for this account[?]$")
         self.assertRegex(
             ios,
@@ -200,6 +217,20 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         # a separate choice and must not be bypassed by a background header.
         self.assertNotIn('Switch workspace. Current: Pharmacist|Not Now|Not now', ios)
         self.assertNotIn('text: "Not Now"', ios)
+
+    def test_optional_enrollment_decline_does_not_satisfy_the_ios_gate(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8").replace(
+            '          - tapOn: "^Not now$"\n',
+            '          - tapOn:\n              text: "^Not now$"\n              optional: true\n', 1)
+        with self.assertRaises(AssertionError):
+            require_ios_enrollment_sequence(workflow)
+
+    def test_missing_enrollment_appearance_or_dismissal_does_not_satisfy_the_ios_gate(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        for predicate in ('visible', 'notVisible'):
+            removed = f'          - extendedWaitUntil:\n              {predicate}: "^Use device authentication for this account[?]$"\n              timeout: 30000\n'
+            with self.subTest(predicate=predicate), self.assertRaises(AssertionError):
+                require_ios_enrollment_sequence(workflow.replace(removed, '', 1))
 
     def test_both_native_flows_open_the_real_admin_persona_picker(self):
         """After signing in as a pharmacist, admin is a persona option, not the landing screen."""
