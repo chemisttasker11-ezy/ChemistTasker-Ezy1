@@ -73,6 +73,22 @@ class CancellationOccurrence(models.Model):
                                                name='cancel_active_assignment')]
 
 
+class CancellationActionQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        # Django's deletion collector clears a nullable actor FK. It must not
+        # change the retained original identity, reason or decision snapshots.
+        if kwargs and all(key in ('actor', 'actor_id') and value is None for key, value in kwargs.items()):
+            return super().update(**kwargs)
+        raise ValidationError('Cancellation action history cannot be rewritten.')
+
+    def delete(self):
+        raise ValidationError('Cancellation action history is permanent.')
+
+    def _redact_private_evidence(self):
+        """Only the audited retention service calls this one-way removal."""
+        return super().update(private_evidence='')
+
+
 class CancellationAction(models.Model):
     case = models.ForeignKey(BookingCancellation, on_delete=models.PROTECT, related_name='actions')
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
@@ -85,6 +101,7 @@ class CancellationAction(models.Model):
     before = models.JSONField(default=dict)
     after = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
+    objects = CancellationActionQuerySet.as_manager()
 
     class Meta:
         app_label = 'shifts'

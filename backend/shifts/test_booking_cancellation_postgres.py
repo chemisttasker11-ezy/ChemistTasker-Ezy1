@@ -5,7 +5,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.db import close_old_connections, connection, connections, transaction
+from django.db import close_old_connections, connection, connections, transaction, DatabaseError
 from django.test import TransactionTestCase
 
 from client_profile.characterization_support import client_for
@@ -101,3 +101,17 @@ class CancellationConcurrencyTests(CancellationFixture, TransactionTestCase):
         self.assertEqual(status, 400, data)
         self.assertIn('preview_token', data)
         self.assertFalse(BookingCancellation.objects.exists())
+
+    def test_database_rejects_direct_action_rewrite_and_delete_but_allows_actor_anonymization(self):
+        case = self.cancel()
+        action = case.actions.get()
+        for statement in ('UPDATE shifts_cancellationaction SET summary = %s WHERE id = %s',
+                          'DELETE FROM shifts_cancellationaction WHERE id = %s'):
+            with self.assertRaises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
+                cursor.execute(statement, ['Changed', action.pk] if statement.startswith('UPDATE') else [action.pk])
+        with connection.cursor() as cursor:
+            cursor.execute('UPDATE shifts_cancellationaction SET actor_id = NULL WHERE id = %s', [action.pk])
+        action.refresh_from_db()
+        self.assertIsNone(action.actor_id)
+        self.assertEqual(action.original_actor_id, self.worker.pk)
+        self.assertEqual(action.summary, 'The confirmed booking was cancelled.')

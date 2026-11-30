@@ -28,7 +28,7 @@ from shifts.posting_drafts import PostingDraftDetailView, PostingDraftListView
 from shifts.agreement_views import BookingAgreementListView, BookingAgreementPdfView
 from shifts.withdrawal_views import WithdrawableOffersView
 from shifts.cancellation_views import (BookingCancellationsView, CancellationPreviewView,
-                                       CancellationCreateView, CancellationCaseView)
+                                       CancellationCreateView, CancellationCaseView, CancellationReferralView)
 
 
 discovery_router = DefaultRouter()
@@ -67,6 +67,7 @@ router.registry.extend(engagement_router.registry)
 
 urlpatterns = [
     path('booking-cancellations/', BookingCancellationsView.as_view(), name='booking-cancellations'),
+    path('booking-cancellation-referral/', CancellationReferralView.as_view(), name='booking-cancellation-referral'),
     path('booking-cancellations/<uuid:case_id>/', CancellationCaseView.as_view(), name='booking-cancellation-case'),
     path('shifts/<int:shift_id>/cancellation-preview/', CancellationPreviewView.as_view(), name='booking-cancellation-preview'),
     path('shifts/<int:shift_id>/cancellations/', CancellationCreateView.as_view(), name='booking-cancellation-create'),

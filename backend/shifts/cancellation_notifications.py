@@ -33,7 +33,7 @@ def authorize_support_alert(event):
         case = BookingCancellation.objects.filter(pk=case_id, support_due_at__lte=timezone.now()).first()
     except (ValueError, TypeError, ModelValidationError):
         return False
-    return bool(case and case.state not in ('resolved', 'declined') and due_key(case) == event.event_key
+    return bool(case and case.state != 'declined' and due_key(case) == event.event_key
                 and event.action_url == support_url(case))
 
 
@@ -45,10 +45,10 @@ def emit_due_support_reminders(*, now=None):
         | Q(groups__permissions__content_type__app_label='shifts', groups__permissions__codename='change_bookingcancellation')
     ).values_list('pk', flat=True).distinct())
     count = 0
-    ids = BookingCancellation.objects.filter(support_due_at__lte=now).exclude(state__in=('resolved', 'declined')).values_list('pk', flat=True)
+    ids = BookingCancellation.objects.filter(support_due_at__lte=now).exclude(state='declined').values_list('pk', flat=True)
     for case_id in ids.iterator():
         with transaction.atomic():
-            case = BookingCancellation.objects.select_for_update().filter(pk=case_id, support_due_at__lte=now).exclude(state__in=('resolved', 'declined')).first()
+            case = BookingCancellation.objects.select_for_update().filter(pk=case_id, support_due_at__lte=now).exclude(state='declined').first()
             if case:
                 emit_alert(event_key=due_key(case), kind='booking_cancellation_support_due', recipient_ids=reviewers,
                            action_url=support_url(case))
@@ -64,7 +64,8 @@ def authorize_match_alert(event):
         prefix, case_id = event.event_key.split(':')
         if prefix != 'cancellation-match':
             return False
-        case = BookingCancellation.objects.select_related('shift').filter(pk=case_id, platform_remedy='repost_credit').first()
+        case = BookingCancellation.objects.select_related('shift').filter(pk=case_id,
+            platform_remedy__in=('repost_credit', 'repost_pills', 'no_show_repost')).first()
     except (ValueError, TypeError, ModelValidationError):
         return False
     if (not case or not case.shift_id or not event.user.is_active or event.user_id == case.worker_id

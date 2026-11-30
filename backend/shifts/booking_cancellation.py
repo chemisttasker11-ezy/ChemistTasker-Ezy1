@@ -20,7 +20,8 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from organizations.access import user_can_manage_pharmacy
 from shifts.booking import lock_booking_offers, lock_booking_workers
 from shifts.cancellation_models import BookingCancellation, CancellationAction, CancellationOccurrence
-from shifts.cancellation_policy import POLICY_VERSION, confirmed_outside_assignment, occurrence_financial_facts
+from shifts.cancellation_policy import (POLICY_VERSION, confirmed_outside_assignment, cancellable_posted_assignment,
+                                        occurrence_financial_facts, occurrence_time_facts)
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import shift_manager_recipients
 from shifts.cancellation_port import cancellation_services
@@ -46,7 +47,7 @@ def request_uuid(value):
 
 
 def actor_party(actor, shift, worker_id, *, party=None):
-    if not actor.is_active:
+    if not actor.is_active or getattr(actor, 'deleted_at', None):
         raise PermissionDenied()
     allowed = []
     if actor.pk == worker_id:
@@ -65,7 +66,7 @@ def actor_party(actor, shift, worker_id, *, party=None):
 
 
 def case_access(actor, case):
-    return bool(actor.is_active and (case.worker_id == actor.pk or
+    return bool(actor.is_active and not getattr(actor, 'deleted_at', None) and (case.worker_id == actor.pk or
         (case.pharmacy_id and user_can_manage_pharmacy(actor, case.pharmacy))))
 
 
@@ -89,8 +90,8 @@ def _preview(actor, shift, rows, *, party=None, kind='cancel', now=None):
     acting_party = actor_party(actor, shift, rows[0].user_id, party=party)
     if kind not in ('cancel', 'mutual', 'no_show'):
         raise ValidationError({'kind': 'Choose a supported cancellation or incident type.'})
-    if any(row.cover_released_at or not confirmed_outside_assignment(row) for row in rows):
-        raise ValidationError({'detail': 'Only current confirmed outside bookings use this cancellation workflow.'})
+    if any(row.cover_released_at or not cancellable_posted_assignment(row) for row in rows):
+        raise ValidationError({'detail': 'Only current confirmed posted assignments use this cancellation workflow.'})
     facts = [{**occurrence_financial_facts(row, now), 'terms_fingerprint': _hash(row.engagement_terms_snapshot)}
              for row in rows]
     if kind == 'no_show' and (acting_party != 'pharmacy' or any(
@@ -140,7 +141,16 @@ def _action(case, actor, kind, summary, *, key=None, evidence='', before=None):
     return action
 
 
-def _release(case, rows, *, now):
+def _return_pills(case, *, now):
+    pills = cancellation_services().return_cancelled_booking_pills(case)
+    if pills['returned'] or pills['review_required']:
+        case.snapshot['pill_return'] = pills
+        case.platform_remedy = 'pills_review' if pills['review_required'] else 'pills_returned'
+        if pills['review_required']:
+            case.support_due_at = min(case.support_due_at, now + timedelta(days=5)) if case.support_due_at else now + timedelta(days=5)
+
+
+def _release(case, rows, *, now, provisional=False):
     for row in rows:
         if row.cover_released_at:
             raise ValidationError({'detail': 'The booking changed. Refresh before confirming cancellation.'})
@@ -158,10 +168,16 @@ def _release(case, rows, *, now):
         case.fee_amount = 0
         case.fee_state = 'waived'
         case.incident_state = 'waived'
-    elif case.initiator == 'worker' or case.kind == 'no_show':
+    elif any(row.get('booking_kind', 'BOOKING') == 'BOOKING' for row in case.snapshot['occurrences']) and (
+            case.initiator == 'worker' or case.kind == 'no_show'):
         case.incident_state = 'pending' if _qualifying_late_public_occurrence(case) else 'none'
         case.support_due_at = now + timedelta(days=5) if case.incident_state == 'pending' else None
         case.platform_remedy = 'choice_required'
+    if provisional:
+        case.state, case.fee_state, case.platform_remedy = 'response_due', 'review', 'no_show_pending'
+    else:
+        _return_pills(case, now=now)
+    cancellation_services().release_paid_reservations(case.shift_id)
     case.save()
 
 
@@ -179,14 +195,10 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
     rows = _assignments(shift, ids)
     acting_party = actor_party(actor, shift, rows[0].user_id, party=party)
     fingerprint = _hash({'shift': shift_id, 'ids': ids, 'kind': kind, 'party': acting_party, 'reason': reason})
-    existing = BookingCancellation.objects.filter(original_actor_id=actor.pk, request_key=key).first()
-    if existing:
-        if existing.request_fingerprint != fingerprint or not case_access(actor, existing):
-            raise ValidationError({'request_key': 'This key was already used for a different request.'})
-        return existing
     lock_booking_offers(shift, offer_ids={row.source_offer_id for row in rows if row.source_offer_id})
-    lock_booking_workers({rows[0].user_id, actor.pk})
+    lock_booking_workers({rows[0].user_id, actor.pk} | cancellation_services().cancellation_payer_ids(shift.pk))
     actor = type(actor).objects.get(pk=actor.pk)
+    actor_party(actor, shift, rows[0].user_id, party=acting_party)
     existing = BookingCancellation.objects.filter(original_actor_id=actor.pk, request_key=key).first()
     if existing:
         if existing.request_fingerprint != fingerprint or not case_access(actor, existing):
@@ -237,14 +249,8 @@ def account_booking_obligations(user):
     ).select_related('shift__pharmacy', 'source_offer', 'slot').order_by('pk')
     result = []
     for row in rows:
-        from shifts.occurrences import assignment_occurrence
-        from datetime import date, time
-        from zoneinfo import ZoneInfo
-        occurrence = assignment_occurrence(row)
-        end = datetime.combine(date.fromisoformat(occurrence['date']), time.fromisoformat(occurrence['end_time']),
-                               ZoneInfo(occurrence['timezone']))
-        if occurrence['end_time'] <= occurrence['start_time']:
-            end += timedelta(days=1)
+        occurrence = occurrence_time_facts(row)
+        end = datetime.fromisoformat(occurrence['end_at'])
         if end <= now:
             continue
         result.append({**occurrence, 'shift_id': row.shift_id, 'pharmacy_id': row.shift.pharmacy_id,
@@ -272,10 +278,12 @@ def lock_cancellation_case(case_id, actor=None):
         raise NotFound()
     if existing.shift_id:
         shift = Shift.objects.select_for_update().get(pk=existing.shift_id)
+        existing = BookingCancellation.objects.get(pk=case_id)
         ids = list(existing.occurrences.values_list('original_assignment_id', flat=True))
         rows = list(ShiftSlotAssignment.objects.filter(shift=shift, pk__in=ids))
         lock_booking_offers(shift, offer_ids={row.source_offer_id for row in rows if row.source_offer_id})
-        lock_booking_workers({value for value in (existing.worker_id, actor.pk if actor else None) if value})
+        lock_booking_workers({value for value in (existing.worker_id, existing.replacement_worker_id, actor.pk if actor else None) if value}
+                             | cancellation_services().cancellation_payer_ids(shift.pk))
     return BookingCancellation.objects.select_for_update(of=('self',)).select_related('shift__pharmacy', 'pharmacy').get(pk=case_id)
 
 
@@ -374,26 +382,72 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
         raise ValidationError({'evidence': 'Record the disputed evidence before waiving the fee.'})
     before = audit_state(case)
     if outcome == 'reject_no_show':
-        if case.kind != 'no_show' or case.cancelled_at:
-            raise ValidationError({'detail': 'Only an unconfirmed no-show may be rejected.'})
-        case.occurrences.update(active=False)
+        if case.kind != 'no_show':
+            raise ValidationError({'detail': 'Only a reported no-show may be rejected.'})
+        if not case.cancelled_at:
+            case.occurrences.update(active=False)
+        else:
+            # A replacement may already own the released occurrence. Do not
+            # silently reinstate a conflicting booking or erase the old work.
+            case.platform_remedy = 'no_show_review'
         case.fee_amount, case.fee_state, case.incident_state = 0, 'waived', 'waived'
     else:
         if not case.cancelled_at:
             rows = _assignments(case.shift, list(case.occurrences.values_list('original_assignment_id', flat=True)), lock=True)
             _release(case, rows, now=now)
+        elif case.kind == 'no_show' and case.platform_remedy in ('no_show_pending', 'no_show_repost'):
+            case.platform_remedy = 'choice_required'
+            _return_pills(case, now=now)
+        if case.kind == 'no_show' and outcome == 'uphold' and not case.invoice_id:
+            case.fee_state = 'assessed'
         if outcome == 'waive':
             case.fee_amount, case.fee_state, case.incident_state = 0, 'waived', 'waived'
-        elif case.kind != 'mutual' and (case.initiator == 'worker' or case.kind == 'no_show') and _qualifying_late_public_occurrence(case):
+        elif case.kind != 'mutual' and not case.actions.filter(kind='replacement_waived').exists() \
+                and (case.initiator == 'worker' or case.kind == 'no_show') and _qualifying_late_public_occurrence(case):
             case.incident_state = 'counted'
     case.state, case.resolved_at, case.resolution_summary = 'resolved', now, summary
     if case.invoice_id and Decimal(case.invoice.source_snapshot.get('fee_amount', case.fee_amount)) != case.fee_amount:
         # A support outcome never silently rewrites an issued or paid invoice.
         # Its issuer reviews the existing M6 document/payment revision history.
         case.fee_state = 'review'
-    case.appeal_until, case.support_due_at = now + timedelta(days=14), None
+    case.appeal_until = now + timedelta(days=14)
+    case.support_due_at = (case.support_due_at or now + timedelta(days=5)) \
+        if case.platform_remedy.endswith('_review') or case.fee_state == 'review' else None
     case.save()
     _action(case, actor, action_kind, summary, key=request_key, before=before)
+    if case.worker_id:
+        cancellation_services().notify_reliability_warning(case.worker_id, now=now)
+    return case
+
+
+@transaction.atomic
+def release_no_show_for_cover(actor, *, case_id, request_key, attested, now=None):
+    """GM15-16: explicit operational release, separate from a no-show verdict.
+
+    No automatic numeric no-show cutoff or missing-clock inference is used.
+    The manager attests after the booked start; 48-hour response and financial
+    review remain in force. The unresolved automatic cutoff is a policy gate.
+    """
+    now = now or timezone.now()
+    case = lock_cancellation_case(case_id, actor)
+    actor = type(actor).objects.get(pk=actor.pk)
+    if not case.shift_id or actor_party(actor, case.shift, case.worker_id, party='pharmacy') != 'pharmacy':
+        raise PermissionDenied()
+    if attested is not True:
+        raise ValidationError({'attested': 'Confirm that you checked the reported absence and need replacement cover.'})
+    summary = 'The pharmacy confirmed the reported absence and released the occurrence for cover. The no-show remains under review.'
+    if _repeat_action(case, actor, request_key, 'no_show_cover', summary):
+        return case
+    if case.kind != 'no_show' or case.cancelled_at or case.state not in ('response_due', 'disputed'):
+        raise ValidationError({'detail': 'This report is not awaiting an operational release.'})
+    if any(datetime.fromisoformat(row['start_at']) > now for row in case.snapshot['occurrences']):
+        raise ValidationError({'detail': 'The booked start has not passed.'})
+    before, previous_state, support_due = audit_state(case), case.state, case.support_due_at
+    rows = _assignments(case.shift, list(case.occurrences.values_list('original_assignment_id', flat=True)), lock=True)
+    _release(case, rows, now=now, provisional=True)
+    case.state, case.support_due_at = previous_state, support_due
+    case.save(update_fields=['state', 'support_due_at', 'updated_at'])
+    _action(case, actor, 'no_show_cover', summary, key=request_key, before=before)
     return case
 
 
@@ -440,4 +494,26 @@ def prepare_cancellation_invoice(actor, *, case_id, request_key):
     before = audit_state(case)
     cancellation_services().prepare_cancellation_invoice(case, actor=actor)
     _action(case, actor, 'invoice_draft', summary, key=request_key, before=before)
+    return case
+
+
+@transaction.atomic
+def redact_case_evidence(actor, *, case_id, reason, request_key):
+    """Approved privacy/retention removal preserves permanent decision facts.
+
+    There is deliberately no participant endpoint for evidence erasure. The
+    audited support retention workflow must supply its reviewed reason.
+    """
+    case = lock_cancellation_case(case_id, actor)
+    actor = type(actor).objects.get(pk=actor.pk)
+    if not actor.is_active or not actor.is_staff or not actor.has_perm('shifts.change_bookingcancellation'):
+        raise PermissionDenied('Support case permission is required.')
+    reason = str(reason or '').strip()
+    if not reason or len(reason) > 1000:
+        raise ValidationError({'reason': 'Record the approved retention reason.'})
+    summary = f'Private evidence removed under the approved retention policy: {reason}'
+    if _repeat_action(case, actor, request_key, 'evidence_redacted', summary):
+        return case
+    case.actions.exclude(private_evidence='')._redact_private_evidence()
+    _action(case, actor, 'evidence_redacted', summary, key=request_key, before=audit_state(case))
     return case

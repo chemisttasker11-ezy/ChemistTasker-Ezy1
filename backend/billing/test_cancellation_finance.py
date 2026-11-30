@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from billing.models import ShiftPayment, FulfillmentCheckout, FulfillmentReservation
-from billing.cancellation_finance import retry_cancellation_refund
+from billing.cancellation_finance import retry_cancellation_refund, settle_due_repost
 from shifts.booking_cancellation import choose_platform_remedy, prepare_cancellation_invoice, resolve_cancellation_case, submit_case_response
 from shifts.models import SuspensionRepostCredit
 from shifts.test_booking_cancellation import CancellationFixture
@@ -125,3 +125,101 @@ class CancellationFinanceTests(CancellationFixture, TestCase):
         self.assertEqual(invoice.total, Decimal('72.00'))
         self.assertEqual(case.fee_state, 'review')
         self.assertEqual(case.incident_state, 'waived')
+
+    def test_pharmacy_cancellation_releases_paid_reservation_without_refunding_platform_fee(self):
+        payment, attempt = self.paid()
+        case = self.cancel(actor=self.owner)
+        self.assertFalse(attempt.reservations.filter(active=True).exists())
+        self.assertEqual(case.platform_remedy, 'not_requested')
+        payment.refresh_from_db()
+        self.assertEqual(payment.refunded_amount_aud, 0)
+
+    def test_unfilled_urgent_repost_requests_one_full_refund_after_end_and_invalidates_unused_credit(self):
+        self.paid()
+        case = self.cancel()
+        choose_platform_remedy(self.owner, case_id=case.pk, remedy='repost', request_key=uuid4())
+        after = self.now + timedelta(days=2)
+        with patch('billing.payment_events.stripe.Refund.create') as provider:
+            self.assertEqual(settle_due_repost(case.pk, now=after), 'refund_pending')
+            self.assertEqual(settle_due_repost(case.pk, now=after), 'refund_pending')
+            provider.assert_not_called()
+        self.assertEqual(case.actions.filter(kind='repost_settled').count(), 1)
+        from billing.posted_trial import _replacement_credits
+        credits, _ = _replacement_credits(self.shift, [self.assignment.source_offer])
+        self.assertEqual(credits, [])
+
+    def test_completed_replacement_retains_original_fee_but_unreviewed_no_show_does_not(self):
+        from shifts.models import ShiftOffer, ShiftSlotAssignment
+        from shifts.booking_cancellation import cancellation_preview, request_cancellation
+        self.paid()
+        case = self.cancel()
+        choose_platform_remedy(self.owner, case_id=case.pk, remedy='repost', request_key=uuid4())
+        candidate = type(self.worker).objects.create_user(email='replacement@example.test', role='PHARMACIST')
+        offer = ShiftOffer.objects.create(shift=self.shift, slot=self.assignment.slot, user=candidate, status='ACCEPTED')
+        row = ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.assignment.slot, slot_date=self.assignment.slot_date,
+            user=candidate, source_offer=offer, unit_rate=self.assignment.unit_rate,
+            engagement_terms_snapshot=self.assignment.engagement_terms_snapshot, engagement_terms_accepted_at=self.now)
+        after = self.now + timedelta(days=2)
+        preview = cancellation_preview(self.owner, shift_id=self.shift.pk, assignment_ids=[row.pk], kind='no_show', now=after)
+        report = request_cancellation(self.owner, shift_id=self.shift.pk, assignment_ids=[row.pk], kind='no_show',
+            reason='Reported absence', request_key=uuid4(), preview_token=preview['preview_token'], now=after)
+        self.assertEqual(settle_due_repost(case.pk, now=after), 'repost_review')
+        self.assertEqual(report.state, 'response_due')
+
+    def test_completed_replacement_needs_no_optional_attendance_stamp(self):
+        from shifts.models import ShiftOffer, ShiftSlotAssignment
+        self.paid()
+        case = self.cancel()
+        choose_platform_remedy(self.owner, case_id=case.pk, remedy='repost', request_key=uuid4())
+        candidate = type(self.worker).objects.create_user(email='replacement-done@example.test', role='PHARMACIST')
+        offer = ShiftOffer.objects.create(shift=self.shift, slot=self.assignment.slot, user=candidate, status='ACCEPTED')
+        ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.assignment.slot, slot_date=self.assignment.slot_date,
+            user=candidate, source_offer=offer, unit_rate=self.assignment.unit_rate,
+            engagement_terms_snapshot=self.assignment.engagement_terms_snapshot, engagement_terms_accepted_at=self.now)
+        self.assertEqual(settle_due_repost(case.pk, now=self.now + timedelta(days=2)), 'repost_completed')
+
+    def seed_pill_payment(self):
+        from rewards.models import PillLedgerEntry
+        from rewards.services import seed_default_reward_rules, _create_ledger_entry, spend_pills_for_shift_post
+        seed_default_reward_rules()
+        _create_ledger_entry(user=self.owner, rule=None, entry_type=PillLedgerEntry.EntryType.ADJUSTMENT,
+            source=PillLedgerEntry.Source.MANUAL, amount=1000, idempotency_key=f'synthetic-credit:{self.owner.pk}')
+        return spend_pills_for_shift_post(user=self.owner, shift=self.shift, offer=self.assignment.source_offer)
+
+    def test_cancellation_returns_original_pills_once_despite_later_price_change_without_extra_free_credit(self):
+        from rewards.models import PillLedgerEntry
+        from rewards.services import get_pill_balance
+        debit = self.seed_pill_payment()
+        debit.rule.pill_amount = 999
+        debit.rule.save(update_fields=['pill_amount'])
+        key = uuid4()
+        case = self.cancel(key=key)
+        self.assertEqual(case.platform_remedy, 'pills_returned')
+        self.assertEqual(get_pill_balance(self.owner), 1000)
+        entry = PillLedgerEntry.objects.get(entry_type='REVERSAL')
+        self.assertEqual(entry.delta, -debit.delta)
+        self.assertEqual(entry.metadata['original_debit_id'], debit.pk)
+        with self.assertRaises(ValidationError):
+            choose_platform_remedy(self.owner, case_id=case.pk, remedy='refund', request_key=uuid4())
+        case = choose_platform_remedy(self.owner, case_id=case.pk, remedy='repost', request_key=uuid4())
+        self.assertEqual(case.platform_remedy, 'repost_pills')
+        self.assertFalse(SuspensionRepostCredit.objects.exists())
+        from rewards.cancellation import return_cancelled_booking_pills
+        return_cancelled_booking_pills(case)
+        self.assertEqual(PillLedgerEntry.objects.filter(entry_type='REVERSAL').count(), 1)
+
+    def test_partial_offer_pills_return_waits_until_all_its_dates_are_cancelled(self):
+        from rewards.models import PillLedgerEntry
+        from rewards.services import get_pill_balance
+        later = self.book(self.now + timedelta(days=4))
+        later.source_offer = self.assignment.source_offer
+        later.save(update_fields=['source_offer'])
+        debit = self.seed_pill_payment()
+        first = self.cancel()
+        self.assertEqual(first.platform_remedy, 'pills_review')
+        self.assertEqual(get_pill_balance(self.owner), 1000 + debit.delta)
+        self.assertFalse(PillLedgerEntry.objects.filter(entry_type='REVERSAL').exists())
+        second = self.cancel(assignment=later)
+        self.assertEqual(second.platform_remedy, 'pills_returned')
+        self.assertEqual(get_pill_balance(self.owner), 1000)
+        self.assertEqual(PillLedgerEntry.objects.filter(entry_type='REVERSAL').count(), 1)

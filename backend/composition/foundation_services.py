@@ -10,6 +10,7 @@ from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
 from billing import subscription_grace, money_alerts
 from billing import cancellation_finance
+from billing import checkout_reservations
 from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
@@ -21,6 +22,7 @@ from pharmacy_hub import tag_alerts
 from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services, alerts as reward_alerts
+from rewards import cancellation as reward_cancellation
 from onboarding import credential_alerts
 from onboarding.credential_scope_port import CredentialNoticeScopes, configure_credential_notice_scopes
 from composition import credential_scopes
@@ -68,10 +70,15 @@ def configure_foundation_services():
         request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
         prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
         reliability_summary=_live(reliability, 'reliability_summary'),
+        cancellation_payer_ids=_live(reward_cancellation, 'cancellation_payer_ids'),
+        return_cancelled_booking_pills=_live(reward_cancellation, 'return_cancelled_booking_pills'),
+        release_paid_reservations=_live(checkout_reservations, 'release_cancelled_paid_work'),
+        notify_reliability_warning=_live(reliability, 'notify_reliability_warning'),
     ))
     configure_alert_delivery_policy('booking_cancellation_update', _live(booking_cancellation, 'authorize_cancellation_alert'))
     configure_alert_delivery_policy('booking_cancellation_support_due', _live(cancellation_notifications, 'authorize_support_alert'))
     configure_alert_delivery_policy('urgent_replacement_match', _live(cancellation_notifications, 'authorize_match_alert'))
+    configure_alert_delivery_policy('booking_reliability_warning', _live(reliability, 'authorize_reliability_warning'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),

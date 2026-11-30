@@ -401,7 +401,8 @@ class PostedBookingPolicyTests(TestCase):
         )
 
         self.assertEqual(cancel_upcoming_assignments(self.worker), {'cancelled': [
-            {'id': self.shift.pk, 'date': self.slot.date.isoformat(), 'pharmacy': self.pharmacy.name},
+            {'id': self.shift.pk, 'date': self.slot.date.isoformat(), 'pharmacy': self.pharmacy.name,
+             'pharmacy_id': self.pharmacy.pk},
         ], 'retained': []})
         self.assertFalse(ShiftSlotAssignment.objects.filter(pk=assignment.pk).exists())
         self.offer.refresh_from_db()

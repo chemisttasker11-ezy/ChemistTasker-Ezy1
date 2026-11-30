@@ -39,8 +39,20 @@ def confirmed_outside_assignment(assignment):
                  (not offer and assignment.engagement_terms_accepted_at)))
 
 
-def occurrence_financial_facts(assignment, now):
-    """Read accepted amounts only; never reprice an agreed shift from live rates."""
+def own_team_post_assignment(assignment):
+    """Final plan 1b: an own-team post is internal, even with an offer FK."""
+    terms, offer = assignment.engagement_terms_snapshot or {}, assignment.source_offer
+    return bool(not assignment.shift.is_roster_container and terms.get('booking_source') == 'STAFF'
+                and offer and offer.status == 'ACCEPTED' and offer.user_id == assignment.user_id
+                and offer.shift_id == assignment.shift_id)
+
+
+def cancellable_posted_assignment(assignment):
+    return confirmed_outside_assignment(assignment) or own_team_post_assignment(assignment)
+
+
+def occurrence_time_facts(assignment):
+    """Accepted occurrence times, including accepted amendments, without pay."""
     row = assignment_occurrence(assignment)
     terms = assignment.engagement_terms_snapshot or {}
     amendments = terms.get('agreed_booking_changes') or {}
@@ -50,6 +62,26 @@ def occurrence_financial_facts(assignment, now):
     zone = ZoneInfo(row['timezone'])
     start_at = datetime.combine(day, start, zone)
     end_at = datetime.combine(day + (timedelta(days=1) if end <= start else timedelta()), end, zone)
+    return {**row, 'start_time': start.isoformat(), 'end_time': end.isoformat(),
+            'start_at': start_at.isoformat(), 'end_at': end_at.isoformat()}
+
+
+def occurrence_financial_facts(assignment, now):
+    """Read accepted amounts only; never reprice an agreed shift from live rates."""
+    row = occurrence_time_facts(assignment)
+    terms = assignment.engagement_terms_snapshot or {}
+    amendments = terms.get('agreed_booking_changes') or {}
+    start_at, end_at = datetime.fromisoformat(row['start_at']), datetime.fromisoformat(row['end_at'])
+    source = {**row, 'shift_id': assignment.shift_id, 'source_offer_id': assignment.source_offer_id,
+              'source_visibility': terms.get('source_visibility'), 'booking_source': terms.get('booking_source'),
+              'within_72_hours': start_at.astimezone(utc.utc) - now.astimezone(utc.utc) <= timedelta(hours=72),
+              'terms_accepted_at': assignment.engagement_terms_accepted_at.isoformat()
+                  if assignment.engagement_terms_accepted_at else None}
+    if own_team_post_assignment(assignment):
+        # Internal payroll remains with the pharmacy. No wage estimate is
+        # required to release an own-team posting without cancellation pay.
+        return {**source, 'booking_kind': 'OWN_TEAM_POSTING', 'rate': None, 'agreed_pay': None,
+                'fee_percent': 0, 'fee_amount': '0.00'}
     occurrence = next((item for item in terms.get('occurrences') or []
                        if str(item.get('slot_id')) == str(assignment.slot_id)
                        and str(item.get('date')) == row['date']), {})
@@ -71,11 +103,6 @@ def occurrence_financial_facts(assignment, now):
         raise ValidationError({'detail': 'The accepted break duration needs support review.'})
     wages = ((seconds - break_seconds) / 3600 * rate).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
     percent = fee_percent(start_at, now)
-    return {**row, 'shift_id': assignment.shift_id, 'source_offer_id': assignment.source_offer_id,
-            'start_at': start_at.isoformat(), 'end_at': end_at.isoformat(),
+    return {**source, 'booking_kind': 'BOOKING',
             'rate': str(rate), 'agreed_pay': str(wages), 'fee_percent': percent,
-            'fee_amount': str((wages * percent / 100).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)),
-            'source_visibility': terms.get('source_visibility'), 'booking_source': terms.get('booking_source'),
-            'within_72_hours': start_at.astimezone(utc.utc) - now.astimezone(utc.utc) <= timedelta(hours=72),
-            'terms_accepted_at': assignment.engagement_terms_accepted_at.isoformat()
-                if assignment.engagement_terms_accepted_at else None}
+            'fee_amount': str((wages * percent / 100).quantize(Decimal('.01'), rounding=ROUND_HALF_UP))}

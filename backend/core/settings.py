@@ -388,6 +388,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "billing.tasks.retry_booking_cancellation_refunds",
         "schedule": 300.0,
     },
+    "settle-booking-cancellation-reposts": {
+        "task": "billing.tasks.settle_booking_cancellation_reposts",
+        "schedule": 300.0,
+    },
     "recover-clashing-intents-every-five-minutes": {
         "task": "shifts.tasks.recover_clashing_intents",
         "schedule": 300.0,

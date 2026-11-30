@@ -47,3 +47,31 @@ def reliability_summary(worker_id, *, now=None):
             'pending_reviews': BookingCancellation.objects.filter(worker_id=worker_id,
                 public_origin=True, incident_state='pending').count(),
             'restriction': None}
+
+
+def public_reliability_summary(worker_id, *, now=None):
+    """GM15-42: reviewed aggregate counts, separate from stars and private cases."""
+    from ratings.policy import completed_posted_assignments, occurrence_key
+    summary = reliability_summary(worker_id, now=now)
+    return {'qualifying_incidents': summary['qualifying_incidents'], 'warning_active': summary['warning_active'],
+            'completed_bookings': len({occurrence_key(row) for row in completed_posted_assignments(user_id=worker_id, now=now)})}
+
+
+def _warning_key(worker_id, summary):
+    return f'reliability-warning:{worker_id}:{summary["warning_since"]}'
+
+
+def notify_reliability_warning(worker_id, *, now=None):
+    from notifications.alerts import emit_alert
+    summary = reliability_summary(worker_id, now=now)
+    if summary['warning_active']:
+        emit_alert(event_key=_warning_key(worker_id, summary), kind='booking_reliability_warning',
+            recipient_ids=[worker_id], action_url='/dashboard/booking-cancellations/')
+
+
+def authorize_reliability_warning(event):
+    if not event.user.is_active or getattr(event.user, 'deleted_at', None):
+        return False
+    summary = reliability_summary(event.user_id)
+    return (summary['warning_active'] and event.event_key == _warning_key(event.user_id, summary)
+            and event.action_url == '/dashboard/booking-cancellations/')

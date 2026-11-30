@@ -82,14 +82,14 @@ def release_cancelled_booking(instance, case, *, at):
     still runs payroll source invalidation and locked-timesheet protection.
     """
     from django.db.models import Model
-    from shifts.cancellation_policy import confirmed_outside_assignment
+    from shifts.cancellation_policy import cancellable_posted_assignment
 
     def guard(row):
         previous = type(row).objects.get(pk=row.pk)
         if (case.shift_id != row.shift_id or case.worker_id != row.user_id
                 or case.kind not in ('cancel', 'mutual', 'no_show')
                 or not case.occurrences.filter(original_assignment_id=row.pk, active=True).exists()
-                or previous.cover_released_at or not confirmed_outside_assignment(previous)):
+                or previous.cover_released_at or not cancellable_posted_assignment(previous)):
             raise ValidationError('A current recorded posted-booking cancellation is required.')
         if any(_normalized(row, field, getattr(previous, field)) != _normalized(row, field, getattr(row, field))
                for field in SETTLEMENT_FIELDS if field != 'cover_released_at'):

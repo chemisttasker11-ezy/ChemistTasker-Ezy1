@@ -10,6 +10,13 @@ class CancellationServices:
     request_platform_remedy: Callable
     prepare_cancellation_invoice: Callable
     reliability_summary: Callable
+    cancellation_payer_ids: Callable
+    return_cancelled_booking_pills: Callable
+    release_paid_reservations: Callable
+    notify_reliability_warning: Callable
+    # Bound to M13's canonical current-audience resolver during integration.
+    # A signed referral token is never permission by itself.
+    referral_visible: Callable = lambda shift, actor: False
 
 
 _services = None

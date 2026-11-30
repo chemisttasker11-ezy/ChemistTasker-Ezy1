@@ -96,6 +96,95 @@ class CancellationTests(CancellationFixture, TestCase):
         self.assertEqual(BookingCancellation.objects.count(), 1)
         self.assertEqual(CancellationAction.objects.count(), 1)
 
+    def test_revoked_stale_actor_cannot_replay_a_successful_request(self):
+        key = uuid4()
+        self.cancel(key=key)
+        type(self.worker).objects.filter(pk=self.worker.pk).update(is_active=False)
+        with self.assertRaises(PermissionDenied):
+            request_cancellation(self.worker, shift_id=self.shift.pk, assignment_ids=[self.assignment.pk],
+                request_key=key, preview_token='old-token', reason='Unable to attend', now=self.now)
+
+    def test_own_team_post_has_no_fee_or_incident_for_either_party_or_mutual(self):
+        for index, (actor, kind) in enumerate(((self.worker, 'cancel'), (self.owner, 'cancel'), (self.worker, 'mutual'))):
+            with self.subTest(actor=actor.pk, kind=kind):
+                row = self.book(self.now + timedelta(hours=1 + index), source='STAFF', visibility='FULL_PART_TIME')
+                row.engagement_terms_snapshot['acceptance_required'] = False
+                row.engagement_kind = 'STAFF_EMPLOYMENT'
+                row.save(update_fields=['engagement_terms_snapshot', 'engagement_kind'])
+                case = self.cancel(actor=actor, assignment=row, kind=kind)
+                if kind == 'mutual':
+                    case = respond_to_mutual(self.owner, case_id=case.pk, agree=True, request_key=uuid4(), now=self.now)
+                row.refresh_from_db()
+                self.assertIsNotNone(row.cover_released_at)
+                self.assertEqual(case.fee_amount, 0)
+                self.assertIn(case.incident_state, ('none', 'waived'))
+                self.assertFalse(case.public_origin)
+                self.assertEqual(case.platform_remedy, 'not_requested')
+                self.assertEqual(case.snapshot['occurrences'][0]['booking_kind'], 'OWN_TEAM_POSTING')
+                with self.assertRaises(ValidationError):
+                    choose_platform_remedy(self.owner, case_id=case.pk, remedy='repost', request_key=uuid4())
+
+    def test_finished_occurrence_is_reportable_for_current_manager_only(self):
+        row = self.book(self.now - timedelta(days=2))
+        manager = client_for(self.owner).get('/api/v1/booking-cancellations/').data
+        worker = client_for(self.worker).get('/api/v1/booking-cancellations/').data
+        entry = next(item for item in manager['bookings'] if item['assignment_id'] == row.pk)
+        self.assertFalse(entry['can_cancel'])
+        self.assertTrue(entry['can_report_no_show'])
+        self.assertNotIn(row.pk, [item['assignment_id'] for item in worker['bookings']])
+
+    def test_manager_can_release_reported_no_show_for_cover_while_response_and_money_stay_under_review(self):
+        from shifts.booking_cancellation import release_no_show_for_cover, prepare_cancellation_invoice
+        after = self.now + timedelta(hours=24)
+        case = self.cancel(actor=self.owner, kind='no_show', now=after)
+        deadline, due = case.response_due_at, case.support_due_at
+        with self.assertRaises(ValidationError):
+            release_no_show_for_cover(self.owner, case_id=case.pk, request_key=uuid4(), attested=False, now=after)
+        case = release_no_show_for_cover(self.owner, case_id=case.pk, request_key=uuid4(), attested=True, now=after)
+        self.assignment.refresh_from_db()
+        self.assertIsNotNone(self.assignment.cover_released_at)
+        self.assertEqual((case.state, case.fee_state, case.incident_state), ('response_due', 'review', 'pending'))
+        self.assertEqual((case.response_due_at, case.support_due_at), (deadline, due))
+        with self.assertRaises(ValidationError):
+            prepare_cancellation_invoice(self.owner, case_id=case.pk, request_key=uuid4())
+        with self.assertRaises(ValidationError):
+            choose_platform_remedy(self.owner, case_id=case.pk, remedy='refund', request_key=uuid4())
+        case = submit_case_response(self.worker, case_id=case.pk, kind='response', message='I attended; please review',
+            request_key=uuid4(), now=after + timedelta(hours=1))
+        case = resolve_cancellation_case(self.support, case_id=case.pk, outcome='reject_no_show',
+            summary='Report rejected after review', request_key=uuid4(), now=after + timedelta(hours=2))
+        self.assertEqual((case.fee_amount, case.incident_state, case.platform_remedy), (0, 'waived', 'no_show_review'))
+        self.assertIsNotNone(case.support_due_at)
+        self.assignment.refresh_from_db()
+        self.assertIsNotNone(self.assignment.cover_released_at)
+
+    def test_account_preflight_uses_agreed_amended_overnight_end(self):
+        row = self.book(self.now - timedelta(hours=7), duration=6)
+        row.engagement_terms_snapshot['agreed_booking_changes'] = {
+            'start_time': str(row.slot.start_time),
+            'end_time': (self.now + timedelta(hours=4)).astimezone(ZoneInfo(self.pharmacy.timezone)).time().isoformat(),
+        }
+        row.save(update_fields=['engagement_terms_snapshot'])
+        result = account_booking_obligations(self.worker)
+        self.assertIn(row.pk, [item['assignment_id'] for item in result])
+
+    def test_action_queryset_cannot_rewrite_or_delete_and_retention_keeps_minimal_history(self):
+        from shifts.booking_cancellation import redact_case_evidence
+        case = self.cancel()
+        submit_case_response(self.worker, case_id=case.pk, kind='dispute', message='Please review',
+                             evidence='Private supporting proof', request_key=uuid4(), now=self.now)
+        actions = case.actions.all()
+        for mutate in (lambda: actions.update(summary='rewritten'), lambda: actions.delete(),
+                       lambda: actions.update(private_evidence='changed')):
+            with self.assertRaisesMessage(Exception, 'history'):
+                mutate()
+        with self.assertRaises(PermissionDenied):
+            redact_case_evidence(self.worker, case_id=case.pk, reason='Retention policy', request_key=uuid4())
+        before = list(actions.values('id', 'summary', 'before', 'after'))
+        redact_case_evidence(self.support, case_id=case.pk, reason='Retention policy', request_key=uuid4())
+        self.assertFalse(case.actions.exclude(private_evidence='').exists())
+        self.assertEqual(list(case.actions.exclude(kind='evidence_redacted').values('id', 'summary', 'before', 'after')), before)
+
     def test_changed_fee_boundary_requires_new_preview(self):
         start = datetime.fromisoformat(cancellation_preview(self.worker, shift_id=self.shift.pk,
             assignment_ids=[self.assignment.pk], now=self.now)['occurrences'][0]['start_at'])
@@ -289,3 +378,31 @@ class CancellationTests(CancellationFixture, TestCase):
         # Dropping below three in the rolling window does not clear the warning.
         self.assertTrue(reliability_summary(self.worker.pk, now=calendar_months(self.now, 6) + timedelta(days=1))['warning_active'])
         self.assertFalse(reliability_summary(self.worker.pk, now=calendar_months(current, 6))['warning_active'])
+
+    def test_public_reliability_is_separate_from_reviews_and_never_includes_pending_private_proof(self):
+        case = self.cancel()
+        submit_case_response(self.worker, case_id=case.pk, kind='dispute', message='Review the case',
+            evidence='Private medical proof', request_key=uuid4(), now=self.now)
+        response = client_for(self.other_owner).get('/api/v1/ratings/summary/',
+            {'target_type': 'worker', 'target_id': self.worker.pk})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['reliability'], {'qualifying_incidents': 0, 'warning_active': False, 'completed_bookings': 0})
+        self.assertNotIn('pending_reviews', response.data['reliability'])
+        self.assertNotIn('Private medical proof', str(response.data))
+        self.assertEqual(response.data['count'], 0)
+
+    def test_three_reviewed_cases_emit_one_private_warning_receipt(self):
+        from notifications.models import AlertEvent
+        from ratings.reliability import notify_reliability_warning, authorize_reliability_warning
+        for days in (20, 10, 0):
+            when = self.now - timedelta(days=days)
+            row = self.book(when + timedelta(hours=20))
+            case = self.cancel(assignment=row, now=when)
+            resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold', summary='Reviewed',
+                                     request_key=uuid4(), now=when)
+        notify_reliability_warning(self.worker.pk)
+        event = AlertEvent.objects.get(kind='booking_reliability_warning')
+        self.assertEqual(event.user_id, self.worker.pk)
+        self.assertTrue(authorize_reliability_warning(event))
+        with patch('django.utils.timezone.now', return_value=calendar_months(self.now, 6)):
+            self.assertFalse(authorize_reliability_warning(event))

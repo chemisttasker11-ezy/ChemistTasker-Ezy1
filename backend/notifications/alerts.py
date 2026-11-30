@@ -30,6 +30,7 @@ CATALOGUE = {
     'booking_confirmed': ('confirmations', True, 'A booking was confirmed'),
     'booking_cancellation_update': ('confirmations', True, 'A booking cancellation case was updated'),
     'booking_cancellation_support_due': ('moderation', True, 'A cancellation case needs a support response'),
+    'booking_reliability_warning': ('confirmations', True, 'Your public booking reliability needs attention'),
     'urgent_replacement_match': ('offers', False, 'An urgent replacement shift matches your availability'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
     'application_not_selected': ('offers', False, 'A shift you applied for was filled'),

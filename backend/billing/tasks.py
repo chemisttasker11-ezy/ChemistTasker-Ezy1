@@ -38,7 +38,17 @@ def retry_booking_cancellation_refunds():
     from billing.cancellation_finance import retry_cancellation_refund
     if getattr(settings, 'BILLING_CANCELLATION_REFUNDS_ENABLED', False) is not True:
         return 0
-    ids = BookingCancellation.objects.filter(platform_remedy__in=['refund_pending', 'refund_submitted']).values_list('pk', flat=True)
-    for case_id in list(ids):
+    ids = list(BookingCancellation.objects.filter(platform_remedy__in=['refund_pending', 'refund_submitted']).values_list('pk', flat=True))
+    for case_id in ids:
         retry_cancellation_refund(case_id)
+    return len(ids)
+
+
+@shared_task(name='billing.tasks.settle_booking_cancellation_reposts')
+def settle_booking_cancellation_reposts():
+    from shifts.cancellation_models import BookingCancellation
+    from billing.cancellation_finance import settle_due_repost
+    ids = list(BookingCancellation.objects.filter(platform_remedy='repost_credit').values_list('pk', flat=True))
+    for case_id in ids:
+        settle_due_repost(case_id)
     return len(ids)

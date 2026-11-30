@@ -201,6 +201,7 @@ class TaskIdentityContractTests(SimpleTestCase):
             "unfilled-shift-reminders-every-five-minutes": ("shifts.tasks.send_due_unfilled_reminders", {"queue": "notifications"}),
             "cancellation-support-deadlines-every-five-minutes": ("shifts.tasks.send_due_cancellation_support_reminders", {"queue": "notifications"}),
             "retry-booking-cancellation-refunds": ("billing.tasks.retry_booking_cancellation_refunds", {}),
+            "settle-booking-cancellation-reposts": ("billing.tasks.settle_booking_cancellation_reposts", {}),
             "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
