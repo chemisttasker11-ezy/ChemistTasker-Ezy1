@@ -315,13 +315,39 @@ class WorkerCancellationApprovalTests(WorkerRequestFixture, TestCase):
             self.assertIsNotNone(row.cover_released_at)
 
     def test_late_incident_lookback_uses_request_time_not_delayed_manager_approval(self):
+        self.now = datetime(2026, 11, 15, 12, tzinfo=utc.utc)
+        self.assignment = self.book(self.now + timedelta(hours=23))
         case = self.request()
         after = self.now + timedelta(days=2)
         self.decide(case, now=after, attested=True)
         resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold', summary='Reviewed',
             request_key=uuid4(), now=after)
         self.assertEqual(reliability_summary(self.worker.pk, now=after)['qualifying_incidents'], 1)
-        self.assertEqual(reliability_summary(self.worker.pk, now=calendar_months(self.now, 6) + timedelta(hours=1))['qualifying_incidents'], 0)
+        observation = datetime(2027, 5, 15, 13, tzinfo=utc.utc)
+        cutoff = calendar_months(observation, -6)
+        self.assertLess(self.now, cutoff)
+        self.assertLess(cutoff, after)
+        self.assertEqual(reliability_summary(self.worker.pk, now=observation)['qualifying_incidents'], 0)
+
+    def test_late_incident_month_end_lookback_uses_the_rolling_calendar_cutoff(self):
+        self.now = datetime(2026, 11, 30, 23, 30, tzinfo=utc.utc)
+        self.assignment = self.book(self.now + timedelta(hours=23))
+        case = self.request()
+        after = self.now + timedelta(days=2)
+        self.decide(case, now=after, attested=True)
+        resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold', summary='Reviewed',
+            request_key=uuid4(), now=after)
+
+        # Adding and subtracting calendar months is not reversible when the day is clipped.
+        observation = datetime(2027, 5, 31, 0, 30, tzinfo=utc.utc)
+        self.assertEqual(calendar_months(observation, -6), datetime(2026, 11, 30, 0, 30, tzinfo=utc.utc))
+        self.assertEqual(reliability_summary(self.worker.pk, now=observation)['qualifying_incidents'], 1)
+
+        observation = datetime(2027, 6, 1, 0, 30, tzinfo=utc.utc)
+        cutoff = calendar_months(observation, -6)
+        self.assertLess(self.now, cutoff)
+        self.assertLess(cutoff, after)
+        self.assertEqual(reliability_summary(self.worker.pk, now=observation)['qualifying_incidents'], 0)
 
     def test_own_team_post_still_requires_manager_without_public_or_financial_consequences(self):
         row = self.book(self.now + timedelta(hours=12), source='STAFF', visibility='FULL_PART_TIME')
