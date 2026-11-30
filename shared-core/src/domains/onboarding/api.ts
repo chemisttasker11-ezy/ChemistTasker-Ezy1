@@ -27,16 +27,19 @@ export function updateOnboardingForm(rawRole: string, body: FormData) {
 export function submitRefereeResponse(token: string, data: unknown) {
     return fetchApi(API_ENDPOINTS.submitRefereeResponse(refereePathToken(token)), {
         method: 'POST', body: JSON.stringify(data), skipAuth: !refereeUsesAccount(token),
+        ...(!refereeUsesAccount(token) ? { credentials: 'omit' as const } : {}),
     });
 }
 export function refereeRejectByToken(token: string) {
     return fetchApi(API_ENDPOINTS.refereeRejectByToken(refereePathToken(token)), {
         method: 'POST', skipAuth: !refereeUsesAccount(token),
+        ...(!refereeUsesAccount(token) ? { credentials: 'omit' as const } : {}),
     });
 }
 export async function getRefereeRequest(token: string) {
     return parseRefereeRequestContext(await fetchApi(API_ENDPOINTS.submitRefereeResponse(refereePathToken(token)), {
         skipAuth: !refereeUsesAccount(token), cache: 'no-store',
+        ...(!refereeUsesAccount(token) ? { credentials: 'omit' as const } : {}),
     }));
 }
 export function getExplorerOnboardingProfile() {

@@ -28,6 +28,7 @@ describe('OD17 referee transport and finite context', () => {
     expect(calls[0].path).toBe(`${base}/onboarding/submit-reference/${encodeURIComponent(signed)}/`);
     expect(new Headers(calls[0].init?.headers).has('Authorization')).toBe(false);
     expect(calls[0].init?.cache).toBe('no-store');
+    expect(calls[0].init?.credentials).toBe('omit');
     expect(getToken).not.toHaveBeenCalled();
   });
 
@@ -36,6 +37,7 @@ describe('OD17 referee transport and finite context', () => {
     await getRefereeRequest(id);
     expect(new Headers(calls[0].init?.headers).get('Authorization')).toBe('Bearer current-session');
     expect(calls[0].path).toBe(`${base}/onboarding/submit-reference/${id}/`);
+    expect(calls[0].init?.credentials).toBe('include');
   });
 
   it.each(['SUBMITTED', 'DECLINED'])('preserves terminal %s state and returns only approved context fields', async state => {
@@ -62,6 +64,11 @@ describe('OD17 referee transport and finite context', () => {
     const { calls } = native({ submitted: true });
     await submitRefereeResponse(signed, { would_rehire: 'with reservations', additional_comments: 'Own response' });
     await refereeRejectByToken(id);
+    await refereeRejectByToken(signed);
+    await submitRefereeResponse(id, { would_rehire: 'yes' });
+    expect(calls.map(row => row.init?.credentials)).toEqual(['omit', 'include', 'omit', 'include']);
+    expect(new Headers(calls[2].init?.headers).has('Authorization')).toBe(false);
+    expect(new Headers(calls[3].init?.headers).get('Authorization')).toBe('Bearer current-session');
     expect(calls[0].init?.method).toBe('POST');
     expect(JSON.parse(calls[0].init?.body as string)).toEqual({ would_rehire: 'with reservations', additional_comments: 'Own response' });
     expect(new Headers(calls[0].init?.headers).has('Authorization')).toBe(false);

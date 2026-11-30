@@ -17,3 +17,11 @@ Validation: shared-core build passed; 43 transport/browser/endpoint tests passed
 This transport commit is the dependency for the independently assigned native UI lane. The server invitation/current-recipient service, migrations, native and web questionnaire integration, and current-recipient notification binding are separate in-progress slices. The transport result alone does not close OD17 or M13. Physical Android/iPhone and screenshot evidence remain separate requirements.
 
 Reserved migrations: new owning-domain `onboarding.0001` for invitation identity, and `client_profile.0113` after `0112_profile_file_erasure` for retained response linkage. The parent integration lead confirmed these reservations on 30 November; no migration in this slice is released.
+
+### Independent transport review correction
+
+Root review of `0addd66f` found the application transport's default cookie policy
+remained `include` despite `skipAuth`. Signed emailed GET, submit and reject now
+explicitly set `credentials: omit`; UUID account actions retain the configured
+authenticated transport. Tests inspect the actual fetch credentials and bearer
+headers for all three operations, including Expo web's ambient-cookie case.
