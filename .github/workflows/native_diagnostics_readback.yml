@@ -139,15 +139,22 @@ jobs:
                           if isinstance(artifacts, dict):
                               for key, value in artifacts.items():
                                   if "hierarchy" in str(key).lower() and isinstance(value, str):
-                                      hierarchy_refs.add(Path(value).name)
+                                      hierarchy_refs.add((str(path.parent.relative_to(root)), value))
+                          elif isinstance(artifacts, list):
+                              for artifact in artifacts:
+                                  if isinstance(artifact, dict) and artifact.get("type") == "SCREEN_HIERARCHY" and isinstance(artifact.get("path"), str):
+                                      hierarchy_refs.add((str(path.parent.relative_to(root)), artifact["path"]))
                           count += 1
                           if count == 15:
                               break
           
-          for name in sorted(hierarchy_refs)[:3]:
-              matches = [path for path in files if path.name == name and path.suffix.lower() == ".json"]
+          for session, reference in sorted(hierarchy_refs)[:3]:
+              resolved = (root / session / reference).resolve()
+              matches = [path for path in files if path.resolve() == resolved and path.suffix.lower() == ".json"]
+              if not matches:
+                  matches = [path for path in files if path.name == Path(reference).name and path.suffix.lower() == ".json"]
               if len(matches) != 1 or matches[0].stat().st_size > 1_048_576:
-                  emit("hierarchy_not_read", reference=name, matches=len(matches), reason="ambiguous or oversized")
+                  emit("hierarchy_not_read", session=session, reference=reference, matches=len(matches), reason="ambiguous or oversized")
                   continue
               path = matches[0]
               try:
