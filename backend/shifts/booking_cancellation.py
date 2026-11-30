@@ -17,7 +17,8 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
-from organizations.access import user_can_manage_pharmacy
+from organizations.access import user_can_manage_pharmacy, managed_pharmacies
+from organizations.models import Pharmacy
 from shifts.booking import lock_booking_offers, lock_booking_workers
 from shifts.cancellation_models import BookingCancellation, CancellationAction, CancellationOccurrence
 from shifts.cancellation_policy import (POLICY_VERSION, confirmed_outside_assignment, cancellable_posted_assignment,
@@ -70,6 +71,48 @@ def case_access(actor, case):
         (case.pharmacy_id and user_can_manage_pharmacy(actor, case.pharmacy))))
 
 
+def cancellation_invoice_policy(invoice_id, *, actor=None):
+    """Minimal current M8 facts requested by M6 through its configured port."""
+    from django.contrib.auth import get_user_model
+    case = BookingCancellation.objects.select_related('pharmacy').filter(invoice_id=invoice_id).first()
+    if case is None:
+        return None
+    current = get_user_model().objects.filter(pk=getattr(actor, 'pk', None), is_active=True,
+        deleted_at__isnull=True).exclude(role='EXPLORER').first() if actor is not None else None
+    pharmacy_actor = bool(current and case.pharmacy_id and user_can_manage_pharmacy(current, case.pharmacy))
+    accessible = bool(current and (pharmacy_actor or
+        (case.snapshot['fee_recipient'] == 'worker' and current.pk == case.worker_id)))
+    # NOPEN predates this implementation. Retain any pre-correction invoice's
+    # financial history, but never treat a stored worker fine as approved money.
+    collectible = case.initiator == 'pharmacy' and case.kind == 'cancel' and case.snapshot['fee_recipient'] == 'worker'
+    return {'accessible': accessible, 'receivable': collectible and pharmacy_actor,
+            'collectible': collectible, 'fee_state': case.fee_state,
+            'state': case.state, 'fee_amount': case.fee_amount}
+
+
+def cancellation_invoice_received_ids(actor):
+    """Current pharmacy recipients; M6 still applies its delivered-revision gate."""
+    from django.contrib.auth import get_user_model
+    current = get_user_model().objects.filter(pk=getattr(actor, 'pk', None), is_active=True,
+        deleted_at__isnull=True).exclude(role='EXPLORER').first()
+    if current is None:
+        return []
+    return list(BookingCancellation.objects.filter(pharmacy__in=managed_pharmacies(current),
+        invoice__isnull=False, initiator='pharmacy', kind='cancel', snapshot__fee_recipient='worker')
+        .values_list('invoice_id', flat=True))
+
+
+def lock_cancellation_invoice_scope(invoice_id):
+    """M6 calls before User/Invoice locks; never exports a mutable case object."""
+    case = BookingCancellation.objects.filter(invoice_id=invoice_id).only('shift_id', 'pharmacy_id').first()
+    if case is None:
+        return
+    if case.shift_id:
+        Shift.objects.select_for_update().filter(pk=case.shift_id).first()
+    if case.pharmacy_id:
+        Pharmacy.objects.select_for_update(no_key=True).filter(pk=case.pharmacy_id).first()
+
+
 def _qualifying_late_public_occurrence(case):
     return any(row['within_72_hours'] and cancellation_services().qualifies_public_reliability(row)
                for row in case.snapshot['occurrences'])
@@ -92,7 +135,9 @@ def _preview(actor, shift, rows, *, party=None, kind='cancel', now=None):
         raise ValidationError({'kind': 'Choose a supported cancellation or incident type.'})
     if any(row.cover_released_at or not cancellable_posted_assignment(row) for row in rows):
         raise ValidationError({'detail': 'Only current confirmed posted assignments use this cancellation workflow.'})
-    facts = [{**occurrence_financial_facts(row, now), 'terms_fingerprint': _hash(row.engagement_terms_snapshot)}
+    fee_applies = acting_party == 'pharmacy' and kind == 'cancel'
+    facts = [{**occurrence_financial_facts(row, now, fee_applies=fee_applies),
+              'terms_fingerprint': _hash(row.engagement_terms_snapshot)}
              for row in rows]
     if kind == 'no_show' and (acting_party != 'pharmacy' or any(
             datetime.fromisoformat(row['start_at']) > now for row in facts)):
@@ -101,8 +146,8 @@ def _preview(actor, shift, rows, *, party=None, kind='cancel', now=None):
         raise ValidationError({'detail': 'Completed work cannot be cancelled. Ask support to review the recorded history.'})
     snapshot = {'policy_version': POLICY_VERSION, 'shift_id': shift.pk, 'pharmacy_id': shift.pharmacy_id,
                 'worker_id': rows[0].user_id, 'party': acting_party, 'kind': kind, 'occurrences': facts,
-                'fee_amount': '0.00' if kind == 'mutual' else str(sum((Decimal(row['fee_amount']) for row in facts), Decimal('0.00'))),
-                'super_amount': '0.00', 'fee_recipient': 'worker' if acting_party == 'pharmacy' and kind != 'no_show' else 'pharmacy'}
+                'fee_amount': str(sum((Decimal(row['fee_amount']) for row in facts), Decimal('0.00'))),
+                'super_amount': '0.00', 'fee_recipient': 'worker' if fee_applies else 'none'}
     # A changed acceptance/version must be reviewed even if price and times match.
     token = _hash({'actor': actor.pk, 'preview': snapshot,
                    'terms': [row.engagement_terms_snapshot for row in rows]})
@@ -189,9 +234,10 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
     reason = str(reason or '').strip()
     if not reason or len(reason) > 2000 or kind not in ('cancel', 'mutual', 'no_show'):
         raise ValidationError({'reason': 'Give a reason of 1–2000 characters and a valid cancellation type.'})
-    shift = Shift.objects.select_for_update().select_related('pharmacy').filter(pk=shift_id).first()
+    shift = Shift.objects.select_for_update().filter(pk=shift_id).first()
     if shift is None:
         raise NotFound()
+    shift.pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=shift.pharmacy_id)
     rows = _assignments(shift, ids)
     acting_party = actor_party(actor, shift, rows[0].user_id, party=party)
     fingerprint = _hash({'shift': shift_id, 'ids': ids, 'kind': kind, 'party': acting_party, 'reason': reason})
@@ -214,6 +260,7 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
             datetime.fromisoformat(row['start_at']) > now for row in preview['occurrences'])):
         raise ValidationError({'kind': 'The pharmacy may report a no-show only after the booked start.'})
     preview.pop('preview_token')
+    preview['pharmacy_owner_user_id'] = getattr(getattr(shift.pharmacy, 'owner', None), 'user_id', None)
     case = BookingCancellation.objects.create(
         shift=shift, pharmacy=shift.pharmacy, worker_id=rows[0].user_id,
         requested_by=actor, original_actor_id=actor.pk, request_key=key, request_fingerprint=fingerprint,
@@ -228,9 +275,6 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
     ) for row, facts in zip(rows, preview['occurrences'])])
     if kind == 'cancel':
         _release(case, rows, now=now)
-    elif kind == 'no_show':
-        case.snapshot['fee_recipient'] = 'pharmacy'
-        case.save(update_fields=['snapshot'])
     _action(case, actor, 'requested', 'A no-show was reported. The worker has 48 hours to respond.'
             if kind == 'no_show' else 'A mutual cancellation was proposed.' if kind == 'mutual'
             else 'The confirmed booking was cancelled.', key=key, before={'state': 'confirmed'})
@@ -278,12 +322,22 @@ def lock_cancellation_case(case_id, actor=None):
         raise NotFound()
     if existing.shift_id:
         shift = Shift.objects.select_for_update().get(pk=existing.shift_id)
-        existing = BookingCancellation.objects.get(pk=case_id)
+        Pharmacy.objects.select_for_update(no_key=True).filter(pk=existing.pharmacy_id).first()
+        existing = BookingCancellation.objects.select_related('invoice').get(pk=case_id)
         ids = list(existing.occurrences.values_list('original_assignment_id', flat=True))
         rows = list(ShiftSlotAssignment.objects.filter(shift=shift, pk__in=ids))
         lock_booking_offers(shift, offer_ids={row.source_offer_id for row in rows if row.source_offer_id})
-        lock_booking_workers({value for value in (existing.worker_id, existing.replacement_worker_id, actor.pk if actor else None) if value}
+        lock_booking_workers({value for value in (existing.worker_id, existing.replacement_worker_id,
+                             existing.invoice.user_id if existing.invoice_id else None, actor.pk if actor else None) if value}
                              | cancellation_services().cancellation_payer_ids(shift.pk))
+    else:
+        # Financial history can outlive the posting. Dispute/waiver changes still
+        # serialize against the canonical invoice's durable delivery claim.
+        existing = BookingCancellation.objects.select_related('invoice').get(pk=case_id)
+        if existing.pharmacy_id:
+            Pharmacy.objects.select_for_update(no_key=True).filter(pk=existing.pharmacy_id).first()
+        lock_booking_workers({value for value in (existing.worker_id,
+            existing.invoice.user_id if existing.invoice_id else None, actor.pk if actor else None) if value})
     return BookingCancellation.objects.select_for_update(of=('self',)).select_related('shift__pharmacy', 'pharmacy').get(pk=case_id)
 
 
@@ -410,6 +464,8 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
         # A support outcome never silently rewrites an issued or paid invoice.
         # Its issuer reviews the existing M6 document/payment revision history.
         case.fee_state = 'review'
+    if case.fee_amount > 0 and case.snapshot.get('fee_recipient') != 'worker':
+        case.fee_state = 'review'  # NOPEN: historical worker monetary records are never approved by an incident verdict.
     case.appeal_until = now + timedelta(days=14)
     case.support_due_at = (case.support_due_at or now + timedelta(days=5)) \
         if case.platform_remedy.endswith('_review') or case.fee_state == 'review' else None

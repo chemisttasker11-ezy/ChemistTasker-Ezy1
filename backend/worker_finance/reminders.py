@@ -48,9 +48,11 @@ def reminder_facts(invoice, version):
 def reminder_is_current(invoice, delivery):
     """Recheck under the invoice lock immediately before committed SMTP claim."""
     try:
+        from .cancellation_access import can_access_cancellation_invoice, cancellation_invoice_publishable
         _original, recipient = reminder_facts(invoice, delivery.version)
         return (recipient == delivery.recipient and invoice.user.is_active
-                and invoice.user.role != 'EXPLORER')
+                and invoice.user.role != 'EXPLORER' and can_access_cancellation_invoice(invoice, invoice.user)
+                and cancellation_invoice_publishable(invoice))
     except ValidationError:
         return False
 
@@ -61,10 +63,15 @@ def reserve_reminder(*, invoice_id, version, request_key, note='', owner=None, a
     if len(note) > MAX_NOTE_LENGTH:
         raise ValidationError({'note': 'Keep the note to 2000 characters or fewer.'})
     with transaction.atomic():
+        from .cancellation_access import lock_cancellation_issuer, require_cancellation_invoice_access, cancellation_invoice_publishable
+        lock_cancellation_issuer(invoice_id)
         invoices = Invoice.objects.select_for_update()
         if owner is not None:
             invoices = invoices.filter(user=owner)
         invoice = get_object_or_404(invoices, pk=invoice_id)
+        require_cancellation_invoice_access(invoice, owner or invoice.user)
+        if not cancellation_invoice_publishable(invoice):
+            raise ValidationError('The cancellation fee requires review before a reminder can be sent.')
         if not invoice.user.is_active or invoice.user.role == 'EXPLORER':
             raise ValidationError('The issuer cannot send invoice reminders from this account.')
         key = f'automatic-four-day:{version}' if automatic else str(request_key)

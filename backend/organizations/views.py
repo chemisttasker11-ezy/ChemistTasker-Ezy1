@@ -33,6 +33,7 @@ from organizations.access import _get_org_pharmacies_queryset
 from django.db import IntegrityError, transaction
 from django.contrib.auth import get_user_model
 from users.models import OrganizationMembership, User
+from users.authority_lock import lock_authority_users, current_authority_actor
 from users.org_roles import ORG_WIDE_ADMIN_ROLES, membership_capabilities, membership_visible_pharmacy_ids, OrgCapability
 from organizations.claims import _send_pharmacy_created_email
 from organizations.serializers import (
@@ -70,10 +71,14 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
 
         organization = get_object_or_404(Organization.objects.select_for_update(), pk=instance.pk)
-        pharmacy_ids = list(
-            Pharmacy.objects.select_for_update().filter(organization=organization)
-            .order_by('pk').values_list('pk', flat=True)
-        )
+        pharmacy_ids = list(Pharmacy.objects.filter(organization=organization).order_by('pk').values_list('pk', flat=True))
+        pharmacy_features().lock_pharmacy_booking_scope(pharmacy_ids, deleting=True)
+        if set(Pharmacy.objects.filter(organization=organization).values_list('pk', flat=True)) != set(pharmacy_ids):
+            raise ValidationError('The organization pharmacies changed. Refresh before deleting.')
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
+        # OrganizationRolePermission is a view-level permission, not an object
+        # permission. Its initial result predates a potentially long booking wait.
+        self.check_permissions(self.request)
         protect_pharmacy_shift_deletion(pharmacy_ids)
         organization.delete()
 
@@ -101,7 +106,9 @@ class PharmacyViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
 
-        pharmacy = get_object_or_404(Pharmacy.objects.select_for_update(), pk=instance.pk)
+        pharmacy_features().lock_pharmacy_booking_scope([instance.pk], deleting=True)
+        pharmacy = get_object_or_404(Pharmacy.objects.all(), pk=instance.pk)
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
         self.check_object_permissions(self.request, pharmacy)
         protect_pharmacy_shift_deletion([pharmacy.pk])
         pharmacy.delete()
@@ -248,7 +255,9 @@ class PharmacyViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         with transaction.atomic():
-            pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=serializer.instance.pk)
+            pharmacy_features().lock_pharmacy_booking_scope([serializer.instance.pk])
+            pharmacy = Pharmacy.objects.get(pk=serializer.instance.pk)
+            self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
             self.check_object_permissions(self.request, pharmacy)
             pharmacy_features().preserve_pharmacy_bookings(pharmacy, serializer.validated_data)
             serializer.instance = pharmacy

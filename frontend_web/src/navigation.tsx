@@ -163,6 +163,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
     navigation.push(
       { segment: "dashboard/organization/post-shift", title: "Post Shift", icon: <SquarePlus /> },
       { segment: "dashboard/workforce/timesheets", title: "Timesheets", icon: <Clock3 /> },
+      { segment: "dashboard/booking-cancellations", title: "Cancellations and incidents", icon: <History /> },
       {
         segment: "dashboard/organization/shift-center",
         title: "Shift Centre",
@@ -241,6 +242,7 @@ export function getOwnerNav(progressPercent: number, hasUnreadMessages: boolean)
       ],
     },
     { segment: "dashboard/owner/invoice", title: "Invoices", icon: <ReceiptText /> },
+    { segment: "dashboard/booking-cancellations", title: "Cancellations and incidents", icon: <History /> },
     { kind: "divider" as const },
     { kind: "header" as const, title: "Learning & Explorer Hub" },
     { segment: "dashboard/owner/interests", title: "Talent Hub", icon: <UserSearch /> },
@@ -322,6 +324,7 @@ export function getAdminNav({
 
   if (canManageStaff || canManageRoster) {
     navigation.push({ kind: "header" as const, title: "Manage Pharmacies and Shifts" });
+    navigation.push({ segment: `dashboard/booking-cancellations${scopedPharmacyId ? `?pharmacy_id=${scopedPharmacyId}` : ''}`, title: "Cancellations and incidents", icon: <History /> });
     if (canManageStaff) {
       const manageChildren: Navigation = [
         { segment: "my-pharmacies", title: "My Pharmacies", icon: <Store /> },
@@ -432,6 +435,7 @@ export function getOtherStaffNavDynamic(_progress_percent: number, workspace: 'i
       children: shiftsChildren,  // <-- Use the dynamic children defined above
     },
     { segment: 'dashboard/otherstaff/invoice', title: 'Manage Invoices', icon: <ReceiptText /> },
+    { segment: 'dashboard/booking-cancellations', title: 'Cancellations and incidents', icon: <History /> },
 
     // -- Divider & Learning Section --
     { kind: 'divider' as const },
@@ -493,6 +497,7 @@ export function getPharmacistNavDynamic(_progress_percent: number, workspace: 'i
       children: shiftsChildren,
     },
     { segment: 'dashboard/pharmacist/invoice', title: 'Manage Invoices', icon: <ReceiptText /> },
+    { segment: 'dashboard/booking-cancellations', title: 'Cancellations and incidents', icon: <History /> },
     { kind: 'divider' as const },
     { kind: 'header' as const, title: 'Learning & Explorer Hub' },
     { segment: 'dashboard/pharmacist/interests', title: 'Talent Hub', icon: <UserSearch /> },

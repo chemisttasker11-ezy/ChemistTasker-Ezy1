@@ -71,6 +71,12 @@ function RatingsContent({ accountId, pharmacyId, dashboardPath }: { accountId: n
         <Typography>{data.summary.count} {data.summary.count === 1 ? 'review' : 'reviews'}</Typography>
         {(data.summary.wouldWorkAgainYes != null || data.summary.wouldWorkAgainNo != null) && <Typography>Would work together again: {data.summary.wouldWorkAgainYes ?? 0} yes · {data.summary.wouldWorkAgainNo ?? 0} no</Typography>}
       </Stack></Paper>
+      {data.summary.reliability && <Paper variant="outlined" sx={{ p: 2.5 }}><Stack spacing={1}>
+        <Typography variant="h6" component="h2">Public-booking reliability</Typography>
+        <Typography>{data.summary.reliability.completedBookings} completed posted occurrences · {data.summary.reliability.qualifyingIncidents} reviewed qualifying incidents in six months.</Typography>
+        <Typography>{data.summary.reliability.warningActive ? 'A reliability warning is active.' : 'No active reliability warning.'} Reliability is separate from star ratings and repeat-work feedback.</Typography>
+        <Button component={Link} to="/dashboard/booking-cancellations">Review my cases and reliability</Button>
+      </Stack></Paper>}
       {data.results.length === 0 && <Typography>No feedback is available on this page.</Typography>}
       {data.results.map(row => <Paper component="article" variant="outlined" key={row.id} sx={{ p: 2.5 }}><Stack spacing={1}>
         <Rating value={row.stars} readOnly getLabelText={value => `${value} out of 5`} />

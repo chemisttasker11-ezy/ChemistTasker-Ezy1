@@ -109,15 +109,22 @@ class CancellationFinanceTests(CancellationFixture, TestCase):
         self.assertEqual(invoice.revisions.get().source_snapshot['cancellation_id'], str(case.pk))
         self.assertFalse(Delivery.objects.exists())
 
-    def test_worker_cancellation_invoice_uses_pharmacy_identity_and_never_manager_personal_bank(self):
+    def test_worker_cancellation_cannot_create_a_monetary_penalty_invoice(self):
         case = self.cancel()
-        case = prepare_cancellation_invoice(self.owner, case_id=case.pk, request_key=uuid4())
+        self.assertEqual(case.fee_amount, 0)
+        for actor in (self.owner, self.worker):
+            with self.subTest(actor=actor.pk), self.assertRaises(ValidationError):
+                prepare_cancellation_invoice(actor, case_id=case.pk, request_key=uuid4())
+        self.assertIsNone(case.invoice_id)
+
+    def test_owner_fee_dispute_preserves_original_invoice_financial_history(self):
+        case = self.cancel(actor=self.owner)
+        case = prepare_cancellation_invoice(self.worker, case_id=case.pk, request_key=uuid4())
         invoice = case.invoice
-        self.assertEqual(invoice.issuer_first_name, self.pharmacy.name)
-        self.assertEqual(invoice.custom_bill_to_name, self.worker.get_full_name() or self.worker.email)
-        self.assertEqual(invoice.bank_account_name, '')
+        self.assertEqual(invoice.user_id, self.worker.pk)
+        self.assertEqual(invoice.pharmacy_id, self.pharmacy.pk)
         self.assertEqual(invoice.super_amount, 0)
-        case = submit_case_response(self.worker, case_id=case.pk, kind='dispute', message='Evidence',
+        case = submit_case_response(self.owner, case_id=case.pk, kind='dispute', message='Evidence',
             evidence='Private proof', request_key=uuid4(), now=self.now)
         case = resolve_cancellation_case(self.support, case_id=case.pk, outcome='waive', summary='Waiver approved',
             request_key=uuid4(), now=self.now)

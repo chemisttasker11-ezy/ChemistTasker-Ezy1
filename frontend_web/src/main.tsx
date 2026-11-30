@@ -70,6 +70,9 @@ const TimesheetsPage = React.lazy(() => import('./features/workforce/TimesheetsP
 const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'));
 const ShiftCompletionReviewsPage = React.lazy(() => import('./features/ratings/ShiftCompletionReviewsPage'));
 const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
+const BookingCancellationsPage = React.lazy(() => import('./features/cancellations/BookingCancellationsPage'));
+const ReplacementReferralPage = React.lazy(() => import('./features/cancellations/ReplacementReferralPage'));
+const CancellationInvoicePage = React.lazy(() => import('./features/cancellations/CancellationInvoicePage'));
 const TeamCoverPage = React.lazy(() => import('./features/workforce/TeamCoverPage'));
 const OfferRequirementsPage = React.lazy(() => import('./features/offers/OfferRequirements'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
@@ -239,6 +242,10 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: 'dashboard/booking-cancellations', element: <BookingCancellationsPage /> },
+          { path: 'dashboard/booking-cancellations/:caseId', element: <BookingCancellationsPage /> },
+          { path: 'dashboard/booking-cancellation-referral', element: <ReplacementReferralPage /> },
+          { path: 'dashboard/booking-cancellation-invoice', element: <CancellationInvoicePage /> },
           { path: 'dashboard/rewards/pills', element: <PillsPage /> },
           {
             path: 'dashboard/alerts/settings',
