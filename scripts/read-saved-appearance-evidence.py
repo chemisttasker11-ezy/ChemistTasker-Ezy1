@@ -176,7 +176,7 @@ def validate_stream(log, report_bytes, archive):
     selected = failures(json.loads(report_bytes))
     manifest, summary, current = None, None, None
     images, identities = [], set()
-    for line in log.decode("utf-8").splitlines():
+    for line_number, line in enumerate(log.decode("utf-8").splitlines(), 1):
         at = line.find(PREFIX)
         if at < 0:
             continue
@@ -209,9 +209,22 @@ def validate_stream(log, report_bytes, archive):
             identities.add(identity)
             current = {"meta": row, "records": [row], "chunks": []}
         elif kind == "CHUNK":
-            require(current is not None and row.get("id") == current["meta"]["id"]
-                    and type(row.get("index")) is int and row["index"] == len(current["chunks"])
-                    and row["index"] < current["meta"]["chunks"], "CHUNK_ORDER")
+            in_order = (current is not None and row.get("id") == current["meta"]["id"]
+                        and type(row.get("index")) is int and row["index"] == len(current["chunks"])
+                        and row["index"] < current["meta"]["chunks"])
+            if not in_order:
+                # Finite original-stream context only; never print attachment data.
+                observed_index = row.get("index")
+                observed_id = row.get("id")
+                emit({"type": "STREAM_ORDER_DETAIL", "line": line_number,
+                      "fixture": current["meta"]["fixture"] if current else None,
+                      "kind": current["meta"]["kind"] if current else None,
+                      "expected_index": len(current["chunks"]) if current else None,
+                      "expected_chunks": current["meta"]["chunks"] if current else None,
+                      "observed_index": observed_index if type(observed_index) is int and 0 <= observed_index < 10000 else None,
+                      "matching_image": bool(current and observed_id == current["meta"]["id"]),
+                      "observed_image_id": observed_id if isinstance(observed_id, str) and HEX64.fullmatch(observed_id) else None})
+            require(in_order, "CHUNK_ORDER")
             data = row.get("data")
             require(isinstance(data, str) and 0 < len(data) <= 12288 and len(data) % 4 == 0, "CHUNK_SIZE")
             current["chunks"].append(data)
