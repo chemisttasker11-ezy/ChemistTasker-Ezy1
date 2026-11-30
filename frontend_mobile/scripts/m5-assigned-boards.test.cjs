@@ -36,7 +36,7 @@ function load(relative, imports) {
   }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
-    module, exports: module.exports, console, Date, Set, Map,
+    module, exports: module.exports, console, Date, Set, Map, URLSearchParams,
     require(name) {
       if (!Object.prototype.hasOwnProperty.call(imports, name)) {
         throw new Error('Unmocked import ' + name + ' in ' + relative);
@@ -65,6 +65,7 @@ function textOf(node) {
   return textOf(node.props && node.props.children);
 }
 function boardHarness(screenWidth = 360, fontScale = 1) {
+  const navigation = [];
   const slots = [];
   let index = 0;
   const react = {
@@ -81,6 +82,11 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
   function Card(props) { return jsx('Card', props); }
   Card.Content = 'Card.Content';
   paper.Card = Card;
+  const cancellation = load('features/cancellations/CancellationLink.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native-paper': paper,
+    'expo-router': { useRouter: () => ({ push: target => navigation.push(target) }) },
+  });
   const actual = load('roles/shared/shifts/OwnerAssignedShiftBoard.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': {
@@ -94,10 +100,11 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
     './BookingChanges': { BookingChanges: 'BookingChanges' },
     './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
     '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
+    '@/features/cancellations/CancellationLink': cancellation,
   });
   return {
     render(props) { index = 0; return actual.default(props); },
-    find, textOf,
+    find, textOf, navigation,
   };
 }
 const sample = {
@@ -145,6 +152,26 @@ test('confirmed and historical assigned boards expose booking notes beside the a
     assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, sample.id);
     assert.equal(Boolean(controls[0].props.readOnly), false);
     assert.equal(h.find(tree, node => node.type === 'BookingAgreements').length, 1);
+  }
+});
+
+test('assigned boards execute the real cancellation control with the current pharmacy context', () => {
+  for (const mode of ['confirmed', 'history']) {
+    for (const pharmacyId of [undefined, 7, 19]) {
+      const h = boardHarness();
+      const options = { shifts: [{ ...sample, pharmacyId }] };
+      const label = 'Review cancellations and incidents';
+      assert.equal(buttons(h.render(props(mode, options)), label).length, 0);
+      const tree = openDates(h, mode, options);
+      const controls = buttons(tree, label);
+      assert.equal(controls.length, 1);
+      assert.equal(h.find(tree, node => node.type === 'BookingNotes').length, 1);
+      assert.equal(h.find(tree, node => node.type === 'BookingAgreements').length, 1);
+      controls[0].props.onPress();
+      assert.deepEqual(h.navigation, [pharmacyId
+        ? `/booking-cancellations?pharmacy_id=${pharmacyId}`
+        : '/booking-cancellations']);
+    }
   }
 });
 

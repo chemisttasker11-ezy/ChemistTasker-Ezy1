@@ -889,11 +889,15 @@ for (const role of ['owner', 'organization']) {
         'expo-image-picker': { MediaTypeOptions: { Images: 'Images' } }, 'expo-linear-gradient': { LinearGradient:'Gradient' },
         '../../utils/apiClient': {}, '@/utils/apiClient': {}, '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({}) },
         './billing': { __esModule: true, default: () => { throw Error('Referral profile must not mount billing.'); } },
+        // Native lifecycle interactions run against the real panel in frontend_web/scripts/account-lifecycle.test.mjs.
+        '../shared/AccountLifecyclePanel': { __esModule: true, default: 'AccountLifecyclePanel' },
       });
       return { h, render: () => h.settled(page.default, {}) };
     }
     const first = mount();
-    const action = (await first.render()).find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
+    const firstNodes = await first.render();
+    assert.equal(firstNodes.filter(n => n.type === 'AccountLifecyclePanel').length, 1);
+    const action = firstNodes.find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
     assert.ok(action);
     const old = action.props.onPress();
     first.h.unmount();
