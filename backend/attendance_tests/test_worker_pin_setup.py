@@ -55,7 +55,7 @@ from attendance.models import (
     ProvisionalAttendance,
     WorkerPIN,
 )
-from notifications.models import Notification, NotificationPushPreference
+from notifications.models import AlertEvent, Notification, NotificationPushPreference
 from attendance.credentials import (
     activate_kiosk_device,
     mask_email,
@@ -89,6 +89,7 @@ WORKER_PIN_SCHEMA_MODELS = (
     ProvisionalAttendance,
     AttendanceCorrection,
     Notification,
+    AlertEvent,
     NotificationPushPreference,
 )
 
@@ -191,6 +192,7 @@ class WorkerPinSetupTests(unittest.TestCase):
         with connection.cursor() as cursor:
             for table in (
                 "notifications_notificationpushpreference",
+                "notifications_alertevent",
                 "notifications_notification",
                 "attendance_attendancecorrection",
                 "attendance_attendanceevent",

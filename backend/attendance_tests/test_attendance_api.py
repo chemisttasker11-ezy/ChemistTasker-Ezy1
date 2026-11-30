@@ -45,6 +45,7 @@ from attendance.models import (
     ProvisionalAttendance,
     WorkerPIN,
 )
+from workforce.models import ManagerAttendanceEventAudit
 
 User = get_user_model()
 
@@ -67,6 +68,7 @@ API_SCHEMA_MODELS = (
     WorkerPIN,
     AttendanceSession,
     AttendanceEvent,
+    ManagerAttendanceEventAudit,
     ProvisionalAttendance,
     AttendanceCorrection,
 )
@@ -154,6 +156,7 @@ class AttendanceAPITests(unittest.TestCase):
         connection.disable_constraint_checking()
         with connection.cursor() as cursor:
             for table in (
+                "workforce_managerattendanceeventaudit",
                 "attendance_attendancecorrection",
                 "attendance_provisionalattendance",
                 "attendance_attendanceevent",

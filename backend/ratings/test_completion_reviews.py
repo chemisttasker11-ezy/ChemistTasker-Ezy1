@@ -1,10 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 from threading import Barrier
+from unittest import skipUnless
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.test import TransactionTestCase
 from django.utils import timezone
 
@@ -195,6 +196,7 @@ class CompletionReviewContracts(RatingsBase):
         self.assertFalse(set(row['assignment_id'] for row in first.data['results']) & set(row['assignment_id'] for row in second.data['results']))
 
 
+@skipUnless(connection.vendor == 'postgresql', 'Requires independent PostgreSQL transactions and row locks.')
 class CompletionReviewConcurrencyContracts(TransactionTestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy()

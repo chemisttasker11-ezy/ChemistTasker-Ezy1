@@ -5,7 +5,7 @@ import { Shift, ShiftInterest } from '@chemisttasker/shared-core';
 import { SlotSelector } from './SlotSelector';
 import { CandidateColumn, CandidateRow, PlatformMark, RowAction, SourceSection } from '../../../../shiftCenter/ShiftCentreParts';
 import { Pill } from '../../../../../../components/ui/Pill';
-import { getInterestDisplayName } from '../../utils/candidateHelpers';
+import { findInterestForOffer, getInterestDisplayName } from '../../utils/candidateHelpers';
 
 interface PublicLevelViewProps {
     shift: Shift;
@@ -60,19 +60,6 @@ export const PublicLevelView: React.FC<PublicLevelViewProps> = ({
                 .find((id: any) => id != null) ?? null;
         const fallback = offer?.slotId ?? offer?.slot_id ?? null;
         return slotIdFromSlots ?? fallback ?? null;
-    };
-
-    const findInterestForOffer = (offer: any, offerSlotId: number | null) => {
-        const offerUserId = typeof offer.user === 'object' ? offer.user?.id : offer.user;
-        if (offerUserId == null) return null;
-        return interestsAll.find((i: any) => {
-            const iUserId = i.userId ?? i.user?.id ?? null;
-            if (iUserId !== offerUserId) return false;
-            if (offerSlotId == null) {
-                return i.slotId == null;
-            }
-            return i.slotId === offerSlotId;
-        }) || null;
     };
 
     // Filter interests based on slot
@@ -144,7 +131,7 @@ export const PublicLevelView: React.FC<PublicLevelViewProps> = ({
                     >
                         {slotOffers.map((offer) => {
                             const offerSlotId = slotId ?? getOfferSlotId(offer);
-                            const interest = findInterestForOffer(offer, offerSlotId);
+                            const interest = findInterestForOffer(offer, { interestsAll }, offerSlotId);
                             const hidden = Boolean(interest && !interest.revealed);
                             const label = hidden ? 'Reveal offer' : 'Review offer';
                             const name = (() => {

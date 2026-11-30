@@ -1,10 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.db import close_old_connections
+from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
@@ -126,6 +127,7 @@ class AvailabilityReviewContracts(TestCase):
             self.assertEqual(self.client.post(URL, body(self.client, **changes), format='json').status_code, 400)
 
 
+@skipUnless(connection.vendor == 'postgresql', 'Requires independent PostgreSQL transactions and row locks.')
 class AvailabilityReviewConcurrencyContracts(TransactionTestCase):
     def test_two_same_request_retries_confirm_once(self):
         user = make_user()
