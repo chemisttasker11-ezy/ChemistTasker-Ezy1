@@ -12,15 +12,17 @@ export interface CancellationOccurrence {
 }
 export interface CancellableBooking extends CancellationOccurrence {
   pharmacy_id: number; worker_id: number; party: CancellationParty; parties: CancellationParty[];
+  pharmacy_name?: string; worker_name?: string;
   can_cancel: boolean; can_report_no_show: boolean;
 }
 export interface CancellationPreview {
   shift_id: number; pharmacy_id: number; worker_id: number; kind: CancellationKind; party: CancellationParty;
-  occurrences: CancellationOccurrence[]; fee_amount: string; super_amount: string; fee_recipient: 'worker' | 'pharmacy';
+  occurrences: CancellationOccurrence[]; fee_amount: string; super_amount: string; fee_recipient: 'worker' | 'pharmacy' | 'none';
   policy_version: string; preview_token: string;
 }
 export interface BookingCancellationCase {
   id: string; shift_id: number | null; pharmacy_id: number | null; worker_id: number | null;
+  pharmacy_name?: string; worker_name?: string;
   kind: CancellationKind; state: string; reason: string; initiator: CancellationParty;
   snapshot: Omit<CancellationPreview, 'preview_token'> & { pill_return?: { returned: number; review_required: boolean } };
   fee_amount: string; fee_state: string; incident_state: string; platform_remedy: string;
@@ -29,6 +31,7 @@ export interface BookingCancellationCase {
   can_agree: boolean; can_respond: boolean; can_dispute: boolean; can_appeal: boolean; can_invoice: boolean;
   can_request_remedy: boolean; can_release_no_show: boolean; can_waive_replacement: boolean; can_decline_replacement: boolean;
   available_remedies: Array<'refund' | 'repost'>; repost_audiences: string[]; invoice_id: number | null;
+  invoice_workspace?: 'issued' | 'received' | null;
   referral_url: string | null; replacement_worker_id: number | null; replacement_review_url: string | null;
   actions: Array<{ id: number; kind: string; summary: string; before: Record<string, unknown>; after: Record<string, unknown>; created_at: string }>;
 }
