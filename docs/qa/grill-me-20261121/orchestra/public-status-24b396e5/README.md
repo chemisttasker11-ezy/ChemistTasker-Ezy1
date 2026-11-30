@@ -1,6 +1,6 @@
 # Public CI metadata — 24b396e5
 
-Observed **1 December 2026, 8:55 AM Brisbane**. This index contains only public GitHub repository,
+Observed **1 December 2026, 9:30 AM Brisbane**. This index contains only public GitHub repository,
 commit, pull-request and Actions-run API metadata. It does not contain job logs,
 downloaded artifacts, internal review receipts or findings derived from them.
 
@@ -16,12 +16,12 @@ downloaded artifacts, internal review receipts or findings derived from them.
 ## Actions conclusions
 
 Thirteen main workflow runs identify the candidate SHA. At this snapshot:
-**3 in progress or waiting, 10 success**.
+**2 failure, 1 in progress or waiting, 10 success**.
 
 | Workflow | Run | API status/conclusion | Attempt |
 | --- | --- | --- | --- |
 | AHPRA Provider Runtime | [46528492348](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492348) | success | 1 |
-| Architecture Mainline Native Full QA | [46528492504](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492504) | in_progress | 1 |
+| Architecture Mainline Native Full QA | [46528492504](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492504) | failure | 1 |
 | Backend Finalization Contracts | [46528492396](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492396) | success | 1 |
 | Backend Runtime Audit | [46528492243](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492243) | success | 1 |
 | CodeQL | [46528492302](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492302) | success | 1 |
@@ -32,7 +32,7 @@ Thirteen main workflow runs identify the candidate SHA. At this snapshot:
 | Full Isolated QA | [46528492127](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492127) | in_progress | 1 |
 | Public Repository Security | [46528492122](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492122) | success | 1 |
 | Serializer Decomposition Contracts | [46528492236](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492236) | success | 1 |
-| Shared Core Consolidation | [46528492321](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492321) | in_progress | 1 |
+| Shared Core Consolidation | [46528492321](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492321) | failure | 1 |
 
 The supplementary [Isolated Live ClamAV Acceptance run 46528752456](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528752456) has API
 conclusion/status **success**. Its workflow head is `c57e5807dcbe4e90084a849088ba082be76dc435`;

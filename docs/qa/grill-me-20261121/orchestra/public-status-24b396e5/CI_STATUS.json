@@ -1,7 +1,7 @@
 {
   "record_kind": "Public GitHub metadata status index only",
   "data_origin": "Repository, commit, pull request and Actions run API metadata; excludes job log content, downloaded artifacts and internal review receipts.",
-  "observed_at_utc": "2026-11-30 22:55:49 UTC",
+  "observed_at_utc": "2026-11-30 23:30:51 UTC",
   "repository": {
     "full_name": "chemisttasker11-ezy/ChemistTasker-Ezy1",
     "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1",
@@ -118,18 +118,6 @@
       "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492295"
     },
     {
-      "id": 46528492504,
-      "name": "Architecture Mainline Native Full QA",
-      "event": "pull_request",
-      "head_sha": "24b396e5eab11dc514edbdabf02000242ece462b",
-      "run_attempt": 1,
-      "status": "in_progress",
-      "conclusion": null,
-      "created_at": "2026-11-30T22:34:51Z",
-      "updated_at": "2026-11-30T22:42:44Z",
-      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492504"
-    },
-    {
       "id": 46528492127,
       "name": "Full Isolated QA",
       "event": "pull_request",
@@ -166,18 +154,6 @@
       "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492107"
     },
     {
-      "id": 46528492321,
-      "name": "Shared Core Consolidation",
-      "event": "pull_request",
-      "head_sha": "24b396e5eab11dc514edbdabf02000242ece462b",
-      "run_attempt": 1,
-      "status": "in_progress",
-      "conclusion": null,
-      "created_at": "2026-11-30T22:34:51Z",
-      "updated_at": "2026-11-30T22:38:03Z",
-      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492321"
-    },
-    {
       "id": 46528492302,
       "name": "CodeQL",
       "event": "pull_request",
@@ -188,6 +164,30 @@
       "created_at": "2026-11-30T22:34:51Z",
       "updated_at": "2026-11-30T22:38:40Z",
       "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492302"
+    },
+    {
+      "id": 46528492321,
+      "name": "Shared Core Consolidation",
+      "event": "pull_request",
+      "head_sha": "24b396e5eab11dc514edbdabf02000242ece462b",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-11-30T22:34:51Z",
+      "updated_at": "2026-11-30T23:07:50Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492321"
+    },
+    {
+      "id": 46528492504,
+      "name": "Architecture Mainline Native Full QA",
+      "event": "pull_request",
+      "head_sha": "24b396e5eab11dc514edbdabf02000242ece462b",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-11-30T22:34:51Z",
+      "updated_at": "2026-11-30T23:27:50Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492504"
     }
   ],
   "supplementary_run": {
