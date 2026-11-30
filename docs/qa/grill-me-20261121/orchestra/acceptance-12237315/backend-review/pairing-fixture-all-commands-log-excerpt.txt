@@ -1,0 +1,69 @@
+python -m unittest attendance_tests.test_attendance_credentials
+Original log SHA256: 542b10ee0a9603298bb304707d964d338359d21da9d1fc6fc513476f85a36e18
+Ran 16 tests in 0.194s
+OK
+
+python -m unittest attendance_tests.test_attendance_eligibility
+Original log SHA256: 71b69d7c17ab4443ce65ef23d48691e804ec4656a49a03cd5c96de64abe6cbf0
+Ran 15 tests in 0.208s
+OK
+
+python -m unittest attendance_tests.test_attendance_transitions
+Original log SHA256: 7d1d8f6a7764a95d76be140be025eb27e3c11f2390f52cb6f3cb71f2acd38cdd
+Ran 13 tests in 0.303s
+OK
+
+python -m unittest attendance_tests.test_attendance_api
+Original log SHA256: f02a9e6abe2fa9d368417ab52fbbf517c5f0d552c10beae376d95faf281593a3
+Ran 7 tests in 0.485s
+OK
+
+python -m unittest attendance_tests.test_kiosk_pairing_code
+Original log SHA256: 67e5705f565b58ae902041ac5e614ba478057a5e24d6659619bef0d84346a88d
+Ran 10 tests in 0.306s
+OK
+
+python -m unittest attendance_tests.test_kiosk_qr_pin_security
+Original log SHA256: a9afbba2c530b0c5608838aca069b9007c41f78ab492ed6643029deb2b9e256b
+Ran 7 tests in 0.132s
+OK
+
+python -m unittest attendance_tests.test_kiosk_offline_protocol
+Original log SHA256: 79bf2c26b42bd61955d8d5f3c05bec1e1672fee7375dab7476e9bd9a4fc498b3
+Ran 25 tests in 0.694s
+OK
+
+python -m unittest attendance_tests.test_kiosk_release_blockers
+Original log SHA256: f3eee33602481c5d756b16bcf3b73ad509c2c8535db54b5b7add1f02ef258607
+Ran 3 tests in 0.299s
+OK
+
+python -m unittest attendance_tests.test_pr201_b29_kiosk
+Original log SHA256: 1b0f9f24fc8cc6f2c7720a7707834d495123abc432a8f301f402beeceb565352
+Ran 36 tests in 0.941s
+OK
+
+python -m unittest attendance_tests.test_kiosk_staff_breaks
+Original log SHA256: c60b1fca0c19a4fd0bcc82775de87169b1355f13e24bf573c7249a2d9fa8c879
+Ran 7 tests in 0.348s
+OK
+
+python -m unittest attendance_tests.test_pharmacy_pin_scope
+Original log SHA256: 94bdbf63f881b54784d69bed6dca44809dad93e4c525b4685584a8724b5afdeb
+Ran 4 tests in 0.195s
+OK
+
+python -m unittest attendance_tests.test_worker_pin_setup
+Original log SHA256: 23fc443b9d568258bc00bb1fc8542beca2b8a8228373f738d66970f04305ac3c
+Ran 11 tests in 0.477s
+OK
+
+python -m unittest attendance_tests.test_security_boundaries
+Original log SHA256: 533131dad8973c589ae697ab1dd346cc55caa134cd1e536cedf26f1b057c0f1f
+Ran 5 tests in 0.009s
+OK
+
+python -m unittest attendance_tests.test_roster_worker_actions.RosterWorkerActionsTests.test_acknowledgement_action_available_only_on_published_week
+Original log SHA256: f8e1eb8cf6023257de9608657de05d6905579d2c7e98798bdd7f3b2739f7a8ba
+Ran 1 test in 0.337s
+OK

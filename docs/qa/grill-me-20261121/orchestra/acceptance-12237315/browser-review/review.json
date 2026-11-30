@@ -1,0 +1,250 @@
+{
+  "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "workflow_run_id": 46502618766,
+  "review_scope": "Read-only review of three completed jobs, their reports/logs, four distinct candidate screenshots and one corresponding approved-main screenshot; no application or golden edits.",
+  "jobs": [
+    {
+      "id": 142144372106,
+      "name": "vite-appearance",
+      "conclusion": "success",
+      "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "candidate_comparison": {
+        "startTime": "2026-11-30T20:11:54.124Z",
+        "duration": 41922.782999999996,
+        "expected": 24,
+        "skipped": 0,
+        "unexpected": 0,
+        "flaky": 0
+      },
+      "approved_main_capture": {
+        "source": "25ef200f0c32b2b6fc764a4d05a648b604038794",
+        "passed": 24,
+        "skipped": 0,
+        "failed": 0,
+        "duration_seconds": 51.7,
+        "counted_as_candidate_tests": false
+      },
+      "failure_only_png_step": "skipped because comparison succeeded",
+      "proposed_artwork_warning": [
+        "frontend_mobile/assets/skill-symbols/CANNABIS.png",
+        "frontend_mobile/assets/skill-symbols/INVENTORY_CONTROL.png"
+      ],
+      "new_artwork_approved": false
+    },
+    {
+      "id": 142144372206,
+      "name": "vite-playwright",
+      "conclusion": "success",
+      "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "stats": {
+        "total": 251,
+        "expected": 221,
+        "unexpected": 0,
+        "flaky": 0,
+        "skipped": 30,
+        "ok": true
+      },
+      "skip_reasons": {
+        "Run the appearance suite on Windows against the captured Windows baselines.": 24,
+        "Only run with live Next server in vite-to-next-live CI job": 1,
+        "Requires the disposable seeded backend and live Next/Vite servers.": 1,
+        "Requires a live isolated Next server.": 1,
+        "hub pages are served by the Next app": 3
+      },
+      "grep_excluded_not_in_total": [
+        "real Next login hands off to Vite and preserves the canonical Django session"
+      ]
+    },
+    {
+      "id": 142144371634,
+      "name": "vite-to-next-live",
+      "conclusion": "success",
+      "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "public_next_login": {
+        "selected": 23,
+        "passed": 22,
+        "skipped": 1,
+        "failed": 0,
+        "duration_seconds": 51.7,
+        "skipped_title": "real Vite login announces account change to an already-open tab",
+        "skip_reason": "Vite-specific login broadcast"
+      },
+      "cross_origin_browser": {
+        "selected": 1,
+        "passed": 1,
+        "skipped": 0,
+        "failed": 0,
+        "duration_seconds": 2.6,
+        "title": "real Vite dashboard logo navigates to running Next public home"
+      }
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15419922541,
+      "name": "shift-centre-proposed-windows-baselines",
+      "zip_sha256": "6dfc4929d071d4722352770695dc089a30d512ad19756317ba0e9fd79ac74d67",
+      "download_verified": true
+    },
+    {
+      "id": 15418478734,
+      "name": "approved-main-appearance-reference",
+      "zip_sha256": "2056b24ea8279e34203fc71a6d8172932003f77e06e200378da70a68afba6522",
+      "download_verified": true
+    },
+    {
+      "id": 15419628588,
+      "name": "vite-playwright-artifacts",
+      "zip_sha256": "a0c88a2b509897bd2528dec1bdc9c4f3c17cf1d7fbf1dd8f3bd21b9355c03a9c",
+      "download_verified": true
+    },
+    {
+      "id": 15419212521,
+      "name": "vite-appearance-artifacts",
+      "zip_sha256": "7bda0bd9c7ed171b3171c8c962bda0d283617788b778adc83a410df503dce319",
+      "download_verified": true
+    }
+  ],
+  "candidate_images": [
+    {
+      "file": "shift-filters-light-390-actual.png",
+      "dimensions": [
+        390,
+        960
+      ],
+      "sha256": "49c572aa3d1eb2c7cdc0e9c2de28415d729289f4a627f0446fdc14ccd2045619",
+      "visually_inspected_individually": true,
+      "same_bytes_as_proposed_reference": true
+    },
+    {
+      "file": "shift-filters-dark-390-actual.png",
+      "dimensions": [
+        390,
+        960
+      ],
+      "sha256": "7919c5c76d224314f1f7995ffd9b18a15b024be0e844a976d92aa62ba7dd20e2",
+      "visually_inspected_individually": true,
+      "same_bytes_as_proposed_reference": true
+    },
+    {
+      "file": "shift-filters-dark-1440-actual.png",
+      "dimensions": [
+        1440,
+        960
+      ],
+      "sha256": "54f551ea50a4962c60324add4244f3cda04c3b8a31e1fd1abe963531bf599898",
+      "visually_inspected_individually": true,
+      "same_bytes_as_proposed_reference": true
+    },
+    {
+      "file": "shift-filters-light-1440-actual.png",
+      "dimensions": [
+        1440,
+        960
+      ],
+      "sha256": "402ea1770325f5597025c9d4dce3568127a977a6d07ad59fa73e88a63dfc9307",
+      "visually_inspected_individually": true,
+      "same_bytes_as_proposed_reference": true
+    }
+  ],
+  "visual_observations": {
+    "light_390": "Captured navigation, scope selector, tabs, sort, empty state and reset action are readable; no obvious horizontal clipping or control overlap in this viewport.",
+    "light_1440": "Captured sidebar, header, filters, list tabs and empty state are readable; no obvious control overlap in this viewport.",
+    "dark_390": "Captured main content and controls are readable; the light header preserves mobile logo contrast; desktop-only title/sidebar are absent at this width.",
+    "dark_1440": "Header workspace/page text is very pale on the pale header; navy sidebar logo text has poor contrast against dark sidebar. Main content and actions remain readable."
+  },
+  "finding": {
+    "id": "BROWSER-DARK-001",
+    "status": "open existing visual/accessibility finding",
+    "new_c_regression": false,
+    "approved_main_reference": {
+      "source": "25ef200f0c32b2b6fc764a4d05a648b604038794",
+      "file": "approved-main-shift-filters-dark-1440.png",
+      "sha256": "cbbef0f876006af2c150d60167c29e3400fe46714562161aa3d26df6e4bf4d80",
+      "visually_inspected": true
+    },
+    "identical_image_regions": [
+      {
+        "region": "whole_header",
+        "bounds": [
+          0,
+          0,
+          1440,
+          86
+        ],
+        "exact_pixels_equal": true,
+        "rgba_sha256": "cf185463e4b17889078f6f6d7887f4f14679151cdab62f51177c8776d846f424"
+      },
+      {
+        "region": "workspace_title",
+        "bounds": [
+          610,
+          15,
+          900,
+          70
+        ],
+        "exact_pixels_equal": true,
+        "rgba_sha256": "5bab40b0e608b4b0663df6b0719f9de1d3b3fa3aba4f7b6b24db98f42dfb22c0"
+      },
+      {
+        "region": "sidebar_logo",
+        "bounds": [
+          16,
+          10,
+          150,
+          75
+        ],
+        "exact_pixels_equal": true,
+        "rgba_sha256": "802eef5f6da3b86dc2fccd1461070eac539f3d34776a99fa0d1a376168b9d5f5"
+      }
+    ],
+    "identical_source_files": [
+      {
+        "path": "frontend_web/src/layouts/DashboardTopShell.tsx",
+        "candidate_and_approved_main_blob": "0e03219b4dc0d0d3d35a1b02163995a94e46bb66",
+        "identical": true
+      },
+      {
+        "path": "frontend_web/src/layouts/DashboardSideNav.tsx",
+        "candidate_and_approved_main_blob": "35c6e869b710566e911dc12687dc019db08a8ecc",
+        "identical": true
+      },
+      {
+        "path": "frontend_web/src/theme/sleekTheme.tsx",
+        "candidate_and_approved_main_blob": "e8e628284b8192d281dcfff8389a4b836291adf4",
+        "identical": true
+      },
+      {
+        "path": "frontend_web/src/assets/clipsnap-edit-6-1-2026.png",
+        "candidate_and_approved_main_blob": "26bc3b45d43960b167aebe7f9a69b864b6bed3e7",
+        "identical": true
+      }
+    ],
+    "affected_selectors": [
+      "header containing Internal Workspace and Community Shifts",
+      "aside[aria-label=\"Dashboard navigation\"] a[aria-label=\"ChemistTasker home\"] img[alt=\"ChemistTasker\"]"
+    ],
+    "source_explanation": "TopShell hardcodes a translucent white header. Dark theme gives pale inherited text, including the legacy Typography inheritance rule. Sidebar uses dark surface with the same transparent navy logo. These are normal product styles; fixture selection is synthetic, theme styling is not injected.",
+    "narrow_proposal": "Preserve current header geometry/light surface and give its title region a readable dark-mode foreground that respects Typography inheritance; add a light backing only to the current sidebar logo link. Alternatively a dark header also requires protecting mobile logo contrast. Do not change routing, branded pixels, broad typography or snapshots without independent review.",
+    "proposal_implemented": false
+  },
+  "limits": [
+    "Four Shift Centre zero-result views do not prove every role, state or page.",
+    "The appearance harness uses synthetic API fixtures, fixed time and the normal ct-theme-mode preference; it does not prove live backend or physical-device behavior.",
+    "Proposed snapshots are retained observations, not newly approved goldens.",
+    "Windows comparison success preserves existing approved/reference behavior, including the recorded contrast defect.",
+    "Appearance/date glyph handling retains its existing narrowly fixed geometry; no comparator was changed.",
+    "The two seeded-stack cases and grep-excluded real-stack handoff are not claimed from these three jobs.",
+    "No artwork or visual baseline was approved or replaced in this review."
+  ],
+  "subsequent_skip_reconciliation": "../full-review/review.json",
+  "standalone_f07_real_stack_disposition": "The grep-excluded real Next login hands off test was not executed on 12237315 by these workflows; historical evidence retains its original source. No current-source pass or newly mandatory gate is claimed.",
+  "image_publication": {
+    "repository_copies": false,
+    "candidate_artifact_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618766/artifacts/15419922541",
+    "approved_main_artifact_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618766/artifacts/15418478734",
+    "file_name_meaning": "Artifact image names or local inspection labels, not repository file paths.",
+    "reason": "Automatic approval review rejected repository screenshot publication on potential internal/test-data disclosure; only findings, hashes and existing artifact links are published."
+  }
+}

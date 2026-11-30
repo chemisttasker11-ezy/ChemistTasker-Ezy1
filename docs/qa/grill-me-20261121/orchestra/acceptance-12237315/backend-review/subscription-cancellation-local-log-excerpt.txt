@@ -1,0 +1,10 @@
+PostgreSQL logs: /workspace/scratch/4e794ad79914/referee-postgres-blfqu7b9
+PostgreSQL fsync: on
+Creating test database for alias 'default' ('test_chemisttasker_referee_ci')...
+ OK
+test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component (billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component) ... ok
+test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation (billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation) ... ok
+Ran 2 tests in 4.726s
+OK
+Destroying test database for alias 'default' ('test_chemisttasker_referee_ci')...
+server stopped

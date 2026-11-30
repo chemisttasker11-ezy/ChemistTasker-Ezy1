@@ -1,0 +1,106 @@
+{
+  "candidate_sha": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "candidate_tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "parent_sha": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "previous_candidate_tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "reviewed_local_commit": "df66382e4e2832f4c24d2dd27b0f5f11262879c0",
+  "reviewed_local_tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "stack": {
+    "package_a": "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+    "package_b": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982"
+  },
+  "branch": "grill/orchestra-package-c-candidate",
+  "pull_request": 281,
+  "force": false,
+  "expected_previous_sha": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "blob_receipts": [
+    {
+      "path": ".github/workflows/native_mobile_acceptance.yml",
+      "sha": "a38da0b68fd436a84bc6cb9c5ab0eae2d061b29b"
+    },
+    {
+      "path": ".github/workflows/shared_core_consolidation_ci.yml",
+      "sha": "e60b5feeb52e19e8923a5b17be00f497a93e129d"
+    },
+    {
+      "path": "backend/attendance_tests/test_kiosk_pairing_code.py",
+      "sha": "ed6956c9efb5e6877a807a04253816f4f85829ba"
+    },
+    {
+      "path": "docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json",
+      "sha": "29eb8c1bf9a9e62931a70a887a76a2ac7c5d137e"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/IOS_CREDENTIAL_FOCUS_RECOVERY_20261201.md",
+      "sha": "f075a9c30385c97d1cdac195bc3c977bae552955"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/PACKAGE_C_ACCEPTANCE_RECOVERY_20261201.md",
+      "sha": "23e824d2876fbdfaa8873ef0f8a2d13c837d4b03"
+    },
+    {
+      "path": "frontend_mobile/.maestro/package-c-acceptance.yaml",
+      "sha": "e8b8183115232e95fc7fb0c8a55e13197624c2ab"
+    },
+    {
+      "path": "frontend_mobile/app/login.tsx",
+      "sha": "7e84a7eccc16feab8d6f55dc83f4466767068b45"
+    },
+    {
+      "path": "frontend_mobile/components/ui/TextField.tsx",
+      "sha": "bc91cd14ea903dcf50874f1995f041cbea4ec938"
+    },
+    {
+      "path": "frontend_mobile/scripts/login-biometric-prompt.test.cjs",
+      "sha": "24bc99ce23dec9da83227be3be1ef34d0eb1a804"
+    },
+    {
+      "path": "frontend_mobile/scripts/test_native_acceptance_config.py",
+      "sha": "dcd4378cbc40756054ea1605fac0ef5f95047080"
+    },
+    {
+      "path": "frontend_mobile/scripts/test_package_c_native_config.py",
+      "sha": "4905fc94fadc8472b3e71f8cdc03ba727dbd2d7a"
+    },
+    {
+      "path": "scripts/run-staging-qa.sh",
+      "sha": "6b765eaf0289cccf81249baec2793f89094dd10a"
+    }
+  ],
+  "integration_checks": {
+    "ios_repair_files_match_reviewed_commit": "fbe036f240c150feaa53726e8985fb7b970b4fab",
+    "pairing_fixture_matches_reviewed_commit": "f84c9a3f6c8ba17e3293aa921eae5278656f5835",
+    "android_workflow_section_byte_identical": true,
+    "pg_launchers_only_add_existing_two_test_module": true,
+    "all_changed_paths_expected": true
+  },
+  "remote_tree_matches_reviewed_tree": true,
+  "independent_git_fetch": {
+    "exit_code": 0,
+    "receipt": "From https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1\n * branch                grill/orchestra-package-c-candidate -> FETCH_HEAD\n   122373156..2dda5d155  grill/orchestra-package-c-candidate -> origin/grill/orchestra-package-c-candidate\n2dda5d155c578cf191db422968598e6308ef23d8\n038830417a93d107b3c5e063c14e0e1a8b9fe032\n",
+    "source_tree_equality_verified": true,
+    "ancestry_verified_for": [
+      "122373156634b4ba0ec309bf20a4166eef00022a",
+      "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+      "5caa191befb3c66bf08d99a98f4a941d1c735bb2"
+    ]
+  },
+  "branch_update_receipt": {
+    "success": true
+  },
+  "production_source_changes_after_intermediate": [
+    "frontend_mobile/app/login.tsx",
+    "frontend_mobile/components/ui/TextField.tsx"
+  ],
+  "scope": "Publication and local review receipt only. Hosted acceptance results are recorded separately for this exact source; no earlier source pass is transferred.",
+  "synthetic_pr_merge": {
+    "sha": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+    "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+    "ordered_parents": [
+      "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+      "2dda5d155c578cf191db422968598e6308ef23d8"
+    ],
+    "tree_matches_candidate": true,
+    "verification": "GitHub commit API and independent Git fetch by backend reviewer"
+  }
+}

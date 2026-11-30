@@ -1,0 +1,328 @@
+{
+  "source_before": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "source_before_tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "repair_commit": "f84c9a3f6c8ba17e3293aa921eae5278656f5835",
+  "repair_tree": "a98a40047b21d6a0333c037688c69c0c79a20c0e",
+  "test_file": "backend/attendance_tests/test_kiosk_pairing_code.py",
+  "test_file_blob": "ed6956c9efb5e6877a807a04253816f4f85829ba",
+  "scope": "Fixture only: real AlertEvent, NotificationPushPreference and DeviceToken tables; model-derived cleanup; existing owner test observes only outbound WebSocket/Expo while all real recipient, preference, token and protected code lookup logic executes.",
+  "production_files_changed": [],
+  "existing_authority_and_code_free_assertions_preserved": true,
+  "transport_observations": "Only the issuer active token receives the code-free protected route; inactive owner, manager and unrelated user tokens are excluded; issuer-only lookup and post-consumption rejection still asserted.",
+  "source_binding": "The14 subprocesses ran on clean source-equivalent0b7 plus the recorded dirty patch. The subsequently committed diff has exactly the same SHA256. The tested patch is not attributed to the clean122tree.",
+  "local_execution_manifest": {
+    "published_source": "122373156634b4ba0ec309bf20a4166eef00022a",
+    "base_source": {
+      "head": "0b7ed8f22b03c208d4c2fba85ba8f494843d0506",
+      "tree": "8f92730f5f63d37a80501aabf275074606816727",
+      "diff_sha256": "eed6eb33438a1eb1a9e39c8616cfe5a00a14247c28a63c7dc3034ac23ce70b65",
+      "status": "M backend/attendance_tests/test_kiosk_pairing_code.py"
+    },
+    "settings": "attendance_tests.settings",
+    "database": "SQLite :memory:; selected real model schema recreated per subprocess",
+    "workflow_commands_preserved": true,
+    "cohorts": [
+      {
+        "ordinal": 1,
+        "command": "python -m unittest attendance_tests.test_attendance_credentials",
+        "exit_code": 0,
+        "elapsed_seconds": 0.996,
+        "reported_cohorts": [
+          {
+            "reported_tests": 16,
+            "test_seconds": 0.194,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "542b10ee0a9603298bb304707d964d338359d21da9d1fc6fc513476f85a36e18",
+        "original_local_log_basename": "01-attendance_tests-test_attendance_credentials.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 2,
+        "command": "python -m unittest attendance_tests.test_attendance_eligibility",
+        "exit_code": 0,
+        "elapsed_seconds": 0.9,
+        "reported_cohorts": [
+          {
+            "reported_tests": 15,
+            "test_seconds": 0.208,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "71b69d7c17ab4443ce65ef23d48691e804ec4656a49a03cd5c96de64abe6cbf0",
+        "original_local_log_basename": "02-attendance_tests-test_attendance_eligibility.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 3,
+        "command": "python -m unittest attendance_tests.test_attendance_transitions",
+        "exit_code": 0,
+        "elapsed_seconds": 1.051,
+        "reported_cohorts": [
+          {
+            "reported_tests": 13,
+            "test_seconds": 0.303,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "7d1d8f6a7764a95d76be140be025eb27e3c11f2390f52cb6f3cb71f2acd38cdd",
+        "original_local_log_basename": "03-attendance_tests-test_attendance_transitions.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 4,
+        "command": "python -m unittest attendance_tests.test_attendance_api",
+        "exit_code": 0,
+        "elapsed_seconds": 1.228,
+        "reported_cohorts": [
+          {
+            "reported_tests": 7,
+            "test_seconds": 0.485,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "f02a9e6abe2fa9d368417ab52fbbf517c5f0d552c10beae376d95faf281593a3",
+        "original_local_log_basename": "04-attendance_tests-test_attendance_api.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 5,
+        "command": "python -m unittest attendance_tests.test_kiosk_pairing_code",
+        "exit_code": 0,
+        "elapsed_seconds": 1.028,
+        "reported_cohorts": [
+          {
+            "reported_tests": 10,
+            "test_seconds": 0.306,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "67e5705f565b58ae902041ac5e614ba478057a5e24d6659619bef0d84346a88d",
+        "original_local_log_basename": "05-attendance_tests-test_kiosk_pairing_code.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 6,
+        "command": "python -m unittest attendance_tests.test_kiosk_qr_pin_security",
+        "exit_code": 0,
+        "elapsed_seconds": 0.831,
+        "reported_cohorts": [
+          {
+            "reported_tests": 7,
+            "test_seconds": 0.132,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "a9afbba2c530b0c5608838aca069b9007c41f78ab492ed6643029deb2b9e256b",
+        "original_local_log_basename": "06-attendance_tests-test_kiosk_qr_pin_security.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 7,
+        "command": "python -m unittest attendance_tests.test_kiosk_offline_protocol",
+        "exit_code": 0,
+        "elapsed_seconds": 1.388,
+        "reported_cohorts": [
+          {
+            "reported_tests": 25,
+            "test_seconds": 0.694,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "79bf2c26b42bd61955d8d5f3c05bec1e1672fee7375dab7476e9bd9a4fc498b3",
+        "original_local_log_basename": "07-attendance_tests-test_kiosk_offline_protocol.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 8,
+        "command": "python -m unittest attendance_tests.test_kiosk_release_blockers",
+        "exit_code": 0,
+        "elapsed_seconds": 0.893,
+        "reported_cohorts": [
+          {
+            "reported_tests": 3,
+            "test_seconds": 0.299,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "f3eee33602481c5d756b16bcf3b73ad509c2c8535db54b5b7add1f02ef258607",
+        "original_local_log_basename": "08-attendance_tests-test_kiosk_release_blockers.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 9,
+        "command": "python -m unittest attendance_tests.test_pr201_b29_kiosk",
+        "exit_code": 0,
+        "elapsed_seconds": 1.635,
+        "reported_cohorts": [
+          {
+            "reported_tests": 36,
+            "test_seconds": 0.941,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "1b0f9f24fc8cc6f2c7720a7707834d495123abc432a8f301f402beeceb565352",
+        "original_local_log_basename": "09-attendance_tests-test_pr201_b29_kiosk.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 10,
+        "command": "python -m unittest attendance_tests.test_kiosk_staff_breaks",
+        "exit_code": 0,
+        "elapsed_seconds": 1.062,
+        "reported_cohorts": [
+          {
+            "reported_tests": 7,
+            "test_seconds": 0.348,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "c60b1fca0c19a4fd0bcc82775de87169b1355f13e24bf573c7249a2d9fa8c879",
+        "original_local_log_basename": "10-attendance_tests-test_kiosk_staff_breaks.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 11,
+        "command": "python -m unittest attendance_tests.test_pharmacy_pin_scope",
+        "exit_code": 0,
+        "elapsed_seconds": 0.82,
+        "reported_cohorts": [
+          {
+            "reported_tests": 4,
+            "test_seconds": 0.195,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "94bdbf63f881b54784d69bed6dca44809dad93e4c525b4685584a8724b5afdeb",
+        "original_local_log_basename": "11-attendance_tests-test_pharmacy_pin_scope.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 12,
+        "command": "python -m unittest attendance_tests.test_worker_pin_setup",
+        "exit_code": 0,
+        "elapsed_seconds": 1.162,
+        "reported_cohorts": [
+          {
+            "reported_tests": 11,
+            "test_seconds": 0.477,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "23fc443b9d568258bc00bb1fc8542beca2b8a8228373f738d66970f04305ac3c",
+        "original_local_log_basename": "12-attendance_tests-test_worker_pin_setup.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 13,
+        "command": "python -m unittest attendance_tests.test_security_boundaries",
+        "exit_code": 0,
+        "elapsed_seconds": 0.711,
+        "reported_cohorts": [
+          {
+            "reported_tests": 5,
+            "test_seconds": 0.009,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "533131dad8973c589ae697ab1dd346cc55caa134cd1e536cedf26f1b057c0f1f",
+        "original_local_log_basename": "13-attendance_tests-test_security_boundaries.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      },
+      {
+        "ordinal": 14,
+        "command": "python -m unittest attendance_tests.test_roster_worker_actions.RosterWorkerActionsTests.test_acknowledgement_action_available_only_on_published_week",
+        "exit_code": 0,
+        "elapsed_seconds": 0.963,
+        "reported_cohorts": [
+          {
+            "reported_tests": 1,
+            "test_seconds": 0.337,
+            "skipped": 0
+          }
+        ],
+        "terminal_summaries": [
+          "OK"
+        ],
+        "log_sha256": "f8e1eb8cf6023257de9608657de05d6905579d2c7e98798bdd7f3b2739f7a8ba",
+        "original_local_log_basename": "14-attendance_tests-test_roster_worker_actions-RosterWorkerActionsTests-test_acknowledgement_action_available_only_on_published_week.log",
+        "retained_log_excerpt": "pairing-fixture-all-commands-log-excerpt.txt"
+      }
+    ],
+    "final_source": {
+      "head": "0b7ed8f22b03c208d4c2fba85ba8f494843d0506",
+      "tree": "8f92730f5f63d37a80501aabf275074606816727",
+      "diff_sha256": "eed6eb33438a1eb1a9e39c8616cfe5a00a14247c28a63c7dc3034ac23ce70b65",
+      "status": "M backend/attendance_tests/test_kiosk_pairing_code.py"
+    },
+    "source_unchanged_during_run": true,
+    "all_commands_succeeded": true,
+    "commit_materializing_tested_patch": "f84c9a3f6c8ba17e3293aa921eae5278656f5835",
+    "committed_tree": "a98a40047b21d6a0333c037688c69c0c79a20c0e",
+    "tested_file_git_blob": "ed6956c9efb5e6877a807a04253816f4f85829ba",
+    "committed_diff_matches_tested_dirty_patch_sha256": true
+  },
+  "before_diagnosis_after": [
+    {
+      "role": "Exact original module before fixture correction:10tests,1error",
+      "file": "kiosk-pairing-before-excerpt.txt",
+      "raw_log_sha256": "3824f0cfdc6391bfdc6cd37ef89fab3647e48201c1ab3a8a4bf5a2a12b2a8fb4",
+      "excerpt_sha256": "3824f0cfdc6391bfdc6cd37ef89fab3647e48201c1ab3a8a4bf5a2a12b2a8fb4"
+    },
+    {
+      "role": "Observer calls the real notify_users and rethrows; identifies the original missing AlertEvent table",
+      "file": "kiosk-pairing-hidden-exception-excerpt.txt",
+      "raw_log_sha256": "ba598c54d8afbaf053f7f91cd59db84c763fbc098597ad46c6d2c035a5f8930e",
+      "excerpt_sha256": "ba598c54d8afbaf053f7f91cd59db84c763fbc098597ad46c6d2c035a5f8930e"
+    },
+    {
+      "role": "Original10-test module after fixture correction and strengthened existing owner assertions",
+      "file": "kiosk-pairing-after-excerpt.txt",
+      "raw_log_sha256": "b056d10fd00222a60c5be2be18d5ced82a04fd3043ad2fcb3a0e5e13f77d99f4",
+      "excerpt_sha256": "b056d10fd00222a60c5be2be18d5ced82a04fd3043ad2fcb3a0e5e13f77d99f4"
+    }
+  ],
+  "all_commands_excerpt": "pairing-fixture-all-commands-log-excerpt.txt",
+  "all_commands_excerpt_sha256": "bd8cb3047859fba515a7535b9dde878ea8fbcec31ad983cfd710208ba9450e05",
+  "hosted_acceptance": "Pending a fresh integrated candidate; the hosted122 failure remains failed."
+}

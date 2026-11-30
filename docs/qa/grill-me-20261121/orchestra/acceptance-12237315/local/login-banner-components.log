@@ -1,0 +1,19 @@
+✔ keyboard Next focuses the secure password input and Go submits both credentials once (556.428884ms)
+✔ a missed password input stays a validation failure before authentication or enrollment (51.048252ms)
+✔ Not now is not remembered: new and returning accounts are offered enrollment on fresh password login (60.071556ms)
+✔ delayed native availability may present enrollment after credentials have already succeeded (49.019575ms)
+✔ an unavailable device skips enrollment, so the strict observation is scoped to the evidenced iOS simulator (47.34951ms)
+✔ unverified mobile accounts route to verification without enrollment (47.425353ms)
+✔ saved-session biometric sign-in does not offer enrollment again (40.951714ms)
+✔ offline notice clears the device top inset without applying bottom or side insets (374.733039ms)
+✔ zero and changed safe insets preserve the original content padding (22.231757ms)
+✔ online saved-change and error notices keep the Review route and alert behavior (22.175406ms)
+✔ a healthy connection with no saved work renders no notice or safe-area spacer (19.25234ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 981.508873

@@ -1,0 +1,79 @@
+{
+  "intermediate_candidate": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "hosted_architecture_job": 142144372538,
+  "run_id": 46502618857,
+  "hosted_conclusion": "failure",
+  "hosted_evidence": [
+    "2026-11-30T20:08:27.9371970Z Ran 14 tests in 0.635s",
+    "2026-11-30T20:08:28.6645441Z Ran 5 tests in 0.676s",
+    "2026-11-30T20:08:29.3507089Z Backend import graph: 132 module-level edges; 66 delayed edges; 0 mutual pairs (0 unapproved).",
+    "2026-11-30T20:08:30.0898534Z     raise AssertionError('Runtime ledger differs from source; regenerate it.')",
+    "2026-11-30T20:08:30.0900987Z AssertionError: Runtime ledger differs from source; regenerate it."
+  ],
+  "local_repair": {
+    "commit": "d19ee1305",
+    "path": "docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json",
+    "changed_scalars": [
+      {
+        "path": "onboarding/referee_requests.py",
+        "import": "users.navigation",
+        "kind": "delayed",
+        "before": 331,
+        "after": 335
+      },
+      {
+        "path": "onboarding/referee_requests.py",
+        "import": "users.navigation",
+        "kind": "delayed",
+        "before": 343,
+        "after": 347
+      }
+    ],
+    "invariant": "Only source line numbers changed. Graph edges, keys, arrays, counts and allowances are identical.",
+    "independent_review": "A second reviewer compared the complete before/after JSON and checked both updated import AST locations.",
+    "checks": [
+      {
+        "exit_code": 0,
+        "output": "Direct cyclic edges: 0; combined cyclic edges: 36\n",
+        "check": "Runtime cycle ledger freshness"
+      },
+      {
+        "exit_code": 0,
+        "output": "Backend import graph: 132 module-level edges; 66 delayed edges; 0 mutual pairs (0 unapproved).\n",
+        "check": "Strict module and combined runtime cycle checks"
+      },
+      {
+        "exit_code": 0,
+        "output": "test_combined_baseline_accepts_removal_but_not_a_new_edge_inside_same_component (test_module_import_graph.ModuleImportGraphTests.test_combined_baseline_accepts_removal_but_not_a_new_edge_inside_same_component) ... ok\ntest_combined_baseline_catches_a_delayed_edge_without_direct_cycles (test_module_import_graph.ModuleImportGraphTests.test_combined_baseline_catches_a_delayed_edge_without_direct_cycles) ... ok\ntest_excludes_migrations_tests_but_preserves_runtime_nested_modules (test_module_import_graph.ModuleImportGraphTests.test_excludes_migrations_tests_but_preserves_runtime_nested_modules) ... ok\ntest_existing_approved_two_way_pair_is_not_new_debt (test_module_import_graph.ModuleImportGraphTests.test_existing_approved_two_way_pair_is_not_new_debt) ... ok\ntest_existing_mutual_pairs_are_not_misrepresented_as_acyclic (test_module_import_graph.ModuleImportGraphTests.test_existing_mutual_pairs_are_not_misrepresented_as_acyclic) ... ok\ntest_extracts_module_vs_delayed_imports_without_importing_app_code (test_module_import_graph.ModuleImportGraphTests.test_extracts_module_vs_delayed_imports_without_importing_app_code) ... ok\ntest_module_import_time_in_try_if_and_class_is_not_delayed (test_module_import_graph.ModuleImportGraphTests.test_module_import_time_in_try_if_and_class_is_not_delayed) ... ok\ntest_new_mutual_pairs_fail_against_guard_owned_baseline (test_module_import_graph.ModuleImportGraphTests.test_new_mutual_pairs_fail_against_guard_owned_baseline) ... ok\ntest_real_guard_allowlist_is_parseable_without_django_import (test_module_import_graph.ModuleImportGraphTests.test_real_guard_allowlist_is_parseable_without_django_import) ... ok\ntest_request_hashing_is_infrastructure_owned_without_app_import_cycles (test_module_import_graph.ModuleImportGraphTests.test_request_hashing_is_infrastructure_owned_without_app_import_cycles)\nPharmacy and talent creation must not import the composition-facing core app. ... ok\ntest_reviewed_cycle_baseline_accepts_shrinking_debt_not_expanded_scc (test_module_import_graph.ModuleImportGraphTests.test_reviewed_cycle_baseline_accepts_shrinking_debt_not_expanded_scc) ... ok\ntest_reviewed_cycle_baseline_rejects_new_edge_inside_legacy_scc (test_module_import_graph.ModuleImportGraphTests.test_reviewed_cycle_baseline_rejects_new_edge_inside_legacy_scc) ... ok\ntest_three_app_cycle_is_detected_without_direct_mutual_pair (test_module_import_graph.ModuleImportGraphTests.test_three_app_cycle_is_detected_without_direct_mutual_pair) ... ok\ntest_type_checking_imports_excluded_from_runtime_graph (test_module_import_graph.ModuleImportGraphTests.test_type_checking_imports_excluded_from_runtime_graph) ... ok\n\n----------------------------------------------------------------------\nRan 14 tests in 1.458s\n\nOK\n",
+        "check": "Import graph scanner regression controls"
+      },
+      {
+        "exit_code": 0,
+        "output": "test_attendance_resolves_workforce_permission_only_at_call_time (test_attendance_workforce_dependency.AttendanceWorkforceDependencyTest.test_attendance_resolves_workforce_permission_only_at_call_time) ... ok\ntest_views_uses_single_attendance_permission_bridge (test_attendance_workforce_dependency.AttendanceWorkforceDependencyTest.test_views_uses_single_attendance_permission_bridge) ... ok\ntest_no_module_level_talent_ratings_or_users_rewards_edge (test_attendance_workforce_dependency.TalentUsersDependencyTest.test_no_module_level_talent_ratings_or_users_rewards_edge) ... ok\ntest_rating_import_stays_at_its_call_site (test_attendance_workforce_dependency.TalentUsersDependencyTest.test_rating_import_stays_at_its_call_site) ... ok\ntest_registration_still_calls_the_identity_owned_referral_contract (test_attendance_workforce_dependency.TalentUsersDependencyTest.test_registration_still_calls_the_identity_owned_referral_contract) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 1.482s\n\nOK\n",
+        "check": "Attendance/workforce dependency controls"
+      },
+      {
+        "command": "node scripts/audit-architecture-boundaries.mjs",
+        "exit_code": 0,
+        "output": "Architecture boundary audit passed.\n"
+      },
+      {
+        "command": "node scripts/audit-shared-core-package.mjs",
+        "exit_code": 0,
+        "output": "Shared-core package convergence audit passed.\nShared-core transport ownership and strict-type audit passed.\n"
+      },
+      {
+        "command": "node --test scripts/audit-api-v1-cutover.test.mjs",
+        "exit_code": 0,
+        "output": "✔ bare API root ratchet distinguishes maintained callers from compatibility tests (813.540001ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 947.265269\n"
+      },
+      {
+        "command": "node scripts/audit-api-v1-cutover.mjs",
+        "exit_code": 0,
+        "output": "API v1 cutover audit passed: no maintained caller uses a removed application API namespace.\n"
+      }
+    ],
+    "limit": "Local checks validate the prepared repair. They do not change the failed hosted result for 12237315 or provide a hosted result for a later candidate."
+  }
+}

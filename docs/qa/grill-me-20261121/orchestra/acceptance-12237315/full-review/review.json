@@ -1,0 +1,612 @@
+{
+  "source": {
+    "commit": "122373156634b4ba0ec309bf20a4166eef00022a",
+    "tree": "8f92730f5f63d37a80501aabf275074606816727",
+    "branch": "grill/orchestra-package-c-candidate",
+    "pull_request": 281,
+    "disposition": "Intermediate candidate: separate architecture exact-ledger comparison failed; no final acceptance or transfer of results to a subsequent source."
+  },
+  "review_scope": "Read-only inspection of exact-source CI logs and retained artifacts; no source edits, reruns or release approval.",
+  "full_isolated": {
+    "run_id": 46502618910,
+    "job_id": 142144375607,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618910/job/142144375607",
+    "observed_status": "completed",
+    "final_marker": null,
+    "browser_tests_in_this_script": 0,
+    "note": "scripts/run-staging-qa.sh runs shared-core/Vite/Next/mobile, backend, PostgreSQL and Rust cohorts. Browser executions are reviewed separately below and in browser-review.",
+    "conclusion": "cancelled",
+    "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+    "log_character_count": 2783682,
+    "final_marker_present": false,
+    "completed_js_cohorts": [
+      {
+        "name": "Shared-core",
+        "test_files": 117,
+        "passed": 888,
+        "skipped": 0,
+        "failed": 0
+      },
+      {
+        "name": "Vite",
+        "passed": 598,
+        "skipped": 0,
+        "failed": 0
+      },
+      {
+        "name": "Next",
+        "passed": 62,
+        "skipped": 0,
+        "failed": 0
+      },
+      {
+        "name": "Mobile",
+        "passed": 1204,
+        "skipped": 0,
+        "failed": 0
+      }
+    ],
+    "completed_django_cohorts": [
+      {
+        "run": 145,
+        "passed": 145,
+        "skipped": 0,
+        "seconds": 22.989,
+        "summary": "OK",
+        "selection": [
+          "users.tests",
+          "users.test_task_dispatch_boundary",
+          "users.test_membership_read_boundary",
+          "users.test_organization_boundary",
+          "billing.tests",
+          "billing.test_cancellation_policy_evidence",
+          "shifts.test_operational_outages",
+          "billing.test_checkout_reservations",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 80,
+        "passed": 80,
+        "skipped": 0,
+        "seconds": 22.196,
+        "summary": "OK",
+        "selection": [
+          "shifts.test_dependency_boundary",
+          "core.test_task_dispatch_registration",
+          "core.test_task_contracts",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 73,
+        "passed": 73,
+        "skipped": 0,
+        "seconds": 18.655,
+        "summary": "OK",
+        "selection": [
+          "chat.test_api.ChatAttachmentTests",
+          "core.test_client_profile_api_composition",
+          "core.test_serializer_values_boundary",
+          "core.test_encrypted_field_boundary",
+          "core.test_runtime_ownership_cleanup",
+          "core.test_serializer_runtime_boundary",
+          "users.test_cross_client_authority_contract",
+          "users.test_worker_organization_boundary",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 366,
+        "passed": 298,
+        "skipped": 68,
+        "seconds": 34.039,
+        "summary": "OK (skipped=68)",
+        "selection": [
+          "organizations",
+          "memberships",
+          "client_profile.test_admin_invitations",
+          "client_profile.test_characterization_chains",
+          "client_profile.test_characterization_claims",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 7,
+        "passed": 7,
+        "skipped": 0,
+        "seconds": 0.598,
+        "summary": "OK",
+        "selection": [
+          "users.test_current_user_newcomer_contract",
+          "shifts.test_shift_listing_contract.AssignedProfileTests",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 39,
+        "passed": 38,
+        "skipped": 1,
+        "seconds": 1.862,
+        "summary": "OK (skipped=1)",
+        "selection": [
+          "marketplace.tests",
+          "ethical_marketplace.tests",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 18,
+        "passed": 18,
+        "skipped": 0,
+        "seconds": 0.556,
+        "summary": "OK",
+        "selection": [
+          "public_hub.tests",
+          "--settings=public_hub.test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 120,
+        "passed": 120,
+        "skipped": 0,
+        "seconds": 15.508,
+        "summary": "OK",
+        "selection": [
+          "client_profile.test_membership_application_integrity",
+          "invoicing.test_integrity",
+          "worker_finance.test_preview_source",
+          "worker_finance.test_error_privacy",
+          "invoicing.test_smtp_protocol",
+          "core.test_invoice_acceptance_fixture",
+          "testing.test_package_c_native_fixture",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 42,
+        "passed": 42,
+        "skipped": 0,
+        "seconds": 5.362,
+        "summary": "OK",
+        "selection": [
+          "shifts.test_post_lifecycle",
+          "shifts.test_post_lifecycle_producers",
+          "shifts.test_booking_notes",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 93,
+        "passed": 93,
+        "skipped": 0,
+        "seconds": 8.24,
+        "summary": "OK",
+        "selection": [
+          "billing.test_posted_booking_policy",
+          "client_profile.tests",
+          "core.test_serializer_decomposition",
+          "notifications.test_delivery_isolation",
+          "onboarding.test_ahpra_access",
+          "onboarding.test_review3_fixes",
+          "talent.test_availability_api",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 509,
+        "passed": 410,
+        "skipped": 99,
+        "seconds": 32.736,
+        "summary": "OK (skipped=99)",
+        "selection": [
+          "workforce.tests",
+          "worker_finance.tests",
+          "--settings=core.contract_test_settings"
+        ],
+        "failed": 0
+      },
+      {
+        "run": 57,
+        "passed": 49,
+        "skipped": 8,
+        "seconds": 0.966,
+        "summary": "OK (skipped=8)",
+        "selection": [
+          "worker_finance.tests",
+          "--settings=worker_finance.tests.settings"
+        ],
+        "failed": 0
+      }
+    ],
+    "postgresql_stage_started": true,
+    "postgresql_cohort_summary_present": false,
+    "rust_stage_reached": false,
+    "cancellation_lines": [
+      "##[error]The operation was canceled."
+    ],
+    "checkout_source_lines": [
+      "  ref: 122373156634b4ba0ec309bf20a4166eef00022a",
+      "122373156634b4ba0ec309bf20a4166eef00022a",
+      "122373156634b4ba0ec309bf20a4166eef00022a"
+    ],
+    "cleanup_steps": [
+      {
+        "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 11
+      },
+      {
+        "name": "Stop containers",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 12
+      }
+    ],
+    "disposition": "Superseded intermediate run. Completed cohort summaries are retained as partial evidence only; no complete Full Isolated pass and no transfer of results to a new candidate.",
+    "skip_scope": "Django skip counts are reported as observed. The cancelled run has no final PostgreSQL companion result of its own. Separate same-tree PostgreSQL, isolated-finance and local downstream evidence remains independently labelled.",
+    "completed_django_totals": {
+      "test_executions": 1549,
+      "passed": 1373,
+      "skipped": 176,
+      "failed": 0,
+      "distinct_tests_not_claimed": true
+    }
+  },
+  "recovery": {
+    "run_id": 46502619084,
+    "job_id": 142144373165,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502619084/job/142144373165",
+    "conclusion": "success",
+    "artifact": {
+      "id": 15420225285,
+      "name": "candidate-recovery-evidence",
+      "sha256": "a35d855155bb3d25e07a5d5e1059e9bea67e66dd2c9fe6e6021da54fa91f102e",
+      "sha256_independently_verified": true,
+      "member_count": 11
+    },
+    "source_receipt": {
+      "candidate": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "baseline": "1f00f6b4c8e9f9d85f94110741211998b38c7465"
+    },
+    "result_marker": "CANDIDATE_RESTORE_AND_BASELINE_ROLLBACK=PASS",
+    "control_test_cohorts": [
+      {
+        "name": "Strict inventory comparisons",
+        "run": 12,
+        "passed": 12,
+        "skipped": 0,
+        "failed": 0
+      },
+      {
+        "name": "Historical identity and startup contracts",
+        "run": 94,
+        "passed": 94,
+        "skipped": 0,
+        "failed": 0
+      }
+    ],
+    "inventory": {
+      "baseline.json": {
+        "tables": 199,
+        "populated_tables": 5,
+        "rows": 1313,
+        "columns": 2215,
+        "constraints": 870,
+        "sequences": 191
+      },
+      "upgraded.json": {
+        "tables": 254,
+        "populated_tables": 5,
+        "rows": 1660,
+        "columns": 2818,
+        "constraints": 1157,
+        "sequences": 233
+      },
+      "candidate.json": {
+        "tables": 254,
+        "populated_tables": 27,
+        "rows": 1691,
+        "columns": 2818,
+        "constraints": 1157,
+        "sequences": 233
+      },
+      "restored-baseline.json": {
+        "tables": 199,
+        "populated_tables": 5,
+        "rows": 1313,
+        "columns": 2215,
+        "constraints": 870,
+        "sequences": 191
+      },
+      "restored-candidate.json": {
+        "tables": 254,
+        "populated_tables": 27,
+        "rows": 1691,
+        "columns": 2818,
+        "constraints": 1157,
+        "sequences": 233
+      },
+      "verification": {
+        "candidate_data_schema_sequences_exact": true,
+        "baseline_data_schema_sequences_exact": true,
+        "baseline_constraint_differences": 1,
+        "candidate_constraint_differences": 1,
+        "encrypted_identity_preserved_all_five": true,
+        "preexisting_table_projection_count": 199,
+        "preexisting_application_table_fingerprints_equal": true,
+        "preexisting_application_tables_verified": 196
+      },
+      "candidate_nonempty_domain_tables": {
+        "billing_accountfinancialidentity": 1,
+        "client_profile_shiftslotassignment": 2,
+        "invoicing_invoice": 1,
+        "invoicing_invoicelineitem": 1,
+        "onboarding_refereerequest": 1,
+        "shifts_bookingcancellation": 1,
+        "shifts_cancellationaction": 1,
+        "shifts_cancellationoccurrence": 1,
+        "shifts_cancellationreplacementoccurrence": 1,
+        "worker_finance_invoicerevision": 2,
+        "support_domainaction": 1,
+        "talent_personalcalendarbusyinterval": 2,
+        "talent_personalcalendarconnection": 1
+      },
+      "recovery_fixture_matches_immutable_candidate": true,
+      "fixture_sha256": "3872075660777d812bb30d17f872076ffd16b868c648edb843ee778d7c93193f",
+      "member_sha256": {
+        "result.txt": "ecbb5dc4ce9488d4c383e568d203776bd2a2693b77d57ebabe12a65db66ae69f",
+        "before-upgrade.dump": "7d46e04b9a0f74a89e1f28e53019927258b60d4e172c348a191344fcc1ca9e11",
+        "candidate.json": "da2fbf9a5748f8d157b3879c89d8558d0b9c24fb397a64a9f03c7bb65334f380",
+        "restored-baseline.json": "fd1980c00723758c33f8bf118012494d04e7cd534d95ba72fba39ae46dae3af3",
+        "baseline.json": "5814bd66788b48e9383dd5647694c192e5ece68f950a48d90108df2bedb809cf",
+        "candidate.dump": "e86623038488aa3dd1f708a299640b2b2e99555b0c70f327df03a57d77882575",
+        "upgraded.json": "d7c4d868a3677e5f19eb07a2a09d9e445da8310f1e099c8063910666c0e5b1d6",
+        "recovery_fixture.py": "3872075660777d812bb30d17f872076ffd16b868c648edb843ee778d7c93193f",
+        "source-identity.txt": "28c9327163746ca46324a333329ce08406cc834feea2d268483f577114a84601",
+        "restored-candidate.json": "8e9617bcf3510d71853b9f4fc245ceb0ecb92d5c827b739bab339aa516a09b3c",
+        "__pycache__/recovery_fixture.cpython-312.pyc": "e58253abbc5c2d0f7158f53cf209484ae16be2376b4fc400ecf686f74795a421"
+      }
+    },
+    "comparisons": {
+      "candidate_restore": "PASS",
+      "baseline_restore": "PASS",
+      "upgrade_original_columns_and_rows": "PASS",
+      "independently_reexecuted_read_only": true,
+      "constraint_exception": "Exactly attendance_provisionalattendance.provisional_decision_timestamp_matches_status and the two explicit equivalent PostgreSQL text-array deparses in scripts/compare-recovery-inventories.py. One difference in each restore; no omitted constraint.",
+      "upgrade_metadata_exceptions": [
+        "django_migrations",
+        "django_content_type",
+        "auth_permission"
+      ]
+    },
+    "cleanup": "Job log confirms service container and container network removed; temporary baseline worktree cleanup is the EXIT trap in the successful script.",
+    "limitations": [
+      "Synthetic isolated PostgreSQL rehearsal; not a deployed staging backup or recovery exercise.",
+      "Direct cancellation/referee seed rows prove preservation, not the end-to-end business journey.",
+      "The separately named Production deployment and security job is configuration/contracts, not a real deployment.",
+      "Database dump contents and inventory row fingerprints are not republished in this review."
+    ]
+  },
+  "e2e_runner_smoke": {
+    "run_id": 46502618794,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618794",
+    "conclusion": "success",
+    "login_smoke": {
+      "job_id": 142144372229,
+      "artifact": {
+        "id": 15419971904,
+        "sha256": "727406a44fbbea5df9bffe66f71579cfbb12be2bf3e283426547301652d59000",
+        "sha256_independently_verified": true,
+        "member_count": 4
+      },
+      "report": {
+        "source": {
+          "commit": "122373156634b4ba0ec309bf20a4166eef00022a",
+          "dirty": false
+        },
+        "status": "passed",
+        "exit_code": 0,
+        "summary": {
+          "discovered": 1,
+          "selected": 1,
+          "executed": 1,
+          "passed": 1,
+          "failed": 0,
+          "interrupted": 0,
+          "flaky": 0,
+          "skipped": 0
+        },
+        "errors": [],
+        "tests": [
+          {
+            "file": "tests/login.e2e.ts",
+            "title": [
+              "login renders and rejects an empty submission"
+            ],
+            "status": "passed",
+            "attempt_count": 1,
+            "cleanup": [
+              "complete"
+            ]
+          }
+        ]
+      }
+    },
+    "authenticated_web": {
+      "job_id": 142144372427,
+      "artifact": {
+        "id": 15421055037,
+        "sha256": "ac82077be40760fa59bfa21f951675276bff7d04caf864db4eac1152a85295f4",
+        "sha256_independently_verified": true,
+        "member_count": 9
+      },
+      "authenticated_report": {
+        "source": {
+          "commit": "122373156634b4ba0ec309bf20a4166eef00022a",
+          "dirty": false
+        },
+        "status": "passed",
+        "exit_code": 0,
+        "summary": {
+          "discovered": 3,
+          "selected": 3,
+          "executed": 3,
+          "passed": 3,
+          "failed": 0,
+          "interrupted": 0,
+          "flaky": 0,
+          "skipped": 0
+        },
+        "errors": [],
+        "tests": [
+          {
+            "file": "authenticated/invoice.e2e.ts",
+            "title": [
+              "real invoice preview, Save, immutable revisions, PDF and captured delivery agree"
+            ],
+            "status": "passed",
+            "attempt_count": 1,
+            "cleanup": [
+              "complete"
+            ]
+          },
+          {
+            "file": "authenticated/session.e2e.ts",
+            "title": [
+              "real owner login preserves pharmacy scope, cookie session, refresh protection and logout"
+            ],
+            "status": "passed",
+            "attempt_count": 1,
+            "cleanup": [
+              "complete"
+            ]
+          },
+          {
+            "file": "authenticated/session.e2e.ts",
+            "title": [
+              "real delegated manager remains confined to the assigned pharmacy"
+            ],
+            "status": "passed",
+            "attempt_count": 1,
+            "cleanup": [
+              "complete"
+            ]
+          }
+        ]
+      },
+      "seeded_report": {
+        "git_commit": "122373156634b4ba0ec309bf20a4166eef00022a",
+        "ci_event_commit": "5d4cc896da3f37e528e4620438426c4d35aab9e6",
+        "source_note": "Actual report gitCommit and job checkout are the frozen PR head; ci.commitHash is the pull-request event merge identity, not the executed source.",
+        "stats": {
+          "total": 2,
+          "expected": 2,
+          "unexpected": 0,
+          "flaky": 0,
+          "skipped": 0,
+          "ok": true
+        },
+        "tests": [
+          {
+            "title": "seeded Next login preserves the return destination and real candidate work profiles",
+            "outcome": "expected",
+            "duration_ms": 21730,
+            "attempt_count": 1,
+            "statuses": [
+              "passed"
+            ],
+            "error_counts": [
+              0
+            ]
+          },
+          {
+            "title": "Next public board preserves server ranking and sends organisation, search, role and urgency filters",
+            "outcome": "expected",
+            "duration_ms": 7189,
+            "attempt_count": 1,
+            "statuses": [
+              "passed"
+            ],
+            "error_counts": [
+              0
+            ]
+          }
+        ]
+      },
+      "limitations": "Disposable synthetic data. Captured invoice delivery is not a live email/payment/provider acceptance."
+    }
+  },
+  "browser_skip_reconciliation": {
+    "vite_selected": 251,
+    "vite_passed": 221,
+    "vite_skipped": 30,
+    "unexpected": 0,
+    "flaky": 0,
+    "companions": [
+      {
+        "category": "Windows appearance",
+        "skipped_in_vite": 24,
+        "companion_run": 46502618766,
+        "companion_job": 142144372106,
+        "companion_result": "24 passed; 0 skipped; 0 unexpected; 0 flaky"
+      },
+      {
+        "category": "Next hub account isolation",
+        "skipped_in_vite": 3,
+        "companion_run": 46502618766,
+        "companion_job": 142144371634,
+        "companion_result": "All three exact titles are in the successful 22-pass Next login selection.",
+        "test_titles": [
+          "login as A restores A drafts after logout; login as B shows none of them",
+          "login with reaction-only hub access cannot open a post or comment composer",
+          "cross-tab login drops A's identity and draft while the check is slow and after it fails"
+        ]
+      },
+      {
+        "category": "Seeded Next and Vite",
+        "skipped_in_vite": 2,
+        "companion_run": 46502618794,
+        "companion_job": 142144372427,
+        "companion_result": "2 passed; 0 skipped; 0 unexpected; 0 flaky; one attempt each."
+      },
+      {
+        "category": "Live Vite to Next navigation",
+        "skipped_in_vite": 1,
+        "companion_run": 46502618766,
+        "companion_job": 142144371634,
+        "companion_result": "1 passed; 0 skipped"
+      }
+    ],
+    "reverse_next_skip": {
+      "title": "real Vite login announces account change to an already-open tab",
+      "reason": "Vite-specific login broadcast",
+      "companion_job": 142144372206,
+      "companion_result": "expected (passed), 3391ms, decoded from actual Vite report"
+    },
+    "grep_excluded": {
+      "title": "real Next login hands off to Vite and preserves the canonical Django session",
+      "counted_in_251_or_30": false,
+      "executed_on_frozen_source_by_reviewed_workflows": false,
+      "disposition": "The existing F07 standalone real-stack slice was not launched for this bounded correction. Historical evidence retains its original source. No current-source pass is claimed and this review does not add it as a new mandatory gate."
+    }
+  },
+  "reviewed_at_utc": "2026-11-30T21:01:53.368834+00:00",
+  "unfinished_launch_requirements": [
+    "FT/PT upfront posting purchase engine",
+    "Leave balance, accrual and enforcement engine"
+  ],
+  "unfinished_requirements_disposition": "Existing proposals and required owner policy inputs are preserved in ../REMAINING_ACCEPTANCE.md. These CI results validate implemented source and do not accept the unbuilt engines.",
+  "local_downstream_review": "downstream-local.json"
+}

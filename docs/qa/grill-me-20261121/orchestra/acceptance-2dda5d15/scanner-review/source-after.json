@@ -1,0 +1,19 @@
+{
+  "source": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "workflow_commit": "bb73f782e72eb72bf13d6169bca7dcfa7809bcc2",
+  "run_id": "46512674610",
+  "run_attempt": "1",
+  "clean": true,
+  "files": {
+    "backend/chat/test_attachment_security.py": "f549ede4db862e88c1ab8f055dabbced4ec41e1e24e50ea220fca2809bded435",
+    "backend/chat/attachment_security.py": "7abcf219a44db04469e0dafc23e90f1067db539f3be5f2e2f11d85355cb06586",
+    "backend/infrastructure/file_validation.py": "420564a2cd9568d18f6ca635155de487ee3636c3d28a4a71098948c6c46416d2",
+    "backend/core/settings.py": "eaf5e7264e3ab6421b6988d5c2a392254f87137aff84e540e467ddaba6b621ed",
+    "backend/core/contract_test_settings.py": "fabf3336561bbb3e8df2fcca4f2b5891324a68956f5ca9e0c1ab79200730e4ea",
+    "backend/requirements.txt": "45c3a782c69e65546035c22ac2d73e83157d3ba658869cbca998aa1dd634db67",
+    "backend/chat/fixtures/scanner_clean.pdf": "260e2f55fdddd8a17c66699f0852fed9d9299cfe5b47d5d12c1b6cfb8f824f0c",
+    "backend/chat/fixtures/scanner_encrypted.pdf": "3aa17ac675eca2355b1f0f30beb7890466225d2e1c4bef40451db1f575dc4b51"
+  },
+  "source_unchanged": true
+}

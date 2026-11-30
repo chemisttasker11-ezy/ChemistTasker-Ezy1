@@ -1,0 +1,12 @@
+test_application_assertion_failure_is_never_retried (test_ios_link_consent.IOSLinkConsentTests.test_application_assertion_failure_is_never_retried) ... ok
+test_boot_failure_stops_without_second_maestro_attempt (test_ios_link_consent.IOSLinkConsentTests.test_boot_failure_stops_without_second_maestro_attempt) ... ok
+test_bootstrap_timeout_reboots_only_selected_simulator_once (test_ios_link_consent.IOSLinkConsentTests.test_bootstrap_timeout_reboots_only_selected_simulator_once) ... ok
+test_cancel_is_never_retried_even_with_bootstrap_text (test_ios_link_consent.IOSLinkConsentTests.test_cancel_is_never_retried_even_with_bootstrap_text) ... ok
+test_invalid_simulator_is_refused_before_commands (test_ios_link_consent.IOSLinkConsentTests.test_invalid_simulator_is_refused_before_commands) ... ok
+test_second_bootstrap_failure_stays_failed (test_ios_link_consent.IOSLinkConsentTests.test_second_bootstrap_failure_stays_failed) ... ok
+test_success_does_not_reset_or_retry (test_ios_link_consent.IOSLinkConsentTests.test_success_does_not_reset_or_retry) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.466s
+
+OK

@@ -1,0 +1,97 @@
+[
+  {
+    "path": "clamav-version.txt",
+    "bytes": 44,
+    "sha256": "e4ea6a3c33e2a29f11c58c6b1da65ac22474ce7558c1e1f9219a39a24b9837db"
+  },
+  {
+    "path": "clamd.conf",
+    "bytes": 342,
+    "sha256": "f693a0e0fa630ef809417f0020f2f987dd33814ea842c5e4fdd115806219d661"
+  },
+  {
+    "path": "cleanup.log",
+    "bytes": 29,
+    "sha256": "ec2813ba8132a1059f4f1d735973d298b0b786b75086db295300295734043db5"
+  },
+  {
+    "path": "container-final-state.json",
+    "bytes": 9748,
+    "sha256": "9dc535084ccccda446e14a243ec5d63ded28a4d6b89660dc4c814525f485ef23"
+  },
+  {
+    "path": "container-id.txt",
+    "bytes": 65,
+    "sha256": "463d40e0704016603b7623d39cdf84a8e3c1f10ca3b955092d49c8225ec420c9"
+  },
+  {
+    "path": "daemon-console.log",
+    "bytes": 2934,
+    "sha256": "6c33e2b8c96c0e262491b9e99d431a46efd2958704fef68f75c8d0d4335ee7ff"
+  },
+  {
+    "path": "daemon-log-copy.log",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "daemon-scan.log",
+    "bytes": 3329,
+    "sha256": "a029e47a9567279a74956d4ace81446c470a2963f4c33b2a313ef5aef0de6b76"
+  },
+  {
+    "path": "image-inspect.json",
+    "bytes": 3508,
+    "sha256": "b4003e757aeac435d712bcff1b1a572f7964477280c1a9f7ba25578186208f24"
+  },
+  {
+    "path": "image-pull.log",
+    "bytes": 1344,
+    "sha256": "804f0b2427c0eec2b3584b6be81c48e91760e117f11e74512f8baa731b97f96c"
+  },
+  {
+    "path": "live-test-receipt.json",
+    "bytes": 525,
+    "sha256": "c9e193c879d0cb2a427beb057251b10f5bf11f25a224da22cb6a4d9eb0a499f6"
+  },
+  {
+    "path": "live-test.log",
+    "bytes": 1062,
+    "sha256": "e304d275624819a4bdee2c9e2e8dcee9453a2cb471fe9cdd4c2bd1a924c92fe7"
+  },
+  {
+    "path": "python-install.log",
+    "bytes": 37567,
+    "sha256": "4f95e228a71d90c6e4ef0f46a258a0bb3567d84fff24eed8cb40247c9851c665"
+  },
+  {
+    "path": "python-installed.txt",
+    "bytes": 2513,
+    "sha256": "b2d09221912929ee97130295847c65ddfd01de2afbbb60c42b1d7c00112074b7"
+  },
+  {
+    "path": "python-version.txt",
+    "bytes": 15,
+    "sha256": "9d0ae83e540febd225949f3df4aba97c7a9f79fcf745d6c835780f52a57b50cf"
+  },
+  {
+    "path": "readiness.json",
+    "bytes": 307,
+    "sha256": "c79a34c81555e721d17c3eb3902d4ce286661a9f53742afed3f89cc437861b91"
+  },
+  {
+    "path": "signature-verification.txt",
+    "bytes": 1841,
+    "sha256": "33098646f424584ea2df6698036271485ebd3d9d3d11a920089552bd93a6c7c4"
+  },
+  {
+    "path": "source-after.json",
+    "bytes": 1181,
+    "sha256": "f8b314fa042aeb18f6aa42447292592d24cdb03f062cd0e445d9a42e55dd8ef8"
+  },
+  {
+    "path": "source-before.json",
+    "bytes": 1153,
+    "sha256": "117dab84a990690002f55615aad693d6ce06c49021af4cb704df8f1e7a292ac3"
+  }
+]

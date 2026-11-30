@@ -1,0 +1,154 @@
+{
+  "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "python": "Python 3.12.14",
+  "workflow": ".github/workflows/shared_core_consolidation_ci.yml",
+  "workflow_sha256": "20182cfde386044c9022091cfb427f1699c096977258d6c57920cc688ce8cf7b",
+  "kind": "Local execution of exact previously skipped workflow commands; not a hosted workflow pass.",
+  "steps": [
+    {
+      "name": "Workforce and finance contracts",
+      "workflow_command": "python backend/manage.py test shifts.test_post_lifecycle shifts.test_booking_notes workforce.tests.test_leave_pay_treatment workforce.tests.test_roster_hours_comparison shifts.test_offer_requirements workforce.tests.test_correction_context workforce.tests.test_correction_context_postgres workforce.tests.test_planned_breaks workforce.tests.test_award_updates workforce.tests.test_member_removal workforce.tests.test_employment_lifecycle workforce.tests.test_worker_request_timing workforce.tests.test_rostered_recovery workforce.tests.test_team_cover workforce.tests.test_team_cover_alert_delivery workforce.tests.test_assignment_protection workforce.tests.test_leave_staffing workforce.tests.test_employment workforce.tests.test_pr201_roster workforce.tests.test_publication_contract workforce.tests.test_roster_admin_capabilities workforce.tests.test_roster_escalation workforce.tests.test_roster_escalation_lock workforce.tests.test_roster_revision workforce.tests.test_roster_shift_republish workforce.tests.test_roster_slot_concurrency workforce.tests.test_roster_slot_http_contract workforce.tests.test_sibling_posting_window workforce.tests.test_rostered_corrections workforce.tests.test_timesheet_state_machine workforce.tests.test_payroll_activation_locking workforce.tests.test_assignment_freeze workforce.tests.test_assignment_freeze_postgres workforce.tests.test_payroll_export workforce.tests.test_timesheets workforce.tests.test_timezone_resolution worker_finance.tests worker_finance.test_explorer_access workforce.test_m4_correction_requests worker_finance.test_m4_presentation_contract --settings=core.contract_test_settings",
+      "started_at_utc": "2026-11-30T20:45:59.356096+00:00",
+      "log": "01.log",
+      "exit_code": 0,
+      "duration_seconds": 169.032,
+      "log_sha256": "c62a39cf8126d9a119e201a58392735c79531a55fb39df773e17966652b3b571",
+      "summary_lines": [
+        "Found 547 test(s).",
+        "System check identified no issues (0 silenced).",
+        "Ran 547 tests in 37.813s",
+        "OK (skipped=69)",
+        "Destroying test database for alias 'default'..."
+      ],
+      "tests_run": 547,
+      "passed": 478,
+      "skipped": 69,
+      "failed": 0,
+      "errors": 0,
+      "log_local_path": "/workspace/scratch/4e794ad79914/downstream-122-results/01.log"
+    },
+    {
+      "name": "Isolated finance API contracts",
+      "workflow_command": "python backend/manage.py test worker_finance.tests --settings=worker_finance.tests.settings",
+      "started_at_utc": "2026-11-30T20:48:48.412421+00:00",
+      "log": "02.log",
+      "exit_code": 0,
+      "duration_seconds": 1.652,
+      "log_sha256": "69638bdcd0e97783e80adb6dc82c0dddca2439b93b17fee7dcaf7ed5ece284eb",
+      "summary_lines": [
+        "Found 57 test(s).",
+        "System check identified no issues (0 silenced).",
+        "Ran 57 tests in 0.854s",
+        "OK (skipped=8)",
+        "Destroying test database for alias 'default'..."
+      ],
+      "tests_run": 57,
+      "passed": 49,
+      "skipped": 8,
+      "failed": 0,
+      "errors": 0,
+      "log_local_path": "/workspace/scratch/4e794ad79914/downstream-122-results/02.log"
+    },
+    {
+      "name": "Withdrawn-post sharing and producer contracts",
+      "workflow_command": "python backend/manage.py test shifts.test_post_lifecycle_producers --settings=core.contract_test_settings",
+      "started_at_utc": "2026-11-30T20:48:50.080341+00:00",
+      "log": "03.log",
+      "exit_code": 0,
+      "duration_seconds": 131.896,
+      "log_sha256": "e3cd8e55ef27e7fcf5344e29820c272f19776dcff3345b8a75d0a50ba27ce824",
+      "summary_lines": [
+        "Found 9 test(s).",
+        "System check identified no issues (0 silenced).",
+        "Ran 9 tests in 0.984s",
+        "OK",
+        "Destroying test database for alias 'default'..."
+      ],
+      "tests_run": 9,
+      "passed": 9,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "log_local_path": "/workspace/scratch/4e794ad79914/downstream-122-results/03.log"
+    },
+    {
+      "name": "Signal and startup contracts",
+      "workflow_command": "python backend/manage.py test core.test_signal_registry_contract --settings=core.contract_test_settings",
+      "started_at_utc": "2026-11-30T20:51:01.992485+00:00",
+      "log": "04.log",
+      "exit_code": 0,
+      "duration_seconds": 2.374,
+      "log_sha256": "812927c2ef9bd24ec8c8381ec427d97bba18944ab627ca8bffa891a344e36125",
+      "summary_lines": [
+        "Found 5 test(s).",
+        "System check identified no issues (0 silenced).",
+        "Ran 5 tests in 0.015s",
+        "OK"
+      ],
+      "tests_run": 5,
+      "passed": 5,
+      "skipped": 0,
+      "failed": 0,
+      "errors": 0,
+      "log_local_path": "/workspace/scratch/4e794ad79914/downstream-122-results/04.log"
+    }
+  ],
+  "source_after": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tracked_changes_after": [],
+  "environment": {
+    "APP_ENV": "test",
+    "base": "Synthetic workflow env from immutable source; no local development env or external credentials inherited.",
+    "database": "Original settings: per-process in-memory SQLite. No PostgreSQL or persistent application database.",
+    "media": "Per-cohort TemporaryDirectory and separate disposable source worktree; no shared application media.",
+    "providers": "Original test settings/fixtures; no live provider acceptance or production financial operation claimed."
+  },
+  "source_after_tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "all_four_passed": true,
+  "hosted_origin": {
+    "run_id": 46502618857,
+    "job_id": 142144372587,
+    "status": "failure",
+    "four_later_steps": "skipped after standalone Attendance fixture error",
+    "local_results_do_not_replace_hosted_job": true
+  },
+  "skip_reconciliation": {
+    "workforce_finance": {
+      "skipped": 69,
+      "isolated_contract_settings_only": 29,
+      "postgresql_only": 40,
+      "isolated_companion_executed": true
+    },
+    "isolated_finance": {
+      "skipped": 8,
+      "MarkPaidReceiptTests": 3,
+      "StaleInvoiceRecordContentTypeTests": 5,
+      "full_application_companion_executed": true
+    },
+    "postgresql_companion": {
+      "run_id": 46502618857,
+      "job_id": 142144372404,
+      "conclusion": "success",
+      "actual_checkout": "5d4cc896da3f37e528e4620438426c4d35aab9e6",
+      "actual_tree": "8f92730f5f63d37a80501aabf275074606816727",
+      "merge_parents": [
+        "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+        "122373156634b4ba0ec309bf20a4166eef00022a"
+      ],
+      "source_tree_matches_reviewed_candidate": true,
+      "producer_tests": {
+        "run": 9,
+        "passed": 9,
+        "skipped": 0
+      },
+      "concurrency_tests": {
+        "run": 2124,
+        "passed": 2124,
+        "skipped": 0
+      },
+      "workforce_skipped_test_ids_matching_actual_pg_command": 40,
+      "unmatched": []
+    }
+  },
+  "completed_at_utc": "2026-11-30T20:52:55.340664+00:00"
+}

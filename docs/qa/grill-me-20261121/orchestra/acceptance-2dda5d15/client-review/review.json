@@ -1,0 +1,1001 @@
+{
+  "candidate_sha": "2dda5d155c578cf191db422968598e6308ef23d8",
+  "candidate_tree": "038830417a93d107b3c5e063c14e0e1a8b9fe032",
+  "checkout_sha": "e1f3f638fe2389326a579c0f45a390e1ac5b83cd",
+  "checkout_equivalence": "Synthetic PR merge has the identical Git tree and ordered parents B f3496d2f then candidate C 2dda5d15. This is verified tree equivalence, not a claim of literal candidate checkout.",
+  "run_id": 46512039580,
+  "scope": "Completed architecture, boundary, shared-core, kiosk, Next, Vite and mobile jobs. Backend and PostgreSQL are reconciled separately.",
+  "aggregation": "Each command/cohort is reported separately; overlapping executions are not a unique project-wide total.",
+  "jobs": [
+    {
+      "job_id": 142177657283,
+      "name": "architecture-audit",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177657283",
+      "conclusion": "success",
+      "source_receipt": [
+        "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e1f3f638fe2389326a579c0f45a390e1ac5b83cd:refs/remotes/pull/281/merge",
+        " * [new ref]         e1f3f638fe2389326a579c0f45a390e1ac5b83cd -> pull/281/merge",
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "cohorts": [
+        {
+          "command": "python3 -m unittest discover -s scripts -p 'test_module_import_graph.py' -v",
+          "result": [
+            "Ran 14 tests in 0.760s",
+            "OK"
+          ]
+        },
+        {
+          "command": "python3 -m unittest discover -s scripts -p 'test_attendance_workforce_dependency.py' -v",
+          "result": [
+            "Ran 5 tests in 0.785s",
+            "OK"
+          ]
+        },
+        {
+          "command": "node --test scripts/audit-api-v1-cutover.test.mjs",
+          "result": [
+            "# tests 1",
+            "# pass 1",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Confirm native skill artwork registry consistency (non-destructive)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify Django import graph scanner",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify attendance-workforce import ownership without permission drift",
+          "conclusion": "success"
+        },
+        {
+          "name": "Reject every Django module cycle and growth of combined runtime cycles",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify complete runtime cycle ledger",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run node scripts/audit-architecture-boundaries.mjs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run node scripts/audit-shared-core-package.mjs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run node --test scripts/audit-api-v1-cutover.test.mjs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run node scripts/audit-api-v1-cutover.mjs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observations": [
+        "Backend import graph: 132 module-level edges; 66 delayed edges; 0 mutual pairs (0 unapproved).",
+        "Architecture boundary audit passed.",
+        "Shared-core package convergence audit passed.",
+        "Shared-core transport ownership and strict-type audit passed.",
+        "API v1 cutover audit passed: no maintained caller uses a removed application API namespace."
+      ]
+    },
+    {
+      "job_id": 142177657753,
+      "name": "shared-core",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177657753",
+      "conclusion": "success",
+      "source_receipt": [
+        "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e1f3f638fe2389326a579c0f45a390e1ac5b83cd:refs/remotes/pull/281/merge",
+        " * [new ref]         e1f3f638fe2389326a579c0f45a390e1ac5b83cd -> pull/281/merge",
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "cohorts": [
+        {
+          "command": "node --test scripts/inventory-client-api-boundaries.test.mjs",
+          "result": [
+            "# tests 8",
+            "# pass 8",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "npm run test:ci",
+          "result": [
+            "Test Files  117 passed (117)",
+            "Tests  888 passed (888)"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm ci",
+          "conclusion": "success"
+        },
+        {
+          "name": "Inventory Vite Next Expo direct transport and verify scanner",
+          "conclusion": "success"
+        },
+        {
+          "name": "Record classified API transport debt and required ownership",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm run typecheck",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm run test:ci",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm run build",
+          "conclusion": "success"
+        },
+        {
+          "name": "Pack shared core once",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observations": []
+    },
+    {
+      "job_id": 142177657971,
+      "name": "boundary-audit",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177657971",
+      "conclusion": "success",
+      "source_receipt": [
+        "[command]/usr/bin/git -c protocol.version=2 fetch --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/* +e1f3f638fe2389326a579c0f45a390e1ac5b83cd:refs/remotes/pull/281/merge",
+        " * [new ref]           e1f3f638fe2389326a579c0f45a390e1ac5b83cd -> pull/281/merge",
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "cohorts": [
+        {
+          "command": "node --test scripts/audit-shared-core-boundary.test.mjs scripts/test-expo-architecture-no-drift.mjs",
+          "result": [
+            "# tests 6",
+            "# pass 6",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Released migration immutability",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Architecture boundary audit CLI and Expo no-drift contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Strict changed-line domain ownership audit",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observations": [
+        "Shared-core boundary audit passed: no new client bypasses; reductions are allowed."
+      ]
+    },
+    {
+      "job_id": 142177658077,
+      "name": "kiosk",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142177658077",
+      "conclusion": "success",
+      "source_receipt": [
+        "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e1f3f638fe2389326a579c0f45a390e1ac5b83cd:refs/remotes/pull/281/merge",
+        " * [new ref]         e1f3f638fe2389326a579c0f45a390e1ac5b83cd -> pull/281/merge",
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "cohorts": [
+        {
+          "command": "cargo test",
+          "result": [
+            "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+            "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+            "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install Tauri Linux prerequisites",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run cargo test",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observations": []
+    },
+    {
+      "job_id": 142178745085,
+      "name": "web-next",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142178745085",
+      "conclusion": "success",
+      "source_receipt": [
+        "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e1f3f638fe2389326a579c0f45a390e1ac5b83cd:refs/remotes/pull/281/merge",
+        " * [new ref]         e1f3f638fe2389326a579c0f45a390e1ac5b83cd -> pull/281/merge",
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "cohorts": [
+        {
+          "command": "node --test lib/api-root.test.mjs migrated/components/accessRequest.test.mjs",
+          "result": [
+            "# tests 11",
+            "# pass 11",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test lib/public-route-contract.test.mjs",
+          "result": [
+            "# tests 14",
+            "# pass 14",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test shared/mobile-store-links.test.mjs",
+          "result": [
+            "# tests 2",
+            "# pass 2",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test features/marketplace/relistCancellation.test.mjs features/marketplace/agreementTerms.test.mjs features/marketplace/catalogueProposals.test.mjs features/marketplace/m4Review.test.mjs features/marketplace/receivingTransfers.test.mjs",
+          "result": [
+            "# tests 33",
+            "# pass 33",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test app/hubs/m4Community.test.mjs lib/platform-proxy.test.mjs",
+          "result": [
+            "# tests 2",
+            "# pass 2",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify shared-core artifact checksum",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm ci",
+          "conclusion": "success"
+        },
+        {
+          "name": "Use freshly packed shared core",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm run typecheck",
+          "conclusion": "success"
+        },
+        {
+          "name": "Canonical API root normalization",
+          "conclusion": "success"
+        },
+        {
+          "name": "Public landing route contract",
+          "conclusion": "success"
+        },
+        {
+          "name": "Mobile public website install-choice contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Marketplace review tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "M4 public hub and proxy contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm run build",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observations": [
+        "chemisttasker-shared-core-1.1.1.tgz: OK"
+      ]
+    },
+    {
+      "job_id": 142178745159,
+      "name": "mobile",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142178745159",
+      "conclusion": "success",
+      "source_receipt": [
+        "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e1f3f638fe2389326a579c0f45a390e1ac5b83cd:refs/remotes/pull/281/merge",
+        " * [new ref]         e1f3f638fe2389326a579c0f45a390e1ac5b83cd -> pull/281/merge",
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "cohorts": [
+        {
+          "command": "npm run test:security",
+          "result": [
+            "# tests 44",
+            "# pass 44",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test app/kiosk-link.test.mjs",
+          "result": [
+            "# tests 6",
+            "# pass 6",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/personal-calendar*.test.cjs",
+          "result": [
+            "# tests 52",
+            "# pass 52",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/booking-cancellations.test.cjs roles/shared/shifts/publicShiftRoute.test.mjs features/referees/referees.test.cjs scripts/referee-notification-routing.test.cjs",
+          "result": [
+            "# tests 61",
+            "# pass 61",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/leave-pay-treatment.test.cjs scripts/workforce-request-isolation.test.cjs scripts/roster-hours-warning.test.cjs scripts/m4-attendance.test.cjs scripts/my-roster-global-scope.test.cjs utils/authReturnRoute.test.mjs scripts/contact-navigation.test.cjs scripts/auth-root-shared-aliases.test.cjs scripts/explorer-finance-access.test.cjs scripts/shift-board-timezone.test.cjs scripts/m5-board-counter-offer.test.cjs scripts/admin-workspace-refresh.test.cjs scripts/calendar-request-budget.test.cjs scripts/calendar-operations.test.cjs scripts/attendance-double-clock.test.cjs scripts/planned-breaks.test.cjs scripts/attendance-pin-guidance.test.cjs scripts/invoice-generation.test.cjs scripts/native-file-bytes.test.cjs scripts/transport-session.test.cjs scripts/m4-finance.test.cjs scripts/invoice-pdf-auth.test.cjs scripts/finance-revision-history.test.cjs scripts/marketplace-parity.test.cjs scripts/marketplace-terms.test.cjs scripts/ethical-scope.test.cjs features/parity/marketplaceBrowseModel.test.mjs features/support/contactModel.test.mjs scripts/worker-roster-ack.test.cjs scripts/timesheet-workspace-scope.test.cjs roles/shared/timesheets/timesheetDetailPolicy.test.mjs roles/shared/timesheets/timesheetDetailRoutes.test.mjs roles/shared/timesheets/timesheetAdjustmentPolicy.test.mjs roles/shared/messages/messageHistory.test.mjs roles/shared/messages/messageHistoryRoutes.test.mjs scripts/chat-attachment-auth.test.cjs roles/shared/chat/pharmacyChats.test.mjs roles/explorer/explorerHomeModel.test.mjs roles/explorer/explorerDashboardRoutes.test.mjs roles/explorer/explorerHomeAndLearning.test.cjs roles/pharmacist/learningSearch.test.mjs features/parity/attendanceLocum.test.mjs features/parity/attendanceCoverTerms.test.mjs roles/shared/pharmacies/membershipApi.test.mjs roles/shared/pharmacies/organizationClaims.test.mjs roles/shared/calendar/calendarScope.test.mjs roles/shared/availability/availabilityModel.test.mjs roles/shared/shifts/activeShifts.test.mjs roles/shared/shifts/confirmedPayroll.test.mjs roles/shared/shifts/workerShiftPermissions.test.mjs roles/shared/memberships/magicApply.test.mjs",
+          "result": [
+            "# tests 487",
+            "# pass 487",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/member-removal-review.test.cjs scripts/employment-lifecycle.test.cjs scripts/applicant-pagination.test.cjs scripts/shift-board-next24.test.cjs scripts/marketplace-relist.test.cjs scripts/marketplace-agreement.test.cjs scripts/marketplace-notifications.test.cjs scripts/catalogue-proposals.test.cjs scripts/team-cover-notification-routing.test.cjs scripts/marketplace-price.test.cjs scripts/marketplace-transfers.test.cjs scripts/receipt-session-race.test.cjs scripts/m5-post-shift.test.cjs features/parity/marketplaceReviewAccountRace.test.mjs features/parity/marketplaceReviewSubmission.test.mjs scripts/m4-marketplace-step-races.test.cjs roles/shared/shifts/PostShiftScreen.replay.test.mjs roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs features/parity/marketplaceReplay.test.mjs",
+          "result": [
+            "# tests 221",
+            "# pass 221",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/public-hub-browser-handoff.test.cjs scripts/m4-public-hubs.test.cjs features/explore/webLinks.test.mjs utils/notificationHubRouting.test.mjs",
+          "result": [
+            "# tests 36",
+            "# pass 36",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/received-ratings.test.cjs features/nextShift/offlineShiftMarkers.test.mjs features/nextShift/offlineActions.test.mjs scripts/offline-banner.test.cjs scripts/gm01-auth-clients.test.cjs scripts/auth-startup.test.cjs scripts/login-biometric-prompt.test.cjs scripts/availability-unsaved-guard.test.cjs scripts/availability-delete-confirmation.test.cjs scripts/billing-notification-routing.test.cjs scripts/m4-notifications.test.cjs",
+          "result": [
+            "# tests 151",
+            "# pass 151",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/pharmacy-worker-block.test.cjs scripts/m5-active-shifts.test.cjs scripts/m5-assigned-boards.test.cjs scripts/m6-posting-fee-preview.test.cjs scripts/m5-post-shift-components.test.cjs",
+          "result": [
+            "# tests 120",
+            "# pass 120",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test features/nextShift/nextShiftModel.test.mjs features/nextShift/offlineConfirmedShifts.test.mjs features/share/shareCode.test.mjs utils/appLock.test.mjs scripts/mobile-settings.test.cjs scripts/notification-push-preferences.test.cjs scripts/saved-contact-sync.test.cjs scripts/app-lock-settings.test.cjs scripts/next-shifts-access.test.cjs scripts/public-worker-qr.test.cjs scripts/public-articles.test.cjs scripts/public-community.test.cjs scripts/w8-legal-and-editorial.test.cjs scripts/parity-p2-navigation.test.cjs scripts/parity-p2-qr.test.cjs scripts/parity-p2-roster.test.cjs",
+          "result": [
+            "# tests 73",
+            "# pass 73",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify shared-core artifact checksum",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm ci",
+          "conclusion": "success"
+        },
+        {
+          "name": "Use freshly packed shared core",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm run lint",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npx tsc --noEmit",
+          "conclusion": "success"
+        },
+        {
+          "name": "Mobile dependency exploit and compatibility regressions",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package C kiosk pairing account isolation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package C native personal calendar adapter and recovery",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package C cancellation and referee native controls",
+          "conclusion": "success"
+        },
+        {
+          "name": "Mobile calendar, attendance, invoice and workspace contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Mobile marketplace and post-shift regressions",
+          "conclusion": "success"
+        },
+        {
+          "name": "Public community browser handoff and native hub preservation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Offline shift cache lifetime and logout races",
+          "conclusion": "success"
+        },
+        {
+          "name": "Pharmacy private preferences and explicit booking fee confirmation",
+          "conclusion": "success"
+        },
+        {
+          "name": "Mobile install, QR, security and next-shift regression contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify patched runtime dependencies and reject new advisories",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observations": [
+        "chemisttasker-shared-core-1.1.1.tgz: OK",
+        "Mobile installed dependency security verification passed.",
+        "Mobile installed dependency security verification passed."
+      ],
+      "focused_regressions": {
+        "login-biometric-prompt.test.cjs": [
+          {
+            "name": "keyboard Next focuses the secure password input and Go submits both credentials once",
+            "result": "ok 112 - keyboard Next focuses the secure password input and Go submits both credentials once"
+          },
+          {
+            "name": "the focus observation appears only after a native focus event and clears on blur",
+            "result": "ok 113 - the focus observation appears only after a native focus event and clears on blur"
+          },
+          {
+            "name": "focus observation preserves secure input, native ref, and submit callback without exposing a value",
+            "result": "ok 114 - focus observation preserves secure input, native ref, and submit callback without exposing a value"
+          },
+          {
+            "name": "fields without an explicit focus observation retain their original native ID",
+            "result": "ok 115 - fields without an explicit focus observation retain their original native ID"
+          },
+          {
+            "name": "a missed password input stays a validation failure before authentication or enrollment",
+            "result": "ok 116 - a missed password input stays a validation failure before authentication or enrollment"
+          },
+          {
+            "name": "Not now is not remembered: new and returning accounts are offered enrollment on fresh password login",
+            "result": "ok 117 - Not now is not remembered: new and returning accounts are offered enrollment on fresh password login"
+          },
+          {
+            "name": "delayed native availability may present enrollment after credentials have already succeeded",
+            "result": "ok 118 - delayed native availability may present enrollment after credentials have already succeeded"
+          },
+          {
+            "name": "an unavailable device skips enrollment, so the strict observation is scoped to the evidenced iOS simulator",
+            "result": "ok 119 - an unavailable device skips enrollment, so the strict observation is scoped to the evidenced iOS simulator"
+          },
+          {
+            "name": "unverified mobile accounts route to verification without enrollment",
+            "result": "ok 120 - unverified mobile accounts route to verification without enrollment"
+          },
+          {
+            "name": "saved-session biometric sign-in does not offer enrollment again",
+            "result": "ok 121 - saved-session biometric sign-in does not offer enrollment again"
+          }
+        ],
+        "offline-banner.test.cjs": [
+          {
+            "name": "offline notice clears the device top inset without applying bottom or side insets",
+            "result": "ok 140 - offline notice clears the device top inset without applying bottom or side insets"
+          },
+          {
+            "name": "zero and changed safe insets preserve the original content padding",
+            "result": "ok 141 - zero and changed safe insets preserve the original content padding"
+          },
+          {
+            "name": "online saved-change and error notices keep the Review route and alert behavior",
+            "result": "ok 142 - online saved-change and error notices keep the Review route and alert behavior"
+          },
+          {
+            "name": "a healthy connection with no saved work renders no notice or safe-area spacer",
+            "result": "ok 143 - a healthy connection with no saved work renders no notice or safe-area spacer"
+          }
+        ]
+      }
+    },
+    {
+      "job_id": 142178745197,
+      "name": "web-vite",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46512039580/job/142178745197",
+      "conclusion": "success",
+      "source_receipt": [
+        "[command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e1f3f638fe2389326a579c0f45a390e1ac5b83cd:refs/remotes/pull/281/merge",
+        " * [new ref]         e1f3f638fe2389326a579c0f45a390e1ac5b83cd -> pull/281/merge",
+        "e1f3f638fe2389326a579c0f45a390e1ac5b83cd"
+      ],
+      "cohorts": [
+        {
+          "command": "node --test scripts/explorer-invitation-consent.test.mjs scripts/shared-shift-audience.test.mjs",
+          "result": [
+            "# tests 27",
+            "# pass 27",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/personal-calendar-busy.test.mjs",
+          "result": [
+            "# tests 3",
+            "# pass 3",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/account-lifecycle.test.mjs src/features/cancellations/cancellations.test.mjs src/features/cancellations/routes.test.mjs landing_next/shared/referees/referees.test.mjs landing_next/shared/publicNewcomerBoard.test.mjs landing_next/shared/explorerLearning.test.mjs",
+          "result": [
+            "# tests 99",
+            "# pass 99",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/auth-flow.test.mjs scripts/legal-agreements.test.mjs",
+          "result": [
+            "# tests 49",
+            "# pass 49",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test scripts/ws-url.test.mjs",
+          "result": [
+            "# tests 4",
+            "# pass 4",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test src/pages/ShareQrPage.test.mjs",
+          "result": [
+            "# tests 1",
+            "# pass 1",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test src/pages/attendance/KioskEvidenceReview.test.mjs src/pages/attendance/KioskPairingDialog.test.mjs src/pages/attendance/KioskDoubleClock.test.mjs src/pages/attendance/WorkerDoubleClock.test.mjs src/pages/attendance/WorkerAttendancePinGuidance.test.mjs src/pages/attendance/KioskLocumGuidance.test.mjs src/pages/attendance/ManagerLocumReview.test.mjs src/pages/attendance/WorkerCoverTerms.test.mjs",
+          "result": [
+            "# tests 133",
+            "# pass 133",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test src/features/ratings/ShiftCompletionReviewsPage.test.mjs src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs",
+          "result": [
+            "# tests 14",
+            "# pass 14",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test src/features/shifts/postLifecycle.test.mjs src/features/booking-notes/bookingNotes.test.mjs",
+          "result": [
+            "# tests 51",
+            "# pass 51",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test src/pages/marketplaceAlerts.test.mjs src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs scripts/post-shift-time-validation.test.mjs scripts/talent-storage.test.mjs shared/postShift/m4CalendarPreview.test.mjs shared/postShift/m4CalendarTimezoneIsolation.test.mjs src/layouts/m4TopBarAccountRace.test.mjs src/pages/attendance/m4Correction.test.mjs src/pages/dashboard/shiftCenter/m4Explorer.test.mjs src/pages/m4PublicDiscovery.test.mjs src/pages/finance/m4Finance.test.mjs src/pages/finance/m4WorksheetDownload.test.mjs",
+          "result": [
+            "# tests 110",
+            "# pass 110",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        },
+        {
+          "command": "node --test src/features/offers/offerRequirements.test.mjs src/features/workforce/myHoursHistory.test.mjs src/pages/finance/invoiceReminders.test.mjs src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs src/pages/dashboard/sidebar/owner/subscriptionCancellation.test.mjs src/pages/dashboard/sidebar/owner/organizationBillingScope.test.mjs scripts/post-shift-window.test.mjs scripts/post-shift-time-validation.test.mjs scripts/manager-leave-staffing.test.mjs scripts/roster-cover-actions.test.mjs",
+          "result": [
+            "# tests 110",
+            "# pass 110",
+            "# fail 0",
+            "# cancelled 0",
+            "# skipped 0",
+            "# todo 0"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify shared-core artifact checksum",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run npm ci",
+          "conclusion": "success"
+        },
+        {
+          "name": "Use freshly packed shared core",
+          "conclusion": "success"
+        },
+        {
+          "name": "Typecheck Vite application",
+          "conclusion": "success"
+        },
+        {
+          "name": "In-page Figma state contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "UI ownership boundaries",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package C Explorer consent and current-audience sharing",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package C private imported availability panel",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install locked Next runtime for cross-frontend cancellation routes",
+          "conclusion": "success"
+        },
+        {
+          "name": "Use verified shared core for cross-frontend cancellation routes",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package C account lifecycle and cancellations",
+          "conclusion": "success"
+        },
+        {
+          "name": "Cross-frontend auth flow tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "WebSocket URL tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "First-party QR presentation contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Attendance and kiosk tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "Active shift audience tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post lifecycle and confirmed booking notes across web and native",
+          "conclusion": "success"
+        },
+        {
+          "name": "M4 web contracts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build Vite app",
+          "conclusion": "success"
+        },
+        {
+          "name": "Invoice reminder confirmation and pharmacy posting window",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observations": [
+        "chemisttasker-shared-core-1.1.1.tgz: OK"
+      ]
+    }
+  ]
+}

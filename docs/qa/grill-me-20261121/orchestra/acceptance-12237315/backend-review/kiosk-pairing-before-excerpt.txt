@@ -1,0 +1,38 @@
+test_api_pairing_endpoints_flow (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_api_pairing_endpoints_flow)
+End-to-end API verification of request and pair endpoints. ... ok
+test_manager_generates_pairing_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_manager_generates_pairing_code)
+Pharmacy manager can also request pairing code. ... ok
+test_owner_generates_pairing_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_owner_generates_pairing_code)
+The owner gets a code; the notification contains only a protected link. ... ERROR
+test_real_code_expires_after_fifteen_minutes_even_with_cached_payload (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_real_code_expires_after_fifteen_minutes_even_with_cached_payload) ... ok
+test_real_code_remains_usable_just_before_expiry (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_real_code_remains_usable_just_before_expiry) ... ok
+test_redeem_malformed_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_malformed_code)
+Code that is not 6 digits raises ValidationError. ... ok
+test_redeem_pairing_code_success (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_pairing_code_success)
+Physical kiosk can redeem a 6-digit code and receive valid device token. ... ok
+test_redeem_unknown_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_unknown_code)
+Non-existent code raises ValidationError. ... ok
+test_redeem_with_spaces_or_dashes (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_with_spaces_or_dashes)
+Code entry formats like '849-201' or '849 201' are normalized. ... ok
+test_unauthorized_user_cannot_generate_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_unauthorized_user_cannot_generate_code)
+Unrelated user is rejected with PermissionDenied. ... ok
+
+======================================================================
+ERROR: test_owner_generates_pairing_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_owner_generates_pairing_code)
+The owner gets a code; the notification contains only a protected link.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/4e794ad79914/backend-pairing-recovery/backend/attendance_tests/test_kiosk_pairing_code.py", line 166, in test_owner_generates_pairing_code
+    notif = Notification.objects.get(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/4e794ad79914/backend-venv/lib/python3.12/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/4e794ad79914/backend-venv/lib/python3.12/site-packages/django/db/models/query.py", line 635, in get
+    raise self.model.DoesNotExist(
+notifications.models.Notification.DoesNotExist: Notification matching query does not exist.
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.463s
+
+FAILED (errors=1)

@@ -1,0 +1,722 @@
+{
+  "schemaVersion": 1,
+  "reviewedAtUtc": "2026-11-30 20:55:25 UTC",
+  "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "pullRequest": 281,
+  "sourceSha": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "sourceTree": "8f92730f5f63d37a80501aabf275074606816727",
+  "workflowRun": {
+    "id": 46502618955,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618955",
+    "attempt": 1
+  },
+  "scope": "Installed release acceptance builds on hosted Android emulator and iOS simulator with hermetic synthetic backend fixtures. This is not physical-device, staging or real-provider verification.",
+  "nativeAcceptance": "FAILED: Android passed; iOS failed before credential entry. Intermediate candidate is not accepted.",
+  "android": {
+    "job": {
+      "id": 142144373206,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618955/job/142144373206",
+      "headSha": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "startedAt": "2026-11-30T20:07:14Z",
+      "completedAt": "2026-11-30T20:46:03Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:15Z",
+          "completedAt": "2026-11-30T20:07:18Z"
+        },
+        {
+          "name": "Checkout workflow commit",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:18Z",
+          "completedAt": "2026-11-30T20:07:26Z"
+        },
+        {
+          "name": "Verify source identity",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:26Z",
+          "completedAt": "2026-11-30T20:07:27Z"
+        },
+        {
+          "name": "Set up Node",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:27Z",
+          "completedAt": "2026-11-30T20:07:36Z"
+        },
+        {
+          "name": "Set up Python",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:36Z",
+          "completedAt": "2026-11-30T20:07:46Z"
+        },
+        {
+          "name": "Verify native acceptance selector and toolchain contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:46Z",
+          "completedAt": "2026-11-30T20:07:47Z"
+        },
+        {
+          "name": "Prepare hermetic native-smoke backend",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:47Z",
+          "completedAt": "2026-11-30T20:09:43Z"
+        },
+        {
+          "name": "Validate native-smoke authority contract",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:09:43Z",
+          "completedAt": "2026-11-30T20:09:43Z"
+        },
+        {
+          "name": "Install mobile dependencies and test-only Firebase descriptors",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:09:43Z",
+          "completedAt": "2026-11-30T20:10:01Z"
+        },
+        {
+          "name": "Set up Android SDK command-line tools",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:10:01Z",
+          "completedAt": "2026-11-30T20:10:17Z"
+        },
+        {
+          "name": "Prebuild and compile Android acceptance build with embedded JavaScript",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:10:17Z",
+          "completedAt": "2026-11-30T20:34:34Z"
+        },
+        {
+          "name": "Boot Android emulator and install app",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:34:34Z",
+          "completedAt": "2026-11-30T20:35:54Z"
+        },
+        {
+          "name": "Install pinned Maestro",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:35:54Z",
+          "completedAt": "2026-11-30T20:36:07Z"
+        },
+        {
+          "name": "Run Android restart, persona, deep-link and camera smoke",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:36:07Z",
+          "completedAt": "2026-11-30T20:45:54Z"
+        },
+        {
+          "name": "Verify compiled Android preallocation mitigation",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:45:54Z",
+          "completedAt": "2026-11-30T20:45:54Z"
+        },
+        {
+          "name": "Capture Android diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:45:54Z",
+          "completedAt": "2026-11-30T20:45:55Z"
+        },
+        {
+          "name": "Upload Android diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:45:55Z",
+          "completedAt": "2026-11-30T20:45:58Z"
+        },
+        {
+          "name": "Post Set up Python",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:45:58Z",
+          "completedAt": "2026-11-30T20:45:58Z"
+        },
+        {
+          "name": "Post Set up Node",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:45:58Z",
+          "completedAt": "2026-11-30T20:45:59Z"
+        },
+        {
+          "name": "Post Checkout workflow commit",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:45:59Z",
+          "completedAt": "2026-11-30T20:45:59Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:45:59Z",
+          "completedAt": "2026-11-30T20:45:59Z"
+        }
+      ]
+    },
+    "artifact": {
+      "id": 15422825865,
+      "name": "native-android-diagnostics",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618955/artifacts/15422825865",
+      "sizeBytes": 5101444,
+      "sha256": "4c232064ef67aed2fa82f2200633f9939e24c88d56f080bcacdb103718e2340f",
+      "localDigestMatches": true,
+      "apiDigestAndUploadReceiptMatch": true,
+      "headSha": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "createdAt": "2026-11-30T20:45:58Z",
+      "expiresAt": "2027-02-28T20:07:10Z"
+    },
+    "environment": {
+      "runnerVersion": "2.338.2",
+      "image": "ubuntu-26.04",
+      "imageVersion": "20261122.9.1",
+      "androidApi": 35,
+      "systemImage": "google_apis;x86_64",
+      "serial": "emulator-5554",
+      "device": "chemisttasker-native",
+      "maestro": "2.11.0",
+      "build": "Release APK with embedded JavaScript",
+      "physicalDevice": false
+    },
+    "mandatoryOutcomes": {
+      "commonInstalledJourney": "PASS",
+      "packageCDisputeDeclineAccountCalendarIsolationAndUnchangedFinance": "PASS",
+      "invoiceRevisionsPdfCapturedDelivery": "PASS",
+      "compiledPreallocationMitigation": "PASS"
+    },
+    "observedMarkers": [
+      "2026-11-30T20:44:10.7315361Z NATIVE_PACKAGE_C_DISPUTE_DECLINE_SCOPE_NO_FINANCE=PASS case=3be3a885-1605-4441-bd19-225c3ef1a001 request=3be3a885-1605-4441-bd19-225c3ef1a002",
+      "2026-11-30T20:45:53.6937665Z NATIVE_INVOICE_REVISIONS_PDF_CAPTURED_DELIVERY=PASS",
+      "2026-11-30T20:45:54.2153481Z ANDROID_PREALLOCATION_MITIGATION=PASS"
+    ],
+    "collector": {
+      "trueObservations": 4,
+      "falseObservations": 0,
+      "retained": {
+        "sha256": "6e498b8385f6a2b2b055f10d689356c86b8bff687114f7fabf1eb01a0375f487",
+        "bytes": 176,
+        "text": "--------- beginning of main\ndisableViewPreallocationAndroid=true\ndisableViewPreallocationAndroid=true\ndisableViewPreallocationAndroid=true\ndisableViewPreallocationAndroid=true\n"
+      },
+      "stderr": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "text": ""
+      },
+      "finalTail": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "text": ""
+      },
+      "health": "Mandatory final kill -0 after both journeys and server verifiers passed, inferred from that step's successful exit. No collector stderr. Reviewed EXIT trap terminates/reaps collector and preserves failing status plus backend/emulator diagnostics. Process-exit telemetry is not separately recorded.",
+      "retentionFinding": "The continuous file retained four startup true observations even though the final ring-buffer tail file was empty."
+    },
+    "commandRecords": [
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/commands.json",
+        "sha256": "8d27e0e68ebeabeb951223153793e3b83867477067b159bd49c32435e461c380",
+        "recordCount": 197,
+        "counts": {
+          "COMPLETED": 174,
+          "WARNED": 5,
+          "SKIPPED": 18
+        },
+        "skips": {
+          "{\"visible\": {\"optional\": false, \"textRegex\": \"Open in .*ChemistTasker.*\"}}": 9,
+          "{\"platform\": \"IOS\"}": 9
+        },
+        "warnings": {
+          "{\"optional\": true, \"textRegex\": \"Not now\"}": 3,
+          "{\"optional\": true, \"textRegex\": \"Not Now\"}": 2
+        }
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_204411/invoice-acceptance/commands.json",
+        "sha256": "42f15ce99bb44c34fb234b0181841a3a753d2c1978f713c308c36f352b258442",
+        "recordCount": 55,
+        "counts": {
+          "COMPLETED": 52,
+          "SKIPPED": 3
+        },
+        "skips": {
+          "{\"visible\": {\"optional\": false, \"textRegex\": \"Open in .*ChemistTasker.*\"}}": 1,
+          "{\"platform\": \"IOS\"}": 2
+        },
+        "warnings": {}
+      }
+    ],
+    "screenshots": [
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/screenshots/step-014-tapOnElement-Not_now.png",
+        "sha256": "23ab5b42adaffaea4957875c3b376d8f4474a6a42feba768f703822306c82afc",
+        "bytes": 359561,
+        "visuallyReviewed": true,
+        "observation": "Pharmacist dashboard; no enrollment prompt remains; no OfflineBanner.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/screenshots/step-124-tapOnElement-Not_Now.png",
+        "sha256": "f220f3f715170e0b2271b31d91a9fa3e6af81ee32c83f5fdb0bbbf6520c9ed05",
+        "bytes": 193690,
+        "visuallyReviewed": true,
+        "observation": "Byte-identical to exact referee login-return screenshot.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/screenshots/step-125-tapOnElement-Not_now.png",
+        "sha256": "f220f3f715170e0b2271b31d91a9fa3e6af81ee32c83f5fdb0bbbf6520c9ed05",
+        "bytes": 193690,
+        "visuallyReviewed": true,
+        "observation": "Byte-identical to exact referee login-return screenshot.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/screenshots/step-181-tapOnElement-Not_Now.png",
+        "sha256": "97439b0bbae819fbdafe77653ab15503efc8950f1147b513be71f4c7802dca96",
+        "bytes": 390959,
+        "visuallyReviewed": true,
+        "observation": "Admin dashboard in Native Pharmacy A; no OfflineBanner.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/screenshots/step-182-tapOnElement-Not_now.png",
+        "sha256": "97439b0bbae819fbdafe77653ab15503efc8950f1147b513be71f4c7802dca96",
+        "bytes": 390959,
+        "visuallyReviewed": true,
+        "observation": "Byte-identical to step-181 admin dashboard screenshot.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/takeScreenshot/package-c-calendar-denied.png",
+        "sha256": "407f62c36a701eb5b1588a3b8841cad47d8b834b5effb044ff8cd06079ff6182",
+        "bytes": 366322,
+        "visuallyReviewed": true,
+        "observation": "Calendar permission denied: Allow calendar access visible; Save and synchronize disabled; link disconnected.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/takeScreenshot/package-c-calendar-regranted-no-consent.png",
+        "sha256": "19b0d1988de1766e53fb48ad3c8f932b164e80c60a23444a5aba774531058271",
+        "bytes": 343537,
+        "visuallyReviewed": true,
+        "observation": "OS permission regranted: Calendars to import visible; no personal calendars; Save and synchronize disabled; link disconnected.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/takeScreenshot/package-c-dispute-recorded.png",
+        "sha256": "987d9bf6d1e749fea140a3e797bf2539a8ac4a4ec22e6c1d0ef6da40218ddc47",
+        "bytes": 319181,
+        "visuallyReviewed": true,
+        "observation": "Selected cancellation case disputed; fee $0.00; platform payment not requested; dispute history visible.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/takeScreenshot/package-c-exact-referee-login-return.png",
+        "sha256": "f220f3f715170e0b2271b31d91a9fa3e6af81ee32c83f5fdb0bbbf6520c9ed05",
+        "bytes": 193690,
+        "visuallyReviewed": true,
+        "observation": "Reference questionnaire for the invited candidate and referee visible.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/takeScreenshot/package-c-original-account-and-workspace-restored.png",
+        "sha256": "dfed50dc7666fb8c7ee49978dc3437d7d9e43da8b020a0c8b4177a5f551c6a5e",
+        "bytes": 359637,
+        "visuallyReviewed": true,
+        "observation": "Original pharmacist persona and ChemistTasker workspace visible; no OfflineBanner.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/takeScreenshot/package-c-other-account-no-case.png",
+        "sha256": "e6299c34c46f2aef6d2e749c32e51c7e0a18bbafc6e67717f4bc15034bc6defa",
+        "bytes": 158873,
+        "visuallyReviewed": true,
+        "observation": "Selected case unavailable to the current account or selection; original case reason and dispute text absent.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "home/runner/.maestro/tests/2026-11-30_203610/native-acceptance/takeScreenshot/package-c-reference-declined.png",
+        "sha256": "0bbb43ab957507b806f5b11c550e0bbb3c07f596bd826e9304cc9d32caf26341",
+        "bytes": 49403,
+        "visuallyReviewed": true,
+        "observation": "Reference declined with recorded-response receipt.",
+        "offlineBannerVisible": false
+      }
+    ],
+    "distinctScreenshotHashes": 9
+  },
+  "ios": {
+    "job": {
+      "id": 142144372315,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618955/job/142144372315",
+      "headSha": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "runAttempt": 1,
+      "status": "completed",
+      "conclusion": "failure",
+      "startedAt": "2026-11-30T20:07:14Z",
+      "completedAt": "2026-11-30T20:50:41Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:15Z",
+          "completedAt": "2026-11-30T20:07:17Z"
+        },
+        {
+          "name": "Install macOS PDF runtime dependencies",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:18Z",
+          "completedAt": "2026-11-30T20:07:37Z"
+        },
+        {
+          "name": "Checkout workflow commit",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:37Z",
+          "completedAt": "2026-11-30T20:07:44Z"
+        },
+        {
+          "name": "Verify source identity",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:44Z",
+          "completedAt": "2026-11-30T20:07:45Z"
+        },
+        {
+          "name": "Set up Node",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:45Z",
+          "completedAt": "2026-11-30T20:07:53Z"
+        },
+        {
+          "name": "Set up Python",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:53Z",
+          "completedAt": "2026-11-30T20:07:55Z"
+        },
+        {
+          "name": "Verify iOS driver bootstrap recovery contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:55Z",
+          "completedAt": "2026-11-30T20:07:56Z"
+        },
+        {
+          "name": "Verify native acceptance selector and toolchain contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:56Z",
+          "completedAt": "2026-11-30T20:07:59Z"
+        },
+        {
+          "name": "Prepare hermetic native-smoke backend",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:07:59Z",
+          "completedAt": "2026-11-30T20:10:48Z"
+        },
+        {
+          "name": "Validate native-smoke authority contract",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:10:48Z",
+          "completedAt": "2026-11-30T20:10:48Z"
+        },
+        {
+          "name": "Install mobile dependencies and test-only Firebase descriptors",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:10:48Z",
+          "completedAt": "2026-11-30T20:11:40Z"
+        },
+        {
+          "name": "Select Xcode 26.6 with Swift 6.3 toolchain",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:11:40Z",
+          "completedAt": "2026-11-30T20:11:47Z"
+        },
+        {
+          "name": "Install ccache for the iOS native compile",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:11:47Z",
+          "completedAt": "2026-11-30T20:12:01Z"
+        },
+        {
+          "name": "Restore iOS native compile cache",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:12:01Z",
+          "completedAt": "2026-11-30T20:12:10Z"
+        },
+        {
+          "name": "Record actual iOS compile cache restore",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:12:10Z",
+          "completedAt": "2026-11-30T20:12:10Z"
+        },
+        {
+          "name": "Select and boot iOS acceptance simulator",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:12:10Z",
+          "completedAt": "2026-11-30T20:14:52Z"
+        },
+        {
+          "name": "Configure password manager on the acceptance simulator",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:14:55Z",
+          "completedAt": "2026-11-30T20:16:11Z"
+        },
+        {
+          "name": "Build native iOS system-share assertion runner",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:16:11Z",
+          "completedAt": "2026-11-30T20:17:10Z"
+        },
+        {
+          "name": "Prebuild and compile iOS simulator acceptance build with embedded JavaScript",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:17:10Z",
+          "completedAt": "2026-11-30T20:43:47Z"
+        },
+        {
+          "name": "Save successful iOS compile before device tests",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:43:47Z",
+          "completedAt": "2026-11-30T20:44:18Z"
+        },
+        {
+          "name": "Install pinned Maestro",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:44:18Z",
+          "completedAt": "2026-11-30T20:44:41Z"
+        },
+        {
+          "name": "Run iOS restart, persona, deep-link and camera smoke",
+          "status": "completed",
+          "conclusion": "failure",
+          "startedAt": "2026-11-30T20:44:41Z",
+          "completedAt": "2026-11-30T20:49:38Z"
+        },
+        {
+          "name": "Verify revision-2 PDF in actual iOS system share sheet",
+          "status": "completed",
+          "conclusion": "skipped",
+          "startedAt": "2026-11-30T20:49:38Z",
+          "completedAt": "2026-11-30T20:49:38Z"
+        },
+        {
+          "name": "Capture iOS diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:49:38Z",
+          "completedAt": "2026-11-30T20:49:58Z"
+        },
+        {
+          "name": "Upload iOS diagnostics",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:49:58Z",
+          "completedAt": "2026-11-30T20:50:04Z"
+        },
+        {
+          "name": "Post Set up Python",
+          "status": "completed",
+          "conclusion": "skipped",
+          "startedAt": "2026-11-30T20:50:04Z",
+          "completedAt": "2026-11-30T20:50:04Z"
+        },
+        {
+          "name": "Post Set up Node",
+          "status": "completed",
+          "conclusion": "skipped",
+          "startedAt": "2026-11-30T20:50:04Z",
+          "completedAt": "2026-11-30T20:50:04Z"
+        },
+        {
+          "name": "Post Checkout workflow commit",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:50:04Z",
+          "completedAt": "2026-11-30T20:50:05Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-11-30T20:50:05Z",
+          "completedAt": "2026-11-30T20:50:37Z"
+        }
+      ]
+    },
+    "artifact": {
+      "id": 15421753273,
+      "name": "native-ios-diagnostics",
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618955/artifacts/15421753273",
+      "sizeBytes": 10713769,
+      "sha256": "e4f1035d93977f53cee7375960f9c2203c6365ed52fdfd8463873cbe8ddd876a",
+      "localDigestMatches": true,
+      "apiDigestAndUploadReceiptMatch": true,
+      "headSha": "122373156634b4ba0ec309bf20a4166eef00022a",
+      "createdAt": "2026-11-30T20:50:04Z",
+      "expiresAt": "2027-02-28T20:07:10Z"
+    },
+    "environment": {
+      "runnerVersion": "2.338.2",
+      "image": "macos-26-arm64",
+      "imageVersion": "20261123.0526.1",
+      "xcode": "26.6 (17F113)",
+      "swift": "6.3.3",
+      "device": "iPhone 17 Pro",
+      "os": "iOS 26.4",
+      "simulatorUdid": "6F076DFB-80FD-49B9-9B76-5B3E028B2E1E",
+      "maestro": "2.11.0",
+      "build": "Release arm64 simulator app with embedded JavaScript",
+      "physicalDevice": false,
+      "passwordAutofillReadback": 0
+    },
+    "mandatoryOutcomes": {
+      "sourceAndConfigControls": "PASS",
+      "releaseBuild": "PASS",
+      "linkConsentBootstrap": "PASS",
+      "commonInstalledJourney": "FAIL at initial email focus assertion",
+      "mandatoryEnrollment": "NOT REACHED",
+      "packageC": "NOT REACHED",
+      "invoice": "NOT REACHED",
+      "actualSystemShareXCTest": "SKIPPED after main journey failure; runner build alone passed"
+    },
+    "failure": {
+      "timeUtc": "2026-11-30T20:49:29.9475710Z",
+      "sequenceNumber": 8,
+      "displayStep": 9,
+      "command": {
+        "assertVisible": {
+          "id": "login-email-input",
+          "focused": true
+        }
+      },
+      "precedingTap": "COMPLETED",
+      "credentialEntry": "NOT REACHED",
+      "hierarchy": {
+        "path": "Users/runner/.maestro/tests/2026-11-30_204802/native-acceptance/screen-hierarchy/step-009-assertCondition-login-email-input.json",
+        "sha256": "e0a068499c4ca4a7e15a9c35a1bf011d2ceb4fc229f3d457d3ff6a73de9627b3"
+      },
+      "hierarchyNodes": 123,
+      "reportedFocusedTrue": 0,
+      "reportedFocusedFalse": 123,
+      "visualObservation": "Native Email focus ring and keyboard visible despite XCUI focused=false.",
+      "backend": {
+        "path": "tmp/native-backend.log",
+        "sha256": "3eaa5afc6f79a4e1265918d2e50fe8b307371e4ecf3a843cda9205f97e748260"
+      },
+      "backendObservation": "No main-journey login request. The only login record was authority setup before the installed journey.",
+      "diagnosis": "The pinned driver's XCUI hasFocus snapshot property did not report actual keyboard focus for this installed React Native input. Source parser/propagation review was insufficient to establish runtime support.",
+      "upstreamContext": "https://github.com/mobile-dev-inc/Maestro/issues/2842"
+    },
+    "commandRecords": [
+      {
+        "path": "Users/runner/.maestro/tests/2026-11-30_204443/native-link-consent/commands.json",
+        "sha256": "6983bcf10e788ad9a71c3ce65d3e86046b4dc030b92827ff20e48d803ce5e3b6",
+        "recordCount": 7,
+        "counts": {
+          "COMPLETED": 7
+        }
+      },
+      {
+        "path": "Users/runner/.maestro/tests/2026-11-30_204622/ios-link-consent-finish/commands.json",
+        "sha256": "ba39ed5d16b7aee2e5c5fd0589e2e7ce95acd0f81da5c6c3d1b6795798dee312",
+        "recordCount": 4,
+        "counts": {
+          "COMPLETED": 3,
+          "WARNED": 1
+        }
+      },
+      {
+        "path": "Users/runner/.maestro/tests/2026-11-30_204802/native-acceptance/commands.json",
+        "sha256": "f2738b272dffb634bcdb728f142f7927e82b678d4df898e20e63d8a9e2c533b5",
+        "recordCount": 9,
+        "counts": {
+          "COMPLETED": 8,
+          "FAILED": 1
+        }
+      }
+    ],
+    "screenshots": [
+      {
+        "path": "Users/runner/.maestro/tests/2026-11-30_204622/ios-link-consent-finish/screenshots/step-004-tapOnElement-Open.png",
+        "sha256": "8ccfd54a1826639648206e217401f388eeaa0d068d7932681e4d6f268a418846",
+        "bytes": 1563188,
+        "visuallyReviewed": true,
+        "observation": "Welcome page after link consent; no OfflineBanner.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "Users/runner/.maestro/tests/2026-11-30_204802/native-acceptance/screenshots/step-009-assertCondition-login-email-input.png",
+        "sha256": "8e9d6e0b9250c145d413e146ddd05c455eea380992bf4c61a792edcf242d9539",
+        "bytes": 809906,
+        "visuallyReviewed": true,
+        "observation": "Email native focus ring and email keyboard with Next visible; email and password empty; no OfflineBanner.",
+        "offlineBannerVisible": false
+      },
+      {
+        "path": "tmp/ios-simulator.png",
+        "sha256": "319603b6b955c03920f8ccc7d52343b3d95b93c3c32357828fadb0f4240b1301",
+        "bytes": 924263,
+        "visuallyReviewed": true,
+        "observation": "Same failed login state, including focus ring and keyboard; no OfflineBanner.",
+        "offlineBannerVisible": false
+      }
+    ]
+  },
+  "visualLimitation": {
+    "offlineBannerRuntimeLayout": "UNRESOLVED",
+    "screenshotsReviewed": 15,
+    "distinctScreenshotHashes": 12,
+    "noticeVisibleInAnyScreenshot": false,
+    "statement": "All 12 Android and 3 iOS retained PNGs were inspected, deduplicating 3 byte-identical Android files. None displays OfflineBanner. Healthy-state screenshots and isolated inset controls cannot certify the actual notice's native layout. Retain as a specific physical/native UI follow-up."
+  },
+  "followUp": {
+    "localCorrectionCommit": "fbe036f240c150feaa53726e8985fb7b970b4fab",
+    "description": "Opt-in credential-free native input ID derived from existing TextField onFocus/onBlur state, mandatory focused-email/value/Next/password-focus/email-blur observations at all three iOS logins. Enrollment and system-share requirements unchanged.",
+    "localControls": {
+      "loginAndTextField": 10,
+      "commonNativeConfig": 31,
+      "packageCNativeConfig": 14,
+      "iosBootstrap": 7,
+      "skipped": 0,
+      "componentFailBeforeCases": 3
+    },
+    "androidWorkflowAnd139EffectiveCCommandsUnchanged": true,
+    "invoiceAndSystemShareSourceUnchanged": true,
+    "installedResult": "NOT YET EXECUTED; local controls do not constitute a native pass."
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "baseline": "76407f0cf346ab3c1653000c68e4824b81aced21",
+  "workflow_run_id": 46502618782,
+  "baseline_workflow_run_id": 46459282271,
+  "current_findings": 110,
+  "added_rule_location_message_keys": 0,
+  "removed_rule_location_message_keys": 0,
+  "comparison": "Match each finding by rule, primary path/line and message; compare all remaining fields after removing artifact indices and partial line fingerprints. Retain input multiplicity; ordering alone is not a difference.",
+  "full_findings_comparison": [
+    {
+      "language": "javascript",
+      "count": 3,
+      "all_full_findings_equal_after_matching_primary_keys": true,
+      "difference_count": 0,
+      "differences": []
+    },
+    {
+      "language": "python",
+      "count": 107,
+      "all_full_findings_equal_after_matching_primary_keys": true,
+      "difference_count": 0,
+      "differences": []
+    }
+  ],
+  "unchanged_finding_referenced_source_paths": 25,
+  "changed_finding_referenced_paths": [],
+  "current_artifacts": [
+    {
+      "id": 15417444101,
+      "name": "codeql-javascript-typescript",
+      "sha256": "9f5f955953d35199c80a43d6a2cb83b7d603fe326e0394d5d2c113b52fbebb61"
+    },
+    {
+      "id": 15418866996,
+      "name": "codeql-python",
+      "sha256": "5807b74a7f06151df694fec782a2dbaf17567be6c3930e10a5d8dc2135fccc90"
+    }
+  ],
+  "baseline_artifacts": [
+    {
+      "id": 15397479037,
+      "sha256": "998dfd36f663101a49a68b7d98508648a32a788537e7183f75df7a82c043c707"
+    },
+    {
+      "id": 15397766910,
+      "sha256": "d342b8e6190cda691a72c99c25032c8c41f0734a191d6f410b5076323a1445bb"
+    }
+  ],
+  "prior_disposition_record_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/281",
+  "prior_disposition_record_excerpt": "- **Supplied security findings:** the primary reviewer completed all 113 original SARIF dispositions (110 not actionable for the supplied claim, three confirmed and corrected). Fresh exact-source CodeQL contains 107 Python + three JavaScript findings: all three corrected original locations are absent, the remaining 110 match reviewed claims, and no new rule/primary-location/message keys appeared. No suppression or alert dismissal was used. Detailed assessment remains private under SECURITY.md; this is not a full repository security guarantee.",
+  "fresh_exhaustive_repository_security_claim": false,
+  "alerts_dismissed": 0,
+  "suppressions_added": 0
+}

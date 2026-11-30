@@ -1,0 +1,13 @@
+Selected original GitHub log lines; intervening lines omitted.
+Workflow: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618768
+Job: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46502618768/job/142144372126
+
+2026-11-30T20:07:18.6914582Z HEAD is now at 1223731 fix: recover cumulative Package C referee and native acceptance
+2026-11-30T20:07:18.6975782Z 122373156634b4ba0ec309bf20a4166eef00022a
+2026-11-30T20:09:27.0431657Z Ran 4 tests in 0.828s
+2026-11-30T20:09:27.0432232Z OK
+2026-11-30T20:09:31.2356508Z test_real_browser_search_click_and_parser_reach_the_synthetic_exact_record (onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests.test_real_browser_search_click_and_parser_reach_the_synthetic_exact_record) ... ok
+2026-11-30T20:09:32.0284457Z test_real_pinned_sdk_and_browser_probe_uses_only_intercepted_synthetic_dom (onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests.test_real_pinned_sdk_and_browser_probe_uses_only_intercepted_synthetic_dom) ... ok
+2026-11-30T20:09:32.0285623Z Ran 2 tests in 2.008s
+2026-11-30T20:09:32.0285809Z OK
+

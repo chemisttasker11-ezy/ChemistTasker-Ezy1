@@ -1,0 +1,45 @@
+{
+  "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "workflow_commit": "5a1e409e5b3d3c36e49c82445a465ffcd0b3d833",
+  "run_id": 46503024350,
+  "job_id": 142145809813,
+  "artifact_id": 15419907706,
+  "zip_sha256": "e6ff5870e618bd3e69f01184e0314df9cad878b10a5423822d1f891f3e178bd7",
+  "archive_files": 20,
+  "manifest_files_verified": 19,
+  "immutable_source_file_hashes_verified": 8,
+  "live_test_receipt": {
+    "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+    "tree": "8f92730f5f63d37a80501aabf275074606816727",
+    "workflow_commit": "5a1e409e5b3d3c36e49c82445a465ffcd0b3d833",
+    "test_id": "chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured",
+    "settings": "core.contract_test_settings",
+    "ran": 1,
+    "passed": 1,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "duration_seconds": 0.016,
+    "database_created": false,
+    "test_timeout_seconds": 5,
+    "assertions_unchanged": true
+  },
+  "daemon_observations": [
+    "clean stream OK",
+    "encrypted PDF FOUND",
+    "EICAR FOUND"
+  ],
+  "signature_verifications": 3,
+  "owned_container_removed": true,
+  "engine": "ClamAV 1.4.6",
+  "daily_definition_version": 28184,
+  "definition_freshness_claim": false,
+  "deployed_provider_claim": false,
+  "scanner_isolated_to_loopback": true,
+  "public_summary": {
+    "raw_runtime_logs_and_inspection_included": false,
+    "existing_artifact_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46503024350/artifacts/15419907706",
+    "publication": "Sanitized findings and integrity receipts. Raw runtime/network metadata remains in the original artifact, whose verified digest binds the reviewed execution."
+  }
+}

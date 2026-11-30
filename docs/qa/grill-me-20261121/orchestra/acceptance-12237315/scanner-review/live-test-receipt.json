@@ -1,0 +1,16 @@
+{
+  "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "workflow_commit": "5a1e409e5b3d3c36e49c82445a465ffcd0b3d833",
+  "test_id": "chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured",
+  "settings": "core.contract_test_settings",
+  "ran": 1,
+  "passed": 1,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "duration_seconds": 0.016,
+  "database_created": false,
+  "test_timeout_seconds": 5,
+  "assertions_unchanged": true
+}

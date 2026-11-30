@@ -1,0 +1,2749 @@
+{
+  "source": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "method": "Same-tree Django discovery and inspection of declared skips and runtime skip predicates; actual cohort skip totals separately reconciled with hosted terminal logs. The hosted default-verbosity log does not individually name every skipped method.",
+  "postgres_companions": [
+    142144372404,
+    142144372134,
+    142144373209
+  ],
+  "aggregate_unique_test_total": null,
+  "cohorts": [
+    {
+      "name": "Auth and account contracts",
+      "reported_tests": 645,
+      "observed_skips": 38,
+      "reason_counts": {
+        "Real PostgreSQL contact/identity contention": 3,
+        "Real PostgreSQL locks required": 3,
+        "Requires PostgreSQL independent connections and row locks.": 1,
+        "Requires PostgreSQL row locks": 7,
+        "Requires PostgreSQL row locks and independent connections.": 4,
+        "Requires PostgreSQL row locks and independent database connections.": 3,
+        "Requires independent PostgreSQL connections and row locks.": 2,
+        "Requires independent PostgreSQL row locks.": 3,
+        "Requires real PostgreSQL row locks.": 3,
+        "Requires real User/FK waits": 9
+      },
+      "hosted_pg_matching_ids": 36,
+      "local_pg_matching_ids": 2,
+      "test_map": [
+        {
+          "test": "users.test_account_lifecycle.AccountLifecycleConcurrencyTests.test_final_erasure_serializes_with_a_previously_authenticated_profile_write",
+          "reason": "Requires real PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_account_lifecycle.AccountLifecycleConcurrencyTests.test_simultaneous_requests_create_one_waiting_period_and_one_history_event",
+          "reason": "Requires real PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_calendar_logout.CalendarLogoutConcurrencyTests.test_logout_and_inflight_upload_serialize_to_revoked_empty_device",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_contact_erasure.ContactErasurePostgresTests.test_actual_contact_admin_wait_cannot_restore_a_receipt_erased_after_form_validation",
+          "reason": "Real PostgreSQL contact/identity contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_contact_erasure.ContactErasurePostgresTests.test_contact_waiting_for_account_erasure_cannot_recreate_private_receipt_or_notice",
+          "reason": "Real PostgreSQL contact/identity contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_contact_erasure.ContactErasurePostgresTests.test_reference_only_worker_rechecks_user_after_erasure_mutex_wait",
+          "reason": "Real PostgreSQL contact/identity contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_alert_preferences_cannot_return_after_erasure",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_chat_mute_cannot_return_after_erasure",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_device_token_cannot_return_after_erasure",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_expense_cannot_be_created_after_financial_identity_preservation",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_late_abn_provider_result_cannot_restore_a_retained_customers_private_cache",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_paused_account_keeps_preferences_and_historical_finance_access",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_private_financial_customer_cannot_return_after_erasure",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_private_financial_template_cannot_return_after_erasure",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "users.test_private_write_erasure_postgres.PrivateWriteErasurePostgresTests.test_push_preferences_cannot_return_after_erasure",
+          "reason": "Requires real User/FK waits",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_accept_and_finalize_on_different_shifts",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_multi_worker_fulfillments_in_opposite_offer_order",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_suspension_and_paid_finalize",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_different_candidate_overlap_cannot_prepare_second_provider_request",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_identical_inflight_requests_share_provider_idempotency_key",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_platform_competitor_sees_reservation_while_first_provider_request_is_in_flight",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_fulfillment_fee_postgres.FulfillmentFeeConcurrencyTests.test_subscription_change_while_waiting_requires_new_fee_confirmation",
+          "reason": "Requires real PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_money_alerts.MoneyReceiptConcurrencyTests.test_committed_audience_revocation_between_selection_and_content_keeps_refund",
+          "reason": "Requires independent PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_money_alerts.MoneyReceiptConcurrencyTests.test_two_equal_refund_callbacks_serialize_without_duplicate_notice",
+          "reason": "Requires independent PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_money_alerts.MoneyReceiptConcurrencyTests.test_two_paid_invoice_callbacks_commit_one_financial_and_channel_receipt",
+          "reason": "Requires independent PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_platform_invoices_postgres.PlatformInvoiceConcurrencyTests.test_separate_invoice_deliveries_wait_for_payment_lock_and_bind_once",
+          "reason": "Requires PostgreSQL independent connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b10_two_shift_pill_debits_cannot_overdraw_one_balance",
+          "reason": "Real PostgreSQL locks required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b57_concurrent_partial_and_full_refund_is_monotonic",
+          "reason": "Real PostgreSQL locks required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b69_distinct_stripe_webhooks_same_payment_intent_have_one_debit",
+          "reason": "Real PostgreSQL locks required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Supplemental actual PostgreSQL execution on the clean same-tree local source; two cancellation tests. Additive workflow registration is a separate follow-up."
+        },
+        {
+          "test": "billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Supplemental actual PostgreSQL execution on the clean same-tree local source; two cancellation tests. Additive workflow registration is a separate follow-up."
+        },
+        {
+          "test": "billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_concurrent_provider_retries_share_one_deadline_and_one_warning",
+          "reason": "Requires PostgreSQL row locks and independent database connections.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_expiry_commits_before_waiting_payment_and_recovery_restores_entitlement",
+          "reason": "Requires PostgreSQL row locks and independent database connections.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_recovery_commits_before_waiting_expiry_and_prevents_false_expired_warning",
+          "reason": "Requires PostgreSQL row locks and independent database connections.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_cancellation_committed_between_seat_review_and_prepare_prevents_purchase",
+          "reason": "Requires PostgreSQL row locks and independent connections.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_competing_retry_recovers_unknown_response_without_new_provider_key",
+          "reason": "Requires PostgreSQL row locks and independent connections.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_concurrent_requests_wait_and_return_the_same_checkout",
+          "reason": "Requires PostgreSQL row locks and independent connections.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_purchase_committed_before_waiting_cancellation_prevents_false_success",
+          "reason": "Requires PostgreSQL row locks and independent connections.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "Notification preference isolation and quiet-hours contracts",
+      "reported_tests": 68,
+      "observed_skips": 3,
+      "reason_counts": {
+        "Requires independent PostgreSQL row locks.": 3
+      },
+      "hosted_pg_matching_ids": 3,
+      "local_pg_matching_ids": 0,
+      "test_map": [
+        {
+          "test": "billing.test_money_alerts.MoneyReceiptConcurrencyTests.test_committed_audience_revocation_between_selection_and_content_keeps_refund",
+          "reason": "Requires independent PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_money_alerts.MoneyReceiptConcurrencyTests.test_two_equal_refund_callbacks_serialize_without_duplicate_notice",
+          "reason": "Requires independent PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "billing.test_money_alerts.MoneyReceiptConcurrencyTests.test_two_paid_invoice_callbacks_commit_one_financial_and_channel_receipt",
+          "reason": "Requires independent PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "Saved availability and professional QR contact isolation contracts",
+      "reported_tests": 17,
+      "observed_skips": 3,
+      "reason_counts": {
+        "Requires independent PostgreSQL connections and row locks.": 3
+      },
+      "hosted_pg_matching_ids": 3,
+      "local_pg_matching_ids": 0,
+      "test_map": [
+        {
+          "test": "talent.test_availability_dates_off.AvailabilityDatesOffConcurrencyTests.test_date_off_committed_before_waiting_review_refuses_stale_fingerprint",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_availability_dates_off.AvailabilityDatesOffConcurrencyTests.test_duplicate_online_creates_serialize_into_one_date_off_and_a_validation_response",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_availability_dates_off.AvailabilityDatesOffConcurrencyTests.test_same_offline_create_retries_serialize_into_one_date_and_receipt",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "Package C private calendar and support contracts",
+      "reported_tests": 54,
+      "observed_skips": 4,
+      "reason_counts": {
+        "Real PostgreSQL concurrency contract": 1,
+        "Row-lock behavior requires PostgreSQL": 3
+      },
+      "hosted_pg_matching_ids": 4,
+      "local_pg_matching_ids": 0,
+      "test_map": [
+        {
+          "test": "talent.test_daily_views.DailyViewConcurrencyTests.test_parallel_retries_count_once",
+          "reason": "Real PostgreSQL concurrency contract",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_personal_calendar.PersonalCalendarConcurrency.test_duplicate_snapshot_is_one_recoverable_write",
+          "reason": "Row-lock behavior requires PostgreSQL",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_personal_calendar.PersonalCalendarConcurrency.test_older_snapshot_cannot_replace_newer_snapshot",
+          "reason": "Row-lock behavior requires PostgreSQL",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_personal_calendar.PersonalCalendarConcurrency.test_revocation_wins_against_inflight_snapshot",
+          "reason": "Row-lock behavior requires PostgreSQL",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "Marketplace contracts",
+      "reported_tests": 185,
+      "observed_skips": 21,
+      "reason_counts": {
+        "Agreement/reservation races require real PostgreSQL row locks.": 2,
+        "Different source/receiving actors need the common PostgreSQL stock lock.": 1,
+        "Genuine listing/exchange serialization requires PostgreSQL.": 3,
+        "PostgreSQL row locks required.": 10,
+        "Real PostgreSQL row locks required.": 3,
+        "Real PostgreSQL uniqueness and row locks required.": 1,
+        "Real outbox and SMTP claims require PostgreSQL row locks.": 1
+      },
+      "hosted_pg_matching_ids": 21,
+      "local_pg_matching_ids": 0,
+      "test_map": [
+        {
+          "test": "marketplace.test_catalogue_proposals.CatalogueProposalConcurrencyTests.test_two_sellers_proposing_the_same_product_commit_only_once",
+          "reason": "Real PostgreSQL uniqueness and row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_notification_producers.MarketplaceNotificationConcurrencyTests.test_duplicate_workers_create_one_app_receipt_and_claim_email_only_once",
+          "reason": "Real outbox and SMTP claims require PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_relist.RelistCancellationRaces.test_buyer_cancellation_and_seller_acceptance_have_one_valid_winner",
+          "reason": "Genuine listing/exchange serialization requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_relist.RelistCancellationRaces.test_relist_and_accept_never_end_with_accepted_available_stock",
+          "reason": "Genuine listing/exchange serialization requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_relist.RelistCancellationRaces.test_same_key_concurrent_relist_commits_one_version_and_notice",
+          "reason": "Genuine listing/exchange serialization requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_relist.RelistReceivingRace.test_relist_and_receiving_consent_never_release_authorised_transfer_stock",
+          "reason": "Different source/receiving actors need the common PostgreSQL stock lock.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_agreement_terms.MarketplaceAgreementRaces.test_concurrent_same_proposal_key_has_one_version_and_delivery_acceptance_is_replayable",
+          "reason": "Agreement/reservation races require real PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_agreement_terms.MarketplaceAgreementRaces.test_counterproposal_and_acceptance_have_one_winner_and_exact_agreed_snapshot",
+          "reason": "Agreement/reservation races require real PostgreSQL row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_owner_publication.PriceAcceptanceConcurrencyTests.test_price_edit_and_acceptance_serialize_without_changing_an_accepted_deal",
+          "reason": "Real PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_receiving_manager.ReceivingManagerConcurrencyTests.test_negative_control_without_common_listing_lock_allows_double_consent",
+          "reason": "Real PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_receiving_manager.ReceivingManagerConcurrencyTests.test_two_receiving_managers_cannot_reserve_the_same_listing",
+          "reason": "Real PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.tests.MarketplaceEnquiryConcurrencyTests.test_identical_concurrent_enquiries_create_one_negotiation",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayConcurrency.test_audience_versus_patch_has_no_lost_update",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayConcurrency.test_audience_versus_submit_has_no_lost_update",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_patch_retries_in_parallel_commit_once",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_submit_retries_in_parallel_commit_once",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_upload_retries_in_parallel_store_one_photo",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayConcurrency.test_simultaneous_uploads_at_five_photos_never_exceed_six",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayGateRaces.test_delete_and_upload_at_six_photos_leave_consistent_count",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayGateRaces.test_escalation_and_keyed_audience_finish_without_deadlock",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "marketplace.test_replay.MarketplaceReplayGateRaces.test_revoked_user_waiting_for_receipt_lock_cannot_replay",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "Membership, engagement and invoice contracts",
+      "reported_tests": 157,
+      "observed_skips": 2,
+      "reason_counts": {
+        "Requires migrated PostgreSQL independent row locks.": 2
+      },
+      "hosted_pg_matching_ids": 2,
+      "local_pg_matching_ids": 0,
+      "test_map": [
+        {
+          "test": "worker_finance.test_reminders.InvoiceReminderConcurrencyTests.test_concurrent_manual_and_scheduler_reservations_only_allow_one_pending_intent",
+          "reason": "Requires migrated PostgreSQL independent row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "worker_finance.test_reminders.InvoiceReminderConcurrencyTests.test_two_concurrent_retries_share_one_receipt",
+          "reason": "Requires migrated PostgreSQL independent row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "Kernel and domain app tests",
+      "reported_tests": 964,
+      "observed_skips": 61,
+      "reason_counts": {
+        "No real clamd configured for acceptance": 1,
+        "PostgreSQL constraint/lock semantics required": 8,
+        "PostgreSQL row locks required.": 2,
+        "PostgreSQL row-lock/constraint semantics required.": 10,
+        "Real PostgreSQL concurrency contract": 1,
+        "Real PostgreSQL inbox/erasure contention": 6,
+        "Real PostgreSQL row locks are required.": 3,
+        "Requires independent PostgreSQL connections and row locks.": 3,
+        "Requires independent PostgreSQL transactions and row locks.": 7,
+        "Requires migrated PostgreSQL and independent row locks.": 4,
+        "Requires migrated PostgreSQL cover and row locks.": 2,
+        "Requires real PostgreSQL row-lock waiting.": 3,
+        "Requires real PostgreSQL row/FK locks.": 7,
+        "Row-lock behavior requires PostgreSQL": 3,
+        "Row-lock evidence requires PostgreSQL": 1
+      },
+      "hosted_pg_matching_ids": 60,
+      "local_pg_matching_ids": 0,
+      "test_map": [
+        {
+          "test": "invoicing.test_assignment_terms_postgres.AcceptedCoverInvoiceFactsTests.test_accepted_no_offer_cover_retains_original_facts_across_all_invoice_consumers",
+          "reason": "Requires migrated PostgreSQL cover and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.AhpraSuspensionAcceptRacePostgresTests.test_accept_waits_for_suspension_and_is_refused",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.InvoicePostgresConcurrencyTests.test_concurrent_invoice_creation_bills_assignment_once",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.MembershipApplicationPostgresConcurrencyTests.test_same_identity_concurrent_submission_creates_one_pending_application",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_generic_reactivation_locks_user_then_membership_before_cap_check",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_immediate_invite_locks_existing_user_before_counting_active_memberships",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_worker_accept_locks_user_and_membership_before_enforcing_limit",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.PharmacyCreatePostgresConcurrencyTests.test_different_users_racing_same_key_never_receive_each_others_pharmacy",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.PharmacyCreatePostgresConcurrencyTests.test_same_user_key_concurrently_creates_once_and_replays",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.TimesheetTransitionPostgresLockingTests.test_builder_locks_period_before_timesheet",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "client_profile.test_postgres_concurrency.TimesheetTransitionPostgresLockingTests.test_submit_locks_only_timesheet_with_nullable_membership",
+          "reason": "PostgreSQL row-lock/constraint semantics required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_concurrent_approval_creates_one_backfill",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_for_update_targets_only_the_review_and_session",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "attendance.test_rostered_corrections.RosteredCorrectionPostgresContracts.test_concurrent_corrections_serialize_cleanly",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "attendance.test_rostered_corrections.RosteredCorrectionPostgresContracts.test_select_for_update_locks_attendance_event_during_correction",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured",
+          "reason": "No real clamd configured for acceptance",
+          "closure": "Actual isolated ClamAV acceptance on this source; root scanner-review receipt."
+        },
+        {
+          "test": "invoicing.test_assignment_terms_postgres.MixedInvoiceRouteConcurrencyTests.test_legacy_and_finance_racing_for_accepted_cover_create_one_invoice_without_deadlock",
+          "reason": "Requires migrated PostgreSQL cover and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_contending_legacy_tasks_send_once_and_later_redelivery_does_not_resend",
+          "reason": "Requires migrated PostgreSQL and independent row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_completion_does_not_lock_delivery_before_waiting_for_invoice",
+          "reason": "Requires migrated PostgreSQL and independent row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_send_completion_preserves_payment_recorded_during_smtp",
+          "reason": "Requires migrated PostgreSQL and independent row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_send_completion_preserves_receipt_payment_recorded_during_smtp",
+          "reason": "Requires migrated PostgreSQL and independent row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_both_http_mark_paid_actions_wait_for_the_actor_before_taking_invoice",
+          "reason": "Requires real PostgreSQL row/FK locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_committed_recipient_revocation_during_emission_preserves_payment_and_status",
+          "reason": "Requires real PostgreSQL row/FK locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_different_payers_racing_mark_paid_record_only_one_remaining_payment",
+          "reason": "Requires real PostgreSQL row/FK locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_opposite_actors_can_record_and_notify_each_other_without_fk_deadlock",
+          "reason": "Requires real PostgreSQL row/FK locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_opposite_legacy_status_actors_can_notify_each_other",
+          "reason": "Requires real PostgreSQL row/FK locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_payment_waits_for_save_actor_before_taking_invoice_and_binds_resulting_revision",
+          "reason": "Requires real PostgreSQL row/FK locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_revoked_manager_after_invoice_wait_cannot_change_legacy_or_finance_status",
+          "reason": "Requires real PostgreSQL row/FK locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "notifications.test_account_erasure_postgres.NotificationErasurePostgresTests.test_alert_waiting_on_erasure_cannot_restore_inbox_or_delivery_intent",
+          "reason": "Real PostgreSQL inbox/erasure contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "notifications.test_account_erasure_postgres.NotificationErasurePostgresTests.test_cached_notification_waiting_on_erasure_cannot_broadcast_or_push",
+          "reason": "Real PostgreSQL inbox/erasure contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "notifications.test_account_erasure_postgres.NotificationErasurePostgresTests.test_claimed_email_waiting_on_erasure_is_skipped_without_smtp",
+          "reason": "Real PostgreSQL inbox/erasure contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "notifications.test_account_erasure_postgres.NotificationErasurePostgresTests.test_mark_read_waiting_on_erasure_cannot_broadcast_private_updates",
+          "reason": "Real PostgreSQL inbox/erasure contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "notifications.test_account_erasure_postgres.NotificationErasurePostgresTests.test_notification_waiting_on_erasure_cannot_restore_private_inbox_data",
+          "reason": "Real PostgreSQL inbox/erasure contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "notifications.test_account_erasure_postgres.NotificationErasurePostgresTests.test_smtp_failure_keeps_independently_visible_uncertain_claim",
+          "reason": "Real PostgreSQL inbox/erasure contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "ratings.test_completion_reviews.CompletionReviewConcurrencyContracts.test_duplicate_manager_submissions_create_one_review",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "ratings.test_completion_reviews.CompletionReviewConcurrencyContracts.test_two_periodic_runs_keep_one_durable_receipt",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_concurrent_confirmed_block_requests_keep_one_record",
+          "reason": "Real PostgreSQL row locks are required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_pending_acceptance_waits_for_block_and_rechecks_after_commit",
+          "reason": "Real PostgreSQL row locks are required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_save_waiting_for_shift_does_not_hold_worker_admission_lock",
+          "reason": "Real PostgreSQL row locks are required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "rewards.test_rewards.PillReferralConcurrencyTests.test_concurrent_first_claims_create_one_event_and_award",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "rewards.test_rewards.PillSpendPostgresConcurrencyTests.test_concurrent_offer_spends_cannot_overdraw",
+          "reason": "PostgreSQL row locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_availability_dates_off.AvailabilityDatesOffConcurrencyTests.test_date_off_committed_before_waiting_review_refuses_stale_fingerprint",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_availability_dates_off.AvailabilityDatesOffConcurrencyTests.test_duplicate_online_creates_serialize_into_one_date_off_and_a_validation_response",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_availability_dates_off.AvailabilityDatesOffConcurrencyTests.test_same_offline_create_retries_serialize_into_one_date_and_receipt",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_availability_review.AvailabilityReviewConcurrencyContracts.test_two_same_request_retries_confirm_once",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_daily_views.DailyViewConcurrencyTests.test_parallel_retries_count_once",
+          "reason": "Real PostgreSQL concurrency contract",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_personal_calendar.PersonalCalendarConcurrency.test_duplicate_snapshot_is_one_recoverable_write",
+          "reason": "Row-lock behavior requires PostgreSQL",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_personal_calendar.PersonalCalendarConcurrency.test_older_snapshot_cannot_replace_newer_snapshot",
+          "reason": "Row-lock behavior requires PostgreSQL",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_personal_calendar.PersonalCalendarConcurrency.test_revocation_wins_against_inflight_snapshot",
+          "reason": "Row-lock behavior requires PostgreSQL",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pharmacy_unavailability.PharmacyUnavailabilityConcurrencyContracts.test_two_lost_response_retries_create_one_window",
+          "reason": "Row-lock evidence requires PostgreSQL",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_changed_payload_race",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_delete_racing_replay_never_resurrects",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_deletion_after_eligibility_refuses_create",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_different_authors_same_key_are_private",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_expired_cleanup_racing_replay_never_reopens_key",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_newcomer_different_keys_still_create_once",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_professional_different_keys_create_only_one_live_post",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_same_key_race_and_lost_response",
+          "reason": "PostgreSQL constraint/lock semantics required",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_negative_control_cached_permission_reproduces_the_unauthorized_write",
+          "reason": "Requires real PostgreSQL row-lock waiting.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_revoked_manager_cannot_delete_after_waiting_for_event_lock",
+          "reason": "Requires real PostgreSQL row-lock waiting.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_revoked_manager_cannot_edit_after_waiting_for_event_lock",
+          "reason": "Requires real PostgreSQL row-lock waiting.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "Promoted domain app and architecture contracts",
+      "reported_tests": 1731,
+      "observed_skips": 166,
+      "reason_counts": {
+        "Actual AHPRA provider contention requires PostgreSQL.": 7,
+        "Actual draft commit and User waits require PostgreSQL.": 6,
+        "Actual provider/profile row-lock waits require PostgreSQL.": 4,
+        "Database doesn't support feature(s): has_select_for_update": 2,
+        "PostgreSQL durable email claim race": 1,
+        "PostgreSQL row locking required.": 1,
+        "PostgreSQL separate-connection draft races": 3,
+        "PostgreSQL separate-connection replay races": 3,
+        "PostgreSQL separate-connection withdrawal races": 4,
+        "Provider handover requires actual PostgreSQL locks.": 2,
+        "Real PostgreSQL NOWAIT locks required.": 1,
+        "Real PostgreSQL User row locking required.": 3,
+        "Real PostgreSQL admin authority contention": 9,
+        "Real PostgreSQL booking-note interleavings": 7,
+        "Real PostgreSQL cancellation contention": 5,
+        "Real PostgreSQL claim creation contention": 8,
+        "Real PostgreSQL claim/foundation contention": 8,
+        "Real PostgreSQL foundation administration contention": 12,
+        "Real PostgreSQL foundation authority contention": 9,
+        "Real PostgreSQL manager decision contention": 4,
+        "Real PostgreSQL organization API contention": 12,
+        "Real PostgreSQL posting row-lock interleavings": 6,
+        "Real PostgreSQL profile/identity contention": 2,
+        "Real PostgreSQL remaining-work contention and schema proof": 6,
+        "Real PostgreSQL user/consent row locks": 1,
+        "Real claim delivery/account contention": 4,
+        "Reminder deduplication uses PostgreSQL Shift row locks": 1,
+        "Requires PostgreSQL row locks": 6,
+        "Requires PostgreSQL row-lock contention": 6,
+        "Requires independent PostgreSQL connections and row locks.": 6,
+        "Requires independent PostgreSQL transactions and row locks.": 1,
+        "Requires real PostgreSQL locks and independent transactions.": 4,
+        "Requires real PostgreSQL transactions and Shift row locks.": 1,
+        "Requires real PostgreSQL transactions and participant row locks.": 1,
+        "Requires real PostgreSQL transactions and row locks.": 7,
+        "Run the dedicated synthetic SDK/browser gate.": 2,
+        "needs real concurrent writes: runs in the PostgreSQL job (SQLite locks the table)": 1
+      },
+      "hosted_pg_matching_ids": 164,
+      "local_pg_matching_ids": 0,
+      "test_map": [
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_canceled_request_after_cleanup_preflight_cannot_close_a_new_generation",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_delegated_offer_waiting_on_actor_observes_committed_pause",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_duplicate_cleanup_workers_persist_one_closure_and_each_notice_once",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_finalization_waiting_on_worker_observes_committed_deletion_request",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_interest_waiting_on_owner_observes_committed_pause",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_legacy_free_confirmation_rechecks_delegate_pause_or_revocation_after_lock_wait",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_owner_deletion_preflight_and_new_confirmation_serialize_without_user_shift_cycle",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_agreement_delivery_postgres.AgreementDeliveryPostgresTests.test_parallel_delivery_tasks_have_one_committed_smtp_claim",
+          "reason": "PostgreSQL durable email claim race",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_changed_accepted_terms_while_waiting_require_new_review",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_competing_distinct_request_cannot_cancel_same_occurrence_twice",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_concurrent_identical_request_reuses_one_case_and_one_audit",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_current_account_revocation_is_rechecked_after_waiting_on_booking_lock",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_database_rejects_direct_action_rewrite_and_delete_but_allows_actor_anonymization",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_changed_body_with_same_uuid_cannot_follow_first_write",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_current_manager_is_rechecked_after_booking_lock_wait",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_deactivated_worker_cannot_receive_a_note_after_row_wait",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_duplicate_request_after_real_row_wait_returns_one_note_and_receipt",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_new_note_cannot_use_context_changed_while_waiting",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_one_author_request_id_cannot_create_notes_on_two_posts",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_released_booking_cannot_receive_a_note_after_row_wait",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_credit_confirmation_and_provider_reversal_serialize_without_deleting_confirmed_work",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_database_mapping_is_immutable_and_actor_anonymization_preserves_original_identity",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_historical_initial_refund_choice_does_not_wait_for_a_held_payment_lock",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_historical_refund_retry_waits_for_payment_without_holding_the_case_lock",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_migration_reverse_and_reapply_preserves_original_history_and_restores_trigger",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_two_distinct_manager_requests_cannot_prepare_competing_windows",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_cleanup_rechecks_the_confirmed_assignment_after_waiting_for_the_worker",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_competing_cleanup_workers_persist_one_reason_and_each_receipt_once",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_opposite_workers_can_persist_cross_party_receipts_while_both_worker_locks_are_held",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_two_confirmations_holding_opposite_posting_locks_finish_without_cross_post_deadlock",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_a_waiting_request_rechecks_revoked_manager_authority_after_the_shift_lock",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_confirmation_committed_before_waiting_requirement_request_keeps_booking_unchanged",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_current_profile_evidence_revoked_before_waiting_confirmation_is_rechecked",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_identical_manager_commands_wait_for_the_shift_and_create_one_revision_and_notice",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_requirement_committed_before_waiting_confirmation_prevents_unreviewed_finalization",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_waiting_request_cannot_change_conditions_after_a_provider_attempt_is_recorded",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_terms_version_postgres.OfferTermsVersionPostgresTests.test_concurrent_rate_change_invalidates_previously_reviewed_offer",
+          "reason": "PostgreSQL row locking required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_account_deactivation_while_waiting_refuses_the_pending_mutation",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_confirmation_waits_for_withdrawal_and_cannot_book_the_lost_offer",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_parallel_reasons_cannot_replace_the_committed_worker_message",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_withdrawal_waits_for_confirmation_and_cannot_cancel_confirmed_work",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_application_withdrawal_replays_after_actual_row_wait",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_competing_revision_decision_cannot_rewrite_withdrawal",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_confirmation_waits_for_withdrawal_and_creates_no_assignment",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_duplicate_request_waits_and_returns_one_transition",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_manager_revocation_during_real_shift_wait_is_rechecked",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_withdrawal_waits_for_confirmation_and_cannot_cancel",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_concurrent_delete_blocks_delayed_save_and_create_replay",
+          "reason": "PostgreSQL separate-connection draft races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_parallel_create_retries_make_one_private_draft",
+          "reason": "PostgreSQL separate-connection draft races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_waiting_stale_save_sees_the_committed_newer_revision",
+          "reason": "PostgreSQL separate-connection draft races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_bulk_assignment_commits_when_finalization_waits_for_its_locks",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalize_and_manual_assignment_serialize_on_the_same_occurrence",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_manual_assignment_commits_when_finalization_waits_for_its_locks",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.UnlinkedCoverApprovalPostgresTests.test_concurrent_approvals_publish_one_vacancy",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_admission_rechecks_role_scope_and_credentials_after_user_lock_wait",
+          "reason": "Requires real PostgreSQL transactions and participant row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_counteroffer_rechecks_dedication_after_shift_lock_wait",
+          "reason": "Requires real PostgreSQL transactions and Shift row locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_counter_offer",
+          "reason": "PostgreSQL separate-connection replay races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_shift",
+          "reason": "PostgreSQL separate-connection replay races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_leave_creation_and_keyed_counter_offer_both_finish",
+          "reason": "PostgreSQL separate-connection replay races",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_unfilled_reminders.UnfilledReminderConcurrencyContracts.test_two_scheduler_workers_create_one_receipt_and_queue_one_email",
+          "reason": "Reminder deduplication uses PostgreSQL Shift row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_approval_and_withdrawal_have_one_winning_transition",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_duplicate_approval_reuses_the_recorded_transition",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_manager_revoked_during_booking_wait_cannot_approve",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_state_migration_forward_and_back_preserves_case_and_permanent_actions",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_acceptance_rechecks_inviter_pause_before_upgrading_or_connecting",
+          "reason": "Real PostgreSQL User row locking required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_invite_rechecks_the_inviter_after_waiting_on_the_lifecycle_lock",
+          "reason": "Real PostgreSQL User row locking required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_reciprocal_connections_lock_users_in_one_order_without_deadlock",
+          "reason": "Real PostgreSQL User row locking required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "memberships.test_explorer_upgrade_invites.ConcurrentExplorerAcceptanceTests.test_duplicate_requests_commit_one_role_transition_and_one_consent",
+          "reason": "Real PostgreSQL user/consent row locks",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_admin_revoke_serializes_with_api_self_demotion_of_the_last_other_admin",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_concurrent_reasoned_revoke_cannot_erase_a_new_scope_or_its_history",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_grant_reassignment_during_wait_fails_closed_without_late_subject_locks",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_new_org_admin_discovered_after_mutex_selection_requires_reload",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_owner_change_during_foundation_wait_revalidates_current_pharmacy",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_permission_removed_while_waiting_is_rechecked_before_scalar_and_m2m_write",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_subject_becoming_explorer_during_wait_is_not_hidden_by_form_fk_cache",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_subject_deactivated_during_wait_cannot_reactivate_an_inactive_grant",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_user_mutex_is_retained_until_m2m_and_permanent_history_commit",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_create_checks_current_staff_status_instead_of_cached_request_user",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_current_organization_admin_update_remains_allowed",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_delete_rechecks_fresh_actor_after_booking_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_delete_rechecks_view_permission_after_parent_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_update_rechecks_inactive_actor_after_parent_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_update_rechecks_revocation_after_parent_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_pharmacy_delete_rechecks_authority_after_booking_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_pharmacy_update_rechecks_authority_after_booking_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_revocation_waits_until_already_authorized_pharmacy_update_commits",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_actual_grant_revocation_invalidates_a_cached_claim_request",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_bootstrap_invitation_is_queued_only_after_the_outer_commit",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_bootstrap_outer_rollback_discards_invitation_and_all_new_rows",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_changed_owner_is_refused_after_the_database_wait",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_current_authorized_claim_and_repeat_preserve_one_receipt",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_inactive_owner_receives_no_claim_or_notification_after_wait",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_inactive_requester_cannot_create_using_cached_authentication",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_reparented_pharmacy_is_refused_after_the_database_wait",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_owner_erasure_wins_while_worker_waits_for_current_identity",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_parent_wait_does_not_redirect_a_captured_owner_job",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_response_membership_revoked_during_user_wait_is_reread",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_started_smtp_handoff_finishes_before_final_erasure",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_a_changed_owner_cannot_be_replaced_by_the_captured_owner",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_a_finally_inactive_owner_cannot_reply_using_cached_authentication",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_an_actual_rejection_cannot_be_overwritten_by_a_stale_accept",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_changed_organization_scope_is_not_silently_overwritten",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_current_owner_accept_and_terminal_refusal_are_preserved",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_history_failure_rolls_back_claim_and_organization_together",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_owner_is_reread_after_a_real_organization_lock_wait",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_rejecting_an_existing_link_records_only_the_owners_scope_change",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_actor_permission_lost_while_waiting_refuses_scalar_and_m2m_write",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_actual_chain_removal_waits_until_its_prior_scope_and_history_commit",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_competing_owner_corrections_cannot_overwrite_the_first_committed_owner",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_invitation_and_foundation_complete_without_a_reversed_parent_wait",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_new_chain_pharmacy_discovered_after_user_selection_requires_reload",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_new_claim_fk_waits_for_foundation_and_its_history_to_commit",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_original_owner_change_during_shift_wait_fails_the_stale_form",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_owner_identity_withdrawn_during_wait_cannot_use_the_prelock_form_cache",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_owner_mutex_and_private_m2m_remain_held_through_real_history_commit",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_owner_profile_remap_during_wait_never_takes_a_late_out_of_order_user_lock",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_proposed_owner_becoming_explorer_during_user_wait_is_rechecked",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_real_route_takes_organization_shift_pharmacy_then_sorted_user_locks",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_api_delete_then_other_admin_self_demotion_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_api_update_refuses_target_reassigned_by_actual_admin_while_waiting",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_api_update_refuses_target_reparented_by_actual_admin_while_waiting",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_invitation_refuses_email_identity_replacement_after_parent_wait",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_invitation_refuses_replaced_membership_instead_of_recreating_stale_access",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_invitation_then_membership_self_demotion_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_membership_then_invitation_self_demotion_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_two_invitation_self_demotions_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_two_membership_self_demotions_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_two_valid_demotions_still_succeed_when_a_third_admin_remains",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_update_accepts_requested_pharmacy_already_covered_before_parent_wait",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_update_refuses_previously_foreign_pharmacy_reparented_during_wait",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_proprietor_verification.ProprietorConcurrencyTests.test_concurrent_bad_codes_cannot_lose_attempts",
+          "reason": "Database doesn't support feature(s): has_select_for_update",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "organizations.test_proprietor_verification.ProprietorConcurrencyTests.test_simultaneous_resend_delivers_once_and_returns_one_current_code",
+          "reason": "Database doesn't support feature(s): has_select_for_update",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_account_erasure_fences.AccountErasureProviderConcurrencyTests.test_contended_provider_row_defers_erasure_without_a_lock_order_deadlock",
+          "reason": "Real PostgreSQL NOWAIT locks required.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_admin_erasure_postgres.ProfileAdministrationErasurePostgresTests.test_actor_becoming_explorer_during_mutex_wait_cannot_save",
+          "reason": "Real PostgreSQL profile/identity contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_admin_erasure_postgres.ProfileAdministrationErasurePostgresTests.test_proposed_profile_holder_erased_during_actual_write_wait_is_refused",
+          "reason": "Real PostgreSQL profile/identity contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverConcurrencyTests.test_duplicate_handover_callbacks_serialize_to_one_current_desktop_check",
+          "reason": "Provider handover requires actual PostgreSQL locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_provider_handover.ExplicitProviderHandoverConcurrencyTests.test_submit_holding_user_and_profile_does_not_wait_for_server_worker_check",
+          "reason": "Provider handover requires actual PostgreSQL locks.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_provider_lifecycle.ServerProviderLifecyclePostgresTests.test_completed_erasure_while_result_waits_discards_private_result",
+          "reason": "Actual provider/profile row-lock waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_provider_lifecycle.ServerProviderLifecyclePostgresTests.test_completed_erasure_while_waiting_for_clear_prevents_provider_access",
+          "reason": "Actual provider/profile row-lock waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_provider_lifecycle.ServerProviderLifecyclePostgresTests.test_number_change_while_result_waits_discards_old_verification",
+          "reason": "Actual provider/profile row-lock waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_provider_lifecycle.ServerProviderLifecyclePostgresTests.test_number_change_while_waiting_for_clear_prevents_provider_access",
+          "reason": "Actual provider/profile row-lock waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_duplicate_workers_share_one_active_lease_and_only_one_provider_call",
+          "reason": "Actual AHPRA provider contention requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_erasure_committed_while_claim_waits_for_check_prevents_provider_access",
+          "reason": "Actual AHPRA provider contention requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_erasure_during_result_check_wait_discards_private_provider_payload",
+          "reason": "Actual AHPRA provider contention requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_existing_check_enqueue_does_not_invert_profile_and_worker_check_locks",
+          "reason": "Actual AHPRA provider contention requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_expired_lease_recovery_rejects_the_delayed_original_response",
+          "reason": "Actual AHPRA provider contention requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_number_replacement_during_claim_profile_wait_never_accesses_provider",
+          "reason": "Actual AHPRA provider contention requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_ahpra_server_postgres.ServerProviderConcurrencyTests.test_number_replacement_during_result_profile_wait_cannot_verify_replacement",
+          "reason": "Actual AHPRA provider contention requires PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_profile_draft_postgres.ProfileDraftPostgresTests.test_erasure_waits_for_the_complete_draft_write_then_removes_it",
+          "reason": "Actual draft commit and User waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_profile_draft_postgres.ProfileDraftPostgresTests.test_erasure_winning_the_user_wait_prevents_all_draft_writes",
+          "reason": "Actual draft commit and User waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_profile_draft_postgres.ProfileDraftPostgresTests.test_field_validation_does_not_reach_draft_writer",
+          "reason": "Actual draft commit and User waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_profile_draft_postgres.ProfileDraftPostgresTests.test_permissible_draft_commits_before_incomplete_submission_response",
+          "reason": "Actual draft commit and User waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_profile_draft_postgres.ProfileDraftPostgresTests.test_permission_failure_after_save_rolls_back_the_draft",
+          "reason": "Actual draft commit and User waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_profile_draft_postgres.ProfileDraftPostgresTests.test_real_database_failure_after_save_rolls_back_the_draft",
+          "reason": "Actual draft commit and User waits require PostgreSQL.",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_account_created_and_paused_while_unbound_submission_waits_is_not_missed",
+          "reason": "Requires PostgreSQL row-lock contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_an_unbound_email_holder_changed_during_identity_lock_is_not_followed",
+          "reason": "Requires PostgreSQL row-lock contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_deletion_committed_while_private_email_waits_prevents_delivery_and_allows_cleanup",
+          "reason": "Requires PostgreSQL row-lock contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_issue_never_waits_for_recipient_while_holding_outer_candidate_mutex",
+          "reason": "Requires PostgreSQL row-lock contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_recipient_pause_committed_while_submission_waits_is_rechecked",
+          "reason": "Requires PostgreSQL row-lock contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_reciprocal_account_erasures_serialize_request_rows_without_deadlock",
+          "reason": "Requires PostgreSQL row-lock contention",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        },
+        {
+          "test": "onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests.test_real_browser_search_click_and_parser_reach_the_synthetic_exact_record",
+          "reason": "Run the dedicated synthetic SDK/browser gate.",
+          "closure": "Actual pinned SDK/browser test in both same-source production and development container jobs; intercepted synthetic DOM only."
+        },
+        {
+          "test": "onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests.test_real_pinned_sdk_and_browser_probe_uses_only_intercepted_synthetic_dom",
+          "reason": "Run the dedicated synthetic SDK/browser gate.",
+          "closure": "Actual pinned SDK/browser test in both same-source production and development container jobs; intercepted synthetic DOM only."
+        },
+        {
+          "test": "onboarding.test_verification_transitions.AhpraConcurrentClaimTests.test_concurrent_claims_leave_one_owner",
+          "reason": "needs real concurrent writes: runs in the PostgreSQL job (SQLite locks the table)",
+          "closure": "Matching test ID discovered in a same-tree hosted PostgreSQL companion; companion completed with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "backend_finalization_contracts.yml",
+      "reported_tests": 77,
+      "observed_skips": 9,
+      "test_map": [
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_edit_and_republish_cannot_leave_an_editable_published_row_or_lose_identity",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_http_edit_locks_period_before_worker_shift_slot_and_assignment",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_opposite_cross_week_moves_take_the_same_period_lock_order",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_roster_lock_does_not_hide_unrelated_database_failures",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_whole_week_unpublish_serializes_with_single_slot_republish",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_global_operation_collision_is_a_conflict_not_a_500_or_second_publication",
+          "reason": "Actual PostgreSQL uniqueness/row-lock concurrency is required.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_same_operation_and_period_publish_once_under_concurrency",
+          "reason": "Actual PostgreSQL uniqueness/row-lock concurrency is required.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_concurrent_approval_creates_one_backfill",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_for_update_targets_only_the_review_and_session",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        }
+      ]
+    },
+    {
+      "name": "serializer_decomposition_contracts.yml",
+      "reported_tests": 1840,
+      "observed_skips": 205,
+      "test_map": [
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsAuthorityTests.test_accepted_contractor_cover_rate_survives_roster_refresh",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsAuthorityTests.test_consent_and_routing_serializer_fields_are_read_only_for_all_assignments",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsAuthorityTests.test_manager_cannot_promote_incomplete_cover_to_invoice_source",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsAuthorityTests.test_manager_cannot_transfer_an_accepted_assignment_to_another_worker",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsAuthorityTests.test_manager_patch_cannot_forge_worker_consent_or_routing",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsAuthorityTests.test_ordinary_unaccepted_cover_rate_edit_remains_available",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsAuthorityTests.test_unaccepted_assignment_still_refreshes_its_rate",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_assign_worker_replacement_refused",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_assign_worker_same_worker_preserves_accepted_cover",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_control_assign_worker_unaccepted_same_worker_still_allowed",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_control_legacy_shift_patch_unaccepted_same_worker_still_allowed",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_control_manual_assign_unaccepted_same_worker_still_allowed",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_control_move_shift_unaccepted_same_worker_still_allowed",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_control_slot_edit_unaccepted_same_worker_still_allowed",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_legacy_shift_patch_replacement_refused",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_legacy_shift_patch_same_worker_preserves_accepted_cover",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_manual_assign_replacement_refused",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_manual_assign_same_worker_preserves_accepted_cover",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_move_shift_replacement_refused",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_move_shift_same_worker_preserves_accepted_cover",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_slot_edit_replacement_refused",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a2_slot_edit_same_worker_preserves_accepted_cover",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a4_control_plain_draft_staff_shift_can_still_be_deleted",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_a4_roster_shift_delete_refuses_and_keeps_acceptance_and_attendance_links",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_cover_terms_authority.CoverTermsRosterReviewTests.test_archiving_period_preserves_accepted_cover_and_invoice_sources",
+          "reason": "Cover terms authority contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_locum_approval_gate.LocumApprovalGateTests.test_destination_review_then_normal_timesheet_approval",
+          "reason": "Unbooked locum approval contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_locum_approval_gate.LocumApprovalGateTests.test_pending_review_still_blocks_if_session_provisional_flag_is_false",
+          "reason": "Unbooked locum approval contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_locum_approval_gate.LocumApprovalGateTests.test_pending_unbooked_session_blocks_timesheet_approval_and_waiver",
+          "reason": "Unbooked locum approval contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_locum_approval_gate.LocumApprovalGateTests.test_qr_cover_flows_through_destination_review_before_timesheet_approval",
+          "reason": "Unbooked locum approval contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_locum_approval_gate.LocumApprovalGateTests.test_rejected_cover_excluded_from_projection_and_audit_evidence_kept",
+          "reason": "Unbooked locum approval contracts require PostgreSQL.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_admin_revoke_serializes_with_api_self_demotion_of_the_last_other_admin",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_concurrent_reasoned_revoke_cannot_erase_a_new_scope_or_its_history",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_grant_reassignment_during_wait_fails_closed_without_late_subject_locks",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_new_org_admin_discovered_after_mutex_selection_requires_reload",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_owner_change_during_foundation_wait_revalidates_current_pharmacy",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_permission_removed_while_waiting_is_rechecked_before_scalar_and_m2m_write",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_subject_becoming_explorer_during_wait_is_not_hidden_by_form_fk_cache",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_subject_deactivated_during_wait_cannot_reactivate_an_inactive_grant",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_admin_authority_postgres.AuthorityHistoryPostgresTests.test_user_mutex_is_retained_until_m2m_and_permanent_history_commit",
+          "reason": "Real PostgreSQL admin authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_create_checks_current_staff_status_instead_of_cached_request_user",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_current_organization_admin_update_remains_allowed",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_delete_rechecks_fresh_actor_after_booking_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_delete_rechecks_view_permission_after_parent_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_update_rechecks_inactive_actor_after_parent_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_organization_update_rechecks_revocation_after_parent_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_pharmacy_delete_rechecks_authority_after_booking_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_pharmacy_update_rechecks_authority_after_booking_wait",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_authority_mutation_postgres.FoundationAuthorityMutationTests.test_revocation_waits_until_already_authorized_pharmacy_update_commits",
+          "reason": "Real PostgreSQL foundation authority contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_actual_grant_revocation_invalidates_a_cached_claim_request",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_bootstrap_invitation_is_queued_only_after_the_outer_commit",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_bootstrap_outer_rollback_discards_invitation_and_all_new_rows",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_changed_owner_is_refused_after_the_database_wait",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_current_authorized_claim_and_repeat_preserve_one_receipt",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_inactive_owner_receives_no_claim_or_notification_after_wait",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_inactive_requester_cannot_create_using_cached_authentication",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_creation_postgres.ClaimCreationPostgresTests.test_reparented_pharmacy_is_refused_after_the_database_wait",
+          "reason": "Real PostgreSQL claim creation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_owner_erasure_wins_while_worker_waits_for_current_identity",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_parent_wait_does_not_redirect_a_captured_owner_job",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_response_membership_revoked_during_user_wait_is_reread",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_delivery_postgres.ClaimEmailPostgresTests.test_started_smtp_handoff_finishes_before_final_erasure",
+          "reason": "Real claim delivery/account contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_a_changed_owner_cannot_be_replaced_by_the_captured_owner",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_a_finally_inactive_owner_cannot_reply_using_cached_authentication",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_an_actual_rejection_cannot_be_overwritten_by_a_stale_accept",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_changed_organization_scope_is_not_silently_overwritten",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_current_owner_accept_and_terminal_refusal_are_preserved",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_history_failure_rolls_back_claim_and_organization_together",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_owner_is_reread_after_a_real_organization_lock_wait",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_claim_foundation_postgres.ClaimFoundationTests.test_rejecting_an_existing_link_records_only_the_owners_scope_change",
+          "reason": "Real PostgreSQL claim/foundation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_actor_permission_lost_while_waiting_refuses_scalar_and_m2m_write",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_actual_chain_removal_waits_until_its_prior_scope_and_history_commit",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_competing_owner_corrections_cannot_overwrite_the_first_committed_owner",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_invitation_and_foundation_complete_without_a_reversed_parent_wait",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_new_chain_pharmacy_discovered_after_user_selection_requires_reload",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_new_claim_fk_waits_for_foundation_and_its_history_to_commit",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_original_owner_change_during_shift_wait_fails_the_stale_form",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_owner_identity_withdrawn_during_wait_cannot_use_the_prelock_form_cache",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_owner_mutex_and_private_m2m_remain_held_through_real_history_commit",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_owner_profile_remap_during_wait_never_takes_a_late_out_of_order_user_lock",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_proposed_owner_becoming_explorer_during_user_wait_is_rechecked",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_real_route_takes_organization_shift_pharmacy_then_sorted_user_locks",
+          "reason": "Real PostgreSQL foundation administration contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_api_delete_then_other_admin_self_demotion_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_api_update_refuses_target_reassigned_by_actual_admin_while_waiting",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_api_update_refuses_target_reparented_by_actual_admin_while_waiting",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_invitation_refuses_email_identity_replacement_after_parent_wait",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_invitation_refuses_replaced_membership_instead_of_recreating_stale_access",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_invitation_then_membership_self_demotion_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_membership_then_invitation_self_demotion_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_two_invitation_self_demotions_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_two_membership_self_demotions_retain_one_admin",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_two_valid_demotions_still_succeed_when_a_third_admin_remains",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_update_accepts_requested_pharmacy_already_covered_before_parent_wait",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_org_admin_api_postgres.OrganizationAdminAPIPostgresTests.test_update_refuses_previously_foreign_pharmacy_reparented_during_wait",
+          "reason": "Real PostgreSQL organization API contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_proprietor_verification.ProprietorConcurrencyTests.test_concurrent_bad_codes_cannot_lose_attempts",
+          "reason": "Database doesn't support feature(s): has_select_for_update",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "organizations.test_proprietor_verification.ProprietorConcurrencyTests.test_simultaneous_resend_delivers_once_and_returns_one_current_code",
+          "reason": "Database doesn't support feature(s): has_select_for_update",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "memberships.test_explorer_upgrade_invites.ConcurrentExplorerAcceptanceTests.test_duplicate_requests_commit_one_role_transition_and_one_consent",
+          "reason": "Real PostgreSQL user/consent row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_canceled_request_after_cleanup_preflight_cannot_close_a_new_generation",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_delegated_offer_waiting_on_actor_observes_committed_pause",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_duplicate_cleanup_workers_persist_one_closure_and_each_notice_once",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_finalization_waiting_on_worker_observes_committed_deletion_request",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_interest_waiting_on_owner_observes_committed_pause",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_legacy_free_confirmation_rechecks_delegate_pause_or_revocation_after_lock_wait",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_account_intents.AccountIntentPostgresContracts.test_owner_deletion_preflight_and_new_confirmation_serialize_without_user_shift_cycle",
+          "reason": "Requires real PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_agreement_delivery_postgres.AgreementDeliveryPostgresTests.test_parallel_delivery_tasks_have_one_committed_smtp_claim",
+          "reason": "PostgreSQL durable email claim race",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_changed_accepted_terms_while_waiting_require_new_review",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_competing_distinct_request_cannot_cancel_same_occurrence_twice",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_concurrent_identical_request_reuses_one_case_and_one_audit",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_current_account_revocation_is_rechecked_after_waiting_on_booking_lock",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_cancellation_postgres.CancellationConcurrencyTests.test_database_rejects_direct_action_rewrite_and_delete_but_allows_actor_anonymization",
+          "reason": "Real PostgreSQL cancellation contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_changed_body_with_same_uuid_cannot_follow_first_write",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_current_manager_is_rechecked_after_booking_lock_wait",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_deactivated_worker_cannot_receive_a_note_after_row_wait",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_duplicate_request_after_real_row_wait_returns_one_note_and_receipt",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_new_note_cannot_use_context_changed_while_waiting",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_one_author_request_id_cannot_create_notes_on_two_posts",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_booking_notes_postgres.BookingNotesPostgresTests.test_released_booking_cannot_receive_a_note_after_row_wait",
+          "reason": "Real PostgreSQL booking-note interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_credit_confirmation_and_provider_reversal_serialize_without_deleting_confirmed_work",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_database_mapping_is_immutable_and_actor_anonymization_preserves_original_identity",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_historical_initial_refund_choice_does_not_wait_for_a_held_payment_lock",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_historical_refund_retry_waits_for_payment_without_holding_the_case_lock",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_migration_reverse_and_reapply_preserves_original_history_and_restores_trigger",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_cancellation_replacements.RemainingWindowConcurrencyTests.test_two_distinct_manager_requests_cannot_prepare_competing_windows",
+          "reason": "Real PostgreSQL remaining-work contention and schema proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_cleanup_rechecks_the_confirmed_assignment_after_waiting_for_the_worker",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_competing_cleanup_workers_persist_one_reason_and_each_receipt_once",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_opposite_workers_can_persist_cross_party_receipts_while_both_worker_locks_are_held",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_clashing_intents.ClashingIntentPostgresContracts.test_two_confirmations_holding_opposite_posting_locks_finish_without_cross_post_deadlock",
+          "reason": "Requires real PostgreSQL locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_a_waiting_request_rechecks_revoked_manager_authority_after_the_shift_lock",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_confirmation_committed_before_waiting_requirement_request_keeps_booking_unchanged",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_current_profile_evidence_revoked_before_waiting_confirmation_is_rechecked",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_identical_manager_commands_wait_for_the_shift_and_create_one_revision_and_notice",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_requirement_committed_before_waiting_confirmation_prevents_unreviewed_finalization",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_requirements.OfferRequirementConcurrencyTests.test_waiting_request_cannot_change_conditions_after_a_provider_attempt_is_recorded",
+          "reason": "Requires independent PostgreSQL connections and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_terms_version_postgres.OfferTermsVersionPostgresTests.test_concurrent_rate_change_invalidates_previously_reviewed_offer",
+          "reason": "PostgreSQL row locking required.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_account_deactivation_while_waiting_refuses_the_pending_mutation",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_confirmation_waits_for_withdrawal_and_cannot_book_the_lost_offer",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_parallel_reasons_cannot_replace_the_committed_worker_message",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_withdrawal_waits_for_confirmation_and_cannot_cancel_confirmed_work",
+          "reason": "PostgreSQL separate-connection withdrawal races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_application_withdrawal_replays_after_actual_row_wait",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_competing_revision_decision_cannot_rewrite_withdrawal",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_confirmation_waits_for_withdrawal_and_creates_no_assignment",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_duplicate_request_waits_and_returns_one_transition",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_manager_revocation_during_real_shift_wait_is_rechecked",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_post_lifecycle_postgres.PostLifecyclePostgresTests.test_withdrawal_waits_for_confirmation_and_cannot_cancel",
+          "reason": "Real PostgreSQL posting row-lock interleavings",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_concurrent_delete_blocks_delayed_save_and_create_replay",
+          "reason": "PostgreSQL separate-connection draft races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_parallel_create_retries_make_one_private_draft",
+          "reason": "PostgreSQL separate-connection draft races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_waiting_stale_save_sees_the_committed_newer_revision",
+          "reason": "PostgreSQL separate-connection draft races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_bulk_assignment_commits_when_finalization_waits_for_its_locks",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalize_and_manual_assignment_serialize_on_the_same_occurrence",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_manual_assignment_commits_when_finalization_waits_for_its_locks",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_shift_actions_contract.UnlinkedCoverApprovalPostgresTests.test_concurrent_approvals_publish_one_vacancy",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_counter_offer",
+          "reason": "PostgreSQL separate-connection replay races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_shift",
+          "reason": "PostgreSQL separate-connection replay races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_leave_creation_and_keyed_counter_offer_both_finish",
+          "reason": "PostgreSQL separate-connection replay races",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_unfilled_reminders.UnfilledReminderConcurrencyContracts.test_two_scheduler_workers_create_one_receipt_and_queue_one_email",
+          "reason": "Reminder deduplication uses PostgreSQL Shift row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_approval_and_withdrawal_have_one_winning_transition",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_duplicate_approval_reuses_the_recorded_transition",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_manager_revoked_during_booking_wait_cannot_approve",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_worker_cancellation_approval.WorkerCancellationApprovalPostgresTests.test_state_migration_forward_and_back_preserves_case_and_permanent_actions",
+          "reason": "Real PostgreSQL manager decision contention",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_assignment_freeze_postgres.CoverAssignmentFreezePostgresTests.test_abn_cover_approval_preserves_its_existing_recording_workflow_after_freeze",
+          "reason": "Requires migrated cover acceptance fixtures",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_assignment_freeze_postgres.CoverAssignmentFreezePostgresTests.test_abn_worker_cover_acceptance_keeps_existing_behavior_and_frozen_manifest",
+          "reason": "Requires migrated cover acceptance fixtures",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_assignment_freeze_postgres.PaidFulfillmentFreezePostgresTests.test_freeze_wins_and_paid_intent_is_retained_for_correction",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_assignment_freeze_postgres.PaidFulfillmentFreezePostgresTests.test_fulfillment_wins_and_freeze_requires_recalculation",
+          "reason": "Requires PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_award_updates.AwardUpdateConcurrencyContracts.test_two_schedulers_create_one_receipt_and_one_transport_enqueue_per_manager",
+          "reason": "Requires independent PostgreSQL row locks and commits.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_correction_context_postgres.TimesheetCorrectionPostgresContracts.test_decision_rechecks_manager_revocation_after_the_period_wait",
+          "reason": "Separate-connection PostgreSQL row-lock proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_correction_context_postgres.TimesheetCorrectionPostgresContracts.test_opposite_actor_create_and_response_do_not_deadlock_on_notification_recipient_fks",
+          "reason": "Separate-connection PostgreSQL row-lock proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_correction_context_postgres.TimesheetCorrectionPostgresContracts.test_request_waits_for_rebuilt_revision_and_refuses_the_stale_selection",
+          "reason": "Separate-connection PostgreSQL row-lock proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_correction_context_postgres.TimesheetCorrectionPostgresContracts.test_simultaneous_identical_request_creates_one_row_and_one_receipt_per_manager",
+          "reason": "Separate-connection PostgreSQL row-lock proof",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_leave_pay_treatment_postgres.LeaveTreatmentPostgresContracts.test_approval_waits_for_current_employment_terms_before_freezing_classification",
+          "reason": "Requires actual separate-connection PostgreSQL row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_leave_pay_treatment_postgres.LeaveTreatmentPostgresContracts.test_manager_revoked_during_worker_wait_cannot_commit_classification_or_approval",
+          "reason": "Requires actual separate-connection PostgreSQL row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_leave_pay_treatment_postgres.LeaveTreatmentPostgresContracts.test_opposite_manager_worker_approvals_do_not_deadlock_on_actor_foreign_keys",
+          "reason": "Requires actual separate-connection PostgreSQL row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_leave_roster_concurrency.LeaveRosterAdmissionRaceTests.test_approval_holding_worker_lock_refuses_simultaneous_legacy_insert",
+          "reason": "Requires PostgreSQL worker row locks and independent connections.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_leave_roster_concurrency.LeaveRosterAdmissionRaceTests.test_approved_leave_blocks_legacy_new_assignment_after_commit",
+          "reason": "Requires PostgreSQL worker row locks and independent connections.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_leave_roster_concurrency.LeaveRosterAdmissionRaceTests.test_writer_holding_worker_lock_makes_old_empty_approval_preview_stale",
+          "reason": "Requires PostgreSQL worker row locks and independent connections.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_activation_wins_then_freeze_requires_recalculation",
+          "reason": "Real PostgreSQL row locks and independent connections required",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_freeze_wins_then_activation_is_rolled_back",
+          "reason": "Real PostgreSQL row locks and independent connections required",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_two_activation_requests_keep_one_timestamp_and_one_rebuild",
+          "reason": "Real PostgreSQL row locks and independent connections required",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_global_operation_collision_is_a_conflict_not_a_500_or_second_publication",
+          "reason": "Actual PostgreSQL uniqueness/row-lock concurrency is required.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_same_operation_and_period_publish_once_under_concurrency",
+          "reason": "Actual PostgreSQL uniqueness/row-lock concurrency is required.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_escalation_lock.RosterEscalationLockTests.test_a_booking_finalized_while_escalation_waits_is_not_erased",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_hours_comparison.RosterHoursMutexContracts.test_actual_weekly_hours_writer_uses_publication_mutex_and_replaces_stale_warning",
+          "reason": "Requires PostgreSQL row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_hours_comparison.RosterHoursMutexContracts.test_zero_roster_hours_cannot_publish_past_a_concurrent_employment_writer",
+          "reason": "Requires PostgreSQL row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_edit_and_republish_cannot_leave_an_editable_published_row_or_lose_identity",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_http_edit_locks_period_before_worker_shift_slot_and_assignment",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_opposite_cross_week_moves_take_the_same_period_lock_order",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_roster_lock_does_not_hide_unrelated_database_failures",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_whole_week_unpublish_serializes_with_single_slot_republish",
+          "reason": "Requires real PostgreSQL row locks and independent transactions.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_corrections.WorkforceRosteredCorrectionPostgresContracts.test_builders_for_different_workers_serialize_on_the_same_period",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_corrections.WorkforceRosteredCorrectionPostgresContracts.test_concurrent_approvals_serialize_cleanly",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_corrections.WorkforceRosteredCorrectionPostgresContracts.test_double_invalidation_commits_before_waiting_approval_refuses_dirty_timesheet",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_corrections.WorkforceRosteredCorrectionPostgresContracts.test_rolled_back_invalidation_does_not_publish_a_rebuild",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_corrections.WorkforceRosteredCorrectionPostgresContracts.test_select_for_update_locks_period_and_timesheet_on_approval",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_recovery.RosteredRecoveryPostgresContracts.test_busy_attendance_source_returns_retryable_conflict_instead_of_waiting_on_reversed_lock",
+          "reason": "Real PostgreSQL row-lock acceptance",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_recovery.RosteredRecoveryPostgresContracts.test_concurrent_missing_session_recoveries_commit_only_one_session_and_one_revision",
+          "reason": "Real PostgreSQL row-lock acceptance",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_rostered_recovery.RosteredRecoveryPostgresContracts.test_permission_is_rechecked_after_waiting_for_worker_mutex",
+          "reason": "Real PostgreSQL row-lock acceptance",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_team_cover.TeamCoverConcurrencyContracts.test_response_holding_request_refuses_worker_contention_without_deadlocking_approval",
+          "reason": "Consent transfer concurrency requires PostgreSQL",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_team_cover.TeamCoverConcurrencyContracts.test_two_accepted_targets_and_concurrent_manager_approvals_have_one_current_assignment",
+          "reason": "Consent transfer concurrency requires PostgreSQL",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_team_cover_alert_delivery.TeamCoverQueuedSocketContracts.test_opposing_workers_can_respond_while_receipts_reference_each_other",
+          "reason": "Opposing recipient FKs require PostgreSQL row locks",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "workforce.tests.test_timesheets.LeaveOverlapApprovalPostgresTests.test_concurrent_overlapping_approvals_approve_one",
+          "reason": "Requires independent PostgreSQL transactions and row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_acceptance_rechecks_inviter_pause_before_upgrading_or_connecting",
+          "reason": "Three membership lifecycle methods require PostgreSQL User row locking; two submission replay methods require PostgreSQL participant/Shift row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_invite_rechecks_the_inviter_after_waiting_on_the_lifecycle_lock",
+          "reason": "Three membership lifecycle methods require PostgreSQL User row locking; two submission replay methods require PostgreSQL participant/Shift row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_reciprocal_connections_lock_users_in_one_order_without_deadlock",
+          "reason": "Three membership lifecycle methods require PostgreSQL User row locking; two submission replay methods require PostgreSQL participant/Shift row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_admission_rechecks_role_scope_and_credentials_after_user_lock_wait",
+          "reason": "Three membership lifecycle methods require PostgreSQL User row locking; two submission replay methods require PostgreSQL participant/Shift row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        },
+        {
+          "test": "shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_counteroffer_rechecks_dedication_after_shift_lock_wait",
+          "reason": "Three membership lifecycle methods require PostgreSQL User row locking; two submission replay methods require PostgreSQL participant/Shift row locks.",
+          "closure": "Same labels on PostgreSQL completed all discovered tests with zero skips."
+        }
+      ]
+    }
+  ]
+}

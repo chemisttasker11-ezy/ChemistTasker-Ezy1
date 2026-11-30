@@ -1,0 +1,139 @@
+{
+  "base": "76407f0cf346ab3c1653000c68e4824b81aced21",
+  "tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "entries": [
+    {
+      "path": ".github/workflows/native_mobile_acceptance.yml",
+      "mode": "100644",
+      "sha": "9bce7599b9c03caf88cfb306f4ee3fea698ebb92",
+      "size": 52761
+    },
+    {
+      "path": ".github/workflows/shared_core_consolidation_ci.yml",
+      "mode": "100644",
+      "sha": "13cf0109589a135eda71976ed4aac781ab5b85fa",
+      "size": 40013
+    },
+    {
+      "path": "backend/onboarding/referee_requests.py",
+      "mode": "100644",
+      "sha": "21f5c40dca93ffaff7b2eb5b1d1fdebde35d36a4",
+      "size": 19416
+    },
+    {
+      "path": "backend/onboarding/test_referee_requests.py",
+      "mode": "100644",
+      "sha": "f9ce39e740857c9bb739cec5556f6c0fec5827db",
+      "size": 18421
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/IOS_CREDENTIAL_FOCUS_RECOVERY_20261201.md",
+      "mode": "100644",
+      "sha": "f3740c13590bce328f56358e2ce2d95800b52861",
+      "size": 4154
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/PACKAGE_C_ACCEPTANCE_RECOVERY_20261201.md",
+      "mode": "100644",
+      "sha": "31c2e374fcb4b1adeb090510ffdb00db8a14af98",
+      "size": 7641
+    },
+    {
+      "path": "frontend_mobile/.maestro/package-c-acceptance.yaml",
+      "mode": "100644",
+      "sha": "a31192dd7452011aae31101626f3655b4519df24",
+      "size": 14733
+    },
+    {
+      "path": "frontend_mobile/app/login.tsx",
+      "mode": "100644",
+      "sha": "447f1e680cd7e3c439058942dcaa56c35e511027",
+      "size": 18280
+    },
+    {
+      "path": "frontend_mobile/components/OfflineBanner.tsx",
+      "mode": "100644",
+      "sha": "8b7c80201a316940bc88b83d112932eac6ca62c9",
+      "size": 1543
+    },
+    {
+      "path": "frontend_mobile/scripts/login-biometric-prompt.test.cjs",
+      "mode": "100644",
+      "sha": "b005ddc7e935bf794f22b873c51fdff3c089e65f",
+      "size": 8612
+    },
+    {
+      "path": "frontend_mobile/scripts/offline-banner.test.cjs",
+      "mode": "100644",
+      "sha": "1facaa0d34d3b0d65551dd8339821a530b3e6c91",
+      "size": 3337
+    },
+    {
+      "path": "frontend_mobile/scripts/test_native_acceptance_config.py",
+      "mode": "100644",
+      "sha": "9c375dd6a962336c1dae746c569c049a7b7eb00e",
+      "size": 27805
+    },
+    {
+      "path": "frontend_mobile/scripts/test_package_c_native_config.py",
+      "mode": "100644",
+      "sha": "63e35c2b62e064ce379a0b1e25469390a9b5b8d6",
+      "size": 13689
+    },
+    {
+      "path": "scripts/run-staging-qa.sh",
+      "mode": "100755",
+      "sha": "8223e82d31969284b2943931c4671f26aecd353c",
+      "size": 22613
+    }
+  ],
+  "published_head": "122373156634b4ba0ec309bf20a4166eef00022a",
+  "published_tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "base_tree": "02462a0bd0ffa4046ad7bee16b3bd67a0b5c95b9",
+  "non_force": true,
+  "independent_git_fetch_tree_match": true,
+  "local_logs": [
+    {
+      "path": "referee-before.log",
+      "sha256": "e79a7930151752c3c5fd5f82ce545729741f32686224c58b0d112b6647459f35",
+      "evidence_path": "local/referee-before.log"
+    },
+    {
+      "path": "referee-after.log",
+      "sha256": "ed2f68a196b88726775ede1e411648992dd71bb600666ed8604b35aa28fde265",
+      "evidence_path": "local/referee-after.log"
+    },
+    {
+      "path": "referee-joined.log",
+      "sha256": "5f2b1e066d7321d3a42192ae0f6f16a76ec69c87c54fdc38eb9aa269336452f2",
+      "evidence_path": "local/referee-joined.log"
+    },
+    {
+      "path": "acceptance-local-evidence/package-c-config.log",
+      "sha256": "4f31a7965afa33cf54e61da99b08c77269e6b3994eb432c0d7e6894335d1486b",
+      "evidence_path": "local/package-c-config.log"
+    },
+    {
+      "path": "acceptance-local-evidence/ios-bootstrap.log",
+      "sha256": "56aa9fe2b72e6b26a6a8dc8cfa5e07f3305aa9feb7837a727e4d59ae272d1b1a",
+      "evidence_path": "local/ios-bootstrap.log"
+    },
+    {
+      "path": "acceptance-local-evidence/native-config.log",
+      "sha256": "c3924b08f43f943ff3ee4f5e8b8d3a2ca2abcbd2d1003cdf99744902df5bfe9d",
+      "evidence_path": "local/native-config.log"
+    },
+    {
+      "path": "acceptance-local-evidence/login-banner-components.log",
+      "sha256": "907ce206e31a29bbf3c5a39af3cc70cbcff6644c6c92f69737b302cc3e34780a",
+      "evidence_path": "local/login-banner-components.log"
+    }
+  ],
+  "reviewed_local_commit": "0b7ed8f22b03c208d4c2fba85ba8f494843d0506",
+  "local_log_path_base": "Original scratch paths are listed below; evidence copies use local/<basename>.",
+  "a_ancestor": "5caa191befb3c66bf08d99a98f4a941d1c735bb2",
+  "b_ancestor": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+  "reviewed_pr_merge_commit": "5d4cc896da3f37e528e4620438426c4d35aab9e6",
+  "reviewed_pr_merge_tree": "8f92730f5f63d37a80501aabf275074606816727",
+  "a_b_and_previous_c_ancestry_verified": true
+}

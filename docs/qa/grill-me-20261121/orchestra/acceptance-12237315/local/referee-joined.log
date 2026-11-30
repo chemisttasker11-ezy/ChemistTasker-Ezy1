@@ -1,0 +1,154 @@
+PostgreSQL logs: /workspace/scratch/4e794ad79914/referee-postgres-0aym3xyi
+waiting for server to start.... done
+server started
+PostgreSQL fsync: on
+[INFO 2026-12-01 07:03:50 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_chemisttasker_referee_ci')...
+Found 54 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, organizations, rest_framework, rest_framework_simplejwt, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, onboarding, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, shifts, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-12-01 07:03:53 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 07:03:53 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 07:03:53 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 07:03:53 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 07:03:53 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 07:03:53 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_manual_escalation_to_the_platform_is_refused (client_profile.test_request_validation.PublicShiftQuotaTests.test_manual_escalation_to_the_platform_is_refused) ... System check identified no issues (0 silenced).
+[WARNING 2026-12-01 07:03:53 17] django.request Bad Request: /api/v1/shifts/45/escalate/
+ok
+test_open_work_can_escalate_below_quota_but_empty_work_cannot (client_profile.test_request_validation.PublicShiftQuotaTests.test_open_work_can_escalate_below_quota_but_empty_work_cannot) ... [WARNING 2026-12-01 07:03:53 17] django.request Bad Request: /api/v1/shifts/56/escalate/
+ok
+test_shift_lists_keep_working_and_the_due_escalation_waits (client_profile.test_request_validation.PublicShiftQuotaTests.test_shift_lists_keep_working_and_the_due_escalation_waits) ... ok
+test_counter_offer_batch_rejects_ids_that_are_not_numbers (client_profile.test_request_validation.QueryParameterValidationTests.test_counter_offer_batch_rejects_ids_that_are_not_numbers) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/community-shifts/counter-offers-batch/
+ok
+test_counter_offer_batch_rejects_more_than_a_hundred_ids (client_profile.test_request_validation.QueryParameterValidationTests.test_counter_offer_batch_rejects_more_than_a_hundred_ids) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/community-shifts/counter-offers-batch/
+ok
+test_dashboard_rejects_a_pharmacy_id_that_is_not_a_number (client_profile.test_request_validation.QueryParameterValidationTests.test_dashboard_rejects_a_pharmacy_id_that_is_not_a_number) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/dashboard/owner/
+ok
+test_public_job_board_rejects_an_organization_that_is_not_a_number (client_profile.test_request_validation.QueryParameterValidationTests.test_public_job_board_rejects_an_organization_that_is_not_a_number) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/public-job-board/
+ok
+test_a_second_reference_from_the_same_referee_is_rejected (client_profile.test_request_validation.RefereeResponseValidationTests.test_a_second_reference_from_the_same_referee_is_rejected) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_approving_a_request_without_a_resolvable_role_is_rejected (client_profile.test_request_validation.WorkerShiftRequestValidationTests.test_approving_a_request_without_a_resolvable_role_is_rejected) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/worker-shift-requests/3/approve/
+ok
+test_the_requester_cannot_change_or_cancel_a_request_that_is_no_longer_pending (client_profile.test_request_validation.WorkerShiftRequestValidationTests.test_the_requester_cannot_change_or_cancel_a_request_that_is_no_longer_pending) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/worker-shift-requests/4/
+[WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/worker-shift-requests/4/
+ok
+test_actual_signed_email_policy_blocks_replaced_or_erased_recipients (onboarding.test_referee_requests.RefereeRequestTests.test_actual_signed_email_policy_blocks_replaced_or_erased_recipients) ... ok
+test_an_expired_legacy_receipt_does_not_acknowledge_a_retry (onboarding.test_referee_requests.RefereeRequestTests.test_an_expired_legacy_receipt_does_not_acknowledge_a_retry) ... [WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_another_legacy_capability_cannot_replay_a_recorded_submission (onboarding.test_referee_requests.RefereeRequestTests.test_another_legacy_capability_cannot_replay_a_recorded_submission) ... [WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_app_request_requires_exact_current_verified_account (onboarding.test_referee_requests.RefereeRequestTests.test_app_request_requires_exact_current_verified_account) ... [WARNING 2026-12-01 07:03:54 17] django.request Unauthorized: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_changed_contact_revokes_both_paths_and_reissue_has_new_identity (onboarding.test_referee_requests.RefereeRequestTests.test_changed_contact_revokes_both_paths_and_reissue_has_new_identity) ... [WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_decline_is_terminal_across_web_and_app (onboarding.test_referee_requests.RefereeRequestTests.test_decline_is_terminal_across_web_and_app) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_decline_notifies_only_current_candidate_once (onboarding.test_referee_requests.RefereeRequestTests.test_decline_notifies_only_current_candidate_once) ... ok
+test_different_nominee_after_negative_reference_receives_fresh_request (onboarding.test_referee_requests.RefereeRequestTests.test_different_nominee_after_negative_reference_receives_fresh_request) ... ok
+test_email_context_is_server_authorized_and_query_text_cannot_supply_identity (onboarding.test_referee_requests.RefereeRequestTests.test_email_context_is_server_authorized_and_query_text_cannot_supply_identity) ... ok
+test_erasure_redacts_unclaimed_email_invitation (onboarding.test_referee_requests.RefereeRequestTests.test_erasure_redacts_unclaimed_email_invitation) ... ok
+test_erasure_removes_private_contents_and_invalidates_links (onboarding.test_referee_requests.RefereeRequestTests.test_erasure_removes_private_contents_and_invalidates_links) ... [WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_expiry_and_closed_subject_deny_private_context (onboarding.test_referee_requests.RefereeRequestTests.test_expiry_and_closed_subject_deny_private_context) ... [WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_historical_response_without_request_receipt_is_not_an_idempotent_retry (onboarding.test_referee_requests.RefereeRequestTests.test_historical_response_without_request_receipt_is_not_an_idempotent_retry) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_invalid_payload_cannot_consume_invitation (onboarding.test_referee_requests.RefereeRequestTests.test_invalid_payload_cannot_consume_invitation) ... [WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_legacy_capability_cannot_bypass_new_request_identity (onboarding.test_referee_requests.RefereeRequestTests.test_legacy_capability_cannot_bypass_new_request_identity) ... [WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_legacy_issued_request_remains_compatible_until_replaced (onboarding.test_referee_requests.RefereeRequestTests.test_legacy_issued_request_remains_compatible_until_replaced) ... [WARNING 2026-12-01 07:03:54 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_legacy_submission_receipt_allows_only_the_identical_validated_response (onboarding.test_referee_requests.RefereeRequestTests.test_legacy_submission_receipt_allows_only_the_identical_validated_response) ... [WARNING 2026-12-01 07:03:55 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_open_request_cannot_acknowledge_a_prior_response_as_its_own_receipt (onboarding.test_referee_requests.RefereeRequestTests.test_open_request_cannot_acknowledge_a_prior_response_as_its_own_receipt) ... [WARNING 2026-12-01 07:03:55 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_resend_rechecks_existing_recipient_and_reissues_changed_binding (onboarding.test_referee_requests.RefereeRequestTests.test_resend_rechecks_existing_recipient_and_reissues_changed_binding) ... ok
+test_scoped_notification_uses_uuid_and_rechecks_at_actual_read_delivery (onboarding.test_referee_requests.RefereeRequestTests.test_scoped_notification_uses_uuid_and_rechecks_at_actual_read_delivery) ... ok
+test_submit_is_idempotent_and_decline_cannot_overwrite_confirmation (onboarding.test_referee_requests.RefereeRequestTests.test_submit_is_idempotent_and_decline_cannot_overwrite_confirmation) ... [WARNING 2026-12-01 07:03:55 17] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_a_new_owner_of_the_old_email_does_not_inherit_a_bound_capability (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_a_new_owner_of_the_old_email_does_not_inherit_a_bound_capability) ... [WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_current_unbound_recipient_and_external_email_capabilities_remain_usable (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_current_unbound_recipient_and_external_email_capabilities_remain_usable) ... ok
+test_delivered_signed_capability_is_revoked_by_bound_recipient_email_change (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_delivered_signed_capability_is_revoked_by_bound_recipient_email_change) ... [WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_explicit_resend_rotates_the_invitation_after_recipient_identity_changes (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_explicit_resend_rotates_the_invitation_after_recipient_identity_changes) ... [WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+ok
+test_legacy_signed_invitation_honors_current_recipient_lifecycle (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_legacy_signed_invitation_honors_current_recipient_lifecycle) ... [WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+ok
+test_new_invitation_cannot_treat_inactive_account_as_an_external_email (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_new_invitation_cannot_treat_inactive_account_as_an_external_email) ... ok
+test_pre_signup_invitation_resolves_current_account_lifecycle (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_pre_signup_invitation_resolves_current_account_lifecycle) ... [WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+ok
+test_resending_existing_invitation_requires_current_recipient_admission (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_resending_existing_invitation_requires_current_recipient_admission) ... ok
+test_signed_capability_honors_every_nonparticipating_recipient_state (onboarding.test_referee_recipient_postgres.RefereeRecipientCapabilityTests.test_signed_capability_honors_every_nonparticipating_recipient_state) ... [WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+ok
+test_actual_denied_signed_and_uuid_requests_never_log_the_capability (core.test_referee_log_privacy.RefereeRequestLogPrivacyTests.test_actual_denied_signed_and_uuid_requests_never_log_the_capability) ... ok
+test_actual_payload_refusal_still_returns_400_and_hides_signed_path (core.test_referee_log_privacy.RefereeRequestLogPrivacyTests.test_actual_payload_refusal_still_returns_400_and_hides_signed_path) ... ok
+test_signed_and_authenticated_uuid_read_and_completion_remain_usable (core.test_referee_log_privacy.RefereeRequestLogPrivacyTests.test_signed_and_authenticated_uuid_read_and_completion_remain_usable) ... ok
+test_account_created_and_paused_while_unbound_submission_waits_is_not_missed (onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_account_created_and_paused_while_unbound_submission_waits_is_not_missed) ... [WARNING 2026-12-01 07:03:55 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_an_unbound_email_holder_changed_during_identity_lock_is_not_followed (onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_an_unbound_email_holder_changed_during_identity_lock_is_not_followed) ... [WARNING 2026-12-01 07:03:58 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_deletion_committed_while_private_email_waits_prevents_delivery_and_allows_cleanup (onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_deletion_committed_while_private_email_waits_prevents_delivery_and_allows_cleanup) ... ok
+test_issue_never_waits_for_recipient_while_holding_outer_candidate_mutex (onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_issue_never_waits_for_recipient_while_holding_outer_candidate_mutex) ... ok
+test_recipient_pause_committed_while_submission_waits_is_rechecked (onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_recipient_pause_committed_while_submission_waits_is_rechecked) ... [WARNING 2026-12-01 07:04:04 17] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+ok
+test_reciprocal_account_erasures_serialize_request_rows_without_deadlock (onboarding.test_referee_recipient_postgres.RefereeRecipientConcurrencyTests.test_reciprocal_account_erasures_serialize_request_rows_without_deadlock) ... ok
+test_current_and_legacy_signed_paths_are_redacted_in_all_route_shapes (core.test_referee_log_privacy.RefereeLogFormattingTests.test_current_and_legacy_signed_paths_are_redacted_in_all_route_shapes) ... ok
+test_exception_and_stack_rendering_cannot_reintroduce_the_path_token (core.test_referee_log_privacy.RefereeLogFormattingTests.test_exception_and_stack_rendering_cannot_reintroduce_the_path_token) ... ok
+test_mapping_arguments_are_scrubbed_without_mutating_the_record (core.test_referee_log_privacy.RefereeLogFormattingTests.test_mapping_arguments_are_scrubbed_without_mutating_the_record) ... ok
+test_server_request_line_redacts_capability_and_query_tail (core.test_referee_log_privacy.RefereeLogFormattingTests.test_server_request_line_redacts_capability_and_query_tail) ... ok
+test_unrelated_diagnostic_paths_and_statuses_remain_readable (core.test_referee_log_privacy.RefereeLogFormattingTests.test_unrelated_diagnostic_paths_and_statuses_remain_readable) ... ok
+
+----------------------------------------------------------------------
+Ran 54 tests in 15.044s
+
+OK
+Preserving test database for alias 'default' ('test_chemisttasker_referee_ci')...
+waiting for server to shut down.... done
+server stopped
