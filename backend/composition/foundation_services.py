@@ -9,6 +9,7 @@ from functools import partial
 from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
 from billing import subscription_grace, money_alerts
+from billing import cancellation_finance
 from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
@@ -26,6 +27,11 @@ from composition import credential_scopes
 from ratings import private_blocks as rating_private_blocks
 from ratings import events as rating_events
 from ratings import completion_reviews
+from ratings import policy as rating_policy
+from ratings import reliability
+from shifts.cancellation_port import CancellationServices, configure_cancellation_services
+from shifts import booking_cancellation
+from shifts import cancellation_notifications
 from shifts.private_block_port import PrivateBlockPolicy, configure_private_block_policy
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
@@ -38,6 +44,7 @@ from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 from worker_finance import events as finance_events
+from worker_finance import cancellation_invoices
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
 from memberships.employment_port import EmploymentServices, configure_employment_services
@@ -56,6 +63,15 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_cancellation_services(CancellationServices(
+        qualifies_public_reliability=_live(rating_policy, 'qualifies_public_reliability'),
+        request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
+        prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
+        reliability_summary=_live(reliability, 'reliability_summary'),
+    ))
+    configure_alert_delivery_policy('booking_cancellation_update', _live(booking_cancellation, 'authorize_cancellation_alert'))
+    configure_alert_delivery_policy('booking_cancellation_support_due', _live(cancellation_notifications, 'authorize_support_alert'))
+    configure_alert_delivery_policy('urgent_replacement_match', _live(cancellation_notifications, 'authorize_match_alert'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),
