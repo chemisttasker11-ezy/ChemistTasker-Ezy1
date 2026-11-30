@@ -59,7 +59,7 @@ class AccountBookingCompositionTests(AgreementFixture, TestCase):
         self.accept()
         confirmed = confirm_free_booking(self.owner, self.offer)
         self.assertEqual(confirmed.status_code, 200, confirmed.data)
-        assignment = ShiftSlotAssignment.objects.get(offer=self.offer)
+        assignment = ShiftSlotAssignment.objects.get(source_offer=self.offer)
         response = self.request_deletion()
         self.assertEqual(response.status_code, 409, response.data)
         self.assertEqual(response.data['code'], 'account_bookings_outstanding')

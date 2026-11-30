@@ -1,4 +1,5 @@
 """Authorized case-scoped sharing of minimal domain evidence (GM26-Q38)."""
+from django.apps import apps
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.http import Http404
@@ -8,18 +9,19 @@ from support.domain_history import REFERENCE, public_action, record_domain_actio
 from support.models import DomainAction
 
 
-_SOURCES = {
-    "users.User": ("users.view_user", None),
-    "client_profile.OwnerOnboarding": ("client_profile.view_owneronboarding", None),
-    "client_profile.PharmacistOnboarding": ("client_profile.view_pharmacistonboarding", None),
-    "client_profile.OtherStaffOnboarding": ("client_profile.view_otherstaffonboarding", None),
-    "client_profile.ExplorerOnboarding": ("client_profile.view_exploreronboarding", None),
-    "client_profile.AhpraCheck": ("client_profile.view_ahpracheck", None),
-    "billing.FulfillmentCheckout": ("billing.view_fulfillmentcheckout", None),
-    "billing.ShiftPayment": ("billing.view_shiftpayment", None),
-    "billing.OwnerSubscription": ("billing.view_ownersubscription", None),
-    "users.LegalAgreement": ("users.view_legalagreement", None),
-}
+def _view_permission(model_label):
+    # Moved domain models keep their deployed content-type/permission identity.
+    # Read that identity from Django instead of coupling support to a literal
+    # compatibility-kernel permission namespace.
+    meta = apps.get_model(model_label)._meta
+    return f'{meta.app_label}.view_{meta.model_name}'
+
+
+_SOURCES = {label: (_view_permission(label), None) for label in (
+    "users.User", "client_profile.OwnerOnboarding", "client_profile.PharmacistOnboarding",
+    "client_profile.OtherStaffOnboarding", "client_profile.ExplorerOnboarding", "client_profile.AhpraCheck",
+    "billing.FulfillmentCheckout", "billing.ShiftPayment", "billing.OwnerSubscription", "users.LegalAgreement",
+)}
 
 
 def register_case_history(target_type, permission, projection):

@@ -55,7 +55,7 @@ class AhpraCheckAdmin(admin.ModelAdmin):
         from onboarding.verification.desktop import PROFILE_MODELS, check_profile
         from onboarding.verification.ahpra import _update_ahpra_fields
         from onboarding.verification.ahpra_numbers import full_registration_number
-        actor = require_admin_permission(request, 'client_profile.change_ahpracheck')
+        actor = require_admin_permission(request, f'{self.opts.app_label}.change_{self.opts.model_name}')
         reason = validated_reason(request.POST.get('history_reason'))
         with transaction.atomic():
             for check in queryset.select_for_update():
