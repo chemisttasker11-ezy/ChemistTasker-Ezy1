@@ -10,7 +10,7 @@ import { Shift, ShiftInterest } from '@chemisttasker/shared-core';
 import { Pill } from '@/components/ui/Pill';
 import { colors as tokenColors, font, radius, space, touch } from '@/constants/tokens';
 import SlotSelector from './SlotSelector';
-import { getInterestDisplayName } from '../../utils/candidateHelpers';
+import { findInterestForOffer, getInterestDisplayName } from '../../utils/candidateHelpers';
 
 const chemisttaskerBadge = require('../../../../../../assets/images/chemisttasker-platform.png');
 
@@ -106,21 +106,6 @@ export default function PublicLevelView({
         return slotIdFromSlots ?? fallback ?? null;
     };
 
-    const findInterestForOffer = (offer: any, offerSlotId: number | null) => {
-        const offerUserId = typeof offer.user === 'object' ? offer.user?.id : offer.user;
-        if (offerUserId == null) return null;
-        return (
-            interestsAll.find((i: any) => {
-                const iUserId = i.userId ?? i.user?.id ?? null;
-                if (iUserId !== offerUserId) return false;
-                if (offerSlotId == null) {
-                    return i.slotId == null;
-                }
-                return i.slotId === offerSlotId;
-            }) || null
-        );
-    };
-
     // Filter interests based on slot
     const slotInterests = slotId
         ? interestsAll.filter((i) => i.slotId === slotId || i.slotId == null)
@@ -181,7 +166,7 @@ export default function PublicLevelView({
                 >
                     {slotOffers.map((offer) => {
                         const offerSlotId = slotId ?? getOfferSlotId(offer);
-                        const interest = findInterestForOffer(offer, offerSlotId);
+                        const interest = findInterestForOffer(offer, { interestsAll }, offerSlotId);
                         const isRevealed = Boolean(interest?.revealed);
                         const label = interest && !interest.revealed ? 'Reveal offer' : 'Review offer';
                         const isRevealAction = !isRevealed && interest && !interest.revealed;
