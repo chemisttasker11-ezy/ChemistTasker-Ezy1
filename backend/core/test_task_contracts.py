@@ -7,6 +7,7 @@ implementation moves to its owning app. Known defects are pinned as they are (``
 by a dedicated behaviour-fix commit.
 """
 import inspect
+from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 from types import SimpleNamespace
@@ -92,7 +93,15 @@ def impl(task_name, name):
 
 
 def patch_impl(task_name, **names):
-    """Patch module-level names in the module that defines the task implementation."""
+    """Patch the task implementation's collaborators with the supplied fixture.
+
+    Pure provider/log fixtures have no database row. Their existing fetch stub
+    also supplies the new row-lock boundary; real PostgreSQL tests exercise its
+    account-state and contention guarantees in onboarding.test_account_erasure_fences.
+    """
+    if 'fetch_instance_with_retries' in names and 'locked_verification_profile' not in names:
+        fetch = names['fetch_instance_with_retries']
+        names['locked_verification_profile'] = lambda model, pk: nullcontext(fetch(model, pk))
     return mock.patch.dict(task(task_name).run.__globals__, names)
 
 
@@ -499,6 +508,7 @@ class FinalEvaluationContractTests(SimpleTestCase):
         with mock.patch("django.apps.apps", fake_apps), \
                 patch_impl(
                     self.TASK,
+                    profile_accepts_verification=lambda profile: True,  # this fixture represents a current account
                     _marker_get=lambda key: marker,
                     _marker_set=lambda key, timeout, **kw: calls.set.append((key, timeout)),
                     _marker_delete=lambda key: calls.delete.append(key),
@@ -1250,12 +1260,14 @@ class VerificationLogPrivacyTests(SimpleTestCase):
         self.assert_clean(logs)
 
     def test_ahpra_result_save_does_not_log_the_note(self):
-        update = impl("client_profile.tasks.verify_ahpra_task", "_update_ahpra_fields")
+        # This assertion covers log content only. The transaction and fresh
+        # account guard have independent real PostgreSQL regression tests.
+        update = inspect.unwrap(impl("client_profile.tasks.verify_ahpra_task", "_update_ahpra_fields"))
         target = SimpleNamespace(save=mock.Mock())
         model = mock.Mock()
+        model.objects.select_for_update.return_value.get.return_value = target
         with mock.patch.dict(update.__globals__, {
             "apps": SimpleNamespace(get_model=lambda label, name: model),
-            "fetch_instance_with_retries": lambda m, pk: target,
         }), self.assertLogs("onboarding", level="DEBUG") as logs:
             update("PharmacistOnboarding", 5, False, "AHPRA name mismatch: 'Ann Lee' vs 'Someone Else'")
         self.assert_clean(logs)

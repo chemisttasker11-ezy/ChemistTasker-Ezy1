@@ -17,6 +17,7 @@ from django.urls import reverse
 from rest_framework import serializers
 
 from onboarding.models import AhpraCheck
+from onboarding.services.account_access import profile_accepts_verification
 from onboarding.verification.ahpra import _update_ahpra_fields, evaluate_ahpra_record
 from onboarding.verification.ahpra_numbers import full_registration_number
 
@@ -92,6 +93,8 @@ def valid_result(payload):
 def enqueue_check(profile, number, reason, *, register_data=None):
     if settings.AHPRA_SOURCE != 'desktop' and profile._meta.object_name != 'AhpraTestLookup':
         return None
+    if not profile_accepts_verification(profile):
+        return None
     check, created = AhpraCheck.objects.get_or_create(
         model_name=profile._meta.object_name, object_pk=profile.pk, registration_number=number,
         status__in=['pending', 'sent'], defaults={
@@ -144,7 +147,15 @@ def claim_checks(check_id=None, stage='extension', limit=None):
         checks = checks.filter(pk=check_id)
     messages = []
     for check in checks:
-        if AhpraCheck.objects.filter(eligible, pk=check.pk, stage=stage).update(status='sent', sent_at=now):
+        with transaction.atomic():
+            check = AhpraCheck.objects.select_for_update().filter(eligible, pk=check.pk, stage=stage).first()
+            if check is None:
+                continue
+            profile = check_profile(check)
+            if check.model_name in PROFILE_MODELS and (profile is None or not profile_accepts_verification(profile)):
+                _close_account_check(check)
+                continue
+            AhpraCheck.objects.filter(pk=check.pk).update(status='sent', sent_at=now)
             messages.append({'type': 'check', 'check_id': check.pk, 'registration_number': check.registration_number})
             if limit is not None and len(messages) >= limit:
                 break
@@ -154,10 +165,19 @@ def claim_checks(check_id=None, stage='extension', limit=None):
 def check_profile(check):
     if check.model_name not in VERIFICATION_MODELS:
         return None
-    query = apps.get_model('client_profile', check.model_name).objects.select_for_update()
+    query = apps.get_model('client_profile', check.model_name).objects.select_for_update(of=('self',))
     if check.model_name in PROFILE_MODELS:
         query = query.select_related('user')
     return query.filter(pk=check.object_pk).first()
+
+
+def _close_account_check(check):
+    """An erased account cannot receive a late provider/repair payload."""
+    check.status, check.completed_at, check.needs_attention = 'done', timezone.now(), False
+    check.register_data = {}
+    check.note = check.extension_error = check.repair_summary = check.repair_branch = ''
+    check.save(update_fields=['status', 'completed_at', 'needs_attention', 'register_data', 'note',
+                              'extension_error', 'repair_summary', 'repair_branch'])
 
 
 def renew_lease(check_id, stage):
@@ -198,6 +218,9 @@ def apply_ahpra_result(check, payload):
         check.save(update_fields=['register_data', 'status', 'outcome', 'note', 'completed_at'])
         return True
     profile = check_profile(check)
+    if check.model_name in PROFILE_MODELS and (profile is None or not profile_accepts_verification(profile)):
+        _close_account_check(check)
+        return False
     from onboarding.verification.state import ahpra_state, apply_state_transition
     previous = ahpra_state(profile) if check.model_name in PROFILE_MODELS else None
     outcome = payload['outcome']
@@ -264,6 +287,13 @@ def handle_verifier_result(payload, kind):
         return True
     if check.stage != kind:
         return False
+    # Extension failures also write provider detail and enqueue fallback work.
+    # Fence them before any write, not only the final bridge result path.
+    if check.model_name in PROFILE_MODELS:
+        profile = check_profile(check)
+        if profile is None or not profile_accepts_verification(profile):
+            _close_account_check(check)
+            return False
     if payload['outcome'] == 'error' and kind == 'extension':
         check.stage, check.status = 'bridge', 'pending'
         check.extension_error = payload['error']
@@ -303,6 +333,10 @@ def store_repair_report(payload):
         pk=payload['check_id'], model_name__in=PROFILE_MODELS, needs_attention=True, reviewed_at__isnull=True,
     ).first()
     if check is None:
+        return False
+    profile = check_profile(check)
+    if profile is None or not profile_accepts_verification(profile):
+        _close_account_check(check)
         return False
     if check.repair_reported_at is not None:
         return True

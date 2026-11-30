@@ -189,6 +189,10 @@ def record_gov_id_result(profile, verified, method, checked_by=None, note="", *,
     if only_if_pending:
         rows = rows.exclude(RECORDED)
     with transaction.atomic(using=using):
+        from onboarding.services.account_access import profile_accepts_verification
+        current = rows.select_for_update().first()
+        if current is None or not profile_accepts_verification(current):
+            return
         if rows.update(**result):
             # The durable intent and decision commit together, before external I/O.
             job_ids = _queue_deletion_jobs(profile, files, using)

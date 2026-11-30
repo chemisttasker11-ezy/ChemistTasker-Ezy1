@@ -433,11 +433,21 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def accept(self, request, pk=None):
         with transaction.atomic():
-            # One worker row coordinates the membership-cap check across every
-            # pharmacy. Lock it before the specific invite to give all writers
-            # the same user -> membership lock order.
-            User.objects.select_for_update().only("pk").get(pk=request.user.pk)
+            from users.lifecycle_policy import require_current_account_participation
+            offered = self._get_owned_membership(pk)
+            party_ids = {request.user.pk, offered.invited_by_id} - {None}
+            parties = {user.pk: user for user in User.objects.select_for_update().filter(pk__in=party_ids).order_by('pk')}
             membership = self._get_owned_membership(pk, for_update=True)
+            if membership.invited_by_id is not None and membership.invited_by_id not in parties:
+                return Response({'detail': 'This invitation changed. Review the current invitation and retry.'}, status=status.HTTP_409_CONFLICT)
+            current_inviter = parties.get(membership.invited_by_id)
+            if current_inviter is not None and (not current_inviter.is_active or current_inviter.deleted_at):
+                return Response({'detail': 'The inviter no longer has permission to connect this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
+            for party in parties.values():
+                require_current_account_participation(party)
+            membership.user = parties[request.user.pk]
+            if membership.invited_by_id is not None:
+                membership.invited_by = parties[membership.invited_by_id]
             if PharmacyAdmin.objects.filter(membership=membership).exists():
                 validate_admin_user_for_api(membership.user)
             if membership.status != Membership.Status.PENDING:

@@ -42,13 +42,16 @@ def _empty(field):
 
 @transaction.atomic
 def erase_profile_personal_data(user):
-    # Lock outstanding provider jobs before profiles. A job already completing
-    # may hold check -> profile; NOWAIT lets the durable account request retry.
+    # Providers can hold check -> profile; enqueueing holds profile -> check.
+    # Never wait for either here: a contested provider operation completes first
+    # and the durable erasure request retries, without a lock-order cycle.
     profiles = [(model, list(model.objects.filter(user=user).values_list('pk', flat=True))) for model in ID_MODELS]
+    for model, ids in profiles:
+        list(model.objects.select_for_update(nowait=True).filter(pk__in=ids).values_list('pk', flat=True))
     for model, ids in profiles:
         checks = AhpraCheck.objects.filter(model_name=model.__name__, object_pk__in=ids)
         list(checks.select_for_update(nowait=True).values_list('pk', flat=True))
-        checks.update(register_data={}, extension_error='', repair_summary='', repair_branch='', note='')
+        checks.update(register_data={}, extension_error='', repair_summary='', repair_branch='', note='', needs_attention=False)
         checks.exclude(status='done').update(status='done', completed_at=timezone.now())
     queue_account_identity_erasure(user)
     jobs = []
@@ -76,6 +79,11 @@ def erase_profile_personal_data(user):
             for name, field in fields.items():
                 if name.endswith('_verification_note'):
                     updates[name] = _empty(field)
+            if 'skill_certificates' in fields:
+                updates['skill_certificates'] = {
+                    key: {**value, 'note': ''} if isinstance(value, dict) else value
+                    for key, value in (profile.skill_certificates or {}).items()
+                }
             model.objects.filter(pk=profile.pk).update(**updates)
             # Retain minimal reference outcomes, remove names/contact/free text.
             response_fields = {field.name: '' for field in RefereeResponse._meta.fields
