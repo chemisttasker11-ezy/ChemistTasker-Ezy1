@@ -34,7 +34,7 @@ from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import offer_requirements
 from shifts import unfilled_reminders
-from shifts import clashing_intents
+from shifts import clashing_intents, post_lifecycle_alerts
 from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
@@ -67,6 +67,9 @@ def configure_foundation_services():
         dispatch_uid='notifications.offer_requirements_alert', weak=False)
     configure_alert_content(offer_requirements.KIND, _live(offer_requirements, 'requirement_alert_content'))
     configure_alert_delivery_policy(offer_requirements.KIND, _live(offer_requirements, 'authorize_requirement_alert'))
+    for kind in post_lifecycle_alerts.KINDS:
+        configure_alert_content(kind, _live(post_lifecycle_alerts, 'posting_alert_content'))
+        configure_alert_delivery_policy(kind, _live(post_lifecycle_alerts, 'authorize_posting_alert'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),

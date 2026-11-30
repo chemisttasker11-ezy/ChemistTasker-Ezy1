@@ -30,6 +30,7 @@ from shifts.withdrawal_views import WithdrawableOffersView
 from shifts.requirement_views import (
     OfferRequirementsView, OfferRequirementsReviewView, ShiftOfferRequirementsView, OwnOfferRequirementsView,
 )
+from shifts.post_lifecycle_views import ShiftPostingStateView
 
 
 discovery_router = DefaultRouter()
@@ -71,6 +72,7 @@ urlpatterns = [
     path('shifts/<int:shift_id>/offer-requirements/', ShiftOfferRequirementsView.as_view(), name='shift-offer-requirements'),
     path('shift-offers/<int:offer_id>/requirements/', OfferRequirementsView.as_view(), name='offer-requirements'),
     path('shift-offers/<int:offer_id>/review-requirements/', OfferRequirementsReviewView.as_view(), name='review-offer-requirements'),
+    path('shifts/<int:shift_id>/posting-state/', ShiftPostingStateView.as_view(), name='shift-posting-state'),
     path('shifts/<int:shift_id>/withdrawable-offers/', WithdrawableOffersView.as_view(), name='withdrawable-offers'),
     path('shifts/<int:shift_id>/agreements/', BookingAgreementListView.as_view(), name='booking-agreements'),
     path('shift-agreements/<uuid:pk>/pdf/', BookingAgreementPdfView.as_view(), name='booking-agreement-pdf'),

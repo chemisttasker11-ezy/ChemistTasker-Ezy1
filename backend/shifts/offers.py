@@ -93,6 +93,11 @@ class ShiftInterestViewSet(viewsets.ModelViewSet):
         # tie-breaker also covers interests created together for multiple slots.
         return qs.order_by('expressed_at', 'pk')
 
+    def destroy(self, request, *args, **kwargs):
+        from shifts.post_lifecycle import withdraw_interest
+        withdraw_interest(interest_id=self.kwargs['pk'], actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     # Add a custom list method to ensure a 200 OK with content
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())

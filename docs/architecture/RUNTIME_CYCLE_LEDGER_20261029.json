@@ -1407,7 +1407,7 @@
       "sources": [
         {
           "path": "shifts/offers.py",
-          "line": 361,
+          "line": 366,
           "import": "billing.utils",
           "kind": "delayed"
         },
@@ -1419,7 +1419,7 @@
         },
         {
           "path": "shifts/serialization/shifts.py",
-          "line": 476,
+          "line": 481,
           "import": "billing.posted_trial",
           "kind": "delayed"
         }
@@ -1533,13 +1533,13 @@
         },
         {
           "path": "shifts/models.py",
-          "line": 290,
+          "line": 293,
           "import": "workforce.models",
           "kind": "delayed"
         },
         {
           "path": "shifts/models.py",
-          "line": 308,
+          "line": 311,
           "import": "workforce.models",
           "kind": "delayed"
         },

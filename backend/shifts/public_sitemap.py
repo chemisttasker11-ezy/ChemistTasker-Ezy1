@@ -6,7 +6,7 @@ from shifts.selectors import _future_or_current_slot_q
 
 
 def active_public_shifts():
-    qs = Shift.objects.filter(visibility="PLATFORM", is_roster_container=False).exclude(
+    qs = Shift.objects.filter(visibility="PLATFORM", is_roster_container=False, withdrawn_at__isnull=True).exclude(
         slots__unpublished_at__isnull=False,
     ).annotate(slot_count=Count("slots", distinct=True),assigned_count=Count("slots__assignments", filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True))
     slotless_ftpt = Q(employment_type__in=["FULL_TIME", "PART_TIME"], slot_count=0)

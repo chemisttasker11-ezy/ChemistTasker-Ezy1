@@ -335,7 +335,7 @@ def release_expired_offer(shift, offer):
                        kind="shift_payment_expired", payload={'offer_id': offer.pk}, deliver_on_commit=True)
 
 
-def pending_intent_payment_is_clear(shift, offer_ids):
+def pending_intent_payment_is_clear(shift, offer_ids, *, whole_post=False):
     """Read durable payment ownership under the caller's canonical Shift lock.
 
     Open/prepared/unknown provider attempts remain owned until the existing
@@ -344,7 +344,9 @@ def pending_intent_payment_is_clear(shift, offer_ids):
     """
     selected = set(offer_ids)
     attempts = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk))
-    if any(selected.intersection(attempt.offer_ids) and (
+    # A whole-post action must also retain attempts whose historical offer was
+    # deleted. Per-offer inbox cleanup keeps its existing narrower scope.
+    if any((whole_post or selected.intersection(attempt.offer_ids)) and (
         attempt.state != FulfillmentCheckout.State.EXPIRED or attempt.payment_id is not None
     ) for attempt in attempts):
         return False

@@ -92,7 +92,7 @@ def _has_open_posted_work(shift, now):
     from shifts.engagement import open_posted_occurrences
     from shifts.pricing import expand_shift_slots
 
-    if shift.is_roster_container or shift.dedicated_user_id:
+    if getattr(shift, 'withdrawn_at', None) is not None or shift.is_roster_container or shift.dedicated_user_id:
         return False
     linked_cover = shift.slot_assignments.filter(cover_released_at__isnull=False).exists()
     if shift.slots.filter(unpublished_at__isnull=False).exists():

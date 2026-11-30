@@ -8,6 +8,7 @@ from shifts.agreement_models import BookingAgreement, BookingAgreementDelivery  
 from shifts.withdrawal_models import ShiftOfferWithdrawal
 from shifts.closure_models import ShiftOpportunityClosure
 from shifts.requirement_models import ShiftOfferRequirementRevision
+from shifts.post_lifecycle_models import ShiftPostTransition, ShiftInterestWithdrawal
 
 
 class ShiftPostingDraft(models.Model):
@@ -54,6 +55,8 @@ class Shift(models.Model):
         ('PAID', 'Paid'),
     )
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='NOT_REQUIRED')
+    withdrawn_at = models.DateTimeField(null=True, blank=True, editable=False)
+    posting_revision = models.PositiveIntegerField(default=0, editable=False)
 
     pharmacy = models.ForeignKey(
         'Pharmacy',

@@ -203,6 +203,9 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             except ShiftActionRefused as exc:
                 # Keep the existing refusal/commit boundary for queryset lookup side effects.
                 return Response({'detail': exc.detail}, status=exc.status_code)
+            if not shift.is_roster_container:
+                return Response({'code': 'POST_WITHDRAWAL_REQUIRES_REVIEW',
+                                 'detail': 'Review and withdraw this post; its application history is retained.'}, status=409)
             self.perform_destroy(shift)
         return Response(status=status.HTTP_204_NO_CONTENT)
 

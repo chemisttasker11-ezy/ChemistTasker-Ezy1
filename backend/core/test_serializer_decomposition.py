@@ -109,6 +109,9 @@ class SerializerDecompositionContracts(SimpleTestCase):
                         self.assertEqual(actual["fields"].pop(name, None), method_field)
                     self.assertEqual(actual["fields"]["shift_detail"]["fields"].pop("booking_changes", None),
                                      method_field)
+                if qualified in ('shifts.ShiftSerializer', 'shifts.ShiftOfferSerializer'):
+                    posting_fields = actual['fields'] if qualified == 'shifts.ShiftSerializer' else actual['fields']['shift_detail']['fields']
+                    self.assertEqual(posting_fields.pop('posting_state', None), method_field)
                 # Optional proprietor confirmation adds the existing business
                 # phone to the nested pharmacy projection. Pin this extension
                 # explicitly; every original serializer hash remains unchanged.
