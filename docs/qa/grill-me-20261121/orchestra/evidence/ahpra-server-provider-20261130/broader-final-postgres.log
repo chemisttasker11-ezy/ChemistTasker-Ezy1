@@ -1,0 +1,1162 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_foundation ; fsync: on
+[INFO 2026-12-01 01:31:19 18] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 416 test(s).
+[INFO 2026-12-01 01:31:22 18] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:31:22 18] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:31:22 18] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:31:22 18] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:31:22 18] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:31:22 18] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+.System check identified no issues (0 silenced).
+[INFO 2026-12-01 01:31:22 18] onboarding.tasks [VERIFY ABN TASK] model=OtherStaffOnboarding pk=179
+.[INFO 2026-12-01 01:31:23 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=OtherStaffOnboarding, pk=180, field=certificate
+...[INFO 2026-12-01 01:31:23 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=OtherStaffOnboarding pk=183
+..[INFO 2026-12-01 01:31:24 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:24 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:24.019820+00:00
+[INFO 2026-12-01 01:31:24 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:24 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-12-01 01:31:24 18] django.request Forbidden (Permission denied): /admin/client_profile/otherstaffonboarding/185/change/
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 720, in wrapper
+    return self.admin_site.admin_view(view)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/core/admin_site.py", line 51, in audited_view
+    response = protected_view(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 192, in _view_wrapper
+    result = _process_exception(request, e)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 190, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/views/decorators/cache.py", line 80, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/sites.py", line 246, in inner
+    return view(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1988, in change_view
+    return self.changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/support/admin_history.py", line 63, in changeform_view
+    return super().changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 48, in _wrapper
+    return bound_method(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 192, in _view_wrapper
+    result = _process_exception(request, e)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 190, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1844, in changeform_view
+    return self._changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1895, in _changeform_view
+    self.save_model(request, new_object, form, not add)
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/admin.py", line 382, in save_model
+    super().save_model(request, obj, form, change)
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/admin_history.py", line 47, in save_model
+    raise PermissionDenied('An erased account cannot receive new identity evidence.')
+django.core.exceptions.PermissionDenied: An erased account cannot receive new identity evidence.
+.[INFO 2026-12-01 01:31:24 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:24 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:24.474482+00:00
+[INFO 2026-12-01 01:31:24 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:24 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:24 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:24 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:24.773550+00:00
+[INFO 2026-12-01 01:31:24 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:24 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=440 verified=False
+[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=440 verified=False
+[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=440 verified=True
+.[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=441 verified=True
+..[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=443 verified=False
+[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=443 verified=False
+.[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=444 verified=False
+[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=444 verified=False
+[WARNING 2026-12-01 01:31:25 18] django.request Forbidden: /api/v1/shifts/67/express_interest/
+.../workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 29 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+  return self._jws.encode(
+/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 29 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+  decoded = self.decode_complete(
+[WARNING 2026-12-01 01:31:25 18] django.request Forbidden: /api/v1/public-job-board/
+.[WARNING 2026-12-01 01:31:25 18] django.request Forbidden: /api/v1/public-job-board/
+[WARNING 2026-12-01 01:31:25 18] django.request Forbidden: /api/v1/shift-saved/
+[WARNING 2026-12-01 01:31:25 18] django.request Forbidden: /api/v1/device-tokens/
+[WARNING 2026-12-01 01:31:25 18] django.request Forbidden: /api/v1/users/me/account-type/
+.[WARNING 2026-12-01 01:31:25 18] django.request Unauthorized: /api/v1/users/token/refresh/
+[WARNING 2026-12-01 01:31:25 18] django.request Bad Request: /api/v1/users/login/
+..[INFO 2026-12-01 01:31:25 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OtherStaffOnboarding pk=188 verified=True
+...[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=399 verified=False
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=399 verified=False
+.[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=400 verified=True
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=400 verified=False
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=400 verified=False
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=400 verified=True
+.[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=401 verified=False
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=401 verified=True
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=402 verified=False
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=402 verified=False
+..[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=458 verified=False
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=458 verified=True
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=458 verified=False
+[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=458 verified=True
+[WARNING 2026-12-01 01:31:26 18] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+.[WARNING 2026-12-01 01:31:26 18] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+.[WARNING 2026-12-01 01:31:26 18] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+.[WARNING 2026-12-01 01:31:26 18] django.request Unauthorized: /api/v1/onboarding/ahpra/recheck/
+.[INFO 2026-12-01 01:31:26 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=462 verified=False
+[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=462 verified=False
+.[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=463 verified=False
+.[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=464 verified=False
+[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=464 verified=False
+.[WARNING 2026-12-01 01:31:27 18] shifts.cancellation AHPRA suspension kept assignment 58: linked leave/attendance/invoice history
+[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=465 verified=False
+[WARNING 2026-12-01 01:31:27 18] shifts.cancellation AHPRA suspension kept assignment 58: linked leave/attendance/invoice history
+.[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=466 verified=False
+.[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=467 verified=False
+..[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=406 verified=False
+.[INFO 2026-12-01 01:31:27 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=470 verified=False
+[INFO 2026-12-01 01:31:28 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=470 verified=False
+.[INFO 2026-12-01 01:31:28 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=471 verified=False
+.[INFO 2026-12-01 01:31:28 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=472 verified=False
+[WARNING 2026-12-01 01:31:28 18] django.request Forbidden: /api/v1/shifts/76/express_interest/
+[INFO 2026-12-01 01:31:28 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=472 verified=False
+[WARNING 2026-12-01 01:31:28 18] django.request Forbidden: /api/v1/shifts/76/express_interest/
+[INFO 2026-12-01 01:31:28 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=472 verified=False
+[WARNING 2026-12-01 01:31:29 18] django.request Forbidden: /api/v1/shifts/76/express_interest/
+[WARNING 2026-12-01 01:31:29 18] django.request Forbidden: /api/v1/shifts/76/express_interest/
+[WARNING 2026-12-01 01:31:29 18] django.request Forbidden: /api/v1/shifts/76/express_interest/
+[WARNING 2026-12-01 01:31:29 18] django.request Forbidden: /api/v1/shifts/76/express_interest/
+.[INFO 2026-12-01 01:31:29 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=473 verified=False
+[INFO 2026-12-01 01:31:29 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=473 verified=False
+.[INFO 2026-12-01 01:31:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=474 verified=True
+[WARNING 2026-12-01 01:31:30 18] django.request Forbidden: /api/v1/shifts/80/express_interest/
+[INFO 2026-12-01 01:31:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=474 verified=False
+.[INFO 2026-12-01 01:31:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=475 verified=False
+[INFO 2026-12-01 01:31:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=475 verified=False
+[INFO 2026-12-01 01:31:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=475 verified=False
+[WARNING 2026-12-01 01:31:30 18] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+.[INFO 2026-12-01 01:31:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=476 verified=True
+[INFO 2026-12-01 01:31:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=476 verified=False
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=476 verified=True
+.....................[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=481 type= status= has_expiry=False
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=481 verified=False
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=481 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=481 verified=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=481 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=481 verified=False
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=481 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=481 verified=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=481 type=General status= has_expiry=True
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=481 verified=False
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=481 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=481
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=481 verified=True
+.[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=OtherStaffOnboarding pk=190
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=190 type=Provisional status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=190
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OtherStaffOnboarding pk=190 verified=True
+.[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=483
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Invalid AHPRA registration number format pk=483
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=483 verified=False
+.[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=484
+[ERROR 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] AHPRA lookup failed for pk=484 error_type=RuntimeError
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/tasks.py", line 384, in verify_ahpra_task
+    ahpra_lookup(full_ahpra_number, output_html, api_key=settings.SCRAPINGBEE_API_KEY)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1204, in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/test_ahpra_core.py", line 450, in failing_lookup
+    raise RuntimeError("ScrapingBee unavailable")
+RuntimeError: RuntimeError (details redacted)
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=484 verified=False
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=484
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=484 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=484
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=484 verified=True
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=484
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] SKIPPING: verification for pk=484 already has a result for this number.
+.[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=OtherStaffOnboarding pk=191
+[INFO 2026-12-01 01:31:31 18] onboarding.tasks [AHPRA TASK] Student role pk=191: register lookup not applicable
+[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OtherStaffOnboarding pk=191 verified=False
+.[INFO 2026-12-01 01:31:31 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=486 verified=True
+[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=486 verified=False
+......[ERROR 2026-12-01 01:31:32 18] django.test Error calling handle_verifier_result.<locals>.<lambda> in on_commit() (cache unavailable).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/desktop.py", line 328, in <lambda>
+    transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 262, in __call__
+    return call_result.result()
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 302, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 2291, in _execute_mock_call
+    raise effect
+redis.exceptions.ConnectionError: cache unavailable
+.[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=493
+..[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=495
+[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=495
+[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=495
+[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] Student role pk=495: register lookup not applicable
+[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=495 verified=False
+[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=495
+[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=495
+[INFO 2026-12-01 01:31:32 18] onboarding.tasks [AHPRA TASK] SKIPPING: verification for pk=495 already has a result for this number.
+..[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=497 verified=True
+.[ERROR 2026-12-01 01:31:32 18] django.test Error calling handle_verifier_result.<locals>.<lambda> in on_commit() (cache unavailable).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/desktop.py", line 314, in <lambda>
+    transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 262, in __call__
+    return call_result.result()
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/asgiref/sync.py", line 302, in main_wrap
+    result = await awaitable
+             ^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 2291, in _execute_mock_call
+    raise effect
+redis.exceptions.ConnectionError: cache unavailable
+.[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=499 verified=False
+[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=499 verified=False
+.[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=500 verified=True
+[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=500 verified=False
+[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=500 verified=False
+...[INFO 2026-12-01 01:31:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=503 verified=False
+...[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=506 verified=True
+[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=506 verified=False
+....[INFO 2026-12-01 01:31:33 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=510
+[INFO 2026-12-01 01:31:33 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=510 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:33 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=510
+[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=510 verified=True
+...[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=513 verified=True
+......[INFO 2026-12-01 01:31:33 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=519
+[INFO 2026-12-01 01:31:33 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=519 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:31:33 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=519
+[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=519 verified=True
+.[INFO 2026-12-01 01:31:33 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=520
+..[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=522 verified=True
+.[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=523 verified=True
+[WARNING 2026-12-01 01:31:33 18] onboarding.verification.server AHPRA provider unavailable check_id=646 error_type=TimeoutError
+..[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=525 verified=True
+.[INFO 2026-12-01 01:31:33 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=526 verified=True
+[INFO 2026-12-01 01:31:34 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=526 verified=True
+...[WARNING 2026-12-01 01:31:34 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:31:34 18] onboarding.verification.server AHPRA check dispatch unavailable check_id=654 error_type=RuntimeError
+..[WARNING 2026-12-01 01:31:34 18] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+............[INFO 2026-12-01 01:31:35 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:35 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:35.431605+00:00
+[INFO 2026-12-01 01:31:35 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:35 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:36.143681+00:00
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-12-01 01:31:36 18] django.request Not Found: /hidden-staff/ahpra-test-lookup/
+[WARNING 2026-12-01 01:31:36 18] django.request Not Found: /hidden-staff/ahpra-test-lookup/
+[WARNING 2026-12-01 01:31:36 18] django.request Not Found: /hidden-staff/ahpra-test-lookup/
+.[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:36.181713+00:00
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:36.592337+00:00
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:36.757209+00:00
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:36.781907+00:00
+[INFO 2026-12-01 01:31:36 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:36 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:37 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:37 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:37.679419+00:00
+[INFO 2026-12-01 01:31:37 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:37 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:38.117412+00:00
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:38.141861+00:00
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:38.163061+00:00
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:38.175390+00:00
+[INFO 2026-12-01 01:31:38 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:38 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:38 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=546 verified=True
+[INFO 2026-12-01 01:31:38 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=546 verified=False
+.[INFO 2026-12-01 01:31:38 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=547 verified=True
+[INFO 2026-12-01 01:31:38 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=547 verified=False
+.[INFO 2026-12-01 01:31:39 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=548 verified=True
+[INFO 2026-12-01 01:31:39 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=548 verified=False
+[INFO 2026-12-01 01:31:39 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=548 verified=False
+.[INFO 2026-12-01 01:31:39 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=549 verified=True
+[INFO 2026-12-01 01:31:39 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=549 verified=False
+.[INFO 2026-12-01 01:31:39 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=550 verified=True
+[INFO 2026-12-01 01:31:39 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=550 verified=False
+.[INFO 2026-12-01 01:31:40 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=551 verified=True
+[INFO 2026-12-01 01:31:40 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=551 verified=False
+.[INFO 2026-12-01 01:31:40 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=552 verified=True
+[INFO 2026-12-01 01:31:40 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=552 verified=False
+.[INFO 2026-12-01 01:31:41 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=553 verified=True
+[INFO 2026-12-01 01:31:41 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=553 verified=False
+.[INFO 2026-12-01 01:31:41 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=554 verified=True
+[INFO 2026-12-01 01:31:41 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=554 verified=False
+.[INFO 2026-12-01 01:31:41 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=555 verified=True
+[INFO 2026-12-01 01:31:41 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=555 verified=False
+[INFO 2026-12-01 01:31:41 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=555 verified=True
+[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=555 verified=False
+[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=555 verified=True
+.[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=556 verified=True
+[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=556 verified=False
+.[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=557 verified=True
+[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=557 verified=False
+[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=557 verified=True
+[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=557 verified=False
+.[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=558 verified=True
+[INFO 2026-12-01 01:31:42 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=558 verified=False
+.[INFO 2026-12-01 01:31:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=559 verified=True
+[INFO 2026-12-01 01:31:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=559 verified=False
+.[INFO 2026-12-01 01:31:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=560 verified=True
+[INFO 2026-12-01 01:31:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=560 verified=False
+[WARNING 2026-12-01 01:31:43 18] django.request Not Found: /api/v1/alerts/149/
+.[INFO 2026-12-01 01:31:43 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:43 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:43.938857+00:00
+[INFO 2026-12-01 01:31:43 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:43 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+.[INFO 2026-12-01 01:31:44 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:31:44 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:31:44.925650+00:00
+[INFO 2026-12-01 01:31:44 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:31:44 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=owneronboarding, pk=444, field=government_id
+[INFO 2026-12-01 01:31:45 18] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-12-01 01:31:45 18] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [verify_filefield_task] Name mismatch found in your uploaded document
+.[INFO 2026-12-01 01:31:45 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=pharmacistonboarding, pk=561, field=government_id
+[INFO 2026-12-01 01:31:45 18] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-12-01 01:31:45 18] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=pharmacistonboarding, pk=561, field=government_id
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=otherstaffonboarding, pk=194, field=government_id
+[INFO 2026-12-01 01:31:45 18] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-12-01 01:31:45 18] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-12-01 01:31:45 18] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=otherstaffonboarding, pk=194, field=government_id
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=exploreronboarding, pk=98, field=government_id
+[INFO 2026-12-01 01:31:46 18] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-12-01 01:31:46 18] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=exploreronboarding, pk=98, field=government_id
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=owneronboarding, pk=445, field=government_id
+[INFO 2026-12-01 01:31:46 18] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-12-01 01:31:46 18] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [verify_filefield_task] Name match result: True
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=owneronboarding, pk=445, field=government_id
+..[WARNING 2026-12-01 01:31:46 18] onboarding.services.gov_id Could not delete a stored government ID document.
+[WARNING 2026-12-01 01:31:46 18] onboarding.services.gov_id Could not delete a stored government ID document.
+.[INFO 2026-12-01 01:31:46 18] onboarding.tasks [VERIFY FILEFIELD TASK] model=pharmacistonboarding, pk=564, field=government_id
+[INFO 2026-12-01 01:31:46 18] onboarding.verification.documents [get_local_file_or_download] Downloaded to a temporary file
+[INFO 2026-12-01 01:31:46 18] onboarding.verification.documents [ocr_input_path_for_file] Image input detected, sending directly to OCR
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [verify_filefield_task] Sending the document to Azure OCR
+[INFO 2026-12-01 01:31:46 18] onboarding.tasks [verify_filefield_task] Name match result: True
+.......[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+..[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+.[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:47 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+..[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+..[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+..[WARNING 2026-12-01 01:31:48 18] django.request Unauthorized: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:48 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:49 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:31:49 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:49 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:31:49 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+.....[WARNING 2026-12-01 01:31:50 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:31:50 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:50 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:31:50 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:50 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:50 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:31:50 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:31:50 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:31:50 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+...[WARNING 2026-12-01 01:31:51 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[INFO 2026-12-01 01:31:51 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=446 verified=False
+[INFO 2026-12-01 01:31:51 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=446 verified=False
+.[INFO 2026-12-01 01:31:51 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=594 verified=False
+[INFO 2026-12-01 01:31:51 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=594 verified=False
+[INFO 2026-12-01 01:31:51 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=594 verified=False
+[INFO 2026-12-01 01:31:51 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=447 verified=False
+.[INFO 2026-12-01 01:31:52 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=True
+[INFO 2026-12-01 01:31:52 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=False
+[INFO 2026-12-01 01:31:52 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=False
+[INFO 2026-12-01 01:31:52 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=True
+[INFO 2026-12-01 01:31:52 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=False
+[INFO 2026-12-01 01:31:52 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=False
+[INFO 2026-12-01 01:31:52 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=True
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=False
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=595 verified=False
+.[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=596 verified=False
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=596 verified=False
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=596 verified=False
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=596 verified=False
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=596 verified=False
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OwnerOnboarding pk=449 verified=False
+.[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=597 verified=False
+[WARNING 2026-12-01 01:31:53 18] django.request Forbidden: /api/v1/shifts/89/express_interest/
+[WARNING 2026-12-01 01:31:53 18] django.request Forbidden: /api/v1/shifts/89/counter-offers/
+[WARNING 2026-12-01 01:31:53 18] django.request Forbidden: /api/v1/shift-offers/14/accept/
+/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'shifts.models.ShiftSaved'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+[INFO 2026-12-01 01:31:53 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=597 verified=False
+[WARNING 2026-12-01 01:31:53 18] django.request Forbidden: /api/v1/shifts/89/express_interest/
+[WARNING 2026-12-01 01:31:53 18] django.request Forbidden: /api/v1/shifts/89/counter-offers/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shift-offers/14/accept/
+[INFO 2026-12-01 01:31:54 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=597 verified=False
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/express_interest/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/counter-offers/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shift-offers/14/accept/
+[INFO 2026-12-01 01:31:54 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=597 verified=False
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/express_interest/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/counter-offers/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shift-offers/14/accept/
+[INFO 2026-12-01 01:31:54 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=597 verified=False
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/express_interest/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/counter-offers/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shift-offers/14/accept/
+[INFO 2026-12-01 01:31:54 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=597 verified=False
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/express_interest/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shifts/89/counter-offers/
+[WARNING 2026-12-01 01:31:54 18] django.request Forbidden: /api/v1/shift-offers/14/accept/
+[WARNING 2026-12-01 01:31:54 18] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+.[INFO 2026-12-01 01:31:54 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=598 verified=False
+.[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=599 verified=False
+.[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=600 verified=False
+[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=600 verified=False
+[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=600 verified=False
+.[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=601 verified=False
+.[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=602 verified=False
+[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=602 verified=True
+[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=602 verified=True
+[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=602 verified=True
+.[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=603 verified=False
+......[WARNING 2026-12-01 01:31:55 18] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+.[INFO 2026-12-01 01:31:55 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=611 verified=False
+[WARNING 2026-12-01 01:31:55 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:31:55 18] django.request Forbidden: /api/v1/shift-offers/15/accept/
+.[INFO 2026-12-01 01:31:56 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=612 verified=False
+[WARNING 2026-12-01 01:31:56 18] django.request Forbidden: /api/v1/shift-offers/16/accept/
+..[INFO 2026-12-01 01:31:56 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=614 verified=False
+.[WARNING 2026-12-01 01:31:56 18] onboarding.verification.state AHPRA cooldown cache unavailable; omitting cooldown information
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/state.py", line 130, in _ahpra_state
+    requested = caches['ahpra'].get(recheck_key(user_id))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+ConnectionError: redis down
+....[INFO 2026-12-01 01:31:56 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=619 verified=True
+[INFO 2026-12-01 01:31:56 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=620 verified=True
+.....[WARNING 2026-12-01 01:31:56 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+.[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+....[WARNING 2026-12-01 01:31:57 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+......[WARNING 2026-12-01 01:31:58 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:31:58 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:31:58 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:31:58 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:31:58 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+[WARNING 2026-12-01 01:31:58 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+[WARNING 2026-12-01 01:31:58 18] django.request Bad Request: /api/v1/owner/onboarding/me/
+[WARNING 2026-12-01 01:31:59 18] django.request Bad Request: /api/v1/owner/onboarding/me/
+....[WARNING 2026-12-01 01:31:59 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:31:59 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+...[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+..[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+.[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[INFO 2026-12-01 01:32:00 18] users.tasks Preparing email template=emails/referee_request.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:00 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:32:00 18] users.tasks Preparing email template=emails/referee_request.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:00 18] users.tasks Email sent successfully.
+[WARNING 2026-12-01 01:32:00 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[INFO 2026-12-01 01:32:00 18] users.tasks Preparing email template=emails/referee_request.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:00 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:32:00 18] users.tasks Preparing email template=emails/referee_request.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:00 18] users.tasks Email sent successfully.
+[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/explorer/onboarding/me/
+[INFO 2026-12-01 01:32:01 18] users.tasks Preparing email template=emails/referee_request.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:01 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:32:01 18] users.tasks Preparing email template=emails/referee_request.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:01 18] users.tasks Email sent successfully.
+.[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[ERROR 2026-12-01 01:32:01 18] onboarding.verification.reminders [reminder-marker] Failed to delete marker celery:referee-reminder:pharmacistonboarding:657:1
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 389, in connect_check_health
+    sock = self.retry.call_with_retry(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/retry.py", line 105, in call_with_retry
+    return do()
+           ^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 390, in <lambda>
+    lambda: self._connect(), lambda error: self.disconnect(error)
+            ^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 803, in _connect
+    raise err
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 787, in _connect
+    sock.connect(socket_address)
+ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/reminders.py", line 49, in _marker_delete
+    return int(_reminder_redis().delete(key) or 0)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/commands/core.py", line 1712, in delete
+    return self.execute_command("DEL", *names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 621, in execute_command
+    return self._execute_command(*args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 627, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/utils.py", line 195, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 1533, in get_connection
+    connection.connect()
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 380, in connect
+    self.connect_check_health(check_health=True)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 397, in connect_check_health
+    raise ConnectionError(self._error_message(e))
+redis.exceptions.ConnectionError: Error 111 connecting to 127.0.0.1:6379. Connection refused.
+[ERROR 2026-12-01 01:32:01 18] onboarding.verification.reminders [reminder-marker] Failed to delete marker celery:referee-reminder:pharmacistonboarding:658:1
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 389, in connect_check_health
+    sock = self.retry.call_with_retry(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/retry.py", line 105, in call_with_retry
+    return do()
+           ^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 390, in <lambda>
+    lambda: self._connect(), lambda error: self.disconnect(error)
+            ^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 803, in _connect
+    raise err
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 787, in _connect
+    sock.connect(socket_address)
+ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/reminders.py", line 49, in _marker_delete
+    return int(_reminder_redis().delete(key) or 0)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/commands/core.py", line 1712, in delete
+    return self.execute_command("DEL", *names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 621, in execute_command
+    return self._execute_command(*args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 627, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/utils.py", line 195, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 1533, in get_connection
+    connection.connect()
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 380, in connect
+    self.connect_check_health(check_health=True)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 397, in connect_check_health
+    raise ConnectionError(self._error_message(e))
+redis.exceptions.ConnectionError: Error 111 connecting to 127.0.0.1:6379. Connection refused.
+[ERROR 2026-12-01 01:32:01 18] onboarding.verification.reminders [reminder-marker] Failed to delete marker celery:referee-reminder:pharmacistonboarding:659:1
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 389, in connect_check_health
+    sock = self.retry.call_with_retry(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/retry.py", line 105, in call_with_retry
+    return do()
+           ^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 390, in <lambda>
+    lambda: self._connect(), lambda error: self.disconnect(error)
+            ^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 803, in _connect
+    raise err
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 787, in _connect
+    sock.connect(socket_address)
+ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/reminders.py", line 49, in _marker_delete
+    return int(_reminder_redis().delete(key) or 0)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/commands/core.py", line 1712, in delete
+    return self.execute_command("DEL", *names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 621, in execute_command
+    return self._execute_command(*args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 627, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/utils.py", line 195, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 1533, in get_connection
+    connection.connect()
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 380, in connect
+    self.connect_check_health(check_health=True)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 397, in connect_check_health
+    raise ConnectionError(self._error_message(e))
+redis.exceptions.ConnectionError: Error 111 connecting to 127.0.0.1:6379. Connection refused.
+..[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+...[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+...[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:01 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+....[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/otherstaff/onboarding/me/
+.[WARNING 2026-12-01 01:32:02 18] django.request Bad Request: /api/v1/onboarding/submit-reference/[REDACTED]/
+..[WARNING 2026-12-01 01:32:02 18] django.request Forbidden: /api/v1/onboarding/referee-reject/[REDACTED]/
+..[ERROR 2026-12-01 01:32:03 18] onboarding.verification.reminders [reminder-marker] Failed to delete marker celery:referee-reminder:otherstaffonboarding:256:1
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 389, in connect_check_health
+    sock = self.retry.call_with_retry(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/retry.py", line 105, in call_with_retry
+    return do()
+           ^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 390, in <lambda>
+    lambda: self._connect(), lambda error: self.disconnect(error)
+            ^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 803, in _connect
+    raise err
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 787, in _connect
+    sock.connect(socket_address)
+ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/reminders.py", line 49, in _marker_delete
+    return int(_reminder_redis().delete(key) or 0)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/commands/core.py", line 1712, in delete
+    return self.execute_command("DEL", *names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 621, in execute_command
+    return self._execute_command(*args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 627, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/utils.py", line 195, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 1533, in get_connection
+    connection.connect()
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 380, in connect
+    self.connect_check_health(check_health=True)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 397, in connect_check_health
+    raise ConnectionError(self._error_message(e))
+redis.exceptions.ConnectionError: Error 111 connecting to 127.0.0.1:6379. Connection refused.
+.......[INFO 2026-12-01 01:32:03 18] onboarding.tasks [FINAL EVALUATION] pk=262 has been successfully VERIFIED.
+[ERROR 2026-12-01 01:32:03 18] onboarding.verification.reminders [reminder-marker] Failed to delete marker celery:final-evaluation-reminder:otherstaffonboarding:262
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 389, in connect_check_health
+    sock = self.retry.call_with_retry(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/retry.py", line 105, in call_with_retry
+    return do()
+           ^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 390, in <lambda>
+    lambda: self._connect(), lambda error: self.disconnect(error)
+            ^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 803, in _connect
+    raise err
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 787, in _connect
+    sock.connect(socket_address)
+ConnectionRefusedError: [Errno 111] Connection refused
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/verification/reminders.py", line 49, in _marker_delete
+    return int(_reminder_redis().delete(key) or 0)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/commands/core.py", line 1712, in delete
+    return self.execute_command("DEL", *names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 621, in execute_command
+    return self._execute_command(*args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/client.py", line 627, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/utils.py", line 195, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 1533, in get_connection
+    connection.connect()
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 380, in connect
+    self.connect_check_health(check_health=True)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/redis/connection.py", line 397, in connect_check_health
+    raise ConnectionError(self._error_message(e))
+redis.exceptions.ConnectionError: Error 111 connecting to 127.0.0.1:6379. Connection refused.
+[INFO 2026-12-01 01:32:03 18] onboarding.tasks [FINAL EVALUATION] pk=262 reached a final state. All pending reminders cancelled.
+.....[WARNING 2026-12-01 01:32:03 18] django.request Bad Request: /api/v1/pharmacies/539/
+.[WARNING 2026-12-01 01:32:03 18] django.request Bad Request: /api/v1/pharmacies/540/proprietor-confirmation/
+.[WARNING 2026-12-01 01:32:04 18] django.request Not Found: /api/v1/pharmacies/541/
+[WARNING 2026-12-01 01:32:04 18] django.request Not Found: /api/v1/pharmacies/541/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:04 18] django.request Bad Request: /api/v1/pharmacies/541/
+[WARNING 2026-12-01 01:32:04 18] django.request Bad Request: /api/v1/pharmacies/541/
+[WARNING 2026-12-01 01:32:04 18] django.request Bad Request: /api/v1/pharmacies/541/
+..[INFO 2026-12-01 01:32:04 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=47
+.[INFO 2026-12-01 01:32:04 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=48
+[INFO 2026-12-01 01:32:04 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=48 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:32:04 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=48
+.[WARNING 2026-12-01 01:32:04 18] django.request Bad Request: /api/v1/pharmacies/
+[WARNING 2026-12-01 01:32:04 18] django.request Bad Request: /api/v1/pharmacies/
+[INFO 2026-12-01 01:32:04 18] users.tasks Preparing email template=emails/pharmacy_created_notification.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:04 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:32:04 18] celery.app.trace Task users.tasks.send_email_task[ebbdc647-0974-49a6-a039-8476d5cce4f5] succeeded in 0.03086490599980607s: None
+[INFO 2026-12-01 01:32:04 18] users.tasks No platform user ids resolved for notification payload; skipping in-app notification.
+.[WARNING 2026-12-01 01:32:04 18] django.request Not Found: /api/v1/pharmacies/549/
+[WARNING 2026-12-01 01:32:04 18] django.request Not Found: /api/v1/pharmacies/549/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:05 18] django.request Unauthorized: /api/v1/pharmacies/549/
+.[INFO 2026-12-01 01:32:05 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=51
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=51 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=51
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=51
+..[WARNING 2026-12-01 01:32:05 18] django.request Bad Request: /api/v1/pharmacies/553/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:05 18] django.request Bad Request: /api/v1/pharmacies/553/proprietor-confirmation/
+.[WARNING 2026-12-01 01:32:05 18] django.request Bad Request: /api/v1/pharmacies/554/
+[INFO 2026-12-01 01:32:05 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacyProprietor pk=55 verified=True
+.[INFO 2026-12-01 01:32:05 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=56
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=56 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=56
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=56
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=56 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=56
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=56
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=56 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:32:05 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=56
+.[INFO 2026-12-01 01:32:05 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacyProprietor pk=57 verified=True
+.[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/557/
+.[INFO 2026-12-01 01:32:06 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacyProprietor pk=60 verified=False
+[INFO 2026-12-01 01:32:06 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacyProprietor pk=60 verified=False
+.[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/559/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/559/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/559/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/559/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/559/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/559/proprietor-confirmation/
+[WARNING 2026-12-01 01:32:06 18] django.request Bad Request: /api/v1/pharmacies/559/proprietor-confirmation/
+.[INFO 2026-12-01 01:32:06 18] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:06 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:32:06 18] celery.app.trace Task users.tasks.send_email_task[a474b8c3-04a6-4123-9522-f6bcea418c40] succeeded in 0.014946014000088326s: None
+[INFO 2026-12-01 01:32:07 18] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:07 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:32:07 18] celery.app.trace Task users.tasks.send_email_task[a7e783f6-43ce-40aa-92f0-afd48b932d4b] succeeded in 0.009626856000068074s: None
+.[INFO 2026-12-01 01:32:11 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:32:11 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:32:11.321097+00:00
+[INFO 2026-12-01 01:32:11 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:32:11 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-12-01 01:32:11 18] django.request Forbidden (Permission denied): /admin/client_profile/otherstaffonboarding/270/change/
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 720, in wrapper
+    return self.admin_site.admin_view(view)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/core/admin_site.py", line 51, in audited_view
+    response = protected_view(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 192, in _view_wrapper
+    result = _process_exception(request, e)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 190, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/views/decorators/cache.py", line 80, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/sites.py", line 246, in inner
+    return view(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1988, in change_view
+    return self.changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/support/admin_history.py", line 63, in changeform_view
+    return super().changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 48, in _wrapper
+    return bound_method(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 192, in _view_wrapper
+    result = _process_exception(request, e)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 190, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1844, in changeform_view
+    return self._changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1895, in _changeform_view
+    self.save_model(request, new_object, form, not add)
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/admin.py", line 382, in save_model
+    super().save_model(request, obj, form, change)
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/admin_history.py", line 38, in save_model
+    require_admin_permission(request, f'{self.opts.app_label}.{"change" if change else "add"}_{self.opts.model_name}')
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/support/admin_history.py", line 39, in require_admin_permission
+    raise PermissionDenied("This platform administration permission is required.")
+django.core.exceptions.PermissionDenied: This platform administration permission is required.
+.[INFO 2026-12-01 01:32:14 18] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:32:14 18] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:32:14.539768+00:00
+[INFO 2026-12-01 01:32:14 18] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:32:14 18] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-12-01 01:32:14 18] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:32:14 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:32:14 18] celery.app.trace Task users.tasks.send_email_task[b8770498-19ed-4e7a-8e85-8d0eb7651dc1] succeeded in 0.008649079999486275s: None
+[WARNING 2026-12-01 01:32:14 18] django.request Forbidden (Permission denied): /admin/client_profile/otherstaffonboarding/271/change/
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 720, in wrapper
+    return self.admin_site.admin_view(view)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/core/admin_site.py", line 51, in audited_view
+    response = protected_view(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 192, in _view_wrapper
+    result = _process_exception(request, e)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 190, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/views/decorators/cache.py", line 80, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/sites.py", line 246, in inner
+    return view(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1988, in change_view
+    return self.changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/support/admin_history.py", line 63, in changeform_view
+    return super().changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 48, in _wrapper
+    return bound_method(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 192, in _view_wrapper
+    result = _process_exception(request, e)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/utils/decorators.py", line 190, in _view_wrapper
+    response = view_func(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1844, in changeform_view
+    return self._changeform_view(request, object_id, form_url, extra_context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/admin/options.py", line 1895, in _changeform_view
+    self.save_model(request, new_object, form, not add)
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/admin.py", line 382, in save_model
+    super().save_model(request, obj, form, change)
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/admin_history.py", line 47, in save_model
+    raise PermissionDenied('An erased account cannot receive new identity evidence.')
+django.core.exceptions.PermissionDenied: An erased account cannot receive new identity evidence.
+.........[INFO 2026-12-01 01:32:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=686 verified=True
+[INFO 2026-12-01 01:32:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=686 verified=False
+[INFO 2026-12-01 01:32:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=686 verified=False
+[INFO 2026-12-01 01:32:43 18] celery.app.trace Task notifications.tasks.deliver_alert_email_task[9fc6cf36-1e4c-4bf5-83c3-b3ee54ba6028] succeeded in 0.023309290999350196s: None
+[INFO 2026-12-01 01:32:43 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=686 verified=False
+[INFO 2026-12-01 01:32:43 18] celery.app.trace Task notifications.tasks.deliver_alert_email_task[a1a758f7-7af1-42e9-95f4-3e225bbc5321] succeeded in 0.020676426000136416s: None
+....[INFO 2026-12-01 01:32:54 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=691 verified=True
+.[INFO 2026-12-01 01:32:57 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=692 verified=True
+.....[INFO 2026-12-01 01:33:08 18] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:08 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:08 18] celery.app.trace Task users.tasks.send_email_task[dd00acf5-aa0f-438d-90a0-69f9fa4c9067] succeeded in 0.010625353999785148s: None
+[INFO 2026-12-01 01:33:08 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=696
+[INFO 2026-12-01 01:33:08 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=696 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:33:08 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=696
+[INFO 2026-12-01 01:33:08 18] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:08 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:08 18] celery.app.trace Task users.tasks.send_email_task[dc1fba99-8c29-4ea8-accf-a8fcb40a5892] succeeded in 0.009356823000416625s: None
+.[INFO 2026-12-01 01:33:12 18] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:12 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:12 18] celery.app.trace Task users.tasks.send_email_task[2efef843-46d1-4823-a8b4-75f6915bc821] succeeded in 0.009614008999960788s: None
+[INFO 2026-12-01 01:33:12 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=697
+[INFO 2026-12-01 01:33:12 18] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:12 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:12 18] celery.app.trace Task users.tasks.send_email_task[7b1221f8-6196-47e9-b1b2-076263152dc9] succeeded in 0.00742989199989097s: None
+.[INFO 2026-12-01 01:33:15 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=698
+[INFO 2026-12-01 01:33:15 18] onboarding.tasks [verify_ahpra_task] Parsed register page pk=698 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:33:15 18] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=698
+.[INFO 2026-12-01 01:33:18 18] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=699
+.[INFO 2026-12-01 01:33:21 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=700 verified=True
+.[INFO 2026-12-01 01:33:24 18] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:24 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:24 18] celery.app.trace Task users.tasks.send_email_task[7a4a0f4d-0bdd-4fc5-b1b6-fd9f34227c49] succeeded in 0.011111610999250843s: None
+[INFO 2026-12-01 01:33:24 18] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:24 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:24 18] celery.app.trace Task users.tasks.send_email_task[c8f83079-5a71-4ecd-8c53-70313030c373] succeeded in 0.009392001000378514s: None
+.[INFO 2026-12-01 01:33:27 18] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:27 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:27 18] celery.app.trace Task users.tasks.send_email_task[6b1998fb-0338-453e-a0b1-08d363596524] succeeded in 0.00933965999956854s: None
+[INFO 2026-12-01 01:33:27 18] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:33:27 18] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:33:27 18] celery.app.trace Task users.tasks.send_email_task[fa08d450-8cf5-4f04-8f8a-2a1f37a2616e] succeeded in 0.010041602999990573s: None
+.[INFO 2026-12-01 01:33:30 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=703 verified=True
+.[INFO 2026-12-01 01:33:32 18] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=704 verified=True
+......[WARNING 2026-12-01 01:33:40 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:33:43 18] django.request Forbidden: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:33:46 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:33:49 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:33:52 18] django.request Forbidden: /api/v1/pharmacist/onboarding/me/
+.[ERROR 2026-12-01 01:33:54 18] django.request Internal Server Error: /api/v1/pharmacist/onboarding/me/
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "users_user_email_key"
+DETAIL:  Key (email)=(char564@example.com) already exists.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/generics.py", line 262, in patch
+    return self.partial_update(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/mixins.py", line 82, in partial_update
+    return self.update(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/views.py", line 81, in update
+    self.perform_update(serializer)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/mixins.py", line 78, in perform_update
+    serializer.save()
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/serializers.py", line 65, in save
+    instance = super().save(**kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/serializers.py", line 205, in save
+    self.instance = self.update(self.instance, validated_data)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/test_profile_draft_postgres.py", line 102, in duplicate
+    User.objects.create(email=self.user.email, role='PHARMACIST')
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/auth/base_user.py", line 65, in save
+    super().save(*args, **kwargs)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 902, in save
+    self.save_base(
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 1008, in save_base
+    updated = self._save_table(
+              ^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 1169, in _save_table
+    results = self._do_insert(
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 1210, in _do_insert
+    return manager._insert(
+           ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/query.py", line 1873, in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/sql/compiler.py", line 1882, in execute_sql
+    cursor.execute(sql, params)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/utils.py", line 91, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+django.db.utils.IntegrityError: duplicate key value violates unique constraint "users_user_email_key"
+DETAIL:  Key (email)=(char564@example.com) already exists.
+................[WARNING 2026-12-01 01:34:09 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+.[WARNING 2026-12-01 01:34:12 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+...[WARNING 2026-12-01 01:34:21 18] django.request Forbidden: /api/v1/onboarding/submit-reference/[REDACTED]/
+........ss.[2026-12-01 01:34:30] WARNING: Register provider diagnostic suppressed.
+[WARNING 2026-12-01 01:34:30 18] scrapling Register provider diagnostic suppressed.
+.......................................[WARNING 2026-12-01 01:34:30 18] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+......
+----------------------------------------------------------------------
+Ran 416 tests in 196.347s
+
+OK (skipped=2)
+Preserving test database for alias 'default'...
+Hermetic provider guard: zero external call attempts
+waiting for server to shut down................ done
+server stopped

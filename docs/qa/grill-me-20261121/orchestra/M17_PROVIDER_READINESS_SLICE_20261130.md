@@ -1,5 +1,11 @@
 # M17 verification providers, security recheck and recovery preparation
 
+**Subsequent source correction:** the findings below describe the historical
+checkpoint. The [ON-P03 server-provider integration](ON_P03_SERVER_PROVIDER_INTEGRATION_20261130.md)
+now records the implemented Scrapling adapter and selected-source signup route,
+with source-specific tests and the remaining browser/deployment proof clearly
+separated. This original review is retained as provenance.
+
 This is isolated Package C preparation based on cumulative source
 `3bead1c194413e19ce1a244fef28bb653c8d378d`. It is not Full Senior Package
 Testing, final acceptance, a deployed staging result, or production approval.

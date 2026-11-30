@@ -1,0 +1,110 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_foundation ; fsync: on
+[INFO 2026-12-01 00:59:44 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 39 test(s).
+[INFO 2026-12-01 00:59:46 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 00:59:46 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 00:59:46 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 00:59:46 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 00:59:46 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 00:59:46 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+System check identified no issues (0 silenced).
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=8
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=8 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=8
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=8 verified=True
+.[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=9
+.....................[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=14 type= status= has_expiry=False
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=14 verified=False
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=14 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=14 verified=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=14 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=14 verified=False
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=14 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=14 verified=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=14 type=General status= has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=14 verified=False
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=14 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=14
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=14 verified=True
+.[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=OtherStaffOnboarding pk=1
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=1 type=Provisional status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=1
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OtherStaffOnboarding pk=1 verified=True
+.[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=16
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Invalid AHPRA registration number format pk=16
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=16 verified=False
+.[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=17
+[ERROR 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] AHPRA lookup failed for pk=17 error_type=RuntimeError
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/tasks.py", line 377, in verify_ahpra_task
+    ahpra_lookup(full_ahpra_number, output_html, api_key=settings.SCRAPINGBEE_API_KEY)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1204, in _execute_mock_call
+    result = effect(*args, **kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/onboarding/test_ahpra_core.py", line 450, in failing_lookup
+    raise RuntimeError("ScrapingBee unavailable")
+RuntimeError: RuntimeError (details redacted)
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=17 verified=False
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=17
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=17 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=17
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=17 verified=True
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=17
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] SKIPPING: verification for pk=17 already has a result for this number.
+.[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=OtherStaffOnboarding pk=2
+[INFO 2026-12-01 00:59:47 17] onboarding.tasks [AHPRA TASK] Student role pk=2: register lookup not applicable
+[INFO 2026-12-01 00:59:47 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for OtherStaffOnboarding pk=2 verified=False
+..[INFO 2026-12-01 00:59:47 17] onboarding.tasks [VERIFY ABN TASK] model=OtherStaffOnboarding pk=4
+.[INFO 2026-12-01 00:59:47 17] onboarding.tasks [VERIFY FILEFIELD TASK] model=OtherStaffOnboarding, pk=5, field=certificate
+...[INFO 2026-12-01 00:59:48 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=OtherStaffOnboarding pk=8
+..[INFO 2026-12-01 00:59:48 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 00:59:48 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 00:59:48 17] celery.app.trace Task users.tasks.send_email_task[01a4174f-a9cf-469e-91c3-e878ff3b8927] succeeded in 0.03406819100018765s: None
+[INFO 2026-12-01 00:59:48 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=19
+[INFO 2026-12-01 00:59:48 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=19 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:48 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=19
+[INFO 2026-12-01 00:59:48 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 00:59:48 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 00:59:48 17] celery.app.trace Task users.tasks.send_email_task[8d1bc2f1-555f-4080-9de4-b27409e91062] succeeded in 0.014903930999935255s: None
+.[INFO 2026-12-01 00:59:51 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 00:59:51 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 00:59:51 17] celery.app.trace Task users.tasks.send_email_task[18aee540-f6e7-4355-b496-cabb2dd4958a] succeeded in 0.011920612999347213s: None
+[INFO 2026-12-01 00:59:51 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=20
+[INFO 2026-12-01 00:59:51 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 00:59:51 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 00:59:51 17] celery.app.trace Task users.tasks.send_email_task[50823c4e-5511-4669-b529-3370966035e7] succeeded in 0.008636092999950051s: None
+.[INFO 2026-12-01 00:59:53 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=21
+[INFO 2026-12-01 00:59:54 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=21 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 00:59:54 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=21
+.[INFO 2026-12-01 00:59:56 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacistOnboarding pk=22
+.[INFO 2026-12-01 00:59:58 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 00:59:58 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 00:59:58 17] celery.app.trace Task users.tasks.send_email_task[a75e7454-13b0-469d-b740-2dcc37ec53f6] succeeded in 0.01097907299936196s: None
+[INFO 2026-12-01 00:59:58 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 00:59:58 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 00:59:58 17] celery.app.trace Task users.tasks.send_email_task[42929a9f-e35d-41ca-a605-879c162b2a94] succeeded in 0.00776334600050177s: None
+.
+----------------------------------------------------------------------
+Ran 39 tests in 14.932s
+
+OK
+Preserving test database for alias 'default'...
+waiting for server to shut down..... done
+server stopped

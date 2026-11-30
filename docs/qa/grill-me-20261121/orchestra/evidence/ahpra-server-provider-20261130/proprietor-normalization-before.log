@@ -1,0 +1,46 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_foundation ; fsync: on
+[INFO 2026-12-01 01:04:01 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 1 test(s).
+[INFO 2026-12-01 01:04:03 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:04:04 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:04:04 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:04:04 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:04:04 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:04:04 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+System check identified no issues (0 silenced).
+[INFO 2026-12-01 01:04:04 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=1
+F[INFO 2026-12-01 01:04:04 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=1
+F[INFO 2026-12-01 01:04:04 17] onboarding.tasks [AHPRA TASK] Starting AHPRA lookup model=PharmacyProprietor pk=1
+[INFO 2026-12-01 01:04:04 17] onboarding.tasks [verify_ahpra_task] Parsed register page pk=1 type=General status=Registered has_expiry=True
+[INFO 2026-12-01 01:04:04 17] onboarding.tasks [verify_ahpra_task] Evaluation outcome: verified pk=1
+
+======================================================================
+FAIL: test_server_job_accepts_equivalent_number_format_with_the_exact_request_timestamp (organizations.test_proprietor_verification.ProprietorVerificationTests.test_server_job_accepts_equivalent_number_format_with_the_exact_request_timestamp) (number='1234567')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/organizations/test_proprietor_verification.py", line 271, in test_server_job_accepts_equivalent_number_format_with_the_exact_request_timestamp
+    lookup.assert_called_once()
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 928, in assert_called_once
+    raise AssertionError(msg)
+AssertionError: Expected 'ahpra_lookup' to have been called once. Called 0 times.
+
+======================================================================
+FAIL: test_server_job_accepts_equivalent_number_format_with_the_exact_request_timestamp (organizations.test_proprietor_verification.ProprietorVerificationTests.test_server_job_accepts_equivalent_number_format_with_the_exact_request_timestamp) (number='pha 000-1234567')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/provider-work/backend/organizations/test_proprietor_verification.py", line 271, in test_server_job_accepts_equivalent_number_format_with_the_exact_request_timestamp
+    lookup.assert_called_once()
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 928, in assert_called_once
+    raise AssertionError(msg)
+AssertionError: Expected 'ahpra_lookup' to have been called once. Called 0 times.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.149s
+
+FAILED (failures=2)
+Preserving test database for alias 'default'...
+waiting for server to shut down.... done
+server stopped
