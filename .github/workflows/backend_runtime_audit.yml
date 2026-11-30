@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false
       - name: Build backend from the supported repository-root context
         run: docker build --file "backend/${{ matrix.dockerfile }}" --tag runtime-smoke .
-      - name: Verify installed graph, application startup and actual PDF rendering
+      - name: Verify installed graph, startup, PDF rendering and synthetic browser
         run: |
           source_mount=()
           if [ "${{ matrix.dockerfile }}" = "Dockerfile.dev" ]; then
@@ -138,5 +138,8 @@ jobs:
               python -c "from core.asgi import application; assert application is not None"
               python manage.py check --settings=core.contract_test_settings
               python manage.py test core.test_runtime_contract core.test_pdf_rendering_contract \
+                --settings=core.contract_test_settings --verbosity=2 --noinput
+              AHPRA_SOURCE=scrapling CT_AHPRA_BROWSER_TEST=1 python manage.py test \
+                onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests \
                 --settings=core.contract_test_settings --verbosity=2 --noinput
             '

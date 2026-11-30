@@ -54,3 +54,12 @@ The backend import graph retains 133 module-level edges and 65 delayed edges;
 the existing cycle allowance remains zero direct and 36 combined cyclic edges.
 The runtime ledger records the new source locations without increasing that
 allowance. All final published-head acceptance remains pending.
+
+The explicit provider handover cohort is also registered in both PostgreSQL
+gates. Both production and development container runtime jobs additionally run
+the existing two real SDK/browser controls with `CT_AHPRA_BROWSER_TEST=1`.
+Those controls intercept every request with synthetic HTML and exercise the
+installed browser path, operating-system dependencies and container user's
+permissions. They do not query a real practitioner or establish live-register
+acceptance. Hosted execution remains required; the local environment could not
+download the official browser archive because its CDN returned 403.
