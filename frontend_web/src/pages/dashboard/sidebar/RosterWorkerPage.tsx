@@ -56,6 +56,7 @@ import {
 import RosterWorkerDialogs from './RosterWorkerDialogs';
 import RosterWorkerAgenda from '../../../components/roster/RosterWorkerAgenda';
 import RosterWorkerAcknowledgements from '../../../components/roster/RosterWorkerAcknowledgements';
+import PharmacyUnavailability from '../../../features/workforce/PharmacyUnavailability';
 import PageHeader from '../../../components/ui/PageHeader';
 import DashboardContentState from '../../../components/dashboard/DashboardContentState';
 import { CalendarDays } from 'lucide-react';
@@ -772,6 +773,7 @@ const handleSubmitLeaveRequest = async () => {
         {pharmacies.map(p => <Tab key={p.id} label={p.name} value={p.id} />)}
       </Tabs>
       <RosterWorkerAcknowledgements pharmacyId={selectedPharmacyId} calendarDate={calendarDate} />
+      <PharmacyUnavailability key={`${currentUserId}:${selectedPharmacyId}`} pharmacyId={selectedPharmacyId} />
       <Box sx={{ display: { xs: 'block', md: 'none' }, mb: 2.5 }}>
         <ToggleButtonGroup fullWidth exclusive size="small" value={mobileRosterView} onChange={(_, next: 'AGENDA' | 'CALENDAR' | null) => { if (next) setMobileRosterView(next); }} aria-label="Choose roster view" sx={{ bgcolor: 'var(--ct-subtle-bg)', borderRadius: '10px', p: 0.5, '& .MuiToggleButton-root': { flex: 1, minHeight: 44, border: 0, borderRadius: '8px !important', fontWeight: 600, textTransform: 'none', color: 'var(--ct-text-secondary)', '&.Mui-selected': { bgcolor: 'var(--ct-surface-bg)', color: 'var(--ct-accent-strong)', boxShadow: '0 2px 8px rgba(6,18,58,.08)' } } }}>
           <ToggleButton value="AGENDA">My agenda</ToggleButton>

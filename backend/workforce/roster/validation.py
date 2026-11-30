@@ -6,7 +6,7 @@ from django.db.models import Q
 
 from memberships.models import Membership
 from shifts.models import ShiftSlotAssignment
-from talent.models import UserAvailability
+from talent.models import PharmacyUnavailability, UserAvailability
 from organizations.timezone import get_booking_timezone
 from users.presentation import user_display_name
 
@@ -85,4 +85,19 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
     ) for av in applicable):
         warnings.append({"type": "AVAILABILITY_CONFLICT", "user_id": worker.pk, "date": str(work_date),
                          "message": f"Shift is outside worker {name}'s declared availability."})
+
+    # A negative preference wins over a positive recurring pattern for this
+    # pharmacy only. It remains a planning warning, never approved leave or an
+    # automatic cancellation/change to an existing roster assignment.
+    for block in PharmacyUnavailability.objects.filter(
+        user=worker, pharmacy=pharmacy,
+        date__range=(work_date - timedelta(days=1), work_date + timedelta(days=1)),
+    ):
+        block_start, block_end = work_interval(pharmacy, block.date, block.start_time, block.end_time)
+        if start < block_end and block_start < end:
+            warnings.append({
+                "type": "PHARMACY_UNAVAILABILITY", "user_id": worker.pk, "date": str(work_date),
+                "message": f"Worker {name} has marked unavailable time at this pharmacy overlapping this shift.",
+                "start_at": block_start.isoformat(), "end_at": block_end.isoformat(),
+            })
     return errors, warnings

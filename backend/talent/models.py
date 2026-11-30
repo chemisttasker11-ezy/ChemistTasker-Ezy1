@@ -230,6 +230,30 @@ class UserAvailability(models.Model):
         return f"{self.user.username} available {times} on {self.date}"
 
 
+class PharmacyUnavailability(models.Model):
+    """An own-team planning preference, separate from leave and public availability."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    is_all_day = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['date', 'start_time', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'pharmacy', 'date', 'start_time', 'end_time', 'is_all_day'],
+                name='talent_pharmacy_unavailable_unique',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['pharmacy', 'user', 'date'], name='talent_unavailable_scope_date'),
+        ]
+
+
 class SavedProfessionalContact(models.Model):
     """Private account-scoped bookmark of a public talent/org identity; never a membership."""
     class Kind(models.TextChoices):
