@@ -1,8 +1,9 @@
 from django.core.exceptions import PermissionDenied
+from access_control.admin_roles import can_use_admin_authority
 
 
 def _is_owner_or_superuser(user, pharmacy) -> bool:
-    if not user or not getattr(user, "is_active", False) or not pharmacy:
+    if not can_use_admin_authority(user) or not pharmacy:
         return False
     if getattr(user, "is_superuser", False):
         return True
@@ -35,7 +36,7 @@ def _org_has_capability(user, pharmacy, capability: str) -> bool:
 
 
 def can_manage_roster_pharmacy(user, pharmacy) -> bool:
-    if not user or not getattr(user, "is_active", False):
+    if not can_use_admin_authority(user):
         return False
     if _is_owner_or_superuser(user, pharmacy):
         return True
@@ -49,7 +50,7 @@ def can_manage_roster_pharmacy(user, pharmacy) -> bool:
 
 
 def can_manage_staff_pharmacy(user, pharmacy) -> bool:
-    if not user or not getattr(user, "is_active", False):
+    if not can_use_admin_authority(user):
         return False
     if _is_owner_or_superuser(user, pharmacy):
         return True

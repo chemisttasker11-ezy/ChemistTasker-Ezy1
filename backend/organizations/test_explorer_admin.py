@@ -115,8 +115,8 @@ class ExplorerPharmacyAdminTests(TestCase):
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             response = client_for(self.explorer).post("/api/v1/pharmacies/",
                 {"name": "Forbidden explorer pharmacy", "abn": "51824753556"}, format="json")
-        self.assertEqual(response.status_code, 400, response.content)
-        self.assertEqual(response.json()["detail"], MESSAGE)
+        # Runtime organization authority is refused before entering creation.
+        self.assertEqual(response.status_code, 403, response.content)
         self.assertEqual(Pharmacy.objects.count(), before)
         self.assertFalse(Membership.objects.filter(user=self.explorer).exists())
         self.assertFalse(PharmacyAdmin.objects.filter(user=self.explorer).exists())
