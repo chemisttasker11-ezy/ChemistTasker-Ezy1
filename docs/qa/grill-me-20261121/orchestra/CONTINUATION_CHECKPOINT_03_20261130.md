@@ -1,3 +1,5 @@
+> Historical checkpoint: see [Continuation checkpoint 04](CONTINUATION_CHECKPOINT_04_20261130.md) and [owner-answer delta](OWNER_TRACE_DELTA_20261130.md) for the current integration and remaining work. The original evidence below is retained.
+
 # Continuation checkpoint03 — 30 November2026
 
 The recovered project continues on the existing PackageB branch and PR280, stacked on the fixed PackageA base5caa191b. Completed prior source through local3b40ba43 is published as1fa313a5 with identical tree31bb3395. Publication03 records the equivalent API-created commit mappings; no history was force-pushed.

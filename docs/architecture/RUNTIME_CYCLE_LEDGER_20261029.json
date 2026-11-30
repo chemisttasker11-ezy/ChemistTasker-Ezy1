@@ -1730,6 +1730,12 @@
           "kind": "module"
         },
         {
+          "path": "workforce/correction_context.py",
+          "line": 8,
+          "import": "attendance.models",
+          "kind": "module"
+        },
+        {
           "path": "workforce/rostered_recovery.py",
           "line": 19,
           "import": "attendance.approvals",

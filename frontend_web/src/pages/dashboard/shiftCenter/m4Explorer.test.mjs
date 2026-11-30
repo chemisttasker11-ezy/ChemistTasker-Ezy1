@@ -48,6 +48,11 @@ function createHost(apiOverrides = {}) {
         state[index] = typeof update === 'function' ? update(state[index]) : update;
       }];
     },
+    useRef(initial) {
+      const index = stateIndex++;
+      if (!(index in state)) state[index] = { current: initial };
+      return state[index];
+    },
     useMemo(fn) { stateIndex++; return fn(); },
     useCallback(fn) { stateIndex++; return fn; },
     useEffect(fn) { stateIndex++; effects.push(fn); },

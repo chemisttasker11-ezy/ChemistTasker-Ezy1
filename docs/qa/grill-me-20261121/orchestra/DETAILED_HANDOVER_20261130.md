@@ -1,3 +1,5 @@
+> Historical checkpoint: see [Continuation checkpoint 04](CONTINUATION_CHECKPOINT_04_20261130.md) and [owner-answer delta](OWNER_TRACE_DELTA_20261130.md) for the current integration and remaining work. The original evidence below is retained.
+
 # Detailed Package A+B engineering handover — 30 November 2026
 
 ## 1. Current candidate and publication state
