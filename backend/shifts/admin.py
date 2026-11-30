@@ -1,5 +1,6 @@
 """Django admin for the shifts app (moved from client_profile/admin.py)."""
 from django.contrib import admin
+from shifts import cancellation_admin  # Register the canonical read-only support queue.
 from shifts.models import (
     Shift,
     ShiftCounterOffer,

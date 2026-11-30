@@ -1,0 +1,11 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p>Case {{ original.pk }} · {{ original.get_kind_display }} · {{ original.get_state_display }}</p>
+<p>Review the retained booking, both parties' responses, and any authorized evidence before recording a decision. The cancellation service enforces the no-show response window and financial safeguards.</p>
+<p><a href="{{ case_url }}">Return to case history</a></p>
+<form method="post">{% csrf_token %}
+  {{ form.as_p }}
+  <div class="submit-row"><input type="submit" value="Record reviewed decision" class="default"></div>
+</form>
+{% endblock %}
