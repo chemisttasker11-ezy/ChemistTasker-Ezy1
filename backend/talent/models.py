@@ -4,6 +4,7 @@ from django.conf import settings
 from datetime import date, timedelta
 from calendar import monthrange
 from django.utils import timezone
+from talent.post_views import TalentPostView  # model discovery; domain-owned implementation
 
 
 def explorer_post_upload_path(instance, filename):
