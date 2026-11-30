@@ -613,12 +613,13 @@ const router = createBrowserRouter([
           { index: true, element: <OverviewPageStaff /> },
           { path: 'overview', element: <OverviewPageStaff /> },
           { path: 'onboarding', element: <ExplorerOnboardingV2Layout /> },
+          { path: 'memberships', element: <ManageMembershipsPage /> },
           {
             path: 'shifts',
             children: [
               { index: true, element: <PublicShiftsPage /> },
               { path: 'public', element: <PublicShiftsPage /> },
-              { path: 'community', element: <CommunityShiftsPage /> },
+              { path: 'community', element: <ExplorerShiftBoardRedirect /> },
               { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
               { path: ':id', element: <WorkerShiftDetailPage /> },

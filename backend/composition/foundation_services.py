@@ -21,6 +21,8 @@ from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services, alerts as reward_alerts
 from onboarding import credential_alerts
+from onboarding.services import upgrade as onboarding_upgrade
+from memberships.upgrade_port import ExplorerUpgradeServices, configure_explorer_upgrade_services
 from onboarding.credential_scope_port import CredentialNoticeScopes, configure_credential_notice_scopes
 from composition import credential_scopes
 from ratings import private_blocks as rating_private_blocks
@@ -65,6 +67,10 @@ def configure_foundation_services():
         configure_alert_content(kind, _live(correction_notices, 'correction_notice_content'))
         configure_alert_delivery_policy(kind, _live(correction_notices, 'authorize_correction_notice'))
     configure_personal_work_calendar(_live(workforce_personal_calendar, 'own_work_calendar'))
+    configure_explorer_upgrade_services(ExplorerUpgradeServices(
+        upgrade_newcomer=_live(onboarding_upgrade, 'upgrade_newcomer'),
+        connected_profile=_live(onboarding_upgrade, 'connected_profile'),
+    ))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),

@@ -37,6 +37,7 @@ type Membership = {
   capabilities?: string[];
   status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'LEFT';
   expired_invite_application_token?: string | null;
+  explorer_upgrade?: { target_account_role: string; notice: string; token: string | null; requires_consent: boolean } | null;
   pharmacy_detail?: {
     name?: string;
     suburb?: string | null;
@@ -86,6 +87,7 @@ export default function ManageMembershipsScreen() {
   const [actingKey, setActingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [quitTarget, setQuitTarget] = useState<Membership | null>(null);
+  const [upgradeTarget, setUpgradeTarget] = useState<Membership | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useUnsavedChangesGuard(null, {
@@ -133,24 +135,35 @@ export default function ManageMembershipsScreen() {
     setError(null);
     setActingKey(null);
     setQuitTarget(null);
+    setUpgradeTarget(null);
     setToast(null);
     actionBusyRef.current = false;
     void loadMemberships();
     return () => { generationRef.current += 1; actionBusyRef.current = false; };
   }, [loadMemberships, user?.id]);
 
-  const runAction = async (membership: Membership, action: 'accept' | 'reject' | 'quit') => {
+  const runAction = async (membership: Membership, action: 'accept' | 'reject' | 'quit', consent = false) => {
     if (actionBusyRef.current) return;
+    const upgrade = membership.explorer_upgrade;
+    if (action === 'accept' && upgrade?.requires_consent && !consent) { setUpgradeTarget(membership); return; }
     const requestedAccount = currentAccountRef.current;
     if (requestedAccount == null || requestedAccount !== (user?.id ?? null)) return;
     actionBusyRef.current = true;
     setActingKey(`membership-${membership.id}`);
     try {
-      await respondToMyMembership(membership.id, action);
+      await respondToMyMembership(membership.id, action, consent && upgrade?.token
+        ? { acceptUpgrade: true, consentToken: upgrade.token } : undefined);
       if (currentAccountRef.current !== requestedAccount) return;
+      if (consent && action === 'accept') {
+        await refreshUser();
+        if (currentAccountRef.current !== requestedAccount) return;
+        router.replace((upgrade?.target_account_role === 'PHARMACIST' ? '/pharmacist/profile' : '/otherstaff/profile') as Href);
+        return;
+      }
       await Promise.all([loadMemberships(), refreshUser(), refreshAhpra()]);
       if (currentAccountRef.current !== requestedAccount) return;
       setQuitTarget(null);
+      setUpgradeTarget(null);
       setToast(
         action === 'quit'
           ? 'Membership left.'
@@ -291,6 +304,16 @@ export default function ManageMembershipsScreen() {
         })}
       </ScrollView>
       <Portal>
+        <Modal visible={Boolean(upgradeTarget)} onDismiss={() => { if (!actingKey) setUpgradeTarget(null); }}
+          contentContainerStyle={[styles.modal, { backgroundColor: theme.colors.surface }]}>
+          <Text variant="titleLarge" style={styles.modalTitle}>Upgrade and join this pharmacy?</Text>
+          <Text style={styles.modalBody}>{upgradeTarget?.explorer_upgrade?.notice}</Text>
+          <View style={styles.modalActions}>
+            <Button disabled={Boolean(actingKey)} onPress={() => setUpgradeTarget(null)}>Keep current account</Button>
+            <Button mode="contained" loading={Boolean(actingKey)} disabled={Boolean(actingKey) || !upgradeTarget?.explorer_upgrade?.token}
+              onPress={() => upgradeTarget && runAction(upgradeTarget, 'accept', true)}>Agree, upgrade and join</Button>
+          </View>
+        </Modal>
         <Modal
           visible={Boolean(quitTarget)}
           onDismiss={() => {

@@ -414,6 +414,9 @@ class MembershipApplicationViewSet(mixins.ListModelMixin,
         return Response(body, status=200)
 
 
+from memberships.explorer_upgrade import accept_explorer_upgrade
+
+
 class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = MembershipSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -438,6 +441,8 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
             if PharmacyAdmin.objects.filter(membership=membership).exists():
                 validate_admin_user_for_api(membership.user)
             if membership.status != Membership.Status.PENDING:
+                if accept_explorer_upgrade(membership, request.data):
+                    return Response(self.get_serializer(membership).data)
                 return Response({'detail': 'Only pending invitations can be accepted.'}, status=status.HTTP_400_BAD_REQUEST)
             if direct_invite_expired(membership, timezone.now()):
                 return Response({'detail': 'This invitation has expired.', 'code': 'invitation_expired'},
@@ -448,6 +453,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
                     {'detail': f'You already belong to {MAX_ACTIVE_PHARMACY_MEMBERSHIPS} pharmacies.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            accept_explorer_upgrade(membership, request.data)
             membership.status = Membership.Status.ACCEPTED
             membership.is_active = True
             membership.responded_at = timezone.now()

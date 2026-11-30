@@ -527,9 +527,9 @@ export function getExplorerNav(_progress_percent: number, hasUnreadMessages: boo
       icon: <Briefcase />,
       children: [
         { segment: 'public', title: 'Public Shifts', icon: <Globe /> },
-        { segment: 'community', title: 'Community Shifts', icon: <Users /> },
       ],
     },
+    { segment: 'dashboard/explorer/memberships', title: 'Memberships', icon: <Users /> },
     { segment: 'dashboard/explorer/interests', title: 'Talent Hub', icon: <UserSearch /> },
     { kind: 'divider' as const },
     { kind: 'header' as const, title: 'Learning & Community' },
