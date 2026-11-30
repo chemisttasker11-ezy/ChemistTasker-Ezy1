@@ -51,3 +51,42 @@ class AdminAction(models.Model):
 
     def __str__(self):
         return f"{self.operation} ({self.response_status})"
+
+
+class DomainAction(models.Model):
+    """Permanent minimal facts about an authorized domain action.
+
+    No cascade foreign keys, document bodies, contact details or provider tokens.
+    Native domain histories remain authoritative; this records actual admin
+    adapters, not a second lifecycle, booking or financial state machine.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event_key = models.CharField(max_length=160, unique=True)
+    occurred_at = models.DateTimeField(default=timezone.now, editable=False, db_index=True)
+    actor_reference = models.CharField(max_length=64)
+    category = models.CharField(max_length=32, db_index=True)
+    operation = models.CharField(max_length=80)
+    reason_code = models.CharField(max_length=48)
+    target_type = models.CharField(max_length=100)
+    target_reference = models.CharField(max_length=64)
+    subject_references = models.JSONField(default=list)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    changed_fields = models.JSONField(default=list)
+
+    objects = AppendOnlyActions.as_manager()
+
+    class Meta:
+        ordering = ("occurred_at", "id")
+        default_permissions = ("view",)
+        permissions = (("export_domainaction", "Export affected account case history"),)
+        indexes = [models.Index(fields=("target_type", "target_reference"), name="support_domain_case_idx")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding or kwargs.get("force_update"):
+            raise ValueError("Administration history cannot be changed.")
+        kwargs["force_insert"] = True
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Administration history cannot be deleted.")

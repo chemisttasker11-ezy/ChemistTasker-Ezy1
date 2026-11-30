@@ -43,6 +43,12 @@ def profile_fixture():
     return PharmacistOnboarding.objects.create(user=user, ahpra_number=NUMBER)
 
 
+def admin_review_request():
+    # Manual review is an authorized platform action, never a worker self-approval.
+    return SimpleNamespace(user=make_user('OWNER', is_staff=True, is_superuser=True),
+                           POST={'history_reason': 'EVIDENCE_REVIEW'})
+
+
 def check_fixture(profile, **kwargs):
     return AhpraCheck.objects.create(model_name='PharmacistOnboarding', object_pk=profile.pk,
                                      registration_number=NUMBER, reason='onboarding', **kwargs)
@@ -385,7 +391,7 @@ class DesktopTests(TestCase):
     def test_admin_actions(self):
         check = check_fixture(self.profile)
         admin = AhpraCheckAdmin(AhpraCheck, AdminSite())
-        request = SimpleNamespace(user=self.profile.user)
+        request = admin_review_request()
         for action, expected in [(admin.mark_verified, True), (admin.mark_rejected, False)]:
             action(request, AhpraCheck.objects.filter(pk=check.pk))
             check.refresh_from_db()

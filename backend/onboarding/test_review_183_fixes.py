@@ -12,7 +12,7 @@ from client_profile.characterization_support import client_for, make_assignment,
 from memberships.models import Membership
 from onboarding.admin import AhpraCheckAdmin
 from onboarding.models import AhpraCheck
-from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, check_fixture, profile_fixture, result
+from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, admin_review_request, check_fixture, profile_fixture, result
 from onboarding.verification.desktop import apply_ahpra_result, claim_checks, enqueue_check, handle_verifier_result
 from onboarding.verification.state import ahpra_frozen, ahpra_state, queue_public_recheck, require_public_ahpra
 from shifts.access import ShiftActionRefused
@@ -100,7 +100,7 @@ class Review183FixTests(TestCase):
         check = check_fixture(self.profile, status='done', outcome='verified', completed_at=timezone.now(),
                               register_data={'registration_status': 'Registered', 'registration_type': 'General'})
         AhpraCheckAdmin(AhpraCheck, AdminSite()).mark_rejected(
-            SimpleNamespace(user=self.profile.user), AhpraCheck.objects.filter(pk=check.pk))
+            admin_review_request(), AhpraCheck.objects.filter(pk=check.pk))
 
     def test_admin_rejection_is_sticky_until_admin_verifies(self):
         self.reject()
@@ -113,7 +113,7 @@ class Review183FixTests(TestCase):
                 self.assertEqual(ahpra_state(self.profile)['state'], 'rejected')
                 self.assertFalse(self.profile.ahpra_verified or self.profile.verified)
         AhpraCheckAdmin(AhpraCheck, AdminSite()).mark_verified(
-            SimpleNamespace(user=self.profile.user), AhpraCheck.objects.filter(pk=check.pk))
+            admin_review_request(), AhpraCheck.objects.filter(pk=check.pk))
         self.profile.refresh_from_db()
         self.assertEqual(ahpra_state(self.profile)['state'], 'ok')
         self.assertTrue(self.profile.ahpra_verified)
