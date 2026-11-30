@@ -1,5 +1,6 @@
 from __future__ import annotations
 from organizations.feature_port import pharmacy_features
+from access_control.admin_roles import can_use_admin_authority
 
 from typing import Iterable, Optional
 
@@ -19,8 +20,7 @@ CAPABILITY_MANAGE_COMMS = PharmacyAdmin.CAPABILITY_MANAGE_COMMS
 
 
 def _is_active_actor(user) -> bool:
-    return bool(user and getattr(user, "is_authenticated", False)
-                and getattr(user, "is_active", False))
+    return can_use_admin_authority(user)
 
 
 def admin_assignments_for(user) -> QuerySet[PharmacyAdmin]:

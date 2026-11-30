@@ -76,12 +76,14 @@ export {
   getOnboardingDetail,
   recheckAhpra,
   updateOnboardingForm,
+  getRefereeRequest,
   submitRefereeResponse,
   refereeRejectByToken,
   getExplorerOnboardingProfile,
   updateExplorerOnboardingProfile,
   createExplorerOnboardingProfile,
 } from './domains/onboarding/api';
+export type { RefereeRequestContext, RefereeResponseInput } from './domains/onboarding/referees';
 export {
   postLifecycle,
   calculateShiftRates,

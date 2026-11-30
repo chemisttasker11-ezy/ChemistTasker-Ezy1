@@ -1,3 +1,4 @@
+from access_control.admin_roles import can_use_admin_authority
 from rest_framework.permissions import BasePermission
 from .models import OrganizationMembership
 from rest_framework import permissions
@@ -16,7 +17,7 @@ class OrganizationRolePermission(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        if not user or not user.is_authenticated:
+        if not can_use_admin_authority(user):
             return False
 
         # Get the list of roles this view requires
@@ -48,7 +49,7 @@ class AuthenticatedOrganizationMember(BasePermission):
 
     def has_permission(self, request, view):
         user = request.user
-        if not user or not user.is_authenticated:
+        if not can_use_admin_authority(user):
             return False
         return OrganizationMembership.objects.filter(user=user).exists()
 

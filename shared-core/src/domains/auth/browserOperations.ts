@@ -15,6 +15,7 @@ import type { Collection } from '../../contracts/common';
 import { SESSION_SECURITY_ROUTES } from './sessionSecurity';
 import type { CompleteTwoFactorLogin, EmailCodeSent, LoginCredentials, LoginSession } from './sessionSecurity';
 import { logoutSession } from './api';
+import { parseRefereeRequestContext, refereePathToken, refereeUsesAccount } from '../onboarding/referees';
 import { browserSessionIsSignedOut, createBrowserLogoutQueue, withBrowserSessionLock } from './browserSession';
 
 export type BrowserIdentityTransport = { baseUrl: string; fetchImpl?: typeof fetch };
@@ -127,12 +128,29 @@ export async function browserRequestPasswordReset(options: BrowserIdentityTransp
 export async function browserSubmitReferee(
   options: BrowserIdentityTransport, invitationToken: string, payload: unknown,
 ) {
-  return client(options).post(API_ENDPOINTS.submitRefereeResponse(invitationToken), payload as object, publicRequest);
+  const account = refereeUsesAccount(invitationToken);
+  const csrf = account ? await browserCsrfToken(options) : undefined;
+  return client(options, account ? 'include' : 'omit').post(
+    API_ENDPOINTS.submitRefereeResponse(refereePathToken(invitationToken)), payload as object,
+    { ...publicRequest, ...(csrf ? { headers: { ...browserLabel, 'X-CSRFToken': csrf } } : {}) },
+  );
+}
+export async function browserGetRefereeRequest(options: BrowserIdentityTransport, invitationToken: string) {
+  const account = refereeUsesAccount(invitationToken);
+  return parseRefereeRequestContext(await client(options, account ? 'include' : 'omit').get(
+    API_ENDPOINTS.submitRefereeResponse(refereePathToken(invitationToken)), undefined,
+    { ...publicRequest, cache: 'no-store' },
+  ));
 }
 export async function browserRejectReferee(
   options: BrowserIdentityTransport, invitationToken: string,
 ): Promise<{ message?: string }> {
-  return client(options).post(API_ENDPOINTS.refereeRejectByToken(invitationToken), undefined, publicRequest);
+  const account = refereeUsesAccount(invitationToken);
+  const csrf = account ? await browserCsrfToken(options) : undefined;
+  return client(options, account ? 'include' : 'omit').post(
+    API_ENDPOINTS.refereeRejectByToken(refereePathToken(invitationToken)), undefined,
+    { ...publicRequest, ...(csrf ? { headers: { ...browserLabel, 'X-CSRFToken': csrf } } : {}) },
+  );
 }
 export async function browserMagicMembershipInfo<T>(
   options: BrowserIdentityTransport, invitationToken: string,

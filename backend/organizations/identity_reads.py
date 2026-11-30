@@ -1,4 +1,5 @@
 """Organization-owned selectors for identity payloads and form validation."""
+from access_control.admin_roles import can_use_admin_authority
 from organizations.access import admin_assignments_for  # canonical permission-filtered selector
 from organizations.models import Organization, Pharmacy, PharmacyAdmin
 from users.org_roles import membership_has_org_wide_scope
@@ -25,7 +26,7 @@ def owned_pharmacies(user):
 
 
 def visible_pharmacies_for_membership(membership):
-    if not membership:
+    if not membership or not can_use_admin_authority(membership.user):
         return Pharmacy.objects.none()
 
     if membership_has_org_wide_scope(membership):
@@ -39,6 +40,8 @@ def visible_pharmacies_for_membership(membership):
 
 def manager_dashboard_pharmacy_id(user):
     """Navigation keeps its original active-assignment ordering, independent of action authority."""
+    if not can_use_admin_authority(user):
+        return None
     return (
         PharmacyAdmin.objects.filter(user=user, is_active=True)
         .order_by("id")

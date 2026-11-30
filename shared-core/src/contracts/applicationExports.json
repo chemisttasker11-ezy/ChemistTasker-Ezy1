@@ -518,5 +518,7 @@
   "previewShiftPostingFee": "domains/billing/api.ts",
   "offerRequirements": "domains/shifts/api.ts",
   "postLifecycle": "domains/shifts/api.ts",
-  "bookingNotes": "domains/shifts/api.ts"
+  "bookingNotes": "domains/shifts/api.ts",
+  "getRefereeRequest": "domains/onboarding/api.ts",
+  "browserGetRefereeRequest": "domains/auth/browserOperations.ts"
 }

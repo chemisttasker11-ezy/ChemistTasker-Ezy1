@@ -1,6 +1,6 @@
 """Organisation API: organisations, pharmacies, chains and pharmacy admins."""
 from organizations.feature_port import pharmacy_features
-from access_control.admin_roles import validate_admin_user_for_api
+from access_control.admin_roles import can_use_admin_authority, validate_admin_user_for_api
 from infrastructure.request_fingerprint import request_fingerprint
 
 from rest_framework import permissions, serializers, status, viewsets
@@ -66,6 +66,11 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         self.required_roles = list(ORG_WIDE_ADMIN_ROLES)
         return [permissions.IsAuthenticated(), OrganizationRolePermission()]
 
+    def check_permissions(self, request):
+        super().check_permissions(request)
+        if self.action not in ('list', 'retrieve') and not can_use_admin_authority(request.user):
+            self.permission_denied(request)
+
     @transaction.atomic
     def perform_destroy(self, instance):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
@@ -123,6 +128,8 @@ class PharmacyViewSet(viewsets.ModelViewSet):
         self.permission_denied(request)
 
     def check_object_permissions(self, request, obj):
+        if not can_use_admin_authority(request.user):
+            self.permission_denied(request)
         if self.action in ['update', 'partial_update', 'destroy']:
             if user_can_edit_pharmacy_record(request.user, obj):
                 return
@@ -148,6 +155,8 @@ class PharmacyViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        if not can_use_admin_authority(user):
+            return Pharmacy.objects.none()
 
         # Pharmacies where I am an active Pharmacy Admin
         admin_pharmacies = Pharmacy.objects.filter(
@@ -346,9 +355,13 @@ class PharmacyAdminViewSet(viewsets.ModelViewSet):
         return membership_operations().reject_admin_invitation(self, request, pk=pk)
 
     def get_queryset(self):
+        if not can_use_admin_authority(self.request.user):
+            return PharmacyAdmin.objects.none()
         return membership_operations().admin_queryset(self)
 
     def _can_manage_admins(self, user, pharmacy: Pharmacy) -> bool:
+        if not can_use_admin_authority(user):
+            return False
         if getattr(pharmacy.owner, "user_id", None) == user.id:
             return True
         if pharmacy.organization_id and OrganizationMembership.objects.filter(
@@ -375,6 +388,8 @@ class ChainViewSet(viewsets.ModelViewSet):
 
     def check_permissions(self, request):
         super().check_permissions(request)   # permission_classes (IsAuthenticated) first: the lookups below need a user
+        if not can_use_admin_authority(request.user):
+            self.permission_denied(request)
         if request.method in permissions.SAFE_METHODS:
             return
 
@@ -397,6 +412,8 @@ class ChainViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Chain.objects.none()
+        if not can_use_admin_authority(user):
+            return qs
 
         # Owner-created chains
         if OwnerOnboarding.objects.filter(user=user).exists():
