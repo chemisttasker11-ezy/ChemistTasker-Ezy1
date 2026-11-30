@@ -5,9 +5,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from users.models import ContactMessage
 from users.serializers import ContactMessageCreateSerializer
-from django.conf import settings
+from django.db import transaction
+from functools import partial
 from rest_framework.views import APIView
-from users.tasks import send_async_email
+from users.authority_lock import current_authority_actor, lock_authority_users
+from users.task_dispatch import async_task
 from rest_framework.exceptions import ValidationError
 from users.recaptcha import verify_recaptcha
 from users.delivery import deliver_email_best_effort
@@ -31,33 +33,18 @@ class ContactMessageCreateView(generics.CreateAPIView):
 
         return super().create(request, *args, **kwargs)
 
+    @transaction.atomic
     def perform_create(self, serializer):
         user = self.request.user if self.request.user and self.request.user.is_authenticated else None
+        if user is not None:
+            user = current_authority_actor(lock_authority_users([user.pk]), user)
         contact = serializer.save(user=user)
-
-        support_email = getattr(settings, 'SUPPORT_EMAIL', settings.DEFAULT_FROM_EMAIL)
-        context = {
-            'name': contact.name,
-            'email': contact.email,
-            'phone': contact.phone,
-            'subject': contact.subject,
-            'message': contact.message,
-            'source': contact.source,
-            'page_url': contact.page_url,
-            'app_version': contact.app_version,
-            'submitted_at': contact.created_at,
-        }
-
-        deliver_email_best_effort(
-            send_async_email,
-            subject=f"Contact Us: {contact.subject}",
-            recipient_list=[support_email],
-            template_name="emails/contact_us.html",
-            context=context,
-            text_template="emails/contact_us.txt",
-            event="contact_support",
-            user_id=getattr(user, "id", None),
-        )
+        # Queue only an identifier. The worker reads current account identity and
+        # contact data under the same User mutex as final account erasure.
+        transaction.on_commit(partial(deliver_email_best_effort,
+            async_task, 'users.tasks.deliver_contact_message', contact_id=contact.pk,
+            q_options={'queue': 'email'}, event='contact_support',
+            user_id=getattr(user, 'pk', None)), robust=True)
 
 
 class DeleteAccountView(APIView):

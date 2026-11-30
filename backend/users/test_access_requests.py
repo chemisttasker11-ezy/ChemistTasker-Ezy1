@@ -34,10 +34,11 @@ class AccessRequestContactTests(TestCase):
         before = (Membership.objects.count(), OrganizationMembership.objects.count())
         for source in ("web", "mobile"):
             with self.subTest(source=source):
-                response = self.client.post("/api/v1/users/contact/", {
-                    **self.payload, "source": source,
-                    "user": self.other.pk, "role": "OWNER", "permissions": ["MANAGE_ROSTER"],
-                }, format="json")
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post("/api/v1/users/contact/", {
+                        **self.payload, "source": source,
+                        "user": self.other.pk, "role": "OWNER", "permissions": ["MANAGE_ROSTER"],
+                    }, format="json")
                 self.assertEqual(response.status_code, 201, response.data)
                 receipt = ContactMessage.objects.latest("id")
                 self.assertEqual(receipt.user_id, self.user.pk)

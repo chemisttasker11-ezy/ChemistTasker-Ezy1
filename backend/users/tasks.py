@@ -223,3 +223,4 @@ def send_async_email(*args, **kwargs):
 
 # Register identity-owned recovery with Celery's existing users.tasks discovery.
 from users.lifecycle_tasks import recover_account_deletions  # noqa: E402,F401
+from users.contact_delivery import deliver_contact_message  # noqa: E402,F401

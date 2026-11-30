@@ -4,6 +4,7 @@ from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, Validatio
 from support.admin_history import ReasonedHistoryAdminMixin
 from support.authority_history import AuthorityHistoryAdminMixin
 from users.authority_lock import lock_authority_users
+from users.contact_admin import ContactPrivacyAdminMixin
 from users.organization_port import organization_reads
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
 from users.organization_admin_policy import ensure_org_admin_retained
@@ -170,7 +171,7 @@ class OrganizationMembershipAdmin(AuthorityHistoryAdminMixin, admin.ModelAdmin):
 
 
 @admin.register(ContactMessage)
-class ContactMessageAdmin(admin.ModelAdmin):
+class ContactMessageAdmin(ContactPrivacyAdminMixin, admin.ModelAdmin):
     list_display = ('id', 'subject', 'email', 'name', 'source', 'created_at')
     search_fields = ('subject', 'email', 'name', 'message')
     list_filter = ('source', 'created_at')
