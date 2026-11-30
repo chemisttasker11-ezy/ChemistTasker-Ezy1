@@ -108,3 +108,31 @@ container observations. The final strengthened structural cohort passes **9/9**;
 removing either the no-error or positive-marker observations is rejected. Both have zero skips. These
 focused follow-up results are separate from the earlier overlapping 74-test
 component checkpoint, and neither is hosted device proof.
+
+## Fresh-password iOS enrollment sequencing
+
+The B iOS run `46433158944` at `e888d4154a0faf85431237aa54387886eb74601f`
+completed compilation but failed its first Admin selection because a delayed
+native device-authentication enrollment alert covered the dashboard. The
+optional decline controls had already run during a loading frame. B and the
+first cumulative C candidate `78220c643b55e69faf63715ae5e4c402bc6be257` have
+identical login and biometric-availability source blobs.
+
+The common initial-login correction is kept in a separate B-only commit for
+publication and ancestry-preserving integration. This C-only follow-up applies
+the same sequence to its two fresh password logins: wait for the literal
+**Use device authentication for this account?** title, use the mandatory
+**Not now** action, then require the title to disappear before observing the
+login destination. Each wait retains the existing 30-second ceiling and the
+sequence is scoped to iOS. The observed simulator offers enrollment; actual
+LoginScreen controls establish that declining stores no remembered choice,
+so the returning original account also requires this observation.
+
+The exact invited UUID must still be observed before any next deep link, and
+the original Admin/Pharmacy B selection and Pharmacist persona must still be
+restored. Android, saved-session restarts, product authentication, server
+fixtures, money verification and the unchanged invoice/share journey retain
+their existing behavior. Eleven structural C controls pass, including negative
+mutations that remove either observation, optionalize decline or apply the
+handshake to Android at either fresh login. These remain structural controls;
+new exact-head installed iOS execution remains required.

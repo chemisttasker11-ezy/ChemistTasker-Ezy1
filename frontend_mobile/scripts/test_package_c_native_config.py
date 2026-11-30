@@ -40,7 +40,21 @@ def require_workflow_boundary(workflow):
     assert ios.index('test /tmp/invoice-acceptance.yaml') < ios.index('xcodebuild test-without-building')
 
 
+def require_ios_password_enrollment(flow):
+    normalized = '\n'.join(line.strip() for line in flow.splitlines()
+                           if line.strip() and not line.lstrip().startswith('#'))
+    sequence = '\n'.join((
+        '- tapOn: "Sign in"', '- runFlow:', 'when:', 'platform: iOS', 'commands:',
+        '- extendedWaitUntil:', 'visible: "^Use device authentication for this account[?]$"',
+        'timeout: 30000', '- tapOn: "^Not now$"', '- extendedWaitUntil:',
+        'notVisible: "^Use device authentication for this account[?]$"', 'timeout: 30000',
+        '- extendedWaitUntil:',
+    ))
+    assert normalized.count(sequence) == 2, 'Both fresh iOS password logins must resolve enrollment before observing the destination.'
+
+
 def require_account_and_calendar_flow(flow):
+    require_ios_password_enrollment(flow)
     fixture = constants()
     request = fixture['REQUEST_ID']
     assert f'frontendmobile://referee/questionnaire/{request}' in flow
@@ -88,6 +102,29 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
     def test_current_journey_preserves_account_calendar_and_money_boundaries(self):
         require_workflow_boundary(WORKFLOW.read_text())
         require_account_and_calendar_flow(FLOW.read_text())
+
+    def test_either_ios_password_login_cannot_skip_enrollment_observation(self):
+        flow = FLOW.read_text()
+        for predicate in ('visible', 'notVisible'):
+            old = ('      - extendedWaitUntil:\n'
+                   f'          {predicate}: "^Use device authentication for this account[?]$"\n'
+                   '          timeout: 30000\n')
+            for changed in (flow.replace(old, '', 1), ''.join(flow.rsplit(old, 1))):
+                with self.subTest(predicate=predicate), self.assertRaises(AssertionError):
+                    require_account_and_calendar_flow(changed)
+
+    def test_either_password_login_cannot_optionalize_decline_or_target_android(self):
+        flow = FLOW.read_text()
+        variants = (
+            ('      - tapOn: "^Not now$"\n',
+             '      - tapOn:\n          text: "Not now"\n          optional: true\n'),
+            ('      platform: iOS\n    commands:\n      - extendedWaitUntil:\n',
+             '      platform: Android\n    commands:\n      - extendedWaitUntil:\n'),
+        )
+        for old, new in variants:
+            for changed in (flow.replace(old, new, 1), new.join(flow.rsplit(old, 1))):
+                with self.subTest(replacement=new), self.assertRaises(AssertionError):
+                    require_account_and_calendar_flow(changed)
 
     def test_missing_server_verifier_is_rejected(self):
         workflow = WORKFLOW.read_text().replace(

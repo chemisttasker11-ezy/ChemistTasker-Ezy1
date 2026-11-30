@@ -258,6 +258,19 @@ appId: com.chemisttasker.app
     commands:
       - hideKeyboard
 - tapOn: "Sign in"
+# Not now is not remembered; each verified password login may open a new alert.
+# This iOS simulator has demonstrated native enrollment availability.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "^Use device authentication for this account[?]$"
+          timeout: 30000
+      - tapOn: "^Not now$"
+      - extendedWaitUntil:
+          notVisible: "^Use device authentication for this account[?]$"
+          timeout: 30000
 - extendedWaitUntil:
     visible: "Native Reference Candidate|Not Now|Not now"
     timeout: 30000
@@ -389,6 +402,19 @@ appId: com.chemisttasker.app
     commands:
       - hideKeyboard
 - tapOn: "Sign in"
+# Not now is not remembered; each verified password login may open a new alert.
+# This iOS simulator has demonstrated native enrollment availability.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "^Use device authentication for this account[?]$"
+          timeout: 30000
+      - tapOn: "^Not now$"
+      - extendedWaitUntil:
+          notVisible: "^Use device authentication for this account[?]$"
+          timeout: 30000
 - extendedWaitUntil:
     visible: "Switch workspace. Current: Pharmacist|Switch workspace. Current: Admin|Not Now|Not now"
     timeout: 30000
