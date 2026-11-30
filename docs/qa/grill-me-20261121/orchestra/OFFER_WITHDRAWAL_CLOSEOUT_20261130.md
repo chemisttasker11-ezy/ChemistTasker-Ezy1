@@ -71,3 +71,11 @@ python backend/shifts/data/reconcile_public_holidays.py --check
 Migration drift uses `python backend/manage.py makemigrations --check --dry-run --settings=core.contract_test_settings` with the existing CI synthetic environment. The portable PostgreSQL runner was introduced on the integration branch in `c498b6ec`; before integration it can inspect this isolated checkout through `--repo-root`. No retained workspace helper or raw log is needed to reproduce these checks.
 
 The new PostgreSQL-specific label is `shifts.test_offer_withdrawals_postgres`; general regression labels are `shifts.test_offer_withdrawals` and `shifts.test_withdrawal_checkout`. Integrated browser journeys, installed-device behavior and configured email-provider delivery remain acceptance work.
+
+### Light Senior Review: actor deactivation during a lock wait
+
+Review identified that the authenticated actor object could retain `is_active=True` while waiting for the booking lock. Withdrawal now reloads the actor after that wait, before capability checks or replay, without adding an actor row lock out of order. New tests prove both a stale deactivated request object and an actual separate-connection deactivation while withdrawal waits on the shift row; neither writes a decision or changes the accepted-but-unconfirmed offer.
+
+The checkout test was also tightened so the synthetic provider mock remains active while commit callbacks execute, and it explicitly asserts the provider read was reached. In the earlier run the synthetic transport guard, rather than the configured timeout, supplied the safe expiry failure. Both cases preserved the hold, but only the tightened test proves the intended provider-timeout branch.
+
+The final focused PostgreSQL rerun of all three new withdrawal modules passed **16/16 with no skips** in 23.765 seconds, including four separate-connection tests. The runner recorded parent `02fb6b877b67b61de1dc1dafe04e8cb2eb9648d8` and worktree digest `7b6c68dcbb7848c63d6d9241fc2341ca8aa5ac132c35bfda745285887631474b`. This documentation follow-up was written afterwards. The earlier 127-case integrated run and 36/50 client counts remain separately recorded above.

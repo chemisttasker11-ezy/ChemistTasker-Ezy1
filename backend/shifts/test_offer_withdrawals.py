@@ -89,6 +89,17 @@ class OfferWithdrawalTests(fixtures.AgreementFixture, TestCase):
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.PENDING)
 
+    def test_stale_deactivated_actor_cannot_create_or_replay_a_withdrawal(self):
+        type(self.owner).objects.filter(pk=self.owner.pk).update(is_active=False)
+        self.assertTrue(self.owner.is_active, 'This test must keep the authenticated actor object stale.')
+        self.assertEqual(self.withdraw().status_code, 403)
+        self.assertFalse(ShiftOfferWithdrawal.objects.exists())
+        type(self.owner).objects.filter(pk=self.owner.pk).update(is_active=True)
+        self.assertEqual(self.withdraw().status_code, 200)
+        type(self.owner).objects.filter(pk=self.owner.pk).update(is_active=False)
+        self.assertEqual(self.withdraw().status_code, 403)
+        self.assertEqual(ShiftOfferWithdrawal.objects.count(), 1)
+
     def test_accepted_unpaid_offer_can_be_withdrawn_and_release_requested_after_commit(self):
         self.accept()
         with patch('shifts.events.unpaid_offer_cancelled.send') as release:

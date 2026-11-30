@@ -2,6 +2,7 @@
 import re
 
 from django.db import transaction
+from django.contrib.auth import get_user_model
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from organizations.access import user_can_manage_pharmacy
@@ -42,6 +43,9 @@ def _notify(row, offer):
 @transaction.atomic
 def withdraw_posted_offer(*, offer, actor, reason=None):
     shift, offer = lock_offer_for_acceptance(offer, offer.user)
+    # A request may have waited behind confirmation while its account was
+    # deactivated. Refresh authority after that wait without changing lock order.
+    actor = get_user_model().objects.filter(pk=getattr(actor, 'pk', None)).first()
     if not user_can_manage_pharmacy(actor, shift.pharmacy):
         raise PermissionDenied()
     reason = _reason(reason)

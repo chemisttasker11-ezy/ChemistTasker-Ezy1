@@ -74,3 +74,18 @@ class OfferWithdrawalPostgresTests(fixtures.AgreementFixture, TransactionTestCas
         self.assertEqual(self.offer.status, ShiftOffer.Status.DECLINED)
         self.assertFalse(self.offer.slot_assignments.exists())
         self.assertEqual(ShiftOfferWithdrawal.objects.count(), 1)
+
+    def test_account_deactivation_while_waiting_refuses_the_pending_mutation(self):
+        entered = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Shift.objects.select_for_update().get(pk=self.shift.pk)
+                future = pool.submit(self.contended, self.withdraw, entered)
+                self.assertTrue(entered.wait(5), 'Withdrawal did not reach the contended booking lock.')
+                self.assertFalse(future.done())
+                type(self.owner).objects.filter(pk=self.owner.pk).update(is_active=False)
+            status, data = future.result(timeout=15)
+        self.assertEqual(status, 403, data)
+        self.assertFalse(ShiftOfferWithdrawal.objects.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
