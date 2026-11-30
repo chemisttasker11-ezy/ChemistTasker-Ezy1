@@ -44,3 +44,13 @@ The isolated runner logs record before/after SHA and dirty-diff fingerprint. Fai
 - Receiving-referee native forms/account-matched alerts, remaining public-site parity and the production Explorer-admin dry-run procedure still need completion/evidence.
 - Browser screenshot inspection is pending a working Chromium executable. Component rendering/handler tests are not browser or physical-device evidence.
 - No final full-package, hosted exact-head, physical Android/iPhone, staging or release approval is claimed.
+
+## Current audience authorization for shared shifts
+
+Owner references: GM-24-Q22/Q23 and final-plan public-link privacy. The share token now locates an opportunity; current publication, audience membership, dedicated recipient, manager scope, role and private-block policies still authorize the read. Hidden/public-moderated rows, internal roster containers and unpublished slots are never shared. Explorer legacy memberships do not grant Community Shifts access. The serializer receives the request identity, preserving own-staff pay masking and existing anonymous-pharmacy rules; limited links carry no public indexing metadata.
+
+Vite, Next and Expo use the same authenticated-capable shared transport, show a recoverable permission refusal, preserve the link through canonical sign-in, and quarantine delayed responses across account changes. `shifts.shared_access.shared_shift_visible_to_user` is the canonical referral read predicate; it does not grant application or booking authority. `shared_shift_for_user` returns the same fresh publication snapshot used for authorization and serialization.
+
+Validation on source `14925407161f6103cf4d3d7ac1530693c8eff2f9` plus the isolated share-slice diff (runner records exact diff fingerprint; immutable during each run): PostgreSQL16 31 tests passed in 34.254s (`m13-shared-audience-final.log`); shared-core shift API 16 passed (`m13-shared-core.log`); actual Vite/Next/Expo share components and native return-route cohort 24 passed (`m13-shared-components-final.log`); all three client typechecks passed. Initial failed component logs remain retained: an omitted Next refresh reference was corrected; the inherited OTP harness was brought up to the existing registration-correction exports and exact native route object without weakening route assertions. These cohorts overlap previous shift-listing coverage and must not be added to programme totals.
+
+Browser screenshot evidence remains outstanding: the installed Chromium wrapper has no executable; the official browser download was blocked. No screenshot review or real-device acceptance is claimed. Independent root Light Review is required before integration/publication of this commit.

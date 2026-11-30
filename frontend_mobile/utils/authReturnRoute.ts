@@ -1,4 +1,4 @@
-const ALLOWED_EXACT_PATHS = new Set(['/admin-invitations', '/explore']);
+const ALLOWED_EXACT_PATHS = new Set(['/admin-invitations', '/explore', '/shifts/link']);
 
 const SAFE_QUERY_PARAMS = new Set([
   'referral_code',

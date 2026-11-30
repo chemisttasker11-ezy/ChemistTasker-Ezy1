@@ -13,6 +13,12 @@ const authReturnExports = {};
 vm.runInNewContext(transpile('./authReturnRoute.ts'), { exports: authReturnExports, URLSearchParams });
 const { sanitizeReturnTo } = authReturnExports;
 
+test('limited share link survives canonical sign-in without permitting arbitrary return routes', () => {
+  assert.equal(sanitizeReturnTo('/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631'), '/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631');
+  assert.equal(sanitizeReturnTo('/shifts/link/other?token=secret'), null);
+  assert.equal(sanitizeReturnTo('/shifts/link?token=ok&redirect=evil'), '/shifts/link?token=ok');
+});
+
 test('allows valid existing membership apply, admin-invitations, and explore routes', () => {
   assert.equal(sanitizeReturnTo('/membership/apply/token123'), '/membership/apply/token123');
   assert.equal(sanitizeReturnTo('/admin-invitations'), '/admin-invitations');
@@ -138,6 +144,8 @@ test('VerifyOTPScreen actual handler: web success routes login, native success r
     let verifiedEmail = '';
     const modules = {
       '../context/AuthContext': { useAuth: () => ({ verifyOTP: async (_, e) => { verifiedEmail = e; } }) },
+      '@chemisttasker/shared-core': { getRegistrationCorrection: () => null, clearRegistrationCorrection() {} },
+      '@/utils/authReturnRoute': { sanitizeReturnTo },
       'expo-router': { useLocalSearchParams: () => ({ email: 'test@example.com' }) },
       '@/components/ui': { Button: 'Button', TextField: 'TextField' },
       '../components/AuthLayout': { default: (p) => p.children, AuthNotice: 'AuthNotice', AuthLink: 'AuthLink', AuthPrompt: 'AuthPrompt', OtpCodeInput: 'OtpCodeInput', __esModule: true },
@@ -159,7 +167,7 @@ test('VerifyOTPScreen actual handler: web success routes login, native success r
     if (os === 'web') {
       assert.deepEqual(JSON.parse(JSON.stringify(harness.replaced[0])), { pathname: '/login', params: { email: 'test@example.com', verified: '1' } });
     } else {
-      assert.equal(harness.replaced[0], '/mobile-verify');
+      assert.deepEqual(JSON.parse(JSON.stringify(harness.replaced[0])), { pathname: '/mobile-verify', params: {} });
     }
   }
 });
