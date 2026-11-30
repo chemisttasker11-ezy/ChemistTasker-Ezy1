@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { page, tick } from './testHarness.mjs';
+import { page, textOf, tick } from './testHarness.mjs';
 
 const caseId = '826ec7d7-c83f-4d48-a048-ac820087e226';
 const token = 'eyJjYXNlIjoiMTIzIn0:1vTest:synthetic_signature';
@@ -142,9 +142,54 @@ test('page boundary refuses invalid filters and remounts for account, session an
 
 const cardUi = (changes = {}) => {
   const actions = [];
-  const ui = page('./CancellationCaseCard.tsx', { props: { item: item(changes), controller: { async caseAction(...values) { actions.push(values); } }, busy: false } });
-  return { ui, actions };
+  const props = { item: item(changes), controller: { async caseAction(...values) { actions.push(values); } }, busy: false };
+  const ui = page('./CancellationCaseCard.tsx', { props });
+  return { ui, actions, props };
 };
+
+test('ordinary no-show response does not offer or silently discard private dispute evidence', () => {
+  const { ui, actions } = cardUi({ can_respond: true });
+  ui.press('Respond to no-show report');
+  assert.equal(ui.nodes('TextField').some(field => field.label === 'Private supporting evidence for support (optional)'), false);
+  assert.match(ui.text, /Use the dispute action/);
+  ui.change('Message for the other party and support', 'I arrived and called the pharmacy.');
+  ui.press('Confirm this action');
+  assert.deepEqual(actions[0][1], { action: 'response', message: 'I arrived and called the pharmacy.' });
+});
+
+test('actual controller retains an interrupted decision and closes it after authoritative acknowledgement', async () => {
+  const { ui, props } = cardUi({ state: 'awaiting_approval', can_review_worker_request: true });
+  const controller = ui.shared.createCancellationController({
+    isCurrent: () => true, isOnline: () => true,
+    newRequestKey: () => '11111111-1111-4111-8111-000000000001',
+    onChange: state => {
+      const latest = state.data?.cases.find(row => row.id === caseId);
+      if (latest) props.item = latest;
+      props.busy = state.busy;
+    },
+  });
+  props.controller = controller;
+  controller.load(); await ui.resolve(0, { bookings: [], cases: [props.item], reliability: null });
+  ui.press('Approve worker cancellation'); ui.change('Message for the other party and support', 'Reviewed with the worker.');
+  ui.press('Confirm this action'); const body = ui.requests[1].body;
+  await ui.reject(1, new Error('synthetic interrupted acknowledgement'));
+  assert.equal(ui.nodes('TextField').find(field => field.label === 'Message for the other party and support').value, 'Reviewed with the worker.');
+  ui.press('Confirm this action'); assert.deepEqual(ui.requests[2].body, body);
+  const staleConfirm = ui.button('Confirm this action').onClick;
+  await ui.resolve(2, item({ state: 'cancelled', can_review_worker_request: false, actions: [{ id: 1, kind: 'approve_worker', summary: 'Approval recorded', created_at: '2026-12-09T12:00:00Z' }] }));
+  assert.equal(ui.nodes('Button').some(button => textOf(button.children) === 'Confirm this action'), false);
+  assert.equal(ui.nodes('TextField').some(field => field.label === 'Message for the other party and support'), false);
+  staleConfirm(); await tick(); assert.equal(ui.requests.length, 3);
+  controller.dispose();
+});
+
+test('confirmed replacement waiver is explicit and does not describe a worker monetary penalty', () => {
+  const { ui, actions } = cardUi({ can_waive_replacement: true });
+  ui.press('Accept replacement and waive consequences'); assert.equal(actions.length, 0);
+  assert.match(ui.text, /must already be confirmed for every cancelled occurrence/);
+  ui.press('Confirm this action'); assert.deepEqual(actions[0][1], { action: 'waive_replacement' });
+  assert.doesNotMatch(ui.text, /Accept replacement and waive fee/);
+});
 
 test('dispute and appeal require explicit confirmation and keep support evidence separate', () => {
   for (const label of ['Dispute this cancellation', 'Appeal the decision']) {

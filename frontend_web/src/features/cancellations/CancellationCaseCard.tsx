@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Divider, FormControl, FormControlLabel, FormLabel, Paper, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import type { BookingCancellationCase, CancellationActionInput, CancellationController } from '@chemisttasker/shared-core';
@@ -11,7 +11,7 @@ const labels: Partial<Record<CancellationActionInput['action'], string>> = {
   agree: 'Agree to mutual cancellation', decline: 'Decline mutual cancellation', response: 'Respond to no-show report',
   dispute: 'Dispute this cancellation', appeal: 'Appeal the decision', invoice: 'Prepare cancellation invoice',
   refund: 'Request platform refund', repost: 'Repost the cancelled work', release_no_show: 'Release no-show work for cover',
-  waive_replacement: 'Accept replacement and waive fee', decline_replacement: 'Decline suggested replacement',
+  waive_replacement: 'Accept replacement and waive consequences', decline_replacement: 'Decline suggested replacement',
   approve_worker: 'Approve worker cancellation', decline_worker: 'Decline worker cancellation',
   withdraw_worker: 'Withdraw cancellation request',
 };
@@ -24,9 +24,16 @@ export default function CancellationCaseCard({ item, controller, busy }: {
   const [attested, setAttested] = useState(false), [audience, setAudience] = useState(''), [notify, setNotify] = useState(false);
   const [shareStatus, setShareStatus] = useState('');
   const session = useRef(getSessionGeneration()).current;
-  const current = () => session === getSessionGeneration();
-  const needsEvidence = action === 'response' || action === 'dispute' || action === 'appeal';
-  const needsMessage = needsEvidence || action === 'approve_worker' || action === 'decline_worker' || action === 'withdraw_worker';
+  const authoritativeCase = useRef(item);
+  authoritativeCase.current = item;
+  useEffect(() => {
+    // A confirmed action returns a fresh authoritative case. Transport failures
+    // leave the existing case unchanged, so its explanation and retry survive.
+    setAction(null); setMessage(''); setEvidence(''); setAttested(false); setAudience(''); setNotify(false);
+  }, [item]);
+  const current = () => session === getSessionGeneration() && authoritativeCase.current === item;
+  const needsEvidence = action === 'dispute' || action === 'appeal';
+  const needsMessage = needsEvidence || action === 'response' || action === 'approve_worker' || action === 'decline_worker' || action === 'withdraw_worker';
   const needsAttestation = action === 'release_no_show' || (action === 'approve_worker' && item.approval_requires_attestation);
   const ready = !!action && !busy && (!needsMessage || !!message.trim())
     && (!needsAttestation || attested) && (action !== 'repost' || item.repost_audiences.includes(audience));
@@ -83,7 +90,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
       {item.can_waive_replacement && <Button disabled={busy} onClick={() => choose('waive_replacement')}>{labels.waive_replacement}</Button>}
       {item.can_decline_replacement && <Button disabled={busy} onClick={() => choose('decline_replacement')}>{labels.decline_replacement}</Button>}
     </Stack>
-    {shareUrl && <Stack spacing={1}><Typography>A colleague must review the shift, apply and consent before the pharmacy considers them. A suggestion does not confirm work or waive a fee.</Typography>
+    {shareUrl && <Stack spacing={1}><Typography>A colleague must review the shift, apply and consent before the pharmacy considers them. A suggestion does not confirm work or waive consequences.</Typography>
       <Button disabled={busy} onClick={() => void copy()}>Copy replacement invitation</Button>
       {shareStatus && <><Alert severity="info" role="status">{shareStatus}</Alert><TextField label="Replacement invitation" value={shareUrl} slotProps={{ input: { readOnly: true } }} /></>}
     </Stack>}
@@ -93,6 +100,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
       {needsEvidence && <>
         <TextField label="Private supporting evidence for support (optional)" multiline minRows={3} value={evidence} disabled={busy} onChange={event => setEvidence(event.target.value)} slotProps={{ htmlInput: { maxLength: 8000 } }} />
         <Typography variant="body2">The message is part of the case history. Private evidence is available to authorized support staff.</Typography></>}
+      {action === 'response' && <Typography>Your response is part of the case history. Use the dispute action if you need to submit private supporting evidence to support.</Typography>}
       {action === 'approve_worker' && <><Typography>Approval releases the requested occurrences through the booking service. The worker is not charged a monetary penalty. Record the reason for your decision.</Typography>
         {needsAttestation && <FormControlLabel control={<Checkbox checked={attested} disabled={busy} onChange={(_, checked) => setAttested(checked)} />} label="I confirm the worker has not performed the selected work being released" />}</>}
       {action === 'decline_worker' && <Typography>Declining the request keeps the booking confirmed. Explain your decision so the worker can respond or seek support.</Typography>}

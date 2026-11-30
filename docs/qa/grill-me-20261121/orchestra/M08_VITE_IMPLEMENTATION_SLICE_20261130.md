@@ -227,3 +227,31 @@ The following commit freezes this source for independent review and a clean
 exact-head repeat. Browser fixtures remain unexecuted, and manager approval's
 backend implementation and PostgreSQL acceptance remain the M8 lane's separate
 integration dependency.
+
+## Independent review correction
+
+The M8 implementation reviewer found that an ordinary no-show response accepts
+a shared message, while private evidence belongs to the dispute/appeal actions.
+The response form now states that distinction and sends no unsupported evidence
+field. A new real-component control verifies its exact request body; the
+existing dispute/appeal proof assertions remain intact.
+
+An authoritative case update now closes and clears the selected action. The
+actual shared controller regression exercises an interrupted manager decision,
+retained typed explanation, identical retry UUID/body, successful acknowledgement
+and refusal of a captured stale confirmation handler. A transport failure leaves
+the case object unchanged and preserves the form. Replacement wording now says
+**waive consequences**, consistent with NOPEN, and still requires confirmation.
+
+The correction's frozen source passed 99 applicable component controls and the
+full Vite app TypeScript/build. Evidence is
+`m08-web-independent-review-components-second.log` and
+`m08-web-independent-review-app-first.log`; source fingerprint
+`bc4aae1cfee47ee4a621b3353ca2ba01b69e47158e2f17aa20ff43b25216dccb`.
+The first component log retains a test-fixture controller-construction error;
+the fixture was changed to call the existing canonical options-object signature.
+No product assertion or regression was removed.
+
+The same reviewer identified an M8 server projection that omitted the current
+audience from repost choices. That backend correction remains owned and tested
+by M8. The client continues to require an explicitly returned allowed audience.

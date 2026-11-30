@@ -121,7 +121,7 @@ export function page(file, { name = 'default', props = {}, ...overrides } = {}) 
   const nodes = type => flatten(tree).filter(node => (typeof node.type === 'function' ? node.type.name : node.type) === type).map(node => node.props);
   const button = label => { const result = nodes('Button').find(node => textOf(node.children).replace(/\s+/g, ' ').trim() === label); assert.ok(result, `Missing button ${label}; ${textOf(tree)}`); return result; };
   const api = {
-    env, requests, render, nodes, button, get tree() { return tree; }, get text() { return textOf(tree); }, get lateWrites() { return lateWrites; },
+    env, requests, render, nodes, button, get shared() { return shared; }, get tree() { return tree; }, get text() { return textOf(tree); }, get lateWrites() { return lateWrites; },
     change(label, value) { const field = nodes('TextField').find(node => node.label === label); assert.ok(field, label); field.onChange({ target: { value } }); render(); },
     press(label) { const item = button(label); assert.equal(Boolean(item.disabled), false, `${label} is disabled`); item.onClick?.(); render(); },
     check(label, checked = true) { const field = nodes('FormControlLabel').find(node => node.label === label); assert.ok(field, label); field.control.props.onChange({}, checked); render(); },
