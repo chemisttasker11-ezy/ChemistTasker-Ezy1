@@ -122,13 +122,40 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.pharmacy.street_address = "15 Secret Street"
         self.pharmacy.suburb = "Brisbane"
         self.pharmacy.email = "secret-pharmacy@example.com"
-        self.pharmacy.save(update_fields=["street_address", "suburb", "email"])
+        self.pharmacy.marketplace_business_phone = "0730000000"
+        self.pharmacy.services = ["VACCINATION"]
+        self.pharmacy.software = ["FRED"]
+        self.pharmacy.save(update_fields=["street_address", "suburb", "email", "marketplace_business_phone",
+                                         "services", "software"])
         self.candidate = self.worker(employment_type=None)
         PharmacistOnboarding.objects.filter(user=self.candidate).update(
             payment_preference="ABN", abn="53004085616", abn_verified=True, abn_entity_confirmed=True,
         )
         self.shift_post = self.shift(visibility="PLATFORM", post_anonymously=True, fixed_rate=Decimal("70"))
         self.client = client_for(self.candidate)
+
+    def test_unbooked_offer_api_retains_canonical_context_without_pharmacy_identity(self):
+        self.pharmacy.services = ["vaccination", self.pharmacy.name, {"name": self.pharmacy.name}, "FRED"]
+        self.pharmacy.software = ["WinIFRED", self.pharmacy.email, ["FRED"], None, "VACCINATION"]
+        self.pharmacy.save(update_fields=["services", "software"])
+        offer = ShiftOffer.objects.create(shift=self.shift_post, user=self.candidate, offered_rate=Decimal("70"))
+
+        response = self.client.get(f"{API}shift-offers/{offer.pk}/")
+        self.assertEqual(response.status_code, 200, response.data)
+        detail = response.data["shift_detail"]["pharmacy_detail"]
+        self.assertEqual(detail["name"], "Anonymous Pharmacy")
+        for field in ("street_address", "email", "phone", "abn", "logo", "latitude", "longitude",
+                      "google_place_id", "owner", "proprietor", "marketplace_business_phone"):
+            self.assertNotIn(field, detail)
+        for private_value in (self.pharmacy.name, self.pharmacy.street_address, self.pharmacy.email,
+                              self.pharmacy.marketplace_business_phone):
+            self.assertNotIn(private_value, str(detail))
+        self.assertEqual(detail.get("services"), ["VACCINATION"])
+        self.assertEqual(detail.get("software"), ["FRED"])
+        self.assertFalse(self.shift_post.slot_assignments.exists())
+        self.pharmacy.refresh_from_db()
+        self.assertIn(self.pharmacy.name, self.pharmacy.services)
+        self.assertIn(self.pharmacy.email, self.pharmacy.software)
 
     def assert_delivery_identity(self, worker, kind, sent, name):
         [notice] = notifications_for(worker, kind)
@@ -161,6 +188,8 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertIn("Brisbane", detail["ui_address_line"])
         for field in ("abn", "email", "street_address", "logo"):
             self.assertNotIn(field, detail["pharmacy_detail"])
+        self.assertEqual(detail["pharmacy_detail"].get("services"), ["VACCINATION"])
+        self.assertEqual(detail["pharmacy_detail"].get("software"), ["FRED"])
 
         with mock.patch("billing.utils.get_billing_state_for_pharmacy", return_value=BILLING_STATE_PAYMENT_REQUIRED), \
                 queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
@@ -182,9 +211,15 @@ class PharmacyAnonymityTests(ShiftActionFixture):
                 self.assertNotIn(self.pharmacy.street_address, str(content))
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_name"], self.pharmacy.name)
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_abn"], "51 824 753 556")
-        snapshot = self.client.get(url).data["engagement_terms_snapshot"]
+        awaiting_payment = self.client.get(url).data
+        snapshot = awaiting_payment["engagement_terms_snapshot"]
         self.assertEqual(snapshot["pharmacy_name"], "Anonymous Pharmacy")
         self.assertIsNone(snapshot.get("pharmacy_abn"))
+        self.assertEqual(awaiting_payment["shift_detail"]["pharmacy_detail"]["name"], "Anonymous Pharmacy")
+        self.assertEqual(awaiting_payment["shift_detail"]["pharmacy_detail"].get("services"), ["VACCINATION"])
+        self.assertEqual(awaiting_payment["shift_detail"]["pharmacy_detail"].get("software"), ["FRED"])
+        for field in ("abn", "email", "phone", "street_address", "logo", "latitude", "longitude"):
+            self.assertNotIn(field, awaiting_payment["shift_detail"]["pharmacy_detail"])
         owner_view = self.owner_client.get(url).data
         self.assertEqual(owner_view["engagement_terms_snapshot"], offer.engagement_terms_snapshot)
         self.assertEqual(owner_view["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
@@ -198,6 +233,8 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertIsNotNone(confirmation.notification_id)
         booked = self.client.get(url).data
         self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
+        self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["services"], ["VACCINATION"])
+        self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["software"], ["FRED"])
         self.assertIn(self.pharmacy.street_address, booked["shift_detail"]["ui_address_line"])
         self.assertEqual(booked["engagement_terms_preview"]["pharmacy_name"], self.pharmacy.name)
         self.assertEqual(booked["engagement_terms_preview"]["pharmacy_abn"], "51 824 753 556")

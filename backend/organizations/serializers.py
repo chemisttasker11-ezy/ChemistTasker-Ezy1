@@ -53,7 +53,7 @@ user_can_view_full_pharmacy = user_can_manage_pharmacy
 
 def anonymize_pharmacy_detail(detail: dict | None) -> dict | None:
     """
-    Strip sensitive pharmacy fields. Keep only the suburb-level context.
+    Keep suburb-level and registry-backed work context without pharmacy identity.
     """
     if not isinstance(detail, dict):
         return detail
@@ -73,11 +73,12 @@ def anonymize_pharmacy_detail(detail: dict | None) -> dict | None:
         masked['state'] = state
     if postcode is not None:
         masked['postcode'] = postcode
-    # Script volume is general context; services and software are kept back because a distinctive mix could
-    # identify a small-suburb pharmacy.
     for key in ('script_volume_weekday', 'script_volume_weekend'):
         if detail.get(key):
             masked[key] = detail[key]
+    # GM-11-Q07 retains this context; GM-11-Q08/D37 still owns identity reveal.
+    from organizations.pharmacy_profile import public_pharmacy_context
+    masked.update(public_pharmacy_context(detail))
 
     return masked
 

@@ -91,6 +91,65 @@ class PostedBookingPolicyTests(TestCase):
             self.assertTrue(alert['action_url'].startswith('/'))
             self.assertNotIn('://', alert['action_url'])
 
+    def prepare_anonymous_pharmacy_context(self):
+        self.shift.visibility = 'PLATFORM'
+        self.shift.post_anonymously = True
+        self.shift.save(update_fields=['visibility', 'post_anonymously'])
+        self.pharmacy.street_address = '15 Private Street'
+        self.pharmacy.email = 'private-pharmacy@example.test'
+        self.pharmacy.marketplace_business_phone = '0730000000'
+        self.pharmacy.services, self.pharmacy.software = ['VACCINATION'], ['FRED']
+        self.pharmacy.save(update_fields=['street_address', 'email', 'marketplace_business_phone',
+                                         'services', 'software'])
+
+    def worker_pharmacy_detail(self):
+        response = client_for(self.worker).get(f'/api/v1/shift-offers/{self.offer.pk}/')
+        self.assertEqual(response.status_code, 200, response.data)
+        detail = response.data['shift_detail']['pharmacy_detail']
+        self.assertEqual(detail.get('services'), ['VACCINATION'])
+        self.assertEqual(detail.get('software'), ['FRED'])
+        return detail
+
+    def assert_waiting_pharmacy_identity_hidden(self):
+        detail = self.worker_pharmacy_detail()
+        self.assertEqual(detail['name'], 'Anonymous Pharmacy')
+        for field in ('street_address', 'email', 'phone', 'abn', 'logo', 'latitude', 'longitude',
+                      'google_place_id', 'owner', 'proprietor'):
+            self.assertNotIn(field, detail)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(self.shift.slot_assignments.exists())
+
+    def assert_booked_pharmacy_identity_revealed(self):
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED)
+        detail = self.worker_pharmacy_detail()
+        self.assertEqual(detail['name'], self.pharmacy.name)
+        self.assertEqual(detail['street_address'], self.pharmacy.street_address)
+        self.assertEqual(self.shift.slot_assignments.get().source_offer_id, self.offer.pk)
+
+    def test_anonymous_context_stays_visible_while_identity_waits_for_verified_payment(self):
+        self.prepare_anonymous_pharmacy_context()
+        self.assert_waiting_pharmacy_identity_hidden()
+        attempt = self.checkout_for(self.offer, session_id='cs_anonymous_context')
+        self.assert_waiting_pharmacy_identity_hidden()
+        self.paid(attempt, intent='pi_anonymous_context')
+        self.assertTrue(ShiftPayment.objects.filter(stripe_payment_intent_id='pi_anonymous_context', status='paid').exists())
+        self.assert_booked_pharmacy_identity_revealed()
+
+    def test_anonymous_context_stays_visible_while_identity_waits_for_explicit_trial_confirmation(self):
+        self.prepare_anonymous_pharmacy_context()
+        self.owner.date_joined = timezone.now() - timedelta(days=1)
+        self.owner.save(update_fields=['date_joined'])
+        self.assert_waiting_pharmacy_identity_hidden()
+        confirmed = self.client.post(self.url, {
+            'offer_ids': [self.offer.pk], 'confirmation_method': 'trial',
+        }, format='json')
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        self.checkout.assert_not_called()
+        self.assertEqual(PostedTrialUsage.objects.filter(pharmacy=self.pharmacy).count(), 1)
+        self.assert_booked_pharmacy_identity_revealed()
+
     def test_two_date_paid_booking_sends_one_confirmation_per_recipient(self):
         from shifts.engagement import shift_engagement_terms_version
         from shifts.notifications import shift_manager_recipients

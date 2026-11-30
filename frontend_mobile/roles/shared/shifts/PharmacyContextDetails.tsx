@@ -4,6 +4,7 @@ import registry from '@chemisttasker/shared-core/skills_registry.json';
 import {
   scriptVolumeBand,
   skillLabel,
+  splitSkillsAndSoftware,
   supportSummary,
   workloadTags,
   type PharmacySummary,
@@ -30,12 +31,14 @@ export function PharmacyContextDetails({
   const workingWith = supportSummary(reg, support);
   const tags = workloadTags(reg, workload);
   const services = pharmacy?.services || [];
-  if (!weekday && !weekend && !workingWith && !tags.length && !services.length) return null;
+  const { software } = splitSkillsAndSoftware(reg, Array.isArray(pharmacy?.software) ? pharmacy.software : []);
+  const hasServiceDetails = Boolean(weekday || weekend || workingWith || tags.length || services.length);
+  if (!hasServiceDetails && !software.length) return null;
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Pharmacy services</Text>
-      <View style={styles.pillRow}>
+      {hasServiceDetails && <Text style={styles.title}>Pharmacy services</Text>}
+      {hasServiceDetails && <View style={styles.pillRow}>
         {weekday ? <Pill label={`Weekdays: ${weekday.label} · ${cleanRange(weekday.range)}`} outlined /> : null}
         {weekend ? <Pill label={`Weekends: ${weekend.label} · ${cleanRange(weekend.range)}`} outlined /> : null}
         {workingWith ? <Pill label={`Working with ${workingWith}`} outlined /> : null}
@@ -45,7 +48,15 @@ export function PharmacyContextDetails({
         {services.map((code) => (
           <Pill key={code} label={skillLabel(reg, code)} icon={<SkillIcon skill={code} />} outlined />
         ))}
-      </View>
+      </View>}
+      {software.length > 0 && <>
+        <Text style={styles.title}>Pharmacy software</Text>
+        <View style={styles.pillRow}>
+          {software.map((code) => (
+            <Pill key={code} label={skillLabel(reg, code)} icon={<SkillIcon skill={code} />} outlined />
+          ))}
+        </View>
+      </>}
     </View>
   );
 }
