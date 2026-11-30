@@ -398,6 +398,7 @@ function realPostShiftHost(persona) {
     './PostShiftPayStep': display('PostShiftPayStep'),
     './PostShiftTimetableStep': display('PostShiftTimetableStep'),
     './PostShiftFeePreview': display('PostShiftFeePreview'),
+    './PrivatePostingDrafts': display('PrivatePostingDrafts'),
     './helpers': helpers,
   });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },

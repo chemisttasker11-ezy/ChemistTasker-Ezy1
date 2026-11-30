@@ -4,27 +4,35 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ts = require('../node_modules/typescript');
 const root = path.resolve(__dirname, '../..');
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
-function load(relative, modules, globals = {}) {
-  const file = path.join(root, relative);
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    fileName: file, compilerOptions: {
-      target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-  }).outputText;
-  const module = { exports: {} };
-  vm.runInNewContext(code, {
-    module, exports: module.exports, console, Date, URL, Intl, FormData, Blob,
-    Promise, setTimeout, clearTimeout, ...globals,
-    require(name) {
-      if (!Object.prototype.hasOwnProperty.call(modules, name))
-        throw Error('Unmocked Marketplace import ' + name + ' in ' + relative);
-      return modules[name];
-    },
-  }, { filename: file });
-  return module.exports;
+// Each client supplies its installed compiler when it reuses this lifecycle
+// runner. A Next-only checkout must not need the native dependency tree.
+function createLoader(ts) {
+  return function load(relative, modules, globals = {}) {
+    const file = path.join(root, relative);
+    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      fileName: file, compilerOptions: {
+        target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+    const module = { exports: {} };
+    vm.runInNewContext(code, {
+      module, exports: module.exports, console, Date, URL, Intl, FormData, Blob,
+      Promise, setTimeout, clearTimeout, ...globals,
+      require(name) {
+        if (!Object.prototype.hasOwnProperty.call(modules, name))
+          throw Error('Unmocked Marketplace import ' + name + ' in ' + relative);
+        return modules[name];
+      },
+    }, { filename: file });
+    return module.exports;
+  };
+}
+let mobileLoader;
+function load(...args) {
+  mobileLoader ??= createLoader(require('typescript'));
+  return mobileLoader(...args);
 }
 function deferred() {
   let resolve, reject;
@@ -340,4 +348,4 @@ function createMarketplace(shared = {}) {
     pauseNextRead, draftModule, files, purgeLocal, restart, bytesOf,
     unmount: scheduler.unmount, flush: scheduler.flush };
 }
-module.exports = { createMarketplace, deferred, createScheduler, load };
+module.exports = { createMarketplace, deferred, createScheduler, createLoader, load };

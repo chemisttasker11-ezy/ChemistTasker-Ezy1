@@ -242,6 +242,8 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   const dashboardPath = execute('../../../../landing_next/migrated/utils/dashboardPath.ts', {});
   const gate = execute('../../../../landing_next/app/dashboard/page.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'next/link': { __esModule: true, default: 'Link' },
+    '@chemisttasker/shared-core': { authDomain: { accessRequestHref() { throw Error('Explorer must not be sent to access requests'); } } },
     '@/shared/session-provider': session, '@/shared/browser-session': browser,
     '@/migrated/utils/dashboardPath': dashboardPath,
   }, display);
@@ -279,6 +281,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
     '@chemisttasker/shared-core': { hasOrganizationAccess: () => false },
     '../utils/dashboardPath': { resolveDashboardPath: dashboardPath.resolveDashboardPath },
     './routeAccess': access,
+    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied' },
   }, display);
 
   // Execute the actual Vite Explorer overview host and its read effect.

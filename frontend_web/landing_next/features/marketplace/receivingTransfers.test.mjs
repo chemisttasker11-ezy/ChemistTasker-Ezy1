@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import ts from 'typescript';
 
 // Reuse the existing React lifecycle runner; both clients execute their real component source.
-const {createScheduler, load, deferred} = createRequire(import.meta.url)('../../../../frontend_mobile/scripts/m4-marketplace-harness.cjs');
+const {createScheduler, createLoader, deferred} = createRequire(import.meta.url)('../../../../frontend_mobile/scripts/m4-marketplace-harness.cjs');
+const load = createLoader(ts);
 const jsx = (type, props, key) => ({type, props: props || {}, key});
 const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join(' ') : node?.props ? text(node.props.children) : '';
 const transfer = {id: 8, listing_title: 'Protected cabinet', source_pharmacy: {id: 1, label: 'Source'},

@@ -46,6 +46,7 @@ const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView:
 const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () => ({ load: async () => null }) }, react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
   'react-native': native, 'react-native-paper': paper, '@/constants/tokens': tokens,
   'lucide-react-native': {}, './PostShiftScreen.styles': { styles: {} },
+  './PrivatePostingDrafts': { __esModule: true, default: 'PrivatePostingDrafts' },
   './PostShiftScreen.helpers': { formatAuDate: x => x, formatLongSlotDate: x => x } };
 
 test('R window_range: timetable disables boundary arrows and out-of-window cells', () => {
