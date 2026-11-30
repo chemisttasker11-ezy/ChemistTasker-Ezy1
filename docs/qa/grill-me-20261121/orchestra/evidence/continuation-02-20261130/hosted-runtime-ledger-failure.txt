@@ -1,0 +1,331 @@
+﻿2026-11-30T00:02:42.6605989Z Current runner version: '2.338.2'
+2026-11-30T00:02:42.6633907Z ##[group]Runner Image Provisioner
+2026-11-30T00:02:42.6634937Z Hosted Compute Agent
+2026-11-30T00:02:42.6635610Z Version: 20261111.635
+2026-11-30T00:02:42.6636266Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T00:02:42.6637045Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T00:02:42.6637788Z Worker ID: {18264b9f-1cdb-48e6-8c66-7db84296ac0e}
+2026-11-30T00:02:42.6638531Z Region: us-east-1
+2026-11-30T00:02:42.6639138Z Cloud: AWS
+2026-11-30T00:02:42.6639686Z ##[endgroup]
+2026-11-30T00:02:42.6641289Z ##[group]Operating System
+2026-11-30T00:02:42.6641968Z Ubuntu
+2026-11-30T00:02:42.6642528Z 26.04.1
+2026-11-30T00:02:42.6643272Z LTS
+2026-11-30T00:02:42.6643832Z ##[endgroup]
+2026-11-30T00:02:42.6644423Z ##[group]Runner Image
+2026-11-30T00:02:42.6645084Z Image: ubuntu-26.04
+2026-11-30T00:02:42.6645697Z Version: 20261122.9.1
+2026-11-30T00:02:42.6647056Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261122.9/images/ubuntu/Ubuntu2604-Readme.md
+2026-11-30T00:02:42.6648657Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261122.9
+2026-11-30T00:02:42.6649688Z ##[endgroup]
+2026-11-30T00:02:42.6650845Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T00:02:42.6653400Z Contents: read
+2026-11-30T00:02:42.6654030Z Metadata: read
+2026-11-30T00:02:42.6654628Z ##[endgroup]
+2026-11-30T00:02:42.6657301Z Secret source: Actions
+2026-11-30T00:02:42.6658258Z Cache mode: write
+2026-11-30T00:02:42.6659155Z Prepare workflow directory
+2026-11-30T00:02:42.7065527Z Prepare all required actions
+2026-11-30T00:02:42.7105459Z Getting action download info
+2026-11-30T00:02:42.8268880Z Download action repository 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-11-30T00:02:43.6084203Z Download action repository 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-11-30T00:02:43.8633795Z Complete job name: architecture-audit
+2026-11-30T00:02:43.9469379Z ##[group]Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+2026-11-30T00:02:43.9470868Z with:
+2026-11-30T00:02:43.9471685Z   persist-credentials: false
+2026-11-30T00:02:43.9473074Z   repository: chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:43.9480597Z   token: ***
+2026-11-30T00:02:43.9481388Z   ssh-strict: true
+2026-11-30T00:02:43.9482201Z   ssh-user: git
+2026-11-30T00:02:43.9483066Z   clean: true
+2026-11-30T00:02:43.9483911Z   sparse-checkout-cone-mode: true
+2026-11-30T00:02:43.9484816Z   fetch-depth: 1
+2026-11-30T00:02:43.9485574Z   fetch-tags: false
+2026-11-30T00:02:43.9486404Z   show-progress: true
+2026-11-30T00:02:43.9487237Z   lfs: false
+2026-11-30T00:02:43.9487986Z   submodules: false
+2026-11-30T00:02:43.9488839Z   set-safe-directory: true
+2026-11-30T00:02:43.9489728Z   allow-unsafe-pr-checkout: false
+2026-11-30T00:02:43.9490977Z env:
+2026-11-30T00:02:43.9491798Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:43.9493123Z   ADMIN_URL: admin/
+2026-11-30T00:02:43.9494029Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:43.9495021Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:43.9496027Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:43.9497008Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:43.9498055Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:43.9499060Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:43.9500014Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:43.9501036Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:43.9502063Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:43.9503238Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:43.9504172Z ##[endgroup]
+2026-11-30T00:02:46.2230726Z Syncing repository: chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:46.2232203Z ##[group]Getting Git version info
+2026-11-30T00:02:46.2232777Z Working directory is '/home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1'
+2026-11-30T00:02:46.2234236Z [command]/usr/bin/git version
+2026-11-30T00:02:46.2247614Z git version 2.56.1
+2026-11-30T00:02:46.2261627Z ##[endgroup]
+2026-11-30T00:02:46.2272770Z Temporarily overriding HOME='/home/runner/work/_temp/560270bf-75fc-41dd-964b-7a4411f0b833' before making global git config changes
+2026-11-30T00:02:46.2274022Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T00:02:46.2277455Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1
+2026-11-30T00:02:46.2682030Z Deleting the contents of '/home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1'
+2026-11-30T00:02:46.2692411Z ##[group]Initializing the repository
+2026-11-30T00:02:46.2693310Z [command]/usr/bin/git init /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1
+2026-11-30T00:02:46.3448147Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-11-30T00:02:46.3448888Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-11-30T00:02:46.3449594Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-11-30T00:02:46.3450050Z hint: call:
+2026-11-30T00:02:46.3450338Z hint:
+2026-11-30T00:02:46.3450737Z hint: 	git config --global init.defaultBranch <name>
+2026-11-30T00:02:46.3451112Z hint:
+2026-11-30T00:02:46.3451466Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-11-30T00:02:46.3452000Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-11-30T00:02:46.3452391Z hint:
+2026-11-30T00:02:46.3452674Z hint: 	git branch -m <name>
+2026-11-30T00:02:46.3453137Z hint:
+2026-11-30T00:02:46.3453685Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-11-30T00:02:46.3466926Z Initialized empty Git repository in /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/.git/
+2026-11-30T00:02:46.3477731Z [command]/usr/bin/git remote add origin https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:46.3538609Z ##[endgroup]
+2026-11-30T00:02:46.3539300Z ##[group]Disabling automatic garbage collection
+2026-11-30T00:02:46.3541661Z [command]/usr/bin/git config --local gc.auto 0
+2026-11-30T00:02:46.3567542Z ##[endgroup]
+2026-11-30T00:02:46.3568220Z ##[group]Setting up auth
+2026-11-30T00:02:46.3574113Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T00:02:46.3599907Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T00:02:46.6654879Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T00:02:46.6683816Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T00:02:46.6875531Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T00:02:46.6901199Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T00:02:46.7089217Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-11-30T00:02:46.7118892Z ##[endgroup]
+2026-11-30T00:02:46.7119707Z ##[group]Fetching the repository
+2026-11-30T00:02:46.7126171Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +971fe32d8c3cf1e4b141c32811281bf3444a3cd3:refs/remotes/pull/280/merge
+2026-11-30T00:02:48.6689482Z From https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:48.6690158Z  * [new ref]         971fe32d8c3cf1e4b141c32811281bf3444a3cd3 -> pull/280/merge
+2026-11-30T00:02:48.6692639Z ##[endgroup]
+2026-11-30T00:02:48.6693326Z ##[group]Determining the checkout info
+2026-11-30T00:02:48.6695747Z ##[endgroup]
+2026-11-30T00:02:48.6701360Z [command]/usr/bin/git sparse-checkout disable
+2026-11-30T00:02:48.6757113Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-11-30T00:02:48.6779986Z ##[group]Checking out the ref
+2026-11-30T00:02:48.6783881Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/280/merge
+2026-11-30T00:02:48.9883445Z Note: switching to 'refs/remotes/pull/280/merge'.
+2026-11-30T00:02:48.9883759Z 
+2026-11-30T00:02:48.9883979Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-11-30T00:02:48.9884633Z changes and commit them, and you can discard any commits you make in this
+2026-11-30T00:02:48.9885041Z state without impacting any branches by switching back to a branch.
+2026-11-30T00:02:48.9885283Z 
+2026-11-30T00:02:48.9885472Z If you want to create a new branch to retain commits you create, you may
+2026-11-30T00:02:48.9886091Z do so (now or later) by using -c with the switch command. Example:
+2026-11-30T00:02:48.9886397Z 
+2026-11-30T00:02:48.9886597Z   git switch -c <new-branch-name>
+2026-11-30T00:02:48.9886862Z 
+2026-11-30T00:02:48.9887012Z Or undo this operation with:
+2026-11-30T00:02:48.9887243Z 
+2026-11-30T00:02:48.9887346Z   git switch -
+2026-11-30T00:02:48.9887506Z 
+2026-11-30T00:02:48.9887700Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-11-30T00:02:48.9888050Z 
+2026-11-30T00:02:48.9888412Z HEAD is now at 971fe32 Merge 87051872d40fbd679bd4ec578ada257ab13d02e4 into 5caa191befb3c66bf08d99a98f4a941d1c735bb2
+2026-11-30T00:02:48.9902242Z ##[endgroup]
+2026-11-30T00:02:48.9949928Z [command]/usr/bin/git log -1 --format=%H
+2026-11-30T00:02:48.9970829Z 971fe32d8c3cf1e4b141c32811281bf3444a3cd3
+2026-11-30T00:02:48.9978619Z ##[group]Removing auth
+2026-11-30T00:02:48.9981378Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T00:02:49.0006962Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T00:02:49.0211427Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T00:02:49.0230833Z http.https://github.com/.extraheader
+2026-11-30T00:02:49.0235420Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-11-30T00:02:49.0259672Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T00:02:49.0449459Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T00:02:49.0473186Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T00:02:49.0657358Z ##[endgroup]
+2026-11-30T00:02:49.0869288Z ##[group]Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+2026-11-30T00:02:49.0869665Z with:
+2026-11-30T00:02:49.0869899Z   node-version: 22
+2026-11-30T00:02:49.0870125Z   always-auth: false
+2026-11-30T00:02:49.0870364Z   check-latest: false
+2026-11-30T00:02:49.0872521Z   token: ***
+2026-11-30T00:02:49.0872744Z env:
+2026-11-30T00:02:49.0873197Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:49.0873489Z   ADMIN_URL: admin/
+2026-11-30T00:02:49.0873733Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:49.0874032Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:49.0874306Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:49.0874618Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:49.0874951Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:49.0875220Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:49.0875507Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:49.0875781Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:49.0876183Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:49.0876568Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:49.0876831Z ##[endgroup]
+2026-11-30T00:02:49.2683258Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+2026-11-30T00:02:49.2687706Z (node:2478) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-30T00:02:49.2688560Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-30T00:02:49.2689939Z ##[group]Environment details
+2026-11-30T00:02:51.6651300Z node: v22.23.5
+2026-11-30T00:02:51.6651773Z npm: 10.9.9
+2026-11-30T00:02:51.6652000Z yarn: 1.22.22
+2026-11-30T00:02:51.6652617Z ##[endgroup]
+2026-11-30T00:02:51.6754590Z ##[group]Run node scripts/audit-generated-skill-icons.mjs
+2026-11-30T00:02:51.6755109Z [36;1mnode scripts/audit-generated-skill-icons.mjs[0m
+2026-11-30T00:02:51.8487741Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:51.8488342Z env:
+2026-11-30T00:02:51.8488651Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:51.8488967Z   ADMIN_URL: admin/
+2026-11-30T00:02:51.8489248Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:51.8489531Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:51.8489810Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:51.8490093Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:51.8490414Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:51.8490742Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:51.8491010Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:51.8491304Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:51.8491613Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:51.8492040Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:51.8492305Z ##[endgroup]
+2026-11-30T00:02:51.8843743Z Generated skill icon integrity PASS: 54 skills, 12 badges.
+2026-11-30T00:02:51.8915929Z ##[group]Run python3 -m unittest discover -s scripts -p 'test_module_import_graph.py' -v
+2026-11-30T00:02:51.8916474Z [36;1mpython3 -m unittest discover -s scripts -p 'test_module_import_graph.py' -v[0m
+2026-11-30T00:02:51.8948412Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:51.8948723Z env:
+2026-11-30T00:02:51.8949057Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:51.8949352Z   ADMIN_URL: admin/
+2026-11-30T00:02:51.8949584Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:51.8949904Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:51.8950179Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:51.8950831Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:51.8951134Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:51.8951406Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:51.8951721Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:51.8952087Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:51.8952532Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:51.8952818Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:51.8953253Z ##[endgroup]
+2026-11-30T00:02:52.0081246Z test_combined_baseline_accepts_removal_but_not_a_new_edge_inside_same_component (test_module_import_graph.ModuleImportGraphTests.test_combined_baseline_accepts_removal_but_not_a_new_edge_inside_same_component) ... ok
+2026-11-30T00:02:52.0082551Z test_combined_baseline_catches_a_delayed_edge_without_direct_cycles (test_module_import_graph.ModuleImportGraphTests.test_combined_baseline_catches_a_delayed_edge_without_direct_cycles) ... ok
+2026-11-30T00:02:52.0083905Z test_excludes_migrations_tests_but_preserves_runtime_nested_modules (test_module_import_graph.ModuleImportGraphTests.test_excludes_migrations_tests_but_preserves_runtime_nested_modules) ... ok
+2026-11-30T00:02:52.0084979Z test_existing_approved_two_way_pair_is_not_new_debt (test_module_import_graph.ModuleImportGraphTests.test_existing_approved_two_way_pair_is_not_new_debt) ... ok
+2026-11-30T00:02:52.0085957Z test_existing_mutual_pairs_are_not_misrepresented_as_acyclic (test_module_import_graph.ModuleImportGraphTests.test_existing_mutual_pairs_are_not_misrepresented_as_acyclic) ... ok
+2026-11-30T00:02:52.0090154Z test_extracts_module_vs_delayed_imports_without_importing_app_code (test_module_import_graph.ModuleImportGraphTests.test_extracts_module_vs_delayed_imports_without_importing_app_code) ... ok
+2026-11-30T00:02:52.0097338Z test_module_import_time_in_try_if_and_class_is_not_delayed (test_module_import_graph.ModuleImportGraphTests.test_module_import_time_in_try_if_and_class_is_not_delayed) ... ok
+2026-11-30T00:02:52.0107844Z test_new_mutual_pairs_fail_against_guard_owned_baseline (test_module_import_graph.ModuleImportGraphTests.test_new_mutual_pairs_fail_against_guard_owned_baseline) ... ok
+2026-11-30T00:02:52.0132087Z test_real_guard_allowlist_is_parseable_without_django_import (test_module_import_graph.ModuleImportGraphTests.test_real_guard_allowlist_is_parseable_without_django_import) ... ok
+2026-11-30T00:02:52.0133360Z test_request_hashing_is_infrastructure_owned_without_app_import_cycles (test_module_import_graph.ModuleImportGraphTests.test_request_hashing_is_infrastructure_owned_without_app_import_cycles)
+2026-11-30T00:02:52.6105949Z Pharmacy and talent creation must not import the composition-facing core app. ... ok
+2026-11-30T00:02:52.6107256Z test_reviewed_cycle_baseline_accepts_shrinking_debt_not_expanded_scc (test_module_import_graph.ModuleImportGraphTests.test_reviewed_cycle_baseline_accepts_shrinking_debt_not_expanded_scc) ... ok
+2026-11-30T00:02:52.6109083Z test_reviewed_cycle_baseline_rejects_new_edge_inside_legacy_scc (test_module_import_graph.ModuleImportGraphTests.test_reviewed_cycle_baseline_rejects_new_edge_inside_legacy_scc) ... ok
+2026-11-30T00:02:52.6110712Z test_three_app_cycle_is_detected_without_direct_mutual_pair (test_module_import_graph.ModuleImportGraphTests.test_three_app_cycle_is_detected_without_direct_mutual_pair) ... ok
+2026-11-30T00:02:52.6115950Z test_type_checking_imports_excluded_from_runtime_graph (test_module_import_graph.ModuleImportGraphTests.test_type_checking_imports_excluded_from_runtime_graph) ... ok
+2026-11-30T00:02:52.6116761Z 
+2026-11-30T00:02:52.6117057Z ----------------------------------------------------------------------
+2026-11-30T00:02:52.6117446Z Ran 14 tests in 0.604s
+2026-11-30T00:02:52.6117599Z 
+2026-11-30T00:02:52.6117709Z OK
+2026-11-30T00:02:52.6246392Z ##[group]Run python3 -m unittest discover -s scripts -p 'test_attendance_workforce_dependency.py' -v
+2026-11-30T00:02:52.6247030Z [36;1mpython3 -m unittest discover -s scripts -p 'test_attendance_workforce_dependency.py' -v[0m
+2026-11-30T00:02:52.6278118Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:52.6278433Z env:
+2026-11-30T00:02:52.6278680Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:52.6279008Z   ADMIN_URL: admin/
+2026-11-30T00:02:52.6279297Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:52.6279584Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:52.6279856Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:52.6280118Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:52.6280442Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:52.6280768Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:52.6281036Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:52.6281327Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:52.6281752Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:52.6282035Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:52.6282313Z ##[endgroup]
+2026-11-30T00:02:52.6710424Z test_attendance_resolves_workforce_permission_only_at_call_time (test_attendance_workforce_dependency.AttendanceWorkforceDependencyTest.test_attendance_resolves_workforce_permission_only_at_call_time) ... ok
+2026-11-30T00:02:52.6717629Z test_views_uses_single_attendance_permission_bridge (test_attendance_workforce_dependency.AttendanceWorkforceDependencyTest.test_views_uses_single_attendance_permission_bridge) ... ok
+2026-11-30T00:02:53.2649835Z test_no_module_level_talent_ratings_or_users_rewards_edge (test_attendance_workforce_dependency.TalentUsersDependencyTest.test_no_module_level_talent_ratings_or_users_rewards_edge) ... ok
+2026-11-30T00:02:53.2670225Z test_rating_import_stays_at_its_call_site (test_attendance_workforce_dependency.TalentUsersDependencyTest.test_rating_import_stays_at_its_call_site) ... ok
+2026-11-30T00:02:53.2688556Z test_registration_still_calls_the_identity_owned_referral_contract (test_attendance_workforce_dependency.TalentUsersDependencyTest.test_registration_still_calls_the_identity_owned_referral_contract) ... ok
+2026-11-30T00:02:53.2689333Z 
+2026-11-30T00:02:53.2689550Z ----------------------------------------------------------------------
+2026-11-30T00:02:53.2689881Z Ran 5 tests in 0.600s
+2026-11-30T00:02:53.2690105Z 
+2026-11-30T00:02:53.2690297Z OK
+2026-11-30T00:02:53.2814536Z ##[group]Run python3 scripts/module_import_graph.py --check --check-all-cycles --check-baseline
+2026-11-30T00:02:53.2815204Z [36;1mpython3 scripts/module_import_graph.py --check --check-all-cycles --check-baseline[0m
+2026-11-30T00:02:53.2846151Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:53.2846478Z env:
+2026-11-30T00:02:53.2846737Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:53.2847083Z   ADMIN_URL: admin/
+2026-11-30T00:02:53.2847341Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:53.2847627Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.2847920Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:53.2848195Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:53.2848545Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:53.2848826Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:53.2849097Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:53.2849395Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:53.2849819Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.2850111Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:53.2850368Z ##[endgroup]
+2026-11-30T00:02:53.9238528Z Backend import graph: 117 module-level edges; 60 delayed edges; 0 mutual pairs (0 unapproved).
+2026-11-30T00:02:53.9349497Z ##[group]Run python3 scripts/runtime_cycle_ledger.py --check
+2026-11-30T00:02:53.9349951Z [36;1mpython3 scripts/runtime_cycle_ledger.py --check[0m
+2026-11-30T00:02:53.9382850Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:53.9383295Z env:
+2026-11-30T00:02:53.9383641Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:53.9383967Z   ADMIN_URL: admin/
+2026-11-30T00:02:53.9384205Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:53.9384518Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.9384807Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:53.9385117Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:53.9385434Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:53.9385716Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:53.9386013Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:53.9386293Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:53.9386587Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.9387000Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:53.9387275Z ##[endgroup]
+2026-11-30T00:02:54.5785976Z RUNTIME_LEDGER_PART:{"schema":"chemisttasker-runtime-cycle-handover-v1","fixed_parent":"981c1942bef7370ffe3cbb884b0256cc4b0db1c1","source":"Generated by scripts/runtime_cycle_ledger.py from source; includes function-local imports.","module_edge_count":117,"delayed_edge_count":60,"direct_mutual_pairs":[],"direct_components":[],"combined_components":[["attendance","billing","invoicing","ratings","shifts","talent","worker_finance","workforce"],["client_profile","core","pharmacy_hub","public_hub"],["memberships","notifications","onboarding","organizations","users"]],"direct_cyclic_edges":[],"combined_cyclic_edges":[{"from":"attendance","to":"shifts","sources":[{"path":"attendance/approvals.py","line":33,"import":"shifts.models","kind":"module"},{"path":"attendance/cover_terms.py","line":17,"import":"shifts.models","kind":"module"},{"path":"attendance/eligibility.py","line":41,"import":"shifts.models","kind":"module"},{"path":"attendance/shift_evidence.py","line":19,"import":"shifts.engagement","kind":"module"},{"path":"attendance/shift_evidence.py","line":20,"import":"shifts.models","kind":"module"},{"path":"attendance/shift_evidence.py","line":21,"import":"shifts.occurrences","kind":"module"},{"path":"attendance/views.py","line":35,"import":"shifts.models","kind":"module"},{"path":"attendance/approvals.py","line":69,"import":"shifts.engagement","kind":"delayed"},{"path":"attendance/cover_terms.py","line":35,"import":"shifts.pricing","kind":"delayed"},{"path":"attendance/cover_terms.py","line":44,"i
+2026-11-30T00:02:54.5800473Z RUNTIME_LEDGER_PART:mport":"shifts.engagement","kind":"delayed"},{"path":"attendance/cover_terms.py","line":163,"import":"shifts.engagement","kind":"delayed"}]},{"from":"attendance","to":"workforce","sources":[{"path":"attendance/approvals.py","line":42,"import":"workforce.roster.permissions","kind":"delayed"},{"path":"attendance/eligibility.py","line":104,"import":"workforce.models","kind":"delayed"}]},{"from":"billing","to":"shifts","sources":[{"path":"billing/checkout_reservations.py","line":13,"import":"shifts.assignment","kind":"module"},{"path":"billing/checkout_reservations.py","line":14,"import":"shifts.booking","kind":"module"},{"path":"billing/checkout_reservations.py","line":15,"import":"shifts.engagement","kind":"module"},{"path":"billing/checkout_reservations.py","line":16,"import":"shifts.escalation","kind":"module"},{"path":"billing/checkout_reservations.py","line":17,"import":"shifts.models","kind":"module"},{"path":"billing/checkout_reservations.py","line":18,"import":"shifts.notifications","kind":"module"},{"path":"billing/checkout_reservations.py","line":19,"import":"shifts.payment_deadlines","kind":"module"},{"path":"billing/checkout_reservations.py","line":20,"import":"shifts.pricing","kind":"module"},{"path":"billing/checkout_reservations.py","line":21,"import":"shifts.occurrences","kind":"module"},{"path":"billing/fulfillment.py","line":4,"import":"shifts.booking","kind":"module"},{"path":"billing/fulfillment.py","line":5,"import":"shifts.finalize","kind":"module"},{"path"
+2026-11-30T00:02:54.5810601Z RUNTIME_LEDGER_PART::"billing/fulfillment.py","line":6,"import":"shifts.occurrences","kind":"module"},{"path":"billing/paid_fulfillment.py","line":2,"import":"shifts.models","kind":"module"},{"path":"billing/payment_events.py","line":13,"import":"shifts.events","kind":"module"},{"path":"billing/posted_trial.py","line":9,"import":"shifts.engagement","kind":"module"},{"path":"billing/posted_trial.py","line":10,"import":"shifts.reduced_dates","kind":"module"},{"path":"billing/posted_trial.py","line":11,"import":"shifts.occurrences","kind":"module"},{"path":"billing/posted_trial.py","line":12,"import":"shifts.models","kind":"module"},{"path":"billing/shift_payments.py","line":10,"import":"shifts.assignment","kind":"module"},{"path":"billing/shift_payments.py","line":11,"import":"shifts.finalize","kind":"module"},{"path":"billing/shift_payments.py","line":12,"import":"shifts.models","kind":"module"},{"path":"billing/signals.py","line":3,"import":"shifts.events","kind":"module"},{"path":"billing/tasks.py","line":5,"import":"shifts.models","kind":"module"},{"path":"billing/checkout_prices.py","line":42,"import":"shifts.occurrences","kind":"delayed"},{"path":"billing/checkout_prices.py","line":43,"import":"shifts.pricing","kind":"delayed"},{"path":"billing/checkout_reservations.py","line":327,"import":"shifts.events","kind":"delayed"},{"path":"billing/checkout_reservations.py","line":329,"import":"shifts.events","kind":"delayed"},{"path":"billing/fulfillment.py","line":49,"import":"shifts.models","kind"
+2026-11-30T00:02:54.5822832Z RUNTIME_LEDGER_PART::"delayed"},{"path":"billing/fulfillment.py","line":50,"import":"shifts.finalize","kind":"delayed"},{"path":"billing/paid_fulfillment.py","line":78,"import":"shifts.notifications","kind":"delayed"},{"path":"billing/payment_events.py","line":62,"import":"shifts.models","kind":"delayed"},{"path":"billing/payment_events.py","line":154,"import":"shifts.emails","kind":"delayed"},{"path":"billing/payment_events.py","line":227,"import":"shifts.emails","kind":"delayed"},{"path":"billing/payment_events.py","line":228,"import":"shifts.events","kind":"delayed"},{"path":"billing/posting_quotes.py","line":38,"import":"shifts.models","kind":"delayed"},{"path":"billing/shift_payments.py","line":77,"import":"shifts.occurrences","kind":"delayed"},{"path":"billing/shift_payments.py","line":86,"import":"shifts.booking","kind":"delayed"},{"path":"billing/shift_payments.py","line":113,"import":"shifts.booking","kind":"delayed"},{"path":"billing/shift_payments.py","line":131,"import":"shifts.emails","kind":"delayed"},{"path":"billing/views.py","line":171,"import":"shifts.models","kind":"delayed"},{"path":"billing/views.py","line":192,"import":"shifts.models","kind":"delayed"},{"path":"billing/views.py","line":222,"import":"shifts.models","kind":"delayed"},{"path":"billing/views.py","line":256,"import":"shifts.models","kind":"delayed"},{"path":"billing/views.py","line":279,"import":"shifts.models","kind":"delayed"},{"path":"billing/views.py","line":293,"import":"shifts.models","kind":"delayed"}]},{
+2026-11-30T00:02:54.5834802Z RUNTIME_LEDGER_PART:"from":"client_profile","to":"core","sources":[{"path":"client_profile/tasks.py","line":15,"import":"core.integrations.abr","kind":"module"}]},{"from":"client_profile","to":"pharmacy_hub","sources":[{"path":"client_profile/models/common.py","line":19,"import":"pharmacy_hub.uploads","kind":"module"}]},{"from":"core","to":"client_profile","sources":[{"path":"core/websocket_testing.py","line":27,"import":"client_profile.characterization_support","kind":"delayed"}]},{"from":"core","to":"public_hub","sources":[{"path":"core/urls.py","line":12,"import":"public_hub.attachment_access","kind":"module"},{"path":"core/urls.py","line":13,"import":"public_hub.media","kind":"module"}]},{"from":"invoicing","to":"shifts","sources":[{"path":"invoicing/services.py","line":5,"import":"shifts.models","kind":"module"},{"path":"invoicing/views.py","line":4,"import":"shifts.models","kind":"module"}]},{"from":"invoicing","to":"worker_finance","sources":[{"path":"invoicing/generation_preview.py","line":23,"import":"worker_finance.invoice_bridge","kind":"module"},{"path":"invoicing/models.py","line":3,"import":"worker_finance.delivery_states","kind":"module"},{"path":"invoicing/services.py","line":12,"import":"worker_finance.invoice_bridge","kind":"module"},{"path":"invoicing/tasks.py","line":15,"import":"worker_finance.invoice_bridge","kind":"module"},{"path":"invoicing/views.py","line":11,"import":"worker_finance.permissions","kind":"module"},{"path":"invoicing/services.py","line":421,"import":"work
+2026-11-30T00:02:54.5846416Z RUNTIME_LEDGER_PART:er_finance.invoice_bridge","kind":"delayed"},{"path":"invoicing/views.py","line":249,"import":"worker_finance.invoice_bridge","kind":"delayed"}]},{"from":"memberships","to":"notifications","sources":[{"path":"memberships/invites.py","line":30,"import":"notifications.models","kind":"module"},{"path":"memberships/notifications.py","line":8,"import":"notifications.models","kind":"module"},{"path":"memberships/notifications.py","line":9,"import":"notifications.services","kind":"module"},{"path":"memberships/organization_management.py","line":27,"import":"notifications.models","kind":"module"}]},{"from":"memberships","to":"onboarding","sources":[{"path":"memberships/applications.py","line":15,"import":"onboarding.models","kind":"module"},{"path":"memberships/role_resolution.py","line":2,"import":"onboarding.models","kind":"module"},{"path":"memberships/selectors.py","line":5,"import":"onboarding.models","kind":"module"}]},{"from":"memberships","to":"organizations","sources":[{"path":"memberships/access.py","line":6,"import":"organizations.access","kind":"module"},{"path":"memberships/access.py","line":7,"import":"organizations.models","kind":"module"},{"path":"memberships/account_management.py","line":6,"import":"organizations.models","kind":"module"},{"path":"memberships/applications.py","line":16,"import":"organizations.models","kind":"module"},{"path":"memberships/invites.py","line":31,"import":"organizations.models","kind":"module"},{"path":"memberships/models.py","line":9,"im
+2026-11-30T00:02:54.5857965Z RUNTIME_LEDGER_PART:port":"organizations.models","kind":"module"},{"path":"memberships/notifications.py","line":10,"import":"organizations.access","kind":"module"},{"path":"memberships/notifications.py","line":11,"import":"organizations.models","kind":"module"},{"path":"memberships/organization_management.py","line":28,"import":"organizations.access","kind":"module"},{"path":"memberships/organization_management.py","line":29,"import":"organizations.models","kind":"module"},{"path":"memberships/selectors.py","line":6,"import":"organizations.access","kind":"module"},{"path":"memberships/selectors.py","line":13,"import":"organizations.models","kind":"module"},{"path":"memberships/serializers.py","line":10,"import":"organizations.models","kind":"module"},{"path":"memberships/serializers.py","line":16,"import":"organizations.serializers","kind":"module"},{"path":"memberships/tasks.py","line":18,"import":"organizations.models","kind":"module"},{"path":"memberships/views.py","line":6,"import":"organizations.models","kind":"module"}]},{"from":"memberships","to":"users","sources":[{"path":"memberships/access.py","line":8,"import":"users.models","kind":"module"},{"path":"memberships/access.py","line":9,"import":"users.org_roles","kind":"module"},{"path":"memberships/account_management.py","line":7,"import":"users.models","kind":"module"},{"path":"memberships/applications.py","line":10,"import":"users.task_dispatch","kind":"module"},{"path":"memberships/applications.py","line":17,"import":"users.models","k
+2026-11-30T00:02:54.5869903Z RUNTIME_LEDGER_PART:ind":"module"},{"path":"memberships/applications.py","line":18,"import":"users.normalization","kind":"module"},{"path":"memberships/invites.py","line":18,"import":"users.task_dispatch","kind":"module"},{"path":"memberships/invites.py","line":32,"import":"users.models","kind":"module"},{"path":"memberships/invites.py","line":33,"import":"users.normalization","kind":"module"},{"path":"memberships/member_management.py","line":12,"import":"users.models","kind":"module"},{"path":"memberships/notifications.py","line":5,"import":"users.task_dispatch","kind":"module"},{"path":"memberships/notifications.py","line":12,"import":"users.models","kind":"module"},{"path":"memberships/notifications.py","line":13,"import":"users.org_roles","kind":"module"},{"path":"memberships/organization_management.py","line":30,"import":"users.models","kind":"module"},{"path":"memberships/organization_management.py","line":31,"import":"users.org_roles","kind":"module"},{"path":"memberships/selectors.py","line":14,"import":"users.org_roles","kind":"module"},{"path":"memberships/serializers.py","line":11,"import":"users.serializers","kind":"module"},{"path":"memberships/serializers.py","line":14,"import":"users.presentation","kind":"module"},{"path":"memberships/serializers.py","line":15,"import":"users.normalization","kind":"module"},{"path":"memberships/tasks.py","line":19,"import":"users.models","kind":"module"},{"path":"memberships/tasks.py","line":20,"import":"users.org_roles","kind":"module"},{"path":"
+2026-11-30T00:02:54.5881686Z RUNTIME_LEDGER_PART:memberships/tasks.py","line":21,"import":"users.navigation","kind":"module"},{"path":"memberships/tasks.py","line":22,"import":"users.tasks","kind":"module"},{"path":"memberships/views.py","line":16,"import":"users.normalization","kind":"module"},{"path":"memberships/views.py","line":17,"import":"users.task_dispatch","kind":"module"},{"path":"memberships/views.py","line":21,"import":"users.models","kind":"module"}]},{"from":"notifications","to":"users","sources":[{"path":"notifications/consumers.py","line":9,"import":"users.jwt_ws","kind":"module"},{"path":"notifications/serializers.py","line":4,"import":"users.models","kind":"module"},{"path":"notifications/services.py","line":18,"import":"users.models","kind":"module"},{"path":"notifications/views.py","line":15,"import":"users.models","kind":"module"}]},{"from":"onboarding","to":"memberships","sources":[{"path":"onboarding/verification/state.py","line":290,"import":"memberships.models","kind":"delayed"},{"path":"onboarding/verification/state.py","line":423,"import":"memberships.models","kind":"delayed"}]},{"from":"onboarding","to":"notifications","sources":[{"path":"onboarding/verification/state.py","line":381,"import":"notifications.services","kind":"delayed"},{"path":"onboarding/verification/state.py","line":424,"import":"notifications.services","kind":"delayed"}]},{"from":"onboarding","to":"organizations","sources":[{"path":"onboarding/verification/state.py","line":425,"import":"organizations.models","kind":"delayed"}]},
+2026-11-30T00:02:54.5894879Z RUNTIME_LEDGER_PART:{"from":"onboarding","to":"users","sources":[{"path":"onboarding/emails.py","line":5,"import":"users.normalization","kind":"module"},{"path":"onboarding/emails.py","line":6,"import":"users.role_labels","kind":"module"},{"path":"onboarding/emails.py","line":7,"import":"users.task_dispatch","kind":"module"},{"path":"onboarding/serializers.py","line":16,"import":"users.presentation","kind":"module"},{"path":"onboarding/services/basic.py","line":6,"import":"users.identity_updates","kind":"module"},{"path":"onboarding/services/identity.py","line":6,"import":"users.task_dispatch","kind":"module"},{"path":"onboarding/services/payment.py","line":5,"import":"users.task_dispatch","kind":"module"},{"path":"onboarding/services/referees.py","line":5,"import":"users.normalization","kind":"module"},{"path":"onboarding/services/regulatory.py","line":8,"import":"users.task_dispatch","kind":"module"},{"path":"onboarding/services/skills.py","line":13,"import":"users.task_dispatch","kind":"module"},{"path":"onboarding/tasks.py","line":26,"import":"users.task_dispatch","kind":"module"},{"path":"onboarding/tasks.py","line":50,"import":"users.normalization","kind":"module"},{"path":"onboarding/views.py","line":12,"import":"users.permissions","kind":"module"},{"path":"onboarding/views.py","line":17,"import":"users.navigation","kind":"module"},{"path":"onboarding/views.py","line":18,"import":"users.task_dispatch","kind":"module"},{"path":"onboarding/services/upgrade.py","line":31,"import":"users.mode
+2026-11-30T00:02:54.5906990Z RUNTIME_LEDGER_PART:ls","kind":"delayed"},{"path":"onboarding/tasks.py","line":595,"import":"users.navigation","kind":"delayed"},{"path":"onboarding/tasks.py","line":597,"import":"users.task_dispatch","kind":"delayed"},{"path":"onboarding/verification/state.py","line":291,"import":"users.models","kind":"delayed"},{"path":"onboarding/verification/state.py","line":403,"import":"users.task_dispatch","kind":"delayed"},{"path":"onboarding/verification/state.py","line":422,"import":"users.task_dispatch","kind":"delayed"},{"path":"onboarding/verification/state.py","line":426,"import":"users.models","kind":"delayed"}]},{"from":"organizations","to":"notifications","sources":[{"path":"organizations/claims.py","line":7,"import":"notifications.models","kind":"module"},{"path":"organizations/views.py","line":10,"import":"notifications.models","kind":"module"},{"path":"organizations/pharmacy_profile.py","line":38,"import":"notifications.services","kind":"delayed"}]},{"from":"organizations","to":"onboarding","sources":[{"path":"organizations/claims.py","line":6,"import":"onboarding.models","kind":"module"},{"path":"organizations/models.py","line":10,"import":"onboarding.models","kind":"module"},{"path":"organizations/pharmacy_profile.py","line":8,"import":"onboarding.services.skill_identity","kind":"module"},{"path":"organizations/proprietors.py","line":16,"import":"onboarding.verification.ahpra","kind":"module"},{"path":"organizations/proprietors.py","line":17,"import":"onboarding.verification.ahpra_numbers",
+2026-11-30T00:02:54.5919019Z RUNTIME_LEDGER_PART:"kind":"module"},{"path":"organizations/proprietors.py","line":20,"import":"onboarding.models","kind":"module"},{"path":"organizations/views.py","line":9,"import":"onboarding.models","kind":"module"},{"path":"organizations/proprietors.py","line":210,"import":"onboarding.verification.desktop","kind":"delayed"}]},{"from":"organizations","to":"users","sources":[{"path":"organizations/access.py","line":10,"import":"users.org_roles","kind":"module"},{"path":"organizations/claims.py","line":13,"import":"users.normalization","kind":"module"},{"path":"organizations/claims.py","line":14,"import":"users.navigation","kind":"module"},{"path":"organizations/claims.py","line":19,"import":"users.task_dispatch","kind":"module"},{"path":"organizations/claims.py","line":22,"import":"users.models","kind":"module"},{"path":"organizations/claims.py","line":23,"import":"users.org_roles","kind":"module"},{"path":"organizations/claims.py","line":24,"import":"users.utils","kind":"module"},{"path":"organizations/identity_reads.py","line":4,"import":"users.org_roles","kind":"module"},{"path":"organizations/proprietors.py","line":21,"import":"users.models","kind":"module"},{"path":"organizations/proprietors.py","line":22,"import":"users.otp","kind":"module"},{"path":"organizations/serializers.py","line":10,"import":"users.serializers","kind":"module"},{"path":"organizations/serializers.py","line":14,"import":"users.task_dispatch","kind":"module"},{"path":"organizations/serializers.py","line":18,"import"
+2026-11-30T00:02:54.5930824Z RUNTIME_LEDGER_PART::"users.models","kind":"module"},{"path":"organizations/serializers.py","line":19,"import":"users.org_roles","kind":"module"},{"path":"organizations/views.py","line":11,"import":"users.permissions","kind":"module"},{"path":"organizations/views.py","line":30,"import":"users.task_dispatch","kind":"module"},{"path":"organizations/views.py","line":35,"import":"users.models","kind":"module"},{"path":"organizations/views.py","line":36,"import":"users.org_roles","kind":"module"},{"path":"organizations/access.py","line":139,"import":"users.models","kind":"delayed"},{"path":"organizations/access.py","line":140,"import":"users.org_roles","kind":"delayed"},{"path":"organizations/access.py","line":183,"import":"users.models","kind":"delayed"},{"path":"organizations/access.py","line":184,"import":"users.org_roles","kind":"delayed"},{"path":"organizations/proprietors.py","line":213,"import":"users.task_dispatch","kind":"delayed"}]},{"from":"pharmacy_hub","to":"public_hub","sources":[{"path":"pharmacy_hub/posts.py","line":111,"import":"public_hub.models","kind":"delayed"},{"path":"pharmacy_hub/posts.py","line":173,"import":"public_hub.models","kind":"delayed"},{"path":"pharmacy_hub/posts.py","line":212,"import":"public_hub.models","kind":"delayed"}]},{"from":"public_hub","to":"core","sources":[{"path":"public_hub/sitemap.py","line":12,"import":"core.sitemap","kind":"delayed"}]},{"from":"public_hub","to":"pharmacy_hub","sources":[{"path":"public_hub/attachment_access.py","line":14,"import":"
+2026-11-30T00:02:54.5942069Z RUNTIME_LEDGER_PART:pharmacy_hub.models","kind":"delayed"},{"path":"public_hub/attachment_access.py","line":23,"import":"pharmacy_hub.access","kind":"delayed"},{"path":"public_hub/community.py","line":22,"import":"pharmacy_hub.models","kind":"delayed"},{"path":"public_hub/community.py","line":161,"import":"pharmacy_hub.models","kind":"delayed"},{"path":"public_hub/community.py","line":179,"import":"pharmacy_hub.models","kind":"delayed"},{"path":"public_hub/content_views.py","line":144,"import":"pharmacy_hub.models","kind":"delayed"},{"path":"public_hub/content_views.py","line":331,"import":"pharmacy_hub.models","kind":"delayed"},{"path":"public_hub/content_views.py","line":360,"import":"pharmacy_hub.models","kind":"delayed"},{"path":"public_hub/editorial.py","line":84,"import":"pharmacy_hub.models","kind":"delayed"}]},{"from":"ratings","to":"shifts","sources":[{"path":"ratings/policy.py","line":14,"import":"shifts.models","kind":"module"}]},{"from":"shifts","to":"attendance","sources":[{"path":"shifts/history.py","line":10,"import":"attendance.models","kind":"delayed"}]},{"from":"shifts","to":"billing","sources":[{"path":"shifts/offers.py","line":359,"import":"billing.utils","kind":"delayed"},{"path":"shifts/posting.py","line":243,"import":"billing.posted_trial","kind":"delayed"},{"path":"shifts/serialization/shifts.py","line":476,"import":"billing.posted_trial","kind":"delayed"}]},{"from":"shifts","to":"invoicing","sources":[{"path":"shifts/history.py","line":11,"import":"invoicing.models","kin
+2026-11-30T00:02:54.5953963Z RUNTIME_LEDGER_PART:d":"delayed"},{"path":"shifts/serialization/projections.py","line":101,"import":"invoicing.services","kind":"delayed"}]},{"from":"shifts","to":"talent","sources":[{"path":"shifts/announcements.py","line":24,"import":"talent.models","kind":"module"}]},{"from":"shifts","to":"workforce","sources":[{"path":"shifts/engagement.py","line":151,"import":"workforce.models","kind":"delayed"},{"path":"shifts/engagement.py","line":573,"import":"workforce.award_rates","kind":"delayed"},{"path":"shifts/history.py","line":12,"import":"workforce.models","kind":"delayed"},{"path":"shifts/leave.py","line":26,"import":"workforce.models","kind":"delayed"},{"path":"shifts/leave.py","line":77,"import":"workforce.leave_service","kind":"delayed"},{"path":"shifts/leave.py","line":84,"import":"workforce.leave_service","kind":"delayed"},{"path":"shifts/leave.py","line":88,"import":"workforce.leave_service","kind":"delayed"},{"path":"shifts/leave.py","line":99,"import":"workforce.leave_service","kind":"delayed"},{"path":"shifts/leave.py","line":113,"import":"workforce.leave_service","kind":"delayed"},{"path":"shifts/leave.py","line":125,"import":"workforce.leave_service","kind":"delayed"},{"path":"shifts/leave.py","line":138,"import":"workforce.leave_service","kind":"delayed"},{"path":"shifts/models.py","line":286,"import":"workforce.models","kind":"delayed"},{"path":"shifts/models.py","line":304,"import":"workforce.models","kind":"delayed"},{"path":"shifts/pricing_data.py","line":108,"import":"workforce
+2026-11-30T00:02:54.5966033Z RUNTIME_LEDGER_PART:.award_rates","kind":"delayed"},{"path":"shifts/worker_requests.py","line":242,"import":"workforce.roster.worker_actions","kind":"delayed"}]},{"from":"talent","to":"ratings","sources":[{"path":"talent/views/explorer.py","line":72,"import":"ratings.models","kind":"delayed"}]},{"from":"users","to":"notifications","sources":[{"path":"users/tasks.py","line":34,"import":"notifications.services","kind":"delayed"},{"path":"users/tasks.py","line":163,"import":"notifications.delivery_port","kind":"delayed"},{"path":"users/tokens.py","line":55,"import":"notifications.services","kind":"delayed"}]},{"from":"users","to":"onboarding","sources":[{"path":"users/account_deletion.py","line":26,"import":"onboarding.models","kind":"delayed"},{"path":"users/api_account.py","line":115,"import":"onboarding.models","kind":"delayed"},{"path":"users/api_account.py","line":121,"import":"onboarding.services.upgrade","kind":"delayed"},{"path":"users/api_otp.py","line":413,"import":"onboarding.models","kind":"delayed"},{"path":"users/role_labels.py","line":27,"import":"onboarding.models","kind":"delayed"},{"path":"users/serializers.py","line":131,"import":"onboarding.models","kind":"delayed"},{"path":"users/serializers.py","line":198,"import":"onboarding.models","kind":"delayed"},{"path":"users/sessions.py","line":202,"import":"onboarding.services.work_profile","kind":"delayed"}]},{"from":"worker_finance","to":"invoicing","sources":[{"path":"worker_finance/legacy.py","line":36,"import":"invoicing.views","
+2026-11-30T00:02:54.5978164Z RUNTIME_LEDGER_PART:kind":"delayed"},{"path":"worker_finance/legacy.py","line":44,"import":"invoicing.views","kind":"delayed"},{"path":"worker_finance/legacy.py","line":52,"import":"invoicing.views","kind":"delayed"},{"path":"worker_finance/reminders.py","line":106,"import":"invoicing.services","kind":"delayed"}]},{"from":"workforce","to":"attendance","sources":[{"path":"workforce/attendance_edits.py","line":9,"import":"attendance.approvals","kind":"module"},{"path":"workforce/attendance_edits.py","line":10,"import":"attendance.models","kind":"module"},{"path":"workforce/signals.py","line":16,"import":"attendance.models","kind":"module"},{"path":"workforce/timesheet_builder.py","line":9,"import":"attendance.models","kind":"module"},{"path":"workforce/timesheet_data.py","line":6,"import":"attendance.approvals","kind":"module"},{"path":"workforce/timesheet_data.py","line":16,"import":"attendance.models","kind":"module"},{"path":"workforce/timesheet_serialization.py","line":3,"import":"attendance.models","kind":"module"},{"path":"workforce/views.py","line":18,"import":"attendance.models","kind":"module"}]},{"from":"workforce","to":"shifts","sources":[{"path":"workforce/leave_service.py","line":11,"import":"shifts.models","kind":"module"},{"path":"workforce/leave_service.py","line":13,"import":"shifts.emails","kind":"module"},{"path":"workforce/leave_staffing.py","line":9,"import":"shifts.models","kind":"module"},{"path":"workforce/leave_staffing.py","line":10,"import":"shifts.occurrences","kind":"m
+2026-11-30T00:02:54.5990328Z RUNTIME_LEDGER_PART:odule"},{"path":"workforce/roster/assignment_rates.py","line":4,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/bulk_edit.py","line":4,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/bulk_edit.py","line":7,"import":"shifts.engagement","kind":"module"},{"path":"workforce/roster/bulk_edit.py","line":8,"import":"shifts.assignment","kind":"module"},{"path":"workforce/roster/copying.py","line":5,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/copying.py","line":8,"import":"shifts.engagement","kind":"module"},{"path":"workforce/roster/cover_vacancies.py","line":6,"import":"shifts.assignment","kind":"module"},{"path":"workforce/roster/cover_vacancies.py","line":7,"import":"shifts.engagement","kind":"module"},{"path":"workforce/roster/cover_vacancies.py","line":8,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/edit_guards.py","line":5,"import":"shifts.history","kind":"module"},{"path":"workforce/roster/periods.py","line":5,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/periods.py","line":6,"import":"shifts.occurrences","kind":"module"},{"path":"workforce/roster/publication.py","line":9,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/revisions.py","line":13,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/serializers.py","line":10,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/serializers.py","line":11,"import":"shifts.seriali
+2026-11-30T00:02:54.6002335Z RUNTIME_LEDGER_PART:zers","kind":"module"},{"path":"workforce/roster/serializers.py","line":12,"import":"shifts.escalation","kind":"module"},{"path":"workforce/roster/slot_edit.py","line":10,"import":"shifts.assignment","kind":"module"},{"path":"workforce/roster/slot_edit.py","line":11,"import":"shifts.engagement","kind":"module"},{"path":"workforce/roster/slot_edit.py","line":12,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/slot_edit.py","line":13,"import":"shifts.pricing","kind":"module"},{"path":"workforce/roster/slot_edit_inputs.py","line":10,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/slot_locking.py","line":14,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/v2_views.py","line":4,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/v2_views.py","line":5,"import":"shifts.occurrences","kind":"module"},{"path":"workforce/roster/validation.py","line":8,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/views.py","line":5,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/views.py","line":11,"import":"shifts.serializers","kind":"module"},{"path":"workforce/roster/views.py","line":20,"import":"shifts.pricing","kind":"module"},{"path":"workforce/roster/views.py","line":21,"import":"shifts.limits","kind":"module"},{"path":"workforce/roster/views.py","line":22,"import":"shifts.posting","kind":"module"},{"path":"workforce/roster/views.py","line":23,"import":"shifts.notifications","kind":
+2026-11-30T00:02:54.6013978Z RUNTIME_LEDGER_PART:"module"},{"path":"workforce/roster/views.py","line":24,"import":"shifts.engagement","kind":"module"},{"path":"workforce/roster/views.py","line":25,"import":"shifts.assignment","kind":"module"},{"path":"workforce/roster/views.py","line":31,"import":"shifts.escalation","kind":"module"},{"path":"workforce/roster/views.py","line":32,"import":"shifts.history","kind":"module"},{"path":"workforce/roster/views.py","line":33,"import":"shifts.deletion","kind":"module"},{"path":"workforce/roster/week_templates.py","line":5,"import":"shifts.models","kind":"module"},{"path":"workforce/roster/week_templates.py","line":8,"import":"shifts.engagement","kind":"module"},{"path":"workforce/roster/worker_actions.py","line":16,"import":"shifts.notifications","kind":"module"},{"path":"workforce/roster/worker_actions.py","line":17,"import":"shifts.models","kind":"module"},{"path":"workforce/signals.py","line":11,"import":"shifts.models","kind":"module"},{"path":"workforce/signals.py","line":12,"import":"shifts.events","kind":"module"},{"path":"workforce/signals.py","line":13,"import":"shifts.assignment_lifecycle","kind":"module"},{"path":"workforce/timesheet_data.py","line":8,"import":"shifts.models","kind":"module"},{"path":"workforce/leave_staffing.py","line":46,"import":"shifts.engagement","kind":"delayed"},{"path":"workforce/leave_staffing.py","line":55,"import":"shifts.escalation","kind":"delayed"},{"path":"workforce/roster/assignment_rates.py","line":17,"import":"shifts.pricing","kind":"delay
+2026-11-30T00:02:54.6025516Z RUNTIME_LEDGER_PART:ed"},{"path":"workforce/roster/cover_vacancies.py","line":65,"import":"shifts.roster_cover","kind":"delayed"},{"path":"workforce/roster/cover_vacancies.py","line":91,"import":"shifts.roster_cover","kind":"delayed"},{"path":"workforce/roster/cover_vacancies.py","line":212,"import":"shifts.roster_cover","kind":"delayed"},{"path":"workforce/roster/periods.py","line":84,"import":"shifts.pricing","kind":"delayed"},{"path":"workforce/roster/publication.py","line":70,"import":"shifts.engagement","kind":"delayed"},{"path":"workforce/roster/publication.py","line":239,"import":"shifts.models","kind":"delayed"},{"path":"workforce/roster/publication.py","line":273,"import":"shifts.models","kind":"delayed"},{"path":"workforce/roster/v2_views.py","line":203,"import":"shifts.models","kind":"delayed"},{"path":"workforce/roster/v2_views.py","line":222,"import":"shifts.models","kind":"delayed"},{"path":"workforce/roster/validation.py","line":44,"import":"shifts.access","kind":"delayed"},{"path":"workforce/roster/views.py","line":562,"import":"shifts.escalation","kind":"delayed"},{"path":"workforce/roster/worker_actions.py","line":59,"import":"shifts.assignment","kind":"delayed"},{"path":"workforce/roster/worker_actions.py","line":70,"import":"shifts.engagement","kind":"delayed"}]},{"from":"workforce","to":"talent","sources":[{"path":"workforce/roster/validation.py","line":9,"import":"talent.models","kind":"module"}]}]}
+2026-11-30T00:02:54.7007201Z Traceback (most recent call last):
+2026-11-30T00:02:54.7008491Z   File "/home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/scripts/runtime_cycle_ledger.py", line 42, in <module>
+2026-11-30T00:02:54.7009741Z     raise AssertionError('Runtime ledger differs from source; regenerate it.')
+2026-11-30T00:02:54.7010919Z AssertionError: Runtime ledger differs from source; regenerate it.
+2026-11-30T00:02:54.7223793Z ##[error]Process completed with exit code 1.
+2026-11-30T00:02:54.7353608Z Post job cleanup.
+2026-11-30T00:02:54.7994950Z [command]/usr/bin/git version
+2026-11-30T00:02:54.8027181Z git version 2.56.1
+2026-11-30T00:02:54.8052840Z Temporarily overriding HOME='/home/runner/work/_temp/85a0133c-12ae-4126-9852-8de9746475e8' before making global git config changes
+2026-11-30T00:02:54.8054102Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T00:02:54.8056240Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1
+2026-11-30T00:02:54.8086756Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T00:02:54.8111721Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T00:02:54.8310895Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T00:02:54.8350788Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T00:02:54.8574132Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T00:02:54.8600330Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T00:02:54.8910090Z Cleaning up orphan processes
+2026-11-30T00:02:54.9176715Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@11d5960a326750d5838078e36cf38b85af677262, actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+

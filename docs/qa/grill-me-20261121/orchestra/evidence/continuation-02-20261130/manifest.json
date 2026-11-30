@@ -1,0 +1,96 @@
+{
+  "schema": "chemisttasker-continuation-evidence-v1",
+  "source_head": "32b7d80e8ff1b16046970d723ad4c04cc7d9720e",
+  "postgres_source_head": "8d922be9",
+  "previous_integrated_postgres_source": "4067b6e2",
+  "full_browser_source": "86cd50e0c4ab8a01245ad81cecacdeb68465daff",
+  "hosted_source": "87051872d40fbd679bd4ec578ada257ab13d02e4",
+  "files": [
+    {
+      "path": "ab-second-integrated-pg.txt",
+      "sha256": "789b6dbe8160e1c2da61d56e9115b3c823400c72979ad5b588380b521a74b797",
+      "bytes": 35986
+    },
+    {
+      "path": "ab-second-integrated-shared.txt",
+      "sha256": "5f03588e93232f3f570c5ffb23edf9296f6d807366714b61e58988805713e86f",
+      "bytes": 1708
+    },
+    {
+      "path": "ab-second-mobile-components.txt",
+      "sha256": "4505b24b56d1551a9e3f4bc35c13cfa9ee90e1d01d2129f05da0e520340657a8",
+      "bytes": 2020
+    },
+    {
+      "path": "ab-second-next-components.txt",
+      "sha256": "f74309396855bca55ddf60e793e17e9583b3fff2cebf43128a6c5acf78f90b3e",
+      "bytes": 448
+    },
+    {
+      "path": "ab-third-boundaries.txt",
+      "sha256": "55a42a0421e3fbf4225fdaeb40f7a1dfcbf7391e3773e3ba9771cacba5e8da18",
+      "bytes": 36
+    },
+    {
+      "path": "ab-third-import-graph.txt",
+      "sha256": "a08b80a699fb5faa2db894aa694bb662b3f1694b0c8282b19411125f56a1160d",
+      "bytes": 95
+    },
+    {
+      "path": "ab-third-integrated-pg.txt",
+      "sha256": "9f7aae12bf578a91f5980252c88b9a63ece34d27c1935757b81ac98810b4acf1",
+      "bytes": 46923
+    },
+    {
+      "path": "ab-third-mobile-components.txt",
+      "sha256": "65bb6ced212da05aa42b943c6eb560a639a8a2cb54cfde21b45966668c3bcda9",
+      "bytes": 2579
+    },
+    {
+      "path": "ab-third-mobile-types.txt",
+      "sha256": "9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829",
+      "bytes": 150
+    },
+    {
+      "path": "ab-third-next-types.txt",
+      "sha256": "9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829",
+      "bytes": 150
+    },
+    {
+      "path": "ab-third-runtime-ledger.txt",
+      "sha256": "3111f5a24d3f8cf82471e48f86803660b7d5cdbcb20cf117f5a5b067458ce78b",
+      "bytes": 50
+    },
+    {
+      "path": "ab-third-shared-bounded.txt",
+      "sha256": "71b0cffbdd8df78a722c2856fc72e06a8f6577062c6bb551132753eaa453e36c",
+      "bytes": 1786
+    },
+    {
+      "path": "ab-third-shared-full.txt",
+      "sha256": "d0adaa8f0ae1e9a430ac83bb2095ac2052cc6ef6b6c33e0a872be3d4a4c92e1a",
+      "bytes": 2876
+    },
+    {
+      "path": "ab-third-shared-reconciled.txt",
+      "sha256": "297a2b4d9251eb0b8ea23258e2ff99d3791e6c9092956d1d3c87a79fd42df88c",
+      "bytes": 2687
+    },
+    {
+      "path": "ab-third-web-types.txt",
+      "sha256": "9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829",
+      "bytes": 150
+    },
+    {
+      "path": "hosted-runtime-ledger-failure.txt",
+      "sha256": "f0494cdfa988ab6c12b2926a2babd2794dac49c161af9a81afcfed26dbf76497",
+      "bytes": 58573
+    },
+    {
+      "path": "hosted-shared-core-failure.txt",
+      "sha256": "c900491a1accdb100ad7e24657d797996365af4ee01e2374e30e6834233d9a61",
+      "bytes": 52145
+    }
+  ],
+  "note": "Overlapping runs are not summed. Compiler and component logs correspond to this cumulative production source; registry/document changes followed the PostgreSQL launch. Browser before/after logs reside in the separate full-browser-recovery evidence directory."
+}

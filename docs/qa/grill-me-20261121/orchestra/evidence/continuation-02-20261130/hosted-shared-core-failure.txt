@@ -1,0 +1,592 @@
+﻿2026-11-30T00:02:43.4567682Z Current runner version: '2.338.2'
+2026-11-30T00:02:43.4592515Z ##[group]Runner Image Provisioner
+2026-11-30T00:02:43.4593400Z Hosted Compute Agent
+2026-11-30T00:02:43.4594076Z Version: 20261111.635
+2026-11-30T00:02:43.4594730Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-30T00:02:43.4595471Z Build Date: 2026-11-11T01:49:01Z
+2026-11-30T00:02:43.4596221Z Worker ID: {443f1073-55b7-4ddd-97a1-1e3d929217aa}
+2026-11-30T00:02:43.4596910Z Region: westus2
+2026-11-30T00:02:43.4597969Z Cloud: Azure
+2026-11-30T00:02:43.4598518Z ##[endgroup]
+2026-11-30T00:02:43.4599875Z ##[group]Operating System
+2026-11-30T00:02:43.4600521Z Ubuntu
+2026-11-30T00:02:43.4601039Z 26.04.1
+2026-11-30T00:02:43.4601572Z LTS
+2026-11-30T00:02:43.4602086Z ##[endgroup]
+2026-11-30T00:02:43.4602621Z ##[group]Runner Image
+2026-11-30T00:02:43.4603252Z Image: ubuntu-26.04
+2026-11-30T00:02:43.4603808Z Version: 20261122.9.1
+2026-11-30T00:02:43.4605068Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261122.9/images/ubuntu/Ubuntu2604-Readme.md
+2026-11-30T00:02:43.4606527Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261122.9
+2026-11-30T00:02:43.4607657Z ##[endgroup]
+2026-11-30T00:02:43.4608748Z ##[group]GITHUB_TOKEN Permissions
+2026-11-30T00:02:43.4610778Z Contents: read
+2026-11-30T00:02:43.4611392Z Metadata: read
+2026-11-30T00:02:43.4611989Z ##[endgroup]
+2026-11-30T00:02:43.4613979Z Secret source: Actions
+2026-11-30T00:02:43.4614923Z Cache mode: write
+2026-11-30T00:02:43.4615597Z Prepare workflow directory
+2026-11-30T00:02:43.5004338Z Prepare all required actions
+2026-11-30T00:02:43.5074786Z Getting action download info
+2026-11-30T00:02:43.8353705Z Download action repository 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-11-30T00:02:43.9211173Z Download action repository 'actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-11-30T00:02:43.9945410Z Download action repository 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-11-30T00:02:44.2146266Z Complete job name: shared-core
+2026-11-30T00:02:44.2968887Z ##[group]Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+2026-11-30T00:02:44.2969839Z with:
+2026-11-30T00:02:44.2970441Z   persist-credentials: false
+2026-11-30T00:02:44.2971085Z   repository: chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:44.2975148Z   token: ***
+2026-11-30T00:02:44.2975707Z   ssh-strict: true
+2026-11-30T00:02:44.2976200Z   ssh-user: git
+2026-11-30T00:02:44.2976680Z   clean: true
+2026-11-30T00:02:44.2977462Z   sparse-checkout-cone-mode: true
+2026-11-30T00:02:44.2978071Z   fetch-depth: 1
+2026-11-30T00:02:44.2978592Z   fetch-tags: false
+2026-11-30T00:02:44.2979092Z   show-progress: true
+2026-11-30T00:02:44.2979600Z   lfs: false
+2026-11-30T00:02:44.2980090Z   submodules: false
+2026-11-30T00:02:44.2980615Z   set-safe-directory: true
+2026-11-30T00:02:44.2981193Z   allow-unsafe-pr-checkout: false
+2026-11-30T00:02:44.2981941Z env:
+2026-11-30T00:02:44.2982447Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:44.2983202Z   ADMIN_URL: admin/
+2026-11-30T00:02:44.2983727Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:44.2984391Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:44.2984994Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:44.2985617Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:44.2986247Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:44.2986878Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:44.2987660Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:44.2988279Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:44.2988906Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:44.2989567Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:44.2990145Z ##[endgroup]
+2026-11-30T00:02:44.5937000Z Syncing repository: chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:44.5940822Z ##[group]Getting Git version info
+2026-11-30T00:02:44.5943083Z Working directory is '/home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1'
+2026-11-30T00:02:44.5945215Z [command]/usr/bin/git version
+2026-11-30T00:02:44.5946400Z git version 2.56.1
+2026-11-30T00:02:44.5958010Z ##[endgroup]
+2026-11-30T00:02:44.5972352Z Temporarily overriding HOME='/home/runner/work/_temp/3a944b18-99ec-4d5d-b463-4707a7d983cf' before making global git config changes
+2026-11-30T00:02:44.5975282Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T00:02:44.5980236Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1
+2026-11-30T00:02:44.6045458Z Deleting the contents of '/home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1'
+2026-11-30T00:02:44.6052257Z ##[group]Initializing the repository
+2026-11-30T00:02:44.6056734Z [command]/usr/bin/git init /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1
+2026-11-30T00:02:44.6159012Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-11-30T00:02:44.6160481Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-11-30T00:02:44.6161770Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-11-30T00:02:44.6162993Z hint: call:
+2026-11-30T00:02:44.6163596Z hint:
+2026-11-30T00:02:44.6164326Z hint: 	git config --global init.defaultBranch <name>
+2026-11-30T00:02:44.6165354Z hint:
+2026-11-30T00:02:44.6166147Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-11-30T00:02:44.6167645Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-11-30T00:02:44.6168964Z hint:
+2026-11-30T00:02:44.6170401Z hint: 	git branch -m <name>
+2026-11-30T00:02:44.6171289Z hint:
+2026-11-30T00:02:44.6172086Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-11-30T00:02:44.6174351Z Initialized empty Git repository in /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/.git/
+2026-11-30T00:02:44.6183290Z [command]/usr/bin/git remote add origin https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:44.6245325Z ##[endgroup]
+2026-11-30T00:02:44.6247236Z ##[group]Disabling automatic garbage collection
+2026-11-30T00:02:44.6248643Z [command]/usr/bin/git config --local gc.auto 0
+2026-11-30T00:02:44.6286020Z ##[endgroup]
+2026-11-30T00:02:44.6287959Z ##[group]Setting up auth
+2026-11-30T00:02:44.6295464Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T00:02:44.6327687Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T00:02:44.6799193Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T00:02:44.6836610Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T00:02:44.7065464Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T00:02:44.7098074Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T00:02:44.7331108Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-11-30T00:02:44.7536557Z ##[endgroup]
+2026-11-30T00:02:44.7538086Z ##[group]Fetching the repository
+2026-11-30T00:02:44.7546883Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +971fe32d8c3cf1e4b141c32811281bf3444a3cd3:refs/remotes/pull/280/merge
+2026-11-30T00:02:47.6301298Z From https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1
+2026-11-30T00:02:47.6304937Z  * [new ref]         971fe32d8c3cf1e4b141c32811281bf3444a3cd3 -> pull/280/merge
+2026-11-30T00:02:47.6311975Z ##[endgroup]
+2026-11-30T00:02:47.6314063Z ##[group]Determining the checkout info
+2026-11-30T00:02:47.6316631Z ##[endgroup]
+2026-11-30T00:02:47.6318439Z [command]/usr/bin/git sparse-checkout disable
+2026-11-30T00:02:47.6379897Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-11-30T00:02:47.6411352Z ##[group]Checking out the ref
+2026-11-30T00:02:47.6413474Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/280/merge
+2026-11-30T00:02:48.0520134Z Note: switching to 'refs/remotes/pull/280/merge'.
+2026-11-30T00:02:48.0520723Z 
+2026-11-30T00:02:48.0521228Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-11-30T00:02:48.0521973Z changes and commit them, and you can discard any commits you make in this
+2026-11-30T00:02:48.0522580Z state without impacting any branches by switching back to a branch.
+2026-11-30T00:02:48.0522991Z 
+2026-11-30T00:02:48.0523271Z If you want to create a new branch to retain commits you create, you may
+2026-11-30T00:02:48.0523913Z do so (now or later) by using -c with the switch command. Example:
+2026-11-30T00:02:48.0524236Z 
+2026-11-30T00:02:48.0524442Z   git switch -c <new-branch-name>
+2026-11-30T00:02:48.0524736Z 
+2026-11-30T00:02:48.0524945Z Or undo this operation with:
+2026-11-30T00:02:48.0525154Z 
+2026-11-30T00:02:48.0525316Z   git switch -
+2026-11-30T00:02:48.0525542Z 
+2026-11-30T00:02:48.0525845Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-11-30T00:02:48.0526213Z 
+2026-11-30T00:02:48.0526612Z HEAD is now at 971fe32 Merge 87051872d40fbd679bd4ec578ada257ab13d02e4 into 5caa191befb3c66bf08d99a98f4a941d1c735bb2
+2026-11-30T00:02:48.0737913Z ##[endgroup]
+2026-11-30T00:02:48.0789435Z [command]/usr/bin/git log -1 --format=%H
+2026-11-30T00:02:48.0813755Z 971fe32d8c3cf1e4b141c32811281bf3444a3cd3
+2026-11-30T00:02:48.0824816Z ##[group]Removing auth
+2026-11-30T00:02:48.0829970Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T00:02:48.0859267Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T00:02:48.1139143Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T00:02:48.1161069Z http.https://github.com/.extraheader
+2026-11-30T00:02:48.1167882Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-11-30T00:02:48.1436602Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T00:02:48.1677978Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T00:02:48.1708836Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T00:02:48.1941488Z ##[endgroup]
+2026-11-30T00:02:48.2853488Z ##[group]Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+2026-11-30T00:02:48.2853988Z with:
+2026-11-30T00:02:48.2854302Z   node-version: 22
+2026-11-30T00:02:48.2854648Z   cache: npm
+2026-11-30T00:02:48.2854974Z   cache-dependency-path: shared-core/package-lock.json
+2026-11-30T00:02:48.2855397Z   always-auth: false
+2026-11-30T00:02:48.2855732Z   check-latest: false
+2026-11-30T00:02:48.2858580Z   token: ***
+2026-11-30T00:02:48.2858877Z env:
+2026-11-30T00:02:48.2859218Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:48.2859620Z   ADMIN_URL: admin/
+2026-11-30T00:02:48.2859953Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:48.2860310Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:48.2860688Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:48.2861043Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:48.2861433Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:48.2861989Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:48.2862466Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:48.2862835Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:48.2863221Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:48.2863609Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:48.2863932Z ##[endgroup]
+2026-11-30T00:02:48.5501135Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+2026-11-30T00:02:48.5506487Z (node:2477) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-30T00:02:48.5507987Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-30T00:02:48.5509429Z ##[group]Environment details
+2026-11-30T00:02:49.0536510Z node: v22.23.5
+2026-11-30T00:02:49.0537507Z npm: 10.9.9
+2026-11-30T00:02:49.0537879Z yarn: 1.22.22
+2026-11-30T00:02:49.0538794Z ##[endgroup]
+2026-11-30T00:02:49.0558319Z [command]/opt/hostedtoolcache/node/22.23.5/x64/bin/npm config get cache
+2026-11-30T00:02:49.1617791Z /home/runner/.npm
+2026-11-30T00:02:49.4401701Z Cache hit for: node-cache-Linux-x64-npm-35b873a9477cce35731d222a7752edaf10c9cd829e15c27e37023d8bd23de179
+2026-11-30T00:02:49.4514978Z (node:2477) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-11-30T00:02:50.7471517Z Received 15529071 of 36500591 (42.5%), 14.8 MBs/sec
+2026-11-30T00:02:50.8348424Z Received 36500591 of 36500591 (100.0%), 31.9 MBs/sec
+2026-11-30T00:02:50.8349235Z Cache Size: ~35 MB (36500591 B)
+2026-11-30T00:02:50.8375060Z [command]/usr/bin/tar -xf /home/runner/work/_temp/96915134-c428-4546-a7d8-8ae4885348fb/cache.tzst -P -C /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1 --use-compress-program unzstd
+2026-11-30T00:02:50.8904682Z Cache restored successfully
+2026-11-30T00:02:50.8921197Z Cache restored from key: node-cache-Linux-x64-npm-35b873a9477cce35731d222a7752edaf10c9cd829e15c27e37023d8bd23de179
+2026-11-30T00:02:50.9099553Z ##[group]Run npm ci
+2026-11-30T00:02:50.9099947Z [36;1mnpm ci[0m
+2026-11-30T00:02:50.9135244Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:50.9135607Z env:
+2026-11-30T00:02:50.9136092Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:50.9136487Z   ADMIN_URL: admin/
+2026-11-30T00:02:50.9136865Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:50.9137662Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:50.9138012Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:50.9138437Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:50.9138876Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:50.9139307Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:50.9139658Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:50.9140033Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:50.9140557Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:50.9140946Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:50.9141406Z ##[endgroup]
+2026-11-30T00:02:53.0553415Z 
+2026-11-30T00:02:53.0561162Z added 100 packages, and audited 101 packages in 2s
+2026-11-30T00:02:53.0561579Z 
+2026-11-30T00:02:53.0561839Z 26 packages are looking for funding
+2026-11-30T00:02:53.0562272Z   run `npm fund` for details
+2026-11-30T00:02:53.0741760Z 
+2026-11-30T00:02:53.0742794Z 4 vulnerabilities (2 moderate, 2 high)
+2026-11-30T00:02:53.0743392Z 
+2026-11-30T00:02:53.0743862Z To address all issues, run:
+2026-11-30T00:02:53.0744455Z   npm audit fix
+2026-11-30T00:02:53.0744717Z 
+2026-11-30T00:02:53.0745016Z Run `npm audit` for details.
+2026-11-30T00:02:53.1066363Z ##[group]Run node --test scripts/inventory-client-api-boundaries.test.mjs
+2026-11-30T00:02:53.1066999Z [36;1mnode --test scripts/inventory-client-api-boundaries.test.mjs[0m
+2026-11-30T00:02:53.1092757Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:53.1093237Z env:
+2026-11-30T00:02:53.1093591Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:53.1094167Z   ADMIN_URL: admin/
+2026-11-30T00:02:53.1094510Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:53.1094913Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.1095670Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:53.1096059Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:53.1096494Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:53.1096921Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:53.1097465Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:53.1097846Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:53.1098363Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.1098722Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:53.1099112Z ##[endgroup]
+2026-11-30T00:02:53.1561340Z TAP version 13
+2026-11-30T00:02:53.3870586Z # Subtest: whole-tree scanner records direct internal request calls with their exact source location
+2026-11-30T00:02:53.3875474Z ok 1 - whole-tree scanner records direct internal request calls with their exact source location
+2026-11-30T00:02:53.3876428Z   ---
+2026-11-30T00:02:53.3877236Z   duration_ms: 16.791603
+2026-11-30T00:02:53.3877754Z   type: 'test'
+2026-11-30T00:02:53.3878189Z   ...
+2026-11-30T00:02:53.3879154Z # Subtest: scanner respects shared operation calls and cannot silently discard generic escape hatches
+2026-11-30T00:02:53.3880534Z ok 2 - scanner respects shared operation calls and cannot silently discard generic escape hatches
+2026-11-30T00:02:53.3893778Z   ---
+2026-11-30T00:02:53.3897221Z   duration_ms: 1.069893
+2026-11-30T00:02:53.3898065Z   type: 'test'
+2026-11-30T00:02:53.3898614Z   ...
+2026-11-30T00:02:53.3899772Z # Subtest: classification requires explicit owner and rationale; strict fails all unexplained legacy debt
+2026-11-30T00:02:53.3901331Z ok 3 - classification requires explicit owner and rationale; strict fails all unexplained legacy debt
+2026-11-30T00:02:53.3902275Z   ---
+2026-11-30T00:02:53.3902818Z   duration_ms: 0.797855
+2026-11-30T00:02:53.3903539Z   type: 'test'
+2026-11-30T00:02:53.3904111Z   ...
+2026-11-30T00:02:53.3904873Z # Subtest: callsite identifiers are stable across line shifts
+2026-11-30T00:02:53.3905769Z ok 4 - callsite identifiers are stable across line shifts
+2026-11-30T00:02:53.3906442Z   ---
+2026-11-30T00:02:53.3907218Z   duration_ms: 1.041222
+2026-11-30T00:02:53.3907919Z   type: 'test'
+2026-11-30T00:02:53.3908514Z   ...
+2026-11-30T00:02:53.3909573Z # Subtest: named marketplace SDK functions are operations, not generic request escapes
+2026-11-30T00:02:53.3910828Z ok 5 - named marketplace SDK functions are operations, not generic request escapes
+2026-11-30T00:02:53.3911759Z   ---
+2026-11-30T00:02:53.3912496Z   duration_ms: 0.774316
+2026-11-30T00:02:53.3913166Z   type: 'test'
+2026-11-30T00:02:53.3913910Z   ...
+2026-11-30T00:02:53.3914992Z # Subtest: scanner detects imported aliases, destructuring, computed methods and constant routes
+2026-11-30T00:02:53.3916420Z ok 6 - scanner detects imported aliases, destructuring, computed methods and constant routes
+2026-11-30T00:02:53.3917578Z   ---
+2026-11-30T00:02:53.3918138Z   duration_ms: 1.622509
+2026-11-30T00:02:53.3918807Z   type: 'test'
+2026-11-30T00:02:53.3928436Z   ...
+2026-11-30T00:02:53.3929974Z # Subtest: independent Windows kiosk browser shell excluded, Expo kiosk-link remains inventoried
+2026-11-30T00:02:53.3931477Z ok 7 - independent Windows kiosk browser shell excluded, Expo kiosk-link remains inventoried
+2026-11-30T00:02:53.3932387Z   ---
+2026-11-30T00:02:53.3933101Z   duration_ms: 0.363058
+2026-11-30T00:02:53.3933883Z   type: 'test'
+2026-11-30T00:02:53.3934437Z   ...
+2026-11-30T00:02:53.3935695Z # Subtest: axios.isAxiosError and axios.create are not unresolved backend transport calls
+2026-11-30T00:02:53.3936940Z ok 8 - axios.isAxiosError and axios.create are not unresolved backend transport calls
+2026-11-30T00:02:53.3938097Z   ---
+2026-11-30T00:02:53.3938626Z   duration_ms: 0.758536
+2026-11-30T00:02:53.3938985Z   type: 'test'
+2026-11-30T00:02:53.3939275Z   ...
+2026-11-30T00:02:53.4005758Z 1..8
+2026-11-30T00:02:53.4006229Z # tests 8
+2026-11-30T00:02:53.4007455Z # suites 0
+2026-11-30T00:02:53.4008036Z # pass 8
+2026-11-30T00:02:53.4008451Z # fail 0
+2026-11-30T00:02:53.4008901Z # cancelled 0
+2026-11-30T00:02:53.4009319Z # skipped 0
+2026-11-30T00:02:53.4028183Z # todo 0
+2026-11-30T00:02:53.4028927Z # duration_ms 255.935509
+2026-11-30T00:02:53.4088745Z ##[group]Run node scripts/inventory-client-api-boundaries.mjs --strict --json > client-boundary-inventory.json
+2026-11-30T00:02:53.4089656Z [36;1mnode scripts/inventory-client-api-boundaries.mjs --strict --json > client-boundary-inventory.json[0m
+2026-11-30T00:02:53.4112290Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:53.4112634Z env:
+2026-11-30T00:02:53.4112991Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:53.4113451Z   ADMIN_URL: admin/
+2026-11-30T00:02:53.4113769Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:53.4114150Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.4114580Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:53.4115049Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:53.4115438Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:53.4115809Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:53.4116209Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:53.4116679Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:53.4117208Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:53.4117601Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:53.4117944Z ##[endgroup]
+2026-11-30T00:02:55.2766949Z ##[group]Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+2026-11-30T00:02:55.2767912Z with:
+2026-11-30T00:02:55.2768316Z   name: client-boundary-inventory
+2026-11-30T00:02:55.2768754Z   path: client-boundary-inventory.json
+2026-11-30T00:02:55.2769117Z   if-no-files-found: error
+2026-11-30T00:02:55.2769448Z   retention-days: 7
+2026-11-30T00:02:55.2769782Z   compression-level: 6
+2026-11-30T00:02:55.2770085Z   overwrite: false
+2026-11-30T00:02:55.2770466Z   include-hidden-files: false
+2026-11-30T00:02:55.2770960Z env:
+2026-11-30T00:02:55.2771404Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:55.2771938Z   ADMIN_URL: admin/
+2026-11-30T00:02:55.2772279Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:55.2772645Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:55.2773026Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:55.2773590Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:55.2774586Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:55.2775143Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:55.2775688Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:55.2776221Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:55.2776831Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:55.2777472Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:55.2777932Z ##[endgroup]
+2026-11-30T00:02:55.4520837Z (node:2570) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-30T00:02:55.4521878Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-30T00:02:55.4576488Z With the provided path, there will be 1 file uploaded
+2026-11-30T00:02:55.4577783Z Artifact name is valid!
+2026-11-30T00:02:55.4608865Z Root directory input is valid!
+2026-11-30T00:02:55.8384008Z Beginning upload of artifact content to blob storage
+2026-11-30T00:02:55.8561725Z (node:2570) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-11-30T00:02:56.1300203Z Uploaded bytes 2415
+2026-11-30T00:02:56.2435102Z Finished uploading artifact content to blob storage!
+2026-11-30T00:02:56.2436939Z SHA256 digest of uploaded artifact zip is ffd0bdae0b9f150b811def1027a2a64351348e6ae67710d344b91f4c81eb44fd
+2026-11-30T00:02:56.2438252Z Finalizing artifact upload
+2026-11-30T00:02:56.6140218Z Artifact client-boundary-inventory.zip successfully finalized. Artifact ID 15335607908
+2026-11-30T00:02:56.6141766Z Artifact client-boundary-inventory has been successfully uploaded! Final size is 2415 bytes. Artifact ID is 15335607908
+2026-11-30T00:02:56.6148379Z Artifact download URL: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46326540946/artifacts/15335607908
+2026-11-30T00:02:56.6282222Z ##[group]Run npm run typecheck
+2026-11-30T00:02:56.6282880Z [36;1mnpm run typecheck[0m
+2026-11-30T00:02:56.6307218Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:56.6307862Z env:
+2026-11-30T00:02:56.6308225Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:56.6308668Z   ADMIN_URL: admin/
+2026-11-30T00:02:56.6309033Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:56.6309405Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:56.6309833Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:56.6310197Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:56.6310677Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:56.6311078Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:56.6311446Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:56.6311876Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:56.6312255Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:56.6312702Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:56.6313155Z ##[endgroup]
+2026-11-30T00:02:56.7271396Z 
+2026-11-30T00:02:56.7272431Z > @chemisttasker/shared-core@1.1.1 typecheck
+2026-11-30T00:02:56.7273524Z > tsc --noEmit
+2026-11-30T00:02:56.7273743Z 
+2026-11-30T00:02:59.4859261Z ##[group]Run npm run test:ci
+2026-11-30T00:02:59.4859673Z [36;1mnpm run test:ci[0m
+2026-11-30T00:02:59.4881838Z shell: /usr/bin/bash -e {0}
+2026-11-30T00:02:59.4882269Z env:
+2026-11-30T00:02:59.4882650Z   SECRET_KEY: ci-only-shared-core-contract-key
+2026-11-30T00:02:59.4883090Z   ADMIN_URL: admin/
+2026-11-30T00:02:59.4883472Z   EMAIL_HOST_USER: ci@example.test
+2026-11-30T00:02:59.4883841Z   EMAIL_HOST_PASSWORD: ci-placeholder
+2026-11-30T00:02:59.4884247Z   DEFAULT_FROM_EMAIL: ci@example.test
+2026-11-30T00:02:59.4884646Z   RECAPTCHA_SECRET_KEY: ci-placeholder
+2026-11-30T00:02:59.4885073Z   AZURE_OCR_ENDPOINT: https://example.test
+2026-11-30T00:02:59.4885476Z   AZURE_OCR_KEY: ci-placeholder
+2026-11-30T00:02:59.4885836Z   SCRAPINGBEE_API_KEY: ci-placeholder
+2026-11-30T00:02:59.4886214Z   MOBILEMESSAGE_USERNAME: ci-placeholder
+2026-11-30T00:02:59.4886638Z   MOBILEMESSAGE_PASSWORD: ci-placeholder
+2026-11-30T00:02:59.4887258Z   MOBILEMESSAGE_SENDER: ChemistTasker
+2026-11-30T00:02:59.4887722Z ##[endgroup]
+2026-11-30T00:02:59.5802883Z 
+2026-11-30T00:02:59.5804340Z > @chemisttasker/shared-core@1.1.1 test:ci
+2026-11-30T00:02:59.5805488Z > vitest run
+2026-11-30T00:02:59.5805930Z 
+2026-11-30T00:02:59.8656610Z 
+2026-11-30T00:02:59.8662258Z [1m[30m[46m RUN [49m[39m[22m [36mv4.1.11 [39m[90m/home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core[39m
+2026-11-30T00:02:59.8662816Z 
+2026-11-30T00:03:00.2683409Z  [32m✓[39m src/policy/accessPolicy.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+2026-11-30T00:03:00.5169985Z  [32m✓[39m src/domains/calendar/api.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+2026-11-30T00:03:00.6304241Z [2m12:03:00 AM[22m [33m[1m[vite][22m[39m [33m[2m(ssr)[22m[39m Failed to load source map for /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/typescript/lib/typescript.js.
+2026-11-30T00:03:00.6306084Z Error: An error occurred while trying to read the map file at typescript.js.map
+2026-11-30T00:03:00.6308075Z Error: ENOENT: no such file or directory, open '/home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/typescript/lib/typescript.js.map'
+2026-11-30T00:03:00.6309371Z     at Object.readFileSync (node:fs:440:20)
+2026-11-30T00:03:00.6310605Z     at file:///home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18736:13
+2026-11-30T00:03:00.6312730Z     at readFromFileMap (file:///home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18436:13)
+2026-11-30T00:03:00.6314685Z     at Object.exports.fromMapFileComment (file:///home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18530:12)
+2026-11-30T00:03:00.6316792Z     at Object.exports.fromMapFileSource (file:///home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18541:22)
+2026-11-30T00:03:00.6319066Z     at extractSourcemapFromFile (file:///home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18722:87)
+2026-11-30T00:03:00.6320858Z     at loadAndTransform (file:///home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:19691:22)
+2026-11-30T00:03:00.8709830Z  [31m❯[39m src/domains/domainContracts.test.ts [2m([22m[2m26 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 78[2mms[22m[39m
+2026-11-30T00:03:00.8751195Z [31m     [31m×[31m retains existing runtime exports and explicitly owns the two checkout recovery operations[39m[32m 29[2mms[22m[39m
+2026-11-30T00:03:00.8759209Z      [32m✓[39m preserves public operation identities through the thin facade[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8761081Z      [32m✓[39m keeps the four new ratings and talent operations on their canonical wire routes[32m 25[2mms[22m[39m
+2026-11-30T00:03:00.8764048Z      [32m✓[39m downloads chat attachments only by authenticated message ID[32m 4[2mms[22m[39m
+2026-11-30T00:03:00.8765726Z      [32m✓[39m scrubs deleted chat content but preserves a legitimate message[32m 2[2mms[22m[39m
+2026-11-30T00:03:00.8767493Z      [32m✓[39m retains array query values, false, zero, and query omission[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8769389Z      [32m✓[39m preserves nullable membership identity and both published key conventions[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8771502Z      [32m✓[39m maps nested membership names without mutating the raw presentation[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8773414Z      [32m✓[39m keeps raw public job-board records raw for the client presentation mapper[32m 2[2mms[22m[39m
+2026-11-30T00:03:00.8796234Z      [32m✓[39m offers leave only for accepted pharmacy memberships with a membership id[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8798368Z      [32m✓[39m offers leave for a pharmacy membership in the login payload shape[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8799810Z      [32m✓[39m preserves role eligibility through public shift mapping[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8801711Z      [32m✓[39m keeps mapped shifts and stable nested slot and assignment IDs[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8803150Z      [32m✓[39m keeps authoritative backend pagination links and counts[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8804996Z      [32m✓[39m maps records in a native runtime that does not define File[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8813972Z      [32m✓[39m does not serialize Blob/FormData contents as ordinary JSON records[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8815972Z      [32m✓[39m uses the backend PharmacyAdmin pharmacy query rather than a scalar ignored by buildQuery[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8817997Z      [32m✓[39m retains the pending-invitation membership ID guaranteed by the endpoint queryset[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8819522Z      [32m✓[39m returns the direct invite DTO, not an Axios data wrapper[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8820936Z      [32m✓[39m sends a scalar partner user ID for direct chat[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8822361Z      [32m✓[39m preserves chat message wire field names while mapping nested display identity[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8823999Z      [32m✓[39m preserves a chat message after its sender membership is removed[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8825935Z      [32m✓[39m retains the PIN pharmacy envelope actually returned by WorkerUpdatePinView[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8827740Z      [32m✓[39m reads organization group member identity from the raw backend fields[32m 1[2mms[22m[39m
+2026-11-30T00:03:00.8829756Z      [32m✓[39m keeps Hub contact email absent in serialized presentation when absent on the wire[32m 0[2mms[22m[39m
+2026-11-30T00:03:00.8855889Z      [32m✓[39m preserves the finance decimal response wrapper and array prefill inputs[32m 1[2mms[22m[39m
+2026-11-30T00:03:03.3565536Z  [32m✓[39m src/transport/client.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 214[2mms[22m[39m
+2026-11-30T00:03:03.4876222Z  [32m✓[39m src/domains/chat/api.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+2026-11-30T00:03:03.7725914Z  [32m✓[39m src/platformApi.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+2026-11-30T00:03:04.0651850Z  [32m✓[39m src/operationalApi.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+2026-11-30T00:03:04.1564949Z  [32m✓[39m src/domains/talent/pendingPitch.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 117[2mms[22m[39m
+2026-11-30T00:03:04.3759465Z  [32m✓[39m src/domains/auth/browserOperations.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 70[2mms[22m[39m
+2026-11-30T00:03:04.3969775Z  [32m✓[39m src/domains/shifts/api.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 49[2mms[22m[39m
+2026-11-30T00:03:04.6349258Z  [32m✓[39m src/domains/shifts/postingDraft.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 51[2mms[22m[39m
+2026-11-30T00:03:04.6769828Z  [32m✓[39m src/domains/billing/api.fulfillment.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+2026-11-30T00:03:04.8555101Z  [32m✓[39m src/domains/talent/pendingIntent.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+2026-11-30T00:03:05.0419453Z  [32m✓[39m src/transport/convergence.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 139[2mms[22m[39m
+2026-11-30T00:03:05.1732292Z  [32m✓[39m src/domains/memberships/memberActions.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 56[2mms[22m[39m
+2026-11-30T00:03:05.3331074Z  [32m✓[39m src/domains/organizations/pharmacyMultipart.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+2026-11-30T00:03:05.4723806Z  [32m✓[39m src/skills.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+2026-11-30T00:03:05.6053993Z  [32m✓[39m src/domains/onboarding/ahpra.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 62[2mms[22m[39m
+2026-11-30T00:03:05.9088866Z  [32m✓[39m src/domains/roster/api.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 71[2mms[22m[39m
+2026-11-30T00:03:07.3519627Z  [32m✓[39m src/domains/shifts/privateDrafts.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 420[2mms[22m[39m
+2026-11-30T00:03:07.8419713Z  [32m✓[39m src/domains/organizations/proprietorClients.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 578[2mms[22m[39m
+2026-11-30T00:03:07.9935152Z  [32m✓[39m src/authApi.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 3346[2mms[22m[39m
+2026-11-30T00:03:07.9937627Z      [33m[2m✓[22m[39m treats signed-out identity operation /users/login/2fa/ as public auth without bearer refresh [33m 379[2mms[22m[39m
+2026-11-30T00:03:07.9939419Z      [33m[2m✓[22m[39m keeps the new ios account when old bootstrap or profile hydration completes [33m 521[2mms[22m[39m
+2026-11-30T00:03:07.9941206Z      [33m[2m✓[22m[39m keeps the new web account when old bootstrap or profile hydration completes [33m 347[2mms[22m[39m
+2026-11-30T00:03:07.9942740Z      [33m[2m✓[22m[39m discards refresh results and failures from a previous ios session [33m 548[2mms[22m[39m
+2026-11-30T00:03:07.9944095Z      [33m[2m✓[22m[39m discards refresh results and failures from a previous web session [33m 632[2mms[22m[39m
+2026-11-30T00:03:08.2334388Z  [32m✓[39m src/m4Marketplace.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+2026-11-30T00:03:09.8509693Z  [32m✓[39m src/domains/talent/discoveryClients.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 368[2mms[22m[39m
+2026-11-30T00:03:10.0508243Z  [32m✓[39m src/domains/talent/discoveryControls.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 303[2mms[22m[39m
+2026-11-30T00:03:10.2609537Z  [32m✓[39m src/utils/asyncScope.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+2026-11-30T00:03:10.3946695Z  [32m✓[39m src/domains/attendance/coverTerms.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 1732[2mms[22m[39m
+2026-11-30T00:03:10.3948902Z    [33m[2m✓[22m[39m public attendance operations have typed preview and consent contracts [33m 1696[2mms[22m[39m
+2026-11-30T00:03:10.5676646Z  [32m✓[39m src/domains/shifts/holidays.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+2026-11-30T00:03:10.6772616Z  [32m✓[39m src/transport/paginationSession.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 561[2mms[22m[39m
+2026-11-30T00:03:10.7772184Z  [32m✓[39m src/domains/organizations/api.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 50[2mms[22m[39m
+2026-11-30T00:03:10.9569519Z  [32m✓[39m src/domains/attendance/kioskReview.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 49[2mms[22m[39m
+2026-11-30T00:03:11.1805026Z  [32m✓[39m src/domains/talent/pendingIntent.round2.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+2026-11-30T00:03:11.3529019Z  [32m✓[39m src/constants/platformEndpoints.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+2026-11-30T00:03:11.5415922Z  [32m✓[39m src/domains/attendance/pairing.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+2026-11-30T00:03:11.7882059Z  [32m✓[39m src/domains/notifications/m4Inbox.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+2026-11-30T00:03:11.9226288Z  [32m✓[39m src/domains/workforce/coverClients.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 253[2mms[22m[39m
+2026-11-30T00:03:12.0219645Z  [32m✓[39m src/domains/rewards/api.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 37[2mms[22m[39m
+2026-11-30T00:03:12.1508833Z  [32m✓[39m src/domains/finance/csv.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+2026-11-30T00:03:12.3347362Z  [32m✓[39m src/domains/talent/m4PublicDiscovery.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 11[2mms[22m[39m
+2026-11-30T00:03:12.3948828Z  [32m✓[39m src/domains/workforce/payrollClients.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+2026-11-30T00:03:12.5594938Z  [32m✓[39m src/m4PublicHubs.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+2026-11-30T00:03:12.6496869Z  [32m✓[39m src/domains/shifts/context.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+2026-11-30T00:03:12.8283749Z  [32m✓[39m src/domains/talent/pendingIntent.readFailure.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+2026-11-30T00:03:12.8574398Z  [32m✓[39m src/legacyApiMapping.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+2026-11-30T00:03:13.0808528Z  [32m✓[39m src/domains/billing/api.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 47[2mms[22m[39m
+2026-11-30T00:03:13.1022759Z  [32m✓[39m src/platformApi.marketplaceReplay.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 42[2mms[22m[39m
+2026-11-30T00:03:13.2925326Z  [32m✓[39m src/domains/shifts/skillPresets.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+2026-11-30T00:03:13.3140747Z  [32m✓[39m src/domains/onboarding/verification.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+2026-11-30T00:03:13.5089303Z  [32m✓[39m src/talent.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+2026-11-30T00:03:13.5352910Z  [32m✓[39m src/domains/finance/api.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+2026-11-30T00:03:13.8210495Z  [32m✓[39m src/domains/workforce/leaveStaffing.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 49[2mms[22m[39m
+2026-11-30T00:03:13.8464880Z  [32m✓[39m src/domains/shifts/visibility.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 46[2mms[22m[39m
+2026-11-30T00:03:14.1079316Z  [32m✓[39m src/domains/content/operations.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 53[2mms[22m[39m
+2026-11-30T00:03:14.1419862Z  [32m✓[39m src/domains/invoicing/generation.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 43[2mms[22m[39m
+2026-11-30T00:03:14.3293697Z  [32m✓[39m src/policy/marketplacePolicy.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+2026-11-30T00:03:14.3819908Z  [32m✓[39m src/domains/auth/nativeWire.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+2026-11-30T00:03:14.5449369Z  [32m✓[39m src/domains/shifts/draftSlots.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 14[2mms[22m[39m
+2026-11-30T00:03:14.6752229Z  [32m✓[39m src/receivedRatings.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 51[2mms[22m[39m
+2026-11-30T00:03:14.7799034Z  [32m✓[39m src/domains/onboarding/newcomer.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+2026-11-30T00:03:14.9191563Z  [32m✓[39m src/domains/attendance/shiftEvidence.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 42[2mms[22m[39m
+2026-11-30T00:03:14.9729386Z  [32m✓[39m src/domains/attendance/locumCover.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1538[2mms[22m[39m
+2026-11-30T00:03:14.9732480Z      [33m[2m✓[22m[39m public pending and worker types accept typed unbooked fixtures [33m 1498[2mms[22m[39m
+2026-11-30T00:03:15.0439542Z  [32m✓[39m src/domains/shifts/workProfile.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 39[2mms[22m[39m
+2026-11-30T00:03:15.1429589Z  [32m✓[39m src/domains/shifts/bookedRate.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+2026-11-30T00:03:15.1871866Z  [32m✓[39m src/domains/shifts/postingWindow.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+2026-11-30T00:03:15.2553610Z  [32m✓[39m src/domains/talent/presentation.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+2026-11-30T00:03:15.3985332Z  [32m✓[39m src/kioskProtocol.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+2026-11-30T00:03:15.4157695Z  [32m✓[39m src/domains/talent/api.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+2026-11-30T00:03:15.5219795Z  [32m✓[39m src/utils/correctionTimestamp.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+2026-11-30T00:03:15.6220038Z  [32m✓[39m src/domains/rosterPublication.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+2026-11-30T00:03:15.6535466Z  [32m✓[39m src/domains/auth/legal.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+2026-11-30T00:03:15.6999835Z  [32m✓[39m src/policy/rosterPolicy.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+2026-11-30T00:03:15.8319660Z  [32m✓[39m src/domains/workforce/payrollExport.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 38[2mms[22m[39m
+2026-11-30T00:03:15.8554496Z  [32m✓[39m src/utils/attendanceDisplay.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+2026-11-30T00:03:15.9289759Z  [32m✓[39m src/domains/rewards/shiftPayments.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 44[2mms[22m[39m
+2026-11-30T00:03:16.0372651Z  [32m✓[39m src/domains/auth/accessRequest.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+2026-11-30T00:03:16.0526510Z  [32m✓[39m src/domains/shifts/audience.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+2026-11-30T00:03:16.1367902Z  [32m✓[39m src/domains/invoicing/binaryPdf.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 27[2mms[22m[39m
+2026-11-30T00:03:16.2322804Z  [32m✓[39m src/domains/onboarding/ownerSetup.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+2026-11-30T00:03:16.2399700Z  [32m✓[39m src/transport/urlResolution.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+2026-11-30T00:03:16.3805572Z  [32m✓[39m src/domains/notifications/deviceToken.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 37[2mms[22m[39m
+2026-11-30T00:03:16.4575592Z  [32m✓[39m src/domains/chat/unreadSummary.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 32[2mms[22m[39m
+2026-11-30T00:03:16.4809987Z  [32m✓[39m src/domains/shifts/buzz.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 34[2mms[22m[39m
+2026-11-30T00:03:16.5673620Z  [32m✓[39m src/constants/brandIdentity.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+2026-11-30T00:03:16.6103997Z  [32m✓[39m src/policy/backendContract.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+2026-11-30T00:03:16.6161904Z 
+2026-11-30T00:03:16.6163280Z [31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+2026-11-30T00:03:16.6163617Z 
+2026-11-30T00:03:16.6167205Z [41m[1m FAIL [22m[49m src/domains/domainContracts.test.ts[2m > [22msource-backed wire/domain contracts after extraction[2m > [22mretains existing runtime exports and explicitly owns the two checkout recovery operations
+2026-11-30T00:03:16.6174784Z [31m[1mAssertionError[22m: expected [ 'LOGOUT_QUEUED_MESSAGE', …(514) ] to deeply equal [ 'LOGOUT_QUEUED_MESSAGE', …(513) ][39m
+2026-11-30T00:03:16.6175385Z 
+2026-11-30T00:03:16.6175699Z [32m- Expected[39m
+2026-11-30T00:03:16.6176237Z [31m+ Received[39m
+2026-11-30T00:03:16.6176430Z 
+2026-11-30T00:03:16.6176683Z [33m@@ -223,10 +223,11 @@[39m
+2026-11-30T00:03:16.6177852Z [2m    "fetchPosterShiftDetailService",[22m
+2026-11-30T00:03:16.6178443Z [2m    "fetchPublicShiftDetailService",[22m
+2026-11-30T00:03:16.6178941Z [2m    "fetchPublicShifts",[22m
+2026-11-30T00:03:16.6179414Z [2m    "fetchRatingsPageService",[22m
+2026-11-30T00:03:16.6179890Z [2m    "fetchRatingsSummaryService",[22m
+2026-11-30T00:03:16.6180432Z [31m+   "fetchReceivedRatingsService",[39m
+2026-11-30T00:03:16.6180863Z [2m    "fetchRoom",[22m
+2026-11-30T00:03:16.6181759Z [2m    "fetchRoomMessages",[22m
+2026-11-30T00:03:16.6182173Z [2m    "fetchRoomMessagesByUrl",[22m
+2026-11-30T00:03:16.6182684Z [2m    "fetchRoomMessagesService",[22m
+2026-11-30T00:03:16.6183123Z [2m    "fetchRooms",[22m
+2026-11-30T00:03:16.6183344Z 
+2026-11-30T00:03:16.6183748Z [36m [2m❯[22m src/domains/domainContracts.test.ts:[2m131:8[22m[39m
+2026-11-30T00:03:16.6261399Z     [90m129|[39m     // The test transpiler exposes undefined type-only names; compare …
+2026-11-30T00:03:16.6263283Z     [90m130|[39m     expect(Object.keys(publicApi).filter(name => publicApi[name] !== u…
+2026-11-30T00:03:16.6265302Z     [90m131|[39m       [33m.[39m[34mtoEqual[39m([[33m...[39m[33mObject[39m[33m.[39m[34mkeys[39m(exportOwners)[33m,[39m [32m'configureApi'[39m][33m.[39m[34msort[39m())[33m;[39m
+2026-11-30T00:03:16.6267633Z     [90m   |[39m        [31m^[39m
+2026-11-30T00:03:16.6268077Z 
+2026-11-30T00:03:16.6269014Z     [90m132|[39m     for (const [name, owner] of Object.entries(newValueExports)) expec…
+2026-11-30T00:03:16.6270665Z     [90m133|[39m     [35mfor[39m ([35mconst[39m [name[33m,[39m owner] [35mof[39m [33mObject[39m[33m.[39m[34mentries[39m(newUtilityExports)) {
+2026-11-30T00:03:16.6271774Z 
+2026-11-30T00:03:16.6272366Z [31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+2026-11-30T00:03:16.6272921Z 
+2026-11-30T00:03:16.6274672Z [2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m83 passed[39m[22m[90m (84)[39m
+2026-11-30T00:03:16.6280137Z [2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m654 passed[39m[22m[90m (655)[39m
+2026-11-30T00:03:16.6281218Z [2m   Start at [22m 00:02:59
+2026-11-30T00:03:16.6282616Z [2m   Duration [22m 16.72s[2m (transform 5.02s, setup 0ms, import 19.00s, tests 11.93s, environment 10ms)[22m
+2026-11-30T00:03:16.6283920Z 
+2026-11-30T00:03:16.6308436Z 
+2026-11-30T00:03:16.6343845Z ##[error]AssertionError: expected [ 'LOGOUT_QUEUED_MESSAGE', …(514) ] to deeply equal [ 'LOGOUT_QUEUED_MESSAGE', …(513) ]
+
+- Expected
++ Received
+
+@@ -223,10 +223,11 @@
+    "fetchPosterShiftDetailService",
+    "fetchPublicShiftDetailService",
+    "fetchPublicShifts",
+    "fetchRatingsPageService",
+    "fetchRatingsSummaryService",
++   "fetchReceivedRatingsService",
+    "fetchRoom",
+    "fetchRoomMessages",
+    "fetchRoomMessagesByUrl",
+    "fetchRoomMessagesService",
+    "fetchRooms",
+
+ ❯ src/domains/domainContracts.test.ts:131:8
+
+
+2026-11-30T00:03:16.7077876Z ##[error]Process completed with exit code 1.
+2026-11-30T00:03:16.7231118Z Post job cleanup.
+2026-11-30T00:03:16.8113297Z [command]/usr/bin/git version
+2026-11-30T00:03:16.8155318Z git version 2.56.1
+2026-11-30T00:03:16.8193509Z Temporarily overriding HOME='/home/runner/work/_temp/98cf34fe-bf6f-4a4e-ad2b-2a250645b229' before making global git config changes
+2026-11-30T00:03:16.8195017Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-30T00:03:16.8198142Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/ChemistTasker-Ezy1/ChemistTasker-Ezy1
+2026-11-30T00:03:16.8239437Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-30T00:03:16.8273311Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-30T00:03:16.8546005Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-30T00:03:16.8577899Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-30T00:03:16.8867430Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-30T00:03:16.8901336Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-30T00:03:16.9313769Z Cleaning up orphan processes
+2026-11-30T00:03:16.9656969Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@11d5960a326750d5838078e36cf38b85af677262, actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020, actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+
