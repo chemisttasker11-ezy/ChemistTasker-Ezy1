@@ -43,6 +43,53 @@ def assert_listing_manager(user, listing):
         raise PermissionDenied("Current pharmacy ownership is required.")
 
 
+def listing_has_commitment(listing):
+    """Stock is unavailable for relisting even if one historical status is stale."""
+    return (listing.availability_status == 'COMPLETED'
+            or listing.reservations.filter(active=True).exists()
+            or listing.exchanges.filter(state__in=('ACCEPTED', 'AWAITING_COMPLETION', 'COMPLETED')).exists()
+            or listing.internal_transfers.filter(state__in=('AUTHORISED', 'IN_TRANSIT', 'RECEIVED')).exists())
+
+
+def relistable_state(listing):
+    return ((listing.publication_status == 'WITHDRAWN' and listing.availability_status in ('WITHDRAWN', 'EXPIRED', 'AVAILABLE'))
+            or (listing.publication_status == 'PUBLISHED' and listing.availability_status in ('EXPIRED', 'WITHDRAWN')))
+
+
+def allowed_listing_actions(user, listing):
+    try:
+        assert_listing_manager(user, listing)
+    except PermissionDenied:
+        return []
+    if listing_has_commitment(listing):
+        return []
+    actions = []
+    if settings.MARKETPLACE_ALL_WRITES_ENABLED and settings.MARKETPLACE_NEW_LISTINGS_ENABLED:
+        if listing.publication_status in ('DRAFT', 'REJECTED', 'PENDING_REVIEW'):
+            actions.append('submit')
+        if relistable_state(listing):
+            actions.append('relist')
+    if listing.publication_status in ('PUBLISHED', 'PENDING_REVIEW'):
+        actions.append('withdraw')
+    return actions
+
+
+def allowed_exchange_actions(user, exchange):
+    if not can_read_exchange(user, exchange):
+        return []
+    actions = ['message']
+    seller = user.pk == exchange.listing.creator_id
+    if exchange.state in ('ENQUIRY', 'TERMS_PROPOSED') and not MarketplaceReservation.objects.filter(exchange=exchange, active=True).exists():
+        actions.extend(['propose-terms', 'decline' if seller else 'cancel'])
+        if seller and settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED and settings.MARKETPLACE_ALL_WRITES_ENABLED:
+            actions.append('accept')
+    if exchange.state in ('ACCEPTED', 'AWAITING_COMPLETION'):
+        already_confirmed = exchange.seller_confirmed if seller else exchange.buyer_confirmed
+        if not already_confirmed:
+            actions.append('confirm-completion')
+    return actions
+
+
 def public_listing_queryset():
     """Public discovery includes anonymous group previews, never hidden/private stock."""
     if not settings.MARKETPLACE_READ_ENABLED:
@@ -93,8 +140,10 @@ def buyer_can_contact(user, listing, buying_pharmacy=None):
 
 
 def request_receipt(user, action, request_id, payload):
-    # Lock a stable row before checking for a receipt that may not exist yet.
-    user.__class__.objects.select_for_update().get(pk=user.pk)
+    # Serialize actor receipts without blocking foreign keys for another party's
+    # outbox/reservation. FOR UPDATE would deadlock a second actor waiting on
+    # the same listing while the first transaction records that party's notice.
+    user.__class__.objects.select_for_update(no_key=True).get(pk=user.pk)
     user.refresh_from_db()
     payload_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
     existing = MarketplaceRequestReceipt.objects.filter(actor=user, action=action, client_request_id=request_id).first()

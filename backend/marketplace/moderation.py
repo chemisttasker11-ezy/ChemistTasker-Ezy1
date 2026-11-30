@@ -10,7 +10,7 @@ from marketplace.notification_port import record_marketplace_update
 
 
 def _moderator(actor, permission):
-    actor = get_user_model().objects.select_for_update().get(pk=actor.pk)
+    actor = get_user_model().objects.select_for_update(no_key=True).get(pk=actor.pk)
     if not actor.is_active or actor.deleted_at or not actor.is_staff or not actor.has_perm('marketplace.' + permission):
         raise PermissionDenied('Current marketplace moderation permission is required.')
     return actor

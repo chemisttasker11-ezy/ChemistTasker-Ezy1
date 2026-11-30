@@ -566,10 +566,21 @@ function ListingPriceEditor({row,onSaved}:{row:MarketplaceDashboardListing;onSav
  </Section>;
 }
 function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardListing|undefined;loading:boolean;error:string;onReload:()=>Promise<void>}){
- const actionBusyRef=useRef(false);
+ const actionBusyRef=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
+ const pendingAction=useRef<{fingerprint:string;key:string}|null>(null);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ const stillCurrent=()=>active.current&&session===getSessionGeneration();
  const[busy,setBusy]=useState(false),[localError,setLocalError]=useState(''),[scheduleAt,setScheduleAt]=useState<Date|undefined>(undefined),[timeOpen,setTimeOpen]=useState(false);
  const labels:Record<string,string>={OWNED_CHAIN:'Owned pharmacies',ORGANISATION:'Organisation',PLATFORM:'Platform owners'};
- const act=async(action:'submit'|'withdraw')=>{if(!row||actionBusyRef.current)return;actionBusyRef.current=true;setBusy(true);setLocalError('');try{await api.actOnListing(row.id,action,row.version);await onReload();}catch(e){setLocalError(errorMessage(e));}finally{actionBusyRef.current=false;setBusy(false);}};
+ const act=async(action:'submit'|'withdraw'|'relist')=>{
+  if(!row||actionBusyRef.current||!stillCurrent()||!row.allowed_actions?.includes(action))return;
+  const fingerprint=`${row.id}:${row.version}:${action}`;
+  if(pendingAction.current?.fingerprint!==fingerprint)pendingAction.current={fingerprint,key:idempotencyKey('listing-action')};
+  actionBusyRef.current=true;setBusy(true);setLocalError('');
+  try{await api.actOnListing(row.id,action,row.version,pendingAction.current.key);if(stillCurrent()){pendingAction.current=null;await onReload();}}
+  catch{if(stillCurrent())setLocalError('The listing changed or the response was interrupted. Refresh its status or retry this action.');}
+  finally{actionBusyRef.current=false;if(stillCurrent())setBusy(false);}
+ };
  const currentCircle=row?.current_circle||'OWNED_CHAIN';
  const next=nextMarketplaceAudience(currentCircle,row?.maximum_circle);
  const widen=async(schedule=false)=>{if(!row||!next||actionBusyRef.current)return;actionBusyRef.current=true;setBusy(true);setLocalError('');try{
@@ -586,8 +597,9 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
    {row.mode==='SELL'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'?<ListingPriceEditor key={row.id} row={row} onSaved={onReload}/>:null}
    {row.pharmacy&&row.seller_context==='PHARMACY'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'?<InternalTransferProposal key={'transfer-'+row.id} row={row}/>:null}
    <ActionButtons>
-    {['DRAFT','REJECTED','PENDING_REVIEW'].includes(String(row.publication_status||'').toUpperCase())?<Button mode="contained" loading={busy} onPress={()=>void act('submit')}>Publish listing</Button>:null}
-    {['PUBLISHED','PENDING_REVIEW'].includes(String(row.publication_status||'').toUpperCase())?<Button mode="outlined" disabled={busy} onPress={()=>void act('withdraw')}>Withdraw</Button>:null}
+    {row.allowed_actions?.includes('submit')?<Button mode="contained" loading={busy} disabled={busy} onPress={()=>void act('submit')}>Publish listing</Button>:null}
+    {row.allowed_actions?.includes('withdraw')?<Button mode="outlined" disabled={busy} onPress={()=>void act('withdraw')}>Withdraw</Button>:null}
+    {row.allowed_actions?.includes('relist')?<Button mode="contained" disabled={busy} onPress={()=>void act('relist')}>Relist and make available</Button>:null}
    </ActionButtons>
    {String(row.seller_context||'').toUpperCase()==='PHARMACY'&&String(row.publication_status||'').toUpperCase()==='PUBLISHED'&&next?<Section title="Audience widening" description={`Current: ${labels[currentCircle]||replaceUnderscore(currentCircle)} · Maximum: ${labels[row.maximum_circle||'PLATFORM']}`}>
     <InfoNote title="Next permitted circle">{labels[next]}</InfoNote>
@@ -617,5 +629,40 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
   </>}
  </ParityPage>;
 }
-function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|null;loading:boolean;error:string;onReload:()=>Promise<void>}){const[message,setMessage]=useState(''),[messages,setMessages]=useState<any[]>([]),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');useEffect(()=>{if(row?.id)api.listExchangeMessages(row.id).then(x=>setMessages(asArray(x))).catch(()=>null);},[row?.id]);const send=async()=>{if(!row||!message.trim())return;setBusy(true);try{await api.sendExchangeMessage(row.id,message.trim());setMessage('');setMessages(asArray(await api.listExchangeMessages(row.id)));}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};const act=async(action:string)=>{if(!row)return;setBusy(true);try{await api.actOnExchange(row.id,action,{expected_version:row.version});await onReload();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading} error={error||localError}>{!row?<EmptyState title="Exchange not found" body="The exchange is unavailable."/>:<><MetricGrid items={[{label:'State',value:replaceUnderscore(row.state)},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/><Section title={row.listing_title||'Marketplace exchange'}>{messages.map(m=><DataRow key={m.id} title={m.author_label||'Member'} subtitle={m.body}/>)}</Section><Field label="Message" value={message} multiline onChangeText={setMessage}/><Button mode="outlined" loading={busy} disabled={!message.trim()||busy} onPress={()=>void send()}>Send message</Button><ActionButtons>{asArray<string>(row.allowed_actions).map(action=><Button key={action} mode="contained-tonal" disabled={busy} onPress={()=>void act(action)}>{replaceUnderscore(action)}</Button>)}</ActionButtons></>}</ParityPage>;}
+function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|null;loading:boolean;error:string;onReload:()=>Promise<void>}){
+ const[message,setMessage]=useState(''),[messages,setMessages]=useState<any[]>([]),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
+ const sending=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
+ const pending=useRef<{fingerprint:string;key:string}|null>(null);
+ const current=()=>active.current&&session===getSessionGeneration();
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ useEffect(()=>{let latest=true;if(row?.id)void api.listExchangeMessages(row.id).then(x=>{if(latest&&current())setMessages(asArray(x));}).catch(()=>null);return()=>{latest=false;};},[row?.id]);
+ const send=async()=>{
+  if(!row||!message.trim()||sending.current||!current())return;
+  sending.current=true;setBusy(true);setLocalError('');
+  try{await api.sendExchangeMessage(row.id,message.trim());if(!current())return;setMessage('');const next=await api.listExchangeMessages(row.id);if(current())setMessages(asArray(next));}
+  catch{if(current())setLocalError('The message could not be sent. Check the conversation before retrying.');}
+  finally{sending.current=false;if(current())setBusy(false);}
+ };
+ const act=async(action:string)=>{
+  if(!row||sending.current||!current()||action==='message'||!row.allowed_actions.includes(action))return;
+  const fingerprint=`${row.id}:${row.version}:${action}`;
+  if(pending.current?.fingerprint!==fingerprint)pending.current={fingerprint,key:idempotencyKey('exchange-action')};
+  sending.current=true;setBusy(true);setLocalError('');
+  try{await api.actOnExchange(row.id,action,{expected_version:row.version,client_request_id:pending.current.key,
+    ...(action==='propose-terms'?{terms:row.proposed_terms}:{})});
+   if(current()){pending.current=null;await onReload();}}
+  catch{if(current())setLocalError('The exchange changed or the response was interrupted. Refresh its status or retry this action.');}
+  finally{sending.current=false;if(current())setBusy(false);}
+ };
+ const labels:Record<string,string>={cancel:'Cancel interest or offer',decline:'Decline offer',accept:'Accept terms','confirm-completion':'Confirm completion','propose-terms':'Propose terms'};
+ return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading} error={error||localError} onRetry={onReload}>
+  {!row?<EmptyState title="Exchange not found" body="The exchange is unavailable."/>:<>
+   <MetricGrid items={[{label:'State',value:replaceUnderscore(row.state)},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
+   <Section title={row.listing_title||'Marketplace exchange'}>{messages.map(m=><DataRow key={m.id} title={m.author_label||'Member'} subtitle={m.body}/>)}</Section>
+   {row.allowed_actions.includes('message')?<><Field label="Message" value={message} multiline onChangeText={setMessage}/><Button mode="outlined" loading={busy} disabled={!message.trim()||busy} onPress={()=>void send()}>Send message</Button></>:null}
+   <ActionButtons>{row.allowed_actions.filter(action=>action in labels).map(action=><Button key={action} mode="contained-tonal" disabled={busy} onPress={()=>void act(action)}>{labels[action]}</Button>)}</ActionButtons>
+   {['ACCEPTED','AWAITING_COMPLETION'].includes(row.state)?<InfoNote title="Accepted exchange">Cancelling an enquiry cannot release this exchange’s reserved goods.</InfoNote>:null}
+  </>}
+ </ParityPage>;
+}
 function ReportListing({listing,loading,error}:{listing:MarketplacePublicListing|null;loading:boolean;error:string}){const router=useRouter();const[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[localError,setLocalError]=useState(''),[reference,setReference]=useState('');const submit=async()=>{if(!listing)return;setBusy(true);try{const r=await api.reportListing(listing.id,reason.trim());setReference(r.reference);}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};return <ParityPage title="Report listing" subtitle="Send a Marketplace policy or safety report." loading={loading} error={error||localError}>{reference?<><InfoNote title="Report submitted" tone="success">Reference {reference}</InfoNote><Button onPress={()=>router.back()}>Return to listing</Button></>:<><DataRow title={listing?.title||'Listing'} subtitle={listing?.coarse_location}/><Field label="Reason" value={reason} multiline onChangeText={setReason}/><Button mode="contained" loading={busy} disabled={!reason.trim()||busy} onPress={()=>void submit()}>Submit report</Button></>}</ParityPage>;}

@@ -150,7 +150,7 @@ class MarketplaceNotificationTests(NotificationAssertions, ReplayFixture, TestCa
     def test_decline_and_cancel_produce_scoped_updates(self):
         for action, kind in (('decline', 'exchange_declined'), ('cancel', 'exchange_cancelled')):
             exchange, _ = self.enquiry()
-            response = self.client_for(self.nadia).post(API + f'exchanges/{exchange["id"]}/{action}/',
+            response = self.client_for(self.tom if action == 'decline' else self.nadia).post(API + f'exchanges/{exchange["id"]}/{action}/',
                 {'expected_version': 1}, format='json')
             self.assertEqual(response.status_code, 200, response.data)
             self.assertEqual(MarketplaceNotificationOutbox.objects.filter(event_type=kind).count(), 2)

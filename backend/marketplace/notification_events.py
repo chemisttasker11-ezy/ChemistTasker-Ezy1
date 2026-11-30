@@ -35,6 +35,7 @@ EVENTS = {
     'listing_price_changed': ('listing', 'A marketplace listing price was updated.'),
     'listing_published': ('listing', 'A marketplace listing was published.'),
     'listing_withdrawn': ('listing', 'A marketplace listing was withdrawn.'),
+    'listing_relisted': ('listing', 'A marketplace listing was made available again.'),
     'audience_changed': ('listing', 'A marketplace listing audience was updated.'),
     'audience_expanded': ('listing', 'A marketplace listing became available to a wider audience.'),
     'image_added': ('listing', 'An image was added to a marketplace listing.'),

@@ -141,6 +141,7 @@ export interface MarketplaceDashboardListing {
   publication_status: string;
   availability_status: string;
   version: number;
+  allowed_actions?: Array<'submit' | 'withdraw' | 'relist'>;
   current_circle: string | null;
   maximum_circle: string | null;
   allowed_buyer_roles: string[];

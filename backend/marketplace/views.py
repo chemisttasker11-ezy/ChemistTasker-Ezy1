@@ -28,7 +28,9 @@ from .models import (ListingEscalationStep, MarketplaceAuditEvent, MarketplaceCa
 from .policy import CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pharmacy
 from .listing_policy import can_list_category
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
-from .services import accept_exchange, assert_listing_manager, buyer_can_contact, can_read_exchange, can_read_listing, request_receipt, public_listing_queryset
+from .services import (accept_exchange, allowed_exchange_actions, assert_listing_manager, buyer_can_contact,
+                       can_read_exchange, can_read_listing, listing_has_commitment, relistable_state,
+                       request_receipt, public_listing_queryset)
 from .transfers import scoped_transfers, transfer_payload, transition_transfer
 from .notification_port import record_marketplace_update
 
@@ -59,7 +61,9 @@ def replayable(action):
                     key = uuid.UUID(key)
                 except ValueError:
                     raise ValidationError({"Idempotency-Key": "Enter a valid UUID."})
-            receipt_action = action if action != "LISTING_ACTION" else ("LISTING_SUBMIT" if (args[0] if args else kwargs.get("action")) == "submit" else None)
+            receipt_action = action if action != 'LISTING_ACTION' else {
+                'submit': 'LISTING_SUBMIT', 'withdraw': 'LISTING_WITHDRAW', 'relist': 'LISTING_RELIST',
+            }.get(args[0] if args else kwargs.get('action'))
             with cleanup_written_files() as written, transaction.atomic():
                 request._marketplace_written_files = written
                 existing, payload_hash = None, None
@@ -70,7 +74,7 @@ def replayable(action):
                     except ValidationError:
                         return Response({"code": "IDEMPOTENCY_PAYLOAD_MISMATCH"}, status=409)
                 else:
-                    request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+                    request.user.__class__.objects.select_for_update(no_key=True).get(pk=request.user.pk)
                     request.user.refresh_from_db()
                 listing = MarketplaceListing.objects.select_for_update(of=("self",)).select_related("pharmacy").filter(pk=pk).first()
                 if not listing:
@@ -267,6 +271,8 @@ class ListingAction(APIView):
         expected = request.data.get("expected_version")
         if expected != listing.version:
             return Response({"code": "STALE_VERSION"}, status=409)
+        if action in ('submit', 'withdraw', 'relist') and listing_has_commitment(listing):
+            return Response({'code': 'LISTING_COMMITTED', 'detail': 'This item is held by an accepted exchange or internal transfer.'}, status=409)
         if action == "submit" and listing.publication_status in ("DRAFT", "REJECTED", "PENDING_REVIEW"):
             if not settings.MARKETPLACE_ALL_WRITES_ENABLED or not settings.MARKETPLACE_NEW_LISTINGS_ENABLED:
                 return Response({"code": "NEW_LISTINGS_DISABLED"}, status=503)
@@ -282,6 +288,21 @@ class ListingAction(APIView):
             # moderation queue. Reports and explicit hide/reject controls remain.
             listing.publication_status = "PUBLISHED"
             listing.published_at = timezone.now()
+        elif action == 'relist' and relistable_state(listing):
+            if not settings.MARKETPLACE_ALL_WRITES_ENABLED or not settings.MARKETPLACE_NEW_LISTINGS_ENABLED:
+                return Response({'code': 'NEW_LISTINGS_DISABLED'}, status=503)
+            decision = can_list_category(request.user, listing.category, listing.seller_context, listing.pharmacy)
+            if not decision.allowed:
+                raise PermissionDenied({'code': decision.code, 'detail': decision.message})
+            repair_blank_listing_slug(listing)
+            try:
+                listing.full_clean()
+            except DjangoValidationError as exc:
+                raise ValidationError(getattr(exc, 'message_dict', {'detail': exc.messages})) from exc
+            listing.publication_status, listing.availability_status = 'PUBLISHED', 'AVAILABLE'
+            listing.published_at = timezone.now()
+            listing.escalation_steps.filter(status='PENDING').update(
+                status='CANCELLED', cancellation_reason='Listing relisted; confirm a new widening schedule.')
         elif action == "withdraw" and listing.publication_status in ("PUBLISHED", "PENDING_REVIEW"):
             listing.publication_status = "WITHDRAWN"
             listing.availability_status = "WITHDRAWN"
@@ -290,7 +311,7 @@ class ListingAction(APIView):
         listing.version += 1
         listing.save()
         MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=listing.pharmacy, action=f"LISTING_{action.upper()}", target_type="listing", target_id=str(listing.id))
-        record_marketplace_update(event_type='listing_published' if action == 'submit' else 'listing_withdrawn',
+        record_marketplace_update(event_type={'submit': 'listing_published', 'withdraw': 'listing_withdrawn', 'relist': 'listing_relisted'}[action],
                                   target_type='listing', target_id=listing.pk, version=listing.version)
         return Response({"publication_status": listing.publication_status, "availability_status": listing.availability_status, "version": listing.version})
 
@@ -396,7 +417,7 @@ class ImageDetail(APIView):
     def delete(self, request, pk):
         image = get_object_or_404(MarketplaceImage.objects.select_related("listing", "listing__pharmacy"), pk=pk)
         assert_listing_manager(request.user, image.listing)
-        user = request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+        user = request.user.__class__.objects.select_for_update(no_key=True).get(pk=request.user.pk)
         listing = get_object_or_404(MarketplaceListing.objects.select_for_update(of=("self",)).select_related("pharmacy"), pk=image.listing_id)
         assert_listing_manager(user, listing)
         image = get_object_or_404(MarketplaceImage, pk=pk, listing=listing)
@@ -414,7 +435,7 @@ class Enquiries(APIView):
             return Response({"code": "CONTACT_DISABLED"}, status=503)
         # Re-read under the listing lock after acquiring the existing request-receipt actor lock.
         # Do not contact a private/non-discoverable listing by guessing its UUID.
-        request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+        request.user.__class__.objects.select_for_update(no_key=True).get(pk=request.user.pk)
         request.user.refresh_from_db()
         listing = get_object_or_404(public_listing_queryset().select_for_update(of=("self",)).select_related("audience", "pharmacy", "pharmacy__owner"), pk=pk, availability_status="AVAILABLE")
         buying = Pharmacy.objects.filter(pk=request.data.get("buying_pharmacy")).first()
@@ -445,7 +466,7 @@ def participant_exchange(user, pk, *, for_update=False):
     rows = MarketplaceExchange.objects.select_related('listing__creator', 'listing__pharmacy__owner', 'buying_pharmacy__owner')
     if for_update:
         # Same actor -> listing -> exchange order as enquiry/accept/price changes.
-        user.__class__.objects.select_for_update().get(pk=user.pk)
+        user.__class__.objects.select_for_update(no_key=True).get(pk=user.pk)
         user.refresh_from_db()
         reference = get_object_or_404(MarketplaceExchange.objects.only('listing_id'), pk=pk)
         get_object_or_404(MarketplaceListing.objects.select_for_update(), pk=reference.listing_id)
@@ -492,7 +513,7 @@ class ExchangeAction(APIView):
         exchange = participant_exchange(request.user, pk, for_update=True)
         expected = request.data.get("expected_version")
         if action == "accept":
-            if not settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED:
+            if not settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED or not settings.MARKETPLACE_ALL_WRITES_ENABLED:
                 return Response({"code": "NEW_COMMITMENTS_DISABLED"}, status=503)
             if not request.data.get("client_request_id"):
                 raise ValidationError({"client_request_id": "Required."})
@@ -501,8 +522,26 @@ class ExchangeAction(APIView):
             except ValidationError as exc:
                 return Response(exc.detail, status=409)
             return Response(result)
+        if action not in ('decline', 'cancel', 'propose-terms', 'confirm-completion'):
+            raise Http404
+        existing, payload_hash, request_id = None, None, request.data.get('client_request_id')
+        receipt_action = 'EXCHANGE_' + action.upper().replace('-', '_')
+        if request_id:
+            try:
+                request_id = uuid.UUID(str(request_id))
+            except (TypeError, ValueError, AttributeError):
+                raise ValidationError({'client_request_id': 'Enter a valid UUID.'})
+            try:
+                existing, payload_hash = request_receipt(request.user, receipt_action, request_id,
+                    {'exchange': str(exchange.pk), 'payload': request.data})
+            except ValidationError as exc:
+                return Response(exc.detail, status=409)
+            if existing:
+                return Response(existing.outcome)
         if expected != exchange.version:
             return Response({"code": "STALE_VERSION"}, status=409)
+        if action not in allowed_exchange_actions(request.user, exchange):
+            return Response({'code': 'INVALID_TRANSITION', 'detail': 'This action is unavailable for your current exchange state.'}, status=409)
         transitions = {"decline": "DECLINED", "cancel": "CANCELLED", "propose-terms": "TERMS_PROPOSED"}
         if action in transitions:
             exchange.state = transitions[action]
@@ -530,7 +569,11 @@ class ExchangeAction(APIView):
                       'propose-terms': 'exchange_terms_proposed',
                       'confirm-completion': 'exchange_completed' if exchange.state == 'COMPLETED' else 'exchange_confirmation'}[action]
         record_marketplace_update(event_type=event_type, target_type='exchange', target_id=exchange.pk, version=exchange.version)
-        return Response({"state": exchange.state, "version": exchange.version})
+        outcome = {'id': str(exchange.pk), 'state': exchange.state, 'version': exchange.version}
+        if request_id:
+            MarketplaceRequestReceipt.objects.create(actor=request.user, action=receipt_action, client_request_id=request_id,
+                payload_hash=payload_hash, outcome=outcome)
+        return Response(outcome)
 
 
 class Saved(APIView):

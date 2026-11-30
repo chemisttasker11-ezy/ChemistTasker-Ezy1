@@ -21,7 +21,7 @@ def process_goods_escalations(limit=100):
             reference = ListingEscalationStep.objects.filter(pk=step_id).values("listing_id", "listing__creator_id").first()
             if not reference:
                 continue
-            actor = get_user_model().objects.select_for_update().get(pk=reference["listing__creator_id"])
+            actor = get_user_model().objects.select_for_update(no_key=True).get(pk=reference["listing__creator_id"])
             listing = MarketplaceListing.objects.select_for_update(of=("self",)).select_related("pharmacy", "audience").filter(pk=reference["listing_id"]).first()
             if not listing:
                 continue

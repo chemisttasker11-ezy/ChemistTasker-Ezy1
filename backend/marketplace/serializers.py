@@ -172,12 +172,5 @@ class ExchangeSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if not request:
             return []
-        seller = obj.listing.creator_id == request.user.id
-        actions = ["message"]
-        if obj.state in ("ENQUIRY", "TERMS_PROPOSED"):
-            actions.extend(("propose-terms", "cancel"))
-            if seller:
-                actions.extend(("accept", "decline"))
-        if obj.state in ("ACCEPTED", "AWAITING_COMPLETION"):
-            actions.extend(("confirm-completion", "cancel"))
-        return actions
+        from .services import allowed_exchange_actions
+        return allowed_exchange_actions(request.user, obj)

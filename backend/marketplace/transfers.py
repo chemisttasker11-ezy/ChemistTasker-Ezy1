@@ -81,7 +81,7 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
         raise NotFound()
     if type(expected_version) is not int or expected_version < 1:
         raise ValidationError({'expected_version': 'A positive version is required.'})
-    actor = get_object_or_404(get_user_model().objects.select_for_update(), pk=actor.pk, is_active=True)
+    actor = get_object_or_404(get_user_model().objects.select_for_update(no_key=True), pk=actor.pk, is_active=True)
     key, existing, digest = None, None, None
     receipt_action = 'TRANSFER_' + action.upper()
     if idempotency_key:
