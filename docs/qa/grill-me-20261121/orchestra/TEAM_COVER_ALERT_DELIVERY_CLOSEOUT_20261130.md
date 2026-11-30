@@ -32,3 +32,11 @@ notifications.test_delivery_isolation
 ```
 
 All 48 tests passed on the isolated PostgreSQL 16 runner. The runner recorded identical opening and closing source for the tested changes (`unchanged=True`, exit 0). This includes four new persisted/queued delivery contracts and the existing cover concurrency, WebSocket session/logout and transport-failure contracts. No live notification provider was contacted.
+
+## Opposing-recipient transaction follow-up
+
+A further forced race holds two different responding workers' actor locks at a barrier, then writes a response receipt for each other. The first PostgreSQL run reproduced a deadlock at deferred User foreign-key checks even though the canonical worker lock already used `FOR NO KEY UPDATE`.
+
+The membership authorization lookup used `select_for_update(of=('self',)).exists()` on a queryset joined to User. The existence projection did not retain a selected Membership column for the `OF` target, allowing a stronger lock on the joined User row. Response and approval now select the Membership primary key with `.only('pk').first()`, preserving both the membership revocation lock and the intended worker lock strength.
+
+`workforce-cover-alerts-opposing-01.log` records the reproduced PostgreSQL deadlock. With the two membership lookups corrected, `workforce-cover-alerts-opposing-02.log` passed all 19 cover and delivery tests with unchanged source. Both opposing responses commit, producing their four requester/manager response receipts. The prior forced response-versus-approval lock-order race and competing approval winner test also remain green.

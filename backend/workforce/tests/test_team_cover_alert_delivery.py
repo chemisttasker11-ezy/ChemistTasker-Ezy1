@@ -1,11 +1,16 @@
 """Current cover access applies to persisted receipts and queued transports."""
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+from unittest import skipUnless
 
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from channels.layers import get_channel_layer
 from channels.testing import WebsocketCommunicator
 from django.test import TestCase, TransactionTestCase
+from django.db import close_old_connections, connection
 from rest_framework_simplejwt.tokens import AccessToken
 
 from client_profile.characterization_support import client_for
@@ -14,7 +19,9 @@ from memberships.models import Membership
 from notifications.models import AlertEvent, Notification
 from notifications.services import USER_GROUP_FMT, _deliver_notification, _serialize_notification
 from users.models import DeviceToken
+from shifts.models import ShiftSlot, ShiftSlotAssignment, WorkerCoverInvitation
 from workforce.roster.team_cover import invite_colleague, respond
+from workforce.roster.worker_actions import submit_cover_request
 from workforce.tests.test_team_cover import TeamCoverFixture
 
 
@@ -68,6 +75,40 @@ class TeamCoverPersistedAlertContracts(TeamCoverFixture, TestCase):
 
 
 class TeamCoverQueuedSocketContracts(TeamCoverFixture, TransactionTestCase):
+    @skipUnless(connection.vendor == 'postgresql', 'Opposing recipient FKs require PostgreSQL row locks')
+    def test_opposing_workers_can_respond_while_receipts_reference_each_other(self):
+        first = self.cover()
+        other_day = self.day + timedelta(days=1)
+        other_slot = ShiftSlot.objects.create(shift=self.shift, date=other_day,
+            start_time=self.slot.start_time, end_time=self.slot.end_time, roster_period=self.period)
+        other_assignment = ShiftSlotAssignment.objects.create(shift=self.shift, slot=other_slot,
+            slot_date=other_day, user=self.target, is_rostered=True, engagement_kind='STAFF_EMPLOYMENT',
+            settlement_channel='TIMESHEET_ONLY')
+        second = submit_cover_request(other_assignment, self.target)[0]
+        invite_colleague(first, self.owner, self.target)
+        invite_colleague(second, self.owner, self.worker)
+        from workforce.roster.slot_locking import lock_roster_workers
+        locked = Barrier(2)
+
+        def hold_opposing_actor(ids):
+            rows = lock_roster_workers(ids)
+            locked.wait(timeout=10)
+            return rows
+
+        def decline(request, actor):
+            close_old_connections()
+            try:
+                return respond(request.pk, actor, decision='DECLINED', expected_version='').status
+            finally:
+                close_old_connections()
+
+        with patch('workforce.roster.team_cover.lock_roster_workers', side_effect=hold_opposing_actor), \
+                ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(decline, first, self.target), pool.submit(decline, second, self.worker)]
+            self.assertEqual([future.result(timeout=20) for future in futures], ['DECLINED', 'DECLINED'])
+        self.assertEqual(WorkerCoverInvitation.objects.filter(status='DECLINED').count(), 2)
+        self.assertEqual(AlertEvent.objects.filter(kind='roster_cover_responded').count(), 4)
+
     def assert_queued_revocation(self, event, user, membership):
         token = str(AccessToken.for_user(user))
         queued = _serialize_notification(event.notification)

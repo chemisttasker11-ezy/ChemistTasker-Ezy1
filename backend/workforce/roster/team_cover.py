@@ -210,7 +210,9 @@ def respond(request_id, actor, *, decision, expected_version):
     if decision not in (WorkerCoverInvitation.Status.ACCEPTED, WorkerCoverInvitation.Status.DECLINED):
         raise ValidationError('Choose accept or decline.')
     # Membership revocation and consent serialize on the actual membership row.
-    if not team_members(request.pharmacy).select_for_update(of=('self',)).filter(user=actor).exists():
+    # Keep a selected Membership column so Django emits OF membership rather
+    # than an existence projection that also locks the joined User row.
+    if not team_members(request.pharmacy).select_for_update(of=('self',)).filter(user=actor).only('pk').first():
         raise PermissionDenied('Your team membership changed.')
     if decision == WorkerCoverInvitation.Status.ACCEPTED:
         assignment = _current_assignment(request)
@@ -251,7 +253,7 @@ def approve_consented_cover(request_id, target, manager, *, direct_swap=False):
         requested_target = swap_target(request)
         if (direct_swap or requested_target) and requested_target != target.pk:
             raise ValidationError('Target worker does not match the original swap request.')
-        if not team_members(request.pharmacy).select_for_update(of=('self',)).filter(user=target).exists():
+        if not team_members(request.pharmacy).select_for_update(of=('self',)).filter(user=target).only('pk').first():
             raise ValidationError('Outside cover must use the posted offer and payment workflow.')
         consent = request.cover_invitations.select_for_update().filter(target=target, status='ACCEPTED').first()
         if consent is None:
