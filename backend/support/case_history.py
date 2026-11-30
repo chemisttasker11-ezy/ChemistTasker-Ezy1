@@ -23,6 +23,7 @@ _SOURCES = {label: (_view_permission(label), None) for label in (
     "users.User", "client_profile.OwnerOnboarding", "client_profile.PharmacistOnboarding",
     "client_profile.OtherStaffOnboarding", "client_profile.ExplorerOnboarding", "client_profile.AhpraCheck",
     "billing.FulfillmentCheckout", "billing.ShiftPayment", "billing.OwnerSubscription", "users.LegalAgreement",
+    "users.OrganizationMembership", "client_profile.PharmacyAdmin",
 )}
 
 
@@ -65,6 +66,9 @@ def _projected_action(value):
             or not isinstance(value.get("changed_fields", []), list)
             or any(not isinstance(field, str) or not FIELD.fullmatch(field) for field in value.get("changed_fields", []))):
         raise ValidationError("A case history description is unavailable.")
+    if any(isinstance(snapshot, dict) and "grant_holder_reference" in snapshot
+           for snapshot in (value.get("before", {}), value.get("after", {}))):
+        raise ValidationError("Internal grant-holder identities cannot be shared by a case projection.")
     return {"reference": str(value["reference"]), "occurred_at": when.isoformat(),
             "actor": value["actor"], "operation": value["operation"], "reason_code": value["reason_code"],
             "before": safe_snapshot(value.get("before", {})), "after": safe_snapshot(value.get("after", {})),
@@ -97,7 +101,7 @@ def export_case_history(*, request, target_type, target_reference, subject_refer
             subject_filter |= Q(**{f"subject_references__{index}": subject})
         scoped_rows = scoped_rows.filter(subject_filter)
     rows = list(scoped_rows.order_by("occurred_at", "id")[:1001])
-    output = [public_action(row) for row in rows]
+    output = [public_action(row, subject_reference=subject) for row in rows]
     if projection:
         from itertools import islice
         known = {row["reference"] for row in output}

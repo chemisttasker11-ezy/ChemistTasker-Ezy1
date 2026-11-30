@@ -19,6 +19,8 @@ class MembershipOperations:
     admin_queryset: Callable
     create_admin: Callable
     revoke_admin: Callable
+    deactivate_admin_assignment: Callable
+    validate_admin_membership: Callable
     chain_add_user: Callable
     chain_remove_user: Callable
 

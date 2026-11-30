@@ -4,6 +4,10 @@ from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from organizations.feature_port import pharmacy_features
+from organizations.identity_reads import lock_admin_foundations
+from organizations.membership_port import membership_operations
+from support.authority_history import AuthorityHistoryAdminMixin
+from users.authority_lock import lock_authority_users
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin
 from organizations.pharmacy_profile import record_marketplace_review, validate_marketplace_review
 
@@ -143,8 +147,33 @@ class PharmacyModelAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
+class PharmacyAdminGrantForm(forms.ModelForm):
+    class Meta:
+        model = PharmacyAdmin
+        fields = "__all__"
+
+    def clean(self):
+        data = super().clean()
+        user, pharmacy = data.get("user"), data.get("pharmacy")
+        member = data.get("membership")
+        if user and pharmacy:
+            owner_id = getattr(pharmacy.owner, "user_id", None)
+            if data.get("admin_level") == PharmacyAdmin.AdminLevel.OWNER and user.pk != owner_id:
+                self.add_error("admin_level", "OWNER access belongs only to the pharmacy owner.")
+            if user.pk == owner_id and not data.get("is_active"):
+                self.add_error("is_active", "The pharmacy owner's access cannot be revoked here.")
+            if member and (member.user_id != user.pk or member.pharmacy_id != pharmacy.pk):
+                self.add_error("membership", "The membership must belong to this account and pharmacy.")
+            if member and data.get("is_active") and (member.status != "ACCEPTED" or not member.is_active):
+                self.add_error("membership", "Pending or inactive membership cannot authorize active access.")
+        return data
+
+
 @admin.register(PharmacyAdmin)
-class PharmacyAdminAssignmentAdmin(admin.ModelAdmin):
+class PharmacyAdminAssignmentAdmin(AuthorityHistoryAdminMixin, admin.ModelAdmin):
+    form = PharmacyAdminGrantForm
+    authority_unique_fields = ("user_id", "pharmacy_id")
+    lock_authority_accounts = staticmethod(lock_authority_users)
     list_display = (
         'user',
         'pharmacy',
@@ -157,7 +186,7 @@ class PharmacyAdminAssignmentAdmin(admin.ModelAdmin):
     list_filter = ('admin_level', 'staff_role', 'is_active', 'pharmacy')
     search_fields = ('user__email', 'user__username', 'pharmacy__name')
     autocomplete_fields = ('user', 'pharmacy', 'membership', 'created_by')
-    readonly_fields = ('created_at', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at', 'created_by')
     fieldsets = (
         (None, {
             'fields': (
@@ -174,3 +203,47 @@ class PharmacyAdminAssignmentAdmin(admin.ModelAdmin):
             'fields': ('created_by', 'created_at', 'updated_at'),
         }),
     )
+
+
+    def lock_authority_foundations(self, obj, previous, form):
+        return lock_admin_foundations([], [obj.pharmacy_id, previous.pharmacy_id if previous else None])
+
+    def authority_foundations_covered(self, current, foundations):
+        return current.pharmacy_id in foundations["pharmacies"]
+
+    def validate_authority_change(self, obj, current, form):
+        # The foundation lock precedes Users. Refresh the form's cached parent
+        # before deciding whether the current subject is the pharmacy owner.
+        obj.pharmacy = Pharmacy.objects.select_related("owner").get(pk=obj.pharmacy_id)
+        super().validate_authority_change(obj, current, form)
+        owner_id = getattr(obj.pharmacy.owner, "user_id", None)
+        if obj.admin_level == PharmacyAdmin.AdminLevel.OWNER and obj.user_id != owner_id:
+            raise ValidationError("OWNER access belongs only to the pharmacy owner.")
+        if obj.user_id == owner_id and not obj.is_active:
+            raise ValidationError("The pharmacy owner's access cannot be revoked here.")
+        membership_operations().validate_admin_membership(obj)
+
+    def persist_authority(self, request, obj, form, change, current):
+        if not change:
+            obj.created_by = request.user
+        elif not obj.is_active:
+            # Use the same membership-owned release as the existing API. An
+            # old pending invitation must not reactivate an administratively
+            # revoked grant after this transaction commits.
+            membership_operations().deactivate_admin_assignment(current)
+            obj.membership = None
+        super().persist_authority(request, obj, form, change, current)
+
+    def revoke_authority(self, obj):
+        pharmacy = Pharmacy.objects.select_related("owner").get(pk=obj.pharmacy_id)
+        if getattr(pharmacy.owner, "user_id", None) == obj.user_id:
+            raise ValidationError("The pharmacy owner's access cannot be revoked here.")
+        return membership_operations().deactivate_admin_assignment(obj)
+
+    def history_snapshot(self, obj):
+        return {
+            "grant_kind": "PHARMACY_ADMIN", "grant_holder_reference": str(obj.user_id),
+            "scope_kind": "PHARMACY", "pharmacy_references": [str(obj.pharmacy_id)],
+            "admin_level": obj.admin_level, "staff_role": obj.staff_role or "UNSPECIFIED",
+            "is_active": obj.is_active, "membership_linked": obj.membership_id is not None,
+        }

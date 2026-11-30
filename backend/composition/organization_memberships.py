@@ -13,6 +13,8 @@ def configure_organization_memberships():
         admin_queryset=organization_management.admin_queryset,
         create_admin=organization_management.create_admin,
         revoke_admin=organization_management.revoke_admin,
+        deactivate_admin_assignment=organization_management.deactivate_admin_assignment,
+        validate_admin_membership=organization_management.validate_admin_membership,
         chain_add_user=organization_management.chain_add_user,
         chain_remove_user=organization_management.chain_remove_user,
     ))

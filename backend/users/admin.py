@@ -1,7 +1,11 @@
 from django.contrib import admin
 from django import forms
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
 from support.admin_history import ReasonedHistoryAdminMixin
+from support.authority_history import AuthorityHistoryAdminMixin
+from users.authority_lock import lock_authority_users
+from users.organization_port import organization_reads
+from users.org_roles import ORG_WIDE_ADMIN_ROLES
 from access_control.admin_roles import validate_admin_user
 from .models import User, OrganizationMembership, ContactMessage, LegalAgreement
 
@@ -48,6 +52,27 @@ class UserAdmin(ReasonedHistoryAdminMixin, admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
+def validate_organization_grant(instance, cleaned):
+    """Reuse the API's role/admin-level/scope policy without executing an API write."""
+    from rest_framework.exceptions import ValidationError as APIValidationError
+    from users.serializers import OrganizationMembershipDetailSerializer
+
+    fields = ("user", "organization", "role", "admin_level", "job_title", "region")
+    values = {name: cleaned[name] for name in fields if name in cleaned}
+    values["pharmacy_ids"] = [row.pk for row in cleaned.get("pharmacies", ())]
+    try:
+        OrganizationMembershipDetailSerializer(instance=instance).validate(values)
+    except APIValidationError as exc:
+        detail = exc.detail if isinstance(exc.detail, dict) else {NON_FIELD_ERRORS: exc.detail}
+        errors = {}
+        for key, value in detail.items():
+            field = "pharmacies" if key == "pharmacy_ids" else key
+            if field not in {*fields, "pharmacies"}:
+                field = NON_FIELD_ERRORS
+            errors[field] = [str(item) for item in value] if isinstance(value, list) else [str(value)]
+        raise ValidationError(errors) from exc
+
+
 class OrganizationMembershipForm(forms.ModelForm):
     class Meta:
         model = OrganizationMembership
@@ -62,13 +87,49 @@ class OrganizationMembershipForm(forms.ModelForm):
             })
         return cleaned
 
+    def _post_clean(self):
+        super()._post_clean()
+        if not self.errors:
+            try:
+                validate_organization_grant(self.instance, self.cleaned_data)
+            except ValidationError as exc:
+                self.add_error(None, exc)
+
 
 @admin.register(OrganizationMembership)
-class OrganizationMembershipAdmin(admin.ModelAdmin):
+class OrganizationMembershipAdmin(AuthorityHistoryAdminMixin, admin.ModelAdmin):
     form = OrganizationMembershipForm
     list_display = ['user', 'organization', 'role', 'region']
     list_filter = ['role', 'organization']
     search_fields = ['user__email', 'organization__name']
+    authority_unique_fields = ("user_id", "organization_id")
+    lock_authority_accounts = staticmethod(lock_authority_users)
+
+    def lock_authority_foundations(self, obj, previous, form):
+        selected = [row.pk for row in form.cleaned_data.get("pharmacies", ())] if form else []
+        previous_scope = list(previous.pharmacies.values_list("pk", flat=True)) if previous else []
+        return organization_reads().lock_admin_foundations(
+            [obj.organization_id, previous.organization_id if previous else None],
+            [*selected, *previous_scope],
+        )
+
+    def authority_foundations_covered(self, current, foundations):
+        return (current.organization_id in foundations["organizations"]
+                and set(current.pharmacies.values_list("pk", flat=True)) <= foundations["pharmacies"])
+
+    def validate_authority_change(self, obj, current, form):
+        super().validate_authority_change(obj, current, form)
+        validate_organization_grant(obj, form.cleaned_data)
+
+    def history_snapshot(self, obj):
+        return {
+            "grant_kind": "ORGANIZATION_MEMBERSHIP",
+            "grant_holder_reference": str(obj.user_id),
+            "organization_reference": str(obj.organization_id),
+            "scope_kind": "ORGANIZATION" if obj.role in ORG_WIDE_ADMIN_ROLES else "SELECTED_PHARMACIES",
+            "pharmacy_references": [str(pk) for pk in obj.pharmacies.order_by("pk").values_list("pk", flat=True)[:1001]],
+            "role": obj.role, "admin_level": obj.admin_level, "is_active": True,
+        }
 
 
 @admin.register(ContactMessage)

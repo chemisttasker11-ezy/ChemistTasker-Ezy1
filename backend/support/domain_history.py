@@ -33,7 +33,7 @@ BOOL_FIELDS = frozenset({
     "referee1_confirmed", "referee2_confirmed", "abn_verified",
     "needs_attention", "reviewed", "evidence_present", "reconciliation_required",
     "provider_confirmed", "warning_active", "restriction_active", "permanent",
-    "accepted", "session_revoked",
+    "accepted", "session_revoked", "membership_linked",
     "ahpra_proof_verified", "hours_proof_verified", "certificate_verified",
     "university_id_verified", "cpr_certificate_verified", "s8_certificate_verified",
     "dispensary_qualification_verified",
@@ -45,7 +45,14 @@ INTEGER_FIELDS = frozenset({
 })
 STATE_FIELDS = frozenset({"state", "status", "role", "check_status", "check_outcome",
                           "verification_method", "ahpra_state", "decision", "document", "currency"})
+AUTHORITY_REFERENCE_FIELDS = frozenset({"grant_holder_reference", "organization_reference"})
+MAX_AUTHORITY_PHARMACIES = 1000
+
 ENUM_FIELDS = {
+    "grant_kind": frozenset({"ORGANIZATION_MEMBERSHIP", "PHARMACY_ADMIN"}),
+    "scope_kind": frozenset({"ORGANIZATION", "SELECTED_PHARMACIES", "PHARMACY"}),
+    "admin_level": frozenset({"OWNER", "MANAGER", "ROSTER_MANAGER", "COMMUNICATION_MANAGER"}),
+    "staff_role": frozenset({"UNSPECIFIED", "OTHER", "PHARMACIST", "INTERN", "TECHNICIAN", "ASSISTANT", "STUDENT"}),
     "fee_state": frozenset({"assessed", "waived", "review"}),
     "incident_state": frozenset({"none", "pending", "counted", "waived"}),
     "platform_remedy": frozenset({"not_requested", "choice_required", "repost_credit", "refund_pending",
@@ -55,7 +62,7 @@ ENUM_FIELDS = {
 }
 DATE_FIELDS = frozenset({"expires_at", "scheduled_for", "cancelled_at", "response_due_at",
                          "appeal_until", "support_due_at", "resolved_at"})
-CATEGORIES = frozenset({"account", "verification", "payment", "sanction", "terms", "export"})
+CATEGORIES = frozenset({"account", "verification", "payment", "sanction", "terms", "export", "authority"})
 
 
 def validated_reason(value):
@@ -77,6 +84,13 @@ def safe_snapshot(value):
             or key == "version" and isinstance(item, str) and re.fullmatch(r"[0-9][0-9A-Za-z_.-]{0,63}", item)
             or key == "content_sha256" and isinstance(item, str) and re.fullmatch(r"[0-9a-f]{64}", item)
         )
+        if key in AUTHORITY_REFERENCE_FIELDS:
+            valid = isinstance(item, str) and item.isascii() and item.isdecimal() and 0 < len(item) <= 20 and int(item) > 0
+        elif key == "pharmacy_references":
+            valid = (isinstance(item, list) and len(item) <= MAX_AUTHORITY_PHARMACIES
+                     and all(isinstance(ref, str) and ref.isascii() and ref.isdecimal()
+                             and 0 < len(ref) <= 20 and int(ref) > 0 for ref in item)
+                     and item == sorted(set(item), key=int))
         if key in DATE_FIELDS:
             if item is None:
                 valid = True
@@ -117,20 +131,38 @@ def record_domain_action(*, actor, category, operation, reason_code, target_type
             or len(fields) > 100 or any(not isinstance(name, str) or not FIELD.fullmatch(name) for name in fields)
             or not (IDENTIFIER.fullmatch(key) or REFERENCE.fullmatch(key))):
         raise ValidationError("Administration identifiers are invalid.")
+    before, after = safe_snapshot(before), safe_snapshot(after)
+    if category != "authority" and any(
+            key in snapshot for snapshot in (before, after)
+            for key in (*AUTHORITY_REFERENCE_FIELDS, "pharmacy_references")):
+        raise ValidationError("Authority references require a scoped authority event.")
     facts = dict(actor_reference=actor_reference, category=category, operation=operation,
                  reason_code=validated_reason(reason_code), target_type=target_type,
                  target_reference=target_reference, subject_references=subjects,
-                 before=safe_snapshot(before), after=safe_snapshot(after), changed_fields=fields)
+                 before=before, after=after, changed_fields=fields)
     row, created = DomainAction.objects.using(using).get_or_create(event_key=key, defaults=facts)
     if not created and any(getattr(row, field) != value for field, value in facts.items()):
         raise ValidationError("This administration event has already been recorded with different facts.")
     return row
 
 
-def public_action(row):
+def public_action(row, *, subject_reference=None):
     """Affected-account export excludes internal actor and other subject IDs."""
+    before, after = row.before, row.after
+    if row.category == "authority":
+        # A reassigned grant concerns both holders. Each account may receive
+        # only its own former/new scope, never the other holder's identity or
+        # private pharmacy scope. Missing recipient context must fail closed.
+        subject = str(subject_reference) if subject_reference is not None else None
+        if subject is None or subject not in row.subject_references:
+            raise ValidationError("Choose an affected account for this authority history.")
+        def own_scope(snapshot):
+            if snapshot.get("grant_holder_reference") != subject:
+                return {}
+            return {key: value for key, value in snapshot.items() if key != "grant_holder_reference"}
+        before, after = own_scope(before), own_scope(after)
     reference = row.event_key if REFERENCE.fullmatch(row.event_key) else str(row.pk)
     return {"reference": reference, "occurred_at": row.occurred_at.isoformat(),
             "actor": "platform_support", "operation": row.operation,
-            "reason_code": row.reason_code, "before": row.before, "after": row.after,
+            "reason_code": row.reason_code, "before": before, "after": after,
             "changed_fields": row.changed_fields}
