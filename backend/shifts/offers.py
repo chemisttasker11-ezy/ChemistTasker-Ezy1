@@ -839,7 +839,13 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def withdraw(self, request, pk=None):
-        from shifts.reduced_dates import withdraw_posted_offer
+        from shifts.offer_withdrawals import withdraw_posted_offer, withdrawal_summary
 
-        withdraw_posted_offer(offer=self.get_object(), actor=request.user)
-        return Response({'detail': 'Offer withdrawn.'})
+        # Management capability is independent of the actor's worker persona.
+        offer = get_object_or_404(ShiftOffer.objects.filter(
+            shift__pharmacy__in=managed_pharmacies_for(request.user),
+        ), pk=pk)
+        row = withdraw_posted_offer(offer=offer, actor=request.user, reason=request.data.get('reason'))
+        response = Response({'detail': 'Offer withdrawn.', 'withdrawal': withdrawal_summary(row)})
+        response['Cache-Control'] = 'private, no-store'
+        return response

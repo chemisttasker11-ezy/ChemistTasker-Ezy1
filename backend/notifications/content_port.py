@@ -1,0 +1,22 @@
+"""Typed domain-owned alert text; a missing binding never reveals private content."""
+from collections.abc import Callable
+
+
+CONTENT_KINDS = frozenset({'offer_withdrawn'})
+_providers: dict[str, Callable] = {}
+
+
+def configure_alert_content(kind, provider):
+    if kind not in CONTENT_KINDS or not callable(provider):
+        raise ValueError('A known content kind and callable are required')
+    _providers[kind] = provider
+
+
+def resolve_alert_content(*, kind, event_key, user_id):
+    if kind not in CONTENT_KINDS:
+        raise ValueError('This kind has no domain-owned content')
+    provider = _providers.get(kind)
+    body = provider(kind=kind, event_key=event_key, user_id=user_id) if provider else None
+    if body is not None and (not isinstance(body, str) or not body or len(body) > 8000):
+        raise ValueError('Domain alert content is invalid')
+    return body

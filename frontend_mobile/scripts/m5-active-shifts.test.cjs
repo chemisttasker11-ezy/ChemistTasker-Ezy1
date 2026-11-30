@@ -185,6 +185,7 @@ function cardFixture() {
     '@chemisttasker/shared-core': { ...audienceModule.exports, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
     './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '../OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
     './components/Escalation/EscalationStepper': { default: 'EscalationStepper' },
     './components/Candidates/PublicLevelView': { default: 'PublicLevelView' },
     './components/Candidates/CommunityLevelView': { default: 'CommunityLevelView' },

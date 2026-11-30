@@ -133,22 +133,6 @@ def update_shift_after_offer_withdrawal(shift):
     shift.save(update_fields=['payment_status'])
 
 
-def withdraw_posted_offer(*, offer, actor):
-    from organizations.access import user_can_manage_pharmacy
-
-    shift, offer = lock_offer_for_acceptance(offer, offer.user)
-    if not user_can_manage_pharmacy(actor, shift.pharmacy):
-        raise PermissionDenied()
-    if shift.is_roster_container or offer.status not in (
-        ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
-    ):
-        raise ValidationError({'detail': 'This offer can no longer be withdrawn.'})
-    offer.status = ShiftOffer.Status.DECLINED
-    offer.save(update_fields=['status', 'updated_at'])
-    update_shift_after_offer_withdrawal(shift)
-    from shifts.emails import worker_offer_url
-    from shifts.events import local_path
-    publish_booking_alert(
-        event_key=f'offer:{offer.pk}:withdrawn', kind='offer_withdrawn',
-        recipient_ids=[offer.user_id], action_url=local_path(worker_offer_url(offer.user, shift, offer)),
-    )
+def withdraw_posted_offer(*, offer, actor, reason=None):
+    from shifts.offer_withdrawals import withdraw_posted_offer as withdraw
+    return withdraw(offer=offer, actor=actor, reason=reason)

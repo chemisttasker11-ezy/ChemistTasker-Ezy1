@@ -12,6 +12,7 @@ from billing import subscription_grace
 from marketplace import public_sitemap as marketplace_sitemap
 from notifications.receivers import receive_booking_alert
 from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
+from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
 from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
@@ -23,6 +24,7 @@ from shifts import access, assignment, cancellation, deletion, engagement, event
 from shifts import public_sitemap as shift_sitemap
 from shifts import talent_availability
 from shifts import opportunity_delivery
+from shifts import offer_withdrawals
 from talent import account_cleanup
 from workforce import award_rates, membership_services, permissions as workforce_permissions
 
@@ -43,6 +45,8 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_alert_content('offer_withdrawn', _live(offer_withdrawals, 'withdrawal_alert_content'))
+    configure_alert_delivery_policy('offer_withdrawn', _live(offer_withdrawals, 'authorize_withdrawal_alert'))
     configure_private_block_policy(PrivateBlockPolicy(
         blocked_pharmacy_ids=_live(rating_private_blocks, 'blocked_pharmacy_ids'),
         blocked_worker_ids=_live(rating_private_blocks, 'blocked_worker_ids'),

@@ -89,6 +89,7 @@ export * from './domains/shifts/visibility';
 export * from './domains/shifts/postingDraft';
 export * from './domains/shifts/privateDrafts';
 export * from './domains/shifts/agreements';
+export * from './domains/shifts/offerWithdrawals';
 export * from './domains/shifts/audience';
 export * from './domains/shifts/postingWindow';
 export * from './domains/shifts/descriptionTemplates';

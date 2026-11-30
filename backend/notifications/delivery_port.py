@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 _policies: dict[str, Callable] = {}
 GUARDED_KINDS = frozenset({'hub_tag', 'chat_report_created', 'chat_report_assigned',
-                           'subscription_payment_failed', 'subscription_grace_ended'})
+                           'subscription_payment_failed', 'subscription_grace_ended', 'offer_withdrawn'})
 GUARDED_EMAIL_TEMPLATES = frozenset({'emails/shift_posted.html', 'emails/shift_availability_match.html'})
 _email_policies: dict[str, Callable] = {}
 

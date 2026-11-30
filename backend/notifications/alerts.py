@@ -1,7 +1,8 @@
 """Catalogue and idempotent entry point for domain alert producers.
 
 A producer supplies the same opaque event_key for every retry and only supplies
-recipient IDs it has already authorized. Content is intentionally generic.
+recipient IDs it has already authorized. Private content is supplied only by
+the registered domain resolver, independently of optional app receipts.
 """
 from django.contrib.auth import get_user_model
 from django.conf import settings
@@ -13,6 +14,7 @@ from datetime import datetime, timezone as dt_timezone
 from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import deliver_created_notification
 from notifications.delivery_port import authorize_alert_delivery
+from notifications.content_port import CONTENT_KINDS, resolve_alert_content
 
 # kind: (category, mandatory, title)
 CATALOGUE = {
@@ -80,6 +82,11 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
         raise ValueError('Only subscription alerts accept a payment deadline')
     for user in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True):
         with transaction.atomic():
+            recipient_body = body
+            if kind in CONTENT_KINDS:
+                recipient_body = resolve_alert_content(kind=kind, event_key=event_key, user_id=user.pk)
+                if recipient_body is None:
+                    raise ValueError('The recipient cannot receive this domain alert')
             event, created = AlertEvent.objects.get_or_create(user=user, event_key=event_key, defaults={'kind': kind, 'action_url': action_url})
             if not created:
                 if event.kind != kind:
@@ -91,7 +98,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
             if app_enabled:
                 event.notification = Notification.objects.create(
                     user=user, type=Notification.Type.ALERT, title=title,
-                    body=body, action_url=action_url,
+                    body=recipient_body, action_url=action_url,
                     payload={'kind': kind, 'category': category, 'important': mandatory},
                 )
                 transaction.on_commit(lambda n=event.notification: deliver_created_notification(n), robust=True)
@@ -134,8 +141,18 @@ def deliver_alert_email(event_id):
     if not authorized:
         AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
         return
+    body = 'Open ChemistTasker for details.'
+    if event.kind in CONTENT_KINDS:
+        try:
+            body = resolve_alert_content(kind=event.kind, event_key=event.event_key, user_id=event.user_id)
+        except Exception:
+            # Content preparation has not contacted SMTP and is safe to retry.
+            AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='pending')
+            return
+        if body is None:
+            AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
+            return
     try:
-        body = 'Open ChemistTasker for details.'
         if event.kind in SUBSCRIPTION_KINDS:
             # The mandatory app receipt stores the exact original cutoff. Email
             # must not recompute or extend it when a delayed worker retries.
