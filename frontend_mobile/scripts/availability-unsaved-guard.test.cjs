@@ -252,6 +252,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
     './AvailabilityRadiusMap': () => null,
     './AvailabilityReviewPanel': () => null,
     './AvailabilityDatesOffPanel': () => null,
+    '@/features/personalCalendar/PersonalCalendarLink': () => null,
     './availabilityModel': availabilityModel,
     '@/features/nextShift/useOfflineActions': { useOfflineActions: () => ({ scope: offlineScope, drafts: [], online: !offline, offline }) },
     '@/features/nextShift/OfflineActionsPanel': () => null,

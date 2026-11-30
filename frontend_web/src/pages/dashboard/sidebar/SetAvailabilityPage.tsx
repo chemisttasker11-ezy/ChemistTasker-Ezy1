@@ -32,6 +32,7 @@ import {
 } from '@chemisttasker/shared-core';
 import AvailabilityReviewPanel from '../../../features/talent/AvailabilityReviewPanel';
 import AvailabilityDatesOffPanel from '../../../features/talent/AvailabilityDatesOffPanel';
+import PersonalCalendarBusyPanel from '../../../features/talent/PersonalCalendarBusyPanel';
 import { useAuth } from '../../../contexts/AuthContext';
 import { GoogleMap, Marker, Circle, Autocomplete, useJsApiLoader } from '@react-google-maps/api';
 
@@ -424,6 +425,7 @@ export default function SetAvailabilityPage() {
         Set Your Availability
       </Typography>
       <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+      <PersonalCalendarBusyPanel />
       <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
 
       <Paper
