@@ -22,6 +22,7 @@ import {
 } from '@chemisttasker/shared-core';
 import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
+import CancellationLink from '../../../features/cancellations/CancellationLink';
 
 type DeferredPayrollOffer = {
   id: number;
@@ -157,6 +158,7 @@ export default function ConfirmedShiftsPage() {
   return (
     <Container maxWidth={false} disableGutters>
       <Typography component="h2" sx={visuallyHidden}>Confirmed Shifts</Typography>
+      <Box sx={{ mb: 2 }}><CancellationLink pharmacyId={scopedPharmacyId ?? undefined} /></Box>
 
       {deferredPayrollOffers.length > 0 && (
         <Stack spacing={1.5} sx={{ mb: 3 }}>

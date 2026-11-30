@@ -7,8 +7,11 @@ import PageHeader from "../../../components/ui/PageHeader";
 import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
 import { ACTION_ICONS, PharmacyDetailsDialog, WorkerBookedShiftBoard } from "../shiftCenter/WorkerBookedShifts";
 import { RowAction } from "../shiftCenter/ShiftCentreParts";
+import { useAuth } from '../../../contexts/AuthContext';
+import CancellationLink from '../../../features/cancellations/CancellationLink';
 
 export default function MyConfirmedShiftsPage() {
+  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const requestedDocuments = params.get("documents");
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -43,6 +46,7 @@ export default function MyConfirmedShiftsPage() {
       <PageHeader title="Shift Centre" subtitle={STAFF_SECTION_COPY.confirmed}>
         <StaffShiftCentreTabs value="confirmed" />
       </PageHeader>
+      <Box sx={{ mb: 2 }}><CancellationLink workerId={user?.id ? Number(user.id) : undefined} /></Box>
       <WorkerBookedShiftBoard mode="confirmed" shifts={shifts} loading={loading}
         actions={shift => (
           <RowAction kind="primary" startIcon={ACTION_ICONS.details} disabled={!shift.pharmacyDetail} onClick={() => setPharmacy(shift.pharmacyDetail)}>
