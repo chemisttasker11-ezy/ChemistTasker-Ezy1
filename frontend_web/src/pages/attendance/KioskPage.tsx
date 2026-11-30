@@ -405,6 +405,7 @@ export default function KioskPage() {
       const res = await kioskClient.post("/attendance/kiosk/pairing/request/", {
         pharmacy_id: parseInt(activationPharmacyId),
         device_name: activationDeviceName,
+        client_kind: desktopRuntime ? "NATIVE_OFFLINE" : "WEB_ONLINE",
       });
       setRequestNotificationSuccess(
         res.data.message || "Pairing code notification sent to owner's mobile device!"

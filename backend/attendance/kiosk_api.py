@@ -169,6 +169,12 @@ class KioskRequestPairingCodeView(APIView):
     def post(self, request):
         pharmacy_id = request.data.get("pharmacy_id")
         device_name = request.data.get("device_name", "Pharmacy Counter Terminal")
+        # Authenticated managers authorize the terminal type explicitly. Older
+        # web issuers remain web-only; mobile setup links default to native.
+        client_kind = request.data.get("client_kind", (
+            "WEB_ONLINE" if request.headers.get("X-Client-Platform", "").lower() == "web"
+            else "NATIVE_OFFLINE"
+        ))
 
         if not pharmacy_id:
             return Response({"error": "pharmacy_id is required."}, status=status.HTTP_400_BAD_REQUEST)
@@ -180,9 +186,11 @@ class KioskRequestPairingCodeView(APIView):
                 user=request.user,
                 pharmacy=pharmacy,
                 device_name=device_name,
+                client_kind=client_kind,
             )
             return Response({
                 "success": True,
+                "client_kind": client_kind,
                 "message": f"Pairing code sent to your mobile device for {pharmacy.name}.",
                 "expires_in_seconds": 900,
                 "pairing_code": code,
