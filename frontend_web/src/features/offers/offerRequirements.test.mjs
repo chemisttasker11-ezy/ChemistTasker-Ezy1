@@ -28,7 +28,7 @@ const fixture = (manager = true) => ({
 
 function app(platform, { manager = true, detail = false, terms = false } = {}) {
   const engine = createHookScheduler(), listeners = new Map(), cache = new Map();
-  const state = { user: { id: 7, role: manager ? 'OWNER' : 'PHARMACIST' }, session: 1, dto: fixture(manager), calls: [], routes: [], changes: 0,
+  const state = { user: { id: 7, role: manager ? 'OWNER' : 'PHARMACIST' }, session: 1, dto: fixture(manager), calls: [], routes: [], changes: 0, guardCalls: 0,
     accepted: [], offers: [{ id: 17, engagementTermsPreview: null }, { id: 82, engagementTermsPreview: {
       acceptanceRequired: true, blocked: false, engagementKind: 'EMPLOYEE', requirementsVersion: 3,
       requirements: [{ code: 'vaccination', mode: 'PROFILE', label: 'Vaccination' }], occurrences: [],
@@ -93,7 +93,7 @@ function app(platform, { manager = true, detail = false, terms = false } = {}) {
         };
         if (name === '../../transport/application') return { fetchApi };
         if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: state.user }) };
-        if (name.endsWith('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => guard };
+        if (name.endsWith('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => { state.guardCalls++; return guard; } };
         if (name === '@/features/offers/requirementPresentation') return load('frontend_mobile/features/offers/requirementPresentation.ts');
         if (name.startsWith('.')) return load(path.relative(root, path.resolve(path.dirname(filename), `${name}.ts`)));
         throw new Error(`Unmocked ${name} in ${filename}`);
@@ -264,3 +264,12 @@ for (const platform of ['web', 'mobile']) {
     assert.equal(h.posts().length, 0); h.unmount();
   });
 }
+
+// useBlocker is owned by the open form; inactive cards must not compete for it.
+test('closed Vite requirement controls do not register an unsaved form blocker', async () => {
+  const h = app('web'); await h.mount();
+  assert.equal(h.state.guardCalls, 0);
+  await h.press('Booking requirements'); assert.ok(h.state.guardCalls > 0);
+  await h.press('Close'); const calls = h.state.guardCalls;
+  await h.settle(); assert.equal(h.state.guardCalls, calls); h.unmount();
+});

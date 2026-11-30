@@ -92,14 +92,12 @@ function RequirementContents({ data }: { data: Controller }) {
   </Stack>;
 }
 
-function RequirementsDialog({ manager, shiftId, onChanged }: { manager: boolean; shiftId?: number; onChanged?: () => unknown }) {
-  const [open, setOpen] = useState(false);
-  const data = useOfferRequirements({ active: open, shiftId, onChanged });
-  const guard = useRequirementsGuard(data, open);
-  const close = () => { if (!data.busy) void guard.confirmDiscard(() => { if (data.discardDraft()) setOpen(false); }); };
-  return <>
-    <Button onClick={() => setOpen(true)}>{manager ? 'Booking requirements' : 'Review requested booking requirements'}</Button>
-    <Dialog open={open} onClose={data.busy ? undefined : close} fullWidth maxWidth="sm">
+function RequirementsDialogContents({ manager, data, onClose }: { manager: boolean; data: Controller; onClose: () => void }) {
+  // A closed card must not register a second router blocker beside the active form.
+  const guard = useRequirementsGuard(data, true);
+  const close = () => { if (!data.busy) void guard.confirmDiscard(() => { if (data.discardDraft()) onClose(); }); };
+  return (
+    <Dialog open onClose={data.busy ? undefined : close} fullWidth maxWidth="sm">
       <DialogTitle>{manager ? 'Set booking requirements' : 'Requested booking requirements'}</DialogTitle>
       <DialogContent dividers><Stack spacing={2}>
         {!data.record && <>
@@ -116,6 +114,15 @@ function RequirementsDialog({ manager, shiftId, onChanged }: { manager: boolean;
         <Button disabled={data.busy} onClick={close}>Close</Button>
       </DialogActions>
     </Dialog>
+  );
+}
+
+function RequirementsDialog({ manager, shiftId, onChanged }: { manager: boolean; shiftId?: number; onChanged?: () => unknown }) {
+  const [open, setOpen] = useState(false);
+  const data = useOfferRequirements({ active: open, shiftId, onChanged });
+  return <>
+    <Button onClick={() => setOpen(true)}>{manager ? 'Booking requirements' : 'Review requested booking requirements'}</Button>
+    {open ? <RequirementsDialogContents manager={manager} data={data} onClose={() => setOpen(false)} /> : null}
   </>;
 }
 

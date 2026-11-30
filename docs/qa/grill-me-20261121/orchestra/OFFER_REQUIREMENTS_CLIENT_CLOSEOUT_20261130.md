@@ -69,3 +69,7 @@ node --test scripts/marketplace-notifications.test.cjs scripts/auth-root-shared-
 ```
 
 Hosted registration needed: add `src/features/offers/offerRequirements.test.mjs` to the existing web handler command and `utils/authReturnRoute.test.mjs` to the native command. The other changed notification, auth-guard, active-card and Explorer test files already have hosted registration. Integration and publication remain with the root owner; this lane has not pushed.
+
+## Open-dialog guard follow-up
+
+Vite now mounts the existing unsaved-changes hook only inside an open requirements dialog. Closed cards no longer register competing React Router blockers. The account-scoped data hook stays in the parent, so closing and reopening still preserves an uncertain request's original UUID and body. The actual production controls and shared transport cohort passed all 35 tests, including the new closed-control blocker assertion; evidence: `offer-requirements-ui-open-guard.log`.
