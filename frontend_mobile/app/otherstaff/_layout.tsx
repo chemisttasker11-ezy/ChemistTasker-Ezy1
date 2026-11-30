@@ -1,3 +1,4 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'expo-router';
 import { useGuardedNavigation, useUnsavedChangesRegistry } from '../../roles/shared/forms/UnsavedChangesRegistryProvider';
@@ -107,24 +108,9 @@ export default function OtherStaffTabs() {
       return;
     }
     if (user.role !== 'OTHER_STAFF') {
-      switch (user.role) {
-        case 'OWNER':
-          router.replace('/owner/dashboard' as any);
-          break;
-        case 'PHARMACIST':
-          router.replace('/pharmacist' as any);
-          break;
-        case 'EXPLORER':
-          router.replace('/explorer/dashboard' as any);
-          break;
-        case 'ORGANIZATION':
-          router.replace('/organization/dashboard' as any);
-          break;
-        default:
-          router.replace('/login');
-      }
+      router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, router, pathname]);
 
   const backTarget = useMemo(() => {
     if (!pathname) return null;

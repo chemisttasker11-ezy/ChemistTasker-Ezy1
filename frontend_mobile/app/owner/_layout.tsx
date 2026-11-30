@@ -1,3 +1,4 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import { getSessionGeneration } from '@/utils/authSession';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
@@ -183,24 +184,9 @@ export default function OwnerLayout() {
       return;
     }
     if (user.role !== 'OWNER') {
-      switch (user.role) {
-        case 'PHARMACIST':
-          router.replace('/pharmacist/dashboard' as any);
-          break;
-        case 'OTHER_STAFF':
-          router.replace('/otherstaff/dashboard' as any);
-          break;
-        case 'EXPLORER':
-          router.replace('/explorer/dashboard' as any);
-          break;
-        case 'ORGANIZATION':
-          router.replace('/organization/dashboard' as any);
-          break;
-        default:
-          router.replace('/login' as any);
-      }
+      router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [isLoading, router, user]);
+  }, [isLoading, router, user, pathname]);
 
   const organizationRole = getOrganizationMembership(user)?.role;
   useEffect(() => {

@@ -10,6 +10,7 @@ import { hasOrganizationAccess } from "@chemisttasker/shared-core";
 import { resolveDashboardPath } from "../utils/dashboardPath";
 import { canAccessRoute } from "./routeAccess";
 import type { AdminCapability } from "../constants/adminCapabilities";
+import RouteAccessDenied from './RouteAccessDenied';
 
 type ProtectedRouteProps = {
   children: React.ReactElement;
@@ -134,9 +135,10 @@ export default function ProtectedRoute({
   }
 
   return (
-    <Navigate
-      to={resolveDashboardPath(user.role)}
-      replace
+    <RouteAccessDenied
+      requestedPath={location.pathname}
+      dashboardPath={resolveDashboardPath(user.role)}
+      permissionRequired={capabilityRequirementPresent || requireAdmin}
     />
   );
 }

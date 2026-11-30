@@ -1,3 +1,4 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
@@ -97,24 +98,9 @@ export default function ExplorerTabs() {
       return;
     }
     if (user.role !== 'EXPLORER') {
-      switch (user.role) {
-        case 'OWNER':
-          router.replace('/owner/dashboard' as any);
-          break;
-        case 'PHARMACIST':
-          router.replace('/pharmacist' as any);
-          break;
-        case 'OTHER_STAFF':
-          router.replace('/otherstaff' as any);
-          break;
-        case 'ORGANIZATION':
-          router.replace('/organization/dashboard' as any);
-          break;
-        default:
-          router.replace('/login');
-      }
+      router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, router, pathname]);
 
   const backTarget = useMemo(() => {
     if (!pathname) return null;

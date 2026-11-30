@@ -136,7 +136,7 @@ export default function OrganizationPricingPage() {
         defaultSubject="Organization pricing inquiry"
         defaultMessage="Tell us more about your organization, how many pharmacies you manage, how many admins or internal staff need access, and what kind of staffing workflow or rollout support you are looking for."
         submitLabel="Send enquiry"
-        source="web-org-pricing"
+        source="web"
       />
     </>
   );

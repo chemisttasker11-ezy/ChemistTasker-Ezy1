@@ -62,7 +62,7 @@ function runAuthGateInVM(transpiledCode, {
 } = {}) {
   const routerCalls = [];
   const routerMock = {
-    replace: (target) => routerCalls.push({ action: 'replace', target }),
+    replace: (target) => routerCalls.push({ action: 'replace', target: JSON.parse(JSON.stringify(target)) }),
     push: (target) => routerCalls.push({ action: 'push', target }),
   };
 
@@ -97,6 +97,11 @@ function runAuthGateInVM(transpiledCode, {
     useRouter: () => routerMock,
     usePathname: () => route.pathname,
     useLocalSearchParams: () => route.params || {},
+    useGlobalSearchParams: () => route.params || {},
+    useRef: value => ({ current: value }),
+    useLayoutEffect: fn => fn(),
+    updateSessionReturnRoute: () => {},
+    accessDeniedRoute: (page, reason = 'workspace') => ({ pathname: '/access-denied', params: { page, reason } }),
     useSegments: () => route.segments || [],
     useAuth: () => ({ user, isLoading: false, hasCapability }),
     useWorkspace: () => ({ selectedPharmacyId }),
@@ -156,6 +161,8 @@ test('Authenticated roles (OWNER, PHARMACIST, OTHER_STAFF) on root invoices, not
     { pathname: '/invoices', segments: ['invoices'] },
     { pathname: '/notifications', segments: ['notifications'] },
     { pathname: '/app-preferences', segments: ['app-preferences'] },
+    { pathname: '/access-denied', segments: ['access-denied'] },
+    { pathname: '/contact', segments: ['contact'] },
   ];
 
   for (const role of roles) {
@@ -174,7 +181,7 @@ test('Authenticated roles (OWNER, PHARMACIST, OTHER_STAFF) on root invoices, not
   }
 });
 
-test('Negative proof: removing invoices from allowAuthenticatedAccess causes AuthGate to redirect authenticated users to role home', async () => {
+test('Negative proof: removing invoices from allowAuthenticatedAccess causes AuthGate to deny the unavailable route for authenticated users', async () => {
   // Synthesize AST bundle where 'invoices' is omitted from allowAuthenticatedAccess Set
   const codeWithoutInvoices = extractAuthGateBundle((src) =>
     src.replace(/'invoices',\s*/, '')
@@ -193,7 +200,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const ownerResult = await ownerRunner.flush();
   assert.equal(ownerResult.routerCalls.length, 1, 'OWNER must be redirected when invoices alias is missing');
-  assert.equal(ownerResult.routerCalls[0].target, '/owner/dashboard');
+  assert.deepEqual(ownerResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
 
   // 2. PHARMACIST on /invoices without alias redirects to /pharmacist/home
   const pharmRunner = runAuthGateInVM(codeWithoutInvoices, {
@@ -202,7 +209,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const pharmResult = await pharmRunner.flush();
   assert.equal(pharmResult.routerCalls.length, 1, 'PHARMACIST must be redirected when invoices alias is missing');
-  assert.equal(pharmResult.routerCalls[0].target, '/pharmacist/home');
+  assert.deepEqual(pharmResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
 
   // 3. OTHER_STAFF on /invoices without alias redirects to /otherstaff/home
   const staffRunner = runAuthGateInVM(codeWithoutInvoices, {
@@ -211,7 +218,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const staffResult = await staffRunner.flush();
   assert.equal(staffResult.routerCalls.length, 1, 'OTHER_STAFF must be redirected when invoices alias is missing');
-  assert.equal(staffResult.routerCalls[0].target, '/otherstaff/home');
+  assert.deepEqual(staffResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
 });
 
 test('Guest navigating to /invoices redirects to login with returnTo=/invoices', async () => {
@@ -261,7 +268,7 @@ test('Frozen AHPRA registration redirects PHARMACIST to /pharmacist/profile-basi
   });
 });
 
-test('User without MANAGE_ROSTER capability navigating to manager route redirects to role home (caps preserved)', async () => {
+test('User without MANAGE_ROSTER capability navigating to manager route receives an access explanation (caps preserved)', async () => {
   const code = extractAuthGateBundle();
   const runner = runAuthGateInVM(code, {
     route: { pathname: '/manager/roster', segments: ['manager', 'roster'] },
@@ -272,6 +279,6 @@ test('User without MANAGE_ROSTER capability navigating to manager route redirect
   assert.equal(routerCalls.length, 1, 'Unauthorized user must be redirected away from manager route');
   assert.deepEqual(routerCalls[0], {
     action: 'replace',
-    target: '/pharmacist/home',
+    target: { pathname: '/access-denied', params: { page: '/manager/roster', reason: 'permission' } },
   });
 });

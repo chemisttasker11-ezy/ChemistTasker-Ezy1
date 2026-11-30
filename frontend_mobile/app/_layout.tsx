@@ -1,3 +1,4 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
@@ -26,7 +27,6 @@ import { UnsavedChangesRegistryProvider, useGuardedNavigation } from '../roles/s
 import { decideAppUpdate, fetchMobileAppConfig, getInstalledAppVersion } from '../utils/appUpdates';
 import {
   getAssignmentPharmacyId,
-  getRoleHome,
   getSelectedAdminAssignment,
   hasOrganizationAccess,
   readPersonaSelection,
@@ -332,7 +332,7 @@ function AuthGate() {
 
     // `kiosk-link` is intentionally reachable only by an explicit deep link.
     // It is never included in normal startup or navigation menus.
-    const allowAuthenticatedAccess = new Set(['contact', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations']);
+    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations']);
     const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts', 'offline-changes']);
     const isSharedAuthenticatedRoute = allowAuthenticatedAccess.has(top ?? '') || sharedProductPrefixes.has(top ?? '');
     const isOwnerSetupRoute = top === 'setup' && second === 'owner';
@@ -404,7 +404,7 @@ function AuthGate() {
         if (isSharedAuthenticatedRoute) {
           const normalizedSharedRole = String(user.role || '').toUpperCase();
           if (top === 'next-shifts' && !['PHARMACIST', 'OTHER_STAFF'].includes(normalizedSharedRole)) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           const ownerAccess = normalizedSharedRole === 'OWNER';
@@ -424,12 +424,12 @@ function AuthGate() {
           const isAttendanceReviewRoute = top === 'attendance' && second === 'reviews';
 
           if ((isManagerRoute || isManagerLeaveRoute || isAttendanceReviewRoute || isRosterWorkforceRoute) && !rosterCapability) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
 
           if (isStaffWorkforceRoute && !workforceCapability) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
 
@@ -450,15 +450,15 @@ function AuthGate() {
           const isAdminRosterManagement = second === 'shifts' || second === 'post-shift' || (second != null && /^\d+$/.test(second) && third === 'post-shift');
 
           if (isAdminPharmacyManagement && !canManageStaff) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           if (isAdminRosterManagement && !canManageRoster) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           if (isAdminCommunications && !canManageCommunications) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           return;
@@ -468,7 +468,7 @@ function AuthGate() {
           if (top === 'organization' || isExploreRoute) return;
           if (isPublicShiftRoute(segments)) return;
           if (!['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(normalizedRole)) {
-            router.replace('/organization/dashboard' as any);
+            router.replace(accessDeniedRoute(pathname) as any);
             return;
           }
         }
@@ -498,7 +498,7 @@ function AuthGate() {
           }
 
           if (top !== 'owner') {
-            router.replace((status.nextPath || ownerSetupPaths.dashboard) as any);
+            router.replace(accessDeniedRoute(pathname) as any);
             return;
           }
 
@@ -506,7 +506,7 @@ function AuthGate() {
         }
 
         if (top === 'setup') {
-          router.replace(getRoleHome(user.role) as any);
+          router.replace(accessDeniedRoute(pathname, 'permission') as any);
           return;
         }
 
@@ -516,7 +516,7 @@ function AuthGate() {
 
         const expectedTop = expectedTopByRole[normalizedRole];
         if (expectedTop && top !== expectedTop) {
-          router.replace(getRoleHome(user.role) as any);
+          router.replace(accessDeniedRoute(pathname) as any);
           return;
         }
       }
