@@ -88,6 +88,27 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
   return actionUrl === '/terms-of-service' ? '/marketplace' : actionUrl;
 };
 
+export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
+  ['pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+
+/** Finite account destinations also use the authenticated receipt lookup before opening. */
+export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
+  const { actionUrl, payload, userRole } = input;
+  if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? '/notifications' : null;
+  if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? '/rewards/pills' : null;
+  if (payload?.kind === 'credential_problem') {
+    if (actionUrl === '/dashboard/alerts') return '/notifications';
+    const paths: Record<string, readonly [string, string]> = {
+      OWNER: ['/dashboard/owner/onboarding', '/owner/onboarding/step2'],
+      PHARMACIST: ['/onboarding/pharmacist?step=basic', '/pharmacist/profile-basic-info'],
+      OTHER_STAFF: ['/onboarding/otherstaff?step=regulatory%20docs', '/otherstaff/profile-regulatory'],
+    };
+    const pair = paths[String(userRole || '').toUpperCase()];
+    return pair && actionUrl === pair[0] ? pair[1] : null;
+  }
+  return resolveMarketplaceNotificationRoute(input);
+};
+
 /** Reconstruct a receipt destination only. The receipt API rechecks current pharmacy authority. */
 export const resolveRatingNotificationRoute = ({ actionUrl, payload }: ResolveRouteInput): string | null | undefined => {
   const known = ['rating_received', 'rating_updated', 'repeat_feedback_received'].includes(String(payload?.kind || ''));

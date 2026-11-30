@@ -234,6 +234,7 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: 'dashboard/rewards/pills', element: <PillsPage /> },
           {
             path: 'dashboard/alerts/settings',
             element: <AlertsPage /> ,

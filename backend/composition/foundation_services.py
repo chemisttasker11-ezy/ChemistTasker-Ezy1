@@ -18,7 +18,10 @@ from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
 from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
-from rewards import registration, services as reward_services
+from rewards import registration, services as reward_services, alerts as reward_alerts
+from onboarding import credential_alerts
+from onboarding.credential_scope_port import CredentialNoticeScopes, configure_credential_notice_scopes
+from composition import credential_scopes
 from ratings import private_blocks as rating_private_blocks
 from ratings import events as rating_events
 from ratings import completion_reviews
@@ -51,6 +54,14 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_credential_notice_scopes(CredentialNoticeScopes(
+        affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
+        authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),
+    ))
+    configure_alert_content(reward_alerts.KIND, _live(reward_alerts, 'pill_alert_content'))
+    configure_alert_delivery_policy(reward_alerts.KIND, _live(reward_alerts, 'authorize_pill_alert'))
+    configure_alert_content(credential_alerts.KIND, _live(credential_alerts, 'credential_alert_content'))
+    configure_alert_delivery_policy(credential_alerts.KIND, _live(credential_alerts, 'authorize_credential_alert'))
     configure_alert_delivery_policy('availability_review_due', _live(availability_review, 'authorize_review_alert'))
     configure_alert_content(employment_lifecycle.KIND, _live(employment_lifecycle, 'expiry_alert_content'))
     configure_alert_delivery_policy(employment_lifecycle.KIND, _live(employment_lifecycle, 'authorize_expiry_alert'))

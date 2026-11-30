@@ -2,7 +2,7 @@
 from collections.abc import Callable
 
 
-CONTENT_KINDS = frozenset({'shift_completion_review_due', 'offer_withdrawn', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
+CONTENT_KINDS = frozenset({'pill_balance_changed', 'credential_problem', 'shift_completion_review_due', 'offer_withdrawn', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
                          'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated'})
 _providers: dict[str, Callable] = {}
 

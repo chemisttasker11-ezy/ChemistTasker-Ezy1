@@ -52,6 +52,8 @@ CATALOGUE = {
     'chat_report_assigned': ('moderation', True, 'A chat report is assigned to you'),
     'subscription_payment_failed': ('money', True, 'A subscription renewal needs payment'),
     'subscription_grace_ended': ('money', True, 'A subscription payment grace period ended'),
+    'pill_balance_changed': ('rewards', True, 'Your Pills balance changed'),
+    'credential_problem': ('restrictions_security', True, 'An AHPRA registration needs attention'),
     'pill_booking_returned': ('rewards', True, 'Pills returned after booking cancellation'),
     'rating_received': ('ratings', False, 'A new rating was received'),
     'rating_updated': ('ratings', False, 'A rating was updated'),
@@ -62,7 +64,7 @@ CATALOGUE = {
 }
 
 SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
-APP_ONLY_KINDS = frozenset({'pill_booking_returned', 'rating_received', 'rating_updated',
+APP_ONLY_KINDS = frozenset({'pill_balance_changed', 'pill_booking_returned', 'rating_received', 'rating_updated',
                             'repeat_feedback_received'})
 
 
@@ -171,7 +173,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated'):
+        if event.kind in ('credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

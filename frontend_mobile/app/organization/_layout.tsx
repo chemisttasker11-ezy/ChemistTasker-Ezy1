@@ -33,7 +33,7 @@ import { hasOrganizationAccess, getOrganizationMembership } from '@chemisttasker
 import { useAuth } from '../../context/AuthContext';
 import {
   resolveRatingNotificationRoute,
-  resolveMarketplaceNotificationRoute,
+  resolveVerifiedAccountNotificationRoute,
   resolveBillingNotificationRoute,
   resolveCalendarNotificationRoute,
   resolveChatNotificationRoomId,
@@ -146,7 +146,7 @@ export default function OrganizationLayout() {
       if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
       // The root listener verifies private alert destinations across every workspace.
-      if (resolveMarketplaceNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const billingRoute = resolveBillingNotificationRoute({
         actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role, organizationRole,

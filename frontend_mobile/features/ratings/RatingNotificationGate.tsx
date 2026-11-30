@@ -5,16 +5,16 @@ import { getAlertById } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 import { getSessionGeneration } from '@/utils/authSession';
-import { resolveMarketplaceNotificationRoute, resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
+import { verifiedAccountNotificationFamily, resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
 
-const alertDestination = (actionUrl: string | null | undefined, payload: Record<string, any> | null | undefined) => {
-  const marketplace = resolveMarketplaceNotificationRoute({ actionUrl, payload });
+const alertDestination = (actionUrl: string | null | undefined, payload: Record<string, any> | null | undefined, userRole?: string) => {
+  const marketplace = resolveVerifiedAccountNotificationRoute({ actionUrl, payload, userRole });
   return marketplace !== undefined
-    ? { family: 'marketplace', route: marketplace }
+    ? { family: verifiedAccountNotificationFamily(payload), route: marketplace }
     : { family: 'rating', route: resolveRatingNotificationRoute({ actionUrl, payload }) };
 };
 
-/** Verified rating and marketplace alerts also work on delegated-admin and non-persona screens. */
+/** Verified private account, rating and marketplace alerts also work on delegated-admin and non-persona screens. */
 export default function RatingNotificationGate() {
   const { user } = useAuth();
   const router = useRouter();
@@ -31,7 +31,7 @@ export default function RatingNotificationGate() {
     const receive = async (response: Notifications.NotificationResponse | null) => {
       if (!response || !current()) return;
       const data = response?.notification?.request?.content?.data || {};
-      const intent = alertDestination(typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null, data);
+      const intent = alertDestination(typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null, data, user.role);
       if (!intent.route) return;
       const rawId = data.notification_id;
       const id = typeof rawId === 'number' || (typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId)) ? Number(rawId) : NaN;
@@ -44,7 +44,7 @@ export default function RatingNotificationGate() {
         // device. Only the authenticated user's own alert can restore a route.
         const alert = await getAlertById(id);
         if (!current() || alert.id !== id) return;
-        const verified = alertDestination(alert.action_url, alert.payload);
+        const verified = alertDestination(alert.action_url, alert.payload, user.role);
         if (verified.family !== intent.family || !verified.route) return;
         const navigate = () => {
           if (!current()) return;

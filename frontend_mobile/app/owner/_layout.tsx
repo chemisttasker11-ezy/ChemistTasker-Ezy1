@@ -33,7 +33,7 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { getOrganizationMembership } from '@chemisttasker/shared-core';
-import { resolveMarketplaceNotificationRoute, resolveRatingNotificationRoute, resolveBillingNotificationRoute, resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
+import { resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute, resolveBillingNotificationRoute, resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -196,7 +196,7 @@ export default function OwnerLayout() {
       if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
       // The root listener verifies private alert destinations across every workspace.
-      if (resolveMarketplaceNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const billingRoute = resolveBillingNotificationRoute({
         actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role, organizationRole,

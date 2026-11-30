@@ -283,3 +283,19 @@ test('User without MANAGE_ROSTER capability navigating to manager route receives
     target: { pathname: '/access-denied', params: { page: '/manager/roster', reason: 'permission' } },
   });
 });
+
+test('frozen workers can read their own alert inbox but cannot reopen work or another persona inbox', async () => {
+  const code = extractAuthGateBundle();
+  for (const path of ['/notifications', '/pharmacist/notifications', '/pharmacist/shifts', '/owner/notifications']) {
+    const runner = runAuthGateInVM(code, {
+      route: { pathname: path, segments: path.slice(1).split('/') },
+      user: { role: 'PHARMACIST', is_mobile_verified: true },
+      ahpra: { summary: { state: 'suspended', frozen: true }, loading: false, refusal: null, clearRefusal() {} },
+    });
+    const result = await runner.flush();
+    if (path === '/notifications' || path === '/pharmacist/notifications') {
+      assert.deepEqual(result.routerCalls, [], path);
+      assert.equal(runner.tree, null, 'own inbox remains mounted');
+    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], path);
+  }
+});

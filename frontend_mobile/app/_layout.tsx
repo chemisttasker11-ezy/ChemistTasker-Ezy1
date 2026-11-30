@@ -1,6 +1,6 @@
 import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import RatingNotificationGate from '@/features/ratings/RatingNotificationGate';
-import { resolveMarketplaceNotificationRoute } from '@/utils/notificationNavigation';
+import { resolveVerifiedAccountNotificationRoute } from '@/utils/notificationNavigation';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
@@ -303,6 +303,9 @@ function AuthGate() {
   const { summary: ahpraSummary, loading: ahpraLoading, refusal: ahpraRefusal, clearRefusal } = useAhpra();
   const ahpraPath = user?.role === 'PHARMACIST' ? '/pharmacist/profile-basic-info' : '/otherstaff/profile-regulatory';
   const onAhpraStep = `/${segments.join('/')}` === ahpraPath;
+  const onAlertInbox = pathname === '/notifications'
+    || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
+    || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
@@ -319,7 +322,7 @@ function AuthGate() {
     }
     if (isLoading || ahpraLoading) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      if (!onAhpraStep && !onInvitePage) router.replace(ahpraPath as any);
+      if (!onAhpraStep && !onInvitePage && !onAlertInbox) router.replace(ahpraPath as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -544,9 +547,9 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, pathname, localParams, expiredSession]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, pathname, localParams, expiredSession]);
 
-  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage))) {
+  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox))) {
     return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;
@@ -561,7 +564,7 @@ function KioskLinkNotificationGate() {
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data || {};
-      if (resolveMarketplaceNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const route = String(data.kiosk_link_route || '');
       if (/^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(route) || route === '/attendance-pin?show_setup_code=1') {
         guardedNavigation(() => router.push(route as any));

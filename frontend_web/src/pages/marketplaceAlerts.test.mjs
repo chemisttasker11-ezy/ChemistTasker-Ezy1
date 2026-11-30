@@ -112,3 +112,52 @@ test('unknown marketplace intents have no Open action while existing rating aler
   h.open(await h.render())(); await h.engine.flush();
   assert.deepEqual(h.routes, ['/dashboard/ratings']); assert.deepEqual(h.documents, []); assert.equal(h.requests.length, 0); h.unmount();
 });
+
+for (const [kind, path] of [['pill_balance_changed', '/dashboard/rewards/pills'], ['credential_problem', '/onboarding/pharmacist?step=basic']]) {
+  test(`Vite ${kind} receipt verifies before navigating to its existing authenticated surface`, async () => {
+    const data = { kind };
+    const record = row(path, { payload: data });
+    const h = mount(record); h.open(await h.render())();
+    assert.equal(h.requests.length, 1); assert.deepEqual(h.routes, []);
+    h.requests[0].resolve(record); await h.engine.flush();
+    assert.deepEqual(h.routes, [path]); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 1); h.unmount();
+  });
+  test(`Vite ${kind} cannot open a revoked or mismatched private receipt`, async () => {
+    for (const bad of [Error('404'), row('/marketplace/mine')]) {
+      const h = mount(row(path, { payload: { kind } })); h.open(await h.render())();
+      if (bad instanceof Error) h.requests[0].reject(bad); else h.requests[0].resolve(bad);
+      await h.engine.flush(); assert.deepEqual(h.routes, []); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 0); h.unmount();
+    }
+  });
+}
+
+test('paused worker Vite guard permits own alerts while preserving restricted work and capability checks', () => {
+  const location = { pathname: '/dashboard/alerts', search: '', hash: '' };
+  const react = { useEffect() {} }; react.default = react;
+  const guard = compile('../components/ProtectedRoute.tsx', {
+    react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    '../contexts/AhpraContext': { useAhpra: () => ({ loading: false, summary: { state: 'suspended', frozen: true }, refusal: null }) },
+    './AhpraStatus': { __esModule: true, default: 'AhpraStatus' },
+    '../../landing_next/shared/browser-session': { loginHref: () => '/login' },
+    'react-router-dom': { Navigate: 'Navigate', Link: 'Link', useLocation: () => location },
+    '@mui/material': Object.fromEntries(['Box', 'Button', 'CircularProgress', 'Container', 'Paper', 'Typography'].map(name => [name, name])),
+    '../contexts/AuthContext': { useAuth: () => ({ user: { role: 'PHARMACIST', is_mobile_verified: true }, isLoading: false, isAdminUser: false, hasCapability: () => false }) },
+    '@chemisttasker/shared-core': { hasOrganizationAccess: () => false },
+    '../utils/dashboardPath': { resolveDashboardPath: () => '/dashboard/pharmacist' },
+    './routeAccess': compile('../components/routeAccess.ts'),
+    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied' },
+  }).default;
+  assert.equal(guard({ children: 'private inbox' }), 'private inbox');
+  assert.equal(guard({ children: 'privileged content', requiredCapability: 'MANAGE_STAFF' }).type, 'RouteAccessDenied');
+  location.pathname = '/dashboard/pharmacist/shifts';
+  assert.equal(guard({ children: 'work' }).type, 'Container');
+});
+
+test('money receipts accept only the private inbox destination with an exact event family', () => {
+  for (const kind of ['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed']) {
+    assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/alerts', { kind }), '/dashboard/alerts');
+    assert.equal(marketplace.verifiedAccountAlertFamily({ kind }), kind);
+    assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/alerts?user_id=2', { kind }), null);
+    assert.equal(marketplace.verifiedAccountAlertPath('/invoices/99', { kind }), null);
+  }
+});

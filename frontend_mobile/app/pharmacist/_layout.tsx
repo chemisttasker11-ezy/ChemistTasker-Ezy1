@@ -5,7 +5,7 @@ import { useGuardedNavigation, useUnsavedChangesRegistry } from '../../roles/sha
 import { View } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '../../context/AuthContext';
-import { resolveMarketplaceNotificationRoute, resolveRatingNotificationRoute, resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
+import { resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute, resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
 import { triggerShiftSlotActivity } from '@/utils/pushNotifications';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
@@ -62,7 +62,7 @@ export default function PharmacistTabs() {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data || {};
       // The root listener verifies private alert destinations across every workspace.
-      if (resolveMarketplaceNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       triggerShiftSlotActivity(data);
       const roomId = resolveChatNotificationRoomId({

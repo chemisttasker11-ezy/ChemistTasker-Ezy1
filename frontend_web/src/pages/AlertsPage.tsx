@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../landing_next/shared/browser-session';
-import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
+import { verifiedAccountAlertPath, verifiedAccountAlertFamily } from '../features/notifications/marketplaceNotification';
 
 type Row = { id: number; title: string; body: string; read_at: string | null; created_at: string; action_url: string | null; payload?: Record<string, unknown> };
 type Preferences = Awaited<ReturnType<typeof getAlertPreferences>>;
@@ -72,7 +72,7 @@ function AlertsContent() {
     finally { if (active.current) setSavingPreferences(false); }
   };
   const openAlert = async (row: Row) => {
-    const marketplace = marketplaceAlertPath(row.action_url, row.payload);
+    const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
     if (marketplace === undefined) {
       const path = safeAlertPath(row.action_url);
       if (path && current()) { void read([row.id]); navigate(path); }
@@ -84,11 +84,13 @@ function AlertsContent() {
     try {
       const alert = await getAlertById(row.id);
       if (!current() || request !== openGeneration.current || alert.id !== row.id) return;
-      const destination = marketplaceAlertPath(alert.action_url, alert.payload);
-      if (!destination) { setError('This alert no longer has an available destination. Refresh alerts.'); return; }
+      const destination = verifiedAccountAlertPath(alert.action_url, alert.payload);
+      const sameFamily = verifiedAccountAlertFamily(row.payload) === verifiedAccountAlertFamily(alert.payload);
+      if (!destination || !sameFamily) { setError('This alert no longer has an available destination. Refresh alerts.'); return; }
       void read([row.id]);
       // Marketplace and legal pages belong to the existing Next app.
-      window.location.assign(destination);
+      if (destination.startsWith('/dashboard/') || destination.startsWith('/onboarding/')) navigate(destination);
+      else window.location.assign(destination);
     } catch { if (current() && request === openGeneration.current) setError('This alert is no longer available. Refresh alerts and try again.'); }
     finally {
       if (request === openGeneration.current) { opening.current = null; if (current()) setOpeningId(null); }
@@ -106,7 +108,7 @@ function AlertsContent() {
     {!settingsView && <List>{rows.map(row => <ListItem key={row.id} divider>
       <ListItemText primary={<Stack direction="row" spacing={1}><Typography fontWeight={row.read_at ? 400 : 700}>{row.title}</Typography>{row.payload?.important === true && <Typography color="error">Important</Typography>}</Stack>} secondary={<>{row.body}<br />{new Date(row.created_at).toLocaleString()}</>} />
       {!row.read_at && <Button onClick={() => void read([row.id])}>Mark read</Button>}
-      {(marketplaceAlertPath(row.action_url, row.payload) !== undefined ? marketplaceAlertPath(row.action_url, row.payload) : safeAlertPath(row.action_url)) && <Button disabled={openingId != null} onClick={() => void openAlert(row)}>{openingId === row.id ? 'Checking…' : 'Open'}</Button>}
+      {(verifiedAccountAlertPath(row.action_url, row.payload) !== undefined ? verifiedAccountAlertPath(row.action_url, row.payload) : safeAlertPath(row.action_url)) && <Button disabled={openingId != null} onClick={() => void openAlert(row)}>{openingId === row.id ? 'Checking…' : 'Open'}</Button>}
     </ListItem>)}</List>}
     {!settingsView && more && <Button onClick={() => void load(page + 1)}>Load older alerts</Button>}
     {settingsView && <><Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>

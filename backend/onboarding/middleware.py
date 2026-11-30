@@ -32,9 +32,9 @@ class AhpraFreezeMiddleware(MiddlewareMixin):
             'explorer-onboarding-me', 'ahpra-recheck', 'ahpra-test-key-lookup',
         }:
             return None
-        if name in ('notification-list', 'notification-detail') and request.method in ('GET', 'HEAD', 'OPTIONS'):
+        if name in ('notification-list', 'notification-detail', 'alert-list', 'alert-detail', 'alert-unread-count') and request.method in ('GET', 'HEAD', 'OPTIONS'):
             return None
-        if name == 'notification-mark-read' and request.method == 'POST':
+        if name in ('notification-mark-read', 'alert-mark-read') and request.method == 'POST':
             return None
         # Invitations are never blocked by AHPRA; these views only see request.user's own memberships.
         if name in ('my-memberships-list', 'my-memberships-detail') and request.method in ('GET', 'HEAD', 'OPTIONS'):

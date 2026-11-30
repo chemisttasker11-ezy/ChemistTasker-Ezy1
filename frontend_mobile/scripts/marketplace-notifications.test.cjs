@@ -174,3 +174,56 @@ test('all persona and kiosk listeners defer marketplace alerts to the verified r
     assert.deepEqual(routes, [], shell); cleanup();
   }
 });
+
+// The same production gate now protects account-owned credential/Pills receipts.
+test('credential and Pills routes are finite, keep the current role and reject unrelated destinations', () => {
+  const account = navigation.resolveVerifiedAccountNotificationRoute;
+  assert.equal(account({ actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } }), '/rewards/pills');
+  assert.equal(account({ actionUrl: '/onboarding/pharmacist?step=basic', payload: { kind: 'credential_problem' }, userRole: 'PHARMACIST' }), '/pharmacist/profile-basic-info');
+  assert.equal(account({ actionUrl: '/onboarding/pharmacist?step=basic', payload: { kind: 'credential_problem' }, userRole: 'OTHER_STAFF' }), null);
+  assert.equal(account({ actionUrl: '/dashboard/alerts', payload: { kind: 'credential_problem' }, userRole: 'PHARMACIST' }), '/notifications');
+  for (const actionUrl of ['/dashboard/rewards/pills?token=x', 'https://chemisttasker.com.au/dashboard/rewards/pills', '//evil.test/x', '/dashboard/calendar']) {
+    assert.equal(account({ actionUrl, payload: { kind: 'pill_balance_changed' } }), null);
+    assert.equal(account({ actionUrl, payload: { kind: 'credential_problem' } }), null);
+  }
+});
+
+for (const [kind, path, route, role] of [
+  ['pill_balance_changed', '/dashboard/rewards/pills', '/rewards/pills', 'OWNER'],
+  ['credential_problem', '/onboarding/pharmacist?step=basic', '/pharmacist/profile-basic-info', 'PHARMACIST'],
+]) {
+  test(`${kind} actual cold-start gate and inbox both verify the current receipt before navigation`, async () => {
+    const data = { kind };
+    const h = gate({ last: response(901, path, data) }); h.state.user = { id: 4, role }; await h.settle();
+    assert.equal(h.state.requests.length, 1); assert.deepEqual(h.state.routes, []);
+    h.state.requests[0].resolve(row(901, path, data)); await h.settle();
+    assert.deepEqual(h.state.routes, [route]); h.unmount();
+    const inbox = createInbox(); inbox.scope.user = { id: 4, role };
+    inbox.waitFor(1, { results: [row(901, path, data)], next: null });
+    const request = deferred(); inbox.waitForAlert(901, request);
+    await inbox.focus(); await inbox.press(901);
+    assert.deepEqual(inbox.routes, []); assert.equal(inbox.calls.filter(call => call[0] === 'POST').length, 0);
+    request.resolve(row(901, path, data)); await inbox.settle();
+    assert.deepEqual(inbox.routes, [route]); inbox.unmount();
+  });
+
+  test(`${kind} is denied after logout, server revocation, or a forged different-family receipt`, async () => {
+    for (const outcome of ['logout', 'denied', 'family']) {
+      const h = gate({ last: response(901, path, { kind }) }); h.state.user = { id: 4, role }; await h.settle();
+      if (outcome === 'logout') h.state.session++;
+      if (outcome === 'denied') h.state.requests[0].reject(Error('404 current scope lost'));
+      else h.state.requests[0].resolve(outcome === 'family' ? row() : row(901, path, { kind }));
+      await h.settle(); assert.deepEqual(h.state.routes, []); assert.equal(h.state.cleared, 0); h.unmount();
+    }
+  });
+}
+
+test('money receipts use only the authenticated own inbox and retain their verified event family', () => {
+  for (const kind of ['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed']) {
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload: { kind } }), '/notifications');
+    assert.equal(navigation.verifiedAccountNotificationFamily({ kind }), kind);
+    for (const actionUrl of ['/dashboard/alerts?user_id=2', '/marketplace', '/invoices/99', '//evil.test']) {
+      assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: { kind } }), null);
+    }
+  }
+});

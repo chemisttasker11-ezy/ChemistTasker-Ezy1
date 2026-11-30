@@ -11,7 +11,8 @@ import {
   resolveCalendarNotificationRoute,
   resolveBillingNotificationRoute,
   resolveRatingNotificationRoute,
-  resolveMarketplaceNotificationRoute,
+  resolveVerifiedAccountNotificationRoute,
+  verifiedAccountNotificationFamily,
   resolveChatNotificationRoomId,
   resolveHubNotificationRoute,
   resolveMembershipNotificationRoute,
@@ -299,7 +300,7 @@ export default function NotificationsScreen() {
 
   const handleNotificationPress = (item: Notification) => {
     if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
-    const marketplaceRoute = resolveMarketplaceNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload });
+    const marketplaceRoute = resolveVerifiedAccountNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
     if (marketplaceRoute !== undefined) {
       if (!marketplaceRoute || !user?.id || !Number.isSafeInteger(item.id) || item.id <= 0) return;
       const listRequest = generation.current;
@@ -313,8 +314,9 @@ export default function NotificationsScreen() {
         try {
           const alert = await getAlertById(item.id);
           if (!current() || alert.id !== item.id) return;
-          const destination = resolveMarketplaceNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload });
-          if (!destination) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
+          const destination = resolveVerifiedAccountNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload, userRole: user?.role });
+          const sameFamily = verifiedAccountNotificationFamily(item.payload) === verifiedAccountNotificationFamily(alert.payload);
+          if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
           const navigate = () => {
             if (!current()) return;
             if (!item.readAt) void markAsRead(item.id);
@@ -330,7 +332,7 @@ export default function NotificationsScreen() {
     if (!item.readAt) {
       void markAsRead(item.id);
     }
-    const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload });
+    const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
     if (ratingRoute !== undefined) {
       if (ratingRoute) router.push(ratingRoute as any);
       return;

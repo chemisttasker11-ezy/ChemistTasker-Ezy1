@@ -343,7 +343,6 @@ def apply_state_transition(profile, previous):
         reason = ('their AHPRA registration type is not accepted for pharmacist shifts'
                   if state == 'type_not_accepted' else 'their AHPRA registration is paused')
         bookings = verification_features().cancel_upcoming_assignments(profile.user, reason=reason)
-        transaction.on_commit(lambda: announce_suspension(profile, current, bookings), robust=True)
     elif state in LAPSE_STATES:
         previously_confirmed = previous['state'] == 'ok' or any(
             _check_state(profile, check) == 'ok'
@@ -353,18 +352,16 @@ def apply_state_transition(profile, previous):
             report = verification_features().cancel_upcoming_assignments(profile.user, cancel=False)
             if previously_confirmed or report['retained']:
                 bookings = report
-                transaction.on_commit(lambda: announce_booking_review(profile, report['retained']), robust=True)
-                if previously_confirmed:
-                    transaction.on_commit(lambda: email_worker_registration(
-                        profile, 'ChemistTasker support is checking your AHPRA registration. '
-                        'We will be in touch once we have reviewed it.'
-                    ), robust=True)
+    from onboarding.credential_alerts import PROBLEM_STATES, record_credential_problem
+    if state in PROBLEM_STATES:
+        affected = bookings or {}
+        # Persist the alert receipt in this transaction. Only transport is deferred.
+        record_credential_problem(profile, current, affected)
     if bookings is not None:
         transaction.on_commit(lambda: announce_support_review(profile, current, bookings), robust=True)
     if state == 'suspended':
         if not profile.user.is_staff and ahpra_frozen(profile.user):
             transaction.on_commit(lambda: close_chat_sockets(profile.user_id), robust=True)
-        transaction.on_commit(lambda: announce_member_suspension(profile.user, current['registration_status']), robust=True)
 
 
 def close_chat_sockets(user_id):
@@ -378,12 +375,8 @@ def close_chat_sockets(user_id):
 
 
 def announce_suspension(profile, state, bookings):
-    from notifications.services import notify_users
-
-    type_not_accepted = state['state'] == 'type_not_accepted'
-    notify_users([profile.user_id], title='AHPRA registration type not accepted' if type_not_accepted else 'AHPRA registration paused',
-                 body=state['note'], payload={'code': f"ahpra_{state['state']}"})
-    email_worker_registration(profile, state['note'])
+    from onboarding.credential_alerts import record_credential_problem
+    record_credential_problem(profile, state, bookings)
 
 
 def announce_support_review(profile, state, bookings):
@@ -400,50 +393,18 @@ def announce_support_review(profile, state, bookings):
 
 
 def email_worker_registration(profile, message):
-    from users.task_dispatch import async_task
-
-    async_task('users.tasks.send_async_email', subject='Your AHPRA registration',
-               recipient_list=[profile.user.email], template_name='emails/ahpra_status.html',
-               text_template='emails/ahpra_status.txt', context={'message': message},
-               suppress_auto_notification=True)
+    """Legacy retry adapter: current content and delivery are owned by the alert receipt."""
+    from onboarding.credential_alerts import record_credential_problem
+    record_credential_problem(profile, ahpra_state(profile))
 
 
 def announce_booking_review(profile, bookings):
-    announce_bookings = verification_features().announce_bookings
-
-    name = profile.user.get_full_name() or profile.user.email
-    announce_bookings(bookings, title='AHPRA support review',
-                      message=lambda row: (f"ChemistTasker support is checking {name}'s AHPRA registration. "
-                                           f"Their shift {row['id']} is on {row['date']} at {row['pharmacy']} "
-                                           'and the booking stands for now.'))
+    from onboarding.credential_alerts import record_credential_problem
+    record_credential_problem(profile, ahpra_state(profile), {'retained': bookings})
 
 
 def announce_member_suspension(user, status):
-    from users.task_dispatch import async_task
-    from memberships.models import Membership
-    from notifications.services import notify_users
-    from organizations.models import PharmacyAdmin
-    from users.models import OrganizationMembership, User
-
-    pharmacies = Membership.objects.filter(
-        user=user, pharmacy__isnull=False, is_active=True, status=Membership.Status.ACCEPTED,
-    ).select_related('pharmacy__owner')
-    pharmacy_ids = [membership.pharmacy_id for membership in pharmacies]
-    recipient_ids = {membership.pharmacy.owner.user_id for membership in pharmacies if membership.pharmacy.owner_id}
-    recipient_ids.update(PharmacyAdmin.objects.filter(
-        pharmacy_id__in=pharmacy_ids, is_active=True).values_list('user_id', flat=True))
-    organizations = OrganizationMembership.objects.filter(user=user).values_list('organization_id', flat=True)
-    recipient_ids.update(OrganizationMembership.objects.filter(
-        organization_id__in=organizations, role__in=['ORG_ADMIN', 'CHIEF_ADMIN', 'REGION_ADMIN'],
-    ).values_list('user_id', flat=True))
-    recipients = list(User.objects.filter(pk__in=recipient_ids, is_active=True).exclude(pk=user.pk))
-    if not recipients:
-        return
-    message = f"Your team member {user.get_full_name() or user.email}'s AHPRA registration now shows as {status}"
-    notify_users([recipient.pk for recipient in recipients], title='Team member AHPRA registration', body=message,
-                 payload={'code': 'ahpra_member_suspended'})
-    emails = sorted({recipient.email for recipient in recipients if recipient.email})
-    if emails:
-        async_task('users.tasks.send_async_email', subject='Team member AHPRA registration', recipient_list=emails,
-                   template_name='emails/ahpra_status.html', text_template='emails/ahpra_status.txt',
-                   context={'message': message}, suppress_auto_notification=True)
+    from onboarding.credential_alerts import record_credential_problem
+    profile = ahpra_profile(user)
+    if profile is not None:
+        record_credential_problem(profile, ahpra_state(profile))
