@@ -33,6 +33,7 @@ from .services import (accept_exchange, allowed_exchange_actions, assert_listing
                        request_receipt, public_listing_queryset)
 from .transfers import scoped_transfers, transfer_payload, transition_transfer
 from .notification_port import record_marketplace_update
+from .agreement_terms import confirm_agreed_delivery, listing_terms, validate_terms
 
 
 @contextmanager
@@ -448,7 +449,9 @@ class Enquiries(APIView):
         existing, payload_hash = request_receipt(request.user, "ENQUIRY_CREATE", request_id, request.data)
         if existing:
             return Response(existing.outcome)
-        exchange = MarketplaceExchange.objects.create(listing=listing, buyer=request.user, buying_pharmacy=buying, proposed_terms=request.data.get("terms", {}))
+        terms = (validate_terms(request.data["terms"], listing) if "terms" in request.data
+                 else listing_terms(listing) or {})
+        exchange = MarketplaceExchange.objects.create(listing=listing, buyer=request.user, buying_pharmacy=buying, proposed_terms=terms)
         MarketplaceExchangeParticipant.objects.bulk_create([
             MarketplaceExchangeParticipant(exchange=exchange, user=request.user, party_context="BUYER", permissions=["READ", "MESSAGE", "PROPOSE"]),
             MarketplaceExchangeParticipant(exchange=exchange, user=listing.creator, party_context="SELLER", permissions=["READ", "MESSAGE", "ACCEPT"]),
@@ -546,7 +549,7 @@ class ExchangeAction(APIView):
         if action in transitions:
             exchange.state = transitions[action]
             if action == "propose-terms":
-                exchange.proposed_terms = request.data.get("terms", {})
+                exchange.proposed_terms = validate_terms(request.data.get("terms"), exchange.listing, quantity=exchange.quantity)
         elif action == "confirm-completion":
             if exchange.state not in (
                 MarketplaceExchange.State.ACCEPTED,
@@ -557,6 +560,7 @@ class ExchangeAction(APIView):
                 exchange.buyer_confirmed = True
             else:
                 exchange.seller_confirmed = True
+            confirm_agreed_delivery(exchange, buyer=request.user.pk == exchange.buyer_id)
             if exchange.buyer_confirmed and exchange.seller_confirmed:
                 exchange.state = "COMPLETED"
                 exchange.listing.availability_status = "COMPLETED"

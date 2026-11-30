@@ -160,13 +160,32 @@ class MessageSerializer(serializers.ModelSerializer):
 
 
 class ExchangeSerializer(serializers.ModelSerializer):
+    terms_defaults = serializers.SerializerMethodField()
+    acceptance_blocker = serializers.SerializerMethodField()
+    listing_mode = serializers.CharField(source="listing.mode", read_only=True)
+    delivery_legs = serializers.SerializerMethodField()
     messages = MessageSerializer(many=True, read_only=True)
     listing_title = serializers.CharField(source="listing.title", read_only=True)
     allowed_actions = serializers.SerializerMethodField()
     class Meta:
         model = MarketplaceExchange
-        fields = ("id", "listing", "listing_title", "buying_pharmacy", "proposed_terms", "agreed_terms", "quantity", "state", "version", "seller_confirmed", "buyer_confirmed", "created_at", "updated_at", "messages", "allowed_actions")
+        fields = ("id", "listing", "listing_title", "buying_pharmacy", "proposed_terms", "agreed_terms", "quantity", "state", "version", "seller_confirmed", "buyer_confirmed", "created_at", "updated_at", "messages", "allowed_actions", "terms_defaults", "acceptance_blocker", "listing_mode", "delivery_legs")
         read_only_fields = fields
+
+    def get_terms_defaults(self, obj):
+        from .agreement_terms import agreement_editor_defaults
+        return agreement_editor_defaults(obj) if obj.state in ('ENQUIRY', 'TERMS_PROPOSED') else None
+
+    def get_acceptance_blocker(self, obj):
+        from .agreement_terms import acceptance_blocker
+        return acceptance_blocker(obj) if obj.state in ('ENQUIRY', 'TERMS_PROPOSED') else None
+
+    def get_delivery_legs(self, obj):
+        return [{'id': leg.pk, 'direction': leg.direction, 'method': leg.method,
+                 'payer': leg.payer, 'organiser': leg.organiser,
+                 'agreed_cost': str(leg.agreed_cost) if leg.agreed_cost is not None else None,
+                 'quote_required': leg.quote_required, 'confirmed_by_buyer': leg.confirmed_by_buyer,
+                 'confirmed_by_seller': leg.confirmed_by_seller} for leg in obj.delivery_legs.all()]
 
     def get_allowed_actions(self, obj):
         request = self.context.get("request")

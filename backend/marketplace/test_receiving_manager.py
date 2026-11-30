@@ -9,6 +9,7 @@ from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from client_profile.characterization_support import make_user
+from marketplace.agreement_terms import listing_terms
 from marketplace.models import MarketplaceAuditEvent, MarketplaceExchange, MarketplaceInternalTransfer, MarketplaceListing
 from marketplace.services import accept_exchange
 from marketplace.test_replay import API, ReplayFixture, run_parallel
@@ -142,7 +143,7 @@ class ReceivingManagerTests(TransferFixture, TestCase):
         listing = MarketplaceListing.objects.get(pk=self.listing_id)
         listing.audience.current_circle = 'PLATFORM'
         listing.audience.save()
-        exchange = MarketplaceExchange.objects.create(listing=listing, buyer=self.nadia, buying_pharmacy=self.nadia_site)
+        exchange = MarketplaceExchange.objects.create(listing=listing, buyer=self.nadia, buying_pharmacy=self.nadia_site, proposed_terms=listing_terms(listing))
         accept_exchange(exchange.pk, self.tom, 1, uuid4(), {'expected_version': 1})
         rejected = self.act(self.manager, row, 'authorise')
         self.assertEqual(rejected.status_code, 409)

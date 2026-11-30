@@ -25,6 +25,7 @@ export * from './transport/client';
 export * from './platformApi';
 export * from './contracts/publicContent';
 export * from './contracts/marketplace';
+export * from './marketplaceAgreement';
 export * from './contracts/ethicalMarketplace';
 export * from './contracts/attendanceRoster';
 export * from './contracts/offlineActions';

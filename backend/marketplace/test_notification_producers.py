@@ -12,6 +12,7 @@ from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
+from marketplace.agreement_terms import listing_terms
 from marketplace.models import (ListingEscalationStep, MarketplaceExchange, MarketplaceExchangeParticipant,
     MarketplaceImage, MarketplaceListing, MarketplaceNotificationOutbox, MarketplaceReport, MarketplaceTermsAcceptance)
 from marketplace import notification_events as events
@@ -70,7 +71,7 @@ class MarketplaceNotificationTests(NotificationAssertions, ReplayFixture, TestCa
     def enquiry(self, listing_id=None):
         listing_id = listing_id or self.published()
         payload = {'client_request_id': str(uuid4()), 'buying_pharmacy': self.nadia_site.pk,
-                   'message': 'Private opening message', 'terms': {'pickup': 'Private pickup arrangement'}}
+                   'message': 'Private opening message', 'terms': {**listing_terms(MarketplaceListing.objects.get(pk=listing_id)), 'notes': 'Private pickup arrangement'}}
         response = self.client_for(self.nadia).post(API + f'listings/{listing_id}/enquiries/', payload, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         return response.data, payload
@@ -126,7 +127,7 @@ class MarketplaceNotificationTests(NotificationAssertions, ReplayFixture, TestCa
         message = self.client_for(self.nadia).post(API + f'exchanges/{stored.pk}/messages/', {'body': 'Private next message'}, format='json')
         self.assertEqual(message.status_code, 201, message.data)
         proposed = self.client_for(self.nadia).post(API + f'exchanges/{stored.pk}/propose-terms/',
-            {'expected_version': 1, 'terms': {'private': 'Private terms'}}, format='json')
+            {'expected_version': 1, 'terms': {**stored.proposed_terms, 'notes': 'Private terms'}}, format='json')
         self.assertEqual(proposed.status_code, 200, proposed.data)
         acceptance = {'expected_version': 2, 'client_request_id': str(uuid4())}
         accepted = self.client_for(self.tom).post(API + f'exchanges/{stored.pk}/accept/', acceptance, format='json')

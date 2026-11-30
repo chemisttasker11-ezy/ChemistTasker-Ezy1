@@ -173,11 +173,44 @@ export interface MarketplaceInternalTransfer {
   updated_at: string;
 }
 
+export interface MarketplaceAgreementTerms {
+  schema_version: 1;
+  mode: 'SELL' | 'SWAP' | 'FREE';
+  amount: string;
+  desired_swap: string;
+  quantity: number;
+  notes: string;
+  delivery: {
+    method: 'PICKUP' | 'POSTAGE' | 'BOTH';
+    postage_payer: 'BUYER' | 'SELLER' | '';
+    postage_organiser: 'BUYER' | 'SELLER' | '';
+    known_cost: string | null;
+    quote_required: boolean;
+    notes: string;
+  };
+}
+
+export interface MarketplaceDeliveryLeg {
+  id: number;
+  direction: string;
+  method: string;
+  payer: string;
+  organiser: string;
+  agreed_cost: string | null;
+  quote_required: boolean;
+  confirmed_by_buyer: boolean;
+  confirmed_by_seller: boolean;
+}
+
 export interface MarketplaceExchange {
   id: string;
   listing: string;
   listing_title: string;
   buying_pharmacy: number | null;
+  listing_mode?: 'SELL' | 'SWAP' | 'FREE';
+  terms_defaults?: MarketplaceAgreementTerms | null;
+  acceptance_blocker?: string | null;
+  delivery_legs?: MarketplaceDeliveryLeg[];
   proposed_terms: Record<string, JsonValue>;
   agreed_terms: Record<string, JsonValue>;
   quantity: number;

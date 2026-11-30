@@ -207,6 +207,7 @@ class MarketplaceTestCase(TestCase):
     def test_acceptance_rechecks_current_audience_and_buyer_eligibility(self):
         from marketplace.models import MarketplaceExchange, MarketplaceReservation
         listing = self.listing()
+        ListingDeliveryTerms.objects.filter(listing=listing).update(known_cost="10.00", quote_required=False)
         buyer, pharmacy = self.enquiry_buyer()
         buyer_client = APIClient(); buyer_client.force_authenticate(buyer)
         seller_client = APIClient(); seller_client.force_authenticate(self.user)

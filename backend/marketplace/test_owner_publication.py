@@ -8,6 +8,7 @@ from django.db import connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from PIL import Image
 
+from marketplace.agreement_terms import listing_terms
 from marketplace.models import MarketplaceCategory, MarketplaceExchange, MarketplaceImage, MarketplaceListing
 from marketplace.services import accept_exchange
 from marketplace.test_replay import API, ReplayFixture, run_parallel
@@ -86,7 +87,7 @@ class OwnerPublicationTests(ReplayFixture, TestCase):
 
     def test_published_price_can_change_with_enquiry_but_freezes_when_deal_accepted(self):
         listing = self.selling_listing()
-        enquiry = MarketplaceExchange.objects.create(listing=listing, buyer=self.nadia, buying_pharmacy=self.nadia_site)
+        enquiry = MarketplaceExchange.objects.create(listing=listing, buyer=self.nadia, buying_pharmacy=self.nadia_site, proposed_terms=listing_terms(listing))
         url = API + f'listings/{listing.pk}/'
         price = self.client_for(self.tom).patch(url, {'amount': '25.00', 'expected_version': listing.version}, format='json')
         self.assertEqual(price.status_code, 200, price.data)
@@ -122,7 +123,7 @@ class PriceAcceptanceConcurrencyTests(ReplayFixture, TransactionTestCase):
         listing.audience.current_circle = 'PLATFORM'
         listing.audience.save()
         published = self.submit(listing_id, uuid4())
-        exchange = MarketplaceExchange.objects.create(listing=listing, buyer=self.nadia, buying_pharmacy=self.nadia_site)
+        exchange = MarketplaceExchange.objects.create(listing=listing, buyer=self.nadia, buying_pharmacy=self.nadia_site, proposed_terms=listing_terms(listing))
         results = run_parallel(self, [
             lambda: self.client_for(self.tom).patch(API + f'listings/{listing_id}/',
                 {'amount': '25.00', 'expected_version': published.data['version']}, format='json'),

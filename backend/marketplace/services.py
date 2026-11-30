@@ -9,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import MarketplaceAuditEvent, MarketplaceExchange, MarketplaceListing, MarketplaceRequestReceipt, MarketplaceReservation
 from .policy import evaluate_marketplace_access, owns_pharmacy
 from .notification_port import record_marketplace_update
+from .agreement_terms import acceptance_blocker, record_agreed_delivery, validate_terms
 
 
 def can_read_listing(user, listing):
@@ -81,7 +82,7 @@ def allowed_exchange_actions(user, exchange):
     seller = user.pk == exchange.listing.creator_id
     if exchange.state in ('ENQUIRY', 'TERMS_PROPOSED') and not MarketplaceReservation.objects.filter(exchange=exchange, active=True).exists():
         actions.extend(['propose-terms', 'decline' if seller else 'cancel'])
-        if seller and settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED and settings.MARKETPLACE_ALL_WRITES_ENABLED:
+        if seller and settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED and settings.MARKETPLACE_ALL_WRITES_ENABLED and not acceptance_blocker(exchange):
             actions.append('accept')
     if exchange.state in ('ACCEPTED', 'AWAITING_COMPLETION'):
         already_confirmed = exchange.seller_confirmed if seller else exchange.buyer_confirmed
@@ -175,13 +176,15 @@ def accept_exchange(exchange_id, user, expected_version, request_id, payload):
     allowed, blocker = buyer_can_contact(exchange.buyer, listing, exchange.buying_pharmacy)
     if not allowed:
         raise PermissionDenied(blocker)
+    agreed = validate_terms(exchange.proposed_terms, listing, quantity=exchange.quantity, accepting=True)
     MarketplaceReservation.objects.create(listing=listing, exchange=exchange)
     listing.availability_status = MarketplaceListing.Availability.RESERVED
     listing.save(update_fields=("availability_status", "updated_at"))
     exchange.state = MarketplaceExchange.State.ACCEPTED
-    exchange.agreed_terms = exchange.proposed_terms
+    exchange.agreed_terms = agreed
     exchange.version += 1
     exchange.save(update_fields=("state", "agreed_terms", "version", "updated_at"))
+    record_agreed_delivery(exchange)
     outcome = {"id": str(exchange.id), "state": exchange.state, "version": exchange.version}
     MarketplaceRequestReceipt.objects.create(actor=user, action="EXCHANGE_ACCEPT", client_request_id=request_id, payload_hash=payload_hash, outcome=outcome)
     MarketplaceAuditEvent.objects.create(actor=user, action="EXCHANGE_ACCEPTED", target_type="exchange", target_id=str(exchange.id), safe_changes={"state": exchange.state})

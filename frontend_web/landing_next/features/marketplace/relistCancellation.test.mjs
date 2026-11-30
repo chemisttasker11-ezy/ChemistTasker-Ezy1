@@ -23,6 +23,7 @@ function app(mode = 'listing') {
   const module = load(`frontend_web/landing_next/features/marketplace/${mode === 'listing' ? 'listing-lifecycle-actions' : 'goods-exchange-manager'}.tsx`, {
     react: scheduler.react, 'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'Fragment'},
     '@/shared/browser-session': {getSessionGeneration: () => env.generation}, './api': {marketplaceApi: api},
+    '@chemisttasker/shared-core': load('shared-core/src/marketplaceAgreement.ts', {}),
   }, {crypto: {randomUUID: () => `10000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`}});
   const props = mode === 'listing' ? {row, onSaved: async () => refreshed.push(true)} : {initial: [row]};
   const render = () => scheduler.settled(module.default, props);
