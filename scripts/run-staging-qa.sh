@@ -310,6 +310,8 @@ docker run --rm \
     onboarding.test_referee_requests \
     onboarding.test_referee_recipient_postgres \
     onboarding.test_provider_configuration \
+    organizations.test_claim_delivery \
+    organizations.test_claim_delivery_postgres \
     organizations.test_authority_mutation_postgres \
     organizations.test_admin_authority \
     organizations.test_admin_authority_postgres \

@@ -59,6 +59,7 @@ from core.sitemap_port import SitemapSources, configure_sitemap_sources
 from memberships.employment_port import EmploymentServices, configure_employment_services
 from onboarding.feature_port import VerificationFeatures, configure_verification_features
 from organizations.feature_port import PharmacyFeatures, configure_pharmacy_features
+from organizations import claim_delivery
 from users.feature_port import UserFeatures, configure_user_features
 from talent.personal_calendar_port import configure_personal_work_calendar
 from workforce import personal_calendar as workforce_personal_calendar
@@ -74,6 +75,8 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    for template_name in claim_delivery.EMAIL_TEMPLATES:
+        configure_email_delivery_policy(template_name, _live(claim_delivery, 'authorize_claim_email'))
     referee_requests.referee_invited.connect(receive_current_recipient_alert,
         dispatch_uid='notifications.referee_request', weak=False)
     configure_alert_content(referee_requests.KIND, _live(referee_requests, 'referee_alert_content'))

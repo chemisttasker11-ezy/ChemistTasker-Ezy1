@@ -1424,6 +1424,36 @@
           "kind": "module"
         },
         {
+          "path": "organizations/claim_delivery.py",
+          "line": 11,
+          "import": "users.authority_lock",
+          "kind": "module"
+        },
+        {
+          "path": "organizations/claim_delivery.py",
+          "line": 12,
+          "import": "users.models",
+          "kind": "module"
+        },
+        {
+          "path": "organizations/claim_delivery.py",
+          "line": 13,
+          "import": "users.navigation",
+          "kind": "module"
+        },
+        {
+          "path": "organizations/claim_delivery.py",
+          "line": 14,
+          "import": "users.org_roles",
+          "kind": "module"
+        },
+        {
+          "path": "organizations/claim_delivery.py",
+          "line": 15,
+          "import": "users.task_dispatch",
+          "kind": "module"
+        },
+        {
           "path": "organizations/claims.py",
           "line": 17,
           "import": "users.normalization",
@@ -1571,6 +1601,12 @@
           "path": "organizations/access.py",
           "line": 184,
           "import": "users.org_roles",
+          "kind": "delayed"
+        },
+        {
+          "path": "organizations/claim_delivery.py",
+          "line": 120,
+          "import": "users.tasks",
           "kind": "delayed"
         },
         {
