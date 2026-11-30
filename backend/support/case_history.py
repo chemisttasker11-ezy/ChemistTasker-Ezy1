@@ -1,11 +1,13 @@
 """Authorized case-scoped sharing of minimal domain evidence (GM26-Q38)."""
 from django.apps import apps
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import connections, transaction
+from django.db.models import Q
 from django.http import Http404
 
 from support.admin_history import require_admin_permission
-from support.domain_history import REFERENCE, public_action, record_domain_action, safe_snapshot
+from support.domain_history import (MAX_SUBJECT_REFERENCES, REFERENCE, public_action,
+                                    record_domain_action, safe_snapshot)
 from support.models import DomainAction
 
 
@@ -80,8 +82,21 @@ def export_case_history(*, request, target_type, target_reference, subject_refer
     if not actor.has_perm(permission):
         raise PermissionDenied("The current domain permission is required for this case.")
     reference, subject = str(target_reference), str(subject_reference)
-    rows = list(DomainAction.objects.filter(target_type=target_type, target_reference=reference,
-                subject_references__contains=[subject]).exclude(category="export").order_by("occurred_at", "id")[:1001])
+    scoped_rows = DomainAction.objects.filter(
+        target_type=target_type, target_reference=reference,
+    ).exclude(category="export")
+    if connections[scoped_rows.db].features.supports_json_field_contains:
+        scoped_rows = scoped_rows.filter(subject_references__contains=[subject])
+    else:
+        # SQLite supports exact JSON array-index lookups, but not containment.
+        # The canonical writer permits at most this many subject references.
+        # Keep subject filtering in SQL, before the existing bounded slice;
+        # neither unrelated rows nor substring-matching IDs may enter export.
+        subject_filter = Q(subject_references__0=subject)
+        for index in range(1, MAX_SUBJECT_REFERENCES):
+            subject_filter |= Q(**{f"subject_references__{index}": subject})
+        scoped_rows = scoped_rows.filter(subject_filter)
+    rows = list(scoped_rows.order_by("occurred_at", "id")[:1001])
     output = [public_action(row) for row in rows]
     if projection:
         from itertools import islice

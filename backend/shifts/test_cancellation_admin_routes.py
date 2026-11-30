@@ -135,3 +135,83 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'PRIVATE independent proof', response.content)
         self.assertEqual(client.get(self.url).status_code, 403)
+
+    def history_export_form(self):
+        client = self.client_for()
+        url = reverse('otpadmin:support_domainaction_export_case')
+        self.assertEqual(client.get(url).status_code, 200)
+        payload = {'target_type': 'users.User', 'target_reference': str(self.worker.pk),
+            'subject_reference': str(self.worker.pk), 'requested_by_account': 'on',
+            'csrfmiddlewaretoken': client.cookies['csrftoken'].value}
+        return client, url, payload
+
+    def record_account_history(self, *, subjects=None, target=None, target_type='users.User'):
+        from support.domain_history import record_domain_action
+        return record_domain_action(actor=self.support, category='account', operation='support_correction',
+            reason_code='SUPPORT_CORRECTION', target_type=target_type,
+            target_reference=self.worker.pk if target is None else target,
+            subject_references=[self.worker.pk] if subjects is None else subjects,
+            before={'is_active': True}, after={'is_active': True})
+
+    def test_portable_export_matches_the_last_allowed_subject_and_preserves_writer_bound(self):
+        from django.core.exceptions import ValidationError
+        from django.db import connection
+        from support.domain_history import MAX_SUBJECT_REFERENCES
+
+        # Retained references need no live-account FK. These valid numeric
+        # references sort before the real positive worker ID.
+        others = [f'0{index:04d}' for index in range(1, MAX_SUBJECT_REFERENCES)]
+        row = self.record_account_history(subjects=[*others, self.worker.pk])
+        self.assertEqual(len(row.subject_references), MAX_SUBJECT_REFERENCES)
+        self.assertEqual(row.subject_references[-1], str(self.worker.pk))
+        client, url, payload = self.history_export_form()
+        # Exercise the fallback on PostgreSQL too; the existing route test
+        # continues to exercise native containment on supporting databases.
+        with patch.object(connection.features, 'supports_json_field_contains', False):
+            response = client.post(url, payload)
+        self.assertEqual(response.status_code, 200)
+        records = json.loads(response.content)['records']
+        self.assertEqual([item['reference'] for item in records], [str(row.pk)])
+        self.assertNotIn('subject_references', response.content.decode())
+        self.assertNotIn('actor_reference', response.content.decode())
+        with self.assertRaises(ValidationError):
+            self.record_account_history(subjects=[*others, self.worker.pk, '99999999999999999999'])
+
+    def test_portable_export_keeps_exact_subject_case_and_domain_scope(self):
+        from django.db import connection
+
+        row = self.record_account_history()
+        self.record_account_history(subjects=[f'{self.worker.pk}0'])
+        self.record_account_history(subjects=[self.other_owner.pk])
+        self.record_account_history(target=self.other_owner.pk)
+        self.record_account_history(target_type='users.LegalAgreement')
+        client, url, payload = self.history_export_form()
+        with patch.object(connection.features, 'supports_json_field_contains', False):
+            response = client.post(url, payload)
+            absent = client.post(url, {**payload, 'subject_reference': f'{self.worker.pk}00'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item['reference'] for item in json.loads(response.content)['records']], [str(row.pk)])
+        self.assertEqual(absent.status_code, 404)
+        self.assertEqual(DomainAction.objects.filter(category='export').count(), 1)
+
+    def test_portable_export_preserves_the_thousand_record_limit_without_partial_download(self):
+        from django.db import connection
+
+        DomainAction.objects.bulk_create([
+            DomainAction(event_key=f'test:bounded-case-history:{index}',
+                actor_reference=str(self.support.pk), category='account',
+                operation='support_correction', reason_code='SUPPORT_CORRECTION',
+                target_type='users.User', target_reference=str(self.worker.pk),
+                subject_references=[str(self.worker.pk)], before={}, after={})
+            for index in range(1000)
+        ], batch_size=100)
+        client, url, payload = self.history_export_form()
+        with patch.object(connection.features, 'supports_json_field_contains', False):
+            accepted = client.post(url, payload)
+            self.assertEqual(accepted.status_code, 200)
+            self.assertEqual(len(json.loads(accepted.content)['records']), 1000)
+            self.record_account_history()
+            refused = client.post(url, payload)
+        self.assertContains(refused, '1000-record export limit')
+        self.assertNotIn('Content-Disposition', refused)
+        self.assertEqual(DomainAction.objects.filter(category='export').count(), 1)

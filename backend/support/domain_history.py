@@ -19,6 +19,7 @@ REASONS = (
     ("USER_REQUEST", "Affected account requested this action or export"),
 )
 REASON_CODES = frozenset(code for code, _ in REASONS)
+MAX_SUBJECT_REFERENCES = 50
 REFERENCE = re.compile(r"^(?:[0-9]{1,20}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$")
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,159}$")
 STATE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
@@ -112,7 +113,7 @@ def record_domain_action(*, actor, category, operation, reason_code, target_type
     if (category not in CATEGORIES or not IDENTIFIER.fullmatch(operation) or len(operation) > 80
             or not IDENTIFIER.fullmatch(target_type) or len(target_type) > 100
             or not REFERENCE.fullmatch(target_reference) or not REFERENCE.fullmatch(actor_reference)
-            or len(subjects) > 50 or any(not value.isdecimal() or len(value) > 20 for value in subjects)
+            or len(subjects) > MAX_SUBJECT_REFERENCES or any(not value.isdecimal() or len(value) > 20 for value in subjects)
             or len(fields) > 100 or any(not isinstance(name, str) or not FIELD.fullmatch(name) for name in fields)
             or not (IDENTIFIER.fullmatch(key) or REFERENCE.fullmatch(key))):
         raise ValidationError("Administration identifiers are invalid.")
