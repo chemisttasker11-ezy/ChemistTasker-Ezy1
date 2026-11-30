@@ -1,0 +1,162 @@
+"""Reasoned M8 support actions: the admin never edits a case's raw state."""
+import json
+from uuid import uuid4
+
+from django import forms
+from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
+from django.http import Http404, HttpResponse, HttpResponseRedirect
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.html import format_html
+from rest_framework.exceptions import APIException
+
+from shifts.booking_cancellation import audit_state, resolve_cancellation_case
+from shifts.cancellation_models import BookingCancellation, CancellationAction
+from support.audit import record_admin_request
+
+
+def permitted_reviewer(request, permission):
+    actor = get_user_model().objects.filter(pk=getattr(request.user, 'pk', None),
+        is_active=True, is_staff=True, deleted_at__isnull=True).first()
+    return actor if actor and actor.has_perm(permission) else None
+
+
+class ResolutionForm(forms.Form):
+    outcome = forms.ChoiceField(choices=(('uphold', 'Uphold after review'), ('waive', 'Waive after reviewing evidence'),
+                                        ('reject_no_show', 'Reject the no-show report')))
+    summary = forms.CharField(max_length=4000, widget=forms.Textarea(attrs={'rows': 5}),
+        help_text='This explanation is shared with both booking parties. Keep private evidence out of it.')
+    request_key = forms.UUIDField(widget=forms.HiddenInput)
+
+
+class SupportDueFilter(admin.SimpleListFilter):
+    title = 'support response'
+    parameter_name = 'support_due'
+
+    def lookups(self, request, model_admin):
+        return [('overdue', 'Response overdue'), ('waiting', 'Response scheduled')]
+
+    def queryset(self, request, queryset):
+        if self.value() == 'overdue':
+            return queryset.filter(support_due_at__lte=timezone.now())
+        if self.value() == 'waiting':
+            return queryset.filter(support_due_at__gt=timezone.now())
+        return queryset
+
+
+class CancellationActionInline(admin.TabularInline):
+    model = CancellationAction
+    extra = 0
+    can_delete = False
+    fields = ('created_at', 'original_actor_id', 'kind', 'summary', 'before', 'after')
+    readonly_fields = fields + ('private_evidence',)
+
+    def get_fields(self, request, obj=None):
+        return self.fields + (('private_evidence',) if permitted_reviewer(request, 'shifts.view_cancellationaction') else ())
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return bool(permitted_reviewer(request, 'shifts.view_bookingcancellation') or
+                    permitted_reviewer(request, 'shifts.change_bookingcancellation'))
+
+
+@admin.register(BookingCancellation)
+class BookingCancellationAdmin(admin.ModelAdmin):
+    list_display = ('id', 'created_at', 'kind', 'state', 'worker_id', 'pharmacy_id',
+                    'fee_amount', 'fee_state', 'incident_state', 'support_due_at')
+    list_filter = (SupportDueFilter, 'kind', 'state', 'fee_state', 'incident_state', 'public_origin')
+    search_fields = ('id', 'worker_id', 'pharmacy_id')
+    readonly_fields = tuple(field.name for field in BookingCancellation._meta.fields) + ('review_actions',)
+    inlines = (CancellationActionInline,)
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return bool(permitted_reviewer(request, 'shifts.view_bookingcancellation') or
+                    permitted_reviewer(request, 'shifts.change_bookingcancellation'))
+
+    @admin.display(description='Support actions')
+    def review_actions(self, obj):
+        if not obj:
+            return ''
+        return format_html('<a href="{}">Review a decision</a> · <a href="{}">Export case history</a>',
+            reverse(f'{self.admin_site.name}:shifts_bookingcancellation_resolve', args=[obj.pk]),
+            reverse(f'{self.admin_site.name}:shifts_bookingcancellation_export', args=[obj.pk]))
+
+    def get_urls(self):
+        return [
+            path('<uuid:object_id>/resolve/', self.admin_site.admin_view(self.resolve_view), name='shifts_bookingcancellation_resolve'),
+            path('<uuid:object_id>/export/', self.admin_site.admin_view(self.export_view), name='shifts_bookingcancellation_export'),
+        ] + super().get_urls()
+
+    def resolve_view(self, request, object_id):
+        actor = permitted_reviewer(request, 'shifts.change_bookingcancellation')
+        if actor is None:
+            raise PermissionDenied
+        case = self.get_object(request, str(object_id))
+        if case is None:
+            raise Http404
+        form = ResolutionForm(request.POST if request.method == 'POST' else None,
+                              initial={'request_key': uuid4()})
+        if request.method == 'POST' and form.is_valid():
+            try:
+                case = resolve_cancellation_case(actor, case_id=case.pk, **form.cleaned_data)
+            except APIException as error:
+                form.add_error(None, str(error.detail))
+            else:
+                return HttpResponseRedirect(reverse(f'{self.admin_site.name}:shifts_bookingcancellation_change', args=[case.pk]))
+        response = TemplateResponse(request, 'admin/shifts/bookingcancellation/resolve.html', {
+            **self.admin_site.each_context(request), 'opts': self.model._meta, 'original': case,
+            'title': 'Review booking cancellation', 'form': form,
+            'case_url': reverse(f'{self.admin_site.name}:shifts_bookingcancellation_change', args=[case.pk]),
+        })
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+    @transaction.atomic
+    def export_view(self, request, object_id):
+        actor = permitted_reviewer(request, 'shifts.view_bookingcancellation') or permitted_reviewer(request, 'shifts.change_bookingcancellation')
+        if actor is None:
+            raise PermissionDenied
+        include_evidence = request.GET.get('include_evidence') == '1'
+        if include_evidence and not permitted_reviewer(request, 'shifts.view_cancellationaction'):
+            raise PermissionDenied
+        case = BookingCancellation.objects.select_for_update().filter(pk=object_id).first()
+        if case is None:
+            raise Http404
+        actions = []
+        for action in case.actions.all():
+            row = {field: getattr(action, field) for field in ('id', 'original_actor_id', 'kind', 'summary', 'before', 'after', 'created_at')}
+            if include_evidence:
+                row['private_evidence'] = action.private_evidence
+            actions.append(row)
+        payload = {'case_id': str(case.pk), 'created_at': case.created_at, 'kind': case.kind,
+                   'state': audit_state(case), 'reason': case.reason, 'snapshot': case.snapshot,
+                   'includes_private_evidence': include_evidence, 'actions': actions}
+        # Read-only exports also leave permanent access evidence; no private
+        # proof or invoice/contact data is duplicated into the request ledger.
+        record_admin_request(metadata={'actor_reference': str(actor.pk), 'actor_was_superuser': actor.is_superuser,
+            'operation': 'cancellation_case_export', 'target_type': 'shifts.BookingCancellation',
+            'target_reference': str(case.pk)}, status=200)
+        response = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder), content_type='application/json')
+        response['Content-Disposition'] = f'attachment; filename="cancellation-{case.pk}.json"'
+        response['Cache-Control'] = 'private, no-store'
+        return response
