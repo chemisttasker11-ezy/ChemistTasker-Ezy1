@@ -40,6 +40,8 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       src/features/cancellations/cancellations.test.mjs \
       src/features/cancellations/routes.test.mjs \
       landing_next/shared/referees/referees.test.mjs \
+      landing_next/shared/publicNewcomerBoard.test.mjs \
+      landing_next/shared/explorerLearning.test.mjs \
       scripts/explorer-invitation-consent.test.mjs \
       scripts/shared-shift-audience.test.mjs \
       scripts/personal-calendar-busy.test.mjs \
@@ -152,6 +154,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       roles/shared/chat/pharmacyChats.test.mjs \
       roles/explorer/explorerHomeModel.test.mjs \
       roles/explorer/explorerDashboardRoutes.test.mjs \
+      roles/explorer/explorerHomeAndLearning.test.cjs \
       roles/pharmacist/learningSearch.test.mjs \
       features/parity/attendanceLocum.test.mjs \
       features/parity/attendanceCoverTerms.test.mjs \
@@ -309,6 +312,7 @@ docker run --rm \
     shifts.test_cancellation_admin_routes \
     shifts.test_cancellation_referrals \
     shifts.test_public_sitemap \
+    shifts.test_public_newcomer_board \
     shifts.test_worker_cancellation_approval \
     support.test_domain_admin \
     support.test_domain_admin_routes \

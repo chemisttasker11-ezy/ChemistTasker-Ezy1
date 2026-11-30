@@ -516,6 +516,7 @@ class PublicJobBoardView(generics.ListAPIView):
         """
         qs = Shift.objects.filter(
             visibility='PLATFORM',
+            is_roster_container=False,
             dedicated_user__isnull=True,
             public_hidden_at__isnull=True,
             withdrawn_at__isnull=True,

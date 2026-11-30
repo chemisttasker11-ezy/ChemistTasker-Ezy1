@@ -133,3 +133,5 @@ export * from './domains/shifts/sharedHandoff';
 
 export * from './domains/onboarding/refereeDraft';
 export { refereePathToken, refereeUsesAccount } from './domains/onboarding/referees';
+
+export * from './domains/shifts/publicJobRoles';

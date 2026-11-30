@@ -125,17 +125,18 @@ function mount() {
   return { state, mounted, navigated, render, core, notification };
 }
 
-test('R: Explorer native screen has only public/community tabs even through stale confirmed/history URLs', () => {
+test('R: Explorer native screen has only Public even through stale Community/Confirmed/History URLs', () => {
   const app = mount();
-  for (const section of [null, 'history', 'confirmed', 'active', 'roster']) {
+  for (const section of [null, 'community', 'history', 'confirmed', 'active', 'roster']) {
     app.state.section = section;
     const result = app.render();
-    assert.deepEqual(result.tabs, ['public', 'community']);
+    assert.equal(result.nodes.length, 0, 'a single allowed public section has no redundant tab switcher');
+    assert.deepEqual(Array.from(app.core.shiftSections(app.core.resolveShiftSurface({ role: 'EXPLORER' }))), ['public']);
     assert.deepEqual(result.mounted, ['public']);
     assert.equal(result.mounted.some(name => name.startsWith('personal-')), false);
   }
   app.state.section = 'community';
-  assert.deepEqual(app.render().mounted, ['community']);
+  assert.deepEqual(app.render().mounted, ['public']);
 });
 
 test('R: changing role from worker to Explorer unmounts personal history before rerender', () => {
@@ -149,13 +150,13 @@ test('R: changing role from worker to Explorer unmounts personal history before 
   app.state.id = 502;
   app.state.pathname = '/explorer/shifts';
   const result = app.render();
-  assert.deepEqual(result.tabs, ['public', 'community']);
+  assert.equal(result.nodes.length, 0, 'Explorer has no switcher for forbidden worker sections');
   assert.deepEqual(result.mounted, ['public']);
 });
 
 test('R: old web History/Confirmed notification links do not send Explorer to personal sections', () => {
   const app = mount();
-  for (const section of ['confirmed', 'history']) {
+  for (const section of ['community', 'confirmed', 'history']) {
     const route = app.notification.resolveShiftNotificationRoute({
       actionUrl: 'https://app.example.test/dashboard/explorer/shifts/' + section + '?ref=activity',
       persona: 'explorer', userRole: 'EXPLORER',
@@ -191,9 +192,7 @@ test('C: Explorer public Offers handoff and safe board navigation preserve non-s
     persona: 'explorer', userRole: 'EXPLORER',
   }).includes('ref=notice'), true);
   const view = app.render();
-  assert.ok(view.nodes[0]);
-  view.nodes[0].props.onChange('community');
-  assert.equal(app.state.section, 'community');
-  assert.equal(app.state.tab, undefined);
-  assert.deepEqual(app.render().mounted, ['community']);
+  assert.equal(view.nodes.length, 0);
+  app.state.section = 'community';
+  assert.deepEqual(app.render().mounted, ['public']);
 });

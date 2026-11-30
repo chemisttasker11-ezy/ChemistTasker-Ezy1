@@ -69,6 +69,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       return { results: [{ id: 800, slots: [] }], count: 30, next: 'page2' };
     };
     const network = {
+      ...load('../shared-core/src/domains/shifts/publicJobRoles.ts', {}),
       fetchPublicShifts: response, getPublicJobBoard: response,
       fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftOffersService: async () => [],
       getOnboardingDetail: async () => ({ verified: true }),
