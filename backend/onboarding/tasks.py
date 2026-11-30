@@ -36,6 +36,7 @@ from onboarding.verification.ahpra import (
     parse_ahpra_html,
 )
 from onboarding.verification.ahpra_numbers import full_registration_number
+from onboarding.verification.configuration import configured_ahpra_source
 from onboarding.verification.documents import azure_ocr, get_local_file_or_download, ocr_input_path_for_file
 from onboarding.verification.orchestration import mark_notification_sent, notification_already_sent
 from onboarding.verification.reminders import (
@@ -295,6 +296,7 @@ def _has_successful_lookup(obj) -> bool:
 
 @shared_task(name="client_profile.tasks.verify_ahpra_task", queue="ocr")
 def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name, email, **kwargs):
+    source = configured_ahpra_source()
     logger.info("[AHPRA TASK] Starting AHPRA lookup model=%s pk=%s", model_name, object_pk)
 
     Model = apps.get_model("client_profile", model_name)
@@ -334,7 +336,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
         logger.info("[AHPRA TASK] SKIPPING: verification for pk=%s already has a result for this number.", object_pk)
         return
 
-    if settings.AHPRA_SOURCE == 'desktop':
+    if source == 'desktop':
         from onboarding.verification.desktop import enqueue_check
         enqueue_check(obj, full_ahpra_number, 'onboarding')
         return
