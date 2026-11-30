@@ -138,6 +138,9 @@
       [
         "expo-build-properties",
         {
+          "android": {
+            "buildReactNativeFromSource": true
+          },
           "ios": {
             "useFrameworks": "static",
             "useModularHeaders": true,

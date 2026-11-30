@@ -164,5 +164,95 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         self.assertIn("'shifts/index': 'Shift Centre'", (ROOT / 'frontend_mobile/app/admin/_layout.tsx').read_text(encoding='utf-8'))
 
 
+class NativeRendererFlagObservationTests(unittest.TestCase):
+    def test_mitigation_requires_the_actual_resolved_runtime_version(self):
+        from native_acceptance_android_flags import verify_installed_version
+
+        verify_installed_version({"version": "0.88.1"})
+        for package in ({}, {"version": None}, {"version": "0.88.2"}, {"version": "0.88.1-canary"}):
+            with self.subTest(package=package), self.assertRaises(ValueError):
+                verify_installed_version(package)
+
+    def test_observer_follows_standard_startup_without_changing_it(self):
+        from native_acceptance_android_flags import observe_application
+
+        source = "class MainApplication {\n  override fun onCreate() {\n    loadReactNative(this)\n    nextStep()\n  }\n}\n"
+        observed = observe_application(source)
+        observer = (
+            '    android.util.Log.i("ChemistTaskerNativeFlags", '
+            '"disableViewPreallocationAndroid=" + '
+            'com.facebook.react.internal.featureflags.ReactNativeFeatureFlags.disableViewPreallocationAndroid())\n'
+        )
+        self.assertEqual(source, observed.replace(observer, "", 1))
+        self.assertIn("    loadReactNative(this)\n" + observer + "    nextStep()", observed)
+        self.assertNotIn("ReactNativeFeatureFlags.override", observed)
+        self.assertNotIn("dangerously", observed)
+
+    def test_observer_rejects_missing_or_ambiguous_startup(self):
+        from native_acceptance_android_flags import observe_application
+
+        for source in (
+            "class MainApplication {}\n",
+            "// loadReactNative(this)\n",
+            "  loadReactNative(this)\n  loadReactNative(this)\n",
+        ):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                observe_application(source)
+
+    def test_observer_rejects_duplicate_instrumentation(self):
+        from native_acceptance_android_flags import observe_application
+
+        observed = observe_application("  loadReactNative(this)\n")
+        with self.assertRaises(ValueError):
+            observe_application(observed)
+
+    def test_runtime_proof_accepts_actual_true_values_across_restarts(self):
+        from native_acceptance_android_flags import verify_log
+
+        verify_log("--------- beginning of main\ndisableViewPreallocationAndroid=true\n")
+        verify_log("disableViewPreallocationAndroid=true\ndisableViewPreallocationAndroid=true\n")
+
+    def test_runtime_proof_rejects_missing_false_or_mixed_values(self):
+        from native_acceptance_android_flags import verify_log
+
+        for log in (
+            "",
+            "disableViewPreallocationAndroid=unknown\n",
+            "disableViewPreallocationAndroid=false\n",
+            "disableViewPreallocationAndroid=true\ndisableViewPreallocationAndroid=false\n",
+            "someOtherFlag=true\n",
+        ):
+            with self.subTest(log=log), self.assertRaises(ValueError):
+                verify_log(log)
+
+    def test_mitigation_is_version_scoped_and_builds_the_patched_provider(self):
+        import json
+
+        mobile = ROOT / "frontend_mobile"
+        package = json.loads((mobile / "package.json").read_text(encoding="utf-8"))
+        self.assertEqual("0.88.1", package["dependencies"]["react-native"])
+        config = json.loads((mobile / "app.json").read_text(encoding="utf-8"))["expo"]
+        plugins = [
+            plugin[1] for plugin in config["plugins"]
+            if isinstance(plugin, list) and plugin[0] == "expo-build-properties"
+        ]
+        self.assertEqual(1, len(plugins))
+        self.assertIs(True, plugins[0]["android"]["buildReactNativeFromSource"])
+        self.assertIsNot(False, config.get("newArchEnabled"))
+        self.assertTrue((mobile / "patches/react-native+0.88.1.patch").is_file())
+
+    def test_native_acceptance_requires_effective_runtime_proof(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        android, ios = workflow.split("\n  ios-native:\n", 1)
+        self.assertIn("python scripts/native_acceptance_android_flags.py prepare android/app/src/main", android)
+        self.assertIn(
+            'adb logcat -c\n          maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml',
+            android,
+        )
+        self.assertIn("python frontend_mobile/scripts/native_acceptance_android_flags.py verify /tmp/android-native-flags.txt", android)
+        self.assertIn("/tmp/android-native-flags.txt", android)
+        self.assertNotIn("native_acceptance_android_flags", ios)
+
+
 if __name__ == "__main__":
     unittest.main()

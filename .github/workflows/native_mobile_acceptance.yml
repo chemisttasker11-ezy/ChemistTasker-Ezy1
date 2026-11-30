@@ -271,6 +271,7 @@ jobs:
           set -euo pipefail
           cd frontend_mobile
           CI=1 npx expo prebuild --platform android --clean
+          python scripts/native_acceptance_android_flags.py prepare android/app/src/main
           python - <<'PY'
           from pathlib import Path
           import re
@@ -302,6 +303,7 @@ jobs:
           unzip -l "$APK" | grep 'assets/index.android.bundle'
 
       - name: Boot Android emulator and install app
+        id: android_emulator
         timeout-minutes: 15
         shell: bash
         run: |
@@ -488,8 +490,18 @@ jobs:
           YAML
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
+          adb logcat -c
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+
+      - name: Verify compiled Android preallocation mitigation
+        if: ${{ !cancelled() && steps.android_emulator.outcome == 'success' }}
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt
+          python frontend_mobile/scripts/native_acceptance_android_flags.py verify /tmp/android-native-flags.txt
 
       - name: Capture Android diagnostics
         if: always()
@@ -498,6 +510,7 @@ jobs:
         run: |
           timeout 15 adb devices -l > /tmp/adb-devices.txt 2>&1 || true
           timeout 30 adb logcat -d > /tmp/android-logcat.txt 2>&1 || true
+          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2>&1 || true
 
       - name: Upload Android diagnostics
         if: always()
@@ -511,6 +524,7 @@ jobs:
             /tmp/android-emulator.pid
             /tmp/adb-devices.txt
             /tmp/android-logcat.txt
+            /tmp/android-native-flags.txt
             /tmp/maestro-version-android.txt
             ~/.maestro/tests
           if-no-files-found: ignore
@@ -773,6 +787,16 @@ jobs:
             ios-ccache-${{ runner.os }}-${{ hashFiles('frontend_mobile/package-lock.json') }}-
             ios-ccache-${{ runner.os }}-
 
+      - name: Record actual iOS compile cache restore
+        shell: bash
+        env:
+          IOS_CACHE_PRIMARY_KEY: ${{ steps.ios_compile_cache.outputs.cache-primary-key }}
+          IOS_CACHE_MATCHED_KEY: ${{ steps.ios_compile_cache.outputs.cache-matched-key }}
+          IOS_CACHE_EXACT_HIT: ${{ steps.ios_compile_cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          printf 'primary_key=%s\nmatched_key=%s\nexact_hit=%s\n' "$IOS_CACHE_PRIMARY_KEY" "$IOS_CACHE_MATCHED_KEY" "$IOS_CACHE_EXACT_HIT" | tee /tmp/ios-ccache-restore.txt
+
       - name: Build native iOS system-share assertion runner
         shell: bash
         run: |
@@ -819,11 +843,19 @@ jobs:
           echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$SIM_UDID" -b
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-ios-derived ONLY_ACTIVE_ARCH=YES ARCHS=arm64 EXCLUDED_ARCHS=x86_64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build
+          # Retain the complete compiler output without making the job log unreadable.
+          if xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-ios-derived ONLY_ACTIVE_ARCH=YES ARCHS=arm64 EXCLUDED_ARCHS=x86_64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build > /tmp/native-ios-build.log 2>&1; then
+            tail -n 40 /tmp/native-ios-build.log
+          else
+            IOS_NATIVE_BUILD_STATUS=$?
+            tail -n 120 /tmp/native-ios-build.log >&2 || true
+            ccache --show-stats > /tmp/ios-ccache-stats.txt 2>&1 || true
+            exit "$IOS_NATIVE_BUILD_STATUS"
+          fi
           APP_PATH=$(find /tmp/native-ios-derived/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
           test -n "$APP_PATH"
           test -s "$APP_PATH/main.jsbundle"
-          ccache --show-stats || true
+          ccache --show-stats 2>&1 | tee /tmp/ios-ccache-stats.txt || true
           lipo -archs "$APP_PATH/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_PATH/Info.plist")"
           # Unsigned simulator apps have no entitlements, so every Keychain call fails with
           # -34018 and the stored session can never be read. Prove the ad-hoc signature exists.
@@ -850,6 +882,20 @@ jobs:
         with:
           path: ~/.ccache-ios
           key: ${{ steps.ios_compile_cache.outputs.cache-primary-key }}
+
+      - name: Configure password manager on the acceptance simulator
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Maestro #3277: iOS can leave Save Password visible but absent from its hierarchy.
+          # Use the same runtime preference as Appium's simulator autoFillPasswords=false.
+          # This targets only the selected disposable simulator, before its first app launch.
+          [[ "$SIM_UDID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]
+          xcrun simctl spawn "$SIM_UDID" /usr/bin/defaults write com.apple.WebUI AutoFillPasswords '<integer>0</integer>'
+          IOS_ACCEPTANCE_AUTOFILL=$(xcrun simctl spawn "$SIM_UDID" /usr/bin/defaults read com.apple.WebUI AutoFillPasswords)
+          printf 'simulator=%s\ncom.apple.WebUI.AutoFillPasswords=%s\n' "$SIM_UDID" "$IOS_ACCEPTANCE_AUTOFILL" | tee /tmp/ios-simulator-preferences.txt
+          test "$IOS_ACCEPTANCE_AUTOFILL" = "0"
 
       - name: Install pinned Maestro
         shell: bash
@@ -1018,6 +1064,10 @@ jobs:
             /tmp/ios-simulator.png
             /tmp/chemisttasker-ios.log
             /tmp/ios-entitlements.txt
+            /tmp/ios-simulator-preferences.txt
+            /tmp/native-ios-build.log
+            /tmp/ios-ccache-restore.txt
+            /tmp/ios-ccache-stats.txt
             /tmp/native-share-acceptance.xcresult
             /tmp/native-share-build.log
             /tmp/native-share-test.log
