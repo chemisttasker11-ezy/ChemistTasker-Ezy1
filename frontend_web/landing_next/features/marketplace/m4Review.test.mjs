@@ -69,7 +69,7 @@ function nextWizard(options = {}) {
   };
   const api = {
     getListingOptions: async () => access,
-    lookupCatalogue: async () => ({ results: [] }),
+    lookupCatalogue: async query => options.lookup ? options.lookup(query) : ({ results: [] }),
     createListing: async body => {
       calls.push({ method: 'create', body });
       if (options.create) return options.create(body);
@@ -151,7 +151,7 @@ function nextWizard(options = {}) {
     input.props.onChange({ target: { value } });
     await flush();
   }
-  async function toFinal(withPhoto = false, pharmacy = false) {
+  async function toFinal(withPhoto = false, pharmacy = false, barcode = '') {
     await click(pharmacy ? 'Pharmacy-owned item' : 'Personal item');
     await click('Free');
     await click('Continue to Category');
@@ -160,6 +160,7 @@ function nextWizard(options = {}) {
     await fill('e.g. AMH 2024 Reference Guide', 'Used pharmacology textbook');
     await fill('Describe condition, edition, markings, or included accessories...',
       'Clean pages, no patient information');
+    if (barcode) {await fill('Scan or enter barcode', barcode); await click('Lookup');}
     if (withPhoto) {
       const upload = (await stable()).find(n => n.type === 'input' && n.props.type === 'file');
       assert.ok(upload);
@@ -177,6 +178,20 @@ function nextWizard(options = {}) {
   function unmount() { for (const slot of slots) slot?.cleanup?.(); }
   return { state, calls, routes, access, api, stable, click, fill, toFinal, unmount };
 }
+
+test('catalogue: approved lookup reference travels through the actual Next listing submission', async () => {
+  const app = nextWizard({lookup: async () => ({results: [{id: 51, name: 'Reviewed textbook', description: 'Reviewed ordinary book', category: {slug: 'textbooks'}}]})});
+  await app.toFinal(false, false, '12345'); await app.click('Save as private draft');
+  const body = app.calls.find(call => call.method === 'create').body;
+  assert.equal(body.catalogue_product, 51); assert.equal(body.title, 'Reviewed textbook'); assert.equal(body.category, 7);
+});
+
+test('catalogue: Next lookup outside the allowed seller categories cannot attach a product', async () => {
+  const app = nextWizard({lookup: async () => ({results: [{id: 52, name: 'Wrong context product', category: {slug: 'pharmacy-fixtures'}}]})});
+  await app.toFinal(false, false, '12345'); await app.click('Save as private draft');
+  const body = app.calls.find(call => call.method === 'create').body;
+  assert.equal(body.catalogue_product, null); assert.equal(body.title, 'Used pharmacology textbook');
+});
 
 test('R: Add another item creates a second listing with a new receipt', async () => {
   const app = nextWizard();

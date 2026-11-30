@@ -108,6 +108,9 @@ export default function AddItemWizard() {
   const [maximumCircle, setMaximumCircle] = useState('PLATFORM');
   const [barcode, setBarcode] = useState('');
   const [lookupMessage, setLookupMessage] = useState('');
+  const [catalogueProduct, setCatalogueProduct] = useState<{id: number; category: number} | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const lookupSending = useRef(false);
   const [created, setCreated] = useState<{ id: string; publication_status?: string }>();
   const [busy, setBusy] = useState(false);
   // One receipt per draft, including retries after an uncertain create response.
@@ -142,6 +145,10 @@ export default function AddItemWizard() {
   useEffect(() => {
     generation.current++;
     completing.current = false;
+    setCatalogueProduct(null);
+    setLookupMessage('');
+    setLookupBusy(false);
+    lookupSending.current = false;
     return () => { generation.current++; completing.current = false; };
   }, [account]);
   useEffect(() => () => {
@@ -207,23 +214,31 @@ export default function AddItemWizard() {
   }
 
   async function lookup() {
-    if (!barcode.trim()) return;
+    if (!barcode.trim() || lookupSending.current || busy) return;
+    const capturedAccount = account, attempt = generation.current;
+    const current = () => mounted.current && accountRef.current === capturedAccount && generation.current === attempt;
+    lookupSending.current = true;
+    setLookupBusy(true);
     setLookupMessage('Looking up barcode…');
     try {
       const data = await marketplaceApi.lookupCatalogue({ barcode: barcode.trim() });
+      if (!current()) return;
       const product = data.results?.[0];
       if (!product) {
+        setCatalogueProduct(null);
         setLookupMessage('No reviewed ordinary product matched. Enter it manually.');
         return;
       }
+      const matched = categories.find((row) => row.slug === product.category?.slug);
+      if (!matched) {setCatalogueProduct(null); setLookupMessage('This product is not available in the selected seller context. Choose an eligible category or enter manual details.'); return;}
       setTitle(product.name);
       if (product.description) setDescription(product.description);
-      const matched = categories.find((row) => row.slug === product.category?.slug);
-      if (matched) setCategoryId(matched.id);
+      setCategoryId(matched.id);
+      setCatalogueProduct({id: product.id, category: matched.id});
       setLookupMessage('Product details added from the reviewed catalogue.');
     } catch (reason) {
-      setLookupMessage((reason as Error).message);
-    }
+      if (current()) setLookupMessage((reason as Error).message);
+    } finally {lookupSending.current = false; if (current()) setLookupBusy(false);}
   }
 
   async function handleComplete(submitForReview: boolean) {
@@ -239,6 +254,7 @@ export default function AddItemWizard() {
         seller_context: context,
         pharmacy: context === 'PHARMACY' ? pharmacyId : null,
         category: category.id,
+        catalogue_product: catalogueProduct?.category === category.id ? catalogueProduct.id : null,
         mode,
         title,
         description: brandModel ? `${description}\n\nBrand/Model: ${brandModel}` : description,
@@ -575,10 +591,11 @@ export default function AddItemWizard() {
                   placeholder="Scan or enter barcode"
                 />
               </label>
-              <button className="button secondary" type="button" onClick={() => void lookup()}>
+              <button className="button secondary" type="button" disabled={lookupBusy || busy} onClick={() => void lookup()}>
                 <ScanLine size={16} /> Lookup
               </button>
               {lookupMessage && <p>{lookupMessage}</p>}
+              <Link href="/marketplace/catalogue">Suggest a missing catalogue product</Link>
             </div>
 
             <div className={styles.formGrid}>

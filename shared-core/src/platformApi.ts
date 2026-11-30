@@ -25,6 +25,8 @@ import type {
 import type {
   MarketplaceAccess,
   MarketplaceCategory,
+  MarketplaceCatalogueProposal,
+  MarketplaceCatalogueProposalInput,
   MarketplaceDashboardListing,
   MarketplaceExchange,
   MarketplaceListingOptions,
@@ -148,6 +150,8 @@ export function createChemistTaskerApi(config: ApiClientConfig) {
       unsaveListing: (id: string) => client.delete<void>(PLATFORM_ENDPOINTS.marketplace.saved(id)),
       reportListing: (listing: string, reason: string) => client.post<{ reference: string }>(PLATFORM_ENDPOINTS.marketplace.reports, { listing, reason }, { auth: false }),
       lookupCatalogue: (query?: ApiQuery) => client.get<{ results: Array<{ id: number; name: string; brand: string; description: string; category: { slug: string; name: string } }> }>(PLATFORM_ENDPOINTS.marketplace.catalogueLookup, query),
+      listCatalogueProposals: (page = 1) => client.get<ApiPage<MarketplaceCatalogueProposal>>(PLATFORM_ENDPOINTS.marketplace.catalogueProposals, {page}),
+      proposeCatalogueProduct: (body: MarketplaceCatalogueProposalInput) => client.post<MarketplaceCatalogueProposal>(PLATFORM_ENDPOINTS.marketplace.catalogueProposals, body),
     },
 
     ethicalMarketplace: {

@@ -88,4 +88,6 @@ class MarketplaceCategoryAdmin(admin.ModelAdmin):
     list_filter=("context","is_active","requires_review")
     search_fields=("name","slug","description")
 
-admin.site.register((MarketplaceTermsAcceptance,IdentityVerification,MarketplaceAuditEvent,MarketplaceCatalogueProduct,MarketplaceCatalogueImport))
+admin.site.register((MarketplaceTermsAcceptance,IdentityVerification,MarketplaceAuditEvent,MarketplaceCatalogueImport))
+
+from . import catalogue_admin  # noqa: F401,E402 -- register the permissioned catalogue workflow

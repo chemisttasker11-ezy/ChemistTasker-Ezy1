@@ -85,6 +85,7 @@ export interface MarketplaceListingWrite {
   seller_context: 'PERSONAL' | 'PHARMACY';
   pharmacy?: number | null;
   category: number;
+  catalogue_product?: number | null;
   mode: 'SELL' | 'FREE' | 'SWAP';
   title: string;
   description: string;
@@ -109,6 +110,7 @@ export interface MarketplaceOwnedListing {
   seller_context: 'PERSONAL' | 'PHARMACY';
   pharmacy: number | null;
   category: number;
+  catalogue_product?: number | null;
   mode: 'SELL' | 'FREE' | 'SWAP';
   title: string;
   description: string;
@@ -194,3 +196,30 @@ export interface MarketplaceStateResult {
 }
 
 export type MarketplaceListingPage = ApiPage<MarketplacePublicListing>;
+
+export interface MarketplaceCatalogueProposal {
+  id: number;
+  name: string;
+  brand: string;
+  description: string;
+  category: number;
+  barcode: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  review_note: string;
+  created_at: string;
+  reviewed_at: string | null;
+  version: number;
+}
+
+export interface MarketplaceCatalogueProposalInput {
+  client_request_id: string;
+  name: string;
+  brand?: string;
+  description?: string;
+  category: number;
+  seller_context: 'PERSONAL' | 'PHARMACY';
+  pharmacy?: number | null;
+  barcode?: string;
+  provenance: string;
+  rights_attested: boolean;
+}

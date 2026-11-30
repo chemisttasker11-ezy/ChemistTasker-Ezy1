@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from .entry_views import ListingOptions, MyListingDashboard
+from .catalogue_views import CatalogueProposals, CatalogueReview
 
 urlpatterns = [
     path("categories/", views.Categories.as_view()),
@@ -28,4 +29,6 @@ urlpatterns = [
     path("internal-transfers/<int:pk>/<str:action>/", views.InternalTransferAction.as_view()),
     path("internal-transfers/<int:pk>/", views.InternalTransferDetail.as_view()),
     path("catalogue/lookup/", views.CatalogueLookup.as_view()),
+    path("catalogue/proposals/", CatalogueProposals.as_view()),
+    path("catalogue/proposals/<int:pk>/review/", CatalogueReview.as_view()),
 ]

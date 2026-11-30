@@ -74,6 +74,7 @@ export const PLATFORM_ENDPOINTS = {
     reports: '/marketplace/reports/',
     internalTransferAction: (id: number, action: string) => `/marketplace/internal-transfers/${id}/${action}/`,
     catalogueLookup: '/marketplace/catalogue/lookup/',
+    catalogueProposals: '/marketplace/catalogue/proposals/',
   },
 
   ethicalMarketplace: {

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from infrastructure.request_fingerprint import request_fingerprint
 
 from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
@@ -273,7 +274,10 @@ class ListingAction(APIView):
             if not decision.allowed:
                 raise PermissionDenied({"code": decision.code, "detail": decision.message})
             repair_blank_listing_slug(listing)
-            listing.full_clean()
+            try:
+                listing.full_clean()
+            except DjangoValidationError as exc:
+                raise ValidationError(getattr(exc, 'message_dict', {'detail': exc.messages})) from exc
             # Owner answers GM21-Q07/Q17 replace the former pre-publication
             # moderation queue. Reports and explicit hide/reject controls remain.
             listing.publication_status = "PUBLISHED"
@@ -616,8 +620,10 @@ class CatalogueLookup(APIView):
         decision = evaluate_marketplace_access(request.user)
         if decision.blockers:
             raise PermissionDenied(decision.blockers[0])
-        barcode = request.query_params.get("barcode", "")[:100]
-        product = MarketplaceCatalogueProduct.objects.filter(status="APPROVED", is_medicine=False, identifiers__value=barcode).select_related("category").first()
+        barcode = ''.join(request.query_params.get("barcode", "")[:100].split()).upper()
+        product = MarketplaceCatalogueProduct.objects.filter(status="APPROVED", is_medicine=False,
+            category__is_active=True, category__is_medicine=False,
+            identifiers__kind='BARCODE', identifiers__value=barcode).select_related("category").first() if barcode else None
         if not product:
             return Response({"results": []})
         return Response({"results": [{"id": product.id, "name": product.name, "brand": product.brand, "description": product.description, "category": {"slug": product.category.slug, "name": product.category.name}}]})

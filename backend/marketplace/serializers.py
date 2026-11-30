@@ -74,7 +74,7 @@ class ListingWriteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MarketplaceListing
-        fields = ("id", "slug", "seller_context", "pharmacy", "category", "mode", "title", "description", "attributes", "condition", "quantity", "unit", "amount", "desired_swap", "suburb", "state", "postcode", "private_pickup_details", "allowed_buyer_roles", "delivery", "expected_version", "publication_status", "availability_status", "version")
+        fields = ("id", "slug", "seller_context", "pharmacy", "category", "catalogue_product", "mode", "title", "description", "attributes", "condition", "quantity", "unit", "amount", "desired_swap", "suburb", "state", "postcode", "private_pickup_details", "allowed_buyer_roles", "delivery", "expected_version", "publication_status", "availability_status", "version")
         read_only_fields = ("id", "slug", "publication_status", "availability_status", "version")
 
     def validate(self, attrs):
@@ -82,6 +82,11 @@ class ListingWriteSerializer(serializers.ModelSerializer):
         mode = attrs.get("mode", getattr(self.instance, "mode", None))
         seller_context = attrs.get("seller_context", getattr(self.instance, "seller_context", None))
         pharmacy = attrs.get("pharmacy", getattr(self.instance, "pharmacy", None))
+        product = attrs.get("catalogue_product", getattr(self.instance, "catalogue_product", None))
+        if product and (product.status != "APPROVED" or product.is_medicine
+                        or product.category_id != getattr(category, "pk", None)
+                        or not product.category.is_active):
+            raise serializers.ValidationError({"catalogue_product": "Choose an approved ordinary product in this category."})
         if category and (category.is_medicine or mode not in category.permitted_modes):
             raise serializers.ValidationError({"category": "This item cannot be listed in the ordinary marketplace."})
         if category and category.context not in (seller_context, "BOTH"):
