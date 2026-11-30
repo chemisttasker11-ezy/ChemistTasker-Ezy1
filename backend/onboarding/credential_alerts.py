@@ -8,7 +8,7 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 
-from notifications.alerts import emit_alert
+from notifications.alerts import emit_alert_for_current_recipients
 from notifications.models import Notification
 from onboarding.models import AhpraCheck
 from onboarding.verification.ahpra_numbers import full_registration_number
@@ -33,12 +33,12 @@ def record_credential_problem(profile, state, bookings=None):
     if check is None:
         return
     prefix = f'credential:{check.pk}:{state["state"]}'
-    emit_alert(event_key=f'{prefix}:self', kind=KIND, recipient_ids=[profile.user_id],
+    emit_alert_for_current_recipients(event_key=f'{prefix}:self', kind=KIND, recipient_ids=[profile.user_id],
                action_url=WORKER_PATHS.get(profile.user.role, '/dashboard/alerts'))
     booking_pharmacies = {row['pharmacy_id'] for group in (bookings or {}).values()
                          for row in group if isinstance(row, dict) and row.get('pharmacy_id')}
     for scope in credential_notice_scopes().affected_pharmacies(profile.user_id, booking_pharmacies):
-        emit_alert(event_key=f'{prefix}:{scope["source"]}:{scope["id"]}', kind=KIND,
+        emit_alert_for_current_recipients(event_key=f'{prefix}:{scope["source"]}:{scope["id"]}', kind=KIND,
                    recipient_ids=scope['recipient_ids'], action_url='/dashboard/alerts')
 
 
@@ -55,7 +55,7 @@ def record_booking_credential_problem(*, shift_id, worker_id, credentials):
     if scope is None:
         return
     prefix = f'booking-credential:{shift_id}:{worker_id}'
-    emit_alert(event_key=f'{prefix}:self', kind=KIND, recipient_ids=[worker_id],
+    emit_alert_for_current_recipients(event_key=f'{prefix}:self', kind=KIND, recipient_ids=[worker_id],
                action_url=WORKER_PATHS.get(scope['worker_role'], '/dashboard/alerts'))
     # A retried historical booking must not repeat a manager's existing legacy
     # warning. New warnings use the durable unique event/recipient receipt.
@@ -63,7 +63,7 @@ def record_booking_credential_problem(*, shift_id, worker_id, credentials):
         user_id__in=scope['recipient_ids'], payload__notification_kind='shift_worker_credentials_notice',
         payload__shift_id=shift_id, payload__worker_id=worker_id,
     ).values_list('user_id', flat=True))
-    emit_alert(event_key=f'{prefix}:pharmacy:{scope["pharmacy_id"]}', kind=KIND,
+    emit_alert_for_current_recipients(event_key=f'{prefix}:pharmacy:{scope["pharmacy_id"]}', kind=KIND,
                recipient_ids=[pk for pk in scope['recipient_ids'] if pk not in legacy_recipients],
                action_url='/dashboard/alerts')
 

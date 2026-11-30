@@ -119,6 +119,32 @@ class CredentialAlertTests(TestCase):
         event.refresh_from_db()
         self.assertEqual(event.email_status, 'skipped')
 
+    def test_manager_revocation_between_selection_and_content_does_not_undo_verified_problem(self):
+        from composition import credential_scopes
+        self.member()
+        admin = make_user('PHARMACIST')
+        assignment = PharmacyAdmin.objects.create(user=admin, pharmacy=self.pharmacy, is_active=True)
+        original = credential_scopes.affected_pharmacies
+        def revoke_after_selection(worker_id, booking_pharmacy_ids):
+            scopes = original(worker_id, booking_pharmacy_ids)
+            self.assertIn(admin.pk, scopes[0]['recipient_ids'])
+            PharmacyAdmin.objects.filter(pk=assignment.pk).update(is_active=False)
+            return scopes
+        with patch('composition.credential_scopes.affected_pharmacies', side_effect=revoke_after_selection):
+            self.finish('not_found')
+        self.profile.refresh_from_db()
+        self.assertEqual(ahpra_state(self.profile)['state'], 'not_found')
+        self.assertEqual(set(self.notices().values_list('user_id', flat=True)), {self.worker.pk, self.owner.pk})
+        self.assertTrue(notification_is_authorized(self.notices().get(user=self.owner).notification))
+
+    def test_real_receipt_persistence_failure_still_rolls_back_the_verification_transition(self):
+        with patch('notifications.alerts.AlertEvent.objects.get_or_create', side_effect=RuntimeError('receipt unavailable')):
+            with self.assertRaisesRegex(RuntimeError, 'receipt unavailable'):
+                self.finish('not_found')
+        self.profile.refresh_from_db()
+        self.assertEqual(ahpra_state(self.profile)['state'], 'ok')
+        self.assertFalse(self.notices().exists())
+
     def test_departed_team_member_removes_team_only_notice_from_pharmacy(self):
         membership = self.member()
         self.finish('not_found')

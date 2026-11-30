@@ -11,7 +11,7 @@ from notifications.alerts import deliver_alert_email
 from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import notification_is_authorized
 from onboarding.models import PharmacistOnboarding
-from organizations.models import Chain, Pharmacy
+from organizations.models import Chain, Pharmacy, PharmacyAdmin
 from shifts.assignment import check_shift_offer_credentials
 from shifts.models import Shift, ShiftSlot
 from shifts.notifications import notify_worker_credentials
@@ -115,6 +115,25 @@ class GroupBookingCredentialAlertTests(TestCase):
             deliver_alert_email(event.pk)
         send.assert_not_called()
         self.assertEqual(client_for(self.outsider).get(f'/api/v1/alerts/{event.notification_id}/').status_code, 404)
+
+    def test_manager_revocation_during_warning_selection_does_not_undo_allowed_group_offer(self):
+        from composition import credential_scopes
+        admin = make_user('PHARMACIST')
+        assignment = PharmacyAdmin.objects.create(user=admin, pharmacy=self.pharmacy, is_active=True)
+        original = credential_scopes._managers
+        selections = []
+        def revoke_after_selection(pharmacy):
+            ids = original(pharmacy)
+            if not selections:
+                self.assertIn(admin.pk, ids)
+                PharmacyAdmin.objects.filter(pk=assignment.pk).update(is_active=False)
+            selections.append(ids)
+            return ids
+        with patch('composition.credential_scopes._managers', side_effect=revoke_after_selection):
+            response = self.offer()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.shift.offers.get().status, 'PENDING')
+        self.assertEqual(set(self.events().values_list('user_id', flat=True)), {self.worker.pk, self.owner.pk})
 
     def test_legacy_manager_warning_is_not_repeated_when_old_booking_is_retried(self):
         Notification.objects.create(user=self.owner, title='Existing notice', body='Existing warning',
