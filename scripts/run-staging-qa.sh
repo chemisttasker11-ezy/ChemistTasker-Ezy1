@@ -266,7 +266,7 @@ backend_run python manage.py test organizations memberships client_profile.test_
 backend_run python manage.py test users.test_current_user_newcomer_contract shifts.test_shift_listing_contract.AssignedProfileTests --settings=core.contract_test_settings
 backend_run python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings
 backend_run python manage.py test public_hub.tests --settings=public_hub.test_settings
-backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture --settings=core.contract_test_settings
+backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture --settings=core.contract_test_settings
 backend_run python manage.py test shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings
 backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
 backend_run python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings
@@ -302,6 +302,8 @@ docker run --rm \
     billing.test_cancellation_finance \
     core.test_referee_log_privacy \
     core.test_recovery_package_c \
+    testing.test_package_c_native_fixture \
+    worker_finance.test_error_privacy \
     organizations.test_proprietor_verification \
     users.test_email_log_privacy \
     organizations.test_explorer_authority_inventory \
