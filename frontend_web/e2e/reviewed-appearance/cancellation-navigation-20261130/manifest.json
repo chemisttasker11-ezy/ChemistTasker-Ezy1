@@ -132,5 +132,12 @@
       },
       "outside_sidebar": 0
     }
+  },
+  "recovered_original_review": {
+    "commit": "fe16c3458775f27ffe5e5e0e4e3a339b597602f9",
+    "review": "docs/qa/grill-me-20261121/orchestra/M08_CANCELLATION_NAV_APPEARANCE_REVIEW_20261130.md",
+    "manifest": "docs/qa/grill-me-20261121/orchestra/evidence/package-c-20261130/appearance-recovered-original-manifest.json",
+    "manifest_sha256": "ff97604f41e1af1f8b8a8957984ed10ee4ea1d647a9db7a78670117acededed2",
+    "reconciliation": "Seven actual PNGs are byte-identical; all three differing PNGs compare with zero pixels under the unchanged appearance policy. This manifest retains the newer inspected 974c source."
   }
 }

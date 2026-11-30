@@ -3,3 +3,5 @@
 *.sh text eol=lf
 # Scanner fixtures are binary PDFs; preserve cross-reference byte offsets.
 backend/chat/fixtures/*.pdf binary
+frontend_web/e2e/reviewed-appearance/cancellation-navigation-20261130/manifest.json text eol=lf
+docs/qa/grill-me-20261121/orchestra/evidence/package-c-20261130/appearance-recovered-original-manifest.json text eol=lf

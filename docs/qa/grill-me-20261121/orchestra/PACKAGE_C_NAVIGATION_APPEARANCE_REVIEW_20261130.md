@@ -26,3 +26,12 @@ Pre-existing dark global-header contrast is outside this reference delta and is 
 The immutable main reference is still captured and uploaded first. Existing reviewed chat and shift-filter overlays still run. The additional script applies only these ten inspected, checksum-bound desktop images afterward. It checks exact names, source/run/artifact identities, image hashes and the existence of the original references before writing any file. It never captures current output, updates references automatically, changes viewport/date geometry, increases tolerance, skips a test or masks the new navigation.
 
 Local checks validate the artifact archive digests, all selected image digests, image dimensions and complete recorded comparison bounds. `node scripts/apply-reviewed-cancellation-navigation-appearance.mjs --check` passes. The exact Windows appearance workflow must run on the final integrated candidate; this record does not claim it has passed.
+
+
+## Recovered original review reconciliation
+
+The earlier authored review in original commit `5f4394b70` and its LF fix `fe16c3458775f27ffe5e5e0e4e3a339b597602f9` were recovered after this newer inspection. Their original review document is preserved unchanged as `M08_CANCELLATION_NAV_APPEARANCE_REVIEW_20261130.md`; its original checksum-pinned manifest is archived unchanged at `evidence/package-c-20261130/appearance-recovered-original-manifest.json`. That review describes source `e4c05826` and run `46414445560`, not the newer source tested here.
+
+Seven reviewed actual PNGs are byte-identical between the two independent runs. The three different files are chat-light, invoices-dark and pharmacy-settings-light; direct RGB inspection detects small raster differences, but comparison using the unchanged existing threshold and exact invoice native-date text rectangles yields **zero** differing pixels in every pair. No older PNG replaces this newer source's inspected pixels.
+
+The valid original manifest-checksum, finite inventory, regular-file/size, PNG signature/IHDR/dimension and Windows LF protections are reused here. The diagnostic description is also preserved. Both original documents and artifact identities remain available. A freshly rendered approved-main capture is not required to have identical compressed bytes to a different prior run: normal source-bound capture and the unchanged visual comparison remain the gate, including their existing narrow date-glyph treatment. No comparison tolerance, mask, test or viewport was changed.

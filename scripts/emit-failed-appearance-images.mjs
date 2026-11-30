@@ -159,7 +159,7 @@ try {
   emit({ type: 'MANIFEST', ...identity, report_path: relative(REPORT), report_sha256: hash(reportBytes),
     failed_fixtures: selected.length, final_retry_only: true, limits: LIMITS,
     reference_capture_sha: '25ef200f0c32b2b6fc764a4d05a648b604038794',
-    reference_policy: 'Captured approved source plus existing checksum-reviewed chat and shift reference overrides.' });
+    reference_policy: 'Captured approved source plus checksum-reviewed chat, shift and cancellation-navigation reference overrides.' });
   for (const fixture of selected) {
     const attachments = fixture.result.attachments;
     if (!Array.isArray(attachments) || attachments.length > 32) {
