@@ -54,11 +54,12 @@ def manager_dashboard_pharmacy_id(user):
     )
 
 
-def lock_admin_foundations(organization_ids, pharmacy_ids):
+def lock_admin_foundations(organization_ids, pharmacy_ids, *, strong_pharmacies=False):
     """Hold parent scope in canonical Organization -> Shift -> Pharmacy order.
 
-    User/grant locks follow in the caller. NO KEY UPDATE permits existing
-    concurrent grant FK checks while excluding a parent deletion or reassignment.
+    User/grant locks follow in the caller. The default NO KEY UPDATE permits
+    existing concurrent grant FK checks. Actual foundation mutations request
+    strong pharmacy locks to fence new descendants through their history write.
     No grant, booking, membership or financial state is changed here.
     """
     if not connection.in_atomic_block:
@@ -75,7 +76,12 @@ def lock_admin_foundations(organization_ids, pharmacy_ids):
         pk__in=organizations).order_by("pk").values_list("pk", flat=True))
     if found != organizations:
         raise ValidationError("The organization scope changed. Reload the grant.")
-    pharmacy_features().lock_pharmacy_booking_scope(pharmacies)
+    # Actual foundation mutations also fence new pharmacy FK references while
+    # waiting on Users. Grant-only callers keep their existing NO KEY locks.
+    if strong_pharmacies:
+        pharmacy_features().lock_pharmacy_booking_scope(pharmacies, deleting=True)
+    else:
+        pharmacy_features().lock_pharmacy_booking_scope(pharmacies)
     current_orgs = dict(Pharmacy.objects.filter(pk__in=pharmacies).values_list("pk", "organization_id"))
     if current_orgs != parent_orgs:
         raise ValidationError("The pharmacy scope changed. Reload the grant.")
