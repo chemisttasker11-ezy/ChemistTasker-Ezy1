@@ -192,3 +192,72 @@ jobs:
           print(json.dumps({"kind": "readback_complete", "output_characters": used, "truncated": truncated}))
           
           PY
+
+      - name: Read exact failed screens and native failure window
+        shell: bash
+        env:
+          DIAGNOSTICS_ROOT: ${{ runner.temp }}/native-diagnostics
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          
+          root = Path(os.environ["DIAGNOSTICS_ROOT"]).resolve()
+          session = "Users/runner/.maestro/tests/2026-11-30_112900/native-acceptance"
+          used = 0
+          
+          def clean(value):
+              if isinstance(value, dict):
+                  return {key: ("<redacted>" if re.search(r"token|password|secret|authorization", str(key), re.I) else clean(item)) for key, item in value.items()}
+              if isinstance(value, list):
+                  return [clean(item) for item in value]
+              if isinstance(value, str):
+                  return re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1<redacted>", value).replace("NativeSmoke1234", "<fixture-password>")
+              return value
+          
+          def emit(kind, **data):
+              global used
+              line = json.dumps({"kind": kind, **clean(data)}, ensure_ascii=True)
+              if used + len(line) > 120_000:
+                  return
+              print(line)
+              used += len(line)
+          
+          def read_member(relative, maximum):
+              path = root / relative
+              resolved = path.resolve()
+              if path.is_symlink() or not resolved.is_relative_to(root) or not resolved.is_file() or resolved.stat().st_size > maximum:
+                  raise ValueError("Exact diagnostic member is missing, outside the artifact, or oversized")
+              return resolved.read_bytes()
+          
+          for name in ("step-015-tapOnElement-Not_Now.json", "step-017-assertCondition-Switch_workspace._Curren.json"):
+              relative = session + "/screen-hierarchy/" + name
+              raw = read_member(relative, 65_536)
+              emit("exact_screen_hierarchy", path=relative, bytes=len(raw), hierarchy=json.loads(raw.decode("utf-8")))
+          
+          native = read_member("tmp/chemisttasker-ios.log", 2_097_152).decode("utf-8", errors="replace").splitlines()
+          candidates = [line for line in native if "com.apple.dt.xctest" not in line and "(error: (null))" not in line]
+          window = [line for line in candidates if re.match(r"2026-11-30 11:(?:30|31):", line)]
+          important = [line for line in candidates if re.search(r"RCTFatal|ReactNativeJS|Hermes|Fabric|uncaught|Unhandled|Terminating app|SIGABRT|SIGSEGV|fatal|exception|present|dismiss|scene", line, re.I)]
+          emit("native_window", matching_lines=len(window), lines=[line[:1200] for line in window[-60:]])
+          emit("native_relevant", matching_lines=len(important), lines=[line[:1200] for line in important[-30:]])
+          emit("native_tail", lines=[line[:1200] for line in candidates[-20:]])
+          maestro = read_member(session + "/logs/maestro.log", 131_072).decode("utf-8", errors="replace")
+          emit("journey_log_tail", path=session + "/logs/maestro.log", text=maestro[-18_000:])
+          
+          relative = session + "/screenshots/step-017-assertCondition-Switch_workspace._Curren.png"
+          png = read_member(relative, 1_048_576)
+          if not png.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10])):
+              raise ValueError("Expected a PNG diagnostic image")
+          encoded = base64.b64encode(png).decode("ascii")
+          chunks = [encoded[index:index + 8192] for index in range(0, len(encoded), 8192)]
+          print(json.dumps({"kind": "exact_screenshot", "path": relative, "bytes": len(png), "sha256": hashlib.sha256(png).hexdigest(), "chunks": len(chunks)}))
+          for index, chunk in enumerate(chunks):
+              print(json.dumps({"kind": "screenshot_chunk", "index": index, "base64": chunk}))
+          print(json.dumps({"kind": "exact_diagnostic_complete", "text_characters": used, "image_characters": len(encoded)}))
+          PY
