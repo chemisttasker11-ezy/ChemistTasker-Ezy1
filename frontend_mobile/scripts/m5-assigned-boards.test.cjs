@@ -93,6 +93,7 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
     'lucide-react-native': roleIcons, '@/constants/tokens': tokens,
     './BookingChanges': { BookingChanges: 'BookingChanges' },
     './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
   });
   return {
     render(props) { index = 0; return actual.default(props); },
@@ -134,6 +135,18 @@ function openCard(harness, mode, options) {
   harness.find(tree, x => x.type === 'Card')[0].props.onPress();
   return harness.render(p);
 }
+
+test('confirmed and historical assigned boards expose booking notes beside the agreement for their own post', () => {
+  for (const mode of ['confirmed', 'history']) {
+    const h = boardHarness();
+    assert.equal(h.find(h.render(props(mode)), node => node.type === 'BookingNotes').length, 0);
+    const tree = openDates(h, mode);
+    const controls = h.find(tree, node => node.type === 'BookingNotes');
+    assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, sample.id);
+    assert.equal(Boolean(controls[0].props.readOnly), false);
+    assert.equal(h.find(tree, node => node.type === 'BookingAgreements').length, 1);
+  }
+});
 
 test('R status_pill: exact confirmed and partially booked history summaries before expanding', () => {
   const h = boardHarness();

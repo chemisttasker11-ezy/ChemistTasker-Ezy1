@@ -16,6 +16,7 @@ import { mapOwnerShiftSummary, mapShift, mapShiftCounterOffer, mapShiftInterest,
 import type { ShiftOfferAcceptancePayload } from '../../types';
 export { offerRequirements } from './offerRequirements';
 export { postLifecycle } from './postLifecycle';
+export { bookingNotes } from './bookingNotes';
 export function calculateShiftRates(payload: unknown) {
     return fetchApi<Array<{
         date?: string;

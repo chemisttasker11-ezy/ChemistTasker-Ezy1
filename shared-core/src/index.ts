@@ -94,6 +94,7 @@ export * from './domains/shifts/agreements';
 export * from './domains/shifts/offerWithdrawals';
 export * from './domains/shifts/offerRequirements';
 export * from './domains/shifts/postLifecycle';
+export * from './domains/shifts/bookingNotes';
 export * from './domains/shifts/audience';
 export * from './domains/shifts/postingWindow';
 export * from './domains/shifts/descriptionTemplates';

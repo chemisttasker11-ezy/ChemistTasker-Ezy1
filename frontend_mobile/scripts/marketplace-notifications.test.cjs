@@ -30,6 +30,20 @@ const row = (id = 901, action_url = '/marketplace/mine', data = payload) => ({ i
   title: 'Marketplace update', body: 'Review your marketplace account.', type: 'alert', read_at: null, created_at: '2026-11-30T00:00:00Z' });
 const response = (id = 901, action_url = '/marketplace/mine', data = payload) => ({ notification: { request: { content: { data: { ...data, notification_id: id, action_url } } } } });
 
+test('booking-note receipts admit only the exact private inbox and never a generic shift fallback', () => {
+  const data = { kind: 'booking_note_added', shift_id: 4 };
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload: data }), '/notifications');
+  assert.equal(navigation.verifiedAccountNotificationFamily(data), 'booking_note_added');
+  for (const actionUrl of ['/dashboard/alerts?shift_id=4', '/dashboard/alerts/', '/dashboard/alerts#note',
+    '/dashboard/shifts/4', 'https://chemisttasker.com.au/dashboard/alerts', '//evil.test', '/dashboard/alerts\n']) {
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: data }), null, actionUrl);
+  }
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload: { kind: 'booking_note_future' } }), null);
+  for (const kind of ['booking_note_added', 'booking_note_future']) {
+    assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: '/dashboard/alerts', payload: { kind, shift_id: 4 }, userRole: 'PHARMACIST' }), null);
+  }
+});
+
 test('marketplace kinds accept only the six finite relative destinations', () => {
   for (const kind of ['marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation']) {
     for (const actionUrl of destinations) assert.equal(resolve({ actionUrl, payload: { kind } }), actionUrl === '/terms-of-service' ? '/marketplace' : actionUrl);
@@ -131,6 +145,33 @@ test('unknown post lifecycle kinds cannot fall back to generic shift navigation'
   const payload = { kind: 'shift_post_future', shift_id: 18 };
   assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/alerts', payload }), null);
   assert.equal(navigation.resolveShiftNotificationRoute({ actionUrl: '/dashboard/alerts', payload, userRole: 'PHARMACIST' }), null);
+});
+
+test('booking-note push and native inbox wait for the persisted authorized receipt before opening own notifications', async () => {
+  const data = { kind: 'booking_note_added', shift_id: 4 }, action = '/dashboard/alerts';
+  const push = gate({ last: response(901, action, data) }); await push.settle();
+  assert.equal(push.state.requests.length, 1); assert.deepEqual(push.state.routes, []);
+  push.state.requests[0].resolve(row(901, action, data)); await push.settle();
+  assert.deepEqual(push.state.routes, ['/notifications']); push.unmount();
+  const record = row(901, action, data), inbox = createInbox(), request = deferred();
+  inbox.waitFor(1, { results: [record], next: null }); inbox.waitForAlert(901, request);
+  await inbox.focus(); await inbox.press(901); assert.deepEqual(inbox.routes, []);
+  request.resolve(record); await inbox.settle();
+  assert.deepEqual(inbox.routes, ['/notifications']); inbox.unmount();
+});
+
+test('booking-note push suppresses revoked, mismatched or late-account receipts', async () => {
+  const data = { kind: 'booking_note_added', shift_id: 4 }, action = '/dashboard/alerts';
+  for (const control of ['revoked', 'wrong family', 'wrong id', 'logout', 'account', 'unmount']) {
+    const h = gate(); await h.settle(); h.state.listeners[0](response(901, action, data));
+    if (control === 'logout') h.state.session++;
+    if (control === 'account') { h.state.user = { id: 8 }; await h.settle(); }
+    if (control === 'unmount') h.unmount();
+    if (control === 'revoked') h.state.requests[0].reject(Object.assign(new Error('Revoked'), { status: 404 }));
+    else h.state.requests[0].resolve(control === 'wrong family' ? row(901, action, { kind: 'platform_payment_recorded' })
+      : row(control === 'wrong id' ? 902 : 901, action, data));
+    await h.settle(); assert.deepEqual(h.state.routes, []); h.unmount();
+  }
 });
 
 test('cold-start marketplace waits for authentication, verifies persisted destination and deduplicates the live tap', async () => {

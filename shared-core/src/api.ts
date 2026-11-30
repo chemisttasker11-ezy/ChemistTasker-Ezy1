@@ -80,6 +80,7 @@ export {
   postLifecycle,
   calculateShiftRates,
   offerRequirements,
+  bookingNotes,
   getCommunityShifts,
   getPublicShifts,
   getActiveShifts,

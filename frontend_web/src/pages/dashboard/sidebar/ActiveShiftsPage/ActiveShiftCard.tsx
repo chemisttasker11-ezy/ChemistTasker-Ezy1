@@ -1,6 +1,7 @@
 import { bookingOptionsOverlap, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
+import { BookingNotes } from '../../../../features/booking-notes/BookingNotes';
 import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
 import { ManagerOfferRequirements } from '../../../../features/offers/OfferRequirements';
 import { PostLifecycleControl } from '../../../../features/shifts/PostLifecycle';
@@ -563,6 +564,12 @@ export default function ActiveShiftCard({
                     >
                         <OfferWithdrawals shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                         <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                        {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) && (
+                            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                                <BookingAgreements shiftId={shift.id} />
+                                <BookingNotes shiftId={shift.id} />
+                            </Stack>
+                        )}
                         <EscalationStepper
                             shift={shift}
                             currentLevel={shiftLevel}

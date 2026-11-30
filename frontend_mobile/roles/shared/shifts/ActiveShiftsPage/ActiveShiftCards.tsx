@@ -34,6 +34,7 @@ import type {
 import { bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../BookingAgreements';
+import { BookingNotes } from '@/features/booking-notes/BookingNotes';
 import { OfferWithdrawals } from '../OfferWithdrawals';
 
 import EscalationStepper from './components/Escalation/EscalationStepper';
@@ -539,6 +540,12 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         <Divider style={styles.divider} />
                                         <OfferWithdrawals shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                                         <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                                        {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) ? (
+                                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                                                <BookingAgreements shiftId={shift.id} />
+                                                <BookingNotes shiftId={shift.id} />
+                                            </View>
+                                        ) : null}
 
                                         {description ? (
                                             <View style={styles.descriptionBox}>

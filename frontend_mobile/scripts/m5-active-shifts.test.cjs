@@ -185,6 +185,7 @@ function cardFixture() {
     '@chemisttasker/shared-core': { ...audienceModule.exports, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
     './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
     '../OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
     '@/features/offers/OfferRequirements': { ManagerOfferRequirements: 'ManagerOfferRequirements' },
     '@/features/shifts/PostLifecycle': { PostLifecycleControl: 'PostLifecycleControl' },
@@ -216,6 +217,15 @@ function cardFixture() {
 const findNodes = (tree, predicate) => collect(tree, predicate);
 const labels = tree => findNodes(tree, n => n.type === 'Pill').map(n => n.props.label);
 const button = (tree, label) => findNodes(tree, n => n.props && (n.props.accessibilityLabel === label || (n.type === 'Button' && n.props.children === label)))[0];
+test('booking notes mount for actual confirmed assignments, never an accepted offer awaiting confirmation', () => {
+  const f = cardFixture(); button(f.render(), 'Manage candidates').props.onPress();
+  assert.equal(new Set(findNodes(f.render(), node => node.type === 'BookingNotes')).size, 0);
+  f.shift.slotAssignments = [{ slotId: 34, userId: 21 }];
+  const controls = [...new Set(findNodes(f.render(), node => node.type === 'BookingNotes'))];
+  assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, f.shift.id);
+  assert.equal(Boolean(controls[0].props.readOnly), false);
+  assert.ok(new Set(findNodes(f.render(), node => node.type === 'BookingAgreements')).size >= 1);
+});
 test('expanded active post mounts booking requirements for that exact shift beside offer withdrawal', () => {
   const f = cardFixture();
   assert.equal(findNodes(f.render(), node => node.type === 'ManagerOfferRequirements').length, 0);
