@@ -1,5 +1,17 @@
 # Integration register
 
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_01_20261130.md](PACKAGE_C_CHECKPOINT_01_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+- Own C integration branch: `grill/orchestra-package-c-candidate`; separate worktrees `grill/package-c-m08-cancellations`, `grill/package-c-m13-explorers`, `grill/package-c-m16-personal-calendar`, `grill/package-c-m17-release-readiness`.
+- Started from independently fetched B `5202032c571aa193499dc800393bce617e1d2dca`; reviewed seven-commit upstream delta and fast-forwarded only C integration to B `698f0f4c8aeda3bbe0d4200a2bb7aca8376dc5e7`.
+- M13 source `ed0a17e05e127e7948d65c3d5f3d75f1cc180117` merged without rewriting or reconstructing its original commit. No A/B ref was written.
+
+---
+
 ## Current status — 30 November 2026
 
 **A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the verified implementation source, test evidence, published ancestry and remaining gates. This implementation batch is frozen; its publication records and handover are documentation follow-ups.

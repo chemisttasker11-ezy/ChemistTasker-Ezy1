@@ -1,5 +1,21 @@
 # Decision register
 
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_01_20261130.md](PACKAGE_C_CHECKPOINT_01_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+| Classification | Current disposition |
+| --- | --- |
+| Confirmed owner authorization | Begin isolated C now; new draft PR stacked on B; no writes to A/B branches or production. |
+| Confirmed policy | Lower cancellation notice boundary; exact commencement follows original explicit at/after commencement 20% clause. Record source rationale and boundary tests with M8 closeout. |
+| Unresolved commercial dependency | Partial refunds of bundled multi-day platform payments require an authoritative allocation policy; do not invent proration. Isolate support review while independent cancellation functionality proceeds. |
+| Internal engineering defects | Reproduced native pairing client-kind downgrade and logout audit actor loss; fixing with negative controls and independent review. These are not owner-policy questions. |
+| Provider/device acceptance | Actual Android/iPhone calendar behavior, hosted staging/provider tests and production-only actions remain separately evidenced obligations. |
+
+---
+
 ## Current status — 30 November 2026
 
 **A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the verified implementation source, test evidence, published ancestry and remaining gates. This implementation batch is frozen; its publication records and handover are documentation follow-ups.

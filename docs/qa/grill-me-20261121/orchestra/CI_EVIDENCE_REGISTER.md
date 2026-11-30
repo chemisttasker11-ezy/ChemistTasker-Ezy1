@@ -1,5 +1,16 @@
 # CI evidence register — 29 November 2026
 
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_01_20261130.md](PACKAGE_C_CHECKPOINT_01_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+- No hosted exact-head Package C pass is claimed by this checkpoint. M13 local PostgreSQL evidence is recorded separately.
+- Last observed B source `698f0f4c8aeda3bbe0d4200a2bb7aca8376dc5e7` remains draft; workflow `46377099344` was in progress at inspection. Earlier B `5202032c` backend/PG/client failures remain historical evidence until superseded by actual successful exact-head runs.
+
+---
+
 ## Current status — 30 November 2026
 
 **A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the verified implementation source, test evidence, published ancestry and remaining gates. This implementation batch is frozen; its publication records and handover are documentation follow-ups.
