@@ -18,6 +18,9 @@ from notifications.content_port import CONTENT_KINDS, resolve_alert_content
 
 # kind: (category, mandatory, title)
 CATALOGUE = {
+    'platform_payment_recorded': ('money', True, 'A platform payment was recorded'),
+    'platform_refund_recorded': ('money', True, 'A platform refund was recorded'),
+    'subscription_payment_recorded': ('money', True, 'A subscription invoice was recorded paid'),
     'availability_review_due': ('reminders', False, 'Review your saved availability'),
     'shift_completion_review_due': ('reminders', False, 'How did the completed shift go?'),
     'offer_withdrawn': ('offers', False, 'An offer was withdrawn'),
@@ -32,7 +35,7 @@ CATALOGUE = {
     'amendment_declined': ('offers', False, 'A proposed booking change was declined'),
     'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
     'suspension_cancellation_confirmed': ('confirmations', True, 'A booking cancellation was confirmed'),
-    'duplicate_payment_refund': ('money', True, 'A duplicate payment refund was initiated'),
+    'duplicate_payment_refund': ('money', True, 'A platform payment refund was confirmed'),
     'reduced_date_proposed': ('offers', False, 'A booking date change needs your response'),
     'reduced_date_accepted': ('offers', False, 'A booking date change was accepted'),
     'reduced_date_declined': ('offers', False, 'A booking date change was declined'),
@@ -68,6 +71,31 @@ APP_ONLY_KINDS = frozenset({'pill_balance_changed', 'pill_booking_returned', 'ra
                             'repeat_feedback_received'})
 
 
+class AlertRecipientUnavailable(ValueError):
+    """A domain resolver found that this recipient no longer has its audience."""
+
+
+def emit_alert_for_current_recipients(*, recipient_ids, **kwargs):
+    """Skip only an explicitly unavailable audience; persistence errors propagate.
+
+An authorized financial/credential command must not be undone because another
+recipient lost access between selection and private content resolution. Each
+recipient uses a savepoint so no partial receipt survives that refusal.
+"""
+    for user_id in dict.fromkeys(recipient_ids):
+        try:
+            with transaction.atomic():
+                emit_alert(recipient_ids=[user_id], **kwargs)
+        except AlertRecipientUnavailable:
+            continue
+
+
+def emit_financial_alert(**kwargs):
+    if CATALOGUE.get(kwargs.get('kind'), (None,))[0] != 'money':
+        raise ValueError('This entry point is restricted to financial notices.')
+    return emit_alert_for_current_recipients(**kwargs)
+
+
 def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
     if kind not in CATALOGUE or not isinstance(event_key, str) or not event_key or len(event_key) > 200:
         raise ValueError('A catalogue kind and stable event key are required')
@@ -99,7 +127,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
             if kind in CONTENT_KINDS:
                 recipient_body = resolve_alert_content(kind=kind, event_key=event_key, user_id=user.pk)
                 if recipient_body is None:
-                    raise ValueError('The recipient cannot receive this domain alert')
+                    raise AlertRecipientUnavailable('The recipient cannot receive this domain alert')
             event, created = AlertEvent.objects.get_or_create(user=user, event_key=event_key, defaults={'kind': kind, 'action_url': action_url})
             if not created:
                 if event.kind != kind:
@@ -173,7 +201,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated'):
+        if event.kind in ('platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

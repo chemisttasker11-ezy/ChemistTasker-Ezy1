@@ -579,12 +579,19 @@ class PaymentWebhookCommitContracts(TestCase):
         self.assertEqual(ShiftPayment.objects.get().amount_aud, Decimal("12.00"))
 
     def test_notification_waits_until_commit_with_finalized_state(self):
-        with patch("shifts.emails.send_shift_payment_finalized_notifications") as notify:
+        with patch("shifts.emails.send_shift_payment_finalized_notifications") as notify, \
+                patch("notifications.alerts.deliver_created_notification") as receipt_app, \
+                patch("notifications.alerts.queue_alert_email") as receipt_email:
             with self.captureOnCommitCallbacks(execute=True) as callbacks:
                 self.assertEqual(self.deliver().status_code, 200)
                 notify.assert_not_called()
-            self.assertEqual(len(callbacks), 1)
+                receipt_app.assert_not_called()
+                receipt_email.assert_not_called()
+            self.assertEqual(len(callbacks), 3)  # booking + mandatory money app + money email
             notify.assert_called_once()
+            receipt_app.assert_called_once()
+            receipt_email.assert_called_once()
+            self.assertEqual(receipt_app.call_args.args[0].payload['kind'], 'platform_payment_recorded')
             self.assertEqual(notify.call_args.kwargs["shift"].payment_status, "PAID")
 
     def test_rollback_discards_notification_and_payment(self):
@@ -664,7 +671,10 @@ class PaidOfferLosingOccurrenceContracts(TestCase):
                     stripe_payment_intent_id="pi_durable_refund").pk)
             self.assertEqual([call.args[1] for call in send.call_args_list], [
                 "notification.created", "notification.counter",
+                "notification.created", "notification.counter",
             ])
+        self.assertEqual(Notification.objects.filter(payload__kind='platform_payment_recorded').count(), 1)
+        self.assertEqual(Notification.objects.filter(payload__notification_kind='shift_payment_refund_required').count(), 1)
         self.assertEqual(ShiftPayment.objects.count(), 1)
 
     def test_refund_alert_delivers_after_commit_when_transport_is_healthy(self):
@@ -674,10 +684,13 @@ class PaidOfferLosingOccurrenceContracts(TestCase):
         with patch("notifications.services._broadcast") as send, patch("notifications.services._send_expo_push") as push:
             response, _ = self.pay(expired, "pi_healthy_refund", real_notifications=True)
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Notification.objects.count(), 1)
-        self.assertEqual(send.call_args_list[0].args[1], "notification.created")
-        self.assertEqual(send.call_count, 2)
-        push.assert_called_once()
+        self.assertEqual(Notification.objects.count(), 2)
+        self.assertEqual(Notification.objects.filter(payload__notification_kind='shift_payment_refund_required').count(), 1)
+        self.assertEqual(Notification.objects.filter(payload__kind='platform_payment_recorded').count(), 1)
+        self.assertEqual([call.args[1] for call in send.call_args_list], [
+            "notification.created", "notification.counter", "notification.created", "notification.counter",
+        ])
+        self.assertEqual(push.call_count, 2)
 
     def test_refund_alert_rolls_back_with_payment(self):
         from notifications.models import Notification

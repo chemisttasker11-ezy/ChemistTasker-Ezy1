@@ -8,11 +8,11 @@ from functools import partial
 
 from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
-from billing import subscription_grace
+from billing import subscription_grace, money_alerts
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
 from marketplace.notification_port import configure_marketplace_notifications
-from notifications.receivers import receive_booking_alert
+from notifications.receivers import receive_booking_alert, receive_financial_alert
 from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
 from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
@@ -63,6 +63,10 @@ def configure_foundation_services():
     configure_alert_delivery_policy(reward_alerts.KIND, _live(reward_alerts, 'authorize_pill_alert'))
     configure_alert_content(credential_alerts.KIND, _live(credential_alerts, 'credential_alert_content'))
     configure_alert_delivery_policy(credential_alerts.KIND, _live(credential_alerts, 'authorize_credential_alert'))
+    money_alerts.money_alert.connect(receive_financial_alert, dispatch_uid='notifications.billing_money_alert', weak=False)
+    for kind in money_alerts.KINDS:
+        configure_alert_content(kind, _live(money_alerts, 'money_alert_content'))
+        configure_alert_delivery_policy(kind, _live(money_alerts, 'authorize_money_alert'))
     configure_alert_delivery_policy('availability_review_due', _live(availability_review, 'authorize_review_alert'))
     configure_alert_content(employment_lifecycle.KIND, _live(employment_lifecycle, 'expiry_alert_content'))
     configure_alert_delivery_policy(employment_lifecycle.KIND, _live(employment_lifecycle, 'authorize_expiry_alert'))

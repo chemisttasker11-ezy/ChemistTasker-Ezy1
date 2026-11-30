@@ -132,6 +132,18 @@ class SubscriptionPurchase(models.Model):
             condition=models.Q(state__in=['prepared', 'open']), name='billing_active_subscription_buy')]
 
 
+class SubscriptionPaymentReceipt(models.Model):
+    """Immutable paid provider invoice facts; separate from entitlement state."""
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='payment_receipts')
+    provider_invoice_id = models.CharField(max_length=255, unique=True)
+    provider_subscription_id = models.CharField(max_length=255)
+    provider_customer_id = models.CharField(max_length=255)
+    component = models.CharField(max_length=12)
+    amount_paid_cents = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default='aud')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class ShiftPayment(models.Model):
     PAYMENT_TYPE_CHOICES = (
         ('fulfillment', 'Shift Fulfillment Fee'),

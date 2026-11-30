@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .models import OwnerSubscription
+from .money_alerts import record_subscription_payment
 from .subscription_purchases import record_purchase_checkout, recover_direct_invoice_purchase
 from .subscription_cancellation import sync_provider_cancellation
 from .subscription_grace import (
@@ -103,6 +104,7 @@ def handle_subscription_checkout(session, metadata, subscription_kind):
             if (_stripe_object_value(latest, 'status') == 'paid'
                     and invoice_subscription_id(latest) == session.subscription
                     and object_id(_stripe_object_value(latest, 'customer')) == sub.stripe_customer_id):
+                record_subscription_payment(sub, latest, component, verified_provider_id=session.subscription)
                 _start, period_end = invoice_period(latest)
                 field = 'extra_seat_period_end' if component == 'extra_seats' else 'current_period_end'
                 previous_end = getattr(sub, field)
@@ -221,6 +223,7 @@ def handle_invoice_paid(event):
                         sub.staff_count = 5 + int(_stripe_object_value(matching[0], 'quantity', 0))
                         fields.append('staff_count')
             sub.save(update_fields=fields)
+            record_subscription_payment(sub, invoice, component, verified_provider_id=sub_id)
         except OwnerSubscription.DoesNotExist:
             logger.warning(
                 'Stripe invoice.paid could not find matching local subscription.',
