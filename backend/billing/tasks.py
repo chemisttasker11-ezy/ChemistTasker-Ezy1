@@ -29,3 +29,16 @@ def expire_subscription_grace():
 def retry_subscription_cancellations():
     from .subscription_cancellation import retry_pending_cancellations
     return retry_pending_cancellations()
+
+
+@shared_task(name='billing.tasks.retry_booking_cancellation_refunds')
+def retry_booking_cancellation_refunds():
+    from django.conf import settings
+    from shifts.cancellation_models import BookingCancellation
+    from billing.cancellation_finance import retry_cancellation_refund
+    if getattr(settings, 'BILLING_CANCELLATION_REFUNDS_ENABLED', False) is not True:
+        return 0
+    ids = BookingCancellation.objects.filter(platform_remedy__in=['refund_pending', 'refund_submitted']).values_list('pk', flat=True)
+    for case_id in list(ids):
+        retry_cancellation_refund(case_id)
+    return len(ids)
