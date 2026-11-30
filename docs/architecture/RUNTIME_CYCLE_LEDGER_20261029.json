@@ -897,7 +897,7 @@
       "sources": [
         {
           "path": "onboarding/verification/state.py",
-          "line": 290,
+          "line": 293,
           "import": "memberships.models",
           "kind": "delayed"
         }
@@ -1035,7 +1035,7 @@
         },
         {
           "path": "onboarding/verification/state.py",
-          "line": 291,
+          "line": 294,
           "import": "users.models",
           "kind": "delayed"
         }
@@ -1533,13 +1533,13 @@
         },
         {
           "path": "shifts/models.py",
-          "line": 289,
+          "line": 290,
           "import": "workforce.models",
           "kind": "delayed"
         },
         {
           "path": "shifts/models.py",
-          "line": 307,
+          "line": 308,
           "import": "workforce.models",
           "kind": "delayed"
         },
