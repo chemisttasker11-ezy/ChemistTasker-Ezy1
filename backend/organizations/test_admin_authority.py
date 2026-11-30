@@ -193,7 +193,10 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
         self.assert_original_scope()
 
     def test_current_explorer_deleted_and_inactive_staff_cannot_use_grant_routes(self):
-        for changes, expected in (({"role": "EXPLORER"}, 403),
+        # The site-wide gate now rejects Explorer before the model route, just
+        # as it already rejects deleted/inactive staff. The denial is a login
+        # redirect rather than the grant mixin's later PermissionDenied.
+        for changes, expected in (({"role": "EXPLORER"}, 302),
                                   ({"deleted_at": timezone.now()}, 302),
                                   ({"is_active": False}, 302)):
             with self.subTest(changes=changes):
@@ -204,6 +207,7 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
                 for response in (client.get(self.url(self.grant)), client.post(self.url(self.grant), data),
                                  client.get(self.url(self.grant, "revoke"))):
                     self.assertEqual(response.status_code, expected)
+                    self.assertIn('login', response.url)
                 self.assert_original_scope()
         self.assertFalse(DomainAction.objects.filter(category="authority").exists())
 

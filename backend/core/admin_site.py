@@ -29,10 +29,12 @@ class ChemistTaskerOTPAdminSite(OTPAdminSite):
             return False
         from users.lifecycle_policy import current_account_can_participate
         from django.contrib.auth import get_user_model
+        from access_control.admin_roles import can_use_admin_authority
         # A pause keeps sign-in available for explicit recovery; it must not
         # preserve a privileged administration session or stale staff object.
-        return (get_user_model().objects.filter(pk=request.user.pk, is_staff=True).exists()
-                and current_account_can_participate(request.user.pk))
+        actor = get_user_model().objects.filter(pk=request.user.pk, is_staff=True).first()
+        return (can_use_admin_authority(actor)
+                and current_account_can_participate(actor.pk))
 
     def admin_view(self, view, cacheable=False):
         protected_view = super().admin_view(view, cacheable=cacheable)

@@ -94,3 +94,19 @@ class AdministrationRouteSecurityTests(TestCase):
         self.contact.refresh_from_db()
         self.assertEqual(self.contact.subject, 'Before review')
         self.assertFalse(AdminAction.objects.exists())
+
+    def test_actual_verified_explorer_is_denied_without_changing_legacy_privileges(self):
+        client = self.client_for(verified=True, csrf=True)
+        self.assertEqual(client.get(self.url).status_code, 200)
+        token = client.cookies['csrftoken'].value
+        get_user_model().objects.filter(pk=self.staff.pk).update(role='EXPLORER')
+        for response in (client.get(reverse('otpadmin:index')), client.get(self.url),
+                         client.post(self.url, {**self.data, 'csrfmiddlewaretoken': token})):
+            self.assertEqual(response.status_code, 302)
+            self.assertIn('login', response.url)
+        self.staff.refresh_from_db()
+        self.contact.refresh_from_db()
+        self.assertTrue(self.staff.is_staff and self.staff.is_superuser)
+        self.assertEqual(self.staff.role, 'EXPLORER')
+        self.assertEqual(self.contact.subject, 'Before review')
+        self.assertFalse(AdminAction.objects.exists())

@@ -12,6 +12,7 @@ from django.http import HttpResponse
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from support.domain_history import REASONS, record_domain_action, validated_reason
+from access_control.admin_roles import can_use_admin_authority
 
 
 def model_version(instance):
@@ -32,7 +33,9 @@ def require_admin_permission(request, permission):
     # The OTP AdminSite is the outer gate. Re-read the current persisted role
     # and permissions rather than relying on a stale request permission cache.
     actor = get_user_model()._default_manager.filter(pk=actor.pk, is_active=True, is_staff=True).first()
-    if actor is None or getattr(getattr(actor, "account_lifecycle", None), "state", "ACTIVE") != "ACTIVE" or not actor.has_perm(permission):
+    if (not can_use_admin_authority(actor)
+            or getattr(getattr(actor, "account_lifecycle", None), "state", "ACTIVE") != "ACTIVE"
+            or not actor.has_perm(permission)):
         raise PermissionDenied("This platform administration permission is required.")
     return actor
 

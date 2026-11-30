@@ -1,6 +1,8 @@
 """Safe support evidence for canonical onboarding admin corrections."""
-from support.admin_history import ReasonedHistoryAdminMixin
+from support.admin_history import AdminRecordChanged, ReasonedHistoryAdminMixin, require_admin_permission
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from users.authority_lock import lock_authority_users
 
 
 def verification_snapshot(profile):
@@ -25,9 +27,26 @@ class VerificationHistoryAdminMixin(ReasonedHistoryAdminMixin):
         return super().has_change_permission(request, obj)
 
     def save_model(self, request, obj, form, change):
-        if type(obj.user).objects.filter(pk=obj.user_id, deleted_at__isnull=True).exists() is False:
-            raise PermissionDenied('An erased account cannot receive new identity evidence.')
-        super().save_model(request, obj, form, change)
+        using = obj._state.db or 'default'
+        with transaction.atomic(using=using):
+            previous_id = (type(obj).objects.using(using).filter(pk=obj.pk)
+                           .values_list('user_id', flat=True).first()) if change else None
+            # Erasure takes User before profile. Both the previous and proposed
+            # holder belong to this set; never follow a newly discovered holder
+            # by acquiring another User lock after the profile row.
+            locked = lock_authority_users([request.user.pk, previous_id, obj.user_id])
+            require_admin_permission(request, f'{self.opts.app_label}.{"change" if change else "add"}_{self.opts.model_name}')
+            current = (type(obj).objects.using(using).select_for_update().filter(pk=obj.pk).first()
+                       if change else None)
+            if change and (current is None or current.user_id != previous_id):
+                raise AdminRecordChanged('The profile holder changed. Reload it before saving.')
+            for user_id in {previous_id, obj.user_id} - {None}:
+                user = locked.get(user_id)
+                if (user is None or user.deleted_at is not None
+                        or getattr(getattr(user, 'account_lifecycle', None), 'state', 'ACTIVE') == 'DELETED'):
+                    raise PermissionDenied('An erased account cannot receive new identity evidence.')
+            obj.user = locked[obj.user_id]
+            super().save_model(request, obj, form, change)
 
 
 def check_snapshot(check, profile):
