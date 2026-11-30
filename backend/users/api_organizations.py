@@ -29,6 +29,8 @@ from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.db import transaction
 from users.authority_lock import lock_authority_users, current_authority_actor
+from users.organization_admin_policy import ensure_org_admin_retained
+from django.core.exceptions import ValidationError as DomainValidationError
 
 User = get_user_model()
 
@@ -503,13 +505,10 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
                 pharmacy_ids=instance.pharmacies.values_list('id', flat=True),
                 existing=instance,
             )
-        if instance.role == 'ORG_ADMIN':
-            remaining = OrganizationMembership.objects.filter(
-                organization=instance.organization,
-                role='ORG_ADMIN'
-            ).exclude(pk=instance.pk).count()
-            if remaining == 0:
-                raise PermissionDenied("Each organization must retain at least one Org Admin.")
+        try:
+            ensure_org_admin_retained(instance)
+        except DomainValidationError as exc:
+            raise PermissionDenied(exc.messages[0]) from exc
         instance.delete()
 
     def perform_update(self, serializer):
@@ -526,13 +525,11 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
                 pharmacy_ids=requested_pharmacies if requested_pharmacies is not None else instance.pharmacies.values_list('id', flat=True),
                 existing=instance,
             )
-        if instance.role == 'ORG_ADMIN' and new_role != 'ORG_ADMIN':
-            remaining = OrganizationMembership.objects.filter(
-                organization=instance.organization,
-                role='ORG_ADMIN'
-            ).exclude(pk=instance.pk).count()
-            if remaining == 0:
-                raise PermissionDenied("Each organization must retain at least one Org Admin.")
+        try:
+            ensure_org_admin_retained(instance, replacement_role=new_role,
+                replacement_organization_id=instance.organization_id)
+        except DomainValidationError as exc:
+            raise PermissionDenied(exc.messages[0]) from exc
         serializer.save()
 
 

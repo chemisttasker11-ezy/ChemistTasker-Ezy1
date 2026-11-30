@@ -6,6 +6,8 @@ from support.authority_history import AuthorityHistoryAdminMixin
 from users.authority_lock import lock_authority_users
 from users.organization_port import organization_reads
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
+from users.organization_admin_policy import ensure_org_admin_retained
+from support.admin_history import AdminRecordChanged
 from access_control.admin_roles import validate_admin_user
 from .models import User, OrganizationMembership, ContactMessage, LegalAgreement
 
@@ -117,9 +119,26 @@ class OrganizationMembershipAdmin(AuthorityHistoryAdminMixin, admin.ModelAdmin):
         return (current.organization_id in foundations["organizations"]
                 and set(current.pharmacies.values_list("pk", flat=True)) <= foundations["pharmacies"])
 
+    def additional_authority_user_ids(self, obj, previous):
+        organizations = {obj.organization_id, previous.organization_id if previous else obj.organization_id}
+        return OrganizationMembership.objects.filter(organization_id__in=organizations, role="ORG_ADMIN").values_list("user_id", flat=True)
+
+    def validate_authority_mutex_scope(self, obj, current, locked):
+        organizations = {obj.organization_id, current.organization_id if current else obj.organization_id}
+        current_admins = set(OrganizationMembership.objects.filter(
+            organization_id__in=organizations, role="ORG_ADMIN").values_list("user_id", flat=True))
+        if not current_admins <= locked.keys():
+            raise AdminRecordChanged("The organization administrators changed. Reload its current scope.")
+
     def validate_authority_change(self, obj, current, form):
         super().validate_authority_change(obj, current, form)
         validate_organization_grant(obj, form.cleaned_data)
+        ensure_org_admin_retained(current, replacement_role=obj.role,
+            replacement_organization_id=obj.organization_id)
+
+    def revoke_authority(self, obj):
+        ensure_org_admin_retained(obj)
+        return super().revoke_authority(obj)
 
     def history_snapshot(self, obj):
         return {

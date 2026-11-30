@@ -139,3 +139,12 @@ The verified B e7 integration dependency is reconciled on C. B acceptance remain
 Reviewed source `ae6240872d1c430ea9c113ff503c187dcfa00f0f`, tree `6c02b73f63a3e1dd6f96b957d2c84f23f700e7ff`, contains ten forward correction commits above C `7d55188e403352503bd6c29575d8f96c6d06c98b`. All ten have closed independent source review; new-head hosted execution remains required. See [checkpoint06](PACKAGE_C_CHECKPOINT_06_20261130.md), [exact corrections and run evidence](PACKAGE_C_CI_REPAIRS_20261130.json), and [379-answer reconciliation](PACKAGE_C_OWNER_ANSWER_RECONCILIATION_20261130.md). Earlier evidence and unpublished work are not silently relabelled.
 
 Included B remains e7eb89ebb and is not finally accepted. Shared counteroffer admission is corrected through the canonical Shift-to-participant locks and current authority checks; support export remains within the canonical immutable domain-history service. The corrections add no migration or competing booking/payment/refund/notification engine. Pending original shifts0006, referee, retention and privacy/lifecycle descendants remain separate. M17 reasoned grant history is a distinct unfinished implementation lane; B native/runtime changes require future independent integration review.
+
+
+## Package C forward M17 authority-grant history — 30 November 2026
+
+The new forward grant-admin implementation is described in [M17_AUTHORITY_GRANT_HISTORY_20261130.md](M17_AUTHORITY_GRANT_HISTORY_20261130.md). Its source partial df1fcae3 and reviewed correction/test child are distinct from unavailable local79f work. Actual hosted verification is pending; no milestone or release completion follows from this entry.
+
+Shared source ownership: users owns OrganizationMembership/API non-orphan policy and the canonical User mutex; organizations owns parent foundation locks and PharmacyAdmin adapters; memberships owns pending-invitation rejection and administrator unlink through its existing port; support owns reasoned append-only facts and recipient-scoped export; composition supplies additive existing-port callbacks. Admin history is written after actual M2M persistence in the same transaction. New source adds two acyclic dependency edges without loosening cycle baselines.
+
+The separate invitation/regrant last-Org-Admin writer correction, broader owner/organization foundation history and global OTP/support Explorer guard remain open. B was rechecked at 7872e84ac36740ce80b866b480738a661ff708b1 before the source artifact; its native-only delta has no overlap. A/B refs remain untouched.

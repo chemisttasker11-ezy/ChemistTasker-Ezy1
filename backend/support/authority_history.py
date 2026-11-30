@@ -101,6 +101,12 @@ class AuthorityHistoryAdminMixin(ReasonedHistoryAdminMixin):
         """Reject target drift outside the already held parent scope."""
         raise NotImplementedError
 
+    def additional_authority_user_ids(self, obj, previous):
+        return ()
+
+    def validate_authority_mutex_scope(self, obj, current, locked):
+        pass
+
     def _lock_change(self, request, obj, *, change, action, expected_version, form=None):
         using = obj._state.db or router.db_for_write(self.model)
         if not connections[using].in_atomic_block:
@@ -112,6 +118,7 @@ class AuthorityHistoryAdminMixin(ReasonedHistoryAdminMixin):
         locked = self.lock_authority_accounts([
             getattr(request.user, "pk", None), obj.user_id,
             previous.user_id if previous is not None else None,
+            *self.additional_authority_user_ids(obj, previous),
         ])
         actor = self._current_admin(request, action, locked)
         current = self.model._default_manager.using(using).select_for_update().filter(pk=obj.pk).first() if change else None
@@ -124,9 +131,32 @@ class AuthorityHistoryAdminMixin(ReasonedHistoryAdminMixin):
         # Rebind the target to the persisted User read under the mutex. A form's
         # earlier FK object must not hide a new Explorer/deletion state.
         obj.user = locked[obj.user_id]
+        self.validate_authority_mutex_scope(obj, current, locked)
         return actor, current, using
 
+    def validate_current_subject(self, obj, current, form):
+        eligible = (can_use_admin_authority(obj.user)
+                    and getattr(getattr(obj.user, "account_lifecycle", None), "state", "ACTIVE") == "ACTIVE")
+        if eligible:
+            return
+        # Inaccessible historical rows remain maintainable/revocable. They may
+        # not gain a new holder, target, role, level, active state or invitation.
+        if current is None or obj.user_id != current.user_id:
+            raise ValidationError("The current account cannot receive administration access.")
+        for name in ("organization_id", "pharmacy_id", "role", "admin_level"):
+            if hasattr(obj, name) and getattr(obj, name) != getattr(current, name):
+                raise ValidationError("The current account cannot receive changed administration access.")
+        if getattr(obj, "is_active", False) and not getattr(current, "is_active", False):
+            raise ValidationError("The current account cannot reactivate administration access.")
+        if getattr(obj, "membership_id", None) not in (None, getattr(current, "membership_id", None)):
+            raise ValidationError("The current account cannot receive an administration invitation.")
+        if "pharmacies" in form.cleaned_data and (
+                {row.pk for row in form.cleaned_data["pharmacies"]}
+                - set(current.pharmacies.values_list("pk", flat=True))):
+            raise ValidationError("The current account cannot receive additional pharmacy scope.")
+
     def validate_authority_change(self, obj, current, form):
+        self.validate_current_subject(obj, current, form)
         changes = {}
         if "pharmacies" in form.cleaned_data:
             changes["pharmacies"] = form.cleaned_data["pharmacies"]

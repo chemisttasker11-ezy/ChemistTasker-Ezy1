@@ -1,0 +1,69 @@
+# M17 authority-grant administration history — 30 November 2026
+
+## Status and authority
+
+This is a new forward Package C implementation of the **OrganizationMembership and PharmacyAdmin platform-admin adapters**. It is not a recovery or republication of unavailable local `79f888a1e8a4d230a554af903e229017f6a1055c`. Package C, M17 and cumulative release acceptance remain incomplete.
+
+Authority: the final Grill plan's **Decision 61**, confirmed by **GM26-Q38** (owner answer ordinal 368: keep a permanent record and share it on request), together with GM26-Q37 and GM15-23. The generic request ledger remains supplemental. The structured domain history records a reason and actual before/after facts in the transaction that changes access.
+
+The source partial is unreferenced commit `df1fcae3e671bd0dff627aa01fd1adb3e1a437be`, parent `e4c05826fbd1c3cb68f79b7a0da4b07bdce66897`, tree `0f16773624f3089693cee0553892a4905557780d`. Its reviewed correction/test child contains this document. Root owns integration and publication; no A/B/main ref or production operation is changed by this slice.
+
+**No test execution is claimed for this cloud-authored slice.** The local executor is unavailable. All new route, transaction and PostgreSQL tests below require hosted execution on the exact integrated source. Earlier passes at e4c or its tree-identical synthetic merge do not validate this implementation.
+
+## Actual behavior
+
+- Add/change forms require a finite administration reason and a full scalar/M2M stale-form HMAC. Generic delete and bulk-delete are disabled. A CSRF-protected, OTP-protected explicit revoke form requires the current version and a reason.
+- The request's OTP-verified User object is retained. A separately persisted or locked current actor supplies model permissions, account lifecycle and non-Explorer eligibility before any superuser permission bypass.
+- Foundation locks follow Organization → Shift → Pharmacy, followed by the canonical sorted User mutex and grant rows. A current grant that moved outside the held parent/subject set is refused for reload; it never acquires a new parent lock after Users.
+- Current subjects are rebound to the locked User. Inactive, deleted, paused, deletion-pending or Explorer accounts cannot receive new or reactivated/expanded access. Historical inaccessible grants remain maintainable and revocable without silently reactivating them.
+- Organization role/admin-level/required-field/pharmacy scope validation reuses the existing serializer validator. Current original-owner PharmacyAdmin grants cannot be demoted, deactivated or reassigned through a proposed non-owner target.
+- The existing last-Org-Admin count invariant is extracted into a users-owned policy helper. Existing API update/delete positions retain their permissions and 403 behavior. Admin changes also lock the current old/new organizations' Org Admin holders, then refuse a newly discovered unheld holder, so they serialize with the existing API User mutex. A sole Org Admin cannot be deleted, demoted or moved to another organization.
+- History is emitted **after ModelAdmin.save_related**, while the form's outer transaction and locks remain held. It therefore captures the persisted pharmacy M2M scope. A history write failure rolls back scalar fields, M2M scope, pending-invitation rejection and grant unlinking.
+- Pharmacy administrator revocation calls the membership-owned transition extracted unchanged from the existing API. Pending invitations become rejected and are unlinked; accepted memberships and confirmed work remain intact. A late acceptance cannot resurrect the revoked grant.
+
+## Permanent facts and sharing
+
+The append-only DomainAction model and existing database guard are reused; no model/table/migration is added. Finite facts include grant kind, role/admin level, active/link state, organization reference and selected pharmacy references. Scope is bounded to 1,000 unique pharmacy references; oversized histories refuse the mutation rather than silently truncating it. Arbitrary names, emails, job titles, region text, tokens, identity files and form bodies are excluded.
+
+Grant-holder references are internal scoping metadata. A reassignment concerns both old and new holders, but each requested account export receives only that holder's own before/after scope. The other holder's identity and scope are excluded. A missing recipient context fails closed, and external case projections cannot inject a grant-holder identity. Existing target/account SQL filtering, 1,000-action export limit, current domain-view permission and export audit remain in force.
+
+This slice does not replace or complete the separately identified global OTP/support Explorer guard from the unavailable local work. Its own grant routes check current eligibility. The global support/history read guard remains a separate integration and acceptance obligation.
+
+## Ownership and dependency review
+
+| Owner | Interface/change | Preserved boundary |
+| --- | --- | --- |
+| support | AuthorityHistoryAdminMixin, finite DomainAction facts and recipient-aware projection | No concrete organizations/memberships/User model imports; permissions and mutexes are injected or resolved through existing generic identity APIs |
+| users | OrganizationMembership admin, organization_admin_policy, existing API update/delete callers | Canonical role/scope serializer and sorted User mutex remain authoritative |
+| organizations | PharmacyAdmin admin and lock_admin_foundations | Organization → canonical Shift/Pharmacy scope precedes Users; no direct reverse memberships/composition import |
+| memberships | deactivate_admin_assignment and validate_admin_membership | The existing revocation transition owns pending invite rejection/unlink; no new cancellation or membership engine |
+| composition | Existing identity_organizations and organization_memberships bindings | Additive explicit port callbacks; no startup queries or delivery |
+| QA | organizations.test_admin_authority and organizations.test_admin_authority_postgres | Actual registered admin URLs and real PostgreSQL contention, with unchanged framework permission/locking code |
+
+Current B was rechecked before the source artifact: PR280 head `7872e84ac36740ce80b866b480738a661ff708b1` adds only native acceptance changes after e7 and has no overlap with these files. Its refs and source are untouched.
+
+The runtime dependency ledger is updated from the inspected source delta: two additional direct acyclic edges, organizations → support and support → access_control; the existing organizations → users source list gains the admin User-mutex import and its shifted identity-read line. access_control imports only Django/DRF. Expected totals are 131 direct edges, 64 delayed edges, zero direct cyclic edges and 36 combined cyclic edges. **The Python generator has not been executed in this environment.** Hosted strict ledger equality must confirm these source-derived values. No cycle baseline, allowlist, gate or threshold is relaxed.
+
+## Verification to execute on the integrated head
+
+The authored suite contains 23 real admin-route tests and nine PostgreSQL contention tests. This is an inventory of tests, not a pass count. PostgreSQL-only tests intentionally identify their SQLite non-applicability; they must execute on the PostgreSQL job.
+
+```sh
+python backend/manage.py test organizations.test_admin_authority organizations.test_membership_boundary support.test_domain_history support.test_domain_admin_routes core.test_admin_route_security --settings=core.contract_test_settings
+python backend/manage.py test organizations.test_admin_authority organizations.test_admin_authority_postgres organizations.test_authority_mutation_postgres organizations.test_membership_boundary --settings=core.postgres_test_settings
+python scripts/runtime_cycle_ledger.py --check
+python scripts/module_import_graph.py --check --check-baseline
+python backend/manage.py test core.test_backend_ownership_boundaries core.test_module_size_ratchet --settings=core.contract_test_settings
+```
+
+Both existing explicit cumulative PostgreSQL commands gain the two new organizations test labels; all earlier labels, run definitions, permissions, retries, environments and thresholds remain. Serializer discovery also includes these organizations modules.
+
+The real-route controls cover required reasons, OTP/CSRF, invalid-form rendering without losing OTP identity, current permissions, legacy Explorer cleanup, foreign scope and invalid role rejection, stale and duplicate forms, owner-protected reassignments, inactive subject refusal, actual M2M before/after, ledger failure rollback, permanent sharing after grant deletion, cross-holder privacy, and pending/accepted membership preservation. The PostgreSQL controls exercise current actor/subject rechecks after wait, stale target replacement, fresh pharmacy ownership, mutex retention through audit commit, concurrent scope/revoke and admin-revoke versus API last-admin self-demotion.
+
+## Open work and acceptance limits
+
+The invitation/regrant API still has a separate identified last-Org-Admin bypass: InviteOrgUserView can overwrite an existing membership role without the update/delete count guard. Root assigned a separate narrow follow-up using the same policy helper and real HTTP controls. Do not mark the invariant complete until that writer is reconciled.
+
+Pharmacy owner/organization foundation mutation history, organization/chain broader admin history, the unavailable financial-retention/private-erasure/global admin-guard slice, all remaining M8/M13/M16 implementation and final M17 obligations remain distinct. This document is not a complete GM26-Q38 closeout.
+
+Full Senior Package Testing still requires accepted A+B and all Package C lanes on one frozen exact source; all 18 milestones and 379 answer dispositions; applicable roles/personas and ten UI states; Vite/Next/Expo/Windows kiosk; visual/browser/native accessibility; real PostgreSQL migrations/concurrency; financial/cancellation/attendance/payroll/recovery; native simulator and physical Android/iPhone/kiosk acceptance; authorized provider evidence; staging deployment, backup/restore, rollback and owner sign-off. No production-ready, final acceptance, main merge or deployment is authorized or claimed.

@@ -215,6 +215,12 @@ class PharmacyAdminAssignmentAdmin(AuthorityHistoryAdminMixin, admin.ModelAdmin)
         # The foundation lock precedes Users. Refresh the form's cached parent
         # before deciding whether the current subject is the pharmacy owner.
         obj.pharmacy = Pharmacy.objects.select_related("owner").get(pk=obj.pharmacy_id)
+        if current is not None:
+            original_pharmacy = Pharmacy.objects.select_related("owner").get(pk=current.pharmacy_id)
+            if (getattr(original_pharmacy.owner, "user_id", None) == current.user_id
+                    and (obj.user_id != current.user_id or obj.pharmacy_id != current.pharmacy_id
+                         or obj.admin_level != PharmacyAdmin.AdminLevel.OWNER or not obj.is_active)):
+                raise ValidationError("The original pharmacy owner's access cannot be reassigned or revoked here.")
         super().validate_authority_change(obj, current, form)
         owner_id = getattr(obj.pharmacy.owner, "user_id", None)
         if obj.admin_level == PharmacyAdmin.AdminLevel.OWNER and obj.user_id != owner_id:
