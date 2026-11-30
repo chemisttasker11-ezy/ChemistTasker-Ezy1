@@ -1,0 +1,192 @@
+{
+  "scope": "M17 Organization/Pharmacy/Chain platform administration; source-specific recovery evidence, not cumulative acceptance",
+  "base_commit": "f0a8986390d52c8fa415b5170fc8fbfb3eaebe48",
+  "product_commit": "21d0979a99e3bbec9e523f3ae66ca7155c5fd286",
+  "prerequisite_commits": [
+    "34f9ee6c6",
+    "cce799489"
+  ],
+  "source_files_sha256": {
+    ".github/workflows/shared_core_consolidation_ci.yml": "a4d9e9898e0f9fac932bf8887d1dcf1756db3834960ea5e3677ea1f7b7b361b9",
+    "backend/client_profile/migrations/0113_chain_owner_account_choice.py": "f8ba042b8500540d19b6eb5daeaa033a7af2c9bda4ce4840b64b74564dfce7a0",
+    "backend/composition/organization_memberships.py": "6f64773459e63b617f104a4194bbd2f175c3215eb094d699d6b6038684914803",
+    "backend/memberships/organization_management.py": "4f98556f1049db2e460679167b88fbd9af7c2e3e47fe0a8970d8d103b3f90f7e",
+    "backend/organizations/admin.py": "a94dd7ed1504996551b569e31dac13dc1dd3adcbe0abd21cb5d881dee6e0545e",
+    "backend/organizations/foundation_facts.py": "793819af4e5d9c6f0e3f5b3d5ad94aad2bdfc89f3a21ebbf4e5037624e7df444",
+    "backend/organizations/foundation_history.py": "8af7f4a6befed4ddd869369a04f1f2cd41b6d8cff19f792237ac5d166ca924eb",
+    "backend/organizations/identity_reads.py": "d98e065f850381850f383ee42b6f705a65b2bad91f7e2173e8eb52644a57b4f1",
+    "backend/organizations/membership_port.py": "84d3d1ca6a38a91a6d698de8a04660b0545350720278b81ddc98cd14563f1cfa",
+    "backend/organizations/models.py": "af0269fe77b98fcd75aeceda2a47c8b5515ee7f3cc5672fbc4b4410984e36fb5",
+    "backend/organizations/pharmacy_profile.py": "70efa060cb199d4b7465a2ac0bcc7f65d2e20affe85ea1b3102727c8fe7f778f",
+    "backend/organizations/test_foundation_admin.py": "526b0e13167c039230391e92393f3acb45fd2489ad5c3dabaa24a41e415eeb11",
+    "backend/organizations/test_foundation_admin_postgres.py": "e1e181fd1493b25a487e0743a15af4d6388a6ffcc52bdec14fd10ca339c50e02",
+    "backend/support/case_history.py": "71f7d0a410374137ce6bf4cf92e2802da8ecf56ee84d9afd1d633644cf48ab7b",
+    "backend/support/domain_history.py": "18797622409dcbb81fbbb8d9a93ff448187b1bb4c6d5eb8bc98abb50c40fe4bc",
+    "scripts/run-staging-qa.sh": "b267074ab0996c5ffc763ee9a0fea03a8e29ac078ef7888943d89f101cb0acce"
+  },
+  "postgres": {
+    "engine": "PostgreSQL 16",
+    "fsync": "on",
+    "passed": 126,
+    "failed": 0,
+    "skipped": 0,
+    "included_new_tests": {
+      "real_otp_csrf_form_methods": 22,
+      "real_postgres_interleavings_and_lock_order": 12
+    },
+    "command": "python backend/manage.py test organizations.test_foundation_admin organizations.test_foundation_admin_postgres organizations.test_admin_authority organizations.test_admin_authority_postgres organizations.test_authority_mutation_postgres organizations.test_membership_boundary organizations.test_pharmacy_profile_contract organizations.test_cascade_booking_protection support.test_domain_history support.test_domain_admin_routes core.test_admin_route_security --settings=core.postgres_test_settings --noinput --keepdb",
+    "log_filename": "foundation-pg-validation.log",
+    "sha256": "d905ddce6b995c70afe7f08a8ebabb591e406dc81d39adb10927c5ba50b72ba7",
+    "observed_result": [
+      "Synthetic database: ct_foundation ; fsync: on",
+      "Found 126 test(s).",
+      "Ran 126 tests in 136.942s",
+      "OK"
+    ]
+  },
+  "architecture": {
+    "passed": 9,
+    "failed": 0,
+    "skipped": 0,
+    "command": "python backend/manage.py test core.test_foundation_dependencies core.test_foundation_startup core.test_organization_domain_contract organizations.test_model_code_ownership --settings=core.contract_test_settings --noinput",
+    "log_filename": "foundation-architecture-final.log",
+    "sha256": "0de158b40d5b5b9d4fdc4fc7497d11b9d2919d78dbaea2cd1d76b845bbb788da",
+    "observed_result": [
+      "Found 9 test(s).",
+      "Ran 9 tests in 8.264s",
+      "OK"
+    ]
+  },
+  "migration_consistency": {
+    "log_filename": "foundation-migrations-final.log",
+    "sha256": "3b47b9bd449a95913cda3baf72308524c8b46bb65f1438ae5cda964bd385d07f",
+    "observed_result": [
+      "No changes detected"
+    ]
+  },
+  "state_only_migration": {
+    "path": "backend/client_profile/migrations/0113_chain_owner_account_choice.py",
+    "database_operations": [],
+    "sqlmigrate": "BEGIN; -- Custom state/database change combination -- (no-op) COMMIT;",
+    "log_filename": "foundation-state-only-migration.log",
+    "sha256": "a586791d4bdd3e6f8ab1db6870d7016111dd4a110d52a97ccc6c165388216e55",
+    "observed_result": []
+  },
+  "syntax_checks": [
+    "git diff --check",
+    "bash -n scripts/run-staging-qa.sh",
+    "py_compile changed Python files",
+    "yaml.safe_load hosted workflow"
+  ],
+  "negative_controls": {
+    "original_admin_registrations": {
+      "source": "21d0979a99e3bbec9e523f3ae66ca7155c5fd286 with only backend/organizations/admin.py restored from f0a8986390d52c8fa415b5170fc8fbfb3eaebe48",
+      "all_other_changed_files_verified_identical": true,
+      "test_methods": 22,
+      "distinct_failing_methods": 18,
+      "passing_control_methods": 4,
+      "failed_assertions_including_subtests": 14,
+      "missing_history_errors": 8,
+      "command": "python backend/manage.py test organizations.test_foundation_admin --settings=core.postgres_test_settings --noinput --keepdb",
+      "log_filename": "foundation-admin-before.log",
+      "sha256": "544ac05aa696def54ad75bbafd03eda3914b59ca07af9747db6fd0384d5f5013",
+      "observed_result": [
+        "Synthetic database: ct_foundation ; fsync: on",
+        "Found 22 test(s).",
+        "ERROR: test_actual_chain_add_accepts_an_owner_account_with_manager_profile_and_audits_related_scope (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_actual_chain_add_accepts_an_owner_account_with_manager_profile_and_audits_related_scope)",
+        "ERROR: test_actual_organization_and_pharmacy_adds_record_the_created_foundation (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_actual_organization_and_pharmacy_adds_record_the_created_foundation)",
+        "ERROR: test_chain_change_records_actual_m2m_and_private_fields_only_as_field_names (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_chain_change_records_actual_m2m_and_private_fields_only_as_field_names)",
+        "ERROR: test_clean_owner_correction_preserves_accepted_membership_and_scopes_each_owners_export (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_clean_owner_correction_preserves_accepted_membership_and_scopes_each_owners_export)",
+        "ERROR: test_organization_correction_records_internal_facts_without_names_or_owner_claims (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_organization_correction_records_internal_facts_without_names_or_owner_claims)",
+        "ERROR: test_organization_owned_chain_requires_its_current_organization_scope (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_organization_owned_chain_requires_its_current_organization_scope)",
+        "ERROR: test_pharmacy_address_correction_keeps_frozen_booking_site_and_records_only_allowed_facts (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_pharmacy_address_correction_keeps_frozen_booking_site_and_records_only_allowed_facts)",
+        "ERROR: test_transferred_chain_scope_never_appears_in_the_other_owners_export (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_transferred_chain_scope_never_appears_in_the_other_owners_export)",
+        "FAIL: test_active_claims_are_resolved_through_claim_review_not_foundation_reassignment (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_active_claims_are_resolved_through_claim_review_not_foundation_reassignment)",
+        "AssertionError: 302 != 400 : Couldn't retrieve content: Response code was 302 (expected 400)",
+        "FAIL: test_existing_owner_admin_access_cannot_be_silently_left_or_revoked_by_transfer (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_existing_owner_admin_access_cannot_be_silently_left_or_revoked_by_transfer)",
+        "AssertionError: 302 != 400 : Couldn't retrieve content: Response code was 302 (expected 400)",
+        "FAIL: test_foreign_chain_pharmacy_scope_is_refused_without_partial_scalar_write (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_foreign_chain_pharmacy_scope_is_refused_without_partial_scalar_write)",
+        "AssertionError: 302 != 400",
+        "FAIL: test_generic_delete_remains_unavailable_for_all_foundations (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_generic_delete_remains_unavailable_for_all_foundations)",
+        "AssertionError: 200 != 403",
+        "FAIL: test_history_failure_rolls_back_booking_freeze_and_queued_marketplace_notice (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_history_failure_rolls_back_booking_freeze_and_queued_marketplace_notice)",
+        "AssertionError: RuntimeError not raised",
+        "FAIL: test_history_failure_rolls_back_chain_scalar_and_real_m2m_changes (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_history_failure_rolls_back_chain_scalar_and_real_m2m_changes)",
+        "AssertionError: RuntimeError not raised",
+        "FAIL: test_legacy_owner_grant_for_a_third_account_must_also_be_resolved (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_legacy_owner_grant_for_a_third_account_must_also_be_resolved)",
+        "AssertionError: 302 != 400 : Couldn't retrieve content: Response code was 302 (expected 400)",
+        "FAIL: test_missing_reason_renders_each_verified_form_without_writing (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_missing_reason_renders_each_verified_form_without_writing) (model='client_profile.Organization')",
+        "AssertionError: 302 != 200",
+        "FAIL: test_missing_reason_renders_each_verified_form_without_writing (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_missing_reason_renders_each_verified_form_without_writing) (model='client_profile.Pharmacy')",
+        "AssertionError: 302 != 200",
+        "FAIL: test_missing_reason_renders_each_verified_form_without_writing (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_missing_reason_renders_each_verified_form_without_writing) (model='client_profile.Chain')",
+        "AssertionError: 302 != 200",
+        "FAIL: test_proposed_owner_pending_membership_is_not_accepted_or_activated_by_transfer (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_proposed_owner_pending_membership_is_not_accepted_or_activated_by_transfer)",
+        "AssertionError: 302 != 400 : Couldn't retrieve content: Response code was 302 (expected 400)",
+        "FAIL: test_stale_scalar_or_m2m_form_does_not_overwrite_a_newer_foundation (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_stale_scalar_or_m2m_form_does_not_overwrite_a_newer_foundation) (model='client_profile.Organization')",
+        "AssertionError: 302 != 200",
+        "FAIL: test_stale_scalar_or_m2m_form_does_not_overwrite_a_newer_foundation (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_stale_scalar_or_m2m_form_does_not_overwrite_a_newer_foundation) (model='client_profile.Pharmacy')",
+        "AssertionError: 302 != 200",
+        "FAIL: test_stale_scalar_or_m2m_form_does_not_overwrite_a_newer_foundation (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_stale_scalar_or_m2m_form_does_not_overwrite_a_newer_foundation) (model='client_profile.Chain')",
+        "AssertionError: 302 != 200",
+        "Ran 22 tests in 4.918s",
+        "FAILED (failures=14, errors=8)"
+      ]
+    },
+    "pre_correction_owner_cache_and_invitation": {
+      "stage": "working source before the respective owner-cache and invitation-lock corrections",
+      "failures": 1,
+      "errors": 1,
+      "observed_defects": [
+        "withdrawn GovID still accepted with302",
+        "actual PostgreSQL User/Pharmacy deadlock"
+      ],
+      "log_filename": "foundation-pg-races-before.log",
+      "sha256": "653fae65f3c3da143c302daed611ffa50fcb8962e8c58087793764124063bff4",
+      "observed_result": [
+        "Synthetic database: ct_foundation ; fsync: on",
+        "Found 2 test(s).",
+        "ERROR: test_invitation_and_foundation_complete_without_a_reversed_parent_wait (organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_invitation_and_foundation_complete_without_a_reversed_parent_wait)",
+        "FAIL: test_owner_identity_withdrawn_during_wait_cannot_use_the_prelock_form_cache (organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_owner_identity_withdrawn_during_wait_cannot_use_the_prelock_form_cache)",
+        "AssertionError: 302 != 400",
+        "Ran 2 tests in 8.027s",
+        "FAILED (failures=1, errors=1)"
+      ]
+    },
+    "pre_correction_chain_remove": {
+      "stage": "working source before through-row locking",
+      "failures": 1,
+      "observed_defect": "actual remove_pharmacy response completed before paused foundation history commit",
+      "log_filename": "foundation-pg-m2m-before.log",
+      "sha256": "50ee09ea784d0bef779f5f61a7f7050018bf34c6911d11f5deb2c9a172953752",
+      "observed_result": [
+        "Synthetic database: ct_foundation ; fsync: on",
+        "Found 1 test(s).",
+        "FAIL: test_actual_chain_removal_waits_until_its_prior_scope_and_history_commit (organizations.test_foundation_admin_postgres.FoundationHistoryPostgresTests.test_actual_chain_removal_waits_until_its_prior_scope_and_history_commit)",
+        "AssertionError: TimeoutError not raised",
+        "Ran 1 test in 5.594s",
+        "FAILED (failures=1)"
+      ]
+    },
+    "pre_correction_proposed_address": {
+      "stage": "working source before proposed-address validation",
+      "failures": 1,
+      "observed_defect": "approval and state clearing saved with302",
+      "log_filename": "foundation-review-address-before.log",
+      "sha256": "6a6f8f773c8f7c9d66de3d2ed623b6d5ec2f5ecae6ce302d850a68ff68b187ae",
+      "observed_result": [
+        "Synthetic database: ct_foundation ; fsync: on",
+        "Found 1 test(s).",
+        "FAIL: test_marketplace_approval_checks_the_proposed_address_in_the_same_form (organizations.test_foundation_admin.FoundationHistoryRouteTests.test_marketplace_approval_checks_the_proposed_address_in_the_same_form)",
+        "AssertionError: 302 != 200 : Couldn't retrieve content: Response code was 302 (expected 200)",
+        "Ran 1 test in 1.084s",
+        "FAILED (failures=1)"
+      ]
+    }
+  },
+  "acceptance_limits": [
+    "Coordinator must regenerate cumulative runtime-cycle ledger.",
+    "Canonical claim-response writer and ordinary organization API lane have separate source/evidence.",
+    "Exact-source hosted cumulative gates, final Full Senior Package Testing and owner/provider obligations remain required."
+  ]
+}
