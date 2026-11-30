@@ -533,7 +533,7 @@ jobs:
     name: iOS native acceptance
     if: ${{ inputs.platform != 'android' }}
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - name: Install macOS PDF runtime dependencies
         shell: bash
@@ -797,6 +797,34 @@ jobs:
           set -euo pipefail
           printf 'primary_key=%s\nmatched_key=%s\nexact_hit=%s\n' "$IOS_CACHE_PRIMARY_KEY" "$IOS_CACHE_MATCHED_KEY" "$IOS_CACHE_EXACT_HIT" | tee /tmp/ios-ccache-restore.txt
 
+      - name: Select and boot iOS acceptance simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for runtime in d.values() for x in runtime if "iPhone" in x["name"] and x.get("isAvailable", True)))')
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+
+      - name: Configure password manager on the acceptance simulator
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Maestro #3277: iOS can leave Save Password visible but absent from its hierarchy.
+          # Use the same runtime preference as Appium's simulator autoFillPasswords=false.
+          # This targets only the selected disposable simulator, before its first app launch.
+          # A bare command uses the device PATH. /usr/bin/defaults instead launches
+          # the macOS binary, whose Foundation library cannot load inside iOS.
+          if ! [[ "$SIM_UDID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
+            echo "A single simulator UUID is required for password preferences." >&2
+            exit 2
+          fi
+          xcrun simctl spawn "$SIM_UDID" defaults write com.apple.WebUI AutoFillPasswords '<integer>0</integer>'
+          IOS_ACCEPTANCE_AUTOFILL=$(xcrun simctl spawn "$SIM_UDID" defaults read com.apple.WebUI AutoFillPasswords)
+          printf 'simulator=%s\ncom.apple.WebUI.AutoFillPasswords=%s\n' "$SIM_UDID" "$IOS_ACCEPTANCE_AUTOFILL" | tee /tmp/ios-simulator-preferences.txt
+          test "$IOS_ACCEPTANCE_AUTOFILL" = "0"
+
       - name: Build native iOS system-share assertion runner
         shell: bash
         run: |
@@ -812,8 +840,12 @@ jobs:
         run: |
           set -euo pipefail
           cd frontend_mobile
-          # Expo SDK 54's Podfile enables React Native's ccache wrappers when USE_CCACHE=1.
-          # buildReactNativeFromSource stays true (static frameworks), so caching the C++ compile matters.
+          # The Podfile enables RN's wrappers; compiler tasks also need the process variable.
+          CCACHE_BINARY=$(command -v ccache)
+          test -x "$CCACHE_BINARY"
+          export CCACHE_BINARY
+          printf 'CCACHE_BINARY=%s\nCCACHE_DIR=%s\n' "$CCACHE_BINARY" "$CCACHE_DIR" | tee /tmp/ios-ccache-environment.txt
+          # Source compilation and the existing cache directory/size policy stay in use.
           ccache --max-size=5G
           ccache --zero-stats
           USE_CCACHE=1 CI=1 npx expo prebuild --platform ios --clean
@@ -839,10 +871,6 @@ jobs:
           test -n "$WORKSPACE"
           SCHEME="ChemistTasker"
           xcodebuild -workspace "$WORKSPACE" -list -json | python3 -c 'import json,sys; data=json.load(sys.stdin); assert "ChemistTasker" in data["workspace"]["schemes"], data["workspace"]["schemes"]'
-          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for runtime in d.values() for x in runtime if "iPhone" in x["name"] and x.get("isAvailable", True)))')
-          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$SIM_UDID" 2>/dev/null || true
-          xcrun simctl bootstatus "$SIM_UDID" -b
           # Retain the complete compiler output without making the job log unreadable.
           if xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-ios-derived ONLY_ACTIVE_ARCH=YES ARCHS=arm64 EXCLUDED_ARCHS=x86_64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build > /tmp/native-ios-build.log 2>&1; then
             tail -n 40 /tmp/native-ios-build.log
@@ -882,25 +910,6 @@ jobs:
         with:
           path: ~/.ccache-ios
           key: ${{ steps.ios_compile_cache.outputs.cache-primary-key }}
-
-      - name: Configure password manager on the acceptance simulator
-        timeout-minutes: 1
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Maestro #3277: iOS can leave Save Password visible but absent from its hierarchy.
-          # Use the same runtime preference as Appium's simulator autoFillPasswords=false.
-          # This targets only the selected disposable simulator, before its first app launch.
-          # A bare command uses the device PATH. /usr/bin/defaults instead launches
-          # the macOS binary, whose Foundation library cannot load inside iOS.
-          if ! [[ "$SIM_UDID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
-            echo "A single simulator UUID is required for password preferences." >&2
-            exit 2
-          fi
-          xcrun simctl spawn "$SIM_UDID" defaults write com.apple.WebUI AutoFillPasswords '<integer>0</integer>'
-          IOS_ACCEPTANCE_AUTOFILL=$(xcrun simctl spawn "$SIM_UDID" defaults read com.apple.WebUI AutoFillPasswords)
-          printf 'simulator=%s\ncom.apple.WebUI.AutoFillPasswords=%s\n' "$SIM_UDID" "$IOS_ACCEPTANCE_AUTOFILL" | tee /tmp/ios-simulator-preferences.txt
-          test "$IOS_ACCEPTANCE_AUTOFILL" = "0"
 
       - name: Install pinned Maestro
         shell: bash
@@ -1072,6 +1081,7 @@ jobs:
             /tmp/ios-simulator-preferences.txt
             /tmp/native-ios-build.log
             /tmp/ios-ccache-restore.txt
+            /tmp/ios-ccache-environment.txt
             /tmp/ios-ccache-stats.txt
             /tmp/native-share-acceptance.xcresult
             /tmp/native-share-build.log

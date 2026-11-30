@@ -53,9 +53,33 @@ The existing version-scoped RN patch now also includes the exact merged [upstrea
 
 The RN and Hermes versions, engine, architecture, JSI and CMake settings remain pinned. RN still selects `hermes-v260318099.0.5`; no dependency upgrade or alternate composite-build substitution is introduced. The complete source build, effective native flag and unchanged device journey remain required. Android will first be verified through the existing reusable acceptance workflow on an isolated branch, with an explicit immutable tested SHA, while the already-running iOS compile is preserved.
 
+## iOS runner follow-up after the actual 7872 result
+
+On `7872e84ac36740ce80b866b480738a661ff708b1`, [iOS job 141834469608](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46414752476/job/141834469608) successfully built and installed the arm64 Release app, including its embedded JavaScript, valid ad-hoc signature and embedded Keychain entitlement. The prebuild/compile step ran from 12:08:51 to 13:28:24 UTC, **79 minutes 33 seconds**. Cache save completed at 13:28:30. The following preference setup failed at 13:28:34 with **exit 134**; Maestro and the system-share test never ran. This was a setup failure, not a timeout or an observed application-journey failure.
+
+The downloaded [artifact 15382777452](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46414752476/artifacts/15382777452) is 4,994,910 bytes; its independently checked SHA-256 is `2198eea55e832d248e6d446aa026aa15e112588369e4bd02d932d79f4871700f`. It retains the full compiler log and cache receipts. All eleven non-native workflows also passed on this source; their exact results remain in PR #280.
+
+### Guest executable and early setup
+
+The failing direct `simctl spawn` command launched host `/usr/bin/defaults`. Its dynamic loader requested macOS `Foundation.framework/Versions/C/Foundation` inside the iOS 26.4 runtime and aborted. The pinned Appium [native spawn helper](https://github.com/appium/appium-ios-simulator/blob/7f0e5d4535fdab30351cda5eef363c76118357b9/lib/native/spawn.ts) documents that its absolute paths are rebased and confined to the simulator runtime by its adapter. Copying that absolute path to raw `simctl` omitted this behavior.
+
+Both raw commands now use bare `defaults`, matching Appium's [direct-CLI predecessor](https://github.com/appium/appium-ios-simulator/blob/f104016afea238b138054d7c9b868dfbec77be72/lib/extensions/settings.ts). The selected UUID, `com.apple.WebUI` key, integer-zero serialization, one-minute setup bound and exact `0` readback remain in place. The same existing simulator selection and boot commands now run before the native build, followed immediately by the guarded preference step. The selected UUID is exported once and reused for compilation, installation, Maestro and XCTest. A setup failure is therefore reported before the long app compilation.
+
+### Compiler-cache process environment
+
+The successful cache actions restored only **16,793 bytes** and saved **17,739 bytes**. The statistics file contained no compile-call, hit or miss counters. The full compiler log nevertheless records 2,333 calls through RN's compiler wrappers. Its 59 visible `CCACHE_BINARY` exports belong to phase scripts and do not establish the compiler processes' environment.
+
+RN's exact [compiler wrapper](https://github.com/react/react-native/blob/v0.88.1/packages/react-native/scripts/xcode/ccache-clang.sh) executes `exec $CCACHE_BINARY clang "$@"`; an empty binary variable silently selects Clang directly. The [upstream Swift Build environment path](https://github.com/swiftlang/swift-build/blob/d417bbcdd46bcd5afb99cc810b3d769d3e7f922f/Sources/SWBBuildSystem/BuildOperation.swift) and [llbuild inheritance](https://github.com/swiftlang/swift-llbuild/blob/73e0facdedfd63542380d89dd5bc7e0179557f45/lib/Basic/LaneBasedExecutionQueue.cpp) support explicitly exporting the installed binary from the calling process. The compile shell now resolves, checks and exports `CCACHE_BINARY`, and retains its value with the existing `CCACHE_DIR` in `/tmp/ios-ccache-environment.txt`. Cache keys, directory, size policy, compiler wrappers and source-build settings are retained.
+
+This is a source-supported correction; public Swift Build code is not claimed to be byte-identical to Xcode's bundled engine. The previous data does not directly record the compiler's resolved environment. Actual cache activity must be demonstrated by the next hosted compilation. A cold cache can have zero hits; no compiler-cache activity cannot be described as successful caching. No speed improvement is assumed.
+
+### Overall job budget
+
+The observed pre-test work consumed **85 minutes 23 seconds** of the old 90-minute job budget, leaving **4 minutes 37 seconds**, less than one existing 300-second driver-start allowance. The overall iOS job budget is now **120 minutes**, which leaves 34 minutes 37 seconds at that observed pre-test cost. This changes only the overall runner budget. The original driver, initial/action waits and 90-second XCTest allowance remain unchanged; the failed preference setup is not relabeled as a budget failure.
+
 ## Validation and source limits
 
-The local executor became unavailable after the earlier publication and clean-worktree verification. This correction was prepared from immutable published source using Git objects, independently reviewed, and must be executed in the normal hosted gates. There is no new local-equivalent commit or local-test claim.
+The initial native corrections and Hermes backport were prepared from immutable published source while the local executor was unavailable. After restoration, a clean direct checkout confirmed the exact published source. Concurrent publication advanced the product through the verified Hermes correction and the guest-command/UUID guard commits to `d6aa90bb18f7f164b5e96a4db85203d80be6f9a6`. This follow-up continues from that exact head, preserving its explicit UUID rejection and four preference-boundary tests. Its 21 existing native-configuration checks passed; all 14 original embedded heredocs are byte-identical; YAML and literal iOS Bash steps parse; and `git diff --check` passed. These source checks do not establish simulator or compiler-cache runtime behavior. A bounded simulator/cache probe and the complete final published-head gates remain required. No rewritten local-equivalent mapping or future hosted pass is claimed.
 
 Required new-source evidence remains: all registered configuration/behavior checks, patch-package installation, native source compilation, actual Android flag observation, actual iOS preference readback, and both complete device journeys including invoice and system share. Identical backend/shared/web trees and previous passes establish scope, not a substitute acceptance result for this new head.
 
