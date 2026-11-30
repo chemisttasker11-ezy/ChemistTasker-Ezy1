@@ -1,3 +1,4 @@
+import MembershipRemovalDialog from "@/features/workforce/MembershipRemovalDialog";
 // Locum Manager - Mobile
 // Manages locum/casual pharmacy staff (LOCUM, SHIFT_HERO employment types)
 
@@ -27,7 +28,6 @@ import {
     coerceRole,
     coerceWorkType,
     createMembershipInviteLinkService,
-    deleteMembershipService,
     bulkInviteMembersService,
 } from '@chemisttasker/shared-core';
 import {
@@ -182,7 +182,7 @@ export default function LocumManager({
     const [linkSubmitting, setLinkSubmitting] = useState(false);
 
     const [confirmRemove, setConfirmRemove] = useState<Locum | null>(null);
-    const [deleteLoadingId, setDeleteLoadingId] = useState<string | number | null>(null);
+
 
     const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
     const [inviteQr, setInviteQr] = useState<{ token: string; origin: string } | null>(null);
@@ -436,23 +436,6 @@ export default function LocumManager({
         setLinkOpen(false);
     };
 
-    const handleRemoveMembership = async (id: string | number) => {
-        if (!id) return;
-        setDeleteLoadingId(id);
-        try {
-            await deleteMembershipService(String(id), 'keep');
-            setToast({ message: 'Locum removed', severity: 'success' });
-            onMembershipsChanged();
-        } catch (error: any) {
-            setToast({
-                message: error?.response?.data?.detail || 'Failed to remove',
-                severity: 'error',
-            });
-        } finally {
-            setDeleteLoadingId(null);
-            setConfirmRemove(null);
-        }
-    };
 
     const renderLocumItem = useCallback(
         ({ item }: { item: Locum }) => (
@@ -482,7 +465,6 @@ export default function LocumManager({
                         iconColor={surfaceTokens.error}
                         size={20}
                         onPress={() => setConfirmRemove(item)}
-                        disabled={deleteLoadingId === item.id}
                         style={styles.deleteButton}
                     />
                     <View style={styles.cardActions}>
@@ -501,7 +483,7 @@ export default function LocumManager({
                 </Card.Content>
             </Card>
         ),
-        [deleteLoadingId, messagingMemberId, onMessageMember]
+        [messagingMemberId, onMessageMember]
     );
 
     return (
@@ -777,38 +759,7 @@ export default function LocumManager({
                     </ScrollView>
                 </Modal>
 
-                <Modal
-                    visible={!!confirmRemove}
-                    onDismiss={() => !deleteLoadingId && setConfirmRemove(null)}
-                    contentContainerStyle={styles.modal}
-                >
-                    <Text style={styles.modalTitle}>Remove Locum</Text>
-                    <Text>
-                        {confirmRemove
-                            ? `Remove ${confirmRemove.name} from this pharmacy? Confirmed bookings stay in place. To cancel or reassign any, review confirmed shifts first.`
-                            : "This action can't be undone."}
-                    </Text>
-                    <View style={styles.modalActions}>
-                        <Button
-                            mode="outlined"
-                            onPress={() => setConfirmRemove(null)}
-                            disabled={!!deleteLoadingId}
-                            style={styles.modalActionButton}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            mode="contained"
-                            buttonColor={surfaceTokens.error}
-                            onPress={() => confirmRemove && handleRemoveMembership(confirmRemove.id)}
-                            loading={deleteLoadingId === confirmRemove?.id}
-                            disabled={!!deleteLoadingId}
-                            style={styles.modalActionButton}
-                        >
-                            {deleteLoadingId === confirmRemove?.id ? 'Removing...' : 'Delete'}
-                        </Button>
-                    </View>
-                </Modal>
+                {confirmRemove && <MembershipRemovalDialog membershipId={confirmRemove.id} pharmacyId={pharmacyId} name={confirmRemove.name} onClose={() => setConfirmRemove(null)} onRemoved={() => { setConfirmRemove(null); setToast({ message: "Membership removed; reviewed work retained.", severity: "success" }); onMembershipsChanged(); }} />}
             </Portal>
 
             <Snackbar

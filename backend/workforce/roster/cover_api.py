@@ -17,7 +17,8 @@ class RosterCoverVacancyView(APIView):
             return Response({'error': 'Review the exact shift and choose its cover audience.'}, status=status.HTTP_400_BAD_REQUEST)
         try:
             vacancy = open_roster_cover(
-                request.user, payload['assignment_id'], visibility=payload['visibility'],
+                request.user, payload['assignment_id'],
+                visibility=None if payload['visibility'] == 'FULL_PART_TIME' else payload['visibility'],
                 fixed_rate=payload.get('fixed_rate'),
                 expected_start_at=payload['expected_start_at'], expected_end_at=payload['expected_end_at'],
             )

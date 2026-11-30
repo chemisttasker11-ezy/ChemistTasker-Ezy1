@@ -40,7 +40,7 @@ from memberships.invites import (
     direct_application_category, direct_invite_expired, expired_invite_from_token,
 )
 from memberships.member_management import (
-    CHANGE_DENIED, ConfirmedBookingsNeedDecision, lock_membership_for_change, remove_member,
+    CHANGE_DENIED, ConfirmedBookingsNeedDecision, MemberRemovalNeedsReview, lock_membership_for_change, remove_member,
 )
 from memberships.notifications import (  # noqa: F401  (historical import path of the notification helpers)
     _format_membership_person,
@@ -102,7 +102,12 @@ class MembershipViewSet(viewsets.ModelViewSet):
                 self.get_object(),
                 removed_by=request.user,
                 keep_confirmed_bookings=request.query_params.get("confirmed_bookings") == "keep",
+                removal_review=request.query_params.get("removal_review"),
             )
+        except MemberRemovalNeedsReview as review:
+            return Response({'code': 'member_removal_needs_review',
+                'detail': 'Review the current assignments, choose cover if needed, and explicitly keep the remaining work before removing this member.',
+                'impact': review.impact}, status=status.HTTP_409_CONFLICT)
         except ConfirmedBookingsNeedDecision as undecided:
             return Response({
                 "code": "confirmed_bookings_need_decision",
@@ -110,6 +115,10 @@ class MembershipViewSet(viewsets.ModelViewSet):
                 "bookings": undecided.bookings,
             }, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['get'], url_path='removal-impact')
+    def removal_impact(self, request, pk=None):
+        return Response(employment_services().membership_removal_impact(self.get_object(), actor=request.user))
 
     def _create_membership_invite(self, data, inviter):
         """Historical entry point: owned by memberships.invites."""

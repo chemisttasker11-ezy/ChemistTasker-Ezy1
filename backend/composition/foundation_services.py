@@ -29,7 +29,7 @@ from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import unfilled_reminders
 from talent import account_cleanup, availability_review
-from workforce import award_rates, employment_lifecycle, membership_services, permissions as workforce_permissions
+from workforce import award_rates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
@@ -112,6 +112,7 @@ def configure_foundation_services():
         classification_options=_live(award_rates, 'classification_options'),
         resolve_award_schedule=_live(award_rates, 'resolve_award_schedule'),
         future_confirmed_bookings=_live(pharmacy_changes, 'pharmacy_booking_impact'),
+        membership_removal_impact=_live(member_removal, 'membership_removal_impact'),
     ))
     configure_verification_features(VerificationFeatures(
         shift_refusal_type=lambda: access.ShiftActionRefused,

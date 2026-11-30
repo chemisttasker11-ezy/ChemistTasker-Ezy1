@@ -195,6 +195,7 @@ def serialize_workspace(pharmacy, week_start: date):
         "validated_revision": state.validated_revision if state else None,
         "validation": validation,
         "grid": grid,
+        "removed_member_work": grid["removed_member_work"],
         "coverage_view": coverage,
         "summary": {
             "staff_count": len({a.user_id for a in roster_assignments}),

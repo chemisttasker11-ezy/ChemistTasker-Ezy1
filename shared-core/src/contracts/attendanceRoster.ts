@@ -1,4 +1,5 @@
 import type { JsonValue } from './publicContent';
+import type { MemberRemovalAssignment } from './workforce';
 
 export interface AttendanceWorkerStatus {
   has_active_session: boolean;
@@ -167,6 +168,7 @@ export interface RosterPeriod {
   total_assignments: number;
   created: boolean;
   assignments: RosterGridAssignment[];
+  removed_member_work?: MemberRemovalAssignment[];
   vacant_slots: RosterGridSlot[];
   staff_view: RosterStaffSummary[];
   stacked_view: RosterStackedDay[];

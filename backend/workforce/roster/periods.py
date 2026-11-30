@@ -69,6 +69,8 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
         .order_by("slot_date", "slot__start_time")
     )
     assignments_list = list(assignments_qs)
+    from workforce.member_removal import removed_member_roster_work
+    removed_member_work = removed_member_roster_work(pharmacy, assignments_list)
     occurrence_by_id = {row.pk: assignment_occurrence(row, pharmacy) for row in assignments_list}
 
     occupied = set(
@@ -229,6 +231,7 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
 
     return {
         "assignments": assignments_data,
+        "removed_member_work": removed_member_work,
         "vacant_slots": vacant_data,
         "staff_view": staff_view,
         "stacked_view": stacked_view,

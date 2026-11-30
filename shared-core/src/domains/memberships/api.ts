@@ -1,6 +1,7 @@
 import type { MembershipApplicationApi } from '../../types';
 import type { MembershipRecordApi, MembershipInviteLinkApi } from '../../contracts/membershipRecords';
 import type { Collection } from '../../contracts/common';
+import type { MembershipRemovalImpact } from '../../contracts/workforce';
 /** Domain-owned operations extracted from the established shared API. */
 import { fetchApi } from '../../transport/application';
 import { buildQuery, camelCaseKeysDeep, fetchAllPages } from '../../utils/serialization';
@@ -27,12 +28,15 @@ export async function bulkInviteMembersService(payload: unknown) {
     const data = await bulkInviteMembers(payload);
     return data;
 }
-export function deleteMembership(id: number | string, confirmedBookings?: 'keep') {
-    const query = confirmedBookings === 'keep' ? '?confirmed_bookings=keep' : '';
+export function getMembershipRemovalImpact(id: number | string) {
+    return fetchApi<MembershipRemovalImpact>(`/memberships/${id}/removal-impact/`);
+}
+export function deleteMembership(id: number | string, confirmedBookings?: 'keep', removalReview?: string) {
+    const query = buildQuery({ confirmed_bookings: confirmedBookings, removal_review: removalReview });
     return fetchApi(`/memberships/${id}/${query}`, { method: 'DELETE' });
 }
-export async function deleteMembershipService(membershipId: number | string, confirmedBookings?: 'keep') {
-    await deleteMembership(membershipId, confirmedBookings);
+export async function deleteMembershipService(membershipId: number | string, confirmedBookings?: 'keep', removalReview?: string) {
+    await deleteMembership(membershipId, confirmedBookings, removalReview);
 }
 export function getMembershipInviteLinks(params?: Record<string, unknown>) {
     const query = buildQuery(params);

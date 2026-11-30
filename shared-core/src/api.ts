@@ -239,6 +239,7 @@ export {
   bulkInviteMembers,
   bulkInviteMembersService,
   deleteMembership,
+  getMembershipRemovalImpact,
   deleteMembershipService,
   getMembershipInviteLinks,
   createMembershipInviteLink,

@@ -216,6 +216,7 @@
   "bulkInviteMembers": "domains/memberships/api.ts",
   "bulkInviteMembersService": "domains/memberships/api.ts",
   "deleteMembership": "domains/memberships/api.ts",
+  "getMembershipRemovalImpact": "domains/memberships/api.ts",
   "deleteMembershipService": "domains/memberships/api.ts",
   "getMembershipInviteLinks": "domains/memberships/api.ts",
   "createMembershipInviteLink": "domains/memberships/api.ts",

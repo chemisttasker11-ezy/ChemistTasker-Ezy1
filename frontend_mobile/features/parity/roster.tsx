@@ -9,6 +9,7 @@ import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, Metri
 import { asArray, dateFromIso, dateLabel, errorMessage, isoDate, idempotencyKey, replaceUnderscore, startOfWeek, toNumber } from './utils';
 import { BrandLoader } from '@/components/ui';
 import { TeamCover } from '@/features/workforce/TeamCover';
+import MemberWorkReview from '@/features/workforce/MemberWorkReview';
 
 type RosterScreen =
   | 'workspace'
@@ -450,6 +451,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
         { label:'Assignments',value:period?.total_assignments ?? assignments.length },
         { label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success' },
       ]} />
+      {!!period?.removed_member_work?.length && <Section title="Review work for members who have left">
+        <Text>These assignments were retained when membership access ended. Review them and open cover where needed.</Text>
+        <MemberWorkReview rows={period.removed_member_work} onSaved={load} />
+      </Section>}
       {screen === 'staff' ? <Section title="Staff allocation">
         {(grouped as any[]).length ? (grouped as any[]).map((group:any,index:number)=><Card key={index} mode="outlined"><Card.Content style={{gap:8}}><Text variant="titleSmall">{group.label}</Text>{group.rows.map((row:any,i:number)=><View key={i} style={{gap:4}}><Text variant="bodySmall" style={{color:palette.muted}}>{slotSummary(row)} · {replaceUnderscore(row.role || row.role_needed || '')}</Text>{renderShiftActions(row)}</View>)}</Card.Content></Card>) : <EmptyState title="No assignments" body="Create roster shifts or assign workers to this week." />}
       </Section> : <Section title={screen === 'calendar' ? 'Week schedule' : 'Roster assignments'}>

@@ -64,6 +64,7 @@ export interface WorkforceRosterWorkspace {
   };
   grid: unknown;
   coverage_view: WorkforceCoverageRow[];
+  removed_member_work?: MemberRemovalAssignment[];
   summary: { staff_count: number; shift_count: number; vacancy_count: number; coverage_shortfalls: number };
 }
 
@@ -215,6 +216,23 @@ export interface LeaveAffectedAssignment {
   role?: string;
   cover_audiences?: string[];
   cover_vacancy?: { id: number; status: 'OPEN' | 'FILLED'; shift_id: number; audience: string } | null;
+}
+
+export interface MemberRemovalAssignment extends LeaveAffectedAssignment {
+  worker_id: number;
+  worker_name: string;
+  kind: 'INTERNAL_ROSTER' | 'BOOKING';
+  needs_unpublish: boolean;
+}
+
+export interface MembershipRemovalImpact {
+  membership_id: number;
+  pharmacy_id: number | null;
+  worker_id: number;
+  assignments: MemberRemovalAssignment[];
+  confirmed_bookings: Array<{ shift_id: number; date: string }>;
+  review_token: string;
+  roster_url: string | null;
 }
 
 export interface RosterCoverCommand {
