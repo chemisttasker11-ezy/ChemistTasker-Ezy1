@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, grill/orchestra-package-b-candidate]
   schedule:
     - cron: "31 18 * * 1"
 
@@ -27,7 +27,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+
+      - name: Record exact tested commit
+        run: git rev-parse HEAD
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@3ea06614dafe36dec890db3446326e0d40ce53d4 # v3

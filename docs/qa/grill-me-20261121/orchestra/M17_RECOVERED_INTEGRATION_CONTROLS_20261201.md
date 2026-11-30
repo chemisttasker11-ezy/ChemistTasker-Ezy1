@@ -63,3 +63,10 @@ installed browser path, operating-system dependencies and container user's
 permissions. They do not query a real practitioner or establish live-register
 acceptance. Hosted execution remains required; the local environment could not
 download the official browser archive because its CDN returned 403.
+
+Full Senior Package Testing also requires CodeQL analysis. Its existing workflow
+previously ran only for PRs targeting `main`, so the stacked Package C PR was
+outside its trigger. The workflow now includes C's actual B base branch and
+checks out and records the PR head explicitly. Both existing languages, findings
+reporting and SARIF retention remain unchanged. This enables the required
+analysis; it is not a claim that a queued or successful workflow has no findings.
