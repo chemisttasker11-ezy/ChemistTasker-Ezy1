@@ -187,7 +187,7 @@ export const PublicLevelView: React.FC<PublicLevelViewProps> = ({
 
                     <CandidateColumn
                         title="Interested"
-                        helper="Applied at the posted rate."
+                        helper="Applied at the posted rate. Earliest applicants first."
                         tone="cyan"
                         icon={<UserCheck />}
                         count={slotInterestsFiltered.length}

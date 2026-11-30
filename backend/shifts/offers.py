@@ -89,7 +89,9 @@ class ShiftInterestViewSet(viewsets.ModelViewSet):
             else:
                 qs = qs.filter(user=self.request.user)
 
-        return qs
+        # The pharmacy's applicant queue is oldest first on every page. A stable
+        # tie-breaker also covers interests created together for multiple slots.
+        return qs.order_by('expressed_at', 'pk')
 
     # Add a custom list method to ensure a 200 OK with content
     def list(self, request, *args, **kwargs):

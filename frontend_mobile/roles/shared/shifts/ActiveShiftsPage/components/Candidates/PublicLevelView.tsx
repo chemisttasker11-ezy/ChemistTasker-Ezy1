@@ -252,7 +252,7 @@ export default function PublicLevelView({
                     tone="cyan"
                     emptyTitle="No platform applicants yet."
                     emptySubtitle="When verified professionals apply, they will appear here."
-                    description="Applied at the posted rate."
+                    description="Applied at the posted rate. Earliest applicants first."
                 >
                     {slotInterestsFiltered.map((interest) => {
                         const isRevealing = revealingInterestId === interest.id;

@@ -356,8 +356,8 @@ export async function fetchPosterShiftDetailService(shiftId: number | string) {
     return mapShift(data);
 }
 export async function fetchShiftInterests(filters?: Record<string, unknown>) {
-    const data = await getShiftInterests(toInterestParams(filters));
-    return asList(data).map(mapShiftInterest);
+    const rows = await fetchAllPages(page => getShiftInterests({ ...toInterestParams(filters), page }));
+    return rows.map(mapShiftInterest);
 }
 export async function fetchShiftRejections(filters?: Record<string, unknown>) {
     const data = await getShiftRejections(toInterestParams(filters));

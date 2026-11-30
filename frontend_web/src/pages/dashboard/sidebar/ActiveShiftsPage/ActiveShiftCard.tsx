@@ -674,7 +674,12 @@ export default function ActiveShiftCard({
 
                         <Divider />
 
-                        {currentTabData.loading ? candidatesLoading : selectedLevel === PUBLIC_LEVEL_KEY ? (
+                        {currentTabData.loading ? candidatesLoading : currentTabData.error ? (
+                            <Stack role="alert" spacing={1}>
+                                <Typography>{currentTabData.error}</Typography>
+                                <Button onClick={() => void loadTabDataForShift(shift, selectedLevel)}>Try again</Button>
+                            </Stack>
+                        ) : selectedLevel === PUBLIC_LEVEL_KEY ? (
                             <>
                                 {counterOffersLoading || !counterOffersLoaded ? candidatesLoading : (
                                     <PublicLevelView
