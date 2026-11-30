@@ -1538,6 +1538,12 @@
           "kind": "delayed"
         },
         {
+          "path": "shifts/serialization/worker_requests.py",
+          "line": 98,
+          "import": "workforce.roster.worker_actions",
+          "kind": "delayed"
+        },
+        {
           "path": "shifts/worker_requests.py",
           "line": 242,
           "import": "workforce.roster.worker_actions",
@@ -1910,6 +1916,18 @@
           "kind": "module"
         },
         {
+          "path": "workforce/roster/team_cover.py",
+          "line": 18,
+          "import": "shifts.engagement",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/roster/team_cover.py",
+          "line": 19,
+          "import": "shifts.models",
+          "kind": "module"
+        },
+        {
           "path": "workforce/roster/v2_views.py",
           "line": 4,
           "import": "shifts.models",
@@ -2108,6 +2126,24 @@
           "kind": "delayed"
         },
         {
+          "path": "workforce/roster/team_cover.py",
+          "line": 122,
+          "import": "shifts.access",
+          "kind": "delayed"
+        },
+        {
+          "path": "workforce/roster/team_cover.py",
+          "line": 134,
+          "import": "shifts.events",
+          "kind": "delayed"
+        },
+        {
+          "path": "workforce/roster/team_cover.py",
+          "line": 285,
+          "import": "shifts.access",
+          "kind": "delayed"
+        },
+        {
           "path": "workforce/roster/v2_views.py",
           "line": 203,
           "import": "shifts.models",
@@ -2133,13 +2169,13 @@
         },
         {
           "path": "workforce/roster/worker_actions.py",
-          "line": 59,
+          "line": 62,
           "import": "shifts.assignment",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/worker_actions.py",
-          "line": 70,
+          "line": 73,
           "import": "shifts.engagement",
           "kind": "delayed"
         }
