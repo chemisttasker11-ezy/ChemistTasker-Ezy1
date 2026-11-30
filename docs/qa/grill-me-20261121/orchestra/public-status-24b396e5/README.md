@@ -1,7 +1,7 @@
 # Public CI metadata — 24b396e5
 
-Observed **1 December 2026, 9:30 AM Brisbane**. This index contains only public GitHub repository,
-commit, pull-request and Actions-run API metadata. It does not contain job logs,
+Observed **1 December 2026, 9:49 AM Brisbane**. This index contains only public GitHub repository,
+commit, pull-request and Actions-run API metadata. It contains no job logs,
 downloaded artifacts, internal review receipts or findings derived from them.
 
 ## Candidate identity
@@ -11,12 +11,14 @@ downloaded artifacts, internal review receipts or findings derived from them.
 - Product tree: `b47c3ca4efe7d515868c1e1a4c12582beda08562`.
 - Parent: `49ce387525fd50bcb9a1db59c856c8957dd02f7d`.
 - [PR 281](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/281): open; draft `true`; merged `false`.
-- PR merge `c2559a612e323ba66041d3c33e36ebbd8243650b` has the same tree and ordered parents `f3496d2f0acd4ef89edf6661ce0cbeff53a5a982` / `24b396e5eab11dc514edbdabf02000242ece462b`.
+- This candidate's synthetic merge `c2559a612e323ba66041d3c33e36ebbd8243650b` has the same tree and ordered parents `f3496d2f0acd4ef89edf6661ce0cbeff53a5a982` / `24b396e5eab11dc514edbdabf02000242ece462b`.
+
+This is an earlier candidate. The current PR head is `823eef17c923f11494e24af638bfaf00ff2a4988`; its results are separate.
 
 ## Actions conclusions
 
-Thirteen main workflow runs identify the candidate SHA. At this snapshot:
-**2 failure, 1 in progress or waiting, 10 success**.
+Thirteen main workflow runs identify this candidate SHA. At this snapshot:
+**3 failure, 10 success**.
 
 | Workflow | Run | API status/conclusion | Attempt |
 | --- | --- | --- | --- |
@@ -29,7 +31,7 @@ Thirteen main workflow runs identify the candidate SHA. At this snapshot:
 | Fixed Candidate Recovery Acceptance | [46528492093](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492093) | success | 1 |
 | Frontend E2E Manual Verification | [46528492295](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492295) | success | 1 |
 | Frontend Static and Mobile Lint | [46528492107](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492107) | success | 1 |
-| Full Isolated QA | [46528492127](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492127) | in_progress | 1 |
+| Full Isolated QA | [46528492127](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492127) | failure | 1 |
 | Public Repository Security | [46528492122](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492122) | success | 1 |
 | Serializer Decomposition Contracts | [46528492236](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492236) | success | 1 |
 | Shared Core Consolidation | [46528492321](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492321) | failure | 1 |

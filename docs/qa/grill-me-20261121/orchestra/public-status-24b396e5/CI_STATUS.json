@@ -1,12 +1,23 @@
 {
-  "record_kind": "Public GitHub metadata status index only",
-  "data_origin": "Repository, commit, pull request and Actions run API metadata; excludes job log content, downloaded artifacts and internal review receipts.",
-  "observed_at_utc": "2026-11-30 23:30:51 UTC",
+  "record_kind": "public_ci_status_index",
+  "data_origin": "Public GitHub repository, Git data, pull-request and Actions-run API metadata only.",
+  "observed_at_utc": "2026-11-30 23:49:16 UTC",
   "repository": {
     "full_name": "chemisttasker11-ezy/ChemistTasker-Ezy1",
     "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1",
-    "visibility": "public"
+    "visibility": "public",
+    "owner_type": "User"
   },
+  "pull_request": {
+    "number": 281,
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/281",
+    "state": "open",
+    "draft": true,
+    "head_sha": "823eef17c923f11494e24af638bfaf00ff2a4988",
+    "base_sha": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
+    "merged": false
+  },
+  "acceptance_limit": "Workflow conclusions alone do not establish individual test results, artifact review or full release acceptance.",
   "candidate": {
     "commit": "24b396e5eab11dc514edbdabf02000242ece462b",
     "tree": "b47c3ca4efe7d515868c1e1a4c12582beda08562",
@@ -14,15 +25,6 @@
       "49ce387525fd50bcb9a1db59c856c8957dd02f7d"
     ],
     "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/24b396e5eab11dc514edbdabf02000242ece462b"
-  },
-  "pull_request": {
-    "number": 281,
-    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/281",
-    "head_sha": "24b396e5eab11dc514edbdabf02000242ece462b",
-    "base_sha": "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982",
-    "draft": true,
-    "state": "open",
-    "merged": false
   },
   "merge_commit": {
     "sha": "c2559a612e323ba66041d3c33e36ebbd8243650b",
@@ -118,18 +120,6 @@
       "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492295"
     },
     {
-      "id": 46528492127,
-      "name": "Full Isolated QA",
-      "event": "pull_request",
-      "head_sha": "24b396e5eab11dc514edbdabf02000242ece462b",
-      "run_attempt": 1,
-      "status": "in_progress",
-      "conclusion": null,
-      "created_at": "2026-11-30T22:34:51Z",
-      "updated_at": "2026-11-30T22:35:57Z",
-      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492127"
-    },
-    {
       "id": 46528492348,
       "name": "AHPRA Provider Runtime",
       "event": "pull_request",
@@ -188,6 +178,18 @@
       "created_at": "2026-11-30T22:34:51Z",
       "updated_at": "2026-11-30T23:27:50Z",
       "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492504"
+    },
+    {
+      "id": 46528492127,
+      "name": "Full Isolated QA",
+      "event": "pull_request",
+      "head_sha": "24b396e5eab11dc514edbdabf02000242ece462b",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-11-30T22:34:51Z",
+      "updated_at": "2026-11-30T23:40:36Z",
+      "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528492127"
     }
   ],
   "supplementary_run": {
@@ -201,6 +203,5 @@
     "created_at": "2026-11-30T22:36:24Z",
     "updated_at": "2026-11-30T22:38:10Z",
     "html_url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46528752456"
-  },
-  "acceptance_limit": "Workflow conclusions alone do not establish test coverage, artifact review or full release acceptance."
+  }
 }
