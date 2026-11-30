@@ -327,7 +327,8 @@ class AccountLifecycleParticipationTests(LifecycleTestBindings, TestCase):
     def test_signed_referee_submission_is_revoked_when_candidate_pauses_or_requests_deletion(self):
         from onboarding.models import RefereeResponse
         user = make_user('PHARMACIST')
-        profile = PharmacistOnboarding.objects.create(user=user, referee1_email='synthetic@example.test')
+        profile = PharmacistOnboarding.objects.create(user=user, referee1_email='synthetic@example.test',
+                                                      referee1_last_sent=timezone.now())
         token = TimestampSigner().sign(f'pharmacistonboarding:{profile.pk}:1')
         for state in ('PAUSED', 'DELETION_PENDING'):
             AccountLifecycle.objects.update_or_create(user=user, defaults={'state': state})

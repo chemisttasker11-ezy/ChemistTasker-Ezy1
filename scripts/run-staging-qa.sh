@@ -299,6 +299,9 @@ docker run --rm \
     billing.test_cancellation_finance \
     memberships.test_account_lifecycle_fences \
     onboarding.test_account_erasure_fences \
+    onboarding.test_admin_erasure_postgres \
+    onboarding.test_referee_requests \
+    onboarding.test_referee_recipient_postgres \
     onboarding.test_provider_configuration \
     organizations.test_authority_mutation_postgres \
     organizations.test_admin_authority \
@@ -319,6 +322,10 @@ docker run --rm \
     support.test_domain_history \
     support.test_domain_history_postgres \
     users.test_account_lifecycle \
+    users.test_contact_erasure \
+    users.test_composed_account_erasure \
+    users.test_private_write_erasure_postgres \
+    notifications.test_account_erasure_postgres \
     users.test_calendar_logout \
     worker_finance.test_cancellation_access \
     core.test_package_c_composition \

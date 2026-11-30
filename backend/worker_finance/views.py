@@ -29,7 +29,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from django.apps import apps
 Invoice = apps.get_model('invoicing', 'Invoice')
-Notification = apps.get_model('notifications', 'Notification')
+from notifications.services import notify_users
 from .calculations import CalculationError, expense_gst_credit, shift_hours, ZERO
 from .models import Customer, CatalogueItem, InvoiceReviewRequest, Expense, Receipt, Delivery, Payment
 from .delivery import reserve_delivery, preparation_failed, begin_delivery, delivery_uncertain, finish_delivery
@@ -70,6 +70,7 @@ class OwnedViewSet(PrivateFinanceMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         try:
             with transaction.atomic():
+                self.request.user = lock_payment_actor(self.request.user)
                 serializer.save(owner=self.request.user)
         except IntegrityError as exc:
             raise ValidationError('A record with this identifier already exists.') from exc
@@ -78,6 +79,9 @@ class OwnedViewSet(PrivateFinanceMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer):
         try:
             with transaction.atomic():
+                self.request.user = lock_payment_actor(self.request.user)
+                serializer.instance = get_object_or_404(self.get_queryset().select_for_update(),
+                                                        pk=serializer.instance.pk)
                 serializer.save()
         except IntegrityError as exc:
             raise ValidationError('A record with this identifier already exists.') from exc
@@ -92,7 +96,9 @@ class CustomerViewSet(OwnedViewSet):
 
     @action(detail=True, methods=['post'], throttle_classes=[LookupThrottle])
     def lookup_abn(self, request, pk=None):
-        customer = self.get_object()
+        with transaction.atomic():
+            request.user = lock_payment_actor(request.user)
+            customer = self.get_object()
         if not customer.abn:
             raise ValidationError('Save a valid ABN first.')
         # Reuse the existing ABR checker; do not build a second lookup service.
@@ -108,12 +114,15 @@ class CustomerViewSet(OwnedViewSet):
         allowed = ('entity_name', 'entity_type', 'abn_status', 'abn_gst_registered', 'abn_gst_from', 'abn_gst_to')
         result = json_safe({key: parsed.get(key) for key in allowed})
         result['entity_name'] = result.get('entity_name') or legal_name
-        # An in-flight lookup must not verify a subsequently edited ABN.
-        changed = self.get_queryset().filter(pk=customer.pk, abn=customer.abn).update(
-            abn_result=result, abn_checked_at=timezone.now())
-        if not changed:
-            raise ValidationError('The ABN changed during lookup. Run the check again.')
-        customer.refresh_from_db()
+        # Provider work is outside identity locks. Recheck account and ABN after
+        # the wait before persisting a result into a retained financial contact.
+        with transaction.atomic():
+            request.user = lock_payment_actor(request.user)
+            changed = self.get_queryset().filter(pk=customer.pk, abn=customer.abn).update(
+                abn_result=result, abn_checked_at=timezone.now())
+            if not changed:
+                raise ValidationError('The ABN changed during lookup. Run the check again.')
+            customer.refresh_from_db()
         return Response(self.get_serializer(customer).data)
 
 
@@ -122,7 +131,9 @@ class ItemViewSet(OwnedViewSet):
     serializer_class = ItemSerializer
 
     @action(detail=False, methods=['post'])
+    @transaction.atomic
     def seed(self, request):
+        request.user = lock_payment_actor(request.user)
         defaults = [('LABOUR', 'Professional services', 'ProfessionalServices', 'Hours', True),
                     ('TRAVEL', 'Transportation', 'Transportation', 'Kilometres', False),
                     ('STAY', 'Accommodation', 'Accommodation', 'Nights', False),
@@ -482,9 +493,8 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
             record.last_reviewed_at = timezone.now()
             record.save(update_fields=['review_status', 'last_review_note', 'last_reviewed_at', 'updated_at'])
             record_revision_state(record)
-            Notification.objects.create(
-                user=record.user,
-                type='alert',
+            notify_users(
+                [record.user_id], notification_type='alert', deliver=False,
                 title=f'Revision requested for INV-{record.pk:06d}',
                 body=note,
                 action_url='/dashboard/invoices',
@@ -516,9 +526,8 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
                 resolved_by_version=record.version,
             )
             record_revision_state(record)
-            Notification.objects.create(
-                user=record.user,
-                type='alert',
+            notify_users(
+                [record.user_id], notification_type='alert', deliver=False,
                 title=f'Invoice INV-{record.pk:06d} approved for payment',
                 body=note or 'The pharmacy approved this invoice for payment.',
                 action_url='/dashboard/invoices',
@@ -564,7 +573,7 @@ class ExpenseViewSet(OwnedViewSet):
         schema = self.get_serializer(data=request.data)
         schema.is_valid(raise_exception=True)
         with transaction.atomic():
-            request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+            request.user = lock_payment_actor(request.user)
             previous = Expense.objects.filter(owner=request.user, request_key=schema.validated_data['request_key']).first()
             if previous:
                 return Response(self.get_serializer(previous).data)
@@ -573,6 +582,7 @@ class ExpenseViewSet(OwnedViewSet):
 
     def partial_update(self, request, *args, **kwargs):
         with transaction.atomic():
+            request.user = lock_payment_actor(request.user)
             expense = get_object_or_404(Expense.objects.select_for_update(), pk=kwargs['pk'], owner=request.user)
             check_version(expense, request.data.get('version'))
             if str(request.data.get('request_key', expense.request_key)) != str(expense.request_key):
@@ -598,7 +608,7 @@ class ExpenseViewSet(OwnedViewSet):
             raise ValidationError('The file signature is not a supported receipt type.')
         digest = hashlib.sha256(content).hexdigest()
         with transaction.atomic():
-            request.user.__class__.objects.select_for_update().get(pk=request.user.pk)
+            request.user = lock_payment_actor(request.user)
             previous = Receipt.objects.filter(expense__owner=request.user, sha256=digest).first()
             if previous:
                 raise ValidationError(f'This receipt is already attached to expense #{previous.expense_id}.')

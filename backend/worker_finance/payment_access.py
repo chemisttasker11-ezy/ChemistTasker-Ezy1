@@ -11,5 +11,5 @@ def lock_payment_actor(actor):
                             pk=getattr(actor, 'pk', None))
     if (not user.is_active or getattr(user, 'deleted_at', None) is not None
             or getattr(user, 'role', None) == 'EXPLORER'):
-        raise PermissionDenied('You can no longer record a payment for this invoice.')
+        raise PermissionDenied('This account can no longer change financial records.')
     return user

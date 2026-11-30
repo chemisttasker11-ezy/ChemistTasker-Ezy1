@@ -17,6 +17,7 @@ from rest_framework.exceptions import ValidationError
 from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
 from notifications.delivery_port import CURRENT_ACCESS_KINDS, authorize_alert_delivery
 from users.models import DeviceToken
+from notifications.recipient_lock import lock_notification_recipients, require_notification_recipient
 
 USER_GROUP_FMT = "user.{user_id}"
 logger = logging.getLogger(__name__)
@@ -88,6 +89,7 @@ def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional
         logger.warning("Expo push transport unavailable for %d devices", len(payloads))
 
 
+@transaction.atomic
 def notify_users(
     user_ids: Iterable[int],
     *,
@@ -97,13 +99,10 @@ def notify_users(
     action_url: Optional[str] = None,
     payload: Optional[dict] = None,
     deliver_on_commit: bool = False,
+    deliver: bool = True,
     ) -> None:
     payload = payload or {}
-    users = list(
-        get_user_model()
-        .objects.filter(id__in=set(user_ids), is_active=True)
-        .only("id")
-    )
+    users = lock_notification_recipients(user_ids).values()
     for user in users:
         notification = Notification.objects.create(
             user=user,
@@ -113,6 +112,8 @@ def notify_users(
             action_url=action_url or "",
             payload=payload,
         )
+        if not deliver:
+            continue
         if deliver_on_commit:
             transaction.on_commit(lambda notification=notification: _deliver_notification(notification), robust=True)
         else:
@@ -147,7 +148,18 @@ def push_allowed_for_notification(notification: Notification, now=None) -> bool:
     return not inside
 
 
+def _current_notification_for_delivery(notification):
+    user = lock_notification_recipients([notification.user_id]).get(notification.user_id)
+    if user is None:
+        return None
+    return Notification.objects.filter(pk=notification.pk, user_id=user.pk).first()
+
+
+@transaction.atomic
 def _deliver_notification(notification: Notification) -> None:
+    notification = _current_notification_for_delivery(notification)
+    if notification is None:
+        return
     if not notification_is_authorized(notification):
         return
     payload = {"notification": _serialize_notification(notification)}
@@ -173,7 +185,10 @@ def _deliver_notification(notification: Notification) -> None:
         _send_expo_push(tokens, title=notification.title, body=notification.body, data=push_data)
 
 
+@transaction.atomic
 def mark_notifications_read(user, notification_ids: Optional[Sequence[int]] = None) -> int:
+    if user.pk not in lock_notification_recipients([user.pk]):
+        return 0
     qs = authorized_notifications(user.pk).filter(read_at__isnull=True)
     if notification_ids:
         qs = qs.filter(id__in=notification_ids)
@@ -206,6 +221,8 @@ ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security',
 
 
 def notification_is_authorized(notification):
+    if not get_user_model().objects.filter(pk=notification.user_id, is_active=True, deleted_at__isnull=True).exists():
+        return False
     event = AlertEvent.objects.filter(notification_id=notification.pk).first()
     payload_kind = (notification.payload or {}).get('kind')
     if payload_kind not in CURRENT_ACCESS_KINDS and (event is None or event.kind not in CURRENT_ACCESS_KINDS):
@@ -247,6 +264,7 @@ def alert_preferences(user):
     }
 
 
+@transaction.atomic
 def set_alert_preference(user, category, values):
     if category not in ALERT_OPTIONAL_CATEGORIES:
         raise ValidationError({'category': 'Select an optional alert category.'})
@@ -256,6 +274,7 @@ def set_alert_preference(user, category, values):
         if set(values) != {'email_enabled'}:
             raise ValidationError({'detail': 'Hub tag notifications stay on in-app; only email can be changed.'})
         values = {**values, 'app_enabled': True}
+    user = require_notification_recipient(user.pk)
     AlertPreference.objects.update_or_create(user=user, category=category, defaults=values)
     return alert_preferences(user)
 

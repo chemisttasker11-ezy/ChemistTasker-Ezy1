@@ -15,6 +15,8 @@ from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import deliver_created_notification
 from notifications.delivery_port import authorize_alert_delivery
 from notifications.content_port import CONTENT_KINDS, resolve_alert_content
+from users.authority_lock import lock_authority_users
+from notifications.recipient_lock import lock_notification_recipients
 
 # kind: (category, mandatory, title)
 CATALOGUE = {
@@ -137,8 +139,11 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                 'Review billing on the website before then to retain the affected subscription benefits.')
     elif deadline is not None:
         raise ValueError('Only subscription alerts accept a payment deadline')
-    for user in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True):
+    for observed in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True).order_by('pk'):
         with transaction.atomic():
+            user = lock_notification_recipients([observed.pk]).get(observed.pk)
+            if user is None:
+                continue
             recipient_body = body
             if kind in CONTENT_KINDS:
                 recipient_body = resolve_alert_content(kind=kind, event_key=event_key, user_id=user.pk)
@@ -171,9 +176,27 @@ def deliver_alert_email(event_id):
     claimed = AlertEvent.objects.filter(pk=event_id, email_status='pending').update(email_status='uncertain')
     if not claimed:
         return
-    event = AlertEvent.objects.select_related('user').filter(pk=event_id).first()
-    if event is None:
+    observed = AlertEvent.objects.filter(pk=event_id).values('user_id').first()
+    if observed is None:
         return
+    # Keep the claim durable before this mutex and before SMTP. A worker crash
+    # still leaves 'uncertain'; erasure can safely win before current delivery.
+    with transaction.atomic():
+        user = lock_authority_users([observed['user_id']]).get(observed['user_id'])
+        event = AlertEvent.objects.select_for_update().filter(
+            pk=event_id, user_id=observed['user_id'], email_status='uncertain').first()
+        if event is None:
+            return
+        if user is None or not user.is_active or user.deleted_at is not None:
+            event.email_status = 'skipped'
+            event.save(update_fields=['email_status'])
+            return
+        event.user = user
+        _deliver_current_alert_email(event)
+
+
+def _deliver_current_alert_email(event):
+    event_id = event.pk
     # The optional channel can be switched off between scheduling and dispatch.
     # Account deactivation and loss of a deliverable address apply even to
     # mandatory events. Never revive a skipped/uncertain delivery.
