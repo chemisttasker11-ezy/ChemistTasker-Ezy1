@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import RequestFactory
+from django.utils import timezone
 
 from onboarding.admin import (
     ExplorerOnboardingAdmin,
@@ -184,7 +187,9 @@ class WorkerShiftRequestRoleResolutionTests(TestCase):
             data={
                 "pharmacy": self.pharmacy.id,
                 "role": "OTHER_STAFF",
-                "slot_date": "2026-08-13",
+                # Role resolution needs a currently open request, independently
+                # of the deadline contract covered by WorkerRequestTimingContracts.
+                "slot_date": (timezone.localdate() + timedelta(days=7)).isoformat(),
                 "start_time": "09:00:00",
                 "end_time": "17:00:00",
             },
@@ -195,6 +200,7 @@ class WorkerShiftRequestRoleResolutionTests(TestCase):
         cover_request = serializer.save()
 
         self.assertEqual(cover_request.role, "TECHNICIAN")
+        self.assertEqual(serializer.data["request_timing"]["state"], "OPEN")
 
     def test_approval_role_resolution_keeps_other_staff_rate_fields_off_shift(self):
         cover_request = WorkerShiftRequest.objects.create(
