@@ -16,7 +16,8 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from django.db import OperationalError, close_old_connections, connection, transaction
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, OperationalError, close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
@@ -133,6 +134,109 @@ class KioskReviewFixture:
         evidence.refresh_from_db()
         self.assertIsNone(evidence.attendance_event_id)
         self.assertEqual(evidence.processing_status, "NEEDS_REVIEW")
+
+
+class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
+    REJECTION = "Attendance could not be recorded. Contact the pharmacy manager."
+
+    def signed_event(self, worker, sequence, *, previous_hash="", event_type="CLOCK_IN"):
+        timestamp = (self.now + timedelta(seconds=sequence)).isoformat()
+        payload = {
+            "protocol_version": 1, "event_id": str(uuid.uuid4()),
+            "device_id": str(self.device.installation_id), "device_seq": sequence,
+            "employee_id": worker.pk, "shift_id": None, "event_type": event_type,
+            "device_timestamp": timestamp, "trusted_time_estimate": timestamp,
+            "monotonic_elapsed_ms": sequence * 1000, "boot_session_id": "privacy-boot",
+            "previous_event_hash": previous_hash,
+        }
+        digest = calculate_event_hash(payload)
+        return {
+            **payload, "event_hash": digest,
+            "signature": base64.b64encode(self.private_key.sign(digest.encode("ascii"))).decode("ascii"),
+        }
+
+    def sync(self, *events):
+        return client_for().post(
+            "/api/v1/attendance/kiosk/sync/batch/", {"events": list(events)},
+            format="json", HTTP_X_DEVICE_TOKEN="private-device-token",
+        )
+
+    def test_database_rejection_redacts_actual_diagnostic_without_rolling_back_batch_or_replaying(self):
+        from attendance import protocol
+
+        worker, _ = self.prepare_worker()
+        private_marker = "database-private-worker-marker@example.test"
+        worker.email = private_marker
+        worker.save(update_fields=["email"])
+        other = make_user("PHARMACIST")
+        original_other_email = other.email
+        rejected = self.signed_event(worker, 1)
+        accepted = self.signed_event(worker, 2, previous_hash=rejected["event_hash"])
+        original_apply = protocol._apply_business_event
+        raw_errors = []
+
+        def write_then_conflict(*args, **kwargs):
+            event = original_apply(*args, **kwargs)
+            if not raw_errors:
+                # A real PostgreSQL unique violation includes the private email.
+                # It occurs after the live write, inside the protocol savepoint.
+                try:
+                    get_user_model().objects.filter(pk=other.pk).update(email=private_marker)
+                except IntegrityError as exc:
+                    raw_errors.append(str(exc))
+                    raise
+                self.fail("The database did not enforce unique user emails.")
+            return event
+
+        with patch("attendance.protocol._apply_business_event", side_effect=write_then_conflict) as apply, \
+                self.assertNoLogs("attendance", level="WARNING"):
+            first = self.sync(rejected, accepted)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(apply.call_count, 2)
+        self.assertEqual(len(raw_errors), 1)
+        self.assertIn("users_user", raw_errors[0])
+        if connection.vendor == "postgresql":
+            self.assertIn(private_marker, raw_errors[0])
+        self.assertEqual(first.data["acknowledged_through"], 2)
+        self.assertEqual([row["result"] for row in first.data["results"]], ["rejected", "accepted"])
+        stored = KioskAttendanceEvent.objects.get(event_id=rejected["event_id"])
+        self.assertEqual(stored.processing_status, "REJECTED")
+        self.assertEqual(stored.integrity_flags, [])
+        self.assertIsNone(stored.attendance_event_id)
+        live = AttendanceEvent.objects.get(session__user=worker)
+        self.assertEqual(live.occurred_at.isoformat(), accepted["device_timestamp"])
+        self.assertEqual(AttendanceSession.objects.filter(user=worker).count(), 1)
+        self.assertEqual(KioskAttendanceEvent.objects.count(), 2)
+        other.refresh_from_db()
+        self.assertEqual(other.email, original_other_email)
+
+        with patch("attendance.protocol._apply_business_event", side_effect=AssertionError("Replay applied twice")) as apply:
+            replay = self.sync(rejected)
+        self.assertEqual(replay.status_code, 200, replay.data)
+        apply.assert_not_called()
+        self.assertEqual(replay.data["results"][0]["result"], "already_received")
+        self.assertEqual(replay.data["acknowledged_through"], 2)
+        self.assertEqual(KioskAttendanceEvent.objects.count(), 2)
+        self.assertEqual(AttendanceEvent.objects.filter(session__user=worker).count(), 1)
+        for reason in (first.data["results"][0]["reason"], stored.rejection_reason, replay.data["results"][0]["reason"]):
+            self.assertNotIn(private_marker, reason)
+            self.assertNotIn("users_user", reason)
+            self.assertEqual(reason, self.REJECTION)
+
+    def test_authored_validation_keeps_its_useful_rejection_and_evidence(self):
+        worker, _ = self.prepare_worker()
+        event = self.signed_event(worker, 1, event_type="CLOCK_OUT")
+        response = self.sync(event)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["acknowledged_through"], 1)
+        self.assertEqual(response.data["results"][0]["result"], "rejected")
+        expected = "No active open attendance session found for worker."
+        self.assertEqual(response.data["results"][0]["reason"], expected)
+        stored = KioskAttendanceEvent.objects.get(event_id=event["event_id"])
+        self.assertEqual(stored.rejection_reason, expected)
+        self.assertEqual(stored.processing_status, "REJECTED")
+        self.assertIsNone(stored.attendance_event_id)
+        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
 
 
 class KioskReviewContracts(KioskReviewFixture, TestCase):

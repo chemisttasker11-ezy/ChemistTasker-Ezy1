@@ -32,6 +32,34 @@ class CalendarBase(TestCase):
         return body["results"] if isinstance(body, dict) and "results" in body else body
 
 
+class BirthdayTaskPrivacyTests(CalendarBase):
+    def test_generated_birthday_is_idempotent_without_private_calendar_data_in_logs(self):
+        from onboarding.models import OtherStaffOnboarding
+        from team_calendar.models import CalendarChange
+        from team_calendar.tasks import generate_birthday_events_for_pharmacy
+
+        birthday = date(1991, 3, 10)
+        target = date(2026, 3, 1)
+        OtherStaffOnboarding.objects.filter(user=self.staff).update(date_of_birth=birthday)
+        with self.assertLogs("team_calendar.tasks", level="INFO") as captured:
+            self.assertEqual(generate_birthday_events_for_pharmacy(self.pharmacy.pk, target), 1)
+            self.assertEqual(generate_birthday_events_for_pharmacy(self.pharmacy.pk, target), 0)
+
+        event = CalendarEvent.objects.get(source=CalendarEvent.Source.BIRTHDAY)
+        self.assertEqual(event.source_membership_id, self.staff_membership.pk)
+        self.assertEqual(event.date, birthday.replace(year=target.year))
+        self.assertEqual(event.title, f"Birthday: {self.staff.get_full_name()}")
+        self.assertEqual(CalendarChange.objects.count(), 1)
+        self.assertEqual(len(captured.records), 1)
+        rendered = "\n".join(captured.output)
+        for private_value in (
+            event.date.isoformat(), birthday.isoformat(), self.staff.get_full_name(),
+            self.staff.email, f"membership {self.staff_membership.pk}",
+        ):
+            self.assertNotIn(private_value, rendered)
+        self.assertIn(f"event_id={event.pk}", rendered)
+
+
 class CalendarAuthTests(CalendarBase):
     def test_work_note_create_refuses_foreign_pharmacy_but_accepts_own(self):
         _, foreign = make_owner_with_pharmacy("Foreign notes")

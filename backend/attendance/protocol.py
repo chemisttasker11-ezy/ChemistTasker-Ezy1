@@ -294,9 +294,12 @@ def ingest_offline_event(device, raw_event):
                     payload["shift_id"],
                     **({"break_kind": payload["break_kind"]} if "break_kind" in payload else {}),
                 )
-        except (ValidationError, IntegrityError) as exc:
+        except ValidationError as exc:
             processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
             rejection_reason = "; ".join(getattr(exc, "messages", [])) or str(exc)
+        except IntegrityError:
+            processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
+            rejection_reason = "Attendance could not be recorded. Contact the pharmacy manager."
 
     stored = KioskAttendanceEvent.objects.create(
         event_id=event_uuid,
