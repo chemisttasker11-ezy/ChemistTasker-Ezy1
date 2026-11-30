@@ -3,7 +3,7 @@ import { fetchApi } from '../../transport/application';
 export type CancellationKind = 'cancel' | 'mutual' | 'no_show';
 export type CancellationParty = 'worker' | 'pharmacy';
 export type CancellationActionName = 'agree' | 'decline' | 'response' | 'dispute' | 'appeal' | 'refund' | 'repost' | 'invoice'
-  | 'release_no_show' | 'waive_replacement' | 'decline_replacement';
+  | 'release_no_show' | 'waive_replacement' | 'decline_replacement' | 'approve_worker' | 'decline_worker' | 'withdraw_worker';
 export interface CancellationOccurrence {
   assignment_id: number; shift_id: number; slot_id: number; date: string; start_time: string; end_time: string;
   start_at: string; end_at: string; timezone: string; rate: string | null; agreed_pay: string | null;
@@ -19,17 +19,20 @@ export interface CancellationPreview {
   shift_id: number; pharmacy_id: number; worker_id: number; kind: CancellationKind; party: CancellationParty;
   occurrences: CancellationOccurrence[]; fee_amount: string; super_amount: string; fee_recipient: 'worker' | 'pharmacy' | 'none';
   policy_version: string; preview_token: string;
+  manager_approval_required?: boolean; approval_mode?: 'standard' | 'urgent';
 }
 export interface BookingCancellationCase {
   id: string; shift_id: number | null; pharmacy_id: number | null; worker_id: number | null;
   pharmacy_name?: string; worker_name?: string;
   kind: CancellationKind; state: string; reason: string; initiator: CancellationParty;
-  snapshot: Omit<CancellationPreview, 'preview_token'> & { pill_return?: { returned: number; review_required: boolean } };
+  snapshot: Omit<CancellationPreview, 'preview_token'> & { requested_at?: string; pharmacy_owner_user_id?: number | null;
+    manager_approved_at?: string; pill_return?: { returned: number; review_required: boolean } };
   fee_amount: string; fee_state: string; incident_state: string; platform_remedy: string;
   cancelled_at: string | null; created_at: string; response_due_at: string | null;
   appeal_until: string | null; support_due_at: string | null; resolution_summary: string;
   can_agree: boolean; can_respond: boolean; can_dispute: boolean; can_appeal: boolean; can_invoice: boolean;
   can_request_remedy: boolean; can_release_no_show: boolean; can_waive_replacement: boolean; can_decline_replacement: boolean;
+  can_review_worker_request?: boolean; can_withdraw_worker_request?: boolean; approval_requires_attestation?: boolean;
   available_remedies: Array<'refund' | 'repost'>; repost_audiences: string[]; invoice_id: number | null;
   invoice_workspace?: 'issued' | 'received' | null;
   referral_url: string | null; replacement_worker_id: number | null; replacement_review_url: string | null;
@@ -177,7 +180,9 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
         return result;
       }, result => {
         attempts.delete(fingerprint); receivedCase(result, result.kind === 'mutual' ? 'Your proposal is recorded. The other party must agree before work is cancelled.'
-          : result.kind === 'no_show' ? 'The no-show report is recorded. The worker has 48 hours to respond.' : 'The cancellation is recorded. Its fee and retained history are shown below.');
+          : result.kind === 'no_show' ? 'The no-show report is recorded. The worker has 48 hours to respond.'
+          : result.state === 'awaiting_approval' ? 'Your cancellation request is recorded. The booking stays confirmed until the pharmacy manager approves it.'
+          : 'The cancellation is recorded. Its fee and retained history are shown below.');
       });
     },
     caseAction(caseId: string, input: CancellationActionInput) {
