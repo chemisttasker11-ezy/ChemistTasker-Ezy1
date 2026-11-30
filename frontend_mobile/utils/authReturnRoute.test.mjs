@@ -209,3 +209,27 @@ test('cancellation receipts and signed replacement tokens survive sign-in only t
     assert.equal(sanitizeReturnTo(path), null, path);
   }
 });
+
+test('session return parsing rejects a long invalid suffix without nested-regex backtracking', () => {
+  const attack = '/' + 'a'.repeat(20000) + '!';
+  assert.equal(vm.runInNewContext('sanitizeReturnTo(attack, "session")', { sanitizeReturnTo, attack }, { timeout: 1000 }), null);
+  assert.equal(sanitizeReturnTo('/explorer/shifts/18?tab=confirmed', 'session'), '/explorer/shifts/18?tab=confirmed');
+  assert.equal(sanitizeReturnTo('/explorer//shifts', 'session'), null);
+});
+
+test('session and limited return routes reject Unicode line separators before trimming or fragment removal', () => {
+  for (const separator of ['\u2028', '\u2029']) {
+    for (const value of [`/explore${separator}`, `${separator}/explore`, `/explore?role=EXPLORER${separator}`, `/explore#${separator}`]) {
+      assert.equal(sanitizeReturnTo(value, 'session'), null, JSON.stringify(value));
+      assert.equal(sanitizeReturnTo(value), null, JSON.stringify(value));
+    }
+  }
+});
+
+test('referee capability validation cannot accept a final line terminator', () => {
+  for (const separator of ['\n', '\r', '\u2028', '\u2029']) {
+    assert.equal(authReturnExports.refereeToken(`referee-v2:valid${separator}`), null);
+    assert.equal(authReturnExports.refereeDestination(`referee-v2:valid${separator}`), null);
+  }
+  assert.equal(authReturnExports.refereeToken('referee-v2:valid'), 'referee-v2:valid');
+});

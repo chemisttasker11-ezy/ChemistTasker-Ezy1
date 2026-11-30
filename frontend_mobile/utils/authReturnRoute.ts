@@ -46,7 +46,7 @@ const SAFE_QUERY_PARAMS = new Set([
  */
 export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null {
   const candidate = Array.isArray(raw) ? raw[0] : raw;
-  if (typeof candidate !== 'string' || /[\x00-\x1f\x7f]/.test(candidate)) return null;
+  if (typeof candidate !== 'string' || /[\x00-\x1f\x7f\u2028\u2029]/.test(candidate)) return null;
 
   // Strip fragment junk
   const clean = candidate.split('#')[0].trim();
@@ -59,7 +59,9 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
 
   if (mode === 'session') {
     const path = clean.split('?')[0];
-    if (!/^\/(?:[a-z0-9_-]+\/?)*$/i.test(path) || path.includes('//')) return null;
+    // One character class makes rejection linear even for a long invalid
+    // suffix; nested optional segment repetition caused exponential backtracking.
+    if (!/^\/[a-z0-9_/-]*$/i.test(path) || path.includes('//')) return null;
     if (/\/(?:logout|sign-out|login|sign-in|register|welcome|verify-otp|mobile-verify|forgot-password|reset-password)(?:\/|$)/i.test(path)) return null;
     return clean;
   }
