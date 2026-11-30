@@ -42,7 +42,7 @@ def availability_snapshot(user):
 def review_state(user, review=None):
     review = review if review is not None else AvailabilityReview.objects.filter(user=user).first()
     rows, fingerprint = availability_snapshot(user)
-    changed = max((row['updated_at'] for row in rows), default=None)
+    changed = (review.last_changed_at if review else None) or max((row['updated_at'] for row in rows), default=None)
     return {
         'account_id': user.pk, 'version': review.version if review else 0,
         'fingerprint': fingerprint, 'count': len(rows),
@@ -120,3 +120,8 @@ def send_due_availability_reviews():
             review.save(update_fields=['reminder_sent_at'])
             count += 1
     return count
+
+
+def mark_availability_changed(user):
+    """Called under the canonical owner lock after each successful online/offline write."""
+    AvailabilityReview.objects.update_or_create(user=user, defaults={'last_changed_at': timezone.now()})

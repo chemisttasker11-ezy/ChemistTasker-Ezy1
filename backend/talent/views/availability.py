@@ -7,6 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from talent.models import UserAvailability
 from talent.serializers.availability import UserAvailabilitySerializer
+from talent.availability_review import mark_availability_changed
 
 
 # Availability
@@ -28,16 +29,19 @@ class UserAvailabilityViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         get_user_model().objects.select_for_update(no_key=True).get(pk=self.request.user.pk)
         serializer.save(user=self.request.user)
+        mark_availability_changed(self.request.user)
 
     @transaction.atomic
     def perform_update(self, serializer):
         get_user_model().objects.select_for_update(no_key=True).get(pk=self.request.user.pk)
         serializer.save()
+        mark_availability_changed(self.request.user)
 
     @transaction.atomic
     def perform_destroy(self, instance):
         get_user_model().objects.select_for_update(no_key=True).get(pk=self.request.user.pk)
         instance.delete()
+        mark_availability_changed(self.request.user)
 
     @action(detail=False, methods=['get', 'post'], url_path='review')
     def review(self, request):

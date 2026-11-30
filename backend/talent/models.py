@@ -289,6 +289,7 @@ class AvailabilityReview(models.Model):
     version = models.PositiveIntegerField(default=0)
     confirmed_at = models.DateTimeField(null=True, blank=True)
     confirmed_fingerprint = models.CharField(max_length=64, blank=True)
+    last_changed_at = models.DateTimeField(null=True, blank=True)
     remind_at = models.DateTimeField(null=True, blank=True, db_index=True)
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
     last_request_id = models.UUIDField(null=True, blank=True)

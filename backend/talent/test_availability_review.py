@@ -61,7 +61,7 @@ class AvailabilityReviewContracts(TestCase):
         payload = body(self.client)
         self.client.patch(f'/api/v1/user-availability/{self.slot.pk}/', {'notes': 'New details'}, format='json')
         self.assertEqual(self.client.post(URL, payload, format='json').status_code, 409)
-        self.assertFalse(AvailabilityReview.objects.exists())
+        self.assertIsNone(AvailabilityReview.objects.get(user=self.user).confirmed_at)
         self.assertEqual(self.client.post(URL, body(self.client), format='json').status_code, 200)
         self.client.delete(f'/api/v1/user-availability/{self.slot.pk}/')
         current = self.client.get(URL).data
@@ -109,6 +109,17 @@ class AvailabilityReviewContracts(TestCase):
         self.assertEqual(event.email_status, 'skipped')
         self.slot.delete()
         self.assertFalse(authorize_review_alert(event))
+
+    def test_deleting_the_newest_or_final_slot_keeps_the_actual_change_time(self):
+        latest = slot(self.user)
+        before = self.client.get(URL).data['last_changed_at']
+        self.client.delete(f'/api/v1/user-availability/{latest.pk}/')
+        after = self.client.get(URL).data['last_changed_at']
+        self.assertGreaterEqual(after, before)
+        self.client.delete(f'/api/v1/user-availability/{self.slot.pk}/')
+        empty = self.client.get(URL).data
+        self.assertEqual(empty['count'], 0)
+        self.assertGreaterEqual(empty['last_changed_at'], after)
 
     def test_unknown_fields_and_unoffered_reminders_are_rejected(self):
         for changes in ({'remind_after_days': 1}, {'user': self.user.pk}, {'fingerprint': 'invalid'}):

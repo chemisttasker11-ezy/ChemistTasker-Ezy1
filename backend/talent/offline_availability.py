@@ -11,6 +11,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 
 from talent.models import AvailabilityOfflineChange, UserAvailability
+from talent.availability_review import mark_availability_changed
 from talent.serializers.availability import UserAvailabilitySerializer
 
 
@@ -98,6 +99,7 @@ def apply_offline_availability(user, payload):
             raise
         row = serializer.save(user=user)
         result = {'operation': change['operation'], 'id': row.pk, 'updated_at': row.updated_at.isoformat()}
+    mark_availability_changed(user)
     result['request_id'] = str(change['request_id'])
     AvailabilityOfflineChange.objects.create(user=user, request_id=change['request_id'],
                                               fingerprint=fingerprint, result=result)
