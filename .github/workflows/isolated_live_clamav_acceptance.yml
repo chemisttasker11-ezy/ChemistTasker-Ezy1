@@ -1,0 +1,280 @@
+name: Isolated Live ClamAV Acceptance
+'on':
+  push:
+    branches:
+    - grill/live-clamav-7f3e51f8
+permissions:
+  contents: read
+concurrency:
+  group: isolated-live-clamav-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  live-clamav:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      CT_EXPECTED_SOURCE: 7f3e51f831a9878863aa236188245710a259792a
+      CT_EXPECTED_TREE: ac202be9712cc1b163342a63676b5a1abe887617
+      CT_CLAMAV_IMAGE: docker.io/clamav/clamav@sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
+      CT_EXPECTED_IMAGE_MANIFEST: sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
+      CT_EXPECTED_IMAGE_CONFIG: sha256:4157a36a7d8e6c75920bca95385e64d021769e6a8c804488f6c6ff1ae844d965
+      APP_ENV: test
+      DJANGO_ENV_FILE: /dev/null
+      PYTHONDONTWRITEBYTECODE: '1'
+      SECRET_KEY: ci-only-shared-core-contract-key
+      ADMIN_URL: admin/
+      EMAIL_HOST_USER: ci@example.test
+      EMAIL_HOST_PASSWORD: ci-placeholder
+      DEFAULT_FROM_EMAIL: ci@example.test
+      RECAPTCHA_SECRET_KEY: ci-placeholder
+      AZURE_OCR_ENDPOINT: https://example.test
+      AZURE_OCR_KEY: ci-placeholder
+      SCRAPINGBEE_API_KEY: ci-placeholder
+      MOBILEMESSAGE_USERNAME: ci-placeholder
+      MOBILEMESSAGE_PASSWORD: ci-placeholder
+      MOBILEMESSAGE_SENDER: ChemistTasker
+    steps:
+    - name: Initialize disposable paths
+      run: |
+        set -euo pipefail
+        CT_CLAMAV_DIR="$(mktemp -d "$RUNNER_TEMP/ct-live-clamav-XXXXXX")"
+        CT_CLAMAV_CONTAINER="ct-live-clamav-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        mkdir -p "$CT_CLAMAV_DIR/evidence"
+        {
+          printf 'CT_CLAMAV_DIR=%s\n' "$CT_CLAMAV_DIR"
+          printf 'CT_CLAMAV_CONTAINER=%s\n' "$CT_CLAMAV_CONTAINER"
+        } >> "$GITHUB_ENV"
+    - name: Checkout immutable acceptance source
+      id: checkout
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: 7f3e51f831a9878863aa236188245710a259792a
+        fetch-depth: 1
+        persist-credentials: false
+        path: source
+    - name: Verify exact source and fixture bytes
+      run: |
+        set -euo pipefail
+        python - <<'PY'
+        from pathlib import Path
+        import hashlib, json, os, subprocess
+        root = Path.cwd()
+        actual = subprocess.check_output(['git','show','-s','--format=%H %T','HEAD'], text=True).strip()
+        expected = os.environ['CT_EXPECTED_SOURCE']+' '+os.environ['CT_EXPECTED_TREE']
+        assert actual == expected, (actual, expected)
+        assert not subprocess.check_output(['git','status','--porcelain'], text=True)
+        paths = ['backend/chat/test_attachment_security.py','backend/chat/attachment_security.py',
+                 'backend/infrastructure/file_validation.py','backend/core/settings.py',
+                 'backend/core/contract_test_settings.py','backend/requirements.txt',
+                 'backend/chat/fixtures/scanner_clean.pdf','backend/chat/fixtures/scanner_encrypted.pdf']
+        receipt = {'source':os.environ['CT_EXPECTED_SOURCE'],'tree':os.environ['CT_EXPECTED_TREE'],
+                   'workflow_commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],
+                   'run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],'clean':True,
+                   'files':{p:hashlib.sha256((root/p).read_bytes()).hexdigest() for p in paths}}
+        p = Path(os.environ['CT_CLAMAV_DIR'])/'evidence/source-before.json'
+        p.write_text(json.dumps(receipt,indent=2)+'\n')
+        print(json.dumps(receipt,indent=2))
+        PY
+      id: source
+      working-directory: source
+    - name: Set up Python
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Install the source-pinned Python requirements
+      run: |
+        set -euo pipefail
+        python --version | tee "$CT_CLAMAV_DIR/evidence/python-version.txt"
+        python -m pip install -r backend/requirements.txt 2>&1 | tee "$CT_CLAMAV_DIR/evidence/python-install.log"
+        python -m pip freeze > "$CT_CLAMAV_DIR/evidence/python-installed.txt"
+      working-directory: source
+      timeout-minutes: 5
+    - name: Verify pinned daemon and signed bundled definitions
+      run: |
+        set -euo pipefail
+        docker pull --platform linux/amd64 "$CT_CLAMAV_IMAGE" 2>&1 | tee "$CT_CLAMAV_DIR/evidence/image-pull.log"
+        docker image inspect "$CT_CLAMAV_IMAGE" > "$CT_CLAMAV_DIR/evidence/image-inspect.json"
+        python - <<'PY'
+        import json, os
+        from pathlib import Path
+        p = Path(os.environ['CT_CLAMAV_DIR'])/'evidence/image-inspect.json'
+        items = json.loads(p.read_text())
+        assert len(items)==1
+        image = items[0]
+        assert image['Id']==os.environ['CT_EXPECTED_IMAGE_CONFIG'], image['Id']
+        assert image['Os']=='linux' and image['Architecture']=='amd64'
+        assert any(x.endswith('@'+os.environ['CT_EXPECTED_IMAGE_MANIFEST']) for x in image['RepoDigests'])
+        PY
+        docker run --rm --platform linux/amd64 --network none --entrypoint clamd \
+          "$CT_CLAMAV_IMAGE" --version | tee "$CT_CLAMAV_DIR/evidence/clamav-version.txt"
+        # Direct entrypoints bypass the image's automatic FreshClam service. The image
+        # and its bundled definition bytes remain pinned; this is not a freshness claim.
+        docker run --rm --platform linux/amd64 --network none --entrypoint /bin/sh \
+          "$CT_CLAMAV_IMAGE" -eu -c '
+            for name in main daily bytecode; do
+              database="/var/lib/clamav/${name}.cvd"
+              test -s "$database"
+              printf "DATABASE %s\n" "$database"
+              sigtool --info="$database"
+              sha256sum "$database"
+            done
+          ' 2>&1 | tee "$CT_CLAMAV_DIR/evidence/signature-verification.txt"
+        python - <<'PY'
+        import os,re
+        from pathlib import Path
+        p=Path(os.environ['CT_CLAMAV_DIR'])/'evidence'
+        version=(p/'clamav-version.txt').read_text().strip()
+        assert re.match(r'^ClamAV 1\.4\.6(?:/|\s|$)',version),version
+        proof=(p/'signature-verification.txt').read_text()
+        assert proof.count('Verification OK.')==3,proof
+        for name in ['main','daily','bytecode']:
+            assert re.search(r'^[a-f0-9]{64}\s+/var/lib/clamav/'+name+r'\.cvd$',proof,re.M),name
+        PY
+      timeout-minutes: 5
+    - name: Start private daemon and require readiness
+      run: |
+        set -euo pipefail
+        cat > "$CT_CLAMAV_DIR/clamd.conf" <<'CLAMD'
+        Foreground yes
+        DatabaseDirectory /var/lib/clamav
+        TCPSocket 3310
+        TCPAddr 0.0.0.0
+        LogFile /tmp/clamav-acceptance.log
+        LogTime yes
+        LogClean yes
+        LogVerbose yes
+        ScanPDF yes
+        AlertEncrypted yes
+        AlertExceedsMax yes
+        # Retain the pinned engine's standard limits, all at least the app's 15 MiB cap.
+        StreamMaxLength 100M
+        MaxFileSize 100M
+        MaxScanSize 400M
+        CLAMD
+        cp "$CT_CLAMAV_DIR/clamd.conf" "$CT_CLAMAV_DIR/evidence/clamd.conf"
+        docker run -d --name "$CT_CLAMAV_CONTAINER" --platform linux/amd64 \
+          --memory 4g --cpus 2 --no-healthcheck \
+          --publish 127.0.0.1:13310:3310 \
+          --mount "type=bind,src=$CT_CLAMAV_DIR/clamd.conf,dst=/etc/clamav/acceptance.conf,readonly" \
+          --entrypoint clamd "$CT_CLAMAV_IMAGE" --config-file=/etc/clamav/acceptance.conf \
+          > "$CT_CLAMAV_DIR/evidence/container-id.txt"
+        python - <<'PY'
+        import json,os,socket,subprocess,time
+        from pathlib import Path
+        started=time.monotonic()
+        last_error='daemon has not answered'
+        def request(command):
+            with socket.create_connection(('127.0.0.1',13310),timeout=2) as connection:
+                connection.settimeout(2)
+                connection.sendall(b'z'+command+b'\0')
+                answer=b''
+                while not answer.endswith(b'\0'):
+                    chunk=connection.recv(1024)
+                    if not chunk or len(answer)+len(chunk)>4096:
+                        raise RuntimeError('Incomplete or oversized daemon readiness reply')
+                    answer+=chunk
+                return answer
+        while time.monotonic()-started<180:
+            state=subprocess.check_output(['docker','inspect','-f','{{.State.Running}}',os.environ['CT_CLAMAV_CONTAINER']],text=True).strip()
+            if state!='true':
+                raise RuntimeError('The disposable daemon stopped before readiness')
+            try:
+                if request(b'PING')!=b'PONG\0':
+                    raise RuntimeError('Unexpected PING reply')
+                version=request(b'VERSION').removesuffix(b'\0').decode('ascii')
+                if not version.startswith('ClamAV 1.4.6/'):
+                    raise RuntimeError('Unexpected running daemon version: '+version)
+                receipt={'ready':True,'address':'127.0.0.1:13310','version':version,
+                         'elapsed_seconds':round(time.monotonic()-started,3),
+                         'source':os.environ['CT_EXPECTED_SOURCE'],'image':os.environ['CT_CLAMAV_IMAGE']}
+                (Path(os.environ['CT_CLAMAV_DIR'])/'evidence/readiness.json').write_text(json.dumps(receipt,indent=2)+'\n')
+                print(json.dumps(receipt))
+                break
+            except (OSError,RuntimeError) as exc:
+                last_error=str(exc)
+                time.sleep(2)
+        else:
+            raise RuntimeError('No real ClamAV readiness within 180 seconds: '+last_error)
+        PY
+      timeout-minutes: 5
+    - name: Run only the unchanged real scanner test
+      run: |
+        set -euo pipefail
+        python backend/manage.py test \
+          chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured \
+          --settings=core.contract_test_settings --verbosity=2 --noinput \
+          2>&1 | tee "$CT_CLAMAV_DIR/evidence/live-test.log"
+        python - <<'PY'
+        import json,os,re
+        from pathlib import Path
+        p=Path(os.environ['CT_CLAMAV_DIR'])/'evidence'
+        text=(p/'live-test.log').read_text()
+        method='test_live_scanner_when_explicitly_configured'
+        test_id='chat.test_attachment_security.ClamdProtocolTests.'+method
+        assert f'{method} ({test_id}) ... ok' in text, 'The actual live method did not pass'
+        results=re.findall(r'^Ran (\d+) tests? in ([\d.]+)s$',text,re.M)
+        assert len(results)==1 and results[0][0]=='1',results
+        assert re.search(r'^OK\s*$',text,re.M), 'Skipped or failed execution is not acceptance'
+        assert not re.search(r'^(OK \(|FAILED|ERROR:|FAIL:|Creating test database)',text,re.M),text
+        assert 'Skipping setup of unused database(s): default.' in text, 'Unexpected database scope'
+        receipt={'source':os.environ['CT_EXPECTED_SOURCE'],'tree':os.environ['CT_EXPECTED_TREE'],
+                 'workflow_commit':os.environ['GITHUB_SHA'],'test_id':test_id,
+                 'settings':'core.contract_test_settings','ran':1,'passed':1,'failed':0,'errors':0,'skipped':0,
+                 'duration_seconds':float(results[0][1]),'database_created':False,
+                 'test_timeout_seconds':5,'assertions_unchanged':True}
+        (p/'live-test-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        print(json.dumps(receipt,indent=2))
+        PY
+      working-directory: source
+      timeout-minutes: 2
+      env:
+        CHAT_CLAMD_LIVE_TEST: '1'
+        CHAT_CLAMD_HOST: 127.0.0.1
+        CHAT_CLAMD_PORT: '13310'
+        CHAT_CLAMD_UNIX_SOCKET: ''
+    - name: Always collect daemon evidence and remove its container
+      run: |
+        set -euo pipefail
+        if [[ -n "${CT_CLAMAV_DIR:-}" && -d "$CT_CLAMAV_DIR/evidence" ]]; then
+          if [[ -n "${CT_CLAMAV_CONTAINER:-}" ]] && docker inspect "$CT_CLAMAV_CONTAINER" >/dev/null 2>&1; then
+            docker logs "$CT_CLAMAV_CONTAINER" > "$CT_CLAMAV_DIR/evidence/daemon-console.log" 2>&1 || true
+            docker inspect "$CT_CLAMAV_CONTAINER" > "$CT_CLAMAV_DIR/evidence/container-final-state.json" || true
+            docker cp "$CT_CLAMAV_CONTAINER:/tmp/clamav-acceptance.log" "$CT_CLAMAV_DIR/evidence/daemon-scan.log" \
+              2> "$CT_CLAMAV_DIR/evidence/daemon-log-copy.log" || true
+            docker rm -f "$CT_CLAMAV_CONTAINER" > "$CT_CLAMAV_DIR/evidence/cleanup.log" 2>&1
+          else
+            printf 'No owned daemon container exists.\n' > "$CT_CLAMAV_DIR/evidence/cleanup.log"
+          fi
+        fi
+      if: always()
+    - name: Verify source unchanged and hash retained evidence
+      run: |
+        set -euo pipefail
+        python - <<'PY'
+        from pathlib import Path
+        import hashlib,json,os,subprocess
+        p=Path(os.environ['CT_CLAMAV_DIR'])/'evidence'
+        before=json.loads((p/'source-before.json').read_text())
+        actual=subprocess.check_output(['git','show','-s','--format=%H %T','HEAD'],text=True).strip()
+        assert actual==before['source']+' '+before['tree']
+        assert not subprocess.check_output(['git','status','--porcelain'],text=True)
+        after={path:hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in before['files']}
+        assert after==before['files']
+        (p/'source-after.json').write_text(json.dumps({**before,'files':after,'source_unchanged':True},indent=2)+'\n')
+        manifest=[{'path':f.name,'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()}
+                  for f in sorted(p.iterdir()) if f.is_file() and f.name!='evidence-manifest.json']
+        (p/'evidence-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+        PY
+      if: always() && steps.source.outcome == 'success'
+      working-directory: source
+    - name: Retain live-scanner acceptance evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: live-clamav-7f3e51f8
+        path: ${{ env.CT_CLAMAV_DIR }}/evidence
+        if-no-files-found: error
+        retention-days: 7
