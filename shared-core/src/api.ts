@@ -372,10 +372,12 @@ export {
   setPharmacyWorkerBlock,
   fetchRatingsSummaryService,
   fetchRatingsPageService,
+  fetchReceivedRatingsService,
   fetchMyRatingForTargetService,
   createRatingService,
   reportRatingService,
 } from './domains/ratings/api';
+export type { ReceivedRatingApi, ReceivedRatingsPageApi, ReceivedRatingsPage } from './domains/ratings/api';
 export {
   getHubContext,
   getHubGroups,

@@ -3,11 +3,11 @@ interface RatingTarget {
     targetId: number;
     page?: number;
 }
-import type { ShiftRatingCommentApi, ShiftRatingSummaryApi } from '../../types';
+import type { CamelCasedPropertiesDeep, ShiftRatingCommentApi, ShiftRatingSummaryApi } from '../../types';
 import type { Collection } from '../../contracts/common';
 /** Domain-owned operations extracted from the established shared API. */
 import { fetchApi } from '../../transport/application';
-import { asList, buildQuery, toPaginatedList } from '../../utils/serialization';
+import { asList, buildQuery, camelCaseKeysDeep, toPaginatedList } from '../../utils/serialization';
 import { mapShiftRatingComment, mapShiftRatingSummary } from '../shifts/mappers';
 export function getRatings(params?: Record<string, unknown>) {
     const query = buildQuery(params);
@@ -41,6 +41,30 @@ export async function fetchRatingsPageService(params: RatingTarget) {
         page: params.page,
     });
     return toPaginatedList(data, mapShiftRatingComment);
+}
+
+export interface ReceivedRatingApi extends ShiftRatingCommentApi {
+    direction: 'OWNER_TO_WORKER' | 'WORKER_TO_PHARMACY';
+    rater_user_id: number;
+    ratee_user_id?: number;
+    ratee_pharmacy_id?: number;
+    updated_at: string;
+}
+export interface ReceivedRatingsPageApi {
+    target_type: 'worker' | 'pharmacy';
+    target_id: number;
+    count: number;
+    next: string | null;
+    previous: string | null;
+    results: ReceivedRatingApi[];
+    summary: ShiftRatingSummaryApi;
+}
+export type ReceivedRatingsPage = CamelCasedPropertiesDeep<ReceivedRatingsPageApi>;
+export async function fetchReceivedRatingsService(params: { pharmacyId?: number; page?: number } = {}): Promise<ReceivedRatingsPage> {
+    const data = await fetchApi<ReceivedRatingsPageApi>(`/ratings/received/${buildQuery({
+        pharmacy_id: params.pharmacyId, page: params.page,
+    })}`);
+    return camelCaseKeysDeep(data);
 }
 export async function fetchMyRatingForTargetService(params: RatingTarget) {
     const data = await getMyRatings({

@@ -17,6 +17,7 @@ from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services
 from ratings import private_blocks as rating_private_blocks
+from ratings import events as rating_events
 from shifts.private_block_port import PrivateBlockPolicy, configure_private_block_policy
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
@@ -56,6 +57,9 @@ def configure_foundation_services():
         configure_email_delivery_policy(template_name, _live(opportunity_delivery, 'authorize_opportunity_email'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
+    )
+    rating_events.rating_alert.connect(
+        receive_booking_alert, dispatch_uid='notifications.rating_alert', weak=False,
     )
     configure_talent_booking_services(TalentBookingServices(
         lock_public_shift_for_manager=_live(assignment, 'lock_public_shift_for_manager'),

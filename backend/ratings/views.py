@@ -1,16 +1,15 @@
 """Ratings API: create/update, list, summary, mine, pending and report endpoints."""
 from rest_framework import permissions, status, viewsets
-from organizations.models import Pharmacy, PharmacyAdmin
+from organizations.models import Pharmacy
 from ratings.models import Rating, RatingWorkAgain
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.decorators import action
-from organizations.access import is_admin_of
+from organizations.access import user_can_manage_pharmacy
 from django.db.models import Avg, Count, Q
 from ratings.policy import completed_posted_assignments, has_completed_posted_assignment, ordered_completed_occurrences, occurrence_key
-from users.models import OrganizationMembership
-from users.org_roles import ORG_WIDE_ADMIN_ROLES
+from ratings.events import publish_rating_alert
 from ratings.serializers import (
     MyRatingSerializer,
     PendingRatingsSerializer,
@@ -38,43 +37,16 @@ class RatingViewSet(viewsets.GenericViewSet):
 
     # ---------- helpers ----------
     def _user_controls_pharmacy(self, user, pharmacy: Pharmacy) -> bool:
-        """Check if a user owns/controls a given pharmacy."""
-        # 1) Direct owner
-        if getattr(pharmacy, "owner", None) and pharmacy.owner.user_id == user.id:
-            return True
-        # 2) Org-admin of pharmacy's organization
-        if OrganizationMembership.objects.filter(
-            user=user, role__in=ORG_WIDE_ADMIN_ROLES, organization_id=pharmacy.organization_id
-        ).exists():
-            return True
-        # 3) Pharmacy admin of THIS pharmacy
-        if is_admin_of(user, pharmacy.id if pharmacy else None):
-            return True
-        return False
+        return user_can_manage_pharmacy(user, pharmacy)
 
     def _controlled_pharmacy_ids(self, rater):
-        """
-        True if the rater controls at least one pharmacy (as Owner, Org Admin, or Pharmacy Admin)
-        where the given worker has at least one completed assignment.
-        """
-        # Pharmacies directly owned by rater
-        owned_pharmacies = Pharmacy.objects.filter(owner__user=rater).values_list("id", flat=True)
-
-        # Pharmacies where rater is a pharmacy admin
-        pharmacy_admin_ids = PharmacyAdmin.objects.filter(
-            user=rater, is_active=True
-        ).values_list("pharmacy_id", flat=True)
-
-        # Pharmacies under organizations where rater is an org-wide admin
-        org_ids = OrganizationMembership.objects.filter(
-            user=rater, role__in=ORG_WIDE_ADMIN_ROLES
-        ).values_list("organization_id", flat=True)
-        org_pharmacy_ids = Pharmacy.objects.filter(
-            organization_id__in=list(org_ids)
-        ).values_list("id", flat=True)
-
-        controlled_pharmacy_ids = set(owned_pharmacies) | set(pharmacy_admin_ids) | set(org_pharmacy_ids)
-        return controlled_pharmacy_ids
+        """Current capable manager scope, including explicit regional assignments."""
+        candidates = Pharmacy.objects.filter(
+            Q(owner__user=rater)
+            | Q(admin_assignments__user=rater, admin_assignments__is_active=True)
+            | Q(organization__memberships__user=rater)
+        ).select_related('owner__user').distinct()
+        return {pharmacy.pk for pharmacy in candidates if user_can_manage_pharmacy(rater, pharmacy)}
 
     def _has_completed_relationship_owner_to_worker(self, rater, worker_user) -> bool:
         return has_completed_posted_assignment(
@@ -121,12 +93,16 @@ class RatingViewSet(viewsets.GenericViewSet):
                 direction=direction,
                 defaults={"stars": stars, "comment": comment},
             )
+            changed = not created and (obj.stars != stars or obj.comment != comment)
             if not created:
                 if len(ordered_completed_occurrences(user=worker, shift__pharmacy_id__in=self._controlled_pharmacy_ids(user))) > 1:
                     return Response({"detail": "Repeat shifts use the would-work-again question."}, status=409)
-                obj.stars = stars
-                obj.comment = comment
-                obj.save(update_fields=["stars", "comment", "updated_at"])
+                if changed:
+                    obj.stars = stars
+                    obj.comment = comment
+                    obj.save(update_fields=["stars", "comment", "updated_at"])
+            if created or changed:
+                publish_rating_alert(obj, created=created)
             return Response(RatingReadSerializer(obj).data, status=201 if created else 200)
 
         elif direction == Rating.Direction.WORKER_TO_PHARMACY:
@@ -143,12 +119,16 @@ class RatingViewSet(viewsets.GenericViewSet):
                 direction=direction,
                 defaults={"stars": stars, "comment": comment},
             )
+            changed = not created and (obj.stars != stars or obj.comment != comment)
             if not created:
                 if len(ordered_completed_occurrences(user=user, shift__pharmacy=pharm)) > 1:
                     return Response({"detail": "Repeat shifts use the would-work-again question."}, status=409)
-                obj.stars = stars
-                obj.comment = comment
-                obj.save(update_fields=["stars", "comment", "updated_at"])
+                if changed:
+                    obj.stars = stars
+                    obj.comment = comment
+                    obj.save(update_fields=["stars", "comment", "updated_at"])
+            if created or changed:
+                publish_rating_alert(obj, created=created)
             return Response(RatingReadSerializer(obj).data, status=201 if created else 200)
 
         return Response({"detail": "Invalid direction."}, status=400)
@@ -208,9 +188,44 @@ class RatingViewSet(viewsets.GenericViewSet):
             return Response({"recorded": True}, status=200)
         if pending is None or pending.pk != requested.pk:
             return Response({"detail": "Refresh the next eligible repeat occurrence."}, status=409)
-        RatingWorkAgain.objects.create(rating=rating, occurrence_key=occurrence_key(requested),
-                                       assignment_id=requested.pk, would_work_again=data["would_work_again"])
+        repeat = RatingWorkAgain.objects.create(rating=rating, occurrence_key=occurrence_key(requested),
+                                                assignment_id=requested.pk, would_work_again=data["would_work_again"])
+        publish_rating_alert(rating, repeat=repeat)
         return Response({"recorded": True}, status=201)
+
+    @action(detail=False, methods=["get"], url_path="received")
+    def received(self, request):
+        """Account-owned inbox destination; pharmacy scope is reauthorized now."""
+        if 'target_id' in request.query_params or 'target_type' in request.query_params:
+            raise serializers.ValidationError({'detail': 'Received ratings use your account or a managed pharmacy.'})
+        raw_pharmacy = request.query_params.get('pharmacy_id')
+        if raw_pharmacy is None:
+            target_type, target_id = 'worker', request.user.pk
+            rows = Rating.objects.filter(direction=Rating.Direction.OWNER_TO_WORKER, ratee_user=request.user)
+        else:
+            pharmacy_id = serializers.IntegerField(min_value=1).run_validation(raw_pharmacy)
+            pharmacy = Pharmacy.objects.filter(pk=pharmacy_id).select_related('owner__user').first()
+            if pharmacy is None or not user_can_manage_pharmacy(request.user, pharmacy):
+                return Response({'detail': 'You cannot view this pharmacy rating inbox.'}, status=403,
+                                headers={'Cache-Control': 'no-store'})
+            target_type, target_id = 'pharmacy', pharmacy.pk
+            rows = Rating.objects.filter(direction=Rating.Direction.WORKER_TO_PHARMACY, ratee_pharmacy=pharmacy)
+        summary = rows.aggregate(average=Avg('stars'), count=Count('id'))
+        summary['average'] = float(summary['average'] or 0)
+        summary.update(RatingWorkAgain.objects.filter(rating__in=rows).aggregate(
+            would_work_again_yes=Count('id', filter=Q(would_work_again=True)),
+            would_work_again_no=Count('id', filter=Q(would_work_again=False)),
+        ))
+        ordered = rows.select_related('rater_user', 'ratee_user', 'ratee_pharmacy').order_by('-updated_at', '-pk')
+        page = self.paginate_queryset(ordered)
+        if page is not None:
+            response = self.get_paginated_response(RatingReadSerializer(page, many=True).data)
+        else:
+            response = Response({'count': rows.count(), 'next': None, 'previous': None,
+                                 'results': RatingReadSerializer(ordered, many=True).data})
+        response.data.update({'target_type': target_type, 'target_id': target_id, 'summary': summary})
+        response['Cache-Control'] = 'no-store'
+        return response
 
     # ---------- list ----------
     def list(self, request, *args, **kwargs):
@@ -317,15 +332,11 @@ class RatingViewSet(viewsets.GenericViewSet):
         user = request.user
 
         # Pharmacies the user controls
-        pharm_control = Pharmacy.objects.filter(
-            Q(owner__user=user)
-            | Q(organization__memberships__user=user, organization__memberships__role__in=ORG_WIDE_ADMIN_ROLES)
-            | Q(admin_assignments__user=user, admin_assignments__is_active=True)
-        ).distinct()
+        pharm_control = self._controlled_pharmacy_ids(user)
 
         # Workers eligible to rate
         worker_ids = {assignment.user_id for assignment in completed_posted_assignments(
-            shift__pharmacy__in=pharm_control,
+            shift__pharmacy_id__in=pharm_control,
         )}
 
         already_rated_worker_ids = Rating.objects.filter(

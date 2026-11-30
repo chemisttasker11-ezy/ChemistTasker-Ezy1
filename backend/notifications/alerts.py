@@ -43,10 +43,14 @@ CATALOGUE = {
     'subscription_payment_failed': ('money', True, 'A subscription renewal needs payment'),
     'subscription_grace_ended': ('money', True, 'A subscription payment grace period ended'),
     'pill_booking_returned': ('rewards', True, 'Pills returned after booking cancellation'),
+    'rating_received': ('ratings', False, 'A new rating was received'),
+    'rating_updated': ('ratings', False, 'A rating was updated'),
+    'repeat_feedback_received': ('ratings', False, 'New repeat-work feedback was received'),
 }
 
 SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
-APP_ONLY_KINDS = frozenset({'pill_booking_returned'})
+APP_ONLY_KINDS = frozenset({'pill_booking_returned', 'rating_received', 'rating_updated',
+                            'repeat_feedback_received'})
 
 
 def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
@@ -82,7 +86,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                     raise ValueError('Event key already used for another alert kind')
                 continue
             pref = AlertPreference.objects.filter(user=user, category=category).first()
-            app_enabled = mandatory or category == 'hub_tags' or pref is None or pref.app_enabled
+            app_enabled = mandatory or kind in APP_ONLY_KINDS or category == 'hub_tags' or pref is None or pref.app_enabled
             email_enabled = kind not in APP_ONLY_KINDS and (mandatory or pref is None or pref.email_enabled)
             if app_enabled:
                 event.notification = Notification.objects.create(
