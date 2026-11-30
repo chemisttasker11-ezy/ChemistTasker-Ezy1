@@ -316,6 +316,9 @@ docker run --rm \
     onboarding.test_ahpra_server_providers \
     onboarding.test_ahpra_server_postgres \
     onboarding.test_ahpra_provider_handover \
+    onboarding.test_role_tabs_contract \
+    onboarding.test_tab_capabilities_contract \
+    onboarding.test_profile_draft_postgres \
     organizations.test_claim_delivery \
     organizations.test_claim_delivery_postgres \
     organizations.test_authority_mutation_postgres \

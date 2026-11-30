@@ -62,17 +62,36 @@ class RefereeRejectView(APIView):
 
 # === New Onboarding ===
 class CurrentAccountProfileWriteMixin:
-    @transaction.atomic
     def update(self, request, *args, **kwargs):
         # A request authenticated just before final erasure must not restore
         # personal data afterwards. Pause/pending still permit profile changes
         # needed for existing obligations; this is not a new-work permission.
         from users.models import User
-        request.user = User.objects.select_for_update().get(pk=request.user.pk)
-        if not request.user.is_active or request.user.deleted_at:
-            raise PermissionDenied('This account is closed.')
-        self.check_permissions(request)
-        return super().update(request, *args, **kwargs)
+        error = None
+        with transaction.atomic():
+            request.user = User.objects.select_for_update().get(pk=request.user.pk)
+            if not request.user.is_active or request.user.deleted_at:
+                raise PermissionDenied('This account is closed.')
+            self.check_permissions(request)
+            partial = kwargs.pop('partial', False)
+            instance = self.get_object()
+            serializer = self.get_serializer(instance, data=request.data, partial=partial)
+            serializer.is_valid(raise_exception=True)
+            try:
+                self.perform_update(serializer)
+            except ValidationError as exc:
+                # Tabs save permissible draft edits before checking submission
+                # completeness. Keep those edits under the same account lock,
+                # then return the unchanged validation response after commit.
+                # Permission/DB errors still leave through atomic and roll back.
+                error = exc
+            else:
+                if getattr(instance, '_prefetched_objects_cache', None):
+                    instance._prefetched_objects_cache = {}
+                response = Response(serializer.data)
+        if error is not None:
+            raise error
+        return response
 
 
 class OwnerOnboardingV2MeView(CurrentAccountProfileWriteMixin, generics.RetrieveUpdateAPIView):
