@@ -57,6 +57,10 @@ const nodeText = value => typeof value === 'string' || typeof value === 'number'
 function pillsJourney(role) {
   const engine = createHookScheduler(), routes = [], calls = [], guarded = [];
   const policy = organizationPolicy();
+  const authDomain = loadProduction('../shared-core/src/domains/auth/accessRequest.ts', {});
+  const accessDenied = loadProduction('features/support/accessDeniedRoute.ts', {
+    '@chemisttasker/shared-core': { authDomain },
+  });
   const user = role === 'owner' ? { id: 71, role: 'OWNER' }
     : { id: 72, role: 'ORG_STAFF', memberships: [{ organization_id: 8, role: 'ORG_ADMIN' }] };
   const state = { user, pharmacyId: undefined };
@@ -77,6 +81,7 @@ function pillsJourney(role) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     '@/utils/authSession': { getSessionGeneration: () => 0 },
     '@/context/AdminWorkspaceContext': { useAdminCan: () => () => false },
+    '@/features/support/accessDeniedRoute': accessDenied,
     '@/utils/notificationNavigation': {}, '@/utils/chatRoutes': {},
     '@/roles/shared/shifts/shiftSurface': loadProduction('roles/shared/shifts/shiftSurface.ts', {}),
     'expo-notifications': { addNotificationResponseReceivedListener: () => ({ remove() {} }) },
@@ -168,7 +173,9 @@ test('single Pills entry does not grant a foreign role either management workspa
     const nodes = await h.engine.settle(h.Layout);
     assert.equal(nodes.some(node => node.type === 'PersonaShell'), false);
     assert.equal(h.calls.length, 0);
-    assert.equal(h.routes.at(-1), '/pharmacist/dashboard');
+    assert.equal(h.routes.at(-1).pathname, '/access-denied');
+    assert.equal(h.routes.at(-1).params.page, `/${role}/more`);
+    assert.equal(h.routes.at(-1).params.reason, 'workspace');
     h.engine.unmount();
   }
 });
