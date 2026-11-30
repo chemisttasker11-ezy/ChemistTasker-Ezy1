@@ -6,7 +6,7 @@ from threading import Barrier
 from unittest import skipUnless
 from unittest.mock import patch
 
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -145,6 +145,16 @@ class PersonalCalendarContracts(CalendarFixture, TestCase):
         revoke_personal_calendars(self.worker)
         self.assertFalse(PersonalCalendarBusyInterval.objects.exists())
         self.assertEqual(self.sync().status_code, 409)
+
+    def test_database_constraints_reject_duplicate_devices_and_nonpositive_busy_intervals(self):
+        self.connect()
+        connection_row = PersonalCalendarConnection.objects.get()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PersonalCalendarConnection.objects.create(user=self.worker, device_id=self.device, consent_id=uuid.uuid4())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PersonalCalendarBusyInterval.objects.create(connection=connection_row, start_at=self.start, end_at=self.start)
+        self.assertEqual(PersonalCalendarConnection.objects.count(), 1)
+        self.assertFalse(PersonalCalendarBusyInterval.objects.exists())
 
     def test_overlaps_are_merged_without_changing_manual_availability(self):
         manual = UserAvailability.objects.create(user=self.worker, date=self.day, start_time=time(0),

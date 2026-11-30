@@ -7,7 +7,7 @@
     "icon": "./assets/images/app-icon.png",
     "scheme": "frontendmobile",
     "userInterfaceStyle": "light",
-    "runtimeVersion": "1.1.1",
+    "runtimeVersion": "1.1.2",
     "updates": {
       "url": "https://u.expo.dev/75fa2fa5-e9ed-47af-a012-86967b951c5b",
       "checkAutomatically": "ON_LOAD",
@@ -29,7 +29,9 @@
         "NSPrivacyAccessedAPITypes": [
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
           }
         ],
         "NSPrivacyCollectedDataTypes": [
@@ -114,7 +116,13 @@
           "backgroundColor": "#ffffff"
         }
       ],
-      ["expo-notifications", {"icon": "./assets/images/notification-icon.png", "color": "#3a1f95"}],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#3a1f95"
+        }
+      ],
       "expo-web-browser",
       "expo-image",
       "expo-secure-store",
@@ -140,7 +148,14 @@
           }
         }
       ],
-      "./plugins/withIosNonModularHeaders"
+      "./plugins/withIosNonModularHeaders",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Allow ChemistTasker to keep your own work shifts up to date. If you separately enable busy-time import, only busy start and end times from calendars you select are sent to your account.",
+          "remindersPermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

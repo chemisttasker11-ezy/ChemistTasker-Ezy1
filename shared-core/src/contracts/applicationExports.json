@@ -1,4 +1,5 @@
 {
+  "personalCalendar": "domains/talent/personalCalendar.ts",
   "attendance": "domains/attendance/api.ts",
   "recordWorkerShiftEvidence": "domains/attendance/api.ts",
   "listWorkerShiftEvidence": "domains/attendance/api.ts",

@@ -1,5 +1,6 @@
 import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import RatingNotificationGate from '@/features/ratings/RatingNotificationGate';
+import PersonalCalendarSyncGate from '@/features/personalCalendar/PersonalCalendarSyncGate';
 import { resolveVerifiedAccountNotificationRoute } from '@/utils/notificationNavigation';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
@@ -605,6 +606,7 @@ export default function RootLayout() {
                     <GuardedRootContent>
                       <KioskLinkNotificationGate />
                       <RatingNotificationGate />
+                      <PersonalCalendarSyncGate />
                       <UpdatePrompt />
                       <OfflineBanner />
                       <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
