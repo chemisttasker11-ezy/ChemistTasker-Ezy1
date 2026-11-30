@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from datetime import datetime, time, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -11,11 +12,50 @@ from rest_framework.exceptions import ValidationError
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from notifications.models import Notification
 from organizations.pharmacy_profile import record_marketplace_review, validate_marketplace_review
-from organizations.serializers import PharmacySerializer
+from organizations.serializers import PharmacySerializer, anonymize_pharmacy_detail
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 
 
 class PharmacyProfileContractTests(SimpleTestCase):
+    def test_anonymous_context_keeps_only_canonical_service_and_software_codes(self):
+        detail = {
+            'id': 1, 'name': 'Private Pharmacy', 'street_address': '15 Private Street',
+            'email': 'private@example.test', 'phone': '0730000000',
+            'latitude': '-27.4', 'longitude': '153.0', 'google_place_id': 'private-place',
+            'owner': {'email': 'owner@example.test'}, 'proprietor': {'name': 'Private Owner'},
+            'abn': '12345678901', 'logo': '/private/logo.png', 'suburb': 'Brisbane',
+            'state': 'QLD', 'postcode': '4000', 'timezone': 'Australia/Brisbane',
+            'script_volume_weekday': 'BUSY', 'script_volume_weekend': 'QUIET',
+            'services': ['vaccination', 'VACCINATION', 'FRED', 'Private Pharmacy', {'name': 'Private Owner'}],
+            'software': ['WinIFRED', 'FRED', 'MYPAK', 'VACCINATION', 'private@example.test', ['FRED'], None],
+        }
+        original = deepcopy(detail)
+        self.assertEqual(anonymize_pharmacy_detail(detail), {
+            'id': 1, 'name': 'Anonymous Pharmacy', 'suburb': 'Brisbane',
+            'state': 'QLD', 'postcode': '4000', 'timezone': 'Australia/Brisbane',
+            'script_volume_weekday': 'BUSY', 'script_volume_weekend': 'QUIET',
+            'services': ['VACCINATION'], 'software': ['FRED', 'MYPAK'],
+        })
+        self.assertEqual(detail, original)
+
+    def test_anonymous_context_safely_discards_malformed_and_free_text_values(self):
+        for value in (None, True, 42, {'name': 'Private Pharmacy'}, 'Private Pharmacy',
+                      'private@example.test', '["FRED"', '"FRED"', [['FRED'], {'name': 'Private Owner'}]):
+            with self.subTest(value=value):
+                self.assertEqual(anonymize_pharmacy_detail({
+                    'id': 1, 'name': 'Private Pharmacy', 'services': value, 'software': value,
+                }), {'id': 1, 'name': 'Anonymous Pharmacy', 'suburb': None, 'services': [], 'software': []})
+
+    def test_anonymous_context_normalizes_legacy_json_arrays_without_adding_absent_fields(self):
+        self.assertEqual(anonymize_pharmacy_detail({
+            'id': 1, 'name': 'Private Pharmacy',
+            'services': json.dumps(['vaccination', 'Private Pharmacy']),
+            'software': json.dumps(['WinIFRED', 'private@example.test']),
+        }), {'id': 1, 'name': 'Anonymous Pharmacy', 'suburb': None,
+             'services': ['VACCINATION'], 'software': ['FRED']})
+        self.assertEqual(anonymize_pharmacy_detail({'name': 'Private Pharmacy'}),
+                         {'id': None, 'name': 'Anonymous Pharmacy', 'suburb': None})
+
     def test_pharmacy_context_accepts_multipart_json(self):
         form = QueryDict('', mutable=True)
         form.update({'software': json.dumps(['WinIFRED']), 'services': json.dumps(['VACCINATION', 'VACCINATION']),
