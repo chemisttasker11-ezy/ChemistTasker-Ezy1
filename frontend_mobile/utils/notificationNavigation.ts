@@ -363,7 +363,7 @@ export const resolveShiftNotificationRoute = ({
   adminCan,
 }: ResolveRouteInput): string | null => {
   // These notices must retain their pharmacy scope in the team-cover screen.
-  if (['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
+  if (String(payload?.kind).startsWith('offer_requirements_') || ['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
   const actionMatch = parseShiftFromActionUrl(actionUrl);
   const shiftId = actionMatch?.shiftId ?? parseShiftIdFromPayload(payload);
   const offerId = actionMatch?.offerId ?? parseOfferIdFromPayload(payload);
