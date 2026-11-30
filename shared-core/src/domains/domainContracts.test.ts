@@ -69,6 +69,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       fetchDeferredPayrollOffersService: 'domains/shifts/api.ts',
       confirmPharmacyProprietor: 'domains/organizations/api.ts',
       respondToMyMembership: 'domains/memberships/api.ts',
+      getMembershipRemovalImpact: 'domains/memberships/api.ts',
       submitOfflineAvailabilityChange: 'domains/talent/api.ts',
       payShiftWithPills: 'domains/rewards/api.ts',
       browserCsrfToken: 'domains/auth/browserOperations.ts',
