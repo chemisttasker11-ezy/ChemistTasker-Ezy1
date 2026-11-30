@@ -45,7 +45,7 @@ const subtitleFor: Record<WorkforceScreen, string> = {
   history: 'Review dated employment terms and successor relationships.',
   'payroll-configuration': 'Choose whether ChemistTasker payroll preparation is enabled for this pharmacy.',
   'work-settings': 'Maintain contracted hours and worker settings used by workforce calculations.',
-  'payroll-export': 'Export approved timesheet rows for payroll processing.',
+  'payroll-export': 'Export frozen payroll time from a reviewed and locked period.',
 };
 
 const ratePairs = (row: any) => [
@@ -104,9 +104,15 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const [payroll, setPayroll] = useState<any>(null);
   const [periods, setPeriods] = useState<any[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null);
+  const exportPeriodRef = useRef(selectedPeriodId);
+  exportPeriodRef.current = selectedPeriodId;
   const [busy, setBusy] = useState(false);
+  const loadGeneration = useRef(0);
+  useEffect(() => { setPeriods([]); setSelectedPeriodId(null); setBusy(false); }, [shareScope]);
 
   const load = useCallback(async () => {
+    const request = ++loadGeneration.current, session = getSessionGeneration();
+    const current = () => shareScopeRef.current === shareScope && request === loadGeneration.current && session === getSessionGeneration();
     if (!pharmacyId) {
       setLoading(false);
       return;
@@ -114,30 +120,33 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     setError('');
     try {
       if (screen === 'payroll-configuration') {
-        setPayroll(await workforce.getPayrollConfiguration(pharmacyId));
+        const result = await workforce.getPayrollConfiguration(pharmacyId);
+        if (current()) setPayroll(result);
       } else if (screen === 'work-settings' || screen === 'engagement-new' || screen === 'award-preview') {
         const [workRows, engagementRows] = await Promise.all([
           workforce.listWorkSettings(pharmacyId),
           workforce.listEmploymentEngagements(pharmacyId),
         ]);
+        if (!current()) return;
         setStaff(Array.isArray(workRows) ? workRows : []);
         setEngagements(Array.isArray(engagementRows) ? engagementRows : []);
       } else if (screen === 'payroll-export') {
         const result = await workforce.listTimesheetPeriods(pharmacyId);
+        if (!current()) return;
         const rows = Array.isArray(result) ? result : Array.isArray((result as any)?.results) ? (result as any).results : [];
         setPeriods(rows);
         if (!selectedPeriodId && rows[0]?.id) setSelectedPeriodId(Number(rows[0].id));
       } else {
         const rows = await workforce.listEmploymentEngagements(pharmacyId);
+        if (!current()) return;
         setEngagements(Array.isArray(rows) ? rows : []);
       }
     } catch (e) {
-      setError(errorMessage(e, 'Unable to load workforce data.'));
+      if (current()) setError(errorMessage(e, 'Unable to load workforce data.'));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId]);
+  }, [pharmacyId, screen, selectedPeriodId, shareScope]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -202,38 +211,19 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
       setError('');
       const generation = shareGeneration.current;
       const sessionGeneration = getSessionGeneration();
-      const current = () => user?.id != null && shareScopeRef.current === shareScope && generation === shareGeneration.current && sessionGeneration === getSessionGeneration();
+      const current = () => user?.id != null && shareScopeRef.current === shareScope && exportPeriodRef.current === selectedPeriodId && generation === shareGeneration.current && sessionGeneration === getSessionGeneration();
       let file: File | null = null;
       try {
-        const rows = await workforce.listTimesheets(selectedPeriodId);
+        const document = await workforce.downloadPayrollCsv(selectedPeriodId);
         if (!current()) return;
-        const list = Array.isArray(rows) ? rows : Array.isArray((rows as any)?.results) ? (rows as any).results : [];
-        const approved = list.filter((row: any) => ['APPROVED', 'LOCKED'].includes(String(row.status || '').toUpperCase()));
-        // Export verified hours computed from minutes; unsupported overtime and gross-pay fields are omitted.
-        const toHours = (minutes: number | null | undefined) => (minutes == null ? '0.00' : (Math.round((minutes / 60) * 100) / 100).toFixed(2));
-        const columns = ['timesheet_id', 'worker', 'status', 'rostered_hours', 'worked_hours', 'reviewed_hours', 'approved_leave_hours'];
-        const line = (value: any) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
-        const csv = [
-          columns.join(','),
-          ...approved.map((row: any) => [
-            row.id,
-            row.worker?.name || row.worker_name || row.user_name || '',
-            row.status,
-            toHours(row.rostered_minutes),
-            toHours(row.worked_minutes),
-            toHours(row.reviewed_minutes),
-            toHours(row.approved_leave_minutes),
-          ].map(line).join(',')),
-        ].join('\n');
-        file = new File(Paths.cache, `chemisttasker-payroll-${selectedPeriodId}.csv`);
+        file = new File(Paths.cache, document.filename);
         file.create({ overwrite: true });
-        await file.write(csv);
+        await file.write(document.csv);
         if (!current()) return;
         const available = await Sharing.isAvailableAsync();
         if (!current()) return;
-        if (available) {
-          await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Export payroll-ready timesheets' });
-        }
+        if (!available) throw new Error('File sharing is unavailable on this device. Download the CSV from the web timesheets page.');
+        await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Export payroll time' });
       } catch (e) {
         if (current()) setError(errorMessage(e, 'Unable to create payroll export.'));
       } finally {
@@ -250,12 +240,12 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
               title={period.label || `${period.start_date || period.start || ''} – ${period.end_date || period.end || ''}`}
               subtitle={`${replaceUnderscore(period.status || 'OPEN')} · ${period.timesheet_count ?? period.count ?? 0} timesheets`}
               status={selectedPeriodId === Number(period.id) ? 'Selected' : undefined}
-              onPress={() => setSelectedPeriodId(Number(period.id))}
+              onPress={() => { if (!busy) setSelectedPeriodId(Number(period.id)); }}
             />
           )) : <EmptyState title="No timesheet periods" body="Open a timesheet period before exporting payroll-ready rows." />}
         </Section>
-        <InfoNote title="Export rule">Only approved or locked timesheets are included in the CSV export.</InfoNote>
-        <Button mode="contained" icon="download" loading={busy} disabled={!selectedPeriodId || busy} onPress={() => void exportRows()}>
+        <InfoNote title="Export rule">Lock the reviewed period first. The CSV contains frozen payroll assignment time and its audit reference. Contractor invoices and timesheet-only work are excluded. Pay, tax and leave entitlements remain with your payroll processor.</InfoNote>
+        <Button mode="contained" icon="download" loading={busy} disabled={!selectedPeriodId || busy || !periods.some((period: any) => Number(period.id) === selectedPeriodId && period.status === 'LOCKED')} onPress={() => void exportRows()}>
           Export CSV
         </Button>
       </ParityPage>

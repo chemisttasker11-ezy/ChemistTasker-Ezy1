@@ -316,6 +316,7 @@ export const API_ENDPOINTS = {
         timesheetPeriodSummary: (id: number | string) => `/workforce/timesheet-periods/${id}/summary/`,
         timesheetPeriodRecalculate: (id: number | string) => `/workforce/timesheet-periods/${id}/recalculate/`,
         timesheetPeriodLock: (id: number | string) => `/workforce/timesheet-periods/${id}/lock/`,
+        timesheetPayrollExport: (id: number | string) => `/workforce/timesheet-periods/${id}/payroll-export/`,
         timesheetPeriodCorrect: (id: number | string) => `/workforce/timesheet-periods/${id}/correct/`,
         timesheets: '/workforce/timesheets/',
         timesheet: (id: number | string) => `/workforce/timesheets/${id}/`,

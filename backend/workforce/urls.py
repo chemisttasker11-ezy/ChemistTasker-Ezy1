@@ -1,4 +1,5 @@
 from django.urls import path
+from .payroll_export import TimesheetPayrollExportView
 
 from .views import (
     CoverageRequirementDetailView,
@@ -50,6 +51,7 @@ urlpatterns = [
     path("timesheet-periods/<int:pk>/recalculate/", TimesheetPeriodRecalculateView.as_view(), name="timesheet-period-recalculate"),
     path("timesheet-periods/<int:pk>/lock/", TimesheetPeriodLockView.as_view(), name="timesheet-period-lock"),
     path("timesheet-periods/<int:pk>/correct/", TimesheetPeriodCorrectView.as_view(), name="timesheet-period-correct"),
+    path("timesheet-periods/<int:pk>/payroll-export/", TimesheetPayrollExportView.as_view(), name="timesheet-payroll-export"),
     path("timesheets/", TimesheetListView.as_view(), name="timesheet-list"),
     path("timesheets/<int:pk>/", TimesheetDetailView.as_view(), name="timesheet-detail"),
     path("timesheets/<int:pk>/recalculate/", TimesheetRecalculateView.as_view(), name="timesheet-recalculate"),

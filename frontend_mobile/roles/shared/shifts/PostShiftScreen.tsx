@@ -1,3 +1,5 @@
+import PrivatePostingDrafts from './PrivatePostingDrafts';
+import { restorePrivatePostingDraft, type PrivatePostingDraft } from '@chemisttasker/shared-core';
 import { ApiError, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { getApiConfig } from '@chemisttasker/shared-core';
 import { isTerminalIntentError, mobilePendingIntentStore } from '../talent-board/pendingPitch';
@@ -1281,6 +1283,42 @@ export default function PostShiftScreen() {
 
     const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility: initialAudience, editingShiftId: editingId, postAnonymously: hideName, escalationDates: { LOCUM_CASUAL: escalationDates.locum_casual, OWNER_CHAIN: escalationDates.owner_chain, ORG_CHAIN: escalationDates.org_chain, PLATFORM: escalationDates.platform }, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
 
+    const restoreSavedDraft = async (row: PrivatePostingDraft) => {
+        if (row.pharmacy_id !== pharmacyId || editingId || user?.id == null) return;
+        const scope = postingScopeRef.current;
+        const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user?.id, 'shift.create');
+        const intent = await store.load();
+        if (postingScopeRef.current !== scope) return;
+        if (intent && !(intent as typeof intent & { rejected?: boolean }).rejected) {
+            throw new Error('Recover your previous post before loading another draft. Your current form has been kept.');
+        }
+        touchedRef.current = true;
+        manualRateEdits.current = { pharmacyId, fields: new Set(['rateType', 'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight']) };
+        recoverySoftwarePharmacy.current = Number(pharmacyId);
+        recoveryAudience.current = row.payload.visibility || '';
+        setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
+        latestTemplateAppliedKeyRef.current = `${pharmacyId}:${row.payload.roleNeeded}`;
+        previousRateOccurrences.current = expandShiftDraftSlots(row.payload.slots || []);
+        restorePrivatePostingDraft(row.payload, {
+            roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription,
+            workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
+            dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
+            paymentPreference: setPaymentPreference, locumSuperIncluded: setLocumSuperIncluded,
+            rateWeekday: setRateWeekday, rateSaturday: setRateSaturday, rateSunday: setRateSunday,
+            ratePublicHoliday: setRatePublicHoliday, rateEarlyMorning: setRateEarlyMorning, rateLateNight: setRateLateNight,
+            ftptPayMode: setFtptPayMode, minHourly: setMinHourly, maxHourly: setMaxHourly,
+            minAnnual: setMinAnnual, maxAnnual: setMaxAnnual, superPercent: setSuperPercent, slots: setSlots,
+            slotRateRows: rows => setSlotRateRows(rows.map((item: { rate: string; dirty?: boolean }) => ({ rate: item.rate, dirty: Boolean(item.dirty), status: 'idle' as const }))),
+            notifyPharmacyStaff: setNotifyPharmacyStaff, notifyFavoriteStaff: setNotifyFavoriteStaff, notifyChainMembers: setNotifyChainMembers,
+            hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
+            flexibleTiming: setFlexibleTiming, visibility: setInitialAudience, postAnonymously: setHideName,
+        });
+        const dates = row.payload.escalationDates || {};
+        setEscalationDates({ locum_casual: dates.LOCUM_CASUAL || '', owner_chain: dates.OWNER_CHAIN || '', org_chain: dates.ORG_CHAIN || '', platform: dates.PLATFORM || '' });
+        setEscalationPlan({ mode: Object.values(dates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
+        setActiveStep('details');
+    };
+
     const recoveredShiftRef = React.useRef<{ id: number; scope: string; payload: Record<string, unknown> } | null>(null);
     if (recoveredShiftRef.current?.scope !== postingScopeRef.current) recoveredShiftRef.current = null;
 
@@ -1696,6 +1734,8 @@ export default function PostShiftScreen() {
                     </>
                 ) : null}
 
+                {!editingId && pharmacyId && <PrivatePostingDrafts key={`${user?.id}:${surface.scopeKey}:${pharmacyId}`}
+                    pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={loading || hydrating} />}
                 <PostShiftProgress steps={stepOrder} active={activeStep}
                     onSelect={(step) => { if (editingId || stepOrder.indexOf(step) < stepOrder.indexOf(activeStep)) setActiveStep(step); }} />
 

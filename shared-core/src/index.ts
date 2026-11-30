@@ -87,6 +87,7 @@ export type { PharmacyProprietorInput, PharmacyProprietorStatus } from './contra
 export * from './domains/shifts/skillPresets';
 export * from './domains/shifts/visibility';
 export * from './domains/shifts/postingDraft';
+export * from './domains/shifts/privateDrafts';
 export * from './domains/shifts/audience';
 export * from './domains/shifts/postingWindow';
 export * from './domains/shifts/descriptionTemplates';

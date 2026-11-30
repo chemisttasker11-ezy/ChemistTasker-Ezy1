@@ -1,3 +1,5 @@
+import PrivatePostingDrafts from './PrivatePostingDrafts';
+import { restorePrivatePostingDraft, type PrivatePostingDraft } from '@chemisttasker/shared-core';
 import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
 import { buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { useShiftPricing } from './useShiftPricing';
@@ -145,9 +147,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const showSnackbar = (msg: string, severity: 'success' | 'error' = 'success') => setSnackbar({ open: true, message: msg, severity });
   const { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar });
 
-  const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
+  const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults, restoreSavedPricing } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
 
-  const { descriptionTemplate, descriptionTemplateLoading, descriptionTemplateSaving, handleUseDescriptionTemplate, handleSaveDescriptionTemplate } = useShiftDescriptionTemplate({ pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar });
+  const { descriptionTemplate, descriptionTemplateLoading, descriptionTemplateSaving, handleUseDescriptionTemplate, handleSaveDescriptionTemplate, setDescriptionTemplateAutoAppliedKey } = useShiftDescriptionTemplate({ pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar });
 
   // --- Data Loading ---
   useEffect(() => {
@@ -448,8 +450,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   // New shifts start with the pharmacy's own software (one per category) as preferred experience, by registry ID.
   // Switching pharmacy or role swaps those defaults; other preferred skills stay selected.
   const softwareDefaults = useRef<string[]>([]);
+  const restoredSoftwareScope = useRef('');
   useEffect(() => {
-    if (editingShiftId || !selectedPharmacy || !roleNeeded) return;
+    if (editingShiftId || !selectedPharmacy || !roleNeeded || restoredSoftwareScope.current === `${pharmacyId}:${roleNeeded}`) return;
     const next = pharmacySoftwareDefaults(skillsRegistry as any, roleNeeded as any, (selectedPharmacy as any).software || []);
     const previous = softwareDefaults.current;
     softwareDefaults.current = next;
@@ -491,6 +494,27 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   };
 
   const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility, escalationDates, editingShiftId, postAnonymously, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
+  const restoreSavedDraft = (row: PrivatePostingDraft) => {
+    if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
+    restoredSoftwareScope.current = `${pharmacyId}:${row.payload.roleNeeded}`;
+    setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
+    restorePrivatePostingDraft(row.payload, {
+      roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription,
+      workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
+      dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
+      paymentPreference: setPaymentPreference, locumSuperIncluded: setLocumSuperIncluded,
+      rateWeekday: setRateWeekday, rateSaturday: setRateSaturday, rateSunday: setRateSunday,
+      ratePublicHoliday: setRatePublicHoliday, rateEarlyMorning: setRateEarlyMorning, rateLateNight: setRateLateNight,
+      ftptPayMode: setFtptPayMode, minHourly: setMinHourly, maxHourly: setMaxHourly,
+      minAnnual: setMinAnnual, maxAnnual: setMaxAnnual, superPercent: setSuperPercent, slots: setSlots,
+      notifyPharmacyStaff: setNotifyPharmacyStaff, notifyFavoriteStaff: setNotifyFavoriteStaff, notifyChainMembers: setNotifyChainMembers,
+      hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
+      flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationDates: setEscalationDates, postAnonymously: setPostAnonymously,
+    });
+    restoreSavedPricing(row.payload.slots || [], row.payload.slotRateRows || []);
+    setEscalationPlan({ mode: Object.values(row.payload.escalationDates || {}).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
+    setActiveStep(0);
+  };
   const buildPayload = () => buildShiftPostingPayload(postingDraft());
 
   // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
@@ -756,6 +780,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           }}
         >
 
+          {!editingShiftId && pharmacyId && <PrivatePostingDrafts key={`${user.id}:${activePersona}:${pharmacyId}`}
+            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={submitting} />}
           <PostShiftWizardShell
             steps={steps}
             activeStep={activeStep}

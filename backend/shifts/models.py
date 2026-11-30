@@ -6,6 +6,22 @@ import uuid
 from datetime import timedelta
 
 
+class ShiftPostingDraft(models.Model):
+    """Private unfinished form; it is never a Shift or an availability reservation."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    payload = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        app_label = 'client_profile'
+        indexes = [models.Index(fields=['user', 'pharmacy', 'deleted_at'], name='shift_draft_private_scope')]
+
+
 # Shift Model - Represents an available shift in a pharmacy
 class Shift(models.Model):
     ROLE_CHOICES = [
