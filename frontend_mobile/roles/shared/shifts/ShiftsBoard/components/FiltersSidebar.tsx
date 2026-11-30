@@ -12,6 +12,7 @@ import { FilterConfig } from '../types';
 
 type FiltersSidebarProps = {
     filterConfig: FilterConfig;
+    showNext24Hours?: boolean;
     setFilterConfig: React.Dispatch<React.SetStateAction<FilterConfig>>;
     roleOptions: string[];
     locationGroups: Record<string, Set<string>>;
@@ -31,6 +32,7 @@ const CheckItem = ({ label, checked, indeterminate = false, onPress }: { label: 
 
 const FiltersSidebar: React.FC<FiltersSidebarProps> = ({
     filterConfig,
+    showNext24Hours = false,
     setFilterConfig,
     roleOptions,
     locationGroups,
@@ -58,6 +60,9 @@ const FiltersSidebar: React.FC<FiltersSidebarProps> = ({
             />
 
             <CheckItem label="Urgent only" checked={filterConfig.onlyUrgent} onPress={() => toggleBooleanFilter('onlyUrgent')} />
+            {showNext24Hours && (
+                <CheckItem label="Starts within 24 hours" checked={Boolean(filterConfig.next24Hours)} onPress={() => toggleBooleanFilter('next24Hours')} />
+            )}
 
             {renderSection(
                 FILTER_SECTIONS.roles,

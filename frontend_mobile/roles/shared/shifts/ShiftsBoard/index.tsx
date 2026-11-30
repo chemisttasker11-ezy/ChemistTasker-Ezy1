@@ -551,6 +551,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
 
     const sidebarContent = (
         <FiltersSidebar
+            showNext24Hours={Boolean(useServerFiltering && onFiltersChange)}
             filterConfig={filterConfig}
             setFilterConfig={setFilterConfig}
             roleOptions={roleOptions}
@@ -584,6 +585,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
 
     const booleanFilterLabels = {
         onlyUrgent: 'Urgent',
+        next24Hours: 'Starts within 24 hours',
         bulkShiftsOnly: 'Bulk shifts',
         negotiableOnly: 'Negotiable',
         travelProvided: 'Travel',

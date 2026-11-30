@@ -36,6 +36,7 @@ type FilterConfig = {
   timeOfDay: Array<'morning' | 'afternoon' | 'evening'>;
   dateRange: { start: string; end: string };
   onlyUrgent: boolean;
+  next24Hours?: boolean;
   negotiableOnly: boolean;
   flexibleOnly: boolean;
   travelProvided: boolean;
@@ -199,6 +200,7 @@ export default function PublicJobBoardPage() {
           state: [],
           min_rate: activeFilters.minRate || undefined,
           only_urgent: activeFilters.onlyUrgent || undefined,
+          next_24_hours: activeFilters.next24Hours || undefined,
           negotiable_only: activeFilters.negotiableOnly || undefined,
           flexible_only: activeFilters.flexibleOnly || undefined,
           travel_provided: activeFilters.travelProvided || undefined,

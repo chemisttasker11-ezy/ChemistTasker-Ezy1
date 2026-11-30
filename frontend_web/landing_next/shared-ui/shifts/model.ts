@@ -7,6 +7,7 @@ export type FilterConfig = {
   timeOfDay: Array<'morning' | 'afternoon' | 'evening'>;
   dateRange: { start: string; end: string };
   onlyUrgent: boolean;
+  next24Hours?: boolean;
   negotiableOnly: boolean;
   flexibleOnly: boolean;
   travelProvided: boolean;

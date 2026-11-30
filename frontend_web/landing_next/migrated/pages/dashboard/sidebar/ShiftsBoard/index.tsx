@@ -551,6 +551,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
 
   const sidebarContent = (
     <FiltersSidebar
+      showNext24Hours={Boolean(useServerFiltering && onFiltersChange)}
       filterConfig={filterConfig}
       setFilterConfig={updateFilterConfig}
       hideSearch={publicPresentation}
@@ -686,6 +687,9 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
         <Box sx={{ flex: 1, minWidth: 0 }}>
           {!hideFiltersAndSort && activeFilterCount > 0 && (
             <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 2 }}>
+              {filterConfig.next24Hours && (
+                <Chip label="Starts within 24 hours" onDelete={() => toggleBooleanFilter('next24Hours')} size="small" />
+              )}
               {filterConfig.onlyUrgent && (
                 <Chip label="Urgent" onDelete={() => toggleBooleanFilter('onlyUrgent')} color="warning" size="small" />
               )}

@@ -188,6 +188,7 @@ function CommunityShiftsBoard({
                     state: [],
                     minRate: activeFilters.minRate || undefined,
                     onlyUrgent: activeFilters.onlyUrgent || undefined,
+                    next24Hours: activeFilters.next24Hours || undefined,
                     negotiableOnly: activeFilters.negotiableOnly || undefined,
                     flexibleOnly: activeFilters.flexibleOnly || undefined,
                     travelProvided: activeFilters.travelProvided || undefined,

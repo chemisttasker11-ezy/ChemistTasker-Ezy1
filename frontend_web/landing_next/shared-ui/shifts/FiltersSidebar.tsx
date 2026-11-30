@@ -32,6 +32,7 @@ import type { FilterConfig } from './model';
 
 type FiltersSidebarProps = {
   filterConfig: FilterConfig;
+  showNext24Hours?: boolean;
   hideSearch?: boolean;
   setFilterConfig: React.Dispatch<React.SetStateAction<FilterConfig>>;
   roleOptions: string[];
@@ -67,7 +68,7 @@ const TIMES = [
 
 /** How many filters are on, so the header can summarise them. */
 export function activeFilterCount(f: FilterConfig) {
-  const booleans = (['onlyUrgent', 'negotiableOnly', 'flexibleOnly', 'travelProvided', 'accommodationProvided', 'bulkShiftsOnly'] as const)
+  const booleans = (['onlyUrgent', 'next24Hours', 'negotiableOnly', 'flexibleOnly', 'travelProvided', 'accommodationProvided', 'bulkShiftsOnly'] as const)
     .filter((key) => f[key]).length;
   return f.roles.length + f.employmentTypes.length + f.city.length + f.timeOfDay.length + booleans
     + (f.minRate > 0 ? 1 : 0) + (f.dateRange.start || f.dateRange.end ? 1 : 0);
@@ -83,6 +84,7 @@ const checkboxRowSx = {
 
 const FiltersSidebar: React.FC<FiltersSidebarProps> = ({
   filterConfig,
+  showNext24Hours = false,
   hideSearch = false,
   setFilterConfig,
   roleOptions,
@@ -116,6 +118,11 @@ const FiltersSidebar: React.FC<FiltersSidebarProps> = ({
         <FilterChip selected={filterConfig.onlyUrgent} onClick={() => toggleBooleanFilter('onlyUrgent')} icon={<BoltIcon sx={{ color: c.urgent }} />}>
           Urgent only
         </FilterChip>
+        {showNext24Hours && (
+          <FilterChip selected={Boolean(filterConfig.next24Hours)} onClick={() => toggleBooleanFilter('next24Hours')} icon={<AccessTimeIcon />}>
+            Starts within 24 hours
+          </FilterChip>
+        )}
       </FilterChips>
 
       <FilterSection idPrefix="shift-filter" title={FILTER_SECTIONS.roles}>

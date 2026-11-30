@@ -250,7 +250,7 @@ export function createOwnerShift(data: unknown, key?: string) {
 export function updateOwnerShift(id: number | string, data: unknown) {
     return fetchApi<ShiftApi>(`/shifts/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
 }
-export function getPublicJobBoard(params?: {
+export function getPublicJobBoard(params?: Record<string, unknown> & {
     organization?: number | string;
 }) {
     const query = buildQuery(params);
@@ -276,6 +276,7 @@ export const toShiftListParams = (filters?: Record<string, unknown>) => ({
     state: filters?.state,
     min_rate: filters?.minRate,
     only_urgent: filters?.onlyUrgent,
+    next_24_hours: filters?.next24Hours,
     negotiable_only: filters?.negotiableOnly,
     flexible_only: filters?.flexibleOnly,
     travel_provided: filters?.travelProvided,
