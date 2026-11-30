@@ -85,6 +85,10 @@ class Payment(models.Model):
     gst = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     sales = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     reference = models.CharField(max_length=120, blank=True)
+    # Null/blank means a historical receipt whose exact revision is unknown.
+    # New receipts bind once while the invoice is locked; never guess a backfill.
+    invoice_version = models.PositiveIntegerField(null=True, blank=True)
+    notice_fingerprint = models.CharField(max_length=64, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

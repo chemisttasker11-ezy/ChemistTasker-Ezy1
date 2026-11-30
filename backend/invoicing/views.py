@@ -3,7 +3,7 @@ from rest_framework import generics, permissions, status
 from organizations.models import Pharmacy
 from shifts.models import Shift, ShiftSlotAssignment
 from memberships.models import Membership
-from invoicing.models import Invoice, manager_visible_state
+from invoicing.models import Invoice
 from notifications.models import Notification
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,11 +12,10 @@ from worker_finance.permissions import CanAccessFinance
 from rest_framework.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.decorators import api_view, permission_classes
-from organizations.access import pharmacies_user_admins, user_can_manage_pharmacy
+from organizations.access import user_can_manage_pharmacy
 from django.shortcuts import get_object_or_404
 import json
 import logging
-from django.db.models import Q
 from invoicing.services import (
     generate_invoice_from_shifts,
     generate_preview_invoice_lines,
@@ -26,9 +25,11 @@ from notifications.services import notify_users
 from django.db import transaction
 from django.http import HttpResponse
 from invoicing.serializers import InvoiceSerializer
-from organizations.access import _get_org_pharmacies_queryset
 from invoicing.navigation import invoice_action_url
 from invoicing.generation_preview import preview_invoice_generation
+from invoicing.access import invoice_queryset_for_user
+from invoicing.payment_status import record_payment_status_change
+from worker_finance.payment_access import lock_payment_actor
 
 
 logger = logging.getLogger(__name__)
@@ -49,21 +50,7 @@ def _can_link_invoice_to_pharmacy(user, pharmacy):
 
 
 def _invoice_queryset_for_user(user):
-    if not user or not getattr(user, "is_authenticated", False):
-        return Invoice.objects.none()
-
-    owned_pharmacy_ids = Pharmacy.objects.filter(owner__user=user).values_list("id", flat=True)
-    admin_pharmacy_ids = pharmacies_user_admins(user).values_list("id", flat=True)
-    org_pharmacy_ids = _get_org_pharmacies_queryset(user).values_list("id", flat=True)
-
-    managed_pharmacy_invoice = (
-        Q(pharmacy_id__in=owned_pharmacy_ids)
-        | Q(pharmacy_id__in=admin_pharmacy_ids)
-        | Q(pharmacy_id__in=org_pharmacy_ids)
-    )
-    return Invoice.objects.filter(
-        Q(user=user) | (managed_pharmacy_invoice & manager_visible_state())
-    ).distinct()
+    return invoice_queryset_for_user(user)
 
 
 class InvoiceListView(generics.ListCreateAPIView):
@@ -92,9 +79,12 @@ class InvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
     def perform_update(self, serializer):
         # Authorization has used the visibility queryset. Lock the bare row;
         # SELECT FOR UPDATE cannot safely be added to that DISTINCT queryset.
+        user = lock_payment_actor(self.request.user)
         invoice = get_object_or_404(Invoice.objects.select_for_update(), pk=serializer.instance.pk)
         serializer.instance = invoice
-        user = self.request.user
+        if not invoice_queryset_for_user(user).filter(pk=invoice.pk).exists():
+            raise PermissionDenied('You can no longer update this invoice.')
+        previous_status = invoice.status
         requested_fields = set(self.request.data.keys())
 
         if invoice.user_id == user.id:
@@ -111,7 +101,8 @@ class InvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
                 # Preserve legacy editing while fencing old queued callbacks.
                 # The submitted status keeps its established meaning.
                 invoice.version += 1
-            serializer.save()
+            invoice = serializer.save()
+            record_payment_status_change(invoice=invoice, previous_status=previous_status, actor=user)
             return
 
         if invoice.request_key is not None:
@@ -127,7 +118,8 @@ class InvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
         if next_status not in {"sent", "paid"}:
             raise PermissionDenied("Received invoices can only be marked as paid or unpaid.")
 
-        serializer.save(status=next_status)
+        invoice = serializer.save(status=next_status)
+        record_payment_status_change(invoice=invoice, previous_status=previous_status, actor=user)
 
     @transaction.atomic
     def perform_destroy(self, instance):

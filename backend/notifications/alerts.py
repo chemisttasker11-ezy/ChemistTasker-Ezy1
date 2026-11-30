@@ -36,6 +36,8 @@ CATALOGUE = {
     'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
     'suspension_cancellation_confirmed': ('confirmations', True, 'A booking cancellation was confirmed'),
     'duplicate_payment_refund': ('money', True, 'A platform payment refund was confirmed'),
+    'invoice_payment_recorded': ('money', True, 'An invoice payment was recorded'),
+    'invoice_payment_status_changed': ('money', True, 'An invoice payment status changed'),
     'reduced_date_proposed': ('offers', False, 'A booking date change needs your response'),
     'reduced_date_accepted': ('offers', False, 'A booking date change was accepted'),
     'reduced_date_declined': ('offers', False, 'A booking date change was declined'),
@@ -201,7 +203,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated'):
+        if event.kind in ('platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

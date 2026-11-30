@@ -111,10 +111,13 @@ class InvoiceDeliveryConcurrencyTests(TransactionTestCase):
         try:
             with patch("worker_finance.documents.render_pdf", return_value=b"%PDF-frozen-v1"), patch(
                 "django.core.mail.EmailMessage.send", autospec=True, side_effect=accept_after_payment,
-            ) as smtp:
+            ) as smtp, patch('notifications.alerts.queue_alert_email') as payment_notice_queue:
+                # Payment notices use their own asynchronous queue. The eager
+                # test worker must not reuse the blocked attachment SMTP fake.
                 response = self.client.post(self.path + "send/", {"version": 1, "confirmed": True}, format="json")
             self.assertEqual(response.status_code, 200, response.data)
             smtp.assert_called_once()
+            payment_notice_queue.assert_called_once()
         finally:
             payer.join(15)
         self.assertFalse(payer.is_alive(), "Mark-paid request exceeded bounded PostgreSQL timeouts")

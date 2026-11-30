@@ -10,11 +10,14 @@ from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from .assignment_terms import InvalidAssignmentTerms, resolve_invoice_assignment_facts
 from .delivery_states import PUBLISHED_DELIVERY_STATUSES, public_delivery_status
 
 from .calculations import calculate_invoice, CalculationError, allocate_payment, ZERO
+from . import events
+from .payment_receipts import bind_payment_revision
+from .payment_access import lock_payment_actor
 from .models import (
     Customer,
     CatalogueItem,
@@ -520,7 +523,7 @@ def calculate_generated_internal_invoice(invoice, canonical_lines):
 
 @transaction.atomic
 def adopt_internal_invoice(owner, invoice):
-    owner.__class__.objects.select_for_update().get(pk=owner.pk)
+    owner.__class__.objects.select_for_update(no_key=True).get(pk=owner.pk)
     # The pharmacy link is nullable for external invoices. Keep the lock query
     # on the invoice row so PostgreSQL does not reject a nullable outer join.
     invoice = Invoice.objects.select_related(None).select_for_update().get(pk=invoice.pk)
@@ -593,7 +596,7 @@ def save_draft(owner, data, record_id=None, source="external"):
     Before Save there is no Invoice. Once saved, every later Save creates a
     new immutable InvoiceRevision, even when the live invoice had been sent/paid.
     """
-    owner.__class__.objects.select_for_update().get(pk=owner.pk)
+    owner.__class__.objects.select_for_update(no_key=True).get(pk=owner.pk)
     data = dict(data)
     submitted_customer = json_safe(data.pop("customer", {}) or {})
     source_assignment_ids = [int(v) for v in data.pop("source_assignment_ids", [])]
@@ -965,8 +968,17 @@ def make_super_document(owner, record_id, version):
 
 
 @transaction.atomic
-def record_payment(owner, record_id, data):
+def record_payment(owner, record_id, data, *, actor=None):
+    actor = lock_payment_actor(actor or owner)
     record = get_object_or_404(Invoice.objects.select_for_update(), pk=record_id, user=owner)
+    # The account is locked, but a pharmacy assignment may have been revoked
+    # while waiting for the invoice. Ask the current scope owner after that wait.
+    if actor.pk != record.user_id and not any(
+        answer is True for _, answer in events.received_payment_authorized.send(
+            sender=record_payment, actor=actor, invoice=record,
+        )
+    ):
+        raise PermissionDenied('You can no longer record a payment for this invoice.')
     if record.voided_at:
         raise ValidationError("Payments cannot be recorded against a void document.")
     if record.kind == "super_request" and not data.get("fund_payment_confirmed"):
@@ -983,6 +995,8 @@ def record_payment(owner, record_id, data):
             or existing.reference != data.get("reference", "")
         ):
             raise ValidationError("This payment request key was already used for different payment details.")
+        if existing.invoice_version is not None and existing.notice_fingerprint:
+            events.payment_recorded.send(sender=record_payment, payment=existing)
         return record
     paid = record.payments.aggregate(value=Sum("amount"))["value"] or ZERO
     # Mark-paid settles only the remaining balance through the normal receipt path.
@@ -1006,7 +1020,7 @@ def record_payment(owner, record_id, data):
         )
     except CalculationError as exc:
         raise ValidationError(str(exc)) from exc
-    Payment.objects.create(
+    payment = Payment.objects.create(
         invoice=record,
         request_key=request_key,
         date=payment_date,
@@ -1015,7 +1029,9 @@ def record_payment(owner, record_id, data):
         sales=sales,
         reference=data.get("reference", ""),
     )
+    bind_payment_revision(payment, record)
     if paid + amount == Decimal(record.calculation["payable"]):
         record.status = "paid"
         record.save(update_fields=["status"])
+    events.payment_recorded.send(sender=record_payment, payment=payment)
     return record

@@ -9,6 +9,7 @@ from functools import partial
 from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
 from billing import subscription_grace, money_alerts
+from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
 from marketplace.notification_port import configure_marketplace_notifications
@@ -36,6 +37,7 @@ from shifts import clashing_intents
 from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
+from worker_finance import events as finance_events
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
 from memberships.employment_port import EmploymentServices, configure_employment_services
@@ -67,6 +69,21 @@ def configure_foundation_services():
     for kind in money_alerts.KINDS:
         configure_alert_content(kind, _live(money_alerts, 'money_alert_content'))
         configure_alert_delivery_policy(kind, _live(money_alerts, 'authorize_money_alert'))
+    for kind in payment_notifications.KINDS:
+        configure_alert_content(kind, _live(payment_notifications, 'invoice_payment_content'))
+        configure_alert_delivery_policy(kind, _live(payment_notifications, 'authorize_invoice_payment_alert'))
+    finance_events.received_payment_authorized.connect(
+        _live(payment_notifications, 'authorize_received_payment'),
+        dispatch_uid='invoicing.received_payment_authorized', weak=False,
+    )
+    finance_events.payment_recorded.connect(
+        _live(payment_notifications, 'record_payment_alert'),
+        dispatch_uid='invoicing.payment_recorded', weak=False,
+    )
+    invoice_events.payment_status_changed.connect(
+        _live(payment_notifications, 'record_payment_status_alert'),
+        dispatch_uid='invoicing.payment_status_changed', weak=False,
+    )
     configure_alert_delivery_policy('availability_review_due', _live(availability_review, 'authorize_review_alert'))
     configure_alert_content(employment_lifecycle.KIND, _live(employment_lifecycle, 'expiry_alert_content'))
     configure_alert_delivery_policy(employment_lifecycle.KIND, _live(employment_lifecycle, 'authorize_expiry_alert'))
