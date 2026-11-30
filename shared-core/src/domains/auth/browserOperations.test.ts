@@ -74,10 +74,11 @@ describe('browser identity and public wire contract parity', () => {
     expect(seen.map(s => s.path)).toEqual([
       '/api/v1/users/register/', '/api/v1/users/password-reset/',
       '/api/v1/onboarding/submit-reference/invite-token/',
-      '/api/v1/onboarding/referee-reject/otherstaffonboarding:7:2:signed-token/',
+      '/api/v1/onboarding/referee-reject/otherstaffonboarding%3A7%3A2%3Asigned-token/',
       '/api/v1/magic/memberships/invite-token/',
     ]);
-    expect(seen.every(s => s.credentials === 'same-origin' && !s.headers.has('Authorization'))).toBe(true);
+    expect(seen.map(s => s.credentials)).toEqual(['same-origin', 'same-origin', 'omit', 'omit', 'same-origin']);
+    expect(seen.every(s => !s.headers.has('Authorization'))).toBe(true);
   });
   it('propagates rejection of a forged decline token without falling back to an unsigned URL', async () => {
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => json({ detail: 'This referee link is invalid or has expired.' }, 403));
