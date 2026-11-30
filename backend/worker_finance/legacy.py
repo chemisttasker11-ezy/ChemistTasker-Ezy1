@@ -14,6 +14,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.cache import never_cache
 from django.apps import apps
 from .views import pdf_response
+from .cancellation_access import require_cancellation_invoice_access, require_cancellation_invoice_publishable
 
 Invoice = apps.get_model('invoicing', 'Invoice')
 
@@ -23,6 +24,9 @@ Invoice = apps.get_model('invoicing', 'Invoice')
 @permission_classes([IsAuthenticated, CanAccessFinance])
 def managed_legacy(request, invoice_id, operation='detail'):
     record = get_object_or_404(Invoice, pk=invoice_id, user=request.user, request_key__isnull=False)
+    require_cancellation_invoice_access(record, request.user)
+    if operation == 'send':
+        require_cancellation_invoice_publishable(record)
     if operation == 'pdf' and request.method == 'GET':
         return pdf_response(record)
     return Response({'detail': 'This invoice belongs to the finance workspace. Open it there to preserve its tax and payment history.',

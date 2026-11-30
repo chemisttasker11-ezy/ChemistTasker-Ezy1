@@ -41,6 +41,10 @@ def _current_revision_visible(invoice, version):
 def _received_version_visible(user, invoice, version):
     # This is the Received invoices boundary, including the exact historical
     # delivered revision. A newer saved draft is never substituted into a notice.
+    if (invoice.source_snapshot or {}).get('source') == 'BOOKING_CANCELLATION':
+        from worker_finance.invoice_bridge import can_receive_cancellation_invoice
+        return (active_finance_user(user) and invoice.request_key is not None
+                and can_receive_cancellation_invoice(invoice, user) and _current_revision_visible(invoice, version))
     return (active_finance_user(user) and invoice.source == 'internal'
             and not invoice.external and invoice.request_key is not None
             and invoice.pharmacy_id is not None
@@ -90,7 +94,8 @@ def _can_view(user, source, kind):
         return False
     invoice = source.invoice
     if invoice.user_id == user.pk:
-        return True
+        from worker_finance.invoice_bridge import can_access_cancellation_invoice
+        return can_access_cancellation_invoice(invoice, user)
     if kind == PAYMENT_KIND:
         return _received_version_visible(user, invoice, source.invoice_version)
     return (not invoice.external and invoice.pharmacy_id is not None
@@ -129,7 +134,8 @@ def invoice_payment_content(*, kind, event_key, user_id):
 def _recipients(source, kind):
     invoice = source.invoice
     ids = {invoice.user_id}
-    if invoice.pharmacy_id and not invoice.external:
+    if invoice.pharmacy_id and (not invoice.external
+            or (invoice.source_snapshot or {}).get('source') == 'BOOKING_CANCELLATION'):
         pharmacy = invoice.pharmacy
         owner_id = getattr(getattr(pharmacy, 'owner', None), 'user_id', None)
         if owner_id:

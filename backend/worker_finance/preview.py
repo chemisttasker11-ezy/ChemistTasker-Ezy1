@@ -15,5 +15,7 @@ def preview_draft(owner, data):
         if set(submitted) != set(source_ids) or len(submitted) != len(source_ids):
             raise ValidationError({'lines': 'Keep one editable source row for every selected shift assignment.'})
     else:
-        get_object_or_404(Customer, pk=data['customer_id'], owner=owner, active=True)
+        from .cancellation_access import require_cancellation_customer_access
+        customer = get_object_or_404(Customer, pk=data['customer_id'], owner=owner, active=True)
+        require_cancellation_customer_access(customer, owner)
     return calculate(data, snapshot_lines(owner, data))

@@ -5,9 +5,7 @@ from uuid import NAMESPACE_URL, uuid5
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from organizations.access import user_can_manage_pharmacy
-from worker_finance.models import Customer
-from worker_finance.services import (invoice_defaults, _customer_for_pharmacy, _pharmacy_address,
+from worker_finance.services import (invoice_defaults, _customer_for_pharmacy,
                                      save_draft, record_revision_state)
 
 
@@ -18,8 +16,9 @@ def prepare_cancellation_invoice(case, *, actor):
         raise ValidationError({'invoice': 'Only an undisputed assessed cancellation fee can be invoiced.'})
     recipient = case.snapshot['fee_recipient']
     worker_receives = recipient == 'worker'
-    if (worker_receives and actor.pk != case.worker_id) or (not worker_receives and
-            (not case.pharmacy_id or not user_can_manage_pharmacy(actor, case.pharmacy))):
+    if not worker_receives or case.initiator != 'pharmacy' or case.kind != 'cancel':
+        raise ValidationError({'invoice': 'Workers do not owe monetary cancellation penalties. Any earlier record requires support review.'})
+    if actor.pk != case.worker_id:
         raise PermissionDenied('Only the cancellation fee beneficiary may prepare this invoice.')
     if case.invoice_id:
         if case.invoice.user_id != actor.pk:
@@ -28,22 +27,11 @@ def prepare_cancellation_invoice(case, *, actor):
     if not case.worker_id or not case.pharmacy_id:
         raise ValidationError({'invoice': 'The retained booking requires support review before invoicing.'})
     defaults = invoice_defaults(actor)
-    if worker_receives:
-        customer = _customer_for_pharmacy(actor, case.pharmacy)
-    else:
-        name = case.worker.get_full_name() or case.worker.email
-        customer, _ = Customer.objects.get_or_create(owner=actor, name=name, email=case.worker.email,
-            defaults={'legal_name': name, 'contact_name': name, 'payment_terms_days': 14})
-        # The business issues its own invoice. Never use a manager's personal
-        # bank account as the pharmacy's remittance destination.
-        defaults.update(issuer_name=case.pharmacy.abn_entity_name or case.pharmacy.name,
-                        issuer_abn=case.pharmacy.abn or '', issuer_address=_pharmacy_address(case.pharmacy),
-                        gst_registered=bool(case.pharmacy.abn_gst_registered),
-                        bank_account_name='', bsb='', account_number='')
+    customer = _customer_for_pharmacy(actor, case.pharmacy)
     today = timezone.localdate()
     data = {**defaults, 'request_key': str(uuid5(NAMESPACE_URL, f'chemisttasker:cancellation-invoice:{case.pk}')),
             'customer_id': customer.pk, 'invoice_date': str(today), 'due_date': str(today + timedelta(days=14)),
-            'issuer_entity_type': 'sole_trader' if worker_receives else 'company',
+            'issuer_entity_type': 'sole_trader',
             'price_mode': 'exclusive', 'super_mode': 'none', 'super_confirmed': False,
             'reference': f'Cancellation {case.pk}',
             'notes': 'Cancellation pay. Review GST and remittance details before sending. No superannuation applies.',
@@ -55,8 +43,10 @@ def prepare_cancellation_invoice(case, *, actor):
     invoice = save_draft(actor, data)
     invoice.source_snapshot = {'source': 'BOOKING_CANCELLATION', 'cancellation_id': str(case.pk),
                                'fee_amount': str(case.fee_amount), 'policy': case.snapshot['policy_version'],
+                               'fee_recipient': 'worker',
                                'assignment_ids': list(case.occurrences.values_list('original_assignment_id', flat=True))}
-    invoice.save(update_fields=['source_snapshot'])
+    invoice.pharmacy = case.pharmacy
+    invoice.save(update_fields=['source_snapshot', 'pharmacy'])
     record_revision_state(invoice)
     invoice.refresh_from_db()
     case.invoice = invoice

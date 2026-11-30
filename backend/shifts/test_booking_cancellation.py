@@ -73,7 +73,9 @@ class CancellationTests(CancellationFixture, TestCase):
         self.assignment.refresh_from_db()
         self.assertEqual(self.assignment.engagement_terms_snapshot, original)
         self.assertEqual(self.assignment.cover_released_at, self.now)
-        self.assertEqual(case.fee_amount, Decimal('72.00'))
+        self.assertEqual(case.fee_amount, Decimal('0.00'))  # PR184 NOPEN; worker consequences are non-monetary.
+        self.assertEqual(case.snapshot['fee_recipient'], 'none')
+        self.assertEqual(case.snapshot['pharmacy_owner_user_id'], self.owner.pk)
         self.assertEqual(case.incident_state, 'pending')
         self.assertEqual(case.snapshot['super_amount'], '0.00')
         self.assertEqual(case.actions.get().before, {'state': 'confirmed'})
@@ -189,9 +191,9 @@ class CancellationTests(CancellationFixture, TestCase):
         start = datetime.fromisoformat(cancellation_preview(self.worker, shift_id=self.shift.pk,
             assignment_ids=[self.assignment.pk], now=self.now)['occurrences'][0]['start_at'])
         now = start - timedelta(hours=24)
-        preview = cancellation_preview(self.worker, shift_id=self.shift.pk, assignment_ids=[self.assignment.pk], now=now)
+        preview = cancellation_preview(self.owner, shift_id=self.shift.pk, assignment_ids=[self.assignment.pk], now=now)
         with self.assertRaisesMessage(ValidationError, 'changed'):
-            request_cancellation(self.worker, shift_id=self.shift.pk, assignment_ids=[self.assignment.pk],
+            request_cancellation(self.owner, shift_id=self.shift.pk, assignment_ids=[self.assignment.pk],
                 request_key=uuid4(), preview_token=preview['preview_token'], reason='Reason', now=now + timedelta(seconds=1))
         self.assignment.refresh_from_db()
         self.assertIsNone(self.assignment.cover_released_at)
@@ -257,7 +259,7 @@ class CancellationTests(CancellationFixture, TestCase):
         self.assignment.refresh_from_db()
         self.assertIsNone(self.assignment.cover_released_at)
         self.assertEqual(case.state, 'response_due')
-        self.assertEqual(case.fee_amount, Decimal('96.00'))
+        self.assertEqual(case.fee_amount, Decimal('0.00'))
         case = resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold',
             summary='Both responses and attendance history reviewed.', request_key=uuid4(), now=now + timedelta(hours=48))
         self.assignment.refresh_from_db()
@@ -284,13 +286,38 @@ class CancellationTests(CancellationFixture, TestCase):
 
     def test_multiday_selection_prices_only_selected_occurrences_and_overnight(self):
         later = self.book(self.now + timedelta(days=10), duration=10)
-        preview = cancellation_preview(self.worker, shift_id=self.shift.pk,
+        preview = cancellation_preview(self.owner, shift_id=self.shift.pk,
             assignment_ids=[self.assignment.pk, later.pk], now=self.now)
         self.assertEqual(preview['fee_amount'], '72.00')
         case = self.cancel(assignment=later)
         self.assertEqual(case.fee_amount, 0)
         self.assignment.refresh_from_db()
         self.assertIsNone(self.assignment.cover_released_at)
+
+    def test_worker_and_no_show_never_create_money_penalty_even_at_commencement(self):
+        for index, hours in enumerate((73, 72, 48, 24, 23, 0, -1)):
+            with self.subTest(hours=hours):
+                row = self.book(self.now + timedelta(hours=hours))
+                preview = cancellation_preview(self.worker, shift_id=self.shift.pk,
+                    assignment_ids=[row.pk], now=self.now)
+                self.assertEqual((preview['fee_amount'], preview['fee_recipient']), ('0.00', 'none'))
+                self.assertEqual(preview['occurrences'][0]['fee_percent'], 0)
+        now = self.now + timedelta(hours=24)
+        report = self.cancel(actor=self.owner, kind='no_show', now=now)
+        reviewed = resolve_cancellation_case(self.support, case_id=report.pk, outcome='uphold',
+            summary='Absence reviewed after both sides had their response window.', request_key=uuid4(),
+            now=now + timedelta(hours=48))
+        self.assertEqual(reviewed.fee_amount, 0)
+        self.assertEqual(reviewed.incident_state, 'counted')
+
+    def test_worker_release_does_not_require_pricing_a_monetary_penalty(self):
+        self.assignment.unit_rate = None
+        self.assignment.engagement_terms_snapshot['occurrences'][0].pop('agreed_rate')
+        self.assignment.save(update_fields=['unit_rate', 'engagement_terms_snapshot'])
+        case = self.cancel()
+        self.assertEqual(case.fee_amount, 0)
+        self.assignment.refresh_from_db()
+        self.assertIsNotNone(self.assignment.cover_released_at)
 
     def test_published_posted_booking_cancels_without_editing_published_roster_history(self):
         from workforce.models import RosterPeriod

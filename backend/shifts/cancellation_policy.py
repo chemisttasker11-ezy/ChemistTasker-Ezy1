@@ -1,9 +1,11 @@
-"""Owner FEES + GM15-04: lower notice cutoffs, explicit 20% at commencement.
+"""Owner FEES + GM15-04: pharmacy cancellation pay, never worker penalties.
 
 GM15-04 asks about hour cutoffs, not commencement. The separately explicit
 FEES phrase 'at or after the start' therefore governs zero notice. Time
 comparisons use UTC instants while frozen work duration follows booked wall
 times, matching the existing invoice contract across daylight-saving changes.
+PR184 NOPEN remains explicit: later FEES changed the owner-side percentages,
+not the party who owes cancellation pay (GM16-Q14 and GM17-Q05).
 """
 from datetime import datetime, time, timedelta, timezone as utc
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -12,7 +14,7 @@ from zoneinfo import ZoneInfo
 from rest_framework.exceptions import ValidationError
 from shifts.occurrences import assignment_occurrence
 
-POLICY_VERSION = 'grill-cancellation-20261130'
+POLICY_VERSION = 'grill-cancellation-20261130-nopen'
 OUTSIDE_SOURCES = ('FAVOURITE', 'CHAIN', 'ORGANISATION', 'PUBLIC')
 
 
@@ -66,7 +68,7 @@ def occurrence_time_facts(assignment):
             'start_at': start_at.isoformat(), 'end_at': end_at.isoformat()}
 
 
-def occurrence_financial_facts(assignment, now):
+def occurrence_financial_facts(assignment, now, *, fee_applies=True):
     """Read accepted amounts only; never reprice an agreed shift from live rates."""
     row = occurrence_time_facts(assignment)
     terms = assignment.engagement_terms_snapshot or {}
@@ -77,10 +79,11 @@ def occurrence_financial_facts(assignment, now):
               'within_72_hours': start_at.astimezone(utc.utc) - now.astimezone(utc.utc) <= timedelta(hours=72),
               'terms_accepted_at': assignment.engagement_terms_accepted_at.isoformat()
                   if assignment.engagement_terms_accepted_at else None}
-    if own_team_post_assignment(assignment):
+    own_team = own_team_post_assignment(assignment)
+    if own_team or not fee_applies:
         # Internal payroll remains with the pharmacy. No wage estimate is
         # required to release an own-team posting without cancellation pay.
-        return {**source, 'booking_kind': 'OWN_TEAM_POSTING', 'rate': None, 'agreed_pay': None,
+        return {**source, 'booking_kind': 'OWN_TEAM_POSTING' if own_team else 'BOOKING', 'rate': None, 'agreed_pay': None,
                 'fee_percent': 0, 'fee_amount': '0.00'}
     occurrence = next((item for item in terms.get('occurrences') or []
                        if str(item.get('slot_id')) == str(assignment.slot_id)
