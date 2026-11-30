@@ -16,6 +16,7 @@ from .models import (
     MarketplaceCategory, MarketplaceRequestReceipt,
 )
 from .services import request_receipt
+from .notification_port import record_marketplace_update
 
 
 class CatalogueConflict(APIException):
@@ -138,6 +139,8 @@ def review_product(user, product_id, *, decision, reason, expected_version, clie
     MarketplaceAuditEvent.objects.create(actor=actor, action='CATALOGUE_REVIEWED',
         target_type='catalogue_product', target_id=str(product.pk), reason=product.review_note[:255],
         safe_changes={'before': 'PENDING', 'after': decision, 'version': product.version})
+    record_marketplace_update(event_type='catalogue_reviewed', target_type='catalogue',
+        target_id=product.pk, version=product.version, recipient_ids=[product.proposed_by_id])
     result = proposal_payload(product)
     MarketplaceRequestReceipt.objects.create(actor=actor, action='CATALOGUE_REVIEW', client_request_id=client_request_id,
         payload_hash=payload_hash, outcome=result)

@@ -1,6 +1,6 @@
 """Audited moderation writes and their notification receipts share a transaction."""
 from django.contrib.auth import get_user_model
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -28,6 +28,10 @@ def moderate_listing(*, actor, listing_id, publication_status):
         if listing.publication_status not in ('PENDING_REVIEW', 'REJECTED'):
             return False
         if not can_list_category(listing.creator, listing.category, listing.seller_context, listing.pharmacy).allowed:
+            return False
+        try:
+            listing.full_clean()
+        except ValidationError:
             return False
     elif publication_status == 'REJECTED' and listing.publication_status == 'PUBLISHED':
         return False  # Published items use the explicit immediate hide action.

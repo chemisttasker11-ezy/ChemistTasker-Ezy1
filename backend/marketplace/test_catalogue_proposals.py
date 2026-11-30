@@ -9,7 +9,7 @@ from django.test import RequestFactory, TestCase, TransactionTestCase, override_
 
 from marketplace.models import (
     MarketplaceAuditEvent, MarketplaceCatalogueIdentifier, MarketplaceCatalogueProduct,
-    MarketplaceCategory, MarketplaceListing,
+    MarketplaceCategory, MarketplaceListing, MarketplaceNotificationOutbox,
 )
 from marketplace.test_replay import API, ReplayFixture, run_parallel
 
@@ -191,6 +191,47 @@ class CatalogueProposalTests(ReplayFixture, TestCase):
         publish = self.submit(created.data['id'], uuid4())
         self.assertEqual(publish.status_code, 400, publish.data)
         self.assertEqual(MarketplaceListing.objects.get(pk=created.data['id']).publication_status, 'DRAFT')
+
+    def test_review_notifies_only_proposer_once_and_uses_persisted_private_destination(self):
+        from marketplace.notification_events import dispatch_marketplace_update
+        from notifications.models import AlertEvent
+        pending = self.propose()
+        reviewer = self.reviewer()
+        body = {'client_request_id': str(uuid4()), 'expected_version': 1,
+                'decision': 'APPROVED', 'reason': 'Ordinary product information checked.'}
+        url = API + f"catalogue/proposals/{pending.data['id']}/review/"
+        for _ in range(2):
+            self.assertEqual(self.client_for(reviewer).post(url, body, format='json').status_code, 200)
+        receipts = MarketplaceNotificationOutbox.objects.filter(event_type='catalogue_reviewed')
+        self.assertEqual(receipts.count(), 1)
+        row = receipts.get()
+        self.assertEqual(row.recipient_id, self.tom.pk)
+        self.assertEqual(row.safe_payload['version'], '2')
+        self.assertTrue(dispatch_marketplace_update(row.pk))
+        event = AlertEvent.objects.get(event_key=f'marketplace:{row.pk}')
+        self.assertEqual(event.action_url, '/marketplace/catalogue')
+        self.assertEqual(event.email_status, 'pending')
+        self.assertEqual(self.client_for(self.tom).get(f'/api/v1/alerts/{event.notification_id}/').status_code, 200)
+        self.assertEqual(self.client_for(reviewer).get(f'/api/v1/alerts/{event.notification_id}/').status_code, 404)
+
+    def test_moderator_publication_rechecks_catalogue_approval_before_receipt(self):
+        from marketplace.moderation import moderate_listing
+        pending = self.propose()
+        self.assertEqual(self.review(pending.data['id']).status_code, 200)
+        created = self.client_for(self.tom).post(API + 'listings/', self.create_payload(catalogue_product=pending.data['id']), format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        listing = MarketplaceListing.objects.get(pk=created.data['id'])
+        MarketplaceListing.objects.filter(pk=listing.pk).update(publication_status='PENDING_REVIEW')
+        reviewer = self.reviewer()
+        reviewer.user_permissions.add(Permission.objects.get(codename='change_marketplacelisting'))
+        MarketplaceCatalogueProduct.objects.filter(pk=pending.data['id']).update(status='REJECTED')
+        self.assertFalse(moderate_listing(actor=reviewer, listing_id=listing.pk, publication_status='PUBLISHED'))
+        listing.refresh_from_db()
+        self.assertEqual(listing.publication_status, 'PENDING_REVIEW')
+        self.assertFalse(MarketplaceNotificationOutbox.objects.filter(event_type='listing_moderated').exists())
+        MarketplaceCatalogueProduct.objects.filter(pk=pending.data['id']).update(status='APPROVED')
+        self.assertTrue(moderate_listing(actor=reviewer, listing_id=listing.pk, publication_status='PUBLISHED'))
+        self.assertEqual(MarketplaceNotificationOutbox.objects.filter(event_type='listing_moderated').count(), 1)
 
 
 @skipUnless(connection.vendor == 'postgresql', 'Real PostgreSQL uniqueness and row locks required.')

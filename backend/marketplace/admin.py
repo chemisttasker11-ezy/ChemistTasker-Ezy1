@@ -1,4 +1,4 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.db import transaction
 from .models import (IdentityVerification, MarketplaceAuditEvent, MarketplaceCatalogueImport, MarketplaceCatalogueProduct, MarketplaceCategory, MarketplaceImage, MarketplaceListing, MarketplaceReport, MarketplaceRestriction, MarketplaceTermsAcceptance)
 from .moderation import moderate_image, moderate_listing, save_report_review
@@ -23,7 +23,8 @@ class MarketplaceListingAdmin(admin.ModelAdmin):
     @admin.action(description="Publish reviewed listings")
     def publish_selected(self,request,queryset):
         for pk in queryset.values_list('pk', flat=True):
-            moderate_listing(actor=request.user, listing_id=pk, publication_status='PUBLISHED')
+            if not moderate_listing(actor=request.user, listing_id=pk, publication_status='PUBLISHED'):
+                self.message_user(request, 'A listing could not be published. Check its current state, seller eligibility and catalogue approval.', messages.WARNING)
     @admin.action(description="Reject listings")
     def reject_selected(self,request,queryset):
         for pk in queryset.values_list('pk', flat=True):
