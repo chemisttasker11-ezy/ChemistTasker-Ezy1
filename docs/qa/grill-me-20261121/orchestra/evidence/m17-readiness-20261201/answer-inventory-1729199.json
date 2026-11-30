@@ -1,0 +1,31 @@
+{
+  "source": "1729199ecbba8d417c831e36b6f643292d9fd301",
+  "answer_count": 379,
+  "unique_ids": 379,
+  "trace_count": 379,
+  "unique_ordinals": 379,
+  "ordered_ids_match": true,
+  "mismatches": [],
+  "missing_ordinals": [],
+  "files": [
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/ANSWER_TRACE_001_130_20261130.md",
+      "count": 130
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/ANSWER_TRACE_131_260_20261130.md",
+      "count": 130
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/OWNER_ANSWER_TRACE_261_379_20261130.md",
+      "count": 119
+    }
+  ],
+  "hashes": {
+    "docs/qa/grill-me-20261121/codex-handover/research/answers-all-379.txt": "54ec92dfe2bb1d745c158db70bcf06065f4fa51f75590719974620fa9fa6a76c",
+    "docs/qa/grill-me-20261121/orchestra/ANSWER_TRACE_001_130_20261130.md": "91f93b41816e9b75fca1e9bd2fef6c310f90e61f48cff76d12e80348980caf9c",
+    "docs/qa/grill-me-20261121/orchestra/ANSWER_TRACE_131_260_20261130.md": "8e9bad3aa589e07a60b0c5ecea6168eeaf79a19a81f31091f2eaad88e9878bac",
+    "docs/qa/grill-me-20261121/orchestra/OWNER_ANSWER_TRACE_261_379_20261130.md": "f86fa9dbf9b56e6e1c66b9894a873d86f1d55d31665387855356b0072cd6549c"
+  },
+  "manifest_hashes_match": true
+}
