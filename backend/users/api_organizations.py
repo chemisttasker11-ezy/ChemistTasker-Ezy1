@@ -27,6 +27,8 @@ from users.utils import build_org_invite_context
 from django.db.models import Q
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
+from django.db import transaction
+from users.authority_lock import lock_authority_users, current_authority_actor
 
 User = get_user_model()
 
@@ -76,9 +78,15 @@ class InviteOrgUserView(generics.CreateAPIView):
         validate_admin_user_for_api(User.objects.filter(email__iexact=request.data.get('email')).first())
         return super().create(request, *args, **kwargs)
 
+    @transaction.atomic
     def perform_create(self, serializer):
         data = serializer.validated_data
         organization = data['organization']
+
+        target = User.objects.filter(email__iexact=data['email']).first()
+        locked = lock_authority_users([self.request.user.pk, target.pk if target else None])
+        self.request.user = current_authority_actor(locked, self.request.user)
+        validate_admin_user_for_api(locked[target.pk] if target else None)
 
         actor_membership = self.request.user.organization_memberships.filter(
             organization=organization
@@ -156,7 +164,7 @@ class InviteOrgUserView(generics.CreateAPIView):
         )
         recipient_list = [user.email]
 
-        deliver_email_best_effort(
+        transaction.on_commit(lambda: deliver_email_best_effort(
             async_task,
             'users.tasks.send_async_email',
             subject=f"You've been invited to join {organization.name} on ChemistTasker",
@@ -166,7 +174,7 @@ class InviteOrgUserView(generics.CreateAPIView):
             text_template="emails/org_invite_new_user.txt",
             event="organization_invite",
             user_id=user.id,
-        )
+        ))
 
         # 5) Return success
         return Response({'detail': 'Invitation sent.'}, status=status.HTTP_201_CREATED)
@@ -190,7 +198,10 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
     serializer_class = OrganizationMembershipDetailSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
+        membership = self.get_object()
+        request.user = current_authority_actor(lock_authority_users([request.user.pk, membership.user_id]), request.user)
         membership = self.get_object()
         validate_admin_user_for_api(membership.user, assignment=membership, changes={
             field: request.data[field] for field in ("role", "admin_level") if field in request.data
@@ -475,7 +486,10 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
         self.check_object_permissions(self.request, obj)
         return obj
 
+    @transaction.atomic
     def perform_destroy(self, instance):
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk, instance.user_id]), self.request.user)
+        instance = self.get_object()
         request_user = self.request.user
         if instance.user_id == request_user.id:
             raise PermissionDenied("You cannot remove your own organization membership.")

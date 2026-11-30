@@ -70,10 +70,10 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
 
         organization = get_object_or_404(Organization.objects.select_for_update(), pk=instance.pk)
-        pharmacy_ids = list(
-            Pharmacy.objects.select_for_update().filter(organization=organization)
-            .order_by('pk').values_list('pk', flat=True)
-        )
+        pharmacy_ids = list(Pharmacy.objects.filter(organization=organization).order_by('pk').values_list('pk', flat=True))
+        pharmacy_features().lock_pharmacy_booking_scope(pharmacy_ids, deleting=True)
+        if set(Pharmacy.objects.filter(organization=organization).values_list('pk', flat=True)) != set(pharmacy_ids):
+            raise ValidationError('The organization pharmacies changed. Refresh before deleting.')
         protect_pharmacy_shift_deletion(pharmacy_ids)
         organization.delete()
 
@@ -101,7 +101,8 @@ class PharmacyViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
 
-        pharmacy = get_object_or_404(Pharmacy.objects.select_for_update(), pk=instance.pk)
+        pharmacy_features().lock_pharmacy_booking_scope([instance.pk], deleting=True)
+        pharmacy = get_object_or_404(Pharmacy.objects.all(), pk=instance.pk)
         self.check_object_permissions(self.request, pharmacy)
         protect_pharmacy_shift_deletion([pharmacy.pk])
         pharmacy.delete()
@@ -248,7 +249,8 @@ class PharmacyViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         with transaction.atomic():
-            pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=serializer.instance.pk)
+            pharmacy_features().lock_pharmacy_booking_scope([serializer.instance.pk])
+            pharmacy = Pharmacy.objects.get(pk=serializer.instance.pk)
             self.check_object_permissions(self.request, pharmacy)
             pharmacy_features().preserve_pharmacy_bookings(pharmacy, serializer.validated_data)
             serializer.instance = pharmacy

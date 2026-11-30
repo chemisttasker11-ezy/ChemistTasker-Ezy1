@@ -19,6 +19,7 @@ from datetime import date
 from django.db import transaction
 from datetime import timedelta
 from users.models import User
+from users.authority_lock import lock_authority_users, current_authority_actor
 from memberships.serializers import (
     _count_active_memberships,
     MAX_ACTIVE_PHARMACY_MEMBERSHIPS,
@@ -468,6 +469,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
         with transaction.atomic():
+            request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
             membership = self._get_owned_membership(pk, for_update=True)
             if membership.status != Membership.Status.PENDING:
                 return Response({'detail': 'Only pending invitations can be rejected.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -487,6 +489,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def quit(self, request, pk=None):
         with transaction.atomic():
+            request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
             membership = self._get_owned_membership(pk, for_update=True)
             if membership.status != Membership.Status.ACCEPTED or not membership.is_active:
                 return Response({'detail': 'Only active memberships can be quit.'}, status=status.HTTP_400_BAD_REQUEST)

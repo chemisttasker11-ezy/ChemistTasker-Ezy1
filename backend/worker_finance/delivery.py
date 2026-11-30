@@ -93,8 +93,17 @@ def begin_delivery(delivery_id, *, legacy=False):
     if not transaction.get_autocommit() and not transaction.get_connection().in_atomic_block:
         raise RuntimeError("Invoice delivery requires autocommit before its durable claim")
     with transaction.atomic(durable=True):
+        from .cancellation_access import (lock_cancellation_issuer, can_access_cancellation_invoice,
+                                           cancellation_invoice_publishable)
+        invoice_id = Delivery.objects.filter(pk=delivery_id).values_list('invoice_id', flat=True).first()
+        if invoice_id is not None:
+            lock_cancellation_issuer(invoice_id)
         invoice, delivery = _locked_attempt(delivery_id)
         if delivery is None or delivery.status not in LEGACY_READY_STATUSES:
+            return False, False
+        if not can_access_cancellation_invoice(invoice, invoice.user) or not cancellation_invoice_publishable(invoice):
+            delivery.status = 'cancelled'
+            delivery.save(update_fields=['status'])
             return False, False
         if delivery.purpose == 'reminder':
             from .reminders import reminder_is_current

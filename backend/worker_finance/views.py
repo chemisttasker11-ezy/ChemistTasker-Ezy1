@@ -22,6 +22,9 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from worker_finance.permissions import CanAccessFinance
 from worker_finance.payment_access import lock_payment_actor
+from worker_finance.cancellation_access import (scope_cancellation_invoices, require_cancellation_invoice_access,
+    scope_cancellation_customers, require_cancellation_invoice_publishable, lock_cancellation_issuer,
+    received_cancellation_invoice_ids)
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from django.apps import apps
@@ -84,6 +87,9 @@ class CustomerViewSet(OwnedViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
 
+    def get_queryset(self):
+        return scope_cancellation_customers(super().get_queryset(), self.request.user)
+
     @action(detail=True, methods=['post'], throttle_classes=[LookupThrottle])
     def lookup_abn(self, request, pk=None):
         customer = self.get_object()
@@ -103,7 +109,7 @@ class CustomerViewSet(OwnedViewSet):
         result = json_safe({key: parsed.get(key) for key in allowed})
         result['entity_name'] = result.get('entity_name') or legal_name
         # An in-flight lookup must not verify a subsequently edited ABN.
-        changed = Customer.objects.filter(pk=customer.pk, owner=request.user, abn=customer.abn).update(
+        changed = self.get_queryset().filter(pk=customer.pk, abn=customer.abn).update(
             abn_result=result, abn_checked_at=timezone.now())
         if not changed:
             raise ValidationError('The ABN changed during lookup. Run the check again.')
@@ -157,8 +163,14 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
     def owned(self, request, pk, lock=False):
         qs = Invoice.objects.select_related('customer', 'user').filter(user=request.user, request_key__isnull=False)
         if lock:
+            lock_cancellation_issuer(pk, actor=request.user)
+            actor = lock_payment_actor(request.user)
             qs = qs.select_for_update(of=('self',))
-        return get_object_or_404(qs, pk=pk)
+        else:
+            actor = request.user
+        record = get_object_or_404(qs, pk=pk)
+        require_cancellation_invoice_access(record, actor)
+        return record
 
     def list(self, request):
         from rest_framework.pagination import PageNumberPagination
@@ -166,6 +178,7 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         records = (Invoice.objects.filter(user=request.user, request_key__isnull=False)
                    .select_related('user', 'customer')
                    .prefetch_related('payments', 'deliveries', 'super_document', 'revisions', 'review_requests__requested_by'))
+        records = scope_cancellation_invoices(records, request.user)
         page = pager.paginate_queryset(records, request)
         return pager.get_paginated_response([serialize_record(record) for record in page])
 
@@ -232,11 +245,13 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         return Response(serialize_record(make_super_document(request.user, pk, request.data.get('version'))), status=201)
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def issue(self, request, pk=None):
         # Backward-compatible review action. Issuing no longer makes an invoice
         # immutable; Save creates the next audited revision instead.
         record = self.owned(request, pk, lock=True)
         check_version(record, request.data.get('version'))
+        require_cancellation_invoice_publishable(record)
         if request.data.get('confirmed') is not True or record.voided_at:
             raise ValidationError('Confirm the reviewed document.')
         if date.fromisoformat(record.payload['invoice_date']) > timezone.localdate():
@@ -246,7 +261,6 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
     @action(detail=True, methods=['post'], url_path='mark-paid')
     def mark_paid(self, request, pk=None):
         with transaction.atomic():
-            lock_payment_actor(request.user)
             record = self.owned(request, pk, lock=True)
             version = request.data.get('version')
             if version is not None:
@@ -276,6 +290,7 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         with transaction.atomic():
             record = self.owned(request, pk, lock=True)
             check_version(record, request.data.get('version'))
+            require_cancellation_invoice_publishable(record)
             if request.data.get('confirmed') is not True or record.voided_at:
                 raise ValidationError('Confirm sending this saved invoice.')
             recipient = record.payload['customer']['email']
@@ -309,6 +324,7 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
             return Response({'detail': 'Email preparation could not commit. No email was attempted; you can retry.'}, status=503)
         if not claimed:
             record.refresh_from_db()
+            require_cancellation_invoice_access(record, request.user)
             return Response({'detail': 'This send is no longer available. Reload the document.',
                              'document': serialize_record(record)}, status=409)
         try:
@@ -325,6 +341,7 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
                 logger.exception('Could not record finance email outcome; committed send claim remains blocked')
             return Response({'detail': 'Email acceptance is uncertain. Do not resend until checked with your mail provider.'}, status=503)
         record.refresh_from_db()
+        require_cancellation_invoice_access(record, request.user)
         return Response({'detail': 'Accepted by the email provider; inbox delivery is not guaranteed.',
                          'document': serialize_record(record)})
 
@@ -344,7 +361,9 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
     def queryset(self, request):
         managed = self._managed_pharmacies(request.user)
         return (
-            Invoice.objects.filter(source='internal', pharmacy__in=managed, request_key__isnull=False)
+            Invoice.objects.filter(models.Q(source='internal', pharmacy__in=managed)
+                                   | models.Q(pk__in=received_cancellation_invoice_ids(request.user)),
+                                   request_key__isnull=False)
             .filter(
                 models.Q(deliveries__purpose='invoice', deliveries__status__in=PUBLISHED_DELIVERY_STATUSES)
                 | models.Q(status='sent')
@@ -357,13 +376,18 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         )
 
     def _get(self, request, pk, lock=False):
+        if lock:
+            lock_cancellation_issuer(pk, actor=request.user)
+            request.user = lock_payment_actor(request.user)
         allowed = self.queryset(request).filter(pk=pk).values_list('pk', flat=True).first()
         if allowed is None:
             raise Http404
         qs = Invoice.objects.select_related('customer', 'user')
         if lock:
             qs = qs.select_for_update(of=('self',))
-        return get_object_or_404(qs, pk=allowed)
+        record = get_object_or_404(qs, pk=allowed)
+        require_cancellation_invoice_access(record, request.user)
+        return record
 
     @staticmethod
     def _require_current_delivered(record):
@@ -480,6 +504,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
             raise ValidationError({'note': 'Notes are limited to 3000 characters.'})
         with transaction.atomic():
             record = self._get(request, pk, lock=True)
+            require_cancellation_invoice_publishable(record)
             self._require_current_delivered(record)
             check_version(record, request.data.get('version'))
             record.review_status = 'APPROVED_FOR_PAYMENT'
@@ -512,7 +537,6 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         if len(note) > 3000:
             raise ValidationError({'note': 'Notes are limited to 3000 characters.'})
         with transaction.atomic():
-            lock_payment_actor(request.user)
             record = self._get(request, pk, lock=True)
             self._require_current_delivered(record)
             check_version(record, request.data.get('version'))
@@ -631,6 +655,7 @@ def bas_worksheet(request):
         kind='invoice',
         voided_at__isnull=True,
     )
+    records = scope_cancellation_invoices(records, request.user)
     sales = gst = credit = ZERO
     if basis == 'cash':
         totals = Payment.objects.filter(invoice__in=records, date__range=(start, end)).aggregate(sales=Sum('sales'), gst=Sum('gst'))

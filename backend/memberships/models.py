@@ -7,6 +7,7 @@ from django.conf import settings
 import uuid
 from django.utils import timezone
 from organizations.models import PharmacyAdmin
+from users.authority_lock import lock_authority_users
 
 
 # Award classification choices of a membership. `client_profile.models.common` re-exports them under the same names.
@@ -203,8 +204,10 @@ class Membership(models.Model):
         )
 
 
+    @transaction.atomic
     def revoke_admin_access(self):
         # A later staff invitation must not revive a previous admin invitation.
+        lock_authority_users([self.user_id])
         PharmacyAdmin.objects.filter(user_id=self.user_id, pharmacy_id=self.pharmacy_id).update(
             is_active=False, membership=None, updated_at=timezone.now(),
         )
@@ -213,6 +216,7 @@ class Membership(models.Model):
         """Remove a member from the pharmacy: admin and chat access go, and a membership kept by employment history
         (PROTECT) is deactivated instead of deleted. Historical chat messages are preserved."""
         with transaction.atomic():
+            lock_authority_users([self.user_id])
             self.revoke_admin_access()
             self.chat_participations.all().delete()
             try:
