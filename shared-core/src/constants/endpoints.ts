@@ -39,10 +39,10 @@ export const API_ENDPOINTS = {
     //   `/onboarding/referee-confirm/${pk}/${refIndex}/`,
 
     submitRefereeResponse: (token: string) =>
-        `/onboarding/submit-reference/${token}/`,
+        `/onboarding/submit-reference/${encodeURIComponent(token)}/`,
 
     refereeRejectByToken: (token: string) =>
-        `/onboarding/referee-reject/${token}/`,
+        `/onboarding/referee-reject/${encodeURIComponent(token)}/`,
 
     // invite & claim
     inviteOrgUser: '/users/invite-org-user/',
