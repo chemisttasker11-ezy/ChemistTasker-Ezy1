@@ -154,6 +154,7 @@ export default function ShiftEngagementTermsDialog({
                     <Text style={styles.row}>
                       {item.date} · {item.startTime}-{item.endTime}
                       {item.agreedRate ? ` · Final ${item.agreedRate}/hr` : ''}
+                      {item.unpaidBreakMinutes !== undefined ? ` · Unpaid break: ${item.unpaidBreakMinutes} minutes` : ''}
                     </Text>
                     {item.awardFloorRate || item.ownerBonus || item.postedRate ? (
                       <Text style={styles.caption}>

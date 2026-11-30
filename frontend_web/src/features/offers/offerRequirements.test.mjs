@@ -273,3 +273,22 @@ test('closed Vite requirement controls do not register an unsaved form blocker',
   await h.press('Close'); const calls = h.state.guardCalls;
   await h.settle(); assert.equal(h.state.guardCalls, calls); h.unmount();
 });
+
+for (const platform of ['web', 'mobile']) {
+  test(`${platform}: accepted terms disclose each frozen unpaid break including explicit zero`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview.occurrences = [
+      { slotId: 1, date: '2030-01-03', startTime: '11:15', endTime: '17:00', unpaidBreakMinutes: 0 },
+      { slotId: 2, date: '2030-01-04', startTime: '09:00', endTime: '17:00', unpaidBreakMinutes: 30 },
+      { slotId: 3, date: '2025-01-03', startTime: '09:00', endTime: '17:00' },
+    ];
+    await h.mount(); const shown = h.display().replace(/\s+/g, ' ');
+    assert.match(shown, /2030-01-03.*11:15.*17:00.*Unpaid break: 0 minutes/);
+    assert.match(shown, /2030-01-04.*09:00.*17:00.*Unpaid break: 30 minutes/);
+    const rows = h.render().filter(node => node.type === (platform === 'web' ? 'Typography' : 'Text'))
+      .map(node => text(node).replace(/\s+/g, ' '));
+    const historical = rows.find(value => value.includes('2025-01-03'));
+    assert.ok(historical); assert.doesNotMatch(historical, /Unpaid break/);
+    h.unmount();
+  });
+}

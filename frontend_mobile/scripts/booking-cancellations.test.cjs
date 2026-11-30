@@ -48,6 +48,7 @@ function harness({ referral = false, cases = [], initial = board(cases), params 
     calls.push({ path, method: options.method || 'GET', body }); return options.method === 'POST' ? write(path, body) : read(path); } };
   const core = load('../shared-core/src/domains/shifts/cancellations.ts', { '../../transport/application': transport },
     { setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout() {} });
+  Object.assign(core, load('../shared-core/src/domains/shifts/remainingWork.ts', {}));
   const common = { react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value }, Share: { share: value => { shares.push(value); return Promise.resolve(); } }, AppState: { addEventListener: (_name, fn) => { appListener = fn; return { remove() {} }; } } },
     '@react-native-community/netinfo': { addEventListener: fn => { networkListener = fn; fn({ isConnected: online, isInternetReachable: online }); return () => {}; } },
@@ -61,6 +62,7 @@ function harness({ referral = false, cases = [], initial = board(cases), params 
     '@/constants/tokens': { colors: { pageBg: '#fff', border: '#ddd', status: { red: { fg: '#b00' } } }, space: { lg: 24, md: 16, '3xl': 48 } },
     '@/roles/shared/shifts/shiftSurface': load('roles/shared/shifts/shiftSurface.ts', {}),
     '@/roles/shared/shifts/publicShiftRoute': { resolvePublicShiftHandoffRoute: options => { handoffs.push(options); return handoff(options); } },
+    '@/components/security/GuardedModal': { GuardedDatePickerModal: 'GuardedDatePicker', GuardedTimePickerModal: 'GuardedTimePicker' },
   };
   const Component = load(`features/cancellations/${referral ? 'ReplacementReferralScreen' : 'BookingCancellationsScreen'}.tsx`, common).default;
   return { scheduler, Component, calls, routes, shares, timers, handoffs, selections, handoff: fn => { handoff = fn; }, settle: () => scheduler.settle(Component),
@@ -299,4 +301,82 @@ test('no-show reply collects the supported shared message without suggesting uns
   click(nodes, 'Confirm this action'); await h.settle();
   assert.equal(h.calls.at(-1).body.message, 'I arrived and contacted the pharmacy');
   assert.equal('evidence' in h.calls.at(-1).body, false); h.scheduler.unmount();
+});
+
+const remainingWindow = { original_assignment_id: 71, original_slot_id: 51, start_at: occurrence.start_at,
+  end_at: occurrence.end_at, timezone: occurrence.timezone, reason: null };
+const remainingAttestation = 'I confirm this future window is the work still needing replacement';
+async function enterRemaining(h) {
+  let nodes = await h.settle(); click(nodes, 'Prepare remaining work for replacement'); nodes = await h.settle();
+  nodes.find(node => node.type === 'GuardedDatePicker').props.onConfirm({ date: new Date('2030-01-03T12:00:00') }); nodes = await h.settle();
+  nodes.find(node => node.type === 'GuardedTimePicker').props.onConfirm({ hours: 11, minutes: 15 }); nodes = await h.settle();
+  input(nodes, 'Remaining unpaid break minutes', '0');
+  nodes.find(node => node.type === 'Checkbox' && node.props.label === remainingAttestation).props.onPress();
+  return h.settle();
+}
+
+test('native remaining-work preparation uses explicit guarded pharmacy date/time, break and attestation', async () => {
+  const h = harness({ cases: [record({ can_prepare_remaining: true, remaining_work: remainingWindow })] });
+  let nodes = await h.settle(); click(nodes, 'Prepare remaining work for replacement'); nodes = await h.settle();
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, true);
+  assert.equal(nodes.find(node => node.type === 'TextInput' && node.props.label === 'Remaining unpaid break minutes').props.value, '');
+  assert.ok(nodes.some(node => text(node).includes('Australia/Sydney')));
+  nodes.find(node => node.type === 'GuardedDatePicker').props.onConfirm({ date: new Date('2030-01-03T12:00:00') }); nodes = await h.settle();
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, true);
+  nodes.find(node => node.type === 'GuardedTimePicker').props.onConfirm({ hours: 11, minutes: 15 }); nodes = await h.settle();
+  input(nodes, 'Remaining unpaid break minutes', '0'); nodes = await h.settle();
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, true);
+  nodes.find(node => node.type === 'Checkbox' && node.props.label === remainingAttestation).props.onPress(); nodes = await h.settle();
+  click(nodes, 'Confirm this action'); nodes = await h.settle();
+  assert.deepEqual(h.calls.find(row => row.method === 'POST').body, { action: 'prepare_remaining', remaining_start_at: '2030-01-03T00:15:00.000Z',
+    remaining_unpaid_break_minutes: 0, attested: true, request_key: 'uuid-1' });
+  h.scheduler.unmount();
+  const forbidden = harness({ cases: [record({ can_prepare_remaining: false, remaining_work: remainingWindow })] });
+  assert.equal((await forbidden.settle()).some(node => node.type === 'Button' && text(node) === 'Prepare remaining work for replacement'), false);
+  forbidden.scheduler.unmount();
+});
+
+test('native uncertain preparation restores immutable pending fields after empty and changed-eligibility reads', async () => {
+  const h = harness({ cases: [record({ can_prepare_remaining: true, remaining_work: remainingWindow })] });
+  let nodes = await enterRemaining(h);
+  const oldTime = nodes.find(node => node.type === 'GuardedTimePicker').props.onConfirm;
+  h.write(() => Promise.reject(new Error('response lost'))); click(nodes, 'Confirm this action'); nodes = await h.settle();
+  const sent = h.calls.find(row => row.method === 'POST').body;
+  oldTime({ hours: 12, minutes: 45 }); nodes = await h.settle();
+  assert.ok(nodes.some(node => text(node).replace(/\s+/g, ' ').includes('Remaining work time: 11:15')));
+  assert.equal(nodes.find(node => node.type === 'TextInput' && node.props.label === 'Remaining unpaid break minutes').props.disabled, true);
+  h.read(() => Promise.resolve(board([]))); click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  h.read(() => Promise.resolve(board([record({ can_prepare_remaining: false, remaining_work: null })])));
+  click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  assert.ok(nodes.some(node => text(node).includes('request is unconfirmed')));
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, false);
+  click(nodes, 'Confirm this action'); nodes = await h.settle();
+  assert.deepEqual(h.calls.filter(row => row.method === 'POST').at(-1).body, sent);
+  h.read(() => Promise.resolve(board([record({ can_prepare_remaining: false, replacement_occurrences: [{ id: 2, original_assignment_id: 71, slot_id: 52,
+    date: '2030-01-03', start_at: sent.remaining_start_at, end_at: occurrence.end_at, timezone: occurrence.timezone, unpaid_break_minutes: 0, request_key: sent.request_key }] })])));
+  click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Confirm this action'), false);
+  assert.ok(nodes.some(node => text(node).replace(/\s+/g, ' ').includes('Unpaid break: 0 minutes'))); h.scheduler.unmount();
+});
+
+test('native remaining-work picker and confirmation callbacks cannot survive account or session replacement', async () => {
+  for (const change of [h => h.change({ id: 22, role: 'PHARMACIST' }), h => h.expire()]) {
+    const h = harness({ cases: [record({ can_prepare_remaining: true, remaining_work: remainingWindow })] });
+    let nodes = await enterRemaining(h);
+    const oldDate = nodes.find(node => node.type === 'GuardedDatePicker').props.onConfirm;
+    const oldTime = nodes.find(node => node.type === 'GuardedTimePicker').props.onConfirm;
+    const confirm = button(nodes, 'Confirm this action').props.onPress;
+    change(h); nodes = await h.settle(); oldDate({ date: new Date('2030-01-03T12:00:00') }); oldTime({ hours: 12, minutes: 45 }); confirm(); await h.settle();
+    assert.equal(h.calls.filter(row => row.method === 'POST').length, 0); h.scheduler.unmount();
+  }
+});
+
+test('native remaining-work form refuses missing, fractional and work-length unpaid breaks', async () => {
+  const h = harness({ cases: [record({ can_prepare_remaining: true, remaining_work: remainingWindow })] });
+  let nodes = await enterRemaining(h);
+  for (const value of ['', '-1', '0.5', '345']) {
+    input(nodes, 'Remaining unpaid break minutes', value); nodes = await h.settle();
+    assert.equal(button(nodes, 'Confirm this action').props.disabled, true, value); click(nodes, 'Confirm this action');
+  }
+  assert.equal(h.calls.filter(row => row.method === 'POST').length, 0); h.scheduler.unmount();
 });

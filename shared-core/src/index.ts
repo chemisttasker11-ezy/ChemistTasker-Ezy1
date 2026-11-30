@@ -128,4 +128,5 @@ export * from './domains/ratings/completionReviews';
 
 export * from './domains/talent/personalCalendar';
 export * from './domains/shifts/cancellations';
+export * from './domains/shifts/remainingWork';
 export * from './domains/shifts/sharedHandoff';

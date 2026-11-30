@@ -1002,6 +1002,8 @@ export interface ShiftEngagementOccurrenceApi {
     date: string;
     start_time: string;
     end_time: string;
+    /** Frozen unpaid minutes; absent on historical terms that predate capture. */
+    unpaid_break_minutes?: number;
     agreed_rate?: string | null;
     posted_rate?: string | null;
     award_floor_rate?: string | null;

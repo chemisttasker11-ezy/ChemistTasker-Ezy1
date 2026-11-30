@@ -107,6 +107,7 @@ export function page(file, { name = 'default', props = {}, ...overrides } = {}) 
     return exports;
   };
   shared = load(source('../../../../shared-core/src/domains/shifts/cancellations.ts'));
+  Object.assign(shared, load(source('../../../../shared-core/src/domains/shifts/remainingWork.ts')));
   Object.assign(shared, load(source('../../../../shared-core/src/utils/asyncScope.ts')));
   Object.assign(shared, load(source('../../../../shared-core/src/constants/capabilities.ts')));
   const component = load(source(file))[name];

@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Checkbox, RadioButton, Text, TextInput } from 'react-native-paper';
-import { createCancellationController, initialCancellationState, type BookingCancellationCase,
+import { createCancellationController, initialCancellationState, formatPharmacyWallMinute, remainingWorkPreview, type BookingCancellationCase,
   type CancellationActionInput, type CancellationController, type CancellationControllerState,
   type CancellationFilters, type CancellationOccurrence } from '@chemisttasker/shared-core';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
@@ -13,6 +13,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { colors, space } from '@/constants/tokens';
 import { resolvePublicShiftHandoffRoute } from '@/roles/shared/shifts/publicShiftRoute';
+import { GuardedDatePickerModal, GuardedTimePickerModal } from '@/components/security/GuardedModal';
 
 const money = (value: string) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(Number(value));
 const humanize = (value: string) => value.replace(/_/g, ' ');
@@ -26,6 +27,7 @@ const actionLabels: Partial<Record<CancellationActionInput['action'], string>> =
   waive_replacement: 'Accept replacement and waive consequences', decline_replacement: 'Decline suggested replacement',
   approve_worker: 'Approve worker cancellation', decline_worker: 'Decline worker cancellation',
   withdraw_worker: 'Withdraw cancellation request',
+  prepare_remaining: 'Prepare remaining work for replacement',
 };
 
 export function cancellationFilters(params: Record<string, string | string[] | undefined>): CancellationFilters | null {
@@ -51,7 +53,30 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
   const [shareError, setShareError] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const reviewingRef = useRef(false);
-  const current = () => mounted.current && account.current === user?.id && generation === getSessionGeneration();
+  const authoritativeCase = useRef(item); authoritativeCase.current = item;
+  const current = () => mounted.current && account.current === user?.id && generation === getSessionGeneration() && authoritativeCase.current === item;
+  const [remainingStart, setRemainingStart] = useState(''), [remainingBreak, setRemainingBreak] = useState('');
+  const [dateOpen, setDateOpen] = useState(false), [timeOpen, setTimeOpen] = useState(false), [formError, setFormError] = useState('');
+  const pending = controller.getPendingAction(item.id), blocked = busy || !!pending;
+  const editable = () => current() && !busy && !controller.getPendingAction(item.id);
+  const remainingZone = item.remaining_work?.timezone || item.snapshot.occurrences[0]?.timezone || '';
+  const remaining = remainingWorkPreview(item.remaining_work, remainingStart, remainingBreak);
+  const [remainingDay = '', remainingClock = ''] = remainingStart.split('T');
+  const pickerDay = remainingDay || (item.remaining_work ? formatPharmacyWallMinute(item.remaining_work.start_at, remainingZone).slice(0, 10) : '');
+  const pickerDate = /^\d{4}-\d{2}-\d{2}$/.test(pickerDay) ? new Date(`${pickerDay}T12:00:00`) : undefined;
+  useEffect(() => {
+    setDateOpen(false); setTimeOpen(false); setFormError('');
+    const saved = controller.getPendingAction(item.id);
+    if (saved) {
+      setAction(saved.action); setMessage(saved.message || ''); setEvidence(saved.evidence || '');
+      setAttested(saved.attested === true); setAudience(saved.target_visibility || ''); setNotify(saved.notify_matches === true);
+      setRemainingStart(saved.remaining_start_at ? formatPharmacyWallMinute(saved.remaining_start_at, remainingZone) : '');
+      setRemainingBreak(saved.remaining_unpaid_break_minutes === undefined ? '' : String(saved.remaining_unpaid_break_minutes));
+    } else {
+      setAction(null); setMessage(''); setEvidence(''); setAttested(false); setAudience(''); setNotify(false);
+      setRemainingStart(''); setRemainingBreak('');
+    }
+  }, [item, controller, pending?.request_key, remainingZone]);
   const replacementTarget = typeof item.shift_id === 'number' && Number.isSafeInteger(item.shift_id) && item.shift_id > 0
     && typeof item.pharmacy_id === 'number' && Number.isSafeInteger(item.pharmacy_id) && item.pharmacy_id > 0
     ? { shiftId: item.shift_id, pharmacyId: item.pharmacy_id } : null;
@@ -76,14 +101,23 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
   };
   const needsEvidence = action === 'dispute' || action === 'appeal';
   const needsMessage = needsEvidence || action === 'response' || action === 'approve_worker' || action === 'decline_worker' || action === 'withdraw_worker';
-  const needsAttestation = action === 'release_no_show' || (action === 'approve_worker' && item.approval_requires_attestation);
-  const ready = !!action && !busy && (!needsMessage || !!message.trim())
-    && (!needsAttestation || attested) && (action !== 'repost' || item.repost_audiences.includes(audience));
-  const choose = (next: CancellationActionInput['action']) => { setAction(next); setMessage(''); setEvidence(''); setAttested(false); setAudience(''); setNotify(false); };
+  const needsAttestation = action === 'prepare_remaining' || action === 'release_no_show' || (action === 'approve_worker' && item.approval_requires_attestation);
+  const ready = !!action && !busy && (pending ? pending.action === action : (!needsMessage || !!message.trim())
+    && (!needsAttestation || attested) && (action !== 'repost' || item.repost_audiences.includes(audience))
+    && (action !== 'prepare_remaining' || (item.can_prepare_remaining && !remaining.error)));
+  const choose = (next: CancellationActionInput['action']) => {
+    if (!editable()) return;
+    setAction(next); setMessage(''); setEvidence(''); setAttested(false); setAudience(''); setNotify(false);
+    setRemainingStart(''); setRemainingBreak(''); setFormError('');
+  };
   const submit = async () => {
-    if (!ready || !action) return;
+    if (!current() || !ready || !action) return;
+    if (pending) { await controller.caseAction(item.id, pending); return; }
+    const freshRemaining = remainingWorkPreview(item.remaining_work, remainingStart, remainingBreak);
+    if (action === 'prepare_remaining' && freshRemaining.error) { setFormError(freshRemaining.error); return; }
     await controller.caseAction(item.id, { action, ...(needsMessage ? { message: message.trim() } : {}),
       ...(needsEvidence ? { evidence: evidence.trim() } : {}), ...(needsAttestation ? { attested: true } : {}),
+      ...(action === 'prepare_remaining' ? { remaining_start_at: freshRemaining.startAt!, remaining_unpaid_break_minutes: freshRemaining.unpaidBreakMinutes! } : {}),
       ...(action === 'repost' ? { target_visibility: audience, notify_matches: audience === 'PLATFORM' && notify } : {}) });
     // The shared controller retains the request identity on uncertain failure.
     // Keep the form mounted so retrying cannot accidentally create a new decision.
@@ -103,6 +137,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {item.initiator === 'worker' || item.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty. Incident review and the pharmacy’s platform refund or replacement are handled separately.</Text> : null}
     <Text>Platform payment: {humanize(item.platform_remedy)}</Text>
     {item.snapshot.occurrences.map(row => <Text key={row.assignment_id}>{occurrence(row)}</Text>)}
+    {item.replacement_occurrences?.map(row => <Text key={row.id}>Replacement window: {instant(row.start_at, row.timezone)} – {instant(row.end_at, row.timezone)} ({row.timezone}). Unpaid break: {row.unpaid_break_minutes} minutes. The original accepted work remains in the case history.</Text>)}
     <Text>Reason: {item.reason}</Text>
     {item.response_due_at ? <Text>No-show response due: {instant(item.response_due_at)}</Text> : null}
     {item.appeal_until ? <Text>Appeal deadline: {instant(item.appeal_until)}</Text> : null}
@@ -110,30 +145,55 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {item.resolution_summary ? <Text>Decision: {item.resolution_summary}</Text> : null}
     {item.snapshot.pill_return ? <Text>Pills returned: {item.snapshot.pill_return.returned}{item.snapshot.pill_return.review_required ? '. The remaining allocation needs support review.' : '.'}</Text> : null}
     {item.platform_remedy.includes('review') || item.fee_state === 'review' ? <Text>A financial review remains open. This status does not confirm a refund or an amended invoice.</Text> : null}
-    {item.can_review_worker_request ? <><Button disabled={busy} onPress={() => choose('approve_worker')}>{actionLabels.approve_worker}</Button><Button disabled={busy} onPress={() => choose('decline_worker')}>{actionLabels.decline_worker}</Button></> : null}
-    {item.can_withdraw_worker_request ? <Button disabled={busy} onPress={() => choose('withdraw_worker')}>{actionLabels.withdraw_worker}</Button> : null}
-    {item.can_agree ? <><Button disabled={busy} onPress={() => choose('agree')}>{actionLabels.agree}</Button><Button disabled={busy} onPress={() => choose('decline')}>{actionLabels.decline}</Button></> : null}
-    {item.can_respond ? <Button disabled={busy} onPress={() => choose('response')}>{actionLabels.response}</Button> : null}
-    {item.can_dispute ? <Button disabled={busy} onPress={() => choose('dispute')}>{actionLabels.dispute}</Button> : null}
-    {item.can_appeal ? <Button disabled={busy} onPress={() => choose('appeal')}>{actionLabels.appeal}</Button> : null}
-    {item.can_release_no_show ? <Button disabled={busy} onPress={() => choose('release_no_show')}>{actionLabels.release_no_show}</Button> : null}
-    {item.can_invoice ? <Button disabled={busy} onPress={() => choose('invoice')}>{actionLabels.invoice}</Button> : null}
-    {invoiceRoute ? <Button disabled={busy} onPress={() => { if (current()) router.push(invoiceRoute as any); }}>Review cancellation invoice</Button> : null}
-    {item.can_request_remedy ? item.available_remedies.map(remedy => <Button key={remedy} disabled={busy} onPress={() => choose(remedy)}>{actionLabels[remedy]}</Button>) : null}
-    {item.can_waive_replacement ? <Button disabled={busy} onPress={() => choose('waive_replacement')}>{actionLabels.waive_replacement}</Button> : null}
-    {item.can_decline_replacement ? <Button disabled={busy} onPress={() => choose('decline_replacement')}>{actionLabels.decline_replacement}</Button> : null}
+    {item.can_prepare_remaining ? <Button disabled={blocked} onPress={() => choose('prepare_remaining')}>{actionLabels.prepare_remaining}</Button> : null}
+    {item.can_review_worker_request ? <><Button disabled={blocked} onPress={() => choose('approve_worker')}>{actionLabels.approve_worker}</Button><Button disabled={blocked} onPress={() => choose('decline_worker')}>{actionLabels.decline_worker}</Button></> : null}
+    {item.can_withdraw_worker_request ? <Button disabled={blocked} onPress={() => choose('withdraw_worker')}>{actionLabels.withdraw_worker}</Button> : null}
+    {item.can_agree ? <><Button disabled={blocked} onPress={() => choose('agree')}>{actionLabels.agree}</Button><Button disabled={blocked} onPress={() => choose('decline')}>{actionLabels.decline}</Button></> : null}
+    {item.can_respond ? <Button disabled={blocked} onPress={() => choose('response')}>{actionLabels.response}</Button> : null}
+    {item.can_dispute ? <Button disabled={blocked} onPress={() => choose('dispute')}>{actionLabels.dispute}</Button> : null}
+    {item.can_appeal ? <Button disabled={blocked} onPress={() => choose('appeal')}>{actionLabels.appeal}</Button> : null}
+    {item.can_release_no_show ? <Button disabled={blocked} onPress={() => choose('release_no_show')}>{actionLabels.release_no_show}</Button> : null}
+    {item.can_invoice ? <Button disabled={blocked} onPress={() => choose('invoice')}>{actionLabels.invoice}</Button> : null}
+    {invoiceRoute ? <Button disabled={blocked} onPress={() => { if (current()) router.push(invoiceRoute as any); }}>Review cancellation invoice</Button> : null}
+    {item.can_request_remedy ? item.available_remedies.map(remedy => <Button key={remedy} disabled={blocked} onPress={() => choose(remedy)}>{actionLabels[remedy]}</Button>) : null}
+    {item.can_waive_replacement ? <Button disabled={blocked} onPress={() => choose('waive_replacement')}>{actionLabels.waive_replacement}</Button> : null}
+    {item.can_decline_replacement ? <Button disabled={blocked} onPress={() => choose('decline_replacement')}>{actionLabels.decline_replacement}</Button> : null}
     {item.replacement_review_url && replacementTarget
-      ? <Button disabled={busy || reviewing} onPress={() => void reviewReplacement()}>Review suggested replacement</Button> : null}
+      ? <Button disabled={blocked || reviewing} onPress={() => void reviewReplacement()}>Review suggested replacement</Button> : null}
     {item.referral_url ? <><Text>A colleague must review the shift, apply and consent before the pharmacy considers them. A suggestion does not confirm work or waive a fee.</Text>
-      <Button disabled={busy} onPress={() => { setShareError(''); void Share.share({ message: `Review this replacement opportunity: https://chemisttasker.com.au${item.referral_url}` }).catch(() => setShareError('The share sheet could not open. Please try again.')); }}>Share replacement invitation</Button></> : null}
+      <Button disabled={blocked} onPress={() => { setShareError(''); void Share.share({ message: `Review this replacement opportunity: https://chemisttasker.com.au${item.referral_url}` }).catch(() => setShareError('The share sheet could not open. Please try again.')); }}>Share replacement invitation</Button></> : null}
     {shareError ? <Text accessibilityRole="alert">{shareError}</Text> : null}
     {action ? <View style={styles.form}>
       <Text variant="titleMedium">{actionLabels[action]}</Text>
-      {needsMessage ? <TextInput label="Message for the other party and support" multiline maxLength={2000} value={message} disabled={busy} onChangeText={setMessage}/> : null}
-      {needsEvidence ? <><TextInput label="Private supporting evidence for support (optional)" multiline maxLength={8000} value={evidence} disabled={busy} onChangeText={setEvidence}/>
+      {pending ? <Text accessibilityRole="alert">This request is unconfirmed. Its original details and request identity are retained. Refresh the case or confirm the same action again; a refresh with no recorded result does not cancel the earlier request.</Text> : null}
+      {action === 'prepare_remaining' ? <>
+        <Text>Choose the future start in {remainingZone || 'the pharmacy timezone'}. The original accepted work and end time are retained. Preparing a replacement window does not confirm a new worker or a refund.</Text>
+        {item.remaining_work ? <Text>Original window: {instant(item.remaining_work.start_at, remainingZone)} – {instant(item.remaining_work.end_at, remainingZone)} ({remainingZone})</Text> : null}
+        <Text>Remaining work date: {remainingDay || 'Not selected'}</Text><Button disabled={blocked} onPress={() => { if (editable()) setDateOpen(true); }}>Choose remaining date</Button>
+        <Text>Remaining work time: {remainingClock || 'Not selected'} ({remainingZone})</Text><Button disabled={blocked} onPress={() => { if (editable()) setTimeOpen(true); }}>Choose remaining time</Button>
+        <TextInput label="Remaining unpaid break minutes" keyboardType="number-pad" value={remainingBreak} disabled={blocked} onChangeText={value => { if (editable()) setRemainingBreak(value); }} />
+        <Text>Enter zero if there is no unpaid break in the remaining work.</Text>
+        {remaining.startAt && !pending ? <Text>Replacement starts: {instant(remaining.startAt, remainingZone)} ({remainingZone})</Text> : null}
+        {pending?.remaining_start_at ? <Text>Original submitted start: {instant(pending.remaining_start_at, remainingZone)}. Unpaid break: {pending.remaining_unpaid_break_minutes} minutes.</Text> : null}
+        {!pending && (formError || remaining.error) ? <Text accessibilityRole="alert">{formError || remaining.error}</Text> : null}
+        <Checkbox.Item label="I confirm this future window is the work still needing replacement" status={attested ? 'checked' : 'unchecked'} disabled={blocked} onPress={() => { if (editable()) setAttested(value => !value); }} />
+        <GuardedDatePickerModal locale="en" mode="single" visible={dateOpen && !blocked} date={pickerDate}
+          onDismiss={() => { if (current()) setDateOpen(false); }} onConfirm={({ date }) => {
+            if (!editable() || !date || !Number.isFinite(date.getTime())) return;
+            const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            setRemainingStart(`${day}T${remainingClock}`); setDateOpen(false);
+          }} />
+        <GuardedTimePickerModal locale="en" visible={timeOpen && !blocked} hours={Number(remainingClock.split(':')[0]) || 0} minutes={Number(remainingClock.split(':')[1]) || 0}
+          onDismiss={() => { if (current()) setTimeOpen(false); }} onConfirm={({ hours, minutes }) => {
+            if (!editable() || !Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return;
+            setRemainingStart(`${remainingDay}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`); setTimeOpen(false);
+          }} />
+      </> : null}
+      {needsMessage ? <TextInput label="Message for the other party and support" multiline maxLength={2000} value={message} disabled={blocked} onChangeText={value => { if (editable()) setMessage(value); }}/> : null}
+      {needsEvidence ? <><TextInput label="Private supporting evidence for support (optional)" multiline maxLength={8000} value={evidence} disabled={blocked} onChangeText={value => { if (editable()) setEvidence(value); }}/>
         <Text>The message is part of the case history. Private evidence is available to authorized support staff.</Text></> : null}
       {action === 'approve_worker' ? <><Text>Approval releases these occurrences through the normal booking workflow. Workers do not pay a monetary cancellation penalty. Record the reason for your decision.</Text>
-        {needsAttestation ? <Checkbox.Item label="I confirm the worker has not performed the selected work being released" status={attested ? 'checked' : 'unchecked'} disabled={busy} onPress={() => setAttested(value => !value)}/> : null}</> : null}
+        {needsAttestation ? <Checkbox.Item label="I confirm the worker has not performed the selected work being released" status={attested ? 'checked' : 'unchecked'} disabled={blocked} onPress={() => { if (editable()) setAttested(value => !value); }}/> : null}</> : null}
       {action === 'decline_worker' ? <Text>Declining keeps the booking confirmed. Explain the decision so the worker can respond or seek support.</Text> : null}
       {action === 'withdraw_worker' ? <Text>Withdrawing your undecided request keeps the booking confirmed.</Text> : null}
       {action === 'agree' ? <Text>Both parties must explicitly agree. Confirming records your agreement to cancel these occurrences without a cancellation fee.</Text> : null}
@@ -141,12 +201,12 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
       {action === 'refund' ? <Text>Request the approved platform remedy for this booking. The case will show whether the provider has confirmed it or support must review it.</Text> : null}
       {action === 'waive_replacement' ? <Text>Only a colleague already confirmed for every cancelled occurrence can qualify. An existing invoice still requires financial reconciliation.</Text> : null}
       {action === 'release_no_show' ? <><Text>Release for cover is separate from deciding the incident. The 48-hour response window remains open; reliability requires adjudication and workers do not pay a monetary cancellation penalty. Already-started work may need a revised future offer before replacement booking.</Text>
-        <Checkbox.Item label="I confirm the booked worker has not arrived and this work needs cover" status={attested ? 'checked' : 'unchecked'} disabled={busy} onPress={() => setAttested(value => !value)}/></> : null}
+        <Checkbox.Item label="I confirm the booked worker has not arrived and this work needs cover" status={attested ? 'checked' : 'unchecked'} disabled={blocked} onPress={() => { if (editable()) setAttested(value => !value); }}/></> : null}
       {action === 'repost' ? <><Text>Choose an allowed audience for the original cancelled occurrences.</Text>
-        <RadioButton.Group value={audience} onValueChange={setAudience}>{item.repost_audiences.map(value => <RadioButton.Item key={value} value={value} label={audienceLabels[value] || humanize(value)} disabled={busy}/>)}</RadioButton.Group>
-        {audience === 'PLATFORM' ? <Checkbox.Item label="Notify matching workers who opted in" status={notify ? 'checked' : 'unchecked'} disabled={busy} onPress={() => setNotify(value => !value)}/> : null}</> : null}
+        <RadioButton.Group value={audience} onValueChange={value => { if (editable()) setAudience(value); }}>{item.repost_audiences.map(value => <RadioButton.Item key={value} value={value} label={audienceLabels[value] || humanize(value)} disabled={blocked}/>)}</RadioButton.Group>
+        {audience === 'PLATFORM' ? <Checkbox.Item label="Notify matching workers who opted in" status={notify ? 'checked' : 'unchecked'} disabled={blocked} onPress={() => { if (editable()) setNotify(value => !value); }}/> : null}</> : null}
       <Button mode="contained" disabled={!ready} onPress={() => void submit()}>Confirm this action</Button>
-      <Button disabled={busy} onPress={() => setAction(null)}>Close action</Button>
+      <Button disabled={blocked} onPress={() => { if (editable()) setAction(null); }}>Close action</Button>
     </View> : null}
     <Text variant="titleMedium">Case history</Text>
     {item.actions.length ? item.actions.map(row => <Text key={row.id}>{instant(row.created_at)} · {humanize(row.kind)}: {row.summary}</Text>) : <Text>No additional case actions yet.</Text>}

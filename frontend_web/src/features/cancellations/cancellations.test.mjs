@@ -142,7 +142,7 @@ test('page boundary refuses invalid filters and remounts for account, session an
 
 const cardUi = (changes = {}) => {
   const actions = [];
-  const props = { item: item(changes), controller: { async caseAction(...values) { actions.push(values); } }, busy: false };
+  const props = { item: item(changes), controller: { getPendingAction() { return null; }, async caseAction(...values) { actions.push(values); } }, busy: false };
   const ui = page('./CancellationCaseCard.tsx', { props });
   return { ui, actions, props };
 };
@@ -386,4 +386,82 @@ test('actual ratings inbox presents server reliability separately from stars and
   assert.equal(ui.button('Review my cases and reliability').to, '/dashboard/booking-cancellations');
   ui.press('Refresh'); calls[1].reject({ status: 403 }); await tick(); ui.render();
   assert.equal(ui.nodes('RouteAccessDenied').length, 1); assert.doesNotMatch(ui.text, /reliability warning/);
+});
+
+const remainingWindow = { original_assignment_id: 1, original_slot_id: 3, start_at: '2030-01-02T22:00:00Z',
+  end_at: '2030-01-03T06:00:00Z', timezone: 'Australia/Sydney', reason: null };
+const remainingAttestation = 'I confirm this future window is the work still needing replacement';
+const enterRemaining = ui => {
+  ui.press('Prepare remaining work for replacement');
+  ui.change('Remaining work start in pharmacy timezone', '2030-01-03T11:15');
+  ui.change('Remaining unpaid break minutes', '0');
+  ui.check(remainingAttestation);
+};
+
+test('remaining-work form requires explicit pharmacy minute, unpaid break and attestation before submission', () => {
+  const { ui, actions } = cardUi({ can_prepare_remaining: true, remaining_work: remainingWindow });
+  ui.press('Prepare remaining work for replacement');
+  assert.match(ui.text, /Australia\/Sydney/); assert.match(ui.text, /does not confirm a new worker or a refund/);
+  assert.equal(ui.button('Confirm this action').disabled, true);
+  ui.change('Remaining work start in pharmacy timezone', '2030-01-03T11:15');
+  assert.equal(ui.button('Confirm this action').disabled, true);
+  ui.change('Remaining unpaid break minutes', '0');
+  assert.equal(ui.button('Confirm this action').disabled, true);
+  ui.check(remainingAttestation); ui.press('Confirm this action');
+  assert.deepEqual(actions[0], [caseId, { action: 'prepare_remaining', remaining_start_at: '2030-01-03T00:15:00.000Z', remaining_unpaid_break_minutes: 0, attested: true }]);
+  const forbidden = cardUi({ can_prepare_remaining: false, remaining_work: remainingWindow });
+  assert.equal(forbidden.ui.nodes('Button').some(button => textOf(button.children) === 'Prepare remaining work for replacement'), false);
+});
+
+test('remaining-work form refuses invalid, ambiguous and out-of-window choices without a request', () => {
+  const { ui, actions } = cardUi({ can_prepare_remaining: true, remaining_work: remainingWindow });
+  enterRemaining(ui);
+  for (const value of ['2030-02-30T11:15', '2030-01-03T08:00', '2030-01-03T17:00', '2030-10-06T02:30', '2030-04-07T02:30']) {
+    ui.change('Remaining work start in pharmacy timezone', value);
+    assert.equal(ui.button('Confirm this action').disabled, true, value); ui.button('Confirm this action').onClick();
+  }
+  ui.change('Remaining work start in pharmacy timezone', '2030-01-03T11:15');
+  for (const value of ['', '-1', '1.5', '345']) {
+    ui.change('Remaining unpaid break minutes', value);
+    assert.equal(ui.button('Confirm this action').disabled, true, value); ui.button('Confirm this action').onClick();
+  }
+  assert.deepEqual(actions, []);
+});
+
+test('uncertain remaining-work action preserves exact fields and retry identity through an ineligible refresh', async () => {
+  const { ui, props } = cardUi({ can_prepare_remaining: true, remaining_work: remainingWindow });
+  const controller = ui.shared.createCancellationController({ isCurrent: () => true, isOnline: () => true,
+    newRequestKey: () => '11111111-1111-4111-8111-000000000001', onChange: state => {
+      const latest = state.data?.cases.find(row => row.id === caseId); if (latest) props.item = latest;
+      props.busy = state.busy;
+    } });
+  props.controller = controller; controller.load(); await ui.resolve(0, { bookings: [], cases: [props.item], reliability: null });
+  enterRemaining(ui);
+  const staleChange = ui.nodes('TextField').find(field => field.label === 'Remaining work start in pharmacy timezone').onChange;
+  ui.press('Confirm this action'); const sent = ui.requests[1].body;
+  staleChange({ target: { value: '2030-01-03T12:15' } });
+  await ui.reject(1, new Error('acknowledgement interrupted'));
+  assert.equal(ui.nodes('TextField').find(field => field.label === 'Remaining work start in pharmacy timezone').value, '2030-01-03T11:15');
+  assert.equal(ui.nodes('TextField').find(field => field.label === 'Remaining unpaid break minutes').disabled, true);
+  controller.load(); await ui.resolve(2, { bookings: [], cases: [item({ can_prepare_remaining: false, remaining_work: null })], reliability: null });
+  assert.match(ui.text, /request is unconfirmed/); assert.equal(ui.button('Close action').disabled, true);
+  ui.press('Confirm this action'); assert.deepEqual(ui.requests[3].body, sent);
+  await ui.reject(3, { status: 503 });
+  controller.load();
+  await ui.resolve(4, { bookings: [], cases: [item({ can_prepare_remaining: false, remaining_work: null,
+    replacement_occurrences: [{ id: 3, original_assignment_id: 1, slot_id: 30, date: '2030-01-03', start_at: sent.remaining_start_at,
+      end_at: remainingWindow.end_at, timezone: remainingWindow.timezone, unpaid_break_minutes: 0, request_key: sent.request_key }] })], reliability: null });
+  assert.equal(controller.getPendingAction(caseId), null);
+  assert.equal(ui.nodes('Button').some(button => textOf(button.children) === 'Confirm this action'), false);
+  assert.match(ui.text, /Replacement window:/); assert.match(ui.text.replace(/\s+/g, ' '), /Unpaid break: 0 minutes/);
+  assert.match(ui.text, /Original cancellation retained/); controller.dispose();
+});
+
+test('remaining-work confirmation rechecks the clock and refuses an old-session callback', () => {
+  const { ui, actions } = cardUi({ can_prepare_remaining: true, remaining_work: remainingWindow }); enterRemaining(ui);
+  const confirm = ui.button('Confirm this action').onClick, now = Date.now;
+  try { Date.now = () => Date.parse('2030-01-03T00:16:00Z'); confirm(); ui.render(); }
+  finally { Date.now = now; }
+  assert.match(ui.text, /Choose a future start/); assert.deepEqual(actions, []);
+  ui.env.generation++; confirm(); assert.deepEqual(actions, []);
 });
