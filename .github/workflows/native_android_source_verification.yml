@@ -1,0 +1,18 @@
+name: Native Android source verification
+
+on:
+  push:
+    branches:
+      - grill/native-android-source-7872
+    paths:
+      - .github/workflows/native_android_source_verification.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify-android-source:
+    uses: ./.github/workflows/native_mobile_acceptance.yml
+    with:
+      platform: android
+      tested_sha: 7b57269d6fe823ed122c1ca4266f887db7e7b8f1
