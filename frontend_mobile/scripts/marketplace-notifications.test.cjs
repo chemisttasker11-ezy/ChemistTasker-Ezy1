@@ -227,6 +227,22 @@ test('marketplace respects cancelled unsaved navigation and fences a delayed con
   assert.deepEqual(h.state.routes, []); h.unmount();
 });
 
+test('cancellation receipts use the existing private receipt lookup and reject arbitrary or unsupported routes', async () => {
+  const id = '826ec7d7-c83f-4d48-a048-ac820087e226';
+  const action = `/dashboard/booking-cancellations/${id}`, data = { kind: 'booking_cancellation_update' };
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: action, payload: data }), `/booking-cancellations/${id}`);
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: '/dashboard/booking-cancellations/', payload: { kind: 'booking_reliability_warning' } }), '/booking-cancellations');
+  for (const actionUrl of [action + '?account=99', 'https://evil.test' + action, '/dashboard/booking-cancellations/not-a-uuid', '//evil.test']) {
+    assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: data }), null);
+  }
+  assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl: action, payload: { kind: 'booking_cancellation_support_due' } }), null);
+  const h = gate({ last: response(901, action, data) }); await h.settle(); assert.equal(h.state.requests.length, 1);
+  h.state.requests[0].resolve(row(901, action, data)); await h.settle();
+  assert.deepEqual(h.state.routes, [`/booking-cancellations/${id}`]); h.unmount();
+  const stale = gate({ last: response(902, action, data) }); await stale.settle(); stale.state.session++;
+  stale.state.requests[0].resolve(row(902, action, data)); await stale.settle(); assert.deepEqual(stale.state.routes, []); stale.unmount();
+});
+
 test('native inbox re-fetches the alert, uses persisted terms destination and marks read only after verification', async () => {
   const h = createInbox(), request = deferred();
   h.waitFor(1, { results: [row()], next: null }); h.waitForAlert(901, request);

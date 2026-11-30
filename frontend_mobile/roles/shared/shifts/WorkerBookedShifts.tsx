@@ -1,3 +1,4 @@
+import CancellationLink from '@/features/cancellations/CancellationLink';
 // The worker's booked shifts (Shift Centre Confirmed and History), the native twin of web WorkerBookedShifts: one card
 // per shift with the pharmacy, role, rate, address and dates, the actions that fit the moment, and a shared pharmacy
 // details dialog (address, shift documents, reviews).
@@ -137,7 +138,7 @@ export function WorkerBookedShiftCard({
         <Text style={styles.footerLabel}>
           {mode === 'history' ? 'Worked' : 'Confirmed'} · {slots.length} {slots.length === 1 ? 'date' : 'dates'}
         </Text>
-        <View style={styles.actions}><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly />{actions}</View>
+        <View style={styles.actions}><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly /><CancellationLink/>{actions}</View>
       </View>
     </View>
   );

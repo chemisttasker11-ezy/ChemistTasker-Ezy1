@@ -49,6 +49,7 @@ function RemovalReview({ membershipId, pharmacyId, name, onClose, onRemoved }: P
       {impact && <>
         {impact.assignments.length ? <MemberWorkReview key={impact.review_token} rows={impact.assignments} onSaved={load} acquire={acquire} release={release} /> : <Text>No remaining assignment was found at this pharmacy.</Text>}
         <Button disabled={busy} onPress={() => { onClose(); router.push(`/manager/roster?pharmacyId=${pharmacyId}` as any); }}>Review in roster</Button>
+        <Button disabled={busy} onPress={() => { onClose(); router.push(`/booking-cancellations?pharmacy_id=${pharmacyId}&worker_id=${impact.worker_id}` as any); }}>Review confirmed booking cancellations</Button>
         <Text>The roster will remind you about remaining work for members who have left. Cancel or reassign confirmed bookings through their existing booking workflow.</Text>
         <Checkbox.Item status={keep ? 'checked' : 'unchecked'} disabled={busy} onPress={() => setKeep(value => !value)} label="I reviewed this work. Keep all remaining assignments and bookings when removing membership access." />
       </>}
