@@ -33,7 +33,8 @@ class FoundationAuthorityMutationTests(TransactionTestCase):
     def invoke(self, operation, attempted, table):
         close_old_connections()
         def gate(execute, sql, params, many, context):
-            if f'FROM "{table}"' in sql and ('FOR UPDATE' in sql or 'FOR NO KEY UPDATE' in sql):
+            if ((f'FROM "{table}"' in sql and ('FOR UPDATE' in sql or 'FOR NO KEY UPDATE' in sql))
+                    or sql.lstrip().startswith(f'UPDATE "{table}"')):
                 attempted.set()
             return execute(sql, params, many, context)
         try:
@@ -94,6 +95,55 @@ class FoundationAuthorityMutationTests(TransactionTestCase):
         self.assertTrue(Organization.objects.filter(pk=self.organization.pk).exists())
         self.assertTrue(Shift.objects.filter(pk=self.shift.pk).exists())
         self.assertTrue(OrganizationMembership.objects.filter(pk=self.authority.pk).exists())
+
+    def test_organization_update_rechecks_revocation_after_parent_wait(self):
+        attempted = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Organization.objects.select_for_update().get(pk=self.organization.pk)
+                future = pool.submit(self.invoke, lambda: client_for(self.actor).patch(self.organization_url,
+                    {'name': 'Revoked organization edit'}, format='json'), attempted, Organization._meta.db_table)
+                self.assertTrue(attempted.wait(5))
+                revoked = client_for(self.revoker).delete(self.authority_url)
+                self.assertEqual(revoked.status_code, 204, getattr(revoked, 'data', None))
+                self.assertFalse(future.done())
+            status, data = future.result(timeout=15)
+        self.assertEqual(status, 403, data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Synthetic authority')
+
+    def test_organization_update_rechecks_inactive_actor_after_parent_wait(self):
+        attempted = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Organization.objects.select_for_update().get(pk=self.organization.pk)
+                future = pool.submit(self.invoke, lambda: client_for(self.actor).patch(self.organization_url,
+                    {'name': 'Inactive organization edit'}, format='json'), attempted, Organization._meta.db_table)
+                self.assertTrue(attempted.wait(5))
+                lock_authority_users([self.actor.pk])
+                User.objects.filter(pk=self.actor.pk).update(is_active=False)
+                self.assertFalse(future.done())
+            status, data = future.result(timeout=15)
+        self.assertEqual(status, 403, data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Synthetic authority')
+
+    def test_current_organization_admin_update_remains_allowed(self):
+        response = client_for(self.actor).patch(self.organization_url,
+            {'name': 'Current authorized organization edit'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.organization.refresh_from_db()
+        self.assertEqual(self.organization.name, 'Current authorized organization edit')
+
+    def test_create_checks_current_staff_status_instead_of_cached_request_user(self):
+        self.actor.is_staff = True
+        self.actor.save(update_fields=['is_staff'])
+        allowed = client_for(self.actor).post('/api/v1/organizations/', {'name': 'Authorized new organization'}, format='json')
+        self.assertEqual(allowed.status_code, 201, allowed.data)
+        User.objects.filter(pk=self.actor.pk).update(is_staff=False)
+        refused = client_for(self.actor).post('/api/v1/organizations/', {'name': 'Stale staff creation'}, format='json')
+        self.assertEqual(refused.status_code, 403, refused.data)
+        self.assertFalse(Organization.objects.filter(name='Stale staff creation').exists())
 
     def test_revocation_waits_until_already_authorized_pharmacy_update_commits(self):
         from organizations import views

@@ -72,6 +72,22 @@ class OrganizationViewSet(viewsets.ModelViewSet):
             self.permission_denied(request)
 
     @transaction.atomic
+    def perform_create(self, serializer):
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
+        self.check_permissions(self.request)
+        serializer.save()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        # Match membership revocation's parent -> User order. The initial
+        # view permission and serializer instance both predate this wait.
+        organization = get_object_or_404(Organization.objects.select_for_update(no_key=True), pk=serializer.instance.pk)
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
+        self.check_permissions(self.request)
+        serializer.instance = organization
+        serializer.save()
+
+    @transaction.atomic
     def perform_destroy(self, instance):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
 
