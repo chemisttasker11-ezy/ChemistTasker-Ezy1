@@ -360,6 +360,7 @@
   "getPharmacyWorkerBlock": "domains/ratings/api.ts",
   "setPharmacyWorkerBlock": "domains/ratings/api.ts",
   "fetchRatingsSummaryService": "domains/ratings/api.ts",
+  "fetchReceivedRatingsService": "domains/ratings/api.ts",
   "fetchRatingsPageService": "domains/ratings/api.ts",
   "fetchMyRatingForTargetService": "domains/ratings/api.ts",
   "createRatingService": "domains/ratings/api.ts",

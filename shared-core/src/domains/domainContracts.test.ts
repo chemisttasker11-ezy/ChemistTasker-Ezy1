@@ -52,6 +52,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       decideBookedShiftChange: 'domains/shifts/api.ts',
       offerShiftByTalentReference: 'domains/talent/api.ts',
       // Decisions 7/25: repeat feedback and explicit independent listing clocks.
+      fetchReceivedRatingsService: 'domains/ratings/api.ts',
       getRepeatWorkPrompt: 'domains/ratings/api.ts',
       submitRepeatWorkResponse: 'domains/ratings/api.ts',
       renewExplorerPost: 'domains/talent/api.ts',
@@ -102,6 +103,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       downloadInvoicePdf: 'domains/invoicing/api.ts',
       fetchAlertsPage: 'domains/notifications/api.ts',
       getAlerts: 'domains/notifications/api.ts',
+      getAlertById: 'domains/notifications/api.ts',
       markAlertsRead: 'domains/notifications/api.ts',
       getAlertPreferences: 'domains/notifications/api.ts',
       updateAlertPreferences: 'domains/notifications/api.ts',
