@@ -1,0 +1,187 @@
+name: Native diagnostics readback
+
+on:
+  push:
+    branches:
+      - grill/native-diagnostics-e7eb
+    paths:
+      - .github/workflows/native_diagnostics_readback.yml
+
+permissions:
+  actions: read
+
+jobs:
+  inspect-saved-ios-diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download exact saved iOS diagnostics
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: "15374093354"
+          run-id: "46396762165"
+          repository: chemisttasker11-ezy/ChemistTasker-Ezy1
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/native-diagnostics
+          merge-multiple: true
+
+      - name: Read bounded diagnostic text as data
+        shell: bash
+        env:
+          DIAGNOSTICS_ROOT: ${{ runner.temp }}/native-diagnostics
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          
+          root = Path(os.environ["DIAGNOSTICS_ROOT"]).resolve()
+          limit = 180_000
+          used = 0
+          truncated = False
+          
+          def clean(value):
+              if isinstance(value, dict):
+                  return {key: ("<redacted>" if re.search(r"token|password|secret|authorization", str(key), re.I) else clean(item)) for key, item in value.items()}
+              if isinstance(value, list):
+                  return [clean(item) for item in value]
+              if isinstance(value, str):
+                  value = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+", r"\1<redacted>", value)
+                  return value.replace("NativeSmoke1234", "<fixture-password>")
+              return value
+          
+          def emit(kind, **data):
+              global used, truncated
+              line = json.dumps({"kind": kind, **clean(data)}, ensure_ascii=True, default=str)
+              if used + len(line) > limit:
+                  truncated = True
+                  return
+              print(line)
+              used += len(line)
+          
+          files = sorted(path for path in root.rglob("*") if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root))
+          emit("source", run_id=46396762165, artifact_id=15374093354, expected_head="e7eb89ebb5aaca140472bd6ac6256ff7463be7c3", expected_archive_sha256="37d7de6e6cb530ffa6f2291d0d704387feeabfbd86ea819af428d755d2c7c931")
+          emit("inventory", total_files=len(files), files=[{"path": str(path.relative_to(root)), "bytes": path.stat().st_size} for path in files[:100]])
+          
+          error = re.compile(r"IOSDriverTimeoutException|driver not ready|assertion|element.*not found|failed|failure|exception|timed out|timeout|error", re.I)
+          
+          def read_tail(path, maximum=524_288):
+              size = path.stat().st_size
+              with path.open("rb") as stream:
+                  stream.seek(max(0, size - maximum))
+                  data = stream.read(maximum)
+              return data.decode("utf-8", errors="replace"), size > maximum
+          
+          def report_log(path, bootstrap=False):
+              text, clipped = read_tail(path)
+              lines = text.splitlines()
+              indexes = set(range(min(12, len(lines)))) if bootstrap else set()
+              indexes.update(range(max(0, len(lines) - (80 if bootstrap else 20)), len(lines)))
+              for index in [i for i, line in enumerate(lines) if error.search(line)][:30]:
+                  indexes.update(range(max(0, index - 3), min(len(lines), index + 4)))
+              emit("log", path=str(path.relative_to(root)), bytes=path.stat().st_size, read_tail_only=clipped, lines_in_read=len(lines))
+              start_used = used
+              for index in sorted(indexes)[:180]:
+                  if used - start_used >= 14_000:
+                      emit("log_excerpt_limit", path=str(path.relative_to(root)))
+                      break
+                  emit("line", path=str(path.relative_to(root)), line_in_read=index + 1, text=lines[index][:1600])
+          
+          for path in files:
+              if path.name == "maestro-version-ios.txt":
+                  emit("maestro_version", path=str(path.relative_to(root)), text=path.read_text(errors="replace")[:1000])
+              elif re.fullmatch(r"ios-maestro-(?:bootstrap|consent-finish)-[12]\.log", path.name):
+                  report_log(path, bootstrap=True)
+          
+          def command_record(entry):
+              if not isinstance(entry, dict):
+                  return {"entry": str(entry)[:1500]}
+              metadata = entry.get("metadata") or {}
+              if not isinstance(metadata, dict):
+                  metadata = {"value": metadata}
+              command = entry.get("command") or {}
+              return {
+                  "status": metadata.get("status", entry.get("status")),
+                  "timestamp": metadata.get("timestamp", entry.get("timestamp")),
+                  "duration": metadata.get("duration", entry.get("duration")),
+                  "command": json.dumps(clean(command), ensure_ascii=True, default=str)[:2000],
+                  "error": str(clean(metadata.get("error") or entry.get("error") or ""))[:5000],
+                  "artifacts": json.dumps(clean(metadata.get("artifacts") or entry.get("artifacts") or {}), ensure_ascii=True, default=str)[:3000],
+              }
+          
+          hierarchy_refs = set()
+          for path in files:
+              if path.suffix.lower() != ".json" or not re.match(r"commands|manifest|report", path.name, re.I):
+                  continue
+              size = path.stat().st_size
+              if size > 4_194_304:
+                  emit("json_not_read", path=str(path.relative_to(root)), bytes=size, reason="bounded reader limit")
+                  continue
+              try:
+                  data = json.loads(path.read_text(encoding="utf-8"))
+              except (ValueError, UnicodeError) as exc:
+                  emit("json_error", path=str(path.relative_to(root)), error=str(exc)[:500])
+                  continue
+              emit("json_summary", path=str(path.relative_to(root)), bytes=size, root_type=type(data).__name__)
+              entries = data if isinstance(data, list) else (data.get("commands", []) if isinstance(data, dict) else [])
+              if isinstance(entries, list):
+                  for index, entry in enumerate(entries[-5:], max(0, len(entries) - 5)):
+                      emit("last_command", path=str(path.relative_to(root)), index=index, **command_record(entry))
+                  count = 0
+                  for index, entry in enumerate(entries):
+                      record = command_record(entry)
+                      if record.get("error") or str(record.get("status", "")).upper() in {"FAILED", "FAILURE", "ERROR"}:
+                          emit("failed_command", path=str(path.relative_to(root)), index=index, **record)
+                          metadata = entry.get("metadata", {}) if isinstance(entry, dict) else {}
+                          artifacts = metadata.get("artifacts", {}) if isinstance(metadata, dict) else {}
+                          if isinstance(artifacts, dict):
+                              for key, value in artifacts.items():
+                                  if "hierarchy" in str(key).lower() and isinstance(value, str):
+                                      hierarchy_refs.add(Path(value).name)
+                          count += 1
+                          if count == 15:
+                              break
+          
+          for name in sorted(hierarchy_refs)[:3]:
+              matches = [path for path in files if path.name == name and path.suffix.lower() == ".json"]
+              if len(matches) != 1 or matches[0].stat().st_size > 1_048_576:
+                  emit("hierarchy_not_read", reference=name, matches=len(matches), reason="ambiguous or oversized")
+                  continue
+              path = matches[0]
+              try:
+                  hierarchy = json.loads(path.read_text(encoding="utf-8"))
+              except (ValueError, UnicodeError) as exc:
+                  emit("hierarchy_error", path=str(path.relative_to(root)), error=str(exc)[:500])
+                  continue
+              pending = [hierarchy]
+              nodes = 0
+              labels = []
+              while pending and nodes < 5000 and len(labels) < 80:
+                  node = pending.pop()
+                  nodes += 1
+                  if isinstance(node, dict):
+                      if node.get("visible", node.get("isVisible", True)) is False:
+                          continue
+                      fields = {key: str(value)[:240] for key, value in node.items() if key in {"text", "label", "accessibilityLabel", "accessibilityText", "accessibilityIdentifier", "resource-id", "resourceId", "identifier", "name", "type", "visible", "isVisible"} and isinstance(value, (str, bool))}
+                      if any(key not in {"type", "visible", "isVisible"} for key in fields):
+                          labels.append(fields)
+                      pending.extend(value for value in node.values() if isinstance(value, (dict, list)))
+                  elif isinstance(node, list):
+                      pending.extend(reversed(node))
+              emit("failed_hierarchy_fields", path=str(path.relative_to(root)), fields=labels, visited_nodes=nodes, truncated=bool(pending))
+          
+          for path in files:
+              if path.name == "maestro.log":
+                  report_log(path)
+              elif path.name == "native-backend.log":
+                  text, clipped = read_tail(path)
+                  requests = [line for line in text.splitlines() if re.search(r'(?:"(?:GET|POST|PUT|PATCH|DELETE) .*" \d{3}|HTTP (?:GET|POST|PUT|PATCH|DELETE) \S+ \d{3})', line)]
+                  emit("backend_requests", path=str(path.relative_to(root)), read_tail_only=clipped, requests=requests[-40:])
+              elif path.name == "chemisttasker-ios.log":
+                  report_log(path)
+          
+          print(json.dumps({"kind": "readback_complete", "output_characters": used, "truncated": truncated}))
+          
+          PY
