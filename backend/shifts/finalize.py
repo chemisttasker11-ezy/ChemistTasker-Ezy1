@@ -263,4 +263,10 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
                     users=[offer.user, *shift_manager_recipients(shift)], shift=shift,
                 )
 
+        if not shift.is_roster_container:
+            from shifts.clashing_intents import close_worker_clashing_intents
+            # Never take another posting lock while holding this booking's
+            # worker/profile locks. A losing confirmation may own that posting.
+            transaction.on_commit(lambda: close_worker_clashing_intents(offer.user_id), robust=True)
+
     return assignment_ids, assignment_rates

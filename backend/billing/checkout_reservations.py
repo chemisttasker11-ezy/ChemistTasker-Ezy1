@@ -6,6 +6,7 @@ import logging
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from django.db import transaction
+from django.db.models import Q
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
@@ -332,6 +333,27 @@ def release_expired_offer(shift, offer):
     notify_shift_users(recipients.values(), shift=shift, title="Shift payment deadline passed",
                        body="The payment deadline passed and the reservation was released.",
                        kind="shift_payment_expired", payload={'offer_id': offer.pk}, deliver_on_commit=True)
+
+
+def pending_intent_payment_is_clear(shift, offer_ids):
+    """Read durable payment ownership under the caller's canonical Shift lock.
+
+    Open/prepared/unknown provider attempts remain owned until the existing
+    checkout expiry/reconciliation path records a definite outcome. Do not
+    change a paid or ambiguous ledger merely to tidy another worker's inbox.
+    """
+    selected = set(offer_ids)
+    attempts = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk))
+    if any(selected.intersection(attempt.offer_ids) and (
+        attempt.state != FulfillmentCheckout.State.EXPIRED or attempt.payment_id is not None
+    ) for attempt in attempts):
+        return False
+    mapped_payments = {attempt.payment_id for attempt in attempts if attempt.payment_id is not None}
+    # Historical invoice/card rows may lack an offer selection. Their scope
+    # cannot safely be inferred from the shift's aggregate payment_status.
+    return not shift.payments.filter(payment_type='fulfillment').exclude(
+        pk__in=mapped_payments,
+    ).filter(Q(status__in=('pending', 'paid', 'partially_refunded')) | Q(reconciliation_required=True)).exists()
 
 
 def expire_payment_reservation(shift_id, offer_id, *, now=None):

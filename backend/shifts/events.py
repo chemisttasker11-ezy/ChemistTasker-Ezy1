@@ -13,6 +13,10 @@ before_fulfillment = Signal()
 # Sent after a cancelled unpaid offer is committed so billing can release its checkout.
 unpaid_offer_cancelled = Signal()
 
+# Billing must positively confirm that no unresolved provider/ledger ownership
+# can collect for the pending intent. The caller holds its posting lock.
+pending_intent_closure_allowed = Signal()
+
 # Sent inside the model save transaction before settlement-linked assignment inputs change.
 assignment_changing = Signal()
 

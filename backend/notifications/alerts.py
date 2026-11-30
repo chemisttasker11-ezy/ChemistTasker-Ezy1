@@ -26,6 +26,7 @@ CATALOGUE = {
     'booking_confirmed': ('confirmations', True, 'A booking was confirmed'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
     'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
+    'clashing_intent_closed': ('offers', False, 'Overlapping pending work was closed'),
     'amendment_proposed': ('offers', False, 'A confirmed booking change needs your response'),
     'amendment_declined': ('offers', False, 'A proposed booking change was declined'),
     'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
@@ -168,7 +169,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring'):
+        if event.kind in ('marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

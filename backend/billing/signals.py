@@ -1,6 +1,6 @@
 """Billing's checkout handlers for shift lifecycle events."""
 from django.dispatch import receiver
-from shifts.events import before_fulfillment, unpaid_offer_cancelled
+from shifts.events import before_fulfillment, unpaid_offer_cancelled, pending_intent_closure_allowed
 from .checkout_reservations import expire_payment_reservation, guard_fulfillment
 
 
@@ -12,3 +12,9 @@ def protect_reserved_fulfillment(sender, offer, checkout_id=None, payment_comple
 @receiver(unpaid_offer_cancelled)
 def release_cancelled_checkout(sender, shift_id, offer_id, **kwargs):
     expire_payment_reservation(shift_id, offer_id)
+
+
+@receiver(pending_intent_closure_allowed)
+def pending_intent_is_unowned_by_payment(sender, shift, offer_ids, **kwargs):
+    from billing.checkout_reservations import pending_intent_payment_is_clear
+    return pending_intent_payment_is_clear(shift, offer_ids)

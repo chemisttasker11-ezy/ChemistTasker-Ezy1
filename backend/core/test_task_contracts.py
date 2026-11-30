@@ -210,6 +210,7 @@ class TaskIdentityContractTests(SimpleTestCase):
             "invoice-four-day-reminders": ("worker_finance.tasks.send_due_invoice_reminders", {"queue": "email"}),
             "retry-chat-attachment-deletions": ("chat.tasks.retry_attachment_deletions", {}),
             "deliver-pending-booking-agreements": ("shifts.tasks.deliver_pending_agreements", {"queue": "email"}),
+            "recover-clashing-intents-every-five-minutes": ("shifts.tasks.recover_clashing_intents", {"queue": "notifications"}),
         }
         self.assertEqual(
             {key: (entry["task"], entry.get("options", {})) for key, entry in beat.items()},

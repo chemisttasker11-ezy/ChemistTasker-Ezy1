@@ -28,3 +28,9 @@ def send_due_unfilled_reminders():
 def deliver_pending_agreements():
     from shifts.agreement_delivery import deliver_pending_agreements as deliver
     return deliver()
+
+
+@shared_task(name='shifts.tasks.recover_clashing_intents', queue='notifications')
+def recover_clashing_intents():
+    from shifts.clashing_intents import recover_clashing_intents as recover
+    return recover()

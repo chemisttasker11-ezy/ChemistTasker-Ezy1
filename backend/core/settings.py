@@ -264,6 +264,7 @@ CELERY_TASK_ROUTES = {
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
+    "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},
     "shifts.tasks.deliver_pending_agreements": {"queue": "email"},
     "client_profile.tasks.run_referee_reminder": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_submitted": {"queue": "notifications"},
@@ -362,6 +363,11 @@ CELERY_BEAT_SCHEDULE = {
     },
     "unfilled-shift-reminders-every-five-minutes": {
         "task": "shifts.tasks.send_due_unfilled_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "recover-clashing-intents-every-five-minutes": {
+        "task": "shifts.tasks.recover_clashing_intents",
         "schedule": 300.0,
         "options": {"queue": "notifications"},
     },
