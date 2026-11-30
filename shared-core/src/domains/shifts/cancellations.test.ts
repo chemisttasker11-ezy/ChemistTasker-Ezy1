@@ -133,3 +133,67 @@ describe('canonical cancellation client journey', () => {
       .toEqual({ token: 'token', request_key: 'key', consent: true });
   });
 });
+
+describe('uncertain remaining-work preparation', () => {
+  const input = { action: 'prepare_remaining' as const, remaining_start_at: '2026-12-04T12:00:00+10:00',
+    remaining_unpaid_break_minutes: 15, attested: true };
+  const withCase = () => ({ ...board(), cases: [result] });
+  it('retains the exact body and UUID through a refresh that has not observed the POST yet', async () => {
+    const h = controller(); api.mockResolvedValueOnce(withCase()); await h.control.load();
+    api.mockRejectedValueOnce(new TypeError('Response lost'));
+    expect(await h.control.caseAction(result.id, input)).toEqual({ status: 'uncertain' });
+    const pending = h.control.getPendingAction(result.id);
+    expect(pending).toMatchObject(input);
+    api.mockResolvedValueOnce(withCase()); await h.control.load();
+    expect(h.control.getPendingAction(result.id)).toEqual(pending);
+    api.mockResolvedValueOnce(result);
+    expect(await h.control.caseAction(result.id, input)).toEqual({ status: 'recorded' });
+    expect(api.mock.calls[1][1]?.body).toBe(api.mock.calls[3][1]?.body);
+    expect(h.control.getPendingAction(result.id)).toBeNull(); h.control.dispose();
+  });
+  it('prevents a changed window or another action while preparation is uncertain', async () => {
+    const h = controller(); api.mockResolvedValueOnce(withCase()); await h.control.load();
+    api.mockRejectedValueOnce({ status: 503 }); await h.control.caseAction(result.id, input);
+    expect(await h.control.caseAction(result.id, { ...input, remaining_unpaid_break_minutes: 0 })).toEqual({ status: 'not_started' });
+    expect(await h.control.caseAction(result.id, { action: 'refund' })).toEqual({ status: 'not_started' });
+    expect(api).toHaveBeenCalledTimes(2); expect(h.state.error).toContain('same action'); h.control.dispose();
+  });
+  it('returns a copy and never discloses a prior account request', async () => {
+    const h = controller(); api.mockResolvedValueOnce(withCase()); await h.control.load();
+    api.mockRejectedValueOnce({ status: 502 }); await h.control.caseAction(result.id, input);
+    const pending = h.control.getPendingAction(result.id)!; pending.remaining_unpaid_break_minutes = 900;
+    expect(h.control.getPendingAction(result.id)?.remaining_unpaid_break_minutes).toBe(15);
+    h.revoke(); expect(h.control.getPendingAction(result.id)).toBeNull(); h.control.dispose();
+    expect(h.control.getPendingAction(result.id)).toBeNull();
+  });
+  it.each([400, 401, 403, 404, 409, 422])('clears a definitive %s refusal and permits a new reviewed body', async status => {
+    const h = controller(); api.mockResolvedValueOnce(withCase()); await h.control.load();
+    api.mockRejectedValueOnce({ status }); expect(await h.control.caseAction(result.id, input)).toEqual({ status: 'refused' });
+    expect(h.control.getPendingAction(result.id)).toBeNull();
+    api.mockResolvedValueOnce(result); await h.control.caseAction(result.id, { ...input, remaining_unpaid_break_minutes: 0 });
+    expect(h.nextKey).toHaveBeenCalledTimes(2); h.control.dispose();
+  });
+  it('only accepts an authoritative mapping with the same UUID and complete prepared window', async () => {
+    const h = controller(); api.mockResolvedValueOnce(withCase()); await h.control.load();
+    api.mockRejectedValueOnce({ status: 504 }); await h.control.caseAction(result.id, input);
+    const pending = h.control.getPendingAction(result.id)!;
+    const mapping = { id: 20, original_assignment_id: 17, slot_id: 18, date: '2026-12-04',
+      start_at: '2026-12-04T02:00:00Z', end_at: occurrence.end_at, timezone: occurrence.timezone,
+      unpaid_break_minutes: 15, request_key: pending.request_key };
+    api.mockResolvedValueOnce({ ...board(), cases: [{ ...result, replacement_occurrences: [{ ...mapping, unpaid_break_minutes: 0 }] }] });
+    await h.control.load(); expect(h.control.getPendingAction(result.id)).toEqual(pending);
+    api.mockResolvedValueOnce({ ...board(), cases: [{ ...result, replacement_occurrences: [{ ...mapping, request_key: 'another-request' }] }] });
+    await h.control.load(); expect(h.control.getPendingAction(result.id)).toEqual(pending);
+    api.mockResolvedValueOnce({ ...board(), cases: [{ ...result, replacement_occurrences: [mapping] }] });
+    await h.control.load(); expect(h.control.getPendingAction(result.id)).toBeNull(); h.control.dispose();
+  });
+  it('does not create pending requests offline or on duplicate taps and retains a mismatched response as uncertain', async () => {
+    const h = controller(); h.offline(); expect(await h.control.caseAction(result.id, input)).toEqual({ status: 'not_started' });
+    expect(h.control.getPendingAction(result.id)).toBeNull(); expect(api).not.toHaveBeenCalled(); h.control.dispose();
+    const live = controller(), response = deferred<BookingCancellationCase>(); api.mockReturnValueOnce(response.promise);
+    const first = live.control.caseAction(result.id, input);
+    expect(await live.control.caseAction(result.id, input)).toEqual({ status: 'not_started' });
+    response.resolve({ ...result, id: 'foreign-case' }); expect(await first).toEqual({ status: 'uncertain' });
+    expect(live.control.getPendingAction(result.id)).toMatchObject(input); expect(api).toHaveBeenCalledTimes(1); live.control.dispose();
+  });
+});

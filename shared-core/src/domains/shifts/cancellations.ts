@@ -3,7 +3,8 @@ import { fetchApi } from '../../transport/application';
 export type CancellationKind = 'cancel' | 'mutual' | 'no_show';
 export type CancellationParty = 'worker' | 'pharmacy';
 export type CancellationActionName = 'agree' | 'decline' | 'response' | 'dispute' | 'appeal' | 'refund' | 'repost' | 'invoice'
-  | 'release_no_show' | 'waive_replacement' | 'decline_replacement' | 'approve_worker' | 'decline_worker' | 'withdraw_worker';
+  | 'release_no_show' | 'waive_replacement' | 'decline_replacement' | 'approve_worker' | 'decline_worker' | 'withdraw_worker'
+  | 'prepare_remaining';
 export interface CancellationOccurrence {
   assignment_id: number; shift_id: number; slot_id: number; date: string; start_time: string; end_time: string;
   start_at: string; end_at: string; timezone: string; rate: string | null; agreed_pay: string | null;
@@ -37,6 +38,11 @@ export interface BookingCancellationCase {
   invoice_workspace?: 'issued' | 'received' | null;
   referral_url: string | null; replacement_worker_id: number | null; replacement_review_url: string | null;
   actions: Array<{ id: number; kind: string; summary: string; before: Record<string, unknown>; after: Record<string, unknown>; created_at: string }>;
+  can_prepare_remaining?: boolean;
+  remaining_work?: { original_assignment_id: number; original_slot_id: number; start_at: string; end_at: string;
+    timezone: string; reason: string | null } | null;
+  replacement_occurrences?: Array<{ id: number; original_assignment_id: number; slot_id: number; date: string;
+    start_at: string; end_at: string; timezone: string; unpaid_break_minutes: number; request_key: string }>;
 }
 export interface CancellationReliability {
   qualifying_incidents: number; warning_active: boolean; warning_since: string | null; clears_at: string | null;
@@ -50,7 +56,10 @@ export interface CancellationSelection { assignment_ids: number[]; kind: Cancell
 export interface CancellationActionInput {
   action: CancellationActionName; message?: string; evidence?: string; target_visibility?: string;
   notify_matches?: boolean; attested?: boolean;
+  remaining_start_at?: string; remaining_unpaid_break_minutes?: number;
 }
+export interface CancellationActionOutcome { status: 'recorded' | 'refused' | 'uncertain' | 'not_started' }
+export type PendingCancellationAction = CancellationActionInput & { request_key: string };
 export interface CancellationReferral {
   shift_id: number; application_url: string; applied: boolean; already_suggested: boolean; can_consent: boolean;
 }
@@ -100,6 +109,7 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
   let active = true, running = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const attempts = new Map<string, string>();
+  const pendingActions = new Map<string, { input: PendingCancellationAction; fingerprint: string }>();
   const current = () => active && isCurrent();
   const publish = (next: Partial<CancellationControllerState>) => {
     if (current()) { state = { ...state, ...next }; onChange(state); }
@@ -110,16 +120,23 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
     if (!value) { value = newRequestKey(); attempts.set(fingerprint, value); }
     return value;
   };
-  const run = async <T>(operation: () => Promise<T>, success: (result: T) => void, loading = false) => {
-    if (!current() || running) return;
-    if (!isOnline()) { publish({ loading: false, error: 'You are offline. Reconnect before submitting or refreshing a cancellation.' }); return; }
+  const run = async <T>(operation: () => Promise<T>, success: (result: T) => void, loading = false,
+    onRefused?: () => void): Promise<CancellationActionOutcome> => {
+    if (!current() || running) return { status: 'not_started' };
+    if (!isOnline()) { publish({ loading: false, error: 'You are offline. Reconnect before submitting or refreshing a cancellation.' }); return { status: 'not_started' }; }
     running = true;
     publish({ busy: true, loading, slow: false, error: '', success: '' });
     timer = setTimeout(() => publish({ slow: true }), 5000);
-    try { const result = await operation(); if (current()) success(result); }
+    try { const result = await operation(); if (current()) success(result); return { status: 'recorded' }; }
     catch (error) {
       const status = (error as { status?: number })?.status;
+      const refused = [400, 401, 403, 404, 409, 422].includes(status ?? 0);
+      if (current() && refused) onRefused?.();
+      if (status === 401 || (loading && [403, 404].includes(status ?? 0))) {
+        pendingActions.clear(); attempts.clear();
+      }
       publish({ error: cancellationErrorMessage(error), ...([401, 403, 404].includes(status ?? 0) ? { data: null, preview: null } : {}) });
+      return { status: refused ? 'refused' : 'uncertain' };
     }
     finally { clearTimeout(timer); timer = undefined; running = false; publish({ busy: false, loading: false, slow: false }); }
   };
@@ -141,11 +158,23 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
     } : null;
     publish({ data, selected: [], preview: null, reason: '', success: message });
   };
+  const acknowledgePreparedWindows = (data: CancellationBoard) => {
+    for (const row of data.cases) {
+      const pending = pendingActions.get(row.id);
+      if (pending?.input.action !== 'prepare_remaining') continue;
+      const start = Date.parse(pending.input.remaining_start_at ?? '');
+      if (Number.isFinite(start) && row.replacement_occurrences?.some(mapping =>
+        mapping.request_key === pending.input.request_key && Date.parse(mapping.start_at) === start
+        && mapping.unpaid_break_minutes === pending.input.remaining_unpaid_break_minutes)) {
+        pendingActions.delete(row.id); attempts.delete(pending.fingerprint);
+      }
+    }
+  };
   return {
     load() {
       if (!editable()) return Promise.resolve();
       publish({ data: null, selected: [], preview: null });
-      return run(() => bookingCancellations.list(filters), data => publish({ data }), true);
+      return run(() => bookingCancellations.list(filters), data => { acknowledgePreparedWindows(data); publish({ data }); }, true);
     },
     select(ids: number[]) {
       if (!editable()) return;
@@ -186,17 +215,31 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
       });
     },
     caseAction(caseId: string, input: CancellationActionInput) {
-      if (!editable()) return Promise.resolve();
-      const fingerprint = JSON.stringify({ caseId, ...input });
+      if (!editable()) return Promise.resolve<CancellationActionOutcome>({ status: 'not_started' });
+      // Compare values independently of property insertion order; retain the original wire body.
+      const fingerprint = JSON.stringify([caseId, Object.entries(input).filter(([name]) => name !== 'request_key')
+        .sort(([a], [b]) => a.localeCompare(b))]);
+      const pending = pendingActions.get(caseId);
+      if (pending && pending.fingerprint !== fingerprint) {
+        publish({ error: 'The previous request is still unconfirmed. Retry the same action or refresh its recorded result before changing it.' });
+        return Promise.resolve<CancellationActionOutcome>({ status: 'not_started' });
+      }
+      const clear = () => { attempts.delete(fingerprint); pendingActions.delete(caseId); };
       return run(async () => {
-        const result = await bookingCancellations.action(caseId, { ...input, request_key: key(fingerprint) });
+        const body = pending?.input ?? { ...input, request_key: key(fingerprint) };
+        pendingActions.set(caseId, { input: { ...body }, fingerprint });
+        const result = await bookingCancellations.action(caseId, { ...body });
         if (result.id !== caseId) throw new Error('The returned case could not be verified.');
         return result;
       }, result => {
-        attempts.delete(fingerprint); receivedCase(result, 'The action is recorded. Review the updated case and deadlines below.');
-      });
+        clear(); receivedCase(result, 'The action is recorded. Review the updated case and deadlines below.');
+      }, false, clear);
     },
-    dispose() { active = false; clearTimeout(timer); attempts.clear(); },
+    getPendingAction(caseId: string): PendingCancellationAction | null {
+      const pending = current() ? pendingActions.get(caseId) : undefined;
+      return pending ? { ...pending.input } : null;
+    },
+    dispose() { active = false; clearTimeout(timer); attempts.clear(); pendingActions.clear(); },
   };
 }
 export type CancellationController = ReturnType<typeof createCancellationController>;
