@@ -39,7 +39,7 @@ The actual tested branch head is `7d55188e403352503bd6c29575d8f96c6d06c98b`. Sha
 | Serializer SQLite |1649 tests, seven failures, one error and 139 skips. Includes the real unsupported JSON containment defect and stale fixtures. |
 | Serializer PostgreSQL |1649 tests, seven failures, no reported skips. Both serializer migration drift checks passed. Expected PostgreSQL NOWAIT errors in successful negative controls are not additional failures. |
 | Backend finalization |PostgreSQL 77 tests passed with zero skips. SQLite 77-test cohort succeeded with nine skips; later isolated attendance startup failed before tests because the shifts app was missing. |
-| Vite / Next / mobile |Vite 44/45 at the affected step; Next peer-resolution build failure; mobile 456/469 with 13 explicit fixture-import failures. Corrections retain the original gates. |
+| Vite / Next / mobile |Vite 44/45 at the affected step; Next peer-resolution typecheck failure; mobile 456/469 with 13 explicit fixture-import failures. Corrections retain the original gates. |
 | Browser smoke |Authenticated browser and login jobs passed. Wiring, Vite Playwright and Vite-to-Next jobs passed in the separate manual workflow. |
 | Windows appearance |10 failed,14 passed. Failed desktop images still require actual inspection. Original artifact 15373815239 is retained. Capturing a new reference does not approve it. |
 | Security / static lint |Both workflows passed. Architecture and boundary audit jobs also passed. |
