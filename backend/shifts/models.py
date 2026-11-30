@@ -7,6 +7,9 @@ from datetime import timedelta
 from shifts.agreement_models import BookingAgreement, BookingAgreementDelivery  # domain-owned model registration
 from shifts.withdrawal_models import ShiftOfferWithdrawal
 from shifts.closure_models import ShiftOpportunityClosure
+from shifts.requirement_models import ShiftOfferRequirementRevision
+from shifts.post_lifecycle_models import ShiftPostTransition, ShiftInterestWithdrawal
+from shifts.booking_note_models import BookingInformationNote
 
 
 class ShiftPostingDraft(models.Model):
@@ -53,6 +56,8 @@ class Shift(models.Model):
         ('PAID', 'Paid'),
     )
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='NOT_REQUIRED')
+    withdrawn_at = models.DateTimeField(null=True, blank=True, editable=False)
+    posting_revision = models.PositiveIntegerField(default=0, editable=False)
 
     pharmacy = models.ForeignKey(
         'Pharmacy',
@@ -333,7 +338,7 @@ def _published_period_for_slot(slot):
 def _assert_roster_slot_mutable(slot):
     if slot.pk and ShiftSlotAssignment.objects.filter(slot_id=slot.pk, cover_released_at__isnull=False).exists():
         frozen = ('shift_id', 'date', 'start_time', 'end_time', 'is_recurring',
-                  'recurring_days', 'recurring_end_date', 'planned_break_minutes')
+                  'recurring_days', 'recurring_end_date', 'planned_break_minutes', 'planned_breaks')
         previous = ShiftSlot.objects.filter(pk=slot.pk).values(*frozen).first()
         if previous and any(previous[field] != getattr(slot, field) for field in frozen):
             raise ValidationError("This slot retains cover history. Its original date and times cannot be rewritten.")
@@ -401,6 +406,8 @@ class ShiftSlot(models.Model):
         help_text="Explicit ownership of a roster slot, retained when it is vacant.",
     )
     planned_break_minutes = models.PositiveSmallIntegerField(default=0)
+    planned_breaks = models.JSONField(blank=True, default=list,
+        help_text='Optional scheduled PAID 10-minute and UNPAID 30-minute roster breaks. Separate from recorded attendance.')
     unpublished_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -436,6 +443,11 @@ class ShiftSlot(models.Model):
         - recurring_end_date: Required for recurring slots, must be after start date.
         - For non-recurring, recurring_days must be empty.
         """
+        from shifts.breaks import normalise_planned_breaks, planned_break_summary
+        self.planned_breaks = normalise_planned_breaks(self.planned_breaks, self.start_time, self.end_time)
+        if self.planned_breaks:
+            self.planned_break_minutes = sum(row['minutes'] for row in self.planned_breaks if row['kind'] == 'UNPAID')
+            planned_break_summary(self)
         if self.planned_break_minutes:
             from datetime import datetime, timedelta
             start = datetime.combine(self.date, self.start_time)
@@ -1006,3 +1018,8 @@ class SuspensionRepostCredit(models.Model):
     class Meta:
         app_label = 'client_profile'
         indexes = [models.Index(fields=['shift_id', 'used_at'], name='shift_suspension_repost_open')]
+
+
+# New cancellation records belong to the installed shifts app. Existing models
+# retain their historic client_profile identity and database tables.
+from shifts.cancellation_models import BookingCancellation, CancellationAction, CancellationOccurrence  # noqa: E402,F401

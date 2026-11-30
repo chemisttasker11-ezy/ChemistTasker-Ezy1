@@ -63,6 +63,10 @@ Security_Audit_Tracking.md
 !backend/invoicing/migrations/*.py
 !backend/attendance/migrations/
 !backend/attendance/migrations/*.py
+!backend/support/migrations/
+!backend/support/migrations/*.py
+!backend/shifts/migrations/
+!backend/shifts/migrations/*.py
 
 # Management scripts (if you want to keep these local)
 management/

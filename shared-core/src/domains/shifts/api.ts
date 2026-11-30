@@ -14,6 +14,9 @@ import { fetchApi } from '../../transport/application';
 import { asList, buildQuery, camelCaseKeysDeep, fetchAllPages, toPaginatedList } from '../../utils/serialization';
 import { mapOwnerShiftSummary, mapShift, mapShiftCounterOffer, mapShiftInterest, mapShiftMemberStatus, mapShiftShareLink } from './mappers';
 import type { ShiftOfferAcceptancePayload } from '../../types';
+export { offerRequirements } from './offerRequirements';
+export { postLifecycle } from './postLifecycle';
+export { bookingNotes } from './bookingNotes';
 export function calculateShiftRates(payload: unknown) {
     return fetchApi<Array<{
         date?: string;

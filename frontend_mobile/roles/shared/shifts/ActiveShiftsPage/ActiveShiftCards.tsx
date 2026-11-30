@@ -1,4 +1,6 @@
 import React from 'react';
+import { ManagerOfferRequirements } from '@/features/offers/OfferRequirements';
+import { PostLifecycleControl } from '@/features/shifts/PostLifecycle';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import {
   Button,
@@ -12,7 +14,6 @@ import {
   Store,
   Share2,
   Pencil,
-  Trash2,
   MapPin,
   Calendar,
   Users,
@@ -33,6 +34,7 @@ import type {
 import { bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../BookingAgreements';
+import { BookingNotes } from '@/features/booking-notes/BookingNotes';
 import { OfferWithdrawals } from '../OfferWithdrawals';
 
 import EscalationStepper from './components/Escalation/EscalationStepper';
@@ -146,7 +148,6 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
     revealingInterestId,
     buzzLoadingOfferId,
     reviewLoadingId,
-    setDeleteConfirmDialog,
     setSelectedLevelByShift,
   } = state;
   const {
@@ -437,23 +438,14 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         >
                                             <Pencil size={18} color={tokenColors.textMuted} />
                                         </TouchableOpacity>
-                                        <TouchableOpacity
-                                            onPress={(event) => {
-                                                event.stopPropagation();
-                                                setDeleteConfirmDialog({ open: true, shiftId: shift.id });
-                                            }}
-                                            disabled={actionLoading[`delete_${shift.id}`]}
-                                            style={localStyles.iconTouchTarget}
-                                            accessibilityRole="button"
-                                            accessibilityLabel="Delete shift"
-                                        >
-                                            <Trash2 size={18} color={actionLoading[`delete_${shift.id}`] ? tokenColors.textMuted : '#DC2626'} />
-                                        </TouchableOpacity>
+                                        <PostLifecycleControl shiftId={shift.id} postingState={shift.postingState}
+                                            onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                                     </View>
                                 </View>
 
-                                {hasBadges ? (
+                                {hasBadges || shift.postingState?.state === 'WITHDRAWN' ? (
                                     <View style={styles.badgeRow}>
+                                        {shift.postingState?.state === 'WITHDRAWN' ? <Pill label="Post withdrawn" tone="amber" /> : null}
                                         {roleNeeded && (
                                             <Pill label={humanize(String(roleNeeded))} tone="violet" />
                                         )}
@@ -547,6 +539,13 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                     <>
                                         <Divider style={styles.divider} />
                                         <OfferWithdrawals shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                                        <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                                        {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) ? (
+                                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                                                <BookingAgreements shiftId={shift.id} />
+                                                <BookingNotes shiftId={shift.id} />
+                                            </View>
+                                        ) : null}
 
                                         {description ? (
                                             <View style={styles.descriptionBox}>

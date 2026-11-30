@@ -69,7 +69,8 @@ def release_cancelled_paid_work(shift_id):
         if ShiftOffer.objects.filter(pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT).exists():
             continue
         booked = {f"{row.shift_id}:{row.slot_id}:{row.slot_date or row.slot.date}" for row in
-                  ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids).select_related("slot")}
+                  ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids,
+                                                     cover_released_at__isnull=True).select_related("slot")}
         # A slotless shift is booked by its accepted offer alone: it never gets an assignment row.
         whole_owned = bool(booked) or ShiftOffer.objects.filter(
             pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED).exists()
@@ -335,7 +336,7 @@ def release_expired_offer(shift, offer):
                        kind="shift_payment_expired", payload={'offer_id': offer.pk}, deliver_on_commit=True)
 
 
-def pending_intent_payment_is_clear(shift, offer_ids):
+def pending_intent_payment_is_clear(shift, offer_ids, *, whole_post=False):
     """Read durable payment ownership under the caller's canonical Shift lock.
 
     Open/prepared/unknown provider attempts remain owned until the existing
@@ -344,7 +345,9 @@ def pending_intent_payment_is_clear(shift, offer_ids):
     """
     selected = set(offer_ids)
     attempts = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk))
-    if any(selected.intersection(attempt.offer_ids) and (
+    # A whole-post action must also retain attempts whose historical offer was
+    # deleted. Per-offer inbox cleanup keeps its existing narrower scope.
+    if any((whole_post or selected.intersection(attempt.offer_ids)) and (
         attempt.state != FulfillmentCheckout.State.EXPIRED or attempt.payment_id is not None
     ) for attempt in attempts):
         return False

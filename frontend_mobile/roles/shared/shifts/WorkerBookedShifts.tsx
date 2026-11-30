@@ -3,6 +3,7 @@
 // details dialog (address, shift documents, reviews).
 import { BookingChanges } from './BookingChanges';
 import { BookingAgreements } from './BookingAgreements';
+import { BookingNotes } from '@/features/booking-notes/BookingNotes';
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Dialog, Portal, Text } from 'react-native-paper';
@@ -136,7 +137,7 @@ export function WorkerBookedShiftCard({
         <Text style={styles.footerLabel}>
           {mode === 'history' ? 'Worked' : 'Confirmed'} · {slots.length} {slots.length === 1 ? 'date' : 'dates'}
         </Text>
-        <View style={styles.actions}><BookingAgreements shiftId={shift.id} />{actions}</View>
+        <View style={styles.actions}><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly />{actions}</View>
       </View>
     </View>
   );

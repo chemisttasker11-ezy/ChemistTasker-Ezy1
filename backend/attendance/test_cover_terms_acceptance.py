@@ -464,15 +464,24 @@ class CoverTermsExistingControls(CoverTermsFixture, TestCase):
         self.assertEqual(response.status_code, 200, response.content[:300])
         offer.refresh_from_db()
         self.assertIsNotNone(offer.engagement_terms_accepted_at)
-        # Acceptance is not a reservation under M1. The actual booking gate
-        # requires indemnity for every posted occurrence, even if the stored
-        # profile verification decision is true.
+        # Acceptance is not a reservation under M1. An explicit manager request
+        # requires current indemnity for every booked date at confirmation,
+        # while ordinary unrequested document badges stay optional.
+        from uuid import uuid4
+        requested = client_for(self.owner).post(f'/api/v1/shift-offers/{offer.pk}/requirements/', {
+            'request_id': str(uuid4()), 'expected_version': 0,
+            'requirements': [{'code': 'INDEMNITY', 'mode': 'SHOWN'}],
+        }, format='json')
+        self.assertEqual(requested.status_code, 201, requested.data)
+        reviewed = client_for(self.worker).post(f'/api/v1/shift-offers/{offer.pk}/review-requirements/',
+            {'version': 1}, format='json')
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
         from shifts.finalize import finalize_shift_offer
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         self.assertFalse(ShiftSlotAssignment.objects.filter(source_offer=offer).exists())
         with self.assertRaises(FinanceValidationError) as refusal:
             finalize_shift_offer(offer)
-        self.assertEqual(str(refusal.exception.detail["code"]), "worker_indemnity_required")
+        self.assertEqual(str(refusal.exception.detail["code"]), "worker_requirements_unmet")
         offer.refresh_from_db()
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         self.assertFalse(ShiftSlotAssignment.objects.filter(source_offer=offer).exists())

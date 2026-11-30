@@ -4,6 +4,9 @@ from shifts.models import ShiftOffer, ShiftSlot, ShiftSlotAssignment
 
 
 class ShiftSlotSerializer(serializers.ModelSerializer):
+    # Planning writes belong to the guarded roster commands, never the public
+    # posting serializer or an accepted booking amendment's legacy scalar.
+    planned_breaks = serializers.JSONField(read_only=True)
     recurring_days = serializers.ListField(
         child=serializers.IntegerField(min_value=0, max_value=6),
         required=False,
@@ -22,7 +25,7 @@ class ShiftSlotSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'date', 'start_time', 'end_time', 'rate', 'start_hour',
             'is_recurring', 'recurring_days', 'recurring_end_date',
-            'roster_period', 'planned_break_minutes',
+            'roster_period', 'planned_break_minutes', 'planned_breaks',
             'awaiting_payment', 'awaiting_payment_offer_id',
             'is_locked', 'locked_by_offer_id', 'confirmed_assignment_id',
         ]

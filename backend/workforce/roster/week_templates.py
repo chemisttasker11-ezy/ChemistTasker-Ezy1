@@ -10,6 +10,7 @@ from workforce.roster.assignment_rates import _validate_and_price
 from workforce.roster.copying import _clear_target_week_shifts, _roster_occurrences
 from workforce.roster.edit_guards import _parse_date, _parse_time
 from workforce.roster.periods import get_roster_period_assignments
+from shifts.breaks import normalise_planned_breaks
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -44,6 +45,8 @@ def validate_roster_template_data(template_data):
         parsed_et = _parse_time(et)
         if parsed_st == parsed_et:
             raise ValidationError(f"Slot {idx}: start_time and end_time must differ.")
+        if 'planned_breaks' in item:
+            item['planned_breaks'] = normalise_planned_breaks(item['planned_breaks'], parsed_st, parsed_et)
 
         role = item.get("role")
         if not role or role not in valid_roles:
@@ -99,6 +102,7 @@ def save_period_as_template(roster_period, name, user, include_users=True):
             "role": slot.shift.role_needed,
             "user_id": None,
             "planned_break_minutes": slot.planned_break_minutes,
+            "planned_breaks": slot.planned_breaks,
         }
         if include_users:
             assignment = slot.assignments.filter(slot_date=slot.date, is_rostered=True,
@@ -180,6 +184,7 @@ def apply_roster_template(pharmacy, template, target_week_start, user, include_a
                 date=entry_date,
                 roster_period=target_period,
                 planned_break_minutes=item.get("planned_break_minutes", 0),
+                planned_breaks=item.get("planned_breaks", []),
                 start_time=st,
                 end_time=et,
             )

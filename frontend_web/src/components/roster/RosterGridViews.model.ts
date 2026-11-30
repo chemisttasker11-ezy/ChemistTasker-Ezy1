@@ -1,3 +1,4 @@
+import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import { BRAND_COLORS } from '../../constants/brandTheme';
 
 export interface StaffShiftItem {
@@ -9,6 +10,7 @@ export interface StaffShiftItem {
   hours: number;
   editable?: boolean;
   planned_break_minutes?: number;
+  planned_breaks?: PlannedRosterBreakApi[];
   role: string;
 }
 
@@ -25,6 +27,7 @@ export interface StackedShiftItem {
   type: 'ASSIGNED' | 'VACANT';
   editable?: boolean;
   planned_break_minutes?: number;
+  planned_breaks?: PlannedRosterBreakApi[];
   assignment_id?: number;
   slot_id?: number;
   worker_id?: number;

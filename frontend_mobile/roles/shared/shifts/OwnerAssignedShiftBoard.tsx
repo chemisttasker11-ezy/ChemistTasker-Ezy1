@@ -1,6 +1,7 @@
 ﻿import { BookingChanges } from './BookingChanges';
 import React, { useState } from 'react';
 import { BookingAgreements } from './BookingAgreements';
+import { BookingNotes } from '@/features/booking-notes/BookingNotes';
 import { ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import {
   Button,
@@ -376,6 +377,7 @@ export default function OwnerAssignedShiftBoard({
                                         })}
                                     </View>
                                     <BookingAgreements shiftId={shift.id} />
+                                    <BookingNotes shiftId={shift.id} />
                                     {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
                     <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
                       change={change} side='manager' />

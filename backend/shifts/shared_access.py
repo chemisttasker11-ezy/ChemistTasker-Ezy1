@@ -21,7 +21,7 @@ def shared_shift_for_user(shift, user):
     # Re-read even when a caller holds an earlier model instance. A withdrawn
     # publication, changed audience or dedicated worker revokes the old link.
     current = (Shift.objects.select_related('pharmacy', 'pharmacy__owner')
-               .filter(pk=shift.pk, is_roster_container=False, public_hidden_at__isnull=True)
+               .filter(pk=shift.pk, is_roster_container=False, public_hidden_at__isnull=True, withdrawn_at__isnull=True)
                .exclude(slots__unpublished_at__isnull=False).annotate(
                    slot_count=Count('slots', distinct=True),
                    assigned_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True),

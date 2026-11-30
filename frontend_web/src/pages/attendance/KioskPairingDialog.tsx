@@ -7,6 +7,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -40,6 +41,7 @@ export default function KioskPairingDialog({
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [optionsError, setOptionsError] = useState<string | null>(null);
 
+  const [clientKind, setClientKind] = useState<"WEB_ONLINE" | "NATIVE_OFFLINE">("WEB_ONLINE");
   const [deviceName, setDeviceName] = useState("Front counter");
   const [pairingCode, setPairingCode] = useState<string | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
@@ -134,7 +136,8 @@ export default function KioskPairingDialog({
       const res = await attendance.createKioskPairingCode(
         issuingPharmacyId,
         deviceName.trim() || "Front counter",
-        "web"
+        "web",
+        clientKind
       );
 
       if (
@@ -211,6 +214,12 @@ export default function KioskPairingDialog({
             </Box>
           )}
 
+          <TextField select label="Terminal type" value={clientKind} disabled={isGenerating}
+            onChange={event => { setClientKind(event.target.value as "WEB_ONLINE" | "NATIVE_OFFLINE"); setPairingCode(null); }}
+            helperText="The code only works with the selected terminal type.">
+            <MenuItem value="WEB_ONLINE">Web browser — online attendance</MenuItem>
+            <MenuItem value="NATIVE_OFFLINE">Desktop app — offline attendance</MenuItem>
+          </TextField>
           <TextField
             label="Terminal name"
             value={deviceName}

@@ -1,0 +1,81 @@
+SOURCE_START 15e30ac6ecb08ccebf5892a6c4da85f03389cce1; lane=integrated-c; postgres=16; delta_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+[INFO 2026-11-30 19:40:31 26] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_chemisttasker_ci')...
+Found 20 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, onboarding, organizations, rest_framework, rest_framework_simplejwt, shifts, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-11-30 19:40:33 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 19:40:33 26] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 19:40:33 26] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 19:40:33 26] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 19:40:33 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 19:40:33 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) ... System check identified no issues (0 silenced).
+[INFO 2026-11-30 19:40:34 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:40:34 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:40:34.572961+00:00
+[INFO 2026-11-30 19:40:34 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:40:34 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+ok
+test_actual_verified_model_mutation_persists_actor_and_target_history (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_verified_model_mutation_persists_actor_and_target_history) ... [INFO 2026-11-30 19:40:34 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:40:34 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:40:34.610610+00:00
+[INFO 2026-11-30 19:40:34 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:40:34 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+ok
+test_real_csrf_failure_and_audit_failure_cannot_commit_the_model_change (core.test_admin_route_security.AdministrationRouteSecurityTests.test_real_csrf_failure_and_audit_failure_cannot_commit_the_model_change) ... [INFO 2026-11-30 19:40:34 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:40:34 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:40:34.749417+00:00
+[INFO 2026-11-30 19:40:34 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:40:34 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-11-30 19:40:34 26] django.security.csrf Forbidden (CSRF cookie not set.): /admin/users/contactmessage/15/change/
+[ERROR 2026-11-30 19:40:34 26] django.request Internal Server Error: /admin/users/contactmessage/15/change/
+Traceback (most recent call last):
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/08e399605b90/runtime/backend/lib/python3.12/site-packages/django/contrib/admin/options.py", line 720, in wrapper
+    return self.admin_site.admin_view(view)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/backend/core/admin_site.py", line 40, in audited_view
+    record_admin_request(metadata=metadata, status=response.status_code)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+RuntimeError: Synthetic audit outage
+ok
+test_registered_model_admins_and_constructed_inlines_use_otp_site (core.test_admin_route_security.AdministrationRouteSecurityTests.test_registered_model_admins_and_constructed_inlines_use_otp_site) ... ok
+test_anonymous_and_nonstaff_cannot_reach_mutation (support.test_admin_history.PermanentAdminHistoryTests.test_anonymous_and_nonstaff_cannot_reach_mutation) ... ok
+test_audit_action_selection_matches_actual_django_response_action (support.test_admin_history.PermanentAdminHistoryTests.test_audit_action_selection_matches_actual_django_response_action) ... ok
+test_bulk_action_uses_the_clicked_selector_and_discards_unsafe_object_references (support.test_admin_history.PermanentAdminHistoryTests.test_bulk_action_uses_the_clicked_selector_and_discards_unsafe_object_references) ... ok
+test_bulk_scope_matches_django_boolean_normalization (support.test_admin_history.PermanentAdminHistoryTests.test_bulk_scope_matches_django_boolean_normalization) ... ok
+test_denied_authorized_staff_action_keeps_http_outcome (support.test_admin_history.PermanentAdminHistoryTests.test_denied_authorized_staff_action_keeps_http_outcome) ... ok
+test_history_cannot_be_modified_or_deleted_through_model_or_queryset (support.test_admin_history.PermanentAdminHistoryTests.test_history_cannot_be_modified_or_deleted_through_model_or_queryset) ... ok
+test_history_export_requires_view_permission_and_preserves_private_cache_control (support.test_admin_history.PermanentAdminHistoryTests.test_history_export_requires_view_permission_and_preserves_private_cache_control) ... ok
+test_logout_keeps_the_authenticated_actor_in_history (support.test_admin_history.PermanentAdminHistoryTests.test_logout_keeps_the_authenticated_actor_in_history) ... ok
+test_missing_audit_persistence_rolls_back_successful_action (support.test_admin_history.PermanentAdminHistoryTests.test_missing_audit_persistence_rolls_back_successful_action) ... ok
+test_not_found_action_rolls_back_and_records_safe_metadata (support.test_admin_history.PermanentAdminHistoryTests.test_not_found_action_rolls_back_and_records_safe_metadata) ... ok
+test_raised_permission_denied_rolls_back_mutation_but_records_denial (support.test_admin_history.PermanentAdminHistoryTests.test_raised_permission_denied_rolls_back_mutation_but_records_denial) ... ok
+test_read_and_unverified_requests_do_not_record_or_execute_mutations (support.test_admin_history.PermanentAdminHistoryTests.test_read_and_unverified_requests_do_not_record_or_execute_mutations) ... ok
+test_registered_action_metadata_retains_safe_references_without_arbitrary_input (support.test_admin_history.PermanentAdminHistoryTests.test_registered_action_metadata_retains_safe_references_without_arbitrary_input) ... ok
+test_success_records_safe_metadata_and_survives_actor_removal (support.test_admin_history.PermanentAdminHistoryTests.test_success_records_safe_metadata_and_survives_actor_removal) ... ok
+test_moved_models_keep_their_admin_configuration (core.test_admin_registry_contract.AdminRegistryContractTests.test_moved_models_keep_their_admin_configuration) ... ok
+test_the_otp_admin_site_shares_the_registry (core.test_admin_registry_contract.AdminRegistryContractTests.test_the_otp_admin_site_shares_the_registry) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 1.106s
+
+OK
+Preserving test database for alias 'default' ('test_chemisttasker_ci')...
+SOURCE_END 15e30ac6ecb08ccebf5892a6c4da85f03389cce1; unchanged=True; exit=0

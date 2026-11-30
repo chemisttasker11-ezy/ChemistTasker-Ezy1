@@ -58,7 +58,9 @@ class PublicationHttpContracts(PublicationFixture, TestCase):
             id=907,
             slot_date=self.period.week_start,
             shift=SimpleNamespace(pharmacy_id=self.pharmacy.pk, pharmacy=self.pharmacy, role_needed="PHARMACIST"),
-            slot=SimpleNamespace(id=1, pk=1, start_time=time(9, 0), end_time=time(17, 0)),
+            slot=SimpleNamespace(id=1, pk=1, start_time=time(9, 0), end_time=time(17, 0),
+                                 planned_breaks=[], planned_break_minutes=0,
+                                 shift=SimpleNamespace(pharmacy=self.pharmacy)),
         )
         acknowledgement = RosterAcknowledgement.objects.create(roster_period=self.period, user=worker)
         before = self.period.published_at - timedelta(hours=1)

@@ -5,6 +5,7 @@ import { GuardedDatePickerInput as DatePickerInput, GuardedTimePickerModal as Ti
 import { leaveRequestMemberships, workforce, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveType } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
+import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 import {
   ChoiceChips,
   DataRow,
@@ -199,6 +200,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
               status={String(row.status || '').replaceAll('_', ' ')}
             />
             {row.note ? <InfoNote title="Note">{row.note}</InfoNote> : null}
+            {row.status === 'APPROVED' ? <LeavePayTreatment value={row.pay_treatment} /> : null}
             {String(row.status || '').toUpperCase() === 'PENDING' ? (
               <Button compact textColor="#C53B47" disabled={busy} onPress={() => void cancel(Number(row.id))}>
                 Cancel request

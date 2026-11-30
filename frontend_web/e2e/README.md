@@ -76,3 +76,36 @@ The `E2E Runner Smoke` GitHub Actions workflow checks types, discovers tests,
 and runs this suite on frontend pull requests and pushes to main. It can also
 be started manually. Reports, screenshots, traces, and app logs are uploaded
 even when a test fails.
+
+## Seeded candidate and public-board acceptance
+
+From `frontend_web/e2e`, with the same application dependencies and Docker setup:
+
+```sh
+npx playwright install --with-deps chromium
+npm run test:e2e:seeded
+```
+
+This selects exactly the two existing cases in `frontend-seeded-acceptance.spec.mjs`.
+The launcher supplies `CT_RUN_SEEDED_STACK=1`, random loopback ports, a fresh synthetic
+owner password, and the Next/Vite origins. The same guarded authenticated-stack seed
+adds two current pharmacy-student profiles, including a retained old pharmacist profile
+to test current-role selection. One interest is already revealed; the counter-offer
+remains private until the manager explicitly reveals it through the real API.
+
+The first journey uses actual Django login, session cookies, interest serialization,
+and candidate reveal. The second uses a live isolated Next app and the existing API
+fixture to check that server ordering and organization/search/role/urgency filters are
+preserved. Their existing assertions are unchanged. Reports, traces, and screenshots
+are written under `.e2e/seeded-report` and `.e2e/seeded-results`.
+
+`E2E Runner Smoke` runs this after its authenticated acceptance step, on the exact
+checked-out pull-request head. It reuses the Docker dependency image while creating a
+separate database and mounting that checkout's backend source. It requires both cases
+to pass; the dedicated config refuses a launch that would leave their seeded gate off.
+
+For local environments with the backend requirements already installed, an explicit
+`E2E_PYTHON_BINARY=/absolute/path/to/python` uses that interpreter for migrations, the
+same seed, and Daphne. It still creates the isolated test directory/database and uses
+captured email. This option applies only to the seeded command; Docker remains the CI
+backend. A Playwright Chromium installation is still required.

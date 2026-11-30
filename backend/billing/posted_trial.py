@@ -46,6 +46,7 @@ def _work_dates(offers):
 
 
 def _replacement_credits(shift, offers):
+    from shifts.cancellation_models import CancellationOccurrence
     wanted = {(row['slot'].pk, row['date']) for offer in offers for row in booking_occurrences(offer)}
     if not wanted:
         return [], wanted
@@ -53,7 +54,10 @@ def _replacement_credits(shift, offers):
         credit for credit in SuspensionRepostCredit.objects.filter(
             pharmacy_id=shift.pharmacy_id, shift_id=shift.pk, used_at__isnull=True,
             slot_id__in={slot_id for slot_id, _ in wanted}, work_date__in={day for _, day in wanted},
-        )
+        ).exclude(cancelled_assignment_id__in=CancellationOccurrence.objects.filter(
+            case__platform_remedy__in=('refund_pending', 'refund_submitted', 'refund_confirmed',
+                                      'refund_review', 'repost_review', 'pills_returned', 'pills_review', 'repost_pills'),
+        ).values('original_assignment_id'))
         if (credit.slot_id, credit.work_date) in wanted
     ]
     return credits, wanted

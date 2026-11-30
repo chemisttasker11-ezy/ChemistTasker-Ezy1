@@ -537,7 +537,8 @@ function MyRosterScreenInner({
             <View key={row.id ?? index} style={{ gap: 8 }}>
               <DataRow
                 title={replaceUnderscore(assignmentRole(row))}
-                subtitle={`${assignmentDate(row)} · ${assignmentStart(row)}–${assignmentEnd(row)}`}
+                subtitle={`${assignmentDate(row)} · ${assignmentStart(row)}–${assignmentEnd(row)}${(row.slotDetail?.plannedBreaks ?? []).map((plan: {kind:string;minutes:number;startTime:string})=>` · ${plan.kind==='PAID'?'Paid':'Unpaid'} ${plan.minutes} min at ${plan.startTime}`).join('')}`}
+
                 status={retained ? (leave ? `Leave: ${replaceUnderscore(leaveStatus)} · cover opened` : 'Released for cover · retained history') : leave ? `Leave: ${replaceUnderscore(leaveStatus)}` : 'Assigned'}
               />
               {!retained && <ActionButtons>

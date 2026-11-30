@@ -1,3 +1,5 @@
+import PlannedBreakEditor from '../../../features/workforce/PlannedBreakEditor';
+import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import {
   Box,
@@ -53,6 +55,8 @@ type DuplicateShiftData = {
 };
 
 type AddAssignmentDialogProps = {
+  plannedBreaks: PlannedRosterBreak[];
+  setPlannedBreaks: Setter<PlannedRosterBreak[]>;
   open: boolean;
   setOpen: Setter<boolean>;
   isDialogDataLoading: boolean;
@@ -191,6 +195,7 @@ export default function RosterOwnerDialogs({
   postShift,
 }: Props) {
   const {
+    plannedBreaks, setPlannedBreaks,
     open: isAddAssignmentDialogOpen,
     setOpen: setIsAddAssignmentDialogOpen,
     isDialogDataLoading,
@@ -328,6 +333,7 @@ export default function RosterOwnerDialogs({
                 label="Post as an Open Shift for the community to claim"
               />
 
+              {!postAsOpenShift && <PlannedBreakEditor value={plannedBreaks} onChange={setPlannedBreaks} disabled={isCreatingShift} />}
               {postAsOpenShift && (
                 <FormControl fullWidth required>
                   <InputLabel>Initial visibility</InputLabel>
@@ -756,6 +762,11 @@ export default function RosterOwnerDialogs({
                     <TextField label="Start Time" type="time" value={(shiftToEdit.slots[0].startTime || '').toString().slice(0,5)} onChange={e => setShiftToEdit(s => s && ({ ...s, slots: [{ ...s.slots[0], startTime: e.target.value }] }))} InputLabelProps={{ shrink: true }} fullWidth />
                     <TextField label="End Time" type="time" value={(shiftToEdit.slots[0].endTime || '').toString().slice(0,5)} onChange={e => setShiftToEdit(s => s && ({ ...s, slots: [{ ...s.slots[0], endTime: e.target.value }] }))} InputLabelProps={{ shrink: true }} fullWidth />
                   </Box>
+                  {!editIsOpenShift && <PlannedBreakEditor
+                    value={shiftToEdit.slots[0].plannedBreaks}
+                    legacyUnpaidMinutes={shiftToEdit.slots[0].plannedBreakMinutes}
+                    disabled={isActionLoading}
+                    onChange={(plannedBreaks) => setShiftToEdit(s => s && ({ ...s, slots: [{ ...s.slots[0], plannedBreaks, plannedBreaksEdited: true }] }))} />}
                   <FormControl fullWidth>
                       <InputLabel>Role Needed</InputLabel>
                       <Select value={shiftToEdit.roleNeeded ?? ''} label="Role Needed" onChange={e => setShiftToEdit(s => s && ({...s, roleNeeded: e.target.value}))}>

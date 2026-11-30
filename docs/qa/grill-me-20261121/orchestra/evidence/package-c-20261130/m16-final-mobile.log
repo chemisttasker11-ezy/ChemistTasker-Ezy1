@@ -1,0 +1,4 @@
+SOURCE_START 2ff8dc3f854976deedb27a2081148eed2d7a1d2b clean=True group=mobile
+COMMAND /workspace/scratch/edcae5380c29/lanes/m16/frontend_mobile ['npm', 'exec', 'tsc', '--', '--noEmit']
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+SOURCE_END 2ff8dc3f854976deedb27a2081148eed2d7a1d2b unchanged=True exit=0

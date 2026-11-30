@@ -1,6 +1,4 @@
 """Authorized shift fulfillment and cancellation checkout workflows."""
-from datetime import datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
 import logging
 
 from django.db import transaction
@@ -216,92 +214,12 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
 
 
 def charge_penalty(user, shift, shift_id, account, sub, data):
-    platform = data.get('platform', 'web')
+    """Compatibility response: owner GM16-Q14/GM17-Q05 prohibit platform penalty collection.
 
-    # Calculate expected wage
-    assignments = ShiftSlotAssignment.objects.filter(shift=shift, cover_released_at__isnull=True)
-    total_wage = Decimal('0')
-
-    now = timezone.now()
-    earliest_start = None
-
-    for assignment in assignments:
-        slot = assignment.slot
-        slot_date = assignment.slot_date or slot.date
-
-        # Combine date and time
-        start_dt = timezone.make_aware(datetime.combine(slot_date, slot.start_time))
-        end_dt = timezone.make_aware(datetime.combine(slot_date, slot.end_time))
-        if slot.end_time <= slot.start_time:
-            end_dt += timedelta(days=1)
-
-        if not earliest_start or start_dt < earliest_start:
-            earliest_start = start_dt
-
-        hours = Decimal(str((end_dt - start_dt).total_seconds())) / Decimal('3600')
-        rate = assignment.unit_rate or Decimal('0')
-        total_wage += (hours * rate)
-
-    if not earliest_start or total_wage <= 0:
-        return Response({'message': 'No penalty required, shift had no value or assignments.'})
-
-    # Calculate Penalty Percentage
-    hours_until_shift = (earliest_start - now).total_seconds() / 3600.0
-
-    penalty_percentage = Decimal('0')
-    if hours_until_shift <= 24:
-        penalty_percentage = Decimal('0.20')
-    elif hours_until_shift <= 72:
-        penalty_percentage = Decimal('0.10')
-
-    if penalty_percentage == 0:
-        return Response({'message': 'No penalty required, cancelled > 72 hours in advance.'})
-
-    assert_can_create_shift_charge("cancellation")
-
-    penalty_amount_aud = total_wage * penalty_percentage
-    # Round once at the Stripe boundary so half cents are not truncated.
-    penalty_amount_cents = int((penalty_amount_aud * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
-    success_url, cancel_url = _shift_checkout_return_urls(
-        shift,
-        acting_user=user,
-        platform=platform,
-        query_key='penalty',
-    )
-
-    try:
-        session_kwargs = {
-            'payment_method_types': ['card'],
-            'line_items': [{
-                'price_data': {
-                    'currency': 'aud',
-                    'product_data': {
-                        'name': f'Cancellation Penalty for Shift #{shift.id}',
-                    },
-                    'unit_amount': penalty_amount_cents,
-                },
-                'quantity': 1,
-            }],
-            'mode': 'payment',
-            'success_url': success_url,
-            'cancel_url': cancel_url,
-            'metadata': {
-                'shift_id': shift.id,
-                'actor_user_id': user.id,
-                'owner_user_id': account['owner_user'].id if account.get('owner_user') else '',
-                'organization_id': account['organization'].id if account.get('organization') else '',
-                'billing_contact_user_id': account['billing_contact'].id if account.get('billing_contact') else '',
-                'billing_scope': account['scope'],
-                'type': 'cancellation',
-            }
-        }
-        if sub and sub.stripe_customer_id:
-            session_kwargs['customer'] = sub.stripe_customer_id
-        else:
-            billing_contact = account.get('billing_contact') or user
-            session_kwargs['customer_email'] = getattr(billing_contact, 'email', None) or user.email
-        checkout_session = stripe.checkout.Session.create(**session_kwargs)
-        return Response({'url': checkout_session.url})
-    except Exception:
-        logger.exception('Billing request failed')
-        return Response({'error': 'Unable to complete the billing request.'}, status=status.HTTP_400_BAD_REQUEST)
+    Keep the existing HTTP payer authorization in views. Historical signed
+    provider events remain readable/reconcilable; no new penalty is collected.
+    """
+    return Response({'code': 'canonical_cancellation_required',
+                     'detail': 'Review and record this booking cancellation. Cancellation pay is invoiced directly between the parties.',
+                     'cancellation_url': f'/dashboard/booking-cancellations?shift_id={shift.pk}'},
+                    status=status.HTTP_409_CONFLICT)

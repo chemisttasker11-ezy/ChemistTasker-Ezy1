@@ -654,6 +654,8 @@ def _build_tfn_award_terms(*, shift, onboarding, occurrences):
     }
 
 def build_shift_engagement_terms(*, shift, user, offer=None):
+    from shifts.requirement_evidence import requirement_terms
+    requested_conditions = requirement_terms(offer)
     staff_membership = direct_pharmacy_staff_membership(user=user, pharmacy=shift.pharmacy)
     occurrences = offer_occurrence_terms(shift, offer)
     pharmacy = shift.pharmacy
@@ -690,6 +692,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
         return {
             "version": 1,
             "booking_source": "STAFF",
+            **requested_conditions,
             "acceptance_required": False,
             "engagement_kind": KIND_STAFF_EMPLOYMENT,
             "settlement_channel": SETTLEMENT_PAYROLL if payroll_enabled else SETTLEMENT_TIMESHEET_ONLY,
@@ -720,6 +723,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
 
     base = {
         "version": 1,
+        **requested_conditions,
         "acceptance_required": True,
         "pharmacy_id": pharmacy.id,
         "pharmacy_name": pharmacy.name,

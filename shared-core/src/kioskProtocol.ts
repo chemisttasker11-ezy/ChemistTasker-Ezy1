@@ -10,6 +10,8 @@ export interface KioskSignedEventPayload {
   employee_id: number;
   shift_id: number | null;
   event_type: KioskEventType;
+  /** Optional signed v1 extension; absence preserves old hashes and break behavior. */
+  break_kind?: 'PAID' | 'UNPAID';
   device_timestamp: string;
   trusted_time_estimate: string | null;
   monotonic_elapsed_ms: number;
@@ -114,6 +116,12 @@ export function canonicalKioskEventPayload(
   const payload = {} as KioskSignedEventPayload;
   for (const field of SIGNED_FIELDS) {
     (payload as unknown as Record<string, unknown>)[field] = event[field];
+  }
+  if (Object.prototype.hasOwnProperty.call(event, 'break_kind')) {
+    if (event.event_type !== 'BREAK_START' || !['PAID', 'UNPAID'].includes(event.break_kind ?? '')) {
+      throw new Error('A signed break kind must be PAID or UNPAID on BREAK_START.');
+    }
+    payload.break_kind = event.break_kind;
   }
   return payload;
 }

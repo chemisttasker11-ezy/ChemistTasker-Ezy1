@@ -1,4 +1,5 @@
 import { AwaitingBookingReview } from './AwaitingBookingReview';
+import { WorkerOfferRequirementsInbox } from '../../../features/offers/OfferRequirements';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { Typography, Snackbar, Alert, Box, Button, Chip, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -552,6 +553,7 @@ export default function PublicShiftsPage({
             border: `1px dashed ${alpha(theme.palette.divider, 0.8)}`,
           }}
         >
+          <WorkerOfferRequirementsInbox />
           {offersLoading ? (
             <Typography color="text.secondary">Loading offers...</Typography>
           ) : (

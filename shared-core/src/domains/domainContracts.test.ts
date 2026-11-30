@@ -32,7 +32,7 @@ afterEach(()=>vi.unstubAllGlobals());
 
 describe('source-backed wire/domain contracts after extraction',()=>{
   it('retains existing runtime exports and explicitly owns the two checkout recovery operations',()=>{
-    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts"],{eager:true});
+    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts", "./talent/personalCalendar.ts"],{eager:true});
     const retiredExports = ['createOnboarding', 'getShiftApplications',
       'acceptShiftApplication', 'rejectShiftApplication', 'fetchShiftApplicationsService',
       'acceptShiftApplicationService', 'rejectShiftApplicationService', 'refereeReject'];
@@ -123,6 +123,11 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       previewShiftPostingFee: 'domains/billing/api.ts',
     } as const;
     const newValueExports = {
+      bookingNotes: 'domains/shifts/api.ts',
+      offerRequirements: 'domains/shifts/api.ts',
+      postLifecycle: 'domains/shifts/api.ts',
+      // Owner decision 54: own work export and explicit private busy-time import.
+      personalCalendar: 'domains/talent/personalCalendar.ts',
       browserLogoutQueue: 'domains/auth/browserOperations.ts',
       SESSION_ENDED_MESSAGE: 'domains/auth/logoutQueue.ts',
       LOGOUT_QUEUED_MESSAGE: 'domains/auth/logoutQueue.ts',

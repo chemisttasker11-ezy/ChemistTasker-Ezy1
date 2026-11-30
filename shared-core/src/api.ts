@@ -1,4 +1,5 @@
 /** Stable public API exports. Implementations are owned by their domains. */
+export { personalCalendar } from './domains/talent/personalCalendar';
 export {
   configureApi,
 } from "./transport/application";
@@ -82,7 +83,10 @@ export {
   createExplorerOnboardingProfile,
 } from './domains/onboarding/api';
 export {
+  postLifecycle,
   calculateShiftRates,
+  offerRequirements,
+  bookingNotes,
   getCommunityShifts,
   getPublicShifts,
   getActiveShifts,

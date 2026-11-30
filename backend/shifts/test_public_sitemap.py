@@ -28,6 +28,7 @@ class PublicSitemapTests(TestCase):
     def test_dedicated_hidden_internal_and_tokenless_rows_never_enter_public_sitemap(self):
         self.shift(dedicated_user=make_user())
         self.shift(public_hidden_at=timezone.now())
+        self.shift(withdrawn_at=timezone.now())
         self.shift(is_roster_container=True)
         self.shift(share_token=None)
         public = self.shift()

@@ -3,6 +3,7 @@ from workforce.roster.permissions import is_authorized_attendance_manager
 from organizations.models import Pharmacy
 from shifts.models import ShiftSlotAssignment, WorkerShiftRequest
 from shifts.occurrences import assignment_occurrence
+from shifts.breaks import planned_break_summary
 from workforce.models import RosterActionAudit, RosterPeriod, RosterTemplate
 from workforce.roster.services import (
     acknowledge_roster_period,
@@ -315,6 +316,8 @@ class WorkerPublishedRosterView(APIView):
                     "can_acknowledge": can_acknowledge,
                     "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
                     "request_timing": assignment_request_window(a),
+                    **planned_break_summary(a.slot, work_date=a.slot_date or a.slot.date,
+                                            terms=a.engagement_terms_snapshot),
                 }
                 for a, pid, can_acknowledge in shift_items
                 for occurrence in [assignment_occurrence(a)]

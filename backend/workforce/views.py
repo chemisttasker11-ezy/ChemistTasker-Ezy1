@@ -488,10 +488,20 @@ class MembershipWorkSettingsView(APIView):
         except DjangoValidationError as exc:
             return _validation_response(exc)
 
+    @transaction.atomic
     def post(self, request):
         try:
             membership = Membership.objects.select_related("pharmacy", "user").get(pk=request.data.get("membership_id"))
             require_manage_workforce_pharmacy(request.user, membership.pharmacy)
+            # The roster publication comparison and dated engagement writers use
+            # this worker mutex. Freeze a reviewed agreement before either can
+            # change it, including a part-timer with zero assigned shifts.
+            User.objects.select_for_update(no_key=True).get(pk=membership.user_id)
+            membership = Membership.objects.select_for_update(of=("self",)).select_related(
+                "pharmacy", "user"
+            ).get(pk=membership.pk)
+            actor = User.objects.filter(pk=request.user.pk, is_active=True, deleted_at__isnull=True).first()
+            require_manage_workforce_pharmacy(actor, membership.pharmacy)
             raw_minutes = request.data.get("contracted_weekly_minutes")
             minutes = None if raw_minutes in (None, "") else int(raw_minutes)
             if minutes is not None and (minutes < 0 or minutes > 7 * 24 * 60):

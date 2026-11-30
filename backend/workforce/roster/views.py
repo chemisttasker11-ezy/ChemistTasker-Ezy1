@@ -642,15 +642,16 @@ class CreateShiftAndAssignView(APIView):
 
         new_shift = Shift.objects.create(**shift_data)
 
-        new_slot = ShiftSlot.objects.create(
-            shift=new_shift,
-            date=slot_date,
-            start_time=start_time,
-            end_time=end_time,
-            is_recurring=False,
-            recurring_days=[],
-            recurring_end_date=None
-        )
+        try:
+            new_slot = ShiftSlot.objects.create(
+                shift=new_shift, date=slot_date, start_time=start_time, end_time=end_time,
+                is_recurring=False, recurring_days=[], recurring_end_date=None,
+                planned_breaks=request.data.get('planned_breaks', []),
+                planned_break_minutes=request.data.get('planned_break_minutes', 0),
+            )
+        except DjangoValidationError as exc:
+            # Raising through the atomic command prevents an orphan shift.
+            raise DRFValidationError(getattr(exc, "message_dict", {"detail": exc.messages})) from exc
 
         rate, rate_reason = get_locked_rate_for_slot(
             slot=new_slot,

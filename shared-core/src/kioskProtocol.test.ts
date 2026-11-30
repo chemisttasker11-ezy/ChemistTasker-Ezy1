@@ -45,4 +45,15 @@ describe('kiosk protocol', () => {
     const signed = { ...fixture, event_hash: 'hash', signature: 'signature' };
     expect(canonicalKioskEventJson(signed)).toBe(canonicalKioskEventJson(fixture));
   });
+
+  it('signs an explicit paid or unpaid break choice and rejects a choice on other events', async () => {
+    const start = { ...fixture, event_type: 'BREAK_START' as const };
+    const paid = { ...start, break_kind: 'PAID' as const };
+    const unpaid = { ...start, break_kind: 'UNPAID' as const };
+    expect(JSON.parse(canonicalKioskEventJson(start))).not.toHaveProperty('break_kind');
+    expect(JSON.parse(canonicalKioskEventJson(paid)).break_kind).toBe('PAID');
+    expect(await hashCanonicalKioskEvent(paid)).not.toBe(await hashCanonicalKioskEvent(unpaid));
+    expect(() => canonicalKioskEventJson({ ...fixture, break_kind: 'PAID' })).toThrow('BREAK_START');
+    expect(() => canonicalKioskEventJson({ ...start, break_kind: 'FREE_FORM' as 'PAID' })).toThrow('PAID or UNPAID');
+  });
 });

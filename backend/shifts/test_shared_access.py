@@ -66,6 +66,15 @@ class SharedShiftAudienceTests(TestCase):
         self.slot.save(update_fields=['unpublished_at'])
         self.assertEqual(client_for(self.owner).get(self.url).status_code, 404)
 
+    def test_withdrawn_post_revokes_sharing_for_every_audience_including_manager(self):
+        self.member()
+        for audience in ('FULL_PART_TIME', 'PLATFORM'):
+            Shift.objects.filter(pk=self.shift.pk).update(visibility=audience, withdrawn_at=timezone.now())
+            for viewer in (None, self.worker, self.owner):
+                with self.subTest(audience=audience, viewer=getattr(viewer, 'pk', None)):
+                    self.assertFalse(shared_shift_visible_to_user(self.shift, viewer or AnonymousUser()))
+                    self.assertEqual(client_for(viewer).get(self.url).status_code, 404)
+
     def test_dedicated_link_is_only_for_its_current_worker_and_manager(self):
         self.shift.visibility, self.shift.dedicated_user = 'PLATFORM', self.worker
         self.shift.save(update_fields=['visibility', 'dedicated_user'])

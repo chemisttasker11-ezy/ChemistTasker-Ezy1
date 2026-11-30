@@ -138,6 +138,8 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
 
     with transaction.atomic():
         shift = Shift.objects.select_for_update().get(pk=offer.shift_id)
+        if shift.withdrawn_at is not None:
+            raise ValidationError({'code': 'booking_selection_unavailable', 'detail': 'This post was withdrawn.'})
         worker_id = offer.user_id
         lock_booking_profiles([offer.user])
         offer.refresh_from_db(from_queryset=ShiftOffer.objects.select_for_update(of=("self",)))

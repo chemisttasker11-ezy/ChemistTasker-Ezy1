@@ -16,6 +16,7 @@ from users.models import OrganizationMembership, User
 
 from .models import WorkforceLeaveRequest
 from .leave_staffing import assignment_interval, staffing_preview, record_staffing_decisions
+from .leave_pay_treatment import freeze_leave_pay_treatment, leave_pay_treatment
 from .permissions import can_manage_pharmacy
 from users.presentation import user_display_name
 
@@ -184,7 +185,7 @@ def serialize_leave(row, *, include_manager_note=False):
         "id": row.pk,
         "pharmacy_id": row.pharmacy_id,
         "pharmacy_name": row.pharmacy.name,
-        "timezone": get_pharmacy_timezone(row.pharmacy).key,
+        "timezone": (row.pay_treatment_snapshot or {}).get('timezone') or get_pharmacy_timezone(row.pharmacy).key,
         "user_id": row.user_id,
         "worker_name": user_display_name(row.user),
         "membership_id": row.membership_id,
@@ -198,6 +199,7 @@ def serialize_leave(row, *, include_manager_note=False):
         "decided_at": row.decided_at.isoformat() if row.decided_at else None,
         "affected_assignments": staffing_preview(row),
         "staffing_decisions": row.staffing_decisions,
+        "pay_treatment": leave_pay_treatment(row),
     }
     payload["manager_note"] = row.manager_note if include_manager_note else ""
     return payload
@@ -215,11 +217,14 @@ def serialize_legacy_leave(row):
         "date_resolved": row.decided_at,
         "affected_assignments": staffing_preview(row),
         "staffing_decisions": row.staffing_decisions,
+        "pay_treatment": leave_pay_treatment(row),
     }
 
 
 @transaction.atomic
 def create_leave(user, payload):
+    if 'pay_treatment' in payload or 'pay_treatment_snapshot' in payload:
+        raise ValidationError('Leave pay classification is recorded by the approval workflow.')
     raw_assignment_id = payload.get("slot_assignment_id") or payload.get("slot_assignment")
     leave_type = str(payload.get("leave_type") or "").upper()
     note = str(payload.get("note") or "").strip()
@@ -291,6 +296,8 @@ def create_leave(user, payload):
 
 @transaction.atomic
 def update_pending_leave(user, leave_id, payload):
+    if 'pay_treatment' in payload or 'pay_treatment_snapshot' in payload:
+        raise ValidationError('Leave pay classification is recorded by the approval workflow.')
     try:
         row = WorkforceLeaveRequest.objects.select_for_update(of=("self",)).select_related(
             "pharmacy", "user", "membership", "slot_assignment"
@@ -330,6 +337,9 @@ def decide_leave(actor, leave_id, decision, manager_note="", *, staffing_decisio
     except WorkforceLeaveRequest.DoesNotExist:
         raise ValidationError("Leave request not found.")
 
+    actor = User.objects.filter(pk=actor.pk, is_active=True, deleted_at__isnull=True).first()
+    if actor is None:
+        raise PermissionDenied('A current active account is required to decide leave.')
     decision = str(decision or "").upper()
     if decision == WorkforceLeaveRequest.Status.CANCELLED:
         if row.user_id != actor.pk:
@@ -353,7 +363,7 @@ def decide_leave(actor, leave_id, decision, manager_note="", *, staffing_decisio
             )
         if decision == WorkforceLeaveRequest.Status.APPROVED:
             # Serialise one worker's approvals so two overlapping requests cannot both pass the check below.
-            User.objects.select_for_update().filter(pk=row.user_id).first()
+            User.objects.select_for_update(no_key=True).filter(pk=row.user_id).first()
         if decision == WorkforceLeaveRequest.Status.APPROVED and WorkforceLeaveRequest.objects.filter(
             user_id=row.user_id,
             pharmacy_id=row.pharmacy_id,
@@ -364,13 +374,22 @@ def decide_leave(actor, leave_id, decision, manager_note="", *, staffing_decisio
             raise ValidationError("This leave request overlaps another approved leave request for the worker.")
 
     if decision == WorkforceLeaveRequest.Status.APPROVED:
-        record_staffing_decisions(row, actor, staffing_decisions)
+        assignments = record_staffing_decisions(row, actor, staffing_decisions)
+        if row.slot_assignment_id and row.slot_assignment_id not in {assignment.pk for assignment, _, _ in assignments}:
+            raise ValidationError('The requested assignment changed. Refresh and review the leave request.')
+        row.pay_treatment_snapshot = freeze_leave_pay_treatment(row, assignments)
+        # Approval may have waited for worker, assignment or employment writers.
+        # Recheck the current actor and pharmacy delegation after every such wait.
+        row.pharmacy.refresh_from_db()
+        actor = User.objects.filter(pk=actor.pk, is_active=True, deleted_at__isnull=True).first()
+        if not can_manage_pharmacy(actor, row.pharmacy):
+            raise PermissionDenied('Not authorized to approve this leave request.')
 
     row.status = decision
     row.manager_note = str(manager_note or "").strip() if decision != WorkforceLeaveRequest.Status.CANCELLED else row.manager_note
     row.decided_by = actor
     row.decided_at = timezone.now()
-    row.save(update_fields=["status", "manager_note", "staffing_decisions", "decided_by", "decided_at", "updated_at"])
+    row.save(update_fields=["status", "manager_note", "staffing_decisions", "pay_treatment_snapshot", "decided_by", "decided_at", "updated_at"])
     if decision in {WorkforceLeaveRequest.Status.APPROVED, WorkforceLeaveRequest.Status.REJECTED}:
         _notify_slot_leave_decision(row)
     return row

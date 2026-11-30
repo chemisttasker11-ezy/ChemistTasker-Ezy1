@@ -234,28 +234,19 @@ test('R Grace region coverage is scoped to A, and account changes cannot retain 
 });
 
 for (const [name, role] of [['Omar', 'PHARMACIST'], ['Ali', 'OTHER_STAFF'], ['Mia', 'OTHER_STAFF'], ['Jack', 'OTHER_STAFF'], ['Sara', 'PHARMACIST']]) {
-test('R ' + name + ' correction sends a readable own-timesheet comment, never an event write', async () => {
+test('R ' + name + ' correction opens the own timesheet for verified shift context, never a freehand event write', async () => {
   const h = screenHarness();
   h.env.screen = 'correction';
   h.env.user = { id: 91, role, admin_assignments: [] };
   h.env.params = { timesheetId: '31', sessionId: '78' };
   let tree = await h.render(); tree = await h.render();
-  h.find(tree, 'Field', 'Corrected date/time').props.onChangeText('2026-07-10T09:00');
-  h.find(tree, 'Field', 'Reason').props.onChangeText('Kiosk lost the clock in');
-  tree = await h.render();
-  const submit = tree.find(node => node.type === 'Button' && /Request correction/.test(
-    String(node.props.children)));
-  assert.ok(submit);
-  await submit.props.onPress(); await h.engine.settle();
+  const entry = tree.find(node => node.type === 'DataRow' && node.props.title === 'A');
+  assert.ok(entry); entry.props.onPress(); await h.engine.settle();
   assert.equal(h.io.missing.length, 0);
   assert.equal(h.io.correct.length, 0);
-  assert.equal(h.io.comments.length, 1);
-  assert.equal(h.io.comments[0][0], 31);
-  assert.match(h.io.comments[0][1], /CLOCK_IN|clock in/i);
-  assert.match(h.io.comments[0][1], /2026-07-10/);
-  assert.match(h.io.comments[0][1], /Kiosk lost the clock in/);
-  tree = await h.render();
-  assert.ok(tree.some(n => n.type === 'InfoNote' && n.props.title === 'Request sent'));
+  assert.equal(h.io.comments.length, 0);
+  assert.deepEqual(h.io.navigations, ['/my-hours/31']);
+  assert.equal(tree.some(n => n.type === 'Field' && /ID/.test(n.props.label || '')), false);
 });
 }
 
@@ -265,11 +256,10 @@ test('C Zoe cannot request correction for a timesheet she does not own', async (
   h.api.workforce.getMyHours = async () => [];
   h.env.params = { timesheetId: '31' };
   let tree = await h.render(); tree = await h.render();
-  h.find(tree, 'Field', 'Corrected date/time').props.onChangeText('2026-07-10T09:00');
-  h.find(tree, 'Field', 'Reason').props.onChangeText('Missing punch');
-  tree = await h.render(); action(tree, 'Request correction').props.onPress();
-  await h.engine.settle();
+  assert.equal(tree.some(n => n.type === 'DataRow' && n.props.onPress), false);
   assert.deepEqual(h.io.comments, []);
+  assert.deepEqual(h.io.navigations, []);
+  assert.ok(tree.some(n => n.type === 'InfoNote' && n.props.title === 'No timesheets available'));
 });
 
 test('R manager correction refuses a freehand unknown event rather than using device timezone', async () => {

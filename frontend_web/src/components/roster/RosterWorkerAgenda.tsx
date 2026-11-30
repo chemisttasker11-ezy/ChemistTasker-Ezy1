@@ -1,3 +1,4 @@
+import PlannedBreakSummary from '../../features/workforce/PlannedBreakSummary';
 import { Box, Button, Chip, Paper, Skeleton, Stack, Typography } from '@mui/material';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
@@ -119,6 +120,7 @@ export default function RosterWorkerAgenda({ assignments, userId, calendarDate, 
                               {(item.shift_detail?.role_needed || 'Staff').replaceAll('_', ' ')}
                               {startTime && endTime ? ' · ' + startTime + ' – ' + endTime : ''}
                             </Typography>
+                            <PlannedBreakSummary value={item.slot_detail?.planned_breaks} legacyUnpaidMinutes={item.slot_detail?.planned_break_minutes} />
                             <Chip size="small" label={status} sx={{ mt: 1, height: 'auto', minHeight: 26, borderRadius: '7px', fontWeight: 750, bgcolor: section.id === 'open' ? '#FFF3DE' : section.id === 'request' ? '#E9F6FA' : '#F0EDFA', color: section.id === 'open' ? '#795000' : section.id === 'request' ? '#075B71' : '#5222B8', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.4 } }} />
                           </Box>
                         </Stack>

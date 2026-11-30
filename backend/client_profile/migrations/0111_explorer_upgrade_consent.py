@@ -5,8 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    # Package C integration will follow the incoming A+B 0106 migration.
-    dependencies = [('client_profile', '0105_shift_opportunity_closure')]
+    dependencies = [('client_profile', '0110_merge_post_lifecycle_booking_notes')]
     operations = [migrations.CreateModel(
         name='ExplorerUpgradeConsent',
         fields=[

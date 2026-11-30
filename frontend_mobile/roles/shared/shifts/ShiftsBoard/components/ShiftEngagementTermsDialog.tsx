@@ -9,6 +9,7 @@ import type {
 import { BottomSheet, Button, Pill, ScalePressable } from '@/components/ui';
 import { colors, font, radius, space, touch, type } from '@/constants/tokens';
 import type { TermsAcceptanceStatus } from '../../workerShiftDetailLogic';
+import { requirementModeLabel } from '@/features/offers/requirementPresentation';
 
 type Props = {
   visible: boolean;
@@ -164,6 +165,13 @@ export default function ShiftEngagementTermsDialog({
                   </View>
                 ))}
 
+                {offers.map(offer => { const item = termsFor(offer); return item?.requirements?.length ? <View style={styles.callout} key={`requirements-${offer.id}`}>
+                  <Text style={styles.heading}>Offer #{offer.id} · Booking requirements version {item.requirementsVersion}</Text>
+                  {item.requirements.map(requirement => <Text key={requirement.code} style={styles.row}>
+                    {requirement.label} · {requirementModeLabel[requirement.mode]}
+                  </Text>)}
+                  <Text style={styles.notice}>Accepting acknowledges these conditions. Missing evidence can be completed in your profile before the pharmacy’s final confirmation. You can review updated requirements or decline the offer from Offers.</Text>
+                </View> : null; })}
                 {primary.invoiceNotice ? <Text style={styles.notice}>{primary.invoiceNotice}</Text> : null}
                 {primary.superNotice ? <Text style={styles.warning}>{primary.superNotice}</Text> : null}
                 {primary.legalReviewNotice ? <Text style={styles.caption}>{primary.legalReviewNotice}</Text> : null}

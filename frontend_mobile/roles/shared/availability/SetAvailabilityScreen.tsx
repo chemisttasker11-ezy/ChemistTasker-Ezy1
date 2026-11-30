@@ -34,6 +34,7 @@ import { Autocomplete as WebAutocomplete, Circle, GoogleMap, Marker, useJsApiLoa
 import GooglePlacesInput from '../pharmacies/GooglePlacesInput';
 import AvailabilityReviewPanel from './AvailabilityReviewPanel';
 import AvailabilityDatesOffPanel from './AvailabilityDatesOffPanel';
+import PersonalCalendarLink from '@/features/personalCalendar/PersonalCalendarLink';
 import AvailabilityRadiusMap from './AvailabilityRadiusMap';
 import {
   type AvailabilityEntry,
@@ -848,6 +849,7 @@ export function SetAvailabilityInner() {
         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
         <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+        <PersonalCalendarLink />
         <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
         {availabilityLoading ? <BrandLoader size={24} accessibilityLabel="Loading your saved availability…" /> : null}
         {availabilityLoadError ? (

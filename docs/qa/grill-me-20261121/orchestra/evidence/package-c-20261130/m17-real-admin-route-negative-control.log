@@ -1,0 +1,97 @@
+SOURCE_START 948199bdc6c424d45ed62a9df636686781ecbde2; lane=integrated-c; postgres=16; delta_sha256=2cae0aff9efb491b228d145cefa1271372cf6ba72c67bb61e3ee07a81f6cf0aa
+[INFO 2026-11-30 19:34:36 26] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_chemisttasker_ci')...
+Found 4 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, onboarding, organizations, rest_framework, rest_framework_simplejwt, shifts, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-11-30 19:34:39 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 19:34:39 26] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 19:34:39 26] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 19:34:39 26] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 19:34:39 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 19:34:39 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) ... System check identified no issues (0 silenced).
+[INFO 2026-11-30 19:34:40 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:34:40 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:34:40.030989+00:00
+[INFO 2026-11-30 19:34:40 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:34:40 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+
+  test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) (method='get', path='/admin/users/contactmessage/') ... FAIL
+  test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) (method='get', path='/admin/users/contactmessage/1/change/') ... FAIL
+  test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) (method='post', path='/admin/users/contactmessage/1/change/') ... FAIL
+test_actual_verified_model_mutation_persists_actor_and_target_history (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_verified_model_mutation_persists_actor_and_target_history) ... [INFO 2026-11-30 19:34:40 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:34:40 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:34:40.267977+00:00
+[INFO 2026-11-30 19:34:40 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:34:40 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+FAIL
+test_real_csrf_failure_and_audit_failure_cannot_commit_the_model_change (core.test_admin_route_security.AdministrationRouteSecurityTests.test_real_csrf_failure_and_audit_failure_cannot_commit_the_model_change) ... [INFO 2026-11-30 19:34:40 26] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 19:34:40 26] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 07:34:40.352085+00:00
+[INFO 2026-11-30 19:34:40 26] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 19:34:40 26] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-11-30 19:34:40 26] django.security.csrf Forbidden (CSRF cookie not set.): /admin/users/contactmessage/3/change/
+FAIL
+test_registered_model_admins_and_constructed_inlines_use_otp_site (core.test_admin_route_security.AdministrationRouteSecurityTests.test_registered_model_admins_and_constructed_inlines_use_otp_site) ... FAIL
+
+======================================================================
+FAIL: test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) (method='get', path='/admin/users/contactmessage/')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/backend/core/test_admin_route_security.py", line 41, in test_actual_model_read_and_write_require_verified_otp
+    self.assertEqual(response.status_code, 302)
+AssertionError: 200 != 302
+
+======================================================================
+FAIL: test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) (method='get', path='/admin/users/contactmessage/1/change/')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/backend/core/test_admin_route_security.py", line 41, in test_actual_model_read_and_write_require_verified_otp
+    self.assertEqual(response.status_code, 302)
+AssertionError: 200 != 302
+
+======================================================================
+FAIL: test_actual_model_read_and_write_require_verified_otp (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_model_read_and_write_require_verified_otp) (method='post', path='/admin/users/contactmessage/1/change/')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/backend/core/test_admin_route_security.py", line 41, in test_actual_model_read_and_write_require_verified_otp
+    self.assertEqual(response.status_code, 302)
+AssertionError: 200 != 302
+
+======================================================================
+FAIL: test_actual_verified_model_mutation_persists_actor_and_target_history (core.test_admin_route_security.AdministrationRouteSecurityTests.test_actual_verified_model_mutation_persists_actor_and_target_history)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/backend/core/test_admin_route_security.py", line 52, in test_actual_verified_model_mutation_persists_actor_and_target_history
+    self.assertEqual(response.status_code, 302)
+AssertionError: 200 != 302
+
+======================================================================
+FAIL: test_real_csrf_failure_and_audit_failure_cannot_commit_the_model_change (core.test_admin_route_security.AdministrationRouteSecurityTests.test_real_csrf_failure_and_audit_failure_cannot_commit_the_model_change)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/backend/core/test_admin_route_security.py", line 67, in test_real_csrf_failure_and_audit_failure_cannot_commit_the_model_change
+    with self.assertRaisesMessage(RuntimeError, 'Synthetic audit outage'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py", line 144, in __exit__
+    next(self.gen)
+AssertionError: RuntimeError not raised
+
+======================================================================
+FAIL: test_registered_model_admins_and_constructed_inlines_use_otp_site (core.test_admin_route_security.AdministrationRouteSecurityTests.test_registered_model_admins_and_constructed_inlines_use_otp_site)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/backend/core/test_admin_route_security.py", line 76, in test_registered_model_admins_and_constructed_inlines_use_otp_site
+    self.assertTrue(all(model_admin.admin_site is otp_admin_site for model_admin in otp_admin_site._registry.values()))
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.859s
+
+FAILED (failures=6)
+Preserving test database for alias 'default' ('test_chemisttasker_ci')...
+SOURCE_END 948199bdc6c424d45ed62a9df636686781ecbde2; unchanged=True; exit=1

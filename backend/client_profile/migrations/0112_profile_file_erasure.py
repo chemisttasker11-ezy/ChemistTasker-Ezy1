@@ -5,7 +5,7 @@ import infrastructure.encrypted_fields
 
 class Migration(migrations.Migration):
     # Isolated lane dependency; integration advances this to C0111 after B0110.
-    dependencies = [('client_profile', '0107_explorer_upgrade_consent')]
+    dependencies = [('client_profile', '0111_explorer_upgrade_consent')]
     operations = [migrations.CreateModel(name='ProfileFileErasureJob', fields=[
         ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
         ('subject_reference', models.PositiveBigIntegerField(db_index=True)),
