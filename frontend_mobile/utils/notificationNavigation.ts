@@ -59,6 +59,7 @@ const ROLE_MEMBERSHIP_ROUTE_MAP: Record<string, string> = {
   owner: '/owner/pharmacies',
   pharmacist: '/pharmacist/memberships',
   otherstaff: '/otherstaff/memberships',
+  explorer: '/explorer/memberships',
   organization: '/organization/pharmacies',
   admin: '/admin/pharmacies',
 };
