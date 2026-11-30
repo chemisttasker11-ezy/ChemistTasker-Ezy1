@@ -968,10 +968,10 @@ class VerificationConfigurationTests(SimpleTestCase):
         with self.assertRaises(ImproperlyConfigured):
             ahpra_lookup("PHA0001234567", "/tmp/unused.html")
 
-    @override_settings(SCRAPINGBEE_API_KEY="")
+    @override_settings(AHPRA_SOURCE="scrapingbee", SCRAPINGBEE_API_KEY="")
     def test_missing_scrapingbee_key_keeps_the_sanitized_note(self):
         name = "client_profile.tasks.verify_ahpra_task"
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         with patch_impl(
             name,
             fetch_instance_with_retries=lambda model, pk: target,
@@ -979,6 +979,7 @@ class VerificationConfigurationTests(SimpleTestCase):
         ), self.assertLogs(task(name).run.__module__, level="ERROR") as logs:
             task(name).run("PharmacistOnboarding", 1, "1234567", "Ann", "Lee", "ann@example.com")
             update = task(name).run.__globals__["_update_ahpra_fields"]
+        update.assert_called_once()
         self.assertEqual(update.call_args.args[3], "AHPRA lookup failed. Please try again later.")
         self.assertIn("error_type=ImproperlyConfigured", " ".join(logs.output))
 
@@ -994,10 +995,11 @@ class VerificationArtifactTests(TestCase):
         '</div></div></div>'
     )
 
+    @override_settings(AHPRA_SOURCE="scrapingbee")
     def run_ahpra(self, lookup):
         import os
 
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         update = mock.Mock()
         seen = []
 
@@ -1249,19 +1251,26 @@ class VerificationLogPrivacyTests(SimpleTestCase):
         self.assert_clean(logs)
         self.assertEqual(target.certificate_verification_note, "Could not obtain the uploaded file for OCR.")
 
+    @override_settings(AHPRA_SOURCE="scrapingbee")
     def test_ahpra_verification_logs_hold_no_names_or_numbers(self):
         name = "client_profile.tasks.verify_ahpra_task"
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         parsed = {"practitioner_name": "Someone Else", "registration_type": "General",
                   "registration_status": "Registered", "expiry_date": "30/11/2099"}
+        lookup = mock.Mock(side_effect=lambda number, path, api_key=None: path)
+        parse = mock.Mock(return_value=parsed)
+        update = mock.Mock()
         with patch_impl(
             name,
             fetch_instance_with_retries=lambda model, pk: target,
-            ahpra_lookup=lambda number, path, api_key=None: path,
-            parse_ahpra_html=lambda path: parsed,
-            _update_ahpra_fields=mock.Mock(),
+            ahpra_lookup=lookup,
+            parse_ahpra_html=parse,
+            _update_ahpra_fields=update,
         ), self.assertLogs("onboarding", level="DEBUG") as logs:
             task(name).run("PharmacistOnboarding", 5, "1234567", "Ann", "Lee", "a@x.test")
+        lookup.assert_called_once()
+        parse.assert_called_once_with(lookup.call_args.args[1])
+        update.assert_called_once()
         self.assert_clean(logs)
 
     def test_ahpra_result_save_does_not_log_the_note(self):
