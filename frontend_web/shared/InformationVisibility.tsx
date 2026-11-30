@@ -26,7 +26,7 @@ export default function InformationVisibility() {
       ],
       ['Verification and retained records',
         'Government identity document images are used for verification and then removed. A limited result of the check can remain. Other required verification evidence has separate retention requirements.',
-        'For referee requests affected by account erasure, private reference answers and matching nominee contact details are removed, and invitations are removed or revoked. A minimal record of a completed confirmation or rejection can remain.',
+        'For referee requests affected by account erasure, free-text referee responses and matching nominee contact details are removed, and invitations are removed or revoked. A minimal record of a completed confirmation or rejection can remain.',
         'After the 30-day waiting period, account deletion removes or anonymizes personal details that are no longer needed. Required financial records remain under the seven-year retention policy. The start date for that retention period is still being finalized; account deletion does not set an automatic deletion date for those financial records.',
         'Where required financial records would otherwise lose their account-holder identity, we retain an encrypted copy of the account holder’s name and email recorded at deletion. The original details recorded on required invoices and confirmed bookings are retained.',
       ],
