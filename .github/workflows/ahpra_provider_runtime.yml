@@ -53,7 +53,7 @@ jobs:
           python -m patchright install --with-deps chromium
       - name: Exercise synthetic search, DOM parsing and fail-closed boundaries
         run: |
-          python backend/manage.py ahpra_provider_probe --settings=core.contract_test_settings > provider-runtime/probe.json
+          python backend/manage.py ahpra_provider_probe --settings=core.contract_test_settings > provider-runtime/probe.log
           python backend/manage.py test onboarding.test_scrapling_adapter onboarding.test_provider_configuration --settings=core.contract_test_settings --noinput 2>&1 | tee provider-runtime/tests.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

@@ -1317,7 +1317,7 @@
         },
         {
           "path": "onboarding/views.py",
-          "line": 70,
+          "line": 69,
           "import": "users.models",
           "kind": "delayed"
         }
