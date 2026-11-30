@@ -34,6 +34,8 @@ function webCard() {
       '../../shiftCenter/BookingAgreements': { BookingAgreements: 'BookingAgreements' },
       '../../shiftCenter/OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
       '../../../../features/shifts/PostLifecycle': { PostLifecycleControl: 'PostLifecycleControl' },
+      '../../../../features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
+      '../../../../features/offers/OfferRequirements': { ManagerOfferRequirements: 'ManagerOfferRequirements' },
       '../../../../components/ui/IconTile': { __esModule: true, default: 'IconTile' },
       '../../shiftCenter/ShiftCentreParts': visual('NewActivityBadge PlatformMark'),
       '../../../../components/ui/Hint': { Hint: 'Hint' }, '../../../../components/ui/Pill': { Pill: 'Pill' },
