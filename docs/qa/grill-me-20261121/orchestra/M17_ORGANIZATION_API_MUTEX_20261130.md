@@ -70,3 +70,21 @@ The broad existing organizations/users cohorts must also retain their previous p
 ## Remaining acceptance
 
 This patch addresses the bounded canonical API writer race. Broader foundation administration history, unpublished original Package C work, final A+B acceptance, M8/M13/M16 completion, all 18 milestones, 379-answer evidence, device/provider/staging acceptance and owner release approval remain distinct outstanding work. No production-readiness or final milestone completion follows from this source change.
+
+
+## Independent review correction: serializer's proposed scope
+
+Root's independent source review of `de60db47535d6f18d730c9024f792828c9a16aa5` found one additional wait boundary: an initially foreign submitted pharmacy is deliberately omitted from the lock set so ordinary invalid input keeps the original serializer 400. If that pharmacy is reparented into the organization while the request waits, the original serializer can subsequently accept it. Checking only the current membership's old scope would not prove the proposed new scope was locked.
+
+The view now retains its captured foundation scope and checks the serializer's actual validated pharmacy IDs against that set before any update. Newly admitted, previously unlocked scope receives 409; no additional lock is acquired after Users. Existing foreign/malformed input still fails the unchanged serializer with 400. Valid requested scope already included in the earlier foundation locks remains permitted.
+
+Two additional PostgreSQL methods cover this exact boundary. One sends a real API update, observes its real Organization wait, moves the submitted foreign pharmacy through the actual OTP/CSRF Pharmacy admin route, and requires 409 with the original grant's fields and M2M scope unchanged. The other proves an already-covered requested pharmacy succeeds after the same parent wait. The separate module now has four ordinary HTTP methods and twelve PostgreSQL interleavings; these are authored counts, not execution results.
+
+This correction follows the separately reviewed registry/creator and region-fingerprint children without altering their source or the earlier tests. No migration, runtime dependency edge, policy change, provider action, ref movement or execution claim is introduced. Exact-source hosted verification remains required.
+
+
+### Existing foundation test ordering
+
+Source review also identified a fixture-only lock cycle introduced by the stronger shared parent mutex. The existing organization-delete control held a synthetic Shift lock in its main connection, let deletion acquire Organization and wait on Shift, then called the real membership-revocation API from the main connection. That API now correctly waits on Organization, so the old fixture would construct a reverse-order cycle.
+
+The organization-delete/refusal control now observes the earlier Organization wait, retaining its real API revocation, 204/403 and no-mutation assertions. The two pharmacy Shift-wait controls and the after-policy User wait control are unchanged. An additional real PostgreSQL control still holds Shift while organization deletion waits, changes the actor's active state under the canonical affected-User mutex, and requires 403 with the organization, pharmacy, shift and membership preserved. This explicitly keeps descendant-wait fresh-account protection as well as current role-permission protection. The foundation module has five authored methods; none is reported as executed.

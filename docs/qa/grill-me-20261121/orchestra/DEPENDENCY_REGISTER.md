@@ -157,3 +157,8 @@ The separately assigned API-to-API last-Org-Admin race is corrected in source on
 M08 owns this bounded users API synchronization and its separate real HTTP/PostgreSQL regression module. The M17 grant-history adapter remains the reviewed canonical writer, including actual M2M persistence and permanent facts. Handbooks owns its independent review and subsequent registry/creator-attribution controls. The existing admin/API PG observer now watches the earliest Organization mutex without changing any assertions. No new migration or runtime domain edge is introduced.
 
 B `7872e84ac36740ce80b866b480738a661ff708b1` was reviewed as native-only; no overlapping backend writer was observed. Hosted SQLite/PostgreSQL and architecture gates remain required. No local execution or final acceptance is claimed; unavailable original source and production/device/provider obligations remain open.
+
+
+### Organization API proposed-scope review correction
+
+Root's review of the API mutex artifact identified a submitted foreign pharmacy that could become serializer-valid after reparenting during the Organization wait. The forward correction retains the captured scope through serializer persistence and refuses any proposed pharmacy outside the held set with 409. Existing invalid/foreign 400 behavior and valid held-scope updates remain. Two genuine PostgreSQL HTTP controls are added to the already registered API module, including actual OTP pharmacy reparenting. See [the detailed correction and pending evidence](M17_ORGANIZATION_API_MUTEX_20261130.md). No broader foundation-history or final acceptance claim follows.

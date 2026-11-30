@@ -250,6 +250,7 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
         validate_admin_user_for_api(membership.user, assignment=membership, changes={
             field: request.data[field] for field in ("role", "admin_level") if field in request.data
         } | _scope_change(request.data.get("pharmacy_ids")))
+        self._locked_membership_scope = scope
         return super().update(request, *args, **kwargs)
 
     def _management_memberships(self, user):
@@ -560,9 +561,16 @@ class OrganizationMembershipViewSet(mixins.ListModelMixin,
     def perform_update(self, serializer):
         instance = serializer.instance
         new_role = serializer.validated_data.get('role', instance.role)
+        requested_pharmacies = getattr(serializer, '_validated_pharmacy_ids', None)
+        scope = getattr(self, "_locked_membership_scope", None)
+        if scope is None:
+            raise OrganizationAuthorityChanged()
+        if requested_pharmacies is not None:
+            # A foreign ID omitted from the initial lock selection can become
+            # valid during a parent wait. Never add that newly discovered scope.
+            scope.require_pharmacy_ids(requested_pharmacies)
         actor_membership = self.request.user.organization_memberships.filter(organization=instance.organization).first()
         if actor_membership:
-            requested_pharmacies = getattr(serializer, '_validated_pharmacy_ids', None)
             _enforce_org_delegation(
                 actor_membership,
                 role=new_role,

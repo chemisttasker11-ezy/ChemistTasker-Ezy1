@@ -25,6 +25,10 @@ class LockedOrganizationMembershipScope:
     user_id: int | None
     pharmacy_ids: frozenset[int]
 
+    def require_pharmacy_ids(self, pharmacy_ids):
+        if not set(pharmacy_ids) <= self.pharmacy_ids:
+            raise OrganizationAuthorityChanged()
+
     def require_current(self, membership):
         if membership is None:
             if self.membership_id is not None:

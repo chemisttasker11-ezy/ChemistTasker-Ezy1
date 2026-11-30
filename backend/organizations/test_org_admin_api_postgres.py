@@ -14,7 +14,7 @@ from django.db import close_old_connections, connection, connections, transactio
 from django.test import TestCase, TransactionTestCase
 
 from client_profile.characterization_support import client_for, make_user
-from organizations.models import Organization
+from organizations.models import Organization, Pharmacy
 from organizations.test_admin_authority import AuthorityRouteFixture
 from support.models import DomainAction
 from users import api_organizations
@@ -49,7 +49,6 @@ class OrganizationAPIAdminFixture(AuthorityRouteFixture):
 class OrganizationAdminAPIContractTests(OrganizationAPIAdminFixture, TestCase):
     def test_invalid_or_foreign_scope_keeps_serializer_refusal_without_a_write(self):
         foreign = Organization.objects.create(name="Unrelated synthetic organization", slug=uuid4().hex)
-        from organizations.models import Pharmacy
         other_pharmacy = Pharmacy.objects.create(name="Unrelated scope", organization=foreign,
             owner=self.pharmacy.owner, abn="51824753556")
         for ids in ([other_pharmacy.pk], [max(self.second.pk, other_pharmacy.pk) + 1000], ["bad-id"], "not-a-list"):
@@ -280,3 +279,56 @@ class OrganizationAdminAPIPostgresTests(OrganizationAPIAdminFixture, Transaction
         self.assertFalse(OrganizationMembership.objects.filter(
             user=replacement, organization=self.organization).exists())
         delivery.assert_not_called()
+
+    def test_update_refuses_previously_foreign_pharmacy_reparented_during_wait(self):
+        foreign = Organization.objects.create(name="Synthetic former organization", slug=uuid4().hex)
+        moving = Pharmacy.objects.create(name="Synthetic moving pharmacy", organization=foreign,
+            owner=self.pharmacy.owner, abn="51824753556")
+        client = self.verified_client()
+        self.assertEqual(client.get(self.url(moving)).status_code, 200)
+        admin_data = {
+            "name": moving.name, "owner": moving.owner_id, "organization": self.organization.pk,
+            "state": moving.state or "", "abn": moving.abn or "", "email": moving.email or "",
+            "marketplace_approval_number": "", "marketplace_business_phone": "",
+            "marketplace_review_status": "", "marketplace_review_note": "",
+            "csrfmiddlewaretoken": client.cookies["csrftoken"].value, "_save": "Save",
+        }
+        attempted = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Organization.objects.select_for_update(no_key=True).get(pk=self.organization.pk)
+                future = pool.submit(self.invoke, lambda: client_for(self.other).patch(
+                    self.membership_url(self.grant), {
+                        "job_title": "Must not admit an unlocked pharmacy", "pharmacy_ids": [moving.pk],
+                    }, format="json"), attempted)
+                # The API filtered the then-foreign ID before this real parent wait.
+                self.assertTrue(attempted.wait(5))
+                self.assertFalse(future.done())
+                response = client.post(self.url(moving), admin_data)
+                self.assertEqual(response.status_code, 302)
+            status_code, _ = future.result(timeout=15)
+        self.assertEqual(status_code, 409)
+        moving.refresh_from_db()
+        self.assertEqual(moving.organization_id, self.organization.pk)
+        self.grant.refresh_from_db()
+        self.assertEqual(self.grant.job_title, "Private job title")
+        self.assertEqual(list(self.grant.pharmacies.values_list("pk", flat=True)), [self.pharmacy.pk])
+        self.assertFalse(DomainAction.objects.filter(category="authority",
+            target_type=self.grant._meta.label, target_reference=str(self.grant.pk)).exists())
+
+    def test_update_accepts_requested_pharmacy_already_covered_before_parent_wait(self):
+        attempted = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Organization.objects.select_for_update(no_key=True).get(pk=self.organization.pk)
+                future = pool.submit(self.invoke, lambda: client_for(self.other).patch(
+                    self.membership_url(self.grant), {
+                        "job_title": "Reviewed pharmacy scope", "pharmacy_ids": [self.second.pk],
+                    }, format="json"), attempted)
+                self.assertTrue(attempted.wait(5))
+                self.assertFalse(future.done())
+            status_code, _ = future.result(timeout=15)
+        self.assertEqual(status_code, 200)
+        self.grant.refresh_from_db()
+        self.assertEqual(self.grant.job_title, "Reviewed pharmacy scope")
+        self.assertEqual(list(self.grant.pharmacies.values_list("pk", flat=True)), [self.second.pk])
