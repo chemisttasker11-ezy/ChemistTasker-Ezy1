@@ -271,6 +271,7 @@ jobs:
           set -euo pipefail
           cd frontend_mobile
           CI=1 npx expo prebuild --platform android --clean
+          python scripts/native_acceptance_android_flags.py prepare android/app/src/main
           python - <<'PY'
           from pathlib import Path
           import re
@@ -302,6 +303,7 @@ jobs:
           unzip -l "$APK" | grep 'assets/index.android.bundle'
 
       - name: Boot Android emulator and install app
+        id: android_emulator
         timeout-minutes: 15
         shell: bash
         run: |
@@ -488,8 +490,18 @@ jobs:
           YAML
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
+          adb logcat -c
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+
+      - name: Verify compiled Android preallocation mitigation
+        if: ${{ !cancelled() && steps.android_emulator.outcome == 'success' }}
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt
+          python frontend_mobile/scripts/native_acceptance_android_flags.py verify /tmp/android-native-flags.txt
 
       - name: Capture Android diagnostics
         if: always()
@@ -498,6 +510,7 @@ jobs:
         run: |
           timeout 15 adb devices -l > /tmp/adb-devices.txt 2>&1 || true
           timeout 30 adb logcat -d > /tmp/android-logcat.txt 2>&1 || true
+          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2>&1 || true
 
       - name: Upload Android diagnostics
         if: always()
@@ -511,6 +524,7 @@ jobs:
             /tmp/android-emulator.pid
             /tmp/adb-devices.txt
             /tmp/android-logcat.txt
+            /tmp/android-native-flags.txt
             /tmp/maestro-version-android.txt
             ~/.maestro/tests
           if-no-files-found: ignore
