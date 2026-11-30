@@ -111,3 +111,4 @@ export * from './domains/shifts/bookingSelection';
 export * from './domains/ratings/privateWorkerBlock';
 
 export * from './domains/calendar/operations';
+export * from './domains/calendar/presentation';

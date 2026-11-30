@@ -20,7 +20,9 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { GuardedDatePickerModal as DatePickerModal, GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useAuth } from '@/context/AuthContext';
+import CalendarScopeGate, { type CalendarScopeProps } from './CalendarScopeGate';
+import CalendarOperationsPanel from './CalendarOperationsPanel';
+import { getSessionGeneration } from '@/utils/authSession';
 import {
   addDays,
   addMonths,
@@ -42,7 +44,6 @@ import {
   deleteCalendarEvent,
   deleteWorkNote,
   fetchMembershipsByPharmacy,
-  fetchMyMemberships,
   getCalendarFeed,
   updateCalendarEvent,
   updateWorkNote,
@@ -65,18 +66,27 @@ import {
 
 
 export default function SharedCalendarScreen() {
+  return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
+}
+
+function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope }: CalendarScopeProps) {
+  const selectedPharmacyId = scope.pharmacy_id;
+  const canManage = scope.can_manage && !checking;
+  const canWriteNotes = scope.can_write_notes && !checking;
+  const session = useRef(getSessionGeneration()).current;
+  const active = useRef(false), checked = useRef(!checking);
+  checked.current = !checking;
+  const isAlive = () => active.current && session === getSessionGeneration();
+  const isCurrent = () => isAlive() && checked.current;
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const theme = useTheme();
   const router = useRouter();
-  const { user } = useAuth();
-  const membershipGenerationRef = useRef(0);
   const { width } = useWindowDimensions();
   const params = useLocalSearchParams<{ date?: string; pharmacy_id?: string; note_id?: string }>();
 
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<Date>(new Date());
   const [filterType, setFilterType] = useState<ItemType>('all');
-  const [memberships, setMemberships] = useState<any[]>([]);
-  const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
   const [pharmacyMembers, setPharmacyMembers] = useState<any[]>([]);
   const memberRequestGeneration = useRef(0);
   const feedRequestGeneration = useRef(0);
@@ -141,48 +151,26 @@ export default function SharedCalendarScreen() {
     Array.isArray(value) ? value[0] : value ?? null;
 
   useEffect(() => {
-    const request = ++membershipGenerationRef.current;
-    setMemberships([]);
-    setSelectedPharmacyId(null);
-    setPharmacyMembers([]);
-    setItems([]);
-    const loadMemberships = async () => {
-      if (!user?.id) return;
-      try {
-        const raw = await fetchMyMemberships({ page_size: 200 } as any);
-        if (request !== membershipGenerationRef.current) return;
-        const list = normalizeList(raw);
-        setMemberships(list);
-        setSelectedPharmacyId(pickAllowedCalendarPharmacyId(list, getParamString(params?.pharmacy_id)));
-      } catch {
-        if (request === membershipGenerationRef.current) setError('Unable to load your pharmacy memberships.');
-      }
-    };
-    void loadMemberships();
-    return () => { membershipGenerationRef.current += 1; };
-  }, [user?.id]);
-
-  useEffect(() => {
     const request = ++memberRequestGeneration.current;
     // Members from one pharmacy cannot be selected for another pharmacy's note.
     setPharmacyMembers([]);
-    if (!selectedPharmacyId) {
+    if (!canWriteNotes || !selectedPharmacyId) {
       setMembersLoading(false);
       return () => { memberRequestGeneration.current += 1; };
     }
     setMembersLoading(true);
     void fetchMembershipsByPharmacy(selectedPharmacyId)
       .then((data) => {
-        if (request === memberRequestGeneration.current) setPharmacyMembers(data as any);
+        if (request === memberRequestGeneration.current && isCurrent()) setPharmacyMembers(data as any);
       })
       .catch(() => {
-        if (request === memberRequestGeneration.current) setPharmacyMembers([]);
+        if (request === memberRequestGeneration.current && isCurrent()) setPharmacyMembers([]);
       })
       .finally(() => {
-        if (request === memberRequestGeneration.current) setMembersLoading(false);
+        if (request === memberRequestGeneration.current && isCurrent()) setMembersLoading(false);
       });
     return () => { memberRequestGeneration.current += 1; };
-  }, [selectedPharmacyId]);
+  }, [selectedPharmacyId, canWriteNotes, session]);
 
   useEffect(() => {
     const newDate = format(selectedDay, 'yyyy-MM-dd');
@@ -212,7 +200,7 @@ export default function SharedCalendarScreen() {
       feedScopeRef.current = scopeKey;
       setItems([]);
     }
-    if (!selectedPharmacyId) {
+    if (!selectedPharmacyId || checking || !isCurrent()) {
       setItems([]);
       setLoading(false);
       return;
@@ -281,17 +269,18 @@ export default function SharedCalendarScreen() {
         };
       });
 
-      const combined = [...mappedEvents, ...mappedNotes];
-      if (request === feedRequestGeneration.current) setItems(combined);
-    } catch {
-      if (request === feedRequestGeneration.current) {
+      const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== 'birthday' && scope.working_dates.includes(format(item.date, 'yyyy-MM-dd'))));
+      if (request === feedRequestGeneration.current && isCurrent()) setItems(combined);
+    } catch (failure: any) {
+      if (request === feedRequestGeneration.current && isCurrent()) {
         setError('Unable to load calendar data.');
-        // Retain successfully loaded results when a same-scope refresh fails.
+        // An authority denial clears prior rows and refreshes server scope.
+        if (failure?.status === 403) { setItems([]); void refreshScope(); }
       }
     } finally {
-      if (request === feedRequestGeneration.current) setLoading(false);
+      if (request === feedRequestGeneration.current && isCurrent()) setLoading(false);
     }
-  }, [selectedPharmacyId, dateRange.from, dateRange.to]);
+  }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
 
   useEffect(() => {
     void loadFeed();
@@ -357,10 +346,10 @@ export default function SharedCalendarScreen() {
     return days;
   }, [currentMonth]);
 
-  const getEventsForDay = (day: Date) => items.filter((item) => isSameDay(item.date, day));
+  const getEventsForDay = (day: Date) => (checking ? [] : items).filter((item) => isSameDay(item.date, day));
 
   const filteredItems = useMemo(() => {
-    if (!selectedDay || !isValid(selectedDay)) return [];
+    if (checking || !selectedDay || !isValid(selectedDay)) return [];
     return items
       .filter((item) => isSameDay(item.date, selectedDay))
       .filter((item) => {
@@ -370,7 +359,7 @@ export default function SharedCalendarScreen() {
         if (filterType === 'birthdays') return item.type === 'birthday';
         return true;
       });
-  }, [selectedDay, items, filterType]);
+  }, [selectedDay, items, filterType, checking]);
   const handlePrevMonth = () => {
     setCurrentMonth((prev) => subMonths(prev, 1));
     setSelectedDay((prev) => subMonths(prev, 1));
@@ -388,6 +377,7 @@ export default function SharedCalendarScreen() {
   };
 
   const handleOpenEventModal = () => {
+    if (!canManage || !isCurrent()) return;
     setEventError(null);
     setEditingEventId(null);
     setEventForm((prev) => ({
@@ -408,6 +398,7 @@ export default function SharedCalendarScreen() {
   };
 
   const handleOpenNoteModal = () => {
+    if (!canWriteNotes || !isCurrent()) return;
     setNoteError(null);
     setEditingNoteId(null);
     setNoteForm({
@@ -427,7 +418,7 @@ export default function SharedCalendarScreen() {
   };
 
   const handleEditEvent = (item: CalendarItem) => {
-    if (!item.eventData) return;
+    if (!canManage || !isCurrent() || !item.eventData) return;
     const evt = item.eventData;
     const baseId = getBaseItemId(item);
     if (!baseId) return;
@@ -451,7 +442,7 @@ export default function SharedCalendarScreen() {
   };
 
   const handleCreateOrUpdateEvent = async () => {
-    if (!selectedPharmacyId) return;
+    if (!selectedPharmacyId || !canManage || !isCurrent()) return;
     if (!eventForm.title.trim()) {
       setEventError('Title is required.');
       return;
@@ -482,18 +473,19 @@ export default function SharedCalendarScreen() {
       } else {
         await withCalendarRequestBudget((signal) => createCalendarEvent(payload, { signal }));
       }
+      if (!isAlive()) return;
       setEventModalOpen(false);
       setEditingEventId(null);
-      void loadFeed();
+      if (isCurrent()) void loadFeed();
     } catch (e: any) {
-      setEventError(e?.message || 'Failed to save event.');
+      if (isAlive()) setEventError(e?.message || 'Failed to save event.');
     } finally {
-      setEventSaving(false);
+      if (isAlive()) setEventSaving(false);
     }
   };
 
   const handleEditNote = (item: CalendarItem) => {
-    if (!item.noteData) return;
+    if (!canWriteNotes || !isCurrent() || !item.noteData) return;
     const note = item.noteData;
     const baseId = getBaseItemId(item);
     if (!baseId) return;
@@ -517,7 +509,7 @@ export default function SharedCalendarScreen() {
   };
 
   const handleCreateOrUpdateNote = async () => {
-    if (!selectedPharmacyId) return;
+    if (!selectedPharmacyId || !canWriteNotes || !isCurrent()) return;
     if (!noteForm.title.trim()) {
       setNoteError('Title is required.');
       return;
@@ -548,13 +540,14 @@ export default function SharedCalendarScreen() {
       } else {
         await withCalendarRequestBudget((signal) => createWorkNote(payload, { signal }));
       }
+      if (!isAlive()) return;
       setNoteModalOpen(false);
       setEditingNoteId(null);
-      void loadFeed();
+      if (isCurrent()) void loadFeed();
     } catch (e: any) {
-      setNoteError(e?.message || 'Failed to save work note.');
+      if (isAlive()) setNoteError(e?.message || 'Failed to save work note.');
     } finally {
-      setNoteSaving(false);
+      if (isAlive()) setNoteSaving(false);
     }
   };
 
@@ -619,7 +612,7 @@ export default function SharedCalendarScreen() {
     m?.pharmacyId ?? m?.pharmacy_id ?? m?.pharmacyDetail?.id ?? m?.pharmacy?.id ?? null;
 
   const getPharmacyLabel = (m: any) =>
-    m?.pharmacyName ||
+    m?.pharmacyName || m?.name ||
     m?.pharmacy_name ||
     m?.pharmacyDetail?.name ||
     m?.pharmacy?.name ||
@@ -657,6 +650,10 @@ export default function SharedCalendarScreen() {
           </View>
         </View>
 
+        {checking && <Text accessibilityRole="alert">Checking calendar access…</Text>}
+        {!checking && scope.working_dates !== null && <Text>Read-only calendar for your confirmed working days: {scope.working_dates.join(', ') || 'None'}. Other days, birthdays and staff details are not available.</Text>}
+        {!checking && scope.working_dates === null && !scope.can_manage && <Text>Events are read-only. {scope.can_write_notes ? 'You can manage work notes.' : 'Work notes are read-only.'}</Text>}
+        {!checking && <CalendarOperationsPanel scope={scope} date={format(safeSelectedDay, 'yyyy-MM-dd')} onDenied={refreshScope} />}
         <View style={[styles.mainGrid, isWide ? styles.mainGridWide : null]}>
           <Card style={[styles.card, isWide ? styles.calendarCardWide : null]}>
             <Card.Content>
@@ -677,7 +674,7 @@ export default function SharedCalendarScreen() {
                 visible={pharmacyMenuVisible}
                 onDismiss={() => setPharmacyMenuVisible(false)}
                 anchor={
-                  <Button mode="outlined" onPress={() => setPharmacyMenuVisible(true)}>
+                  <Button mode="outlined" disabled={checking} onPress={() => setPharmacyMenuVisible(true)}>
                     {selectedPharmacyId
                       ? getPharmacyLabel(memberships.find((m) => getPharmacyId(m) === selectedPharmacyId) || {})
                       : 'Select pharmacy'}
@@ -756,10 +753,10 @@ export default function SharedCalendarScreen() {
             <Divider style={styles.sectionDivider} />
 
             <View style={styles.actionsRow}>
-              <Button mode="contained" onPress={handleOpenEventModal} disabled={!selectedPharmacyId}>
+              <Button mode="contained" onPress={handleOpenEventModal} disabled={!canManage}>
                 Add Event
               </Button>
-              <Button mode="contained" onPress={handleOpenNoteModal} disabled={!selectedPharmacyId}>
+              <Button mode="contained" onPress={handleOpenNoteModal} disabled={!canWriteNotes}>
                 Add Work Note
               </Button>
             </View>
@@ -801,7 +798,7 @@ export default function SharedCalendarScreen() {
               </View>
             )}
 
-            {error && <HelperText type="error">{error}</HelperText>}
+            {error && <><HelperText type="error">{error}</HelperText><Button onPress={() => void loadFeed()}>Retry calendar</Button></>}
 
             {!loading && filteredItems.length === 0 && (
               <View style={styles.emptyState}>
@@ -856,13 +853,13 @@ export default function SharedCalendarScreen() {
                           )}
 
                           <View style={styles.itemActions}>
-                            {item.type === 'event' && !item.readOnly && (
+                            {item.type === 'event' && !item.readOnly && canManage && (
                               <Button mode="text" onPress={() => handleEditEvent(item)}>
                                 Edit
                               </Button>
                             )}
 
-                            {item.type === 'event' && !item.readOnly && (
+                            {item.type === 'event' && !item.readOnly && canManage && (
                               <Button
                                 mode="text"
                                 textColor={theme.colors.error}
@@ -873,13 +870,14 @@ export default function SharedCalendarScreen() {
                                       text: 'Delete',
                                       style: 'destructive',
                                       onPress: async () => {
+                                        if (!canManage || !isCurrent()) return;
                                         try {
                                           const baseId = getBaseItemId(item);
                                           if (!baseId) return;
                                           await withCalendarRequestBudget((signal) => deleteCalendarEvent(baseId, { signal }));
-                                          void loadFeed();
+                                          if (isCurrent()) void loadFeed();
                                         } catch {
-                                          // ignore
+                                          if (isCurrent()) setError('This calendar change could not be saved. Please retry.');
                                         }
                                       },
                                     },
@@ -890,13 +888,13 @@ export default function SharedCalendarScreen() {
                               </Button>
                             )}
 
-                            {item.type === 'note' && (
+                            {item.type === 'note' && canWriteNotes && (
                               <Button mode="text" onPress={() => handleEditNote(item)}>
                                 Edit
                               </Button>
                             )}
 
-                            {item.type === 'note' && (
+                            {item.type === 'note' && canWriteNotes && (
                               <Button
                                 mode="text"
                                 textColor={theme.colors.error}
@@ -907,13 +905,14 @@ export default function SharedCalendarScreen() {
                                       text: 'Delete',
                                       style: 'destructive',
                                       onPress: async () => {
+                                        if (!canWriteNotes || !isCurrent()) return;
                                         try {
                                           const baseId = getBaseItemId(item);
                                           if (!baseId) return;
                                           await withCalendarRequestBudget((signal) => deleteWorkNote(baseId, { signal }));
-                                          void loadFeed();
+                                          if (isCurrent()) void loadFeed();
                                         } catch {
-                                          // ignore
+                                          if (isCurrent()) setError('This calendar change could not be saved. Please retry.');
                                         }
                                       },
                                     },
@@ -924,11 +923,12 @@ export default function SharedCalendarScreen() {
                               </Button>
                             )}
 
-                            {item.type === 'note' && item.status && (
+                            {item.type === 'note' && item.status && canWriteNotes && (
                               <Button
                                 mode="outlined"
                                 onPress={async () => {
                                   try {
+                                    if (!canWriteNotes || !isCurrent()) return;
                                     const action = item.status === 'DONE' ? 'mark_open' : 'mark_done';
                                     const baseId = getBaseItemId(item);
                                     if (!baseId) return;
@@ -939,9 +939,9 @@ export default function SharedCalendarScreen() {
                                       { occurrence_date: occurrenceDate },
                                       { signal }
                                     ));
-                                    void loadFeed();
+                                    if (isCurrent()) void loadFeed();
                                   } catch {
-                                    // ignore
+                                    if (isCurrent()) setError('This calendar change could not be saved. Please retry.');
                                   }
                                 }}
                               >
@@ -961,7 +961,7 @@ export default function SharedCalendarScreen() {
         </View>
       </ScrollView>
       <Portal>
-        <Dialog visible={eventModalOpen} onDismiss={() => setEventModalOpen(false)} style={styles.dialog}>
+        <Dialog visible={eventModalOpen && canManage} onDismiss={() => setEventModalOpen(false)} style={styles.dialog}>
           <Dialog.Title>{editingEventId ? 'Update Event' : 'Create Event'}</Dialog.Title>
           <Dialog.ScrollArea style={styles.dialogScroll}>
             <ScrollView>
@@ -1090,7 +1090,7 @@ export default function SharedCalendarScreen() {
           </Dialog.Actions>
         </Dialog>
 
-        <Dialog visible={noteModalOpen} onDismiss={() => setNoteModalOpen(false)} style={styles.dialog}>
+        <Dialog visible={noteModalOpen && canWriteNotes} onDismiss={() => setNoteModalOpen(false)} style={styles.dialog}>
           <Dialog.Title>{editingNoteId ? 'Update Work Note' : 'Create Work Note'}</Dialog.Title>
           <Dialog.ScrollArea style={styles.dialogScroll}>
             <ScrollView>

@@ -36,8 +36,9 @@ async function setupCalendar(page, { feedEvents = [], feedNotes = [], onPostEven
     const path = url.pathname;
     const method = req.method();
 
-    if (path.includes('/my-memberships/')) {
-      return json(route, [membership]);
+    if (path.includes('/calendar-scope/')) {
+      return json(route, [{ id: 101, pharmacy_id: 101, name: membership.pharmacyName, timezone: 'Australia/Brisbane',
+        can_manage: true, can_write_notes: true, can_daily_overview: true, working_dates: null }]);
     }
     if (path.includes('membership') || path.includes('/members')) {
       return json(route, [staffMember]);
