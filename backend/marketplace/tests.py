@@ -1,4 +1,5 @@
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.core.cache import cache
 from django.db import close_old_connections, connection
 from queue import Queue
 from threading import Barrier, BrokenBarrierError, Thread
@@ -170,6 +171,10 @@ class MarketplaceTestCase(TestCase):
         self.assertTrue(response.data["can_trade_for_pharmacy"])
 
     def setUp(self):
+        # Database rollback reuses SQLite IDs; throttle history belongs to this
+        # test's user, not an unrelated user with the same ID in a previous case.
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.user = User.objects.create_user(email="owner@example.test", password="secret", role="OWNER", is_active=True, is_otp_verified=True, mobile_number="0400000000", is_mobile_verified=True)
         self.owner = OwnerOnboarding.objects.create(user=self.user, phone_number="0400000000", role="PHARMACIST", verified=True, ahpra_verified=True)
         self.pharmacy = Pharmacy.objects.create(name="Private Pharmacy Name", owner=self.owner, verified=True, suburb="Brisbane", state="QLD")
@@ -182,6 +187,21 @@ class MarketplaceTestCase(TestCase):
         ListingAudiencePolicy.objects.create(listing=listing, allowed_buyer_roles=["OWNER"], current_circle="PLATFORM")
         ListingDeliveryTerms.objects.create(listing=listing, method="POSTAGE", postage_payer="BUYER", postage_organiser="SELLER", quote_required=True)
         return listing
+
+    @override_settings(MARKETPLACE_CONTACT_ENABLED=True)
+    def test_enquiry_limit_remains_twenty_requests_per_hour_within_one_case(self):
+        listing = self.listing()
+        buyer, pharmacy = self.enquiry_buyer()
+        client = APIClient()
+        client.force_authenticate(buyer)
+        path = f"/api/v1/marketplace/listings/{listing.pk}/enquiries/"
+        payload = {"buying_pharmacy": pharmacy.pk, "client_request_id": str(uuid.uuid4())}
+        for request_number in range(20):
+            response = client.post(path, payload, format="json")
+            self.assertEqual(response.status_code, 201 if request_number == 0 else 200, response.data)
+        throttled = client.post(path, payload, format="json")
+        self.assertEqual(throttled.status_code, 429, throttled.data)
+        self.assertGreater(int(throttled["Retry-After"]), 0)
 
     @override_settings(MARKETPLACE_READ_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True)
     def test_private_discovery_and_inactive_categories_are_not_public_or_contactable(self):

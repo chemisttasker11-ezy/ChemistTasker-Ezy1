@@ -22,6 +22,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.core.cache import cache
 from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
@@ -68,6 +69,10 @@ class ReplayFixture:
 
     def setUp(self):
         super().setUp()
+        # SQLite rolls back user IDs between cases, but the scoped throttle cache
+        # survives that rollback. Each case starts with its own request history.
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.tom, self.tom_profile, self.tom_site = self.verified_owner('tom')
         self.nadia, self.nadia_profile, self.nadia_site = self.verified_owner('nadia')
         self.category = MarketplaceCategory.objects.create(
