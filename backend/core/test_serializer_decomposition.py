@@ -122,6 +122,25 @@ class SerializerDecompositionContracts(SimpleTestCase):
                         "validators": ["MaxLengthValidator", "ProhibitNullCharactersValidator",
                                        "ProhibitSurrogateCharactersValidator"],
                     })
+                # GM-08-Q09 exposes the optional roster plan read-only through
+                # each existing slot projection. Pin every nested extension;
+                # keep the original hashes and all legacy write fields intact.
+                planned_break_paths = {
+                    "shifts.ShiftSlotSerializer": ("fields",),
+                    "shifts.OpenShiftSerializer": ("fields", "slots", "child", "fields"),
+                    "shifts.ShiftCounterOfferSerializer": ("fields", "slots", "child", "fields", "slot", "fields"),
+                    "shifts.ShiftCounterOfferSlotSerializer": ("fields", "slot", "fields"),
+                    "shifts.ShiftOfferSerializer": ("fields", "slot_detail", "fields"),
+                }
+                if qualified in planned_break_paths:
+                    slot_fields = actual
+                    for key in planned_break_paths[qualified]:
+                        slot_fields = slot_fields[key]
+                    self.assertEqual(slot_fields.pop("planned_breaks", None), {
+                        "required": False, "read_only": True, "write_only": False,
+                        "allow_null": False, "type": "JSONField", "source": "planned_breaks",
+                        "validators": [], "default": "empty",
+                    })
                 self.assertEqual(sorted(actual["fields"]), contract["fields"])
                 digest = hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
                 self.assertEqual(digest, contract["sha256"], "Review any intentional field-contract change explicitly.")

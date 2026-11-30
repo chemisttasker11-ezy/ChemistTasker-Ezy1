@@ -1,3 +1,4 @@
+import PlannedBreakSummary from './PlannedBreakSummary';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   Alert,
@@ -201,7 +202,9 @@ function TimesheetDetailContent({
   const totals: Array<[string, number | null]> = data ? [
     ['Worked', data.worked_minutes],
     ['Rostered', data.rostered_minutes],
-    ['Planned breaks', data.planned_break_minutes],
+    ['Planned paid breaks', data.planned_paid_break_minutes ?? 0],
+    ['Planned unpaid breaks', data.planned_unpaid_break_minutes ?? data.planned_break_minutes],
+    ['Recorded paid breaks', data.recorded_paid_break_minutes ?? 0],
     ['Contracted', data.contracted_minutes],
     ['Approved leave', data.approved_leave_minutes],
     ['Reviewed', data.reviewed_minutes],
@@ -286,8 +289,11 @@ function TimesheetDetailContent({
                         <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>Rostered</Typography>
                         <Typography variant="body2" color="text.secondary">Start</Typography><Typography variant="body2">{clock(day.actual_start, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_start, timeZone)}</Typography>
                         <Typography variant="body2" color="text.secondary">Finish</Typography><Typography variant="body2">{clock(day.actual_end, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_end, timeZone)}</Typography>
-                        <Typography variant="body2" color="text.secondary">Break</Typography><Typography variant="body2">{day.recorded_break_minutes} min</Typography><Typography variant="body2">{day.planned_break_minutes} min</Typography>
+                        <Typography variant="body2" color="text.secondary">Break</Typography><Typography variant="body2">{day.recorded_break_minutes} min</Typography><Typography variant="body2">{day.planned_total_break_minutes ?? day.planned_break_minutes} min</Typography>
                       </Box>
+                      <Typography variant="body2" sx={{ mt: 1 }}>Recorded: {day.recorded_paid_break_minutes ?? 0} min paid (included in worked time) · {day.recorded_unpaid_break_minutes ?? day.recorded_break_minutes} min unpaid.</Typography>
+                      {Boolean(day.recorded_legacy_break_minutes) && <Typography variant="body2" color="text.secondary">{day.recorded_legacy_break_minutes} min has no recorded type; its existing unpaid calculation is retained.</Typography>}
+                      <PlannedBreakSummary value={day.planned_breaks} legacyUnpaidMinutes={day.planned_break_minutes} />
                       {day.clock_out_note && <Typography variant="body2" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>Clock-out note: {day.clock_out_note}</Typography>}
                       {([['Start', day.start_variance_minutes], ['Finish', day.finish_variance_minutes]] as const).map(([label, minutes]) =>
                         typeof minutes === 'number' && Math.abs(minutes) > 15 ?

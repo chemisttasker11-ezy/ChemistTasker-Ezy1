@@ -176,7 +176,9 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           <View style={styles.metrics}>
             {([
               ['Worked', data.worked_minutes], ['Rostered', data.rostered_minutes],
-              ['Planned breaks', data.planned_break_minutes], ['Contracted', data.contracted_minutes],
+              ['Planned paid breaks', data.planned_paid_break_minutes ?? 0],
+              ['Planned unpaid breaks', data.planned_unpaid_break_minutes ?? data.planned_break_minutes],
+              ['Recorded paid breaks', data.recorded_paid_break_minutes ?? 0], ['Contracted', data.contracted_minutes],
               ['Approved leave', data.approved_leave_minutes], ['Reviewed', data.reviewed_minutes],
             ] as const).map(([label, amount]) => <View key={label} style={styles.metric}><Text style={styles.small}>{label}</Text><Text style={styles.metricValue}>{formatTimesheetMinutes(amount)}</Text></View>)}
           </View>
@@ -191,7 +193,10 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
               <View style={styles.compare}><Text style={styles.small}> </Text><Text style={styles.columnTitle}>Actual</Text><Text style={styles.columnTitle}>Rostered</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Start</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_start, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_start, timeZone)}</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Finish</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_end, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_end, timeZone)}</Text></View>
-              <View style={styles.compare}><Text style={styles.small}>Break</Text><Text style={styles.value}>{day.recorded_break_minutes} min</Text><Text style={styles.value}>{day.planned_break_minutes} min</Text></View>
+              <View style={styles.compare}><Text style={styles.small}>Break</Text><Text style={styles.value}>{day.recorded_break_minutes} min</Text><Text style={styles.value}>{day.planned_total_break_minutes ?? day.planned_break_minutes} min</Text></View>
+              <Text style={styles.small}>Recorded: {day.recorded_paid_break_minutes ?? 0} min paid (included in worked time) · {day.recorded_unpaid_break_minutes ?? day.recorded_break_minutes} min unpaid.</Text>
+              {day.recorded_legacy_break_minutes ? <Text style={styles.small}>{day.recorded_legacy_break_minutes} min has no recorded type; its existing unpaid calculation is retained.</Text> : null}
+              {day.planned_breaks?.map((row,index)=><Text key={index} style={styles.small}>Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time}</Text>)}
               {day.clock_out_note ? <Text style={styles.value}>Clock-out note: {day.clock_out_note}</Text> : null}
               {([['Start', day.start_variance_minutes], ['Finish', day.finish_variance_minutes]] as const).map(([label, minutes]) =>
                 typeof minutes === 'number' && Math.abs(minutes) > 15 ? <Text key={label} style={styles.warningText}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Text> : null)}

@@ -1,3 +1,6 @@
+import PlannedBreakEditor from '../../features/workforce/PlannedBreakEditor';
+import PlannedBreakSummary from '../../features/workforce/PlannedBreakSummary';
+import type { PlannedRosterBreak, PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import React, { useState, useMemo } from 'react';
 import {
   Alert,
@@ -101,6 +104,11 @@ export default function RosterGridViews({
   const [moveDayModalOpen, setMoveDayModalOpen] = useState(false);
   const [targetDayDate, setTargetDayDate] = useState<string>('');
 
+  const [quickAddBreaks, setQuickAddBreaks] = useState<PlannedRosterBreak[]>([]);
+  const [breakEditorOpen, setBreakEditorOpen] = useState(false);
+  const [breakEditPlan, setBreakEditPlan] = useState<PlannedRosterBreak[]>([]);
+  const [breakEditLegacy, setBreakEditLegacy] = useState(0);
+  const [breakEditDirty, setBreakEditDirty] = useState(false);
   const [quickAddModalOpen, setQuickAddModalOpen] = useState(false);
   const [quickAddWorkerId, setQuickAddWorkerId] = useState<number | ''>('');
   const [quickAddDate, setQuickAddDate] = useState<string>('');
@@ -269,6 +277,7 @@ export default function RosterGridViews({
             date: quickAddDate,
             start_time: quickAddStartTime,
             end_time: quickAddEndTime,
+            planned_breaks: quickAddBreaks.map(({kind,minutes,startTime}) => ({kind,minutes,start_time:startTime})),
             role: quickAddRole,
             user_id: quickAddWorkerId || undefined,
           },
@@ -356,6 +365,29 @@ export default function RosterGridViews({
     handleCloseMenu();
   };
 
+  const openBreakEditor = () => {
+    if (!activeShift || !canEditSlot(activeShift.slotId)) return;
+    const item = staffViewData.flatMap(staff => staff.shifts).find(shift => shift.slot_id === activeShift.slotId)
+      ?? vacantSlots.find(slot => slot.slot_id === activeShift.slotId);
+    setBreakEditPlan((item?.planned_breaks ?? []).map((row: PlannedRosterBreakApi) => ({kind:row.kind,minutes:row.minutes,startTime:row.start_time})));
+    setBreakEditLegacy(item?.planned_break_minutes ?? 0);
+    setBreakEditDirty(false);
+    setBreakEditorOpen(true);
+    handleCloseMenu();
+  };
+  const saveBreakPlan = async () => {
+    if (!activeShift || !canEditSlot(activeShift.slotId) || isActionLoading || !breakEditDirty) return;
+    setIsActionLoading(true);
+    try {
+      await rosterV2.bulkEdit(await ensureDraftPeriod(), [{action:'update_slot_times',slot_id:activeShift.slotId,
+        start_time:activeShift.startTime,end_time:activeShift.endTime,
+        planned_breaks:breakEditPlan.map(({kind,minutes,startTime})=>({kind,minutes,start_time:startTime})),
+        planned_break_minutes:breakEditPlan.filter(row=>row.kind==='UNPAID').reduce((sum,row)=>sum+row.minutes,0)}]);
+      setBreakEditorOpen(false); setFeedback({type:'success',text:'Planned breaks saved. Publish the roster to share this plan.'}); onRosterUpdated?.();
+    } catch (error: any) { setFeedback({type:'error',text:error?.message || 'Unable to save planned breaks.'}); }
+    finally { setIsActionLoading(false); }
+  };
+
   const handleConfirmReassign = async () => {
     if (!activeShift) return;
     await executeMoveShift(
@@ -379,6 +411,7 @@ export default function RosterGridViews({
   };
 
   const openQuickAdd = (date: string, workerId?: number, defaultRole?: string) => {
+    setQuickAddBreaks([]);
     setQuickAddDate(date);
     setQuickAddWorkerId(workerId || '');
     setQuickAddRole(defaultRole || 'PHARMACIST');
@@ -544,6 +577,7 @@ export default function RosterGridViews({
                         <Box sx={{ minWidth: 0 }}>
                           <Typography sx={{ color: '#7B4800', fontWeight: 800, fontSize: 13.5 }}>{(slot.role_needed || 'Team member').replaceAll('_', ' ')} · Unassigned</Typography>
                           <Typography sx={{ color: '#445474', fontSize: 13 }}>{String(slot.start_time || '').slice(0, 5)} – {String(slot.end_time || '').slice(0, 5)}</Typography>
+                          <PlannedBreakSummary value={slot.planned_breaks} legacyUnpaidMinutes={slot.planned_break_minutes} />
                         </Box>
                         <Button size="small" disabled={!canEditSlot(slot.slot_id)}
                           onClick={(event) => handleOpenMenu(event, {
@@ -562,6 +596,7 @@ export default function RosterGridViews({
                           <Typography sx={{ color: '#445474', fontSize: 12.5 }}>
                             {(shift.role || 'Staff').replaceAll('_', ' ')} · {shift.start_time.slice(0, 5)} – {shift.end_time.slice(0, 5)} · {shift.hours.toFixed(1)}h
                           </Typography>
+                          <PlannedBreakSummary value={shift.planned_breaks} legacyUnpaidMinutes={shift.planned_break_minutes} />
                         </Box>
                         {canEditSlot(shift.slot_id) ? (
                           <Button size="small" onClick={(event) => handleOpenMenu(event, {
@@ -855,6 +890,7 @@ export default function RosterGridViews({
                               >
                                 {timeStr}
                               </Typography>
+                              <PlannedBreakSummary value={slot.planned_breaks} legacyUnpaidMinutes={slot.planned_break_minutes} />
 
                               {/* Quick Assign Dropdown Action */}
                               <Button
@@ -1127,6 +1163,7 @@ export default function RosterGridViews({
                                     >
                                       {timeStr}
                                     </Typography>
+                                    <PlannedBreakSummary value={shift.planned_breaks} legacyUnpaidMinutes={shift.planned_break_minutes} />
 
                                     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.25 }}>
                                       <Typography variant="caption" sx={{ fontSize: 10, color: BRAND_COLORS.body, fontWeight: 600 }}>
@@ -1190,6 +1227,7 @@ export default function RosterGridViews({
       {/* DROPDOWN MENU: Reassign / Move / Delete Options */}
       {/* =================================================================== */}
       <Menu anchorEl={menuAnchorEl} open={Boolean(menuAnchorEl)} onClose={handleCloseMenu} elevation={4}>
+        <MenuItem onClick={openBreakEditor}><ListItemText primary="Edit planned breaks..." secondary="Paid 10 min or unpaid 30 min with a scheduled start" /></MenuItem>
         <MenuItem onClick={openReassignDialog}>
           <ListItemIcon>
             <SwapHorizIcon fontSize="small" sx={{ color: BRAND_COLORS.purple }} />
@@ -1368,6 +1406,7 @@ export default function RosterGridViews({
                 fullWidth
               />
             </Stack>
+            <PlannedBreakEditor value={quickAddBreaks} onChange={setQuickAddBreaks} disabled={isActionLoading} />
           </Stack>
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
@@ -1383,6 +1422,12 @@ export default function RosterGridViews({
         </DialogActions>
       </Dialog>
 
+      <Dialog open={breakEditorOpen} onClose={() => !isActionLoading && setBreakEditorOpen(false)} maxWidth="sm" fullWidth>
+        <DialogTitle>Planned breaks</DialogTitle><DialogContent>
+          <PlannedBreakEditor value={breakEditPlan} onChange={value => { setBreakEditPlan(value); setBreakEditDirty(true); }} legacyUnpaidMinutes={breakEditLegacy} disabled={isActionLoading} />
+        </DialogContent><DialogActions><Button disabled={isActionLoading} onClick={()=>setBreakEditorOpen(false)}>Cancel</Button>
+          <Button disabled={isActionLoading || !breakEditDirty || breakEditPlan.some(row=>!row.startTime)} onClick={()=>void saveBreakPlan()}>Save planned breaks</Button></DialogActions>
+      </Dialog>
       {/* Snackbar Feedback */}
       {feedback && (
         <Snackbar

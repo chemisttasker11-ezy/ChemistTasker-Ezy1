@@ -669,7 +669,22 @@ export interface ShiftPayBandsApi {
     super_percent?: string | null;
 }
 
+/** Optional pharmacy-local roster plan; recorded attendance is separate evidence. */
+export interface PlannedRosterBreakApi {
+    kind: 'PAID' | 'UNPAID';
+    minutes: 10 | 30;
+    start_time: string;
+    start_at?: string;
+    end_at?: string;
+    timezone?: string;
+    source?: 'ROSTER_PLAN';
+    slot_id?: number | null;
+}
+export type PlannedRosterBreak = CamelCasedPropertiesDeep<PlannedRosterBreakApi>;
+
 export interface ShiftSlotApi {
+    planned_breaks?: PlannedRosterBreakApi[];
+    planned_break_minutes?: number;
     id: number;
     date: string;
     start_time: string;
@@ -1469,6 +1484,8 @@ export interface RosterUserDetailApi {
 export type RosterUserDetail = CamelCasedPropertiesDeep<RosterUserDetailApi>;
 
 export interface RosterSlotDetailApi {
+    planned_breaks?: PlannedRosterBreakApi[];
+    planned_break_minutes?: number;
     id: number;
     date: string;
     start_time: string;

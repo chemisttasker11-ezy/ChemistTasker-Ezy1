@@ -358,7 +358,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
   const [scanLocked,setScanLocked]=useState(false);
   const [permission,requestPermission]=useCameraPermissions();
   const active=Boolean(status?.has_active_session);
-  const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions)=>{
+  const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions,breakKind?:'PAID'|'UNPAID')=>{
     if(!alive.current||clockBusy.current) return;
     if(confirmation?.observed_session_id!=null&&sessionRef.current!=null
       &&confirmation.observed_session_id!==sessionRef.current){
@@ -373,7 +373,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
     try{
       if(kind==='in') await attendance.clockIn(token, confirmation);
       if(kind==='out') await attendance.clockOut(token, clockOptions);
-      if(kind==='break-start') await attendance.breakStart();
+      if(kind==='break-start') await attendance.breakStart(breakKind);
       if(kind==='break-end') await attendance.breakEnd();
       if(!alive.current) return;
       if(kind==='out') setClockOutNote('');
@@ -490,7 +490,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
 
     {active?<Section title="Breaks" description="Break actions use your current attendance session and do not need another scan.">
       <ActionButtons>
-        {!status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start')}>Start break</Button>:null}
+        {!status?.is_on_break?<><Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'PAID')}>Paid break (10 min)</Button><Button mode="outlined" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'UNPAID')}>Unpaid break (30 min)</Button></>:null}
         {status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-end')}>End break</Button>:null}
       </ActionButtons>
     </Section>:null}
@@ -546,7 +546,7 @@ function ReviewDetail({screen,row,timeline,loading,error,onReload}:{screen:Atten
         {row.source_pharmacy_name?<DataRow title="Home pharmacy" subtitle={row.source_pharmacy_name}/>:null}
       </Section>
       <Section title="Session chronology">
-        {events.length?events.map((ev:any,index:number)=><DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')} subtitle={`${dateLabel(ev.effective_timestamp||ev.original_timestamp)}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
+        {events.length?events.map((ev:any,index:number)=><DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')+(ev.event_type==='BREAK_START'?' · '+(ev.break_kind==='PAID'?'Paid':ev.break_kind==='UNPAID'?'Unpaid':'Legacy untyped'):'')} subtitle={`${dateLabel(ev.effective_timestamp||ev.original_timestamp)}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
       </Section>
       {screen==='review-decision'?<>
         <Field label="Manager note / rejection reason" value={reason} multiline onChangeText={setReason}/>

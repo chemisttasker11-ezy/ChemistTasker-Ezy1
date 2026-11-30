@@ -50,7 +50,7 @@ export const attendance = {
                 terms_version: payload.termsVersion,
             },
         }),
-    breakStart: () => operationalRequest<AttendanceBreakResult>(API_ENDPOINTS.attendance.workerBreakStart, { method: 'POST', body: {} }),
+    breakStart: (breakKind?: 'PAID' | 'UNPAID') => operationalRequest<AttendanceBreakResult>(API_ENDPOINTS.attendance.workerBreakStart, { method: 'POST', body: breakKind ? { break_kind: breakKind } : {} }),
     breakEnd: () => operationalRequest<AttendanceBreakResult>(API_ENDPOINTS.attendance.workerBreakEnd, { method: 'POST', body: {} }),
     clockOut: (qrToken: string, options?: boolean | AttendanceClockOptions) => {
         const opts = typeof options === 'boolean' ? { confirm_opposite: options } : (options || {});

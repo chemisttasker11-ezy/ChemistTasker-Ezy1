@@ -333,7 +333,7 @@ def _published_period_for_slot(slot):
 def _assert_roster_slot_mutable(slot):
     if slot.pk and ShiftSlotAssignment.objects.filter(slot_id=slot.pk, cover_released_at__isnull=False).exists():
         frozen = ('shift_id', 'date', 'start_time', 'end_time', 'is_recurring',
-                  'recurring_days', 'recurring_end_date', 'planned_break_minutes')
+                  'recurring_days', 'recurring_end_date', 'planned_break_minutes', 'planned_breaks')
         previous = ShiftSlot.objects.filter(pk=slot.pk).values(*frozen).first()
         if previous and any(previous[field] != getattr(slot, field) for field in frozen):
             raise ValidationError("This slot retains cover history. Its original date and times cannot be rewritten.")
@@ -401,6 +401,8 @@ class ShiftSlot(models.Model):
         help_text="Explicit ownership of a roster slot, retained when it is vacant.",
     )
     planned_break_minutes = models.PositiveSmallIntegerField(default=0)
+    planned_breaks = models.JSONField(blank=True, default=list,
+        help_text='Optional scheduled PAID 10-minute and UNPAID 30-minute roster breaks. Separate from recorded attendance.')
     unpublished_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -436,6 +438,11 @@ class ShiftSlot(models.Model):
         - recurring_end_date: Required for recurring slots, must be after start date.
         - For non-recurring, recurring_days must be empty.
         """
+        from shifts.breaks import normalise_planned_breaks, planned_break_summary
+        self.planned_breaks = normalise_planned_breaks(self.planned_breaks, self.start_time, self.end_time)
+        if self.planned_breaks:
+            self.planned_break_minutes = sum(row['minutes'] for row in self.planned_breaks if row['kind'] == 'UNPAID')
+            planned_break_summary(self)
         if self.planned_break_minutes:
             from datetime import datetime, timedelta
             start = datetime.combine(self.date, self.start_time)

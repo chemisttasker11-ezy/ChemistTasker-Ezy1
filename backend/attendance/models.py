@@ -359,6 +359,10 @@ class AttendanceEvent(models.Model):
         BREAK_START = "BREAK_START", "Break Start"
         BREAK_END = "BREAK_END", "Break End"
 
+    class BreakKind(models.TextChoices):
+        PAID = "PAID", "Paid break"
+        UNPAID = "UNPAID", "Unpaid break"
+
     class Source(models.TextChoices):
         QR_KIOSK = "QR_KIOSK", "QR Kiosk"
         MOBILE_QR = "MOBILE_QR", "Mobile QR"
@@ -392,6 +396,8 @@ class AttendanceEvent(models.Model):
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     request_id = models.UUIDField(null=True, blank=True, db_index=True)
     clock_out_note = models.TextField(blank=True, default="", max_length=1000)
+    break_kind = models.CharField(max_length=6, choices=BreakKind.choices, blank=True, default="",
+        help_text="Explicit worker choice on BREAK_START. Blank preserves legacy unpaid calculation.")
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     objects = ImmutableAttendanceQuerySet.as_manager()

@@ -146,7 +146,12 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
 
     rostered_minutes = sum(r["minutes"] for r in roster_rows)
     planned_break_minutes = sum(r["planned_break_minutes"] for r in roster_rows)
-    worked_minutes = sum(s["minutes"] for s in segments if s["segment_type"] == "WORK")
+    actual_work_minutes = sum(s["minutes"] for s in segments if s["segment_type"] == "WORK")
+    recorded_paid_break_minutes = sum(s["minutes"] for s in segments
+        if s["segment_type"] == "BREAK" and s["metadata"].get("break_kind") == "PAID")
+    recorded_unpaid_break_minutes = sum(s["minutes"] for s in segments
+        if s["segment_type"] == "BREAK" and s["metadata"].get("break_kind") != "PAID")
+    worked_minutes = actual_work_minutes + recorded_paid_break_minutes
     contracted_minutes = _contracted_minutes(membership, period)
 
     source_payload = {
@@ -168,6 +173,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
                         "effective_timestamp": _serialize_dt(ev["effective_timestamp"]),
                         "correction_id": ev["correction_id"],
                         **({"clock_out_note": ev["clock_out_note"]} if ev["clock_out_note"] else {}),
+                        **({"break_kind": ev["break_kind"]} if ev.get("break_kind") else {}),
                     } for ev in row["timeline"]
                 ],
             } for row in session_rows
@@ -190,6 +196,12 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "totals": {
             "rostered_minutes": rostered_minutes,
             "planned_break_minutes": planned_break_minutes,
+            "planned_paid_break_minutes": sum(r["planned_paid_break_minutes"] for r in roster_rows),
+            "planned_unpaid_break_minutes": planned_break_minutes,
+            "planned_total_break_minutes": sum(r["planned_total_break_minutes"] for r in roster_rows),
+            "actual_work_minutes": actual_work_minutes,
+            "recorded_paid_break_minutes": recorded_paid_break_minutes,
+            "recorded_unpaid_break_minutes": recorded_unpaid_break_minutes,
             "contracted_minutes": contracted_minutes,
             "worked_minutes": worked_minutes,
             "approved_leave_minutes": leave_minutes,

@@ -1,3 +1,4 @@
+import type { PlannedRosterBreakApi } from '../types';
 export const WORKFORCE_LEAVE_TYPES = [
   'SICK',
   'ANNUAL',
@@ -103,6 +104,14 @@ export interface WorkforceTimesheetRow {
   revision_number: number | null;
   rostered_minutes: number;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
+  actual_work_minutes?: number;
+  recorded_paid_break_minutes?: number;
+  recorded_unpaid_break_minutes?: number;
+  recorded_legacy_break_minutes?: number;
   contracted_minutes: number | null;
   worked_minutes: number;
   approved_leave_minutes: number;
@@ -135,6 +144,14 @@ export interface WorkforceTimesheetDay {
   rostered_start: string | null;
   rostered_end: string | null;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
+  actual_work_minutes?: number;
+  recorded_paid_break_minutes?: number;
+  recorded_unpaid_break_minutes?: number;
+  recorded_legacy_break_minutes?: number;
   employment_engagement_public_id: string | null;
   clock_out_note?: string;
   start_variance_minutes?: number | null;

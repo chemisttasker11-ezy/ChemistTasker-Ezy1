@@ -1,3 +1,4 @@
+import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import React, { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -9,6 +10,8 @@ import { isPendingPublishedRoster } from '@/features/parity/PublishedRosterNotic
 import { colors, radius, space, touch } from '@/constants/tokens';
 
 type PublishedShift = {
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_break_minutes?: number;
   assignment_id: number;
   period_id: number | null;
   pharmacy_name: string;
@@ -91,6 +94,8 @@ export default function WorkerPublishedRosterScreen() {
               <Chip compact style={shift.is_acknowledged ? styles.acknowledged : styles.awaiting}>{shift.is_acknowledged ? 'Acknowledged' : 'Not acknowledged'}</Chip>
             </View>
             <Text style={styles.shift}>{shift.slot_date} · {String(shift.start_time || '').slice(0,5)}–{String(shift.end_time || '').slice(0,5)}</Text>
+            {shift.planned_breaks?.map((row,index)=><Text key={index} style={styles.subtext}>Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time} (pharmacy local time)</Text>)}
+            {!shift.planned_breaks?.length && shift.planned_break_minutes ? <Text style={styles.subtext}>Planned unpaid break: {shift.planned_break_minutes} min (time not scheduled)</Text> : null}
             <Text style={styles.subtext}>{String(shift.role || '').replace(/_/g, ' ')}</Text>
             {showAction ? <Button mode="contained" disabled={busyPeriod !== null || loading} loading={busyPeriod === period} onPress={() => void acknowledge(period)} contentStyle={styles.action}>Acknowledge this week</Button> : null}
           </Card.Content>

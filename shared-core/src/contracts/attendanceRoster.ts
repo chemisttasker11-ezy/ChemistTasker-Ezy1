@@ -1,3 +1,4 @@
+import type { PlannedRosterBreakApi } from '../types';
 import type { JsonValue } from './publicContent';
 import type { MemberRemovalAssignment } from './workforce';
 
@@ -43,6 +44,7 @@ export interface AttendanceConfirmRequiredResponse {
 }
 
 export interface AttendanceBreakResult {
+  break_kind?: 'PAID' | 'UNPAID' | '';
   status: 'ON_BREAK' | 'WORKING';
   event_id: number;
   started_at?: string;
@@ -71,6 +73,7 @@ export interface PendingAttendance {
 }
 
 export interface AttendanceTimelineEvent {
+  break_kind?: 'PAID' | 'UNPAID' | '';
   source?: string;
   manager_entry_reason?: string | null;
   manager_entry_by_id?: number | null;
@@ -105,6 +108,10 @@ export interface RosterGridSlot {
   role_needed: string;
   editable: boolean;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
   is_unpublished: boolean;
 }
 export interface RosterGridAssignment extends RosterGridSlot {
@@ -123,6 +130,10 @@ export interface RosterStaffShift {
   hours: number;
   editable: boolean;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
   role: string;
   is_unpublished: boolean;
 }
@@ -139,6 +150,10 @@ export interface RosterStackedSlot {
   slot_id: number;
   editable: boolean;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
   assignment_id?: number;
   worker_id?: number;
   worker_name?: string;
@@ -209,6 +224,7 @@ export interface RosterAudit {
 
 
 export interface PendingKioskReview {
+  break_kind?: 'PAID' | 'UNPAID' | '';
   event_id: string;
   employee_id: number;
   worker_name: string;

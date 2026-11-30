@@ -230,6 +230,7 @@ def _slot_audit_snapshot(slot):
         "end_time": str(slot.end_time),
         "roster_period_id": slot.roster_period_id,
         "planned_break_minutes": slot.planned_break_minutes,
+        "planned_breaks": slot.planned_breaks,
         "role_needed": slot.shift.role_needed,
     }
 

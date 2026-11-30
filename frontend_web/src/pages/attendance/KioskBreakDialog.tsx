@@ -111,9 +111,9 @@ export default function KioskBreakDialog({
             <Box>
               <Typography variant="h6" fontWeight={700} sx={{ color: "white" }}>
                 {breakActionType === "LUNCH_30"
-                  ? "Start Lunch Break (30 Mins)"
+                  ? "Start Unpaid Lunch Break (30 Mins)"
                   : breakActionType === "TEA_10"
-                  ? "Start Tea Break (10 Mins)"
+                  ? "Start Paid Tea Break (10 Mins)"
                   : "End Break & Resume Shift"}
               </Typography>
               <Typography variant="caption" sx={{ color: "#94a3b8" }}>
@@ -147,7 +147,7 @@ export default function KioskBreakDialog({
                   "&:hover": { bgcolor: breakActionType === "LUNCH_30" ? "#d97706" : "rgba(245, 158, 11, 0.1)" },
                 }}
               >
-                Lunch (30m)
+                Unpaid Lunch (30m)
               </Button>
             </Grid>
             <Grid size={{ xs: 4 }}>
@@ -171,7 +171,7 @@ export default function KioskBreakDialog({
                   "&:hover": { bgcolor: breakActionType === "TEA_10" ? "#0891b2" : "rgba(6, 182, 212, 0.1)" },
                 }}
               >
-                Tea Break (10m)
+                Paid Tea Break (10m)
               </Button>
             </Grid>
             <Grid size={{ xs: 4 }}>
@@ -321,8 +321,8 @@ export default function KioskBreakDialog({
                         >
                           {isActionStart
                             ? breakActionType === "LUNCH_30"
-                              ? "Start Lunch"
-                              : "Start Tea"
+                              ? "Start Unpaid Lunch"
+                              : "Start Paid Tea"
                             : "End Break"}
                         </Button>
                       </Stack>
@@ -346,7 +346,7 @@ export default function KioskBreakDialog({
               }}
             >
               <Typography variant="subtitle2" fontWeight={700} sx={{ color: "#38bdf8", mb: 1 }}>
-                Confirm {breakActionType === "LUNCH_30" ? "30 min Lunch Break" : breakActionType === "TEA_10" ? "10 min Tea Break" : "End of Break"} for {selectedStaffForBreak.worker_name}
+                Confirm {breakActionType === "LUNCH_30" ? "30 min Unpaid Lunch Break" : breakActionType === "TEA_10" ? "10 min Paid Tea Break" : "End of Break"} for {selectedStaffForBreak.worker_name}
               </Typography>
 
               {selectedStaffForBreak.has_pin ? (
@@ -512,9 +512,9 @@ export default function KioskBreakDialog({
             ) : breakActionType === "END" ? (
               "Confirm End Break"
             ) : breakActionType === "LUNCH_30" ? (
-              "Confirm Lunch Break (30m)"
+              "Confirm Unpaid Lunch Break (30m)"
             ) : (
-              "Confirm Tea Break (10m)"
+              "Confirm Paid Tea Break (10m)"
             )}
           </Button>
         </DialogActions>

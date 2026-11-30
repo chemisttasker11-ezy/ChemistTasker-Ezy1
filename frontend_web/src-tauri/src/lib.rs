@@ -858,9 +858,13 @@ fn record_attendance_internal(
     shift_id: Option<i64>,
     event_type: String,
     local_request_id: String,
+    break_kind: Option<String>,
 ) -> Result<LocalEventReceipt, String> {
     if !["CLOCK_IN", "CLOCK_OUT", "BREAK_START", "BREAK_END"].contains(&event_type.as_str()) {
         return Err("Unsupported attendance event type".to_string());
+    }
+    if break_kind.as_deref().is_some_and(|kind| event_type != "BREAK_START" || !["PAID", "UNPAID"].contains(&kind)) {
+        return Err("Choose PAID or UNPAID only when starting a break".to_string());
     }
     let worker_state = match event_type.as_str() {
         "CLOCK_IN" => Some((true, false)),
@@ -920,6 +924,7 @@ fn record_attendance_internal(
             serde_json::from_str(&payload_json).map_err(|error| error.to_string())?;
         if original.get("employee_id").and_then(Value::as_i64) != Some(employee_id)
             || original.get("event_type").and_then(Value::as_str) != Some(event_type.as_str())
+            || original.get("break_kind").and_then(Value::as_str) != break_kind.as_deref()
         {
             return Err(
                 "Local request identity conflicts with a different attendance action".to_string(),
@@ -940,7 +945,7 @@ fn record_attendance_internal(
         + 1;
     let previous_hash = config_value(&transaction, "last_event_hash")?.unwrap_or_default();
     let monotonic_elapsed_ms = runtime.boot_started.elapsed().as_millis() as i64;
-    let payload = json!({
+    let mut payload = json!({
         "protocol_version": PROTOCOL_VERSION,
         "event_id": Uuid::new_v4().to_string(),
         "device_id": installation_id,
@@ -954,6 +959,9 @@ fn record_attendance_internal(
         "boot_session_id": runtime.boot_session_id.clone(),
         "previous_event_hash": previous_hash,
     });
+    if let Some(kind) = break_kind {
+        payload["break_kind"] = json!(kind);
+    }
     let canonical = canonical_json(payload.clone())?;
     let event_hash = hex::encode(Sha256::digest(canonical.as_bytes()));
     let signature = BASE64.encode(
@@ -1193,9 +1201,13 @@ fn record_offline_pin_attendance(
     pin: String,
     requested_action: String,
     local_request_id: String,
+    break_kind: Option<String>,
 ) -> Result<OfflinePinReceipt, String> {
     if !["CLOCK_IN", "CLOCK_OUT", "BREAK_START", "BREAK_END"].contains(&requested_action.as_str()) {
         return Err("Choose an attendance action before confirming".to_string());
+    }
+    if break_kind.as_deref().is_some_and(|kind| requested_action != "BREAK_START" || !["PAID", "UNPAID"].contains(&kind)) {
+        return Err("Choose PAID or UNPAID only when starting a break".to_string());
     }
     let connection = open_database(app)?;
     ensure_device_offline_authorized(&connection)?;
@@ -1271,10 +1283,11 @@ fn record_offline_pin_attendance(
         captured_at,
         original_employee,
         original_action,
+        original_payload,
     )) = connection
         .query_row(
             "SELECT e.event_id, e.device_seq, e.event_hash, e.sync_status, e.created_at,
-                        r.employee_id, r.requested_action
+                        r.employee_id, r.requested_action, e.payload_json
                  FROM capture_request r JOIN attendance_event e ON e.event_id = r.event_id
                  WHERE r.request_id = ?1 AND r.status IN ('COMMITTED', 'RECEIPT_CONFIRMED')",
             [&local_request_id],
@@ -1287,13 +1300,16 @@ fn record_offline_pin_attendance(
                     row.get::<_, String>(4)?,
                     row.get::<_, i64>(5)?,
                     row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
                 ))
             },
         )
         .optional()
         .map_err(|error| error.to_string())?
     {
-        if original_employee != credential.0 || original_action != requested_action {
+        let original: Value = serde_json::from_str(&original_payload).map_err(|error| error.to_string())?;
+        if original_employee != credential.0 || original_action != requested_action
+            || original.get("break_kind").and_then(Value::as_str) != break_kind.as_deref() {
             return Err(
                 "Local request identity conflicts with a different attendance action".to_string(),
             );
@@ -1371,6 +1387,7 @@ fn record_offline_pin_attendance(
         None,
         requested_action.clone(),
         local_request_id,
+        break_kind,
     )?;
     Ok(OfflinePinReceipt {
         action: match requested_action.as_str() {
@@ -1396,6 +1413,7 @@ async fn capture_pin_attendance(
     pin: String,
     requested_action: String,
     local_request_id: String,
+    break_kind: Option<String>,
 ) -> Result<OfflinePinReceipt, String> {
     Uuid::parse_str(&local_request_id)
         .map_err(|_| "Local attendance request identity is invalid".to_string())?;
@@ -1408,6 +1426,7 @@ async fn capture_pin_attendance(
             pin.clone(),
             requested_action.clone(),
             local_request_id.clone(),
+            break_kind.clone(),
         )
     };
     match first_attempt {
@@ -1440,6 +1459,7 @@ async fn capture_pin_attendance(
                 pin,
                 requested_action,
                 local_request_id,
+                break_kind,
             )
         }
         Err(error) => Err(error),

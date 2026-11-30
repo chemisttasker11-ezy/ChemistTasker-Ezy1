@@ -79,6 +79,7 @@ class ManagerPendingKioskReviewView(APIView):
                 "employee_id": event.employee_id,
                 "worker_name": worker_name,
                 "event_type": event.event_type,
+                "break_kind": event.canonical_payload.get("break_kind", ""),
                 "device_id": event.device.pk,
                 "device_name": event.device.device_name,
                 "pharmacy_timezone": get_pharmacy_timezone(event.device.pharmacy).key,
@@ -207,6 +208,8 @@ class ManagerDecideKioskReviewView(APIView):
                     live_event = _apply_business_event(
                         device, evidence.employee, evidence.event_type,
                         effective_time, evidence.shift_id,
+                        **({"break_kind": evidence.canonical_payload["break_kind"]}
+                           if "break_kind" in evidence.canonical_payload else {}),
                     )
                 review = KioskAttendanceReview.objects.create(
                     evidence=evidence, manager=request.user, decision=decision,

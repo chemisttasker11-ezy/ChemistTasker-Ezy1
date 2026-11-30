@@ -224,12 +224,24 @@ def decide_amendment(*, offer, actor, assignment_id, version, decision):
     if decision == 'accept':
         terms = proposal['terms']
         _, timing_changes = _validate_new_terms(assignment, terms)
+        retired_plan = None
         if timing_changes:
+            # A posted booking may have originated as an unassigned roster slot.
+            # Its new mutually agreed break duration is authoritative; the old
+            # optional schedule must not silently override or survive changed terms.
+            if assignment.slot.planned_breaks:
+                retired_plan = {'amendment_version': version, 'slot_id': assignment.slot_id,
+                    'date': str(assignment.slot_date or assignment.slot.date),
+                    'start_time': str(assignment.slot.start_time), 'end_time': str(assignment.slot.end_time),
+                    'planned_breaks': assignment.slot.planned_breaks,
+                    'planned_break_minutes': assignment.slot.planned_break_minutes}
+                assignment.slot.planned_breaks = []
             assignment.slot.start_time = TimeField().run_validation(terms['start_time'])
             assignment.slot.end_time = TimeField().run_validation(terms['end_time'])
             assignment.slot.planned_break_minutes = terms['break_minutes']
             try:
-                assignment.slot.save(update_fields=['start_time', 'end_time', 'planned_break_minutes'])
+                assignment.slot.save(update_fields=['start_time', 'end_time', 'planned_break_minutes'] +
+                    (['planned_breaks'] if retired_plan else []))
             except DjangoValidationError as exc:
                 raise ValidationError(getattr(exc, 'message_dict', {'detail': exc.messages})) from exc
             if offer.slot_id == assignment.slot_id:
@@ -247,6 +259,8 @@ def decide_amendment(*, offer, actor, assignment_id, version, decision):
             reminder_schedule = {'version': version, 'confirmed_at': timezone.now().isoformat()}
         assignment.engagement_terms_snapshot = {
             **snapshot, 'agreed_booking_changes': {**terms, 'version': version},
+            **({'retired_roster_break_plans': [*(snapshot.get('retired_roster_break_plans') or []), retired_plan]}
+               if retired_plan else {}),
             **({'reminder_schedule': reminder_schedule} if reminder_schedule else {}),
             'occurrences': occurrence_rows,
         }

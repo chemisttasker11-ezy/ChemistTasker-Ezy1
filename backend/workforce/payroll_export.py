@@ -1,4 +1,5 @@
 """Download reviewed payroll time from the locked manifest, never live totals."""
+import json
 import csv
 import io
 
@@ -41,6 +42,8 @@ def payroll_csv(period_id, user):
             "timesheet_id", "revision_number", "worker_id", "worker_name", "assignment_id", "work_date",
             "actual_start", "actual_end", "worked_minutes", "recorded_break_minutes", "rostered_start",
             "rostered_end", "planned_break_minutes", "employment_engagement_id",
+            "actual_work_minutes", "recorded_paid_break_minutes", "recorded_unpaid_break_minutes",
+            "planned_paid_break_minutes", "planned_unpaid_break_minutes", "planned_breaks",
         ])
         for row in snapshot.get("payroll_export", []):
             authority = frozen.get(row.get("timesheet_id"), {})
@@ -64,6 +67,12 @@ def payroll_csv(period_id, user):
                     day.get("worked_minutes", 0), day.get("recorded_break_minutes", 0),
                     day.get("rostered_start"), day.get("rostered_end"), day.get("planned_break_minutes", 0),
                     day.get("employment_engagement_public_id"),
+                    day.get("actual_work_minutes", day.get("worked_minutes", 0)),
+                    day.get("recorded_paid_break_minutes", 0),
+                    day.get("recorded_unpaid_break_minutes", day.get("recorded_break_minutes", 0)),
+                    day.get("planned_paid_break_minutes", 0),
+                    day.get("planned_unpaid_break_minutes", day.get("planned_break_minutes", 0)),
+                    json.dumps(day.get("planned_breaks", []), sort_keys=True, separators=(",", ":")),
                 ]))
         filename = f"chemisttasker-payroll-{period.pk}-{manifest.manifest_hash[:12]}.csv"
         return output.getvalue(), filename, manifest.manifest_hash

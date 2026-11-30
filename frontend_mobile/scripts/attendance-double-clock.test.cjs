@@ -158,7 +158,7 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
       camera.onBarcodeScanned({ data: 'signed-qr-token' }); await flush();
     },
     async confirm() { await respond(true); }, async cancel() { await respond(false); },
-    async breakStart() { await press(/^Start break$/); },
+    async breakStart() { await press(/^Paid break \(10 min\)$/); },
   };
   await flush(); return ui;
 }
@@ -214,6 +214,7 @@ test('mobile normal clock success still refreshes attendance', async () => {
 test('mobile breaks keep their existing confirmation-free route', async () => {
   const ui = await clock(); await ui.breakStart();
   assert.equal(ui.calls.length, 1); assert.equal(ui.calls[0].url, '/break-start/');
+  assert.deepEqual(ui.calls[0].body, { break_kind: 'PAID' });
   assert.equal(ui.reloads, 1);
 });
 
