@@ -36,8 +36,8 @@ missing decline, a new financial record, invalid fixture environments and
 wrong-account reads/writes. HTTP provider access is forbidden in these tests.
 
 The existing robust reminder-queue callback logged an unavailable local Redis
-transport while the decline and its captured notification completed. These
-results do not prove external reminder delivery. No production reminder
+transport while the terminal decline and notification-producer execution
+completed. These results do not assert captured or external notification delivery. No production reminder
 behavior was changed or bypassed.
 
 Installed Android/iOS route and permission proof remains pending the subsequent

@@ -166,7 +166,7 @@ export function RefereeRequestContent({ token, mode, generation }: { token: stri
 
   return <SafeAreaView style={styles.page}><KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      <Text variant="headlineSmall" accessibilityRole="header">{mode === 'decline' ? 'Decline reference request' : 'Reference questionnaire'}</Text>
+      <Text variant="headlineSmall" accessibilityRole="header" testID={refereeUsesAccount(token) ? `referee-${mode}-${token}` : undefined}>{mode === 'decline' ? 'Decline reference request' : 'Reference questionnaire'}</Text>
       {!online ? <Text accessibilityRole="alert">You are offline. Reconnect before loading or sending a reference. Nothing is queued for automatic submission.</Text> : null}
       {busy ? <><ActivityIndicator accessibilityLabel="Reference request in progress" /><Text accessibilityLiveRegion="polite">{phase === 'loading' ? 'Loading the current request…' : 'Recording your response…'}</Text></> : null}
       {slow ? <Text accessibilityLiveRegion="polite">This is taking longer than expected. Please wait; do not send a second response.</Text> : null}

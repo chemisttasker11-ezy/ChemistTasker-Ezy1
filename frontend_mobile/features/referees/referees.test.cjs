@@ -9,6 +9,18 @@ const recommendation = 'Would you re-employ or recommend this candidate? (requir
 const error = (status, payload) => Object.assign(new Error('private diagnostic that must not be shown'), { status, payload });
 async function open(options) { const h = harness(options); await h.settle(); await h.resolve(0, context()); return h; }
 
+test('native observation exposes only the exact account UUID and never a signed bearer capability', async () => {
+  for (const mode of ['questionnaire', 'decline']) {
+    const h = harness({ token: uuid, mode }); await h.settle();
+    assert.equal(h.nodes.filter(node => node.props.testID === `referee-${mode}-${uuid}`).length, 1);
+    h.engine.unmount();
+    const anonymous = harness({ user: null, token: signed, mode }); await anonymous.settle();
+    assert.equal(anonymous.nodes.some(node => typeof node.props.testID === 'string' && node.props.testID.includes(signed)), false);
+    assert.equal(anonymous.nodes.some(node => node.props.testID?.startsWith('referee-')), false);
+    anonymous.engine.unmount();
+  }
+});
+
 test('a late decline uses the canonical already-submitted state instead of claiming it was declined', async () => {
   const h = await open({ mode: 'decline' }); await h.click('Decline to provide a reference'); await h.click('Confirm decline');
   await h.resolve(1, context({ state: 'SUBMITTED' }));

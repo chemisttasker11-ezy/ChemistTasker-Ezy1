@@ -130,14 +130,14 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
   return <Card mode="outlined"><Card.Content style={styles.group}>
     <Text variant="titleLarge">{named.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Text>
     {named.worker_name ? <Text>{named.worker_name}</Text> : null}
-    <Text>Status: {humanize(item.state)} · Fee: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
+    <Text testID={`cancellation-status-${item.id}`}>Status: {humanize(item.state)} · Fee: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
     {item.state === 'awaiting_approval' ? <Text accessibilityRole="alert">The cancellation request is awaiting the pharmacy manager’s decision. The booking remains confirmed until approval; waiting does not release the work.{item.snapshot.approval_mode === 'urgent' ? ' This is urgent. Contact the pharmacy promptly.' : ''}</Text> : null}
     {item.snapshot.requested_at ? <Text>Cancellation requested: {instant(item.snapshot.requested_at)}</Text> : null}
     {item.snapshot.manager_approved_at ? <Text>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Text> : null}
     {item.initiator === 'worker' || item.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty. Incident review and the pharmacy’s platform refund or replacement are handled separately.</Text> : null}
     <Text>Platform payment: {humanize(item.platform_remedy)}</Text>
-    {item.snapshot.occurrences.map(row => <Text key={row.assignment_id}>{occurrence(row)}</Text>)}
-    {item.replacement_occurrences?.map(row => <Text key={row.id}>Replacement window: {instant(row.start_at, row.timezone)} – {instant(row.end_at, row.timezone)} ({row.timezone}). Unpaid break: {row.unpaid_break_minutes} minutes. The original accepted work remains in the case history.</Text>)}
+    {item.snapshot.occurrences.map(row => <Text key={row.assignment_id} testID={`cancellation-original-${item.id}-${row.assignment_id}`}>{occurrence(row)}</Text>)}
+    {item.replacement_occurrences?.map(row => <Text key={row.id} testID={`cancellation-replacement-${item.id}-${row.id}`}>Replacement window: {instant(row.start_at, row.timezone)} – {instant(row.end_at, row.timezone)} ({row.timezone}). Unpaid break: {row.unpaid_break_minutes} minutes. The original accepted work remains in the case history.</Text>)}
     <Text>Reason: {item.reason}</Text>
     {item.response_due_at ? <Text>No-show response due: {instant(item.response_due_at)}</Text> : null}
     {item.appeal_until ? <Text>Appeal deadline: {instant(item.appeal_until)}</Text> : null}
@@ -150,7 +150,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {item.can_withdraw_worker_request ? <Button disabled={blocked} onPress={() => choose('withdraw_worker')}>{actionLabels.withdraw_worker}</Button> : null}
     {item.can_agree ? <><Button disabled={blocked} onPress={() => choose('agree')}>{actionLabels.agree}</Button><Button disabled={blocked} onPress={() => choose('decline')}>{actionLabels.decline}</Button></> : null}
     {item.can_respond ? <Button disabled={blocked} onPress={() => choose('response')}>{actionLabels.response}</Button> : null}
-    {item.can_dispute ? <Button disabled={blocked} onPress={() => choose('dispute')}>{actionLabels.dispute}</Button> : null}
+    {item.can_dispute ? <Button testID={`cancellation-dispute-${item.id}`} disabled={blocked} onPress={() => choose('dispute')}>{actionLabels.dispute}</Button> : null}
     {item.can_appeal ? <Button disabled={blocked} onPress={() => choose('appeal')}>{actionLabels.appeal}</Button> : null}
     {item.can_release_no_show ? <Button disabled={blocked} onPress={() => choose('release_no_show')}>{actionLabels.release_no_show}</Button> : null}
     {item.can_invoice ? <Button disabled={blocked} onPress={() => choose('invoice')}>{actionLabels.invoice}</Button> : null}
@@ -164,7 +164,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
       <Button disabled={blocked} onPress={() => { setShareError(''); void Share.share({ message: `Review this replacement opportunity: https://chemisttasker.com.au${item.referral_url}` }).catch(() => setShareError('The share sheet could not open. Please try again.')); }}>Share replacement invitation</Button></> : null}
     {shareError ? <Text accessibilityRole="alert">{shareError}</Text> : null}
     {action ? <View style={styles.form}>
-      <Text variant="titleMedium">{actionLabels[action]}</Text>
+      <Text variant="titleMedium" testID={`cancellation-action-title-${item.id}`}>{actionLabels[action]}</Text>
       {pending ? <Text accessibilityRole="alert">This request is unconfirmed. Its original details and request identity are retained. Refresh the case or confirm the same action again; a refresh with no recorded result does not cancel the earlier request.</Text> : null}
       {action === 'prepare_remaining' ? <>
         <Text>Choose the future start in {remainingZone || 'the pharmacy timezone'}. The original accepted work and end time are retained. Preparing a replacement window does not confirm a new worker or a refund.</Text>
@@ -189,8 +189,8 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
             setRemainingStart(`${remainingDay}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`); setTimeOpen(false);
           }} />
       </> : null}
-      {needsMessage ? <TextInput label="Message for the other party and support" multiline maxLength={2000} value={message} disabled={blocked} onChangeText={value => { if (editable()) setMessage(value); }}/> : null}
-      {needsEvidence ? <><TextInput label="Private supporting evidence for support (optional)" multiline maxLength={8000} value={evidence} disabled={blocked} onChangeText={value => { if (editable()) setEvidence(value); }}/>
+      {needsMessage ? <TextInput testID={`cancellation-action-message-${item.id}`} label="Message for the other party and support" multiline maxLength={2000} value={message} disabled={blocked} onChangeText={value => { if (editable()) setMessage(value); }}/> : null}
+      {needsEvidence ? <><TextInput testID={`cancellation-action-evidence-${item.id}`} label="Private supporting evidence for support (optional)" multiline maxLength={8000} value={evidence} disabled={blocked} onChangeText={value => { if (editable()) setEvidence(value); }}/>
         <Text>The message is part of the case history. Private evidence is available to authorized support staff.</Text></> : null}
       {action === 'approve_worker' ? <><Text>Approval releases these occurrences through the normal booking workflow. Workers do not pay a monetary cancellation penalty. Record the reason for your decision.</Text>
         {needsAttestation ? <Checkbox.Item label="I confirm the worker has not performed the selected work being released" status={attested ? 'checked' : 'unchecked'} disabled={blocked} onPress={() => { if (editable()) setAttested(value => !value); }}/> : null}</> : null}
@@ -205,7 +205,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
       {action === 'repost' ? <><Text>Choose an allowed audience for the original cancelled occurrences.</Text>
         <RadioButton.Group value={audience} onValueChange={value => { if (editable()) setAudience(value); }}>{item.repost_audiences.map(value => <RadioButton.Item key={value} value={value} label={audienceLabels[value] || humanize(value)} disabled={blocked}/>)}</RadioButton.Group>
         {audience === 'PLATFORM' ? <Checkbox.Item label="Notify matching workers who opted in" status={notify ? 'checked' : 'unchecked'} disabled={blocked} onPress={() => { if (editable()) setNotify(value => !value); }}/> : null}</> : null}
-      <Button mode="contained" disabled={!ready} onPress={() => void submit()}>Confirm this action</Button>
+      <Button testID={`cancellation-action-confirm-${item.id}`} mode="contained" disabled={!ready} onPress={() => void submit()}>Confirm this action</Button>
       <Button disabled={blocked} onPress={() => { if (editable()) setAction(null); }}>Close action</Button>
     </View> : null}
     <Text variant="titleMedium">Case history</Text>

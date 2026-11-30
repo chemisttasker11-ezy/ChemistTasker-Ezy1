@@ -92,7 +92,9 @@ jobs:
 
       - name: Verify native acceptance selector and toolchain contracts
         shell: bash
-        run: python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+        run: |
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -168,6 +170,8 @@ jobs:
               )
           from testing.invoice_acceptance_fixture import seed_invoice_work
           seed_invoice_work(user, Pharmacy.objects.order_by('pk').first())
+          from testing.package_c_native_fixture import seed_package_c_native
+          seed_package_c_native(user, Pharmacy.objects.order_by('pk').first())
           PY
             python manage.py shell < /tmp/seed_native_smoke.py
             nohup python manage.py runserver 0.0.0.0:8000 --noreload > /tmp/native-backend.log 2>&1 &
@@ -419,6 +423,7 @@ jobs:
           trap 'status=$?; if [ "$status" -ne 0 ]; then echo "=== backend ==="; cat /tmp/native-backend.log || true; echo "=== emulator ==="; cat /tmp/android-emulator.log || true; fi' EXIT
           curl -fsS http://127.0.0.1:8000/api/v1/users/mobile/app-config/ >/dev/null
           cp frontend_mobile/.maestro/invoice-acceptance.yaml /tmp/invoice-acceptance.yaml
+          cp frontend_mobile/.maestro/package-c-acceptance.yaml /tmp/package-c-acceptance.yaml
           cat > /tmp/native-acceptance.yaml <<'YAML'
           appId: com.chemisttasker.app
           ---
@@ -486,12 +491,14 @@ jobs:
               direction: DOWN
               timeout: 30000
           - assertVisible: "Attendance QR camera"
-          - runFlow: /tmp/invoice-acceptance.yaml
+          - runFlow: /tmp/package-c-acceptance.yaml
           YAML
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
           adb logcat -c
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
+          python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
 
       - name: Verify compiled Android preallocation mitigation
@@ -519,6 +526,7 @@ jobs:
           name: native-android-diagnostics
           path: |
             /tmp/native-backend.log
+            /tmp/package-c-native-baseline.json
             /tmp/native-npm-install-*.log
             /tmp/android-emulator.log
             /tmp/android-emulator.pid
@@ -576,7 +584,9 @@ jobs:
 
       - name: Verify native acceptance selector and toolchain contracts
         shell: bash
-        run: python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+        run: |
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -652,6 +662,8 @@ jobs:
               )
           from testing.invoice_acceptance_fixture import seed_invoice_work
           seed_invoice_work(user, Pharmacy.objects.order_by('pk').first())
+          from testing.package_c_native_fixture import seed_package_c_native
+          seed_package_c_native(user, Pharmacy.objects.order_by('pk').first())
           PY
             python manage.py shell < /tmp/seed_native_smoke.py
             nohup python manage.py runserver 127.0.0.1:8000 --noreload > /tmp/native-backend.log 2>&1 &
@@ -960,6 +972,7 @@ jobs:
           sleep 5
 
           cp frontend_mobile/.maestro/invoice-acceptance.yaml /tmp/invoice-acceptance.yaml
+          cp frontend_mobile/.maestro/package-c-acceptance.yaml /tmp/package-c-acceptance.yaml
           cat > /tmp/native-acceptance.yaml <<'YAML'
           appId: com.chemisttasker.app
           ---
@@ -1042,9 +1055,11 @@ jobs:
           - extendedWaitUntil:
               visible: "Centre the kiosk QR inside the frame"
               timeout: 30000
-          - runFlow: /tmp/invoice-acceptance.yaml
+          - runFlow: /tmp/package-c-acceptance.yaml
           YAML
           maestro --device "$SIM_UDID" test /tmp/native-acceptance.yaml
+          python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          maestro --device "$SIM_UDID" test /tmp/invoice-acceptance.yaml
 
       - name: Verify revision-2 PDF in actual iOS system share sheet
         shell: bash
@@ -1071,6 +1086,7 @@ jobs:
           name: native-ios-diagnostics
           path: |
             /tmp/native-backend.log
+            /tmp/package-c-native-baseline.json
             /tmp/native-npm-install-*.log
             /tmp/maestro-version-ios.txt
             /tmp/ios-maestro-bootstrap-*.log

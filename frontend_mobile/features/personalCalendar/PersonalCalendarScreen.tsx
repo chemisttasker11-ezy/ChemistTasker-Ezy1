@@ -81,10 +81,10 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
       <View style={styles.row}><Text style={styles.copy}>Keep my work shifts updated in a separate ChemistTasker work calendar</Text>
         <Switch accessibilityLabel="Export my own work shifts" value={exportEnabled} disabled={busy||loading} onValueChange={setExportEnabled}/></View>
       <View style={styles.row}><Text style={styles.copy}>Import busy times from calendars I choose as private unavailable time</Text>
-        <Switch accessibilityLabel="Import private busy times" value={importEnabled} disabled={busy||loading} onValueChange={setImportEnabled}/></View>
+        <Switch testID="personal-calendar-import" accessibilityLabel="Import private busy times" value={importEnabled} disabled={busy||loading} onValueChange={setImportEnabled}/></View>
       <Text>Busy import is optional. Only start and end times are saved in your account. Event titles, notes, attendees, locations and calendar names stay on your phone. Managers see availability conflicts, not your personal events.</Text>
       <Text>Imported busy time does not replace your manual availability or cancel confirmed work. If it conflicts, review the booking with the other party.</Text>
-      {!permission?<Button mode="outlined" disabled={busy||loading} onPress={()=>void chooseCalendars()}>Allow calendar access</Button>:null}
+      {!permission?<Button testID="personal-calendar-allow-access" mode="outlined" disabled={busy||loading} onPress={()=>void chooseCalendars()}>Allow calendar access</Button>:null}
       {importEnabled&&permission?<>
         <Text variant="titleMedium">Calendars to import</Text>
         {!calendars.length?<Text>No visible personal calendars were found. Add or enable a calendar in your phone settings, then refresh.</Text>:null}
@@ -92,12 +92,12 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
           disabled={busy} onPress={()=>setSelected(current=>current.includes(calendar.id)?current.filter(id=>id!==calendar.id):[...current,calendar.id])}/>) }
         <Button disabled={busy} onPress={()=>void chooseCalendars()}>Refresh calendar choices</Button>
       </>:null}
-      <Button mode="contained" disabled={busy||loading||!state||!permission||(!exportEnabled&&!importEnabled)||(importEnabled&&!selected.length)} loading={busy}
+      <Button testID="personal-calendar-save" mode="contained" disabled={busy||loading||!state||!permission||(!exportEnabled&&!importEnabled)||(importEnabled&&!selected.length)} loading={busy}
         onPress={()=>void run(()=>update(()=>calendarEngine(accountId).connect({exportEnabled,importEnabled,selectedCalendarIds:selected}),'Calendar choices saved and synchronized.'))}>Save and synchronize</Button>
       <Button mode="outlined" disabled={busy||!state?.enabled} onPress={()=>void run(()=>update(()=>calendarEngine(accountId).sync(),'Your personal calendar is up to date.'))}>Synchronize now</Button>
       <Button disabled={busy||!state?.consentId} onPress={()=>void run(()=>update(()=>calendarEngine(accountId).disconnect(),'Calendar disconnected. Imported busy time and managed work events were removed.'))}>Disconnect calendar</Button>
       <Button onPress={()=>void Linking.openSettings().catch(()=>setError('Open Settings on your phone to review calendar permission.'))}>Open device settings</Button>
-      <Text>{state?.enabled?'Calendar link enabled':'Calendar link disconnected'}{state?.lastSyncAt?` · Last synchronized ${new Date(state.lastSyncAt).toLocaleString()}`:''}</Text>
+      <Text testID="personal-calendar-status">{state?.enabled?'Calendar link enabled':'Calendar link disconnected'}{state?.lastSyncAt?` · Last synchronized ${new Date(state.lastSyncAt).toLocaleString()}`:''}</Text>
       <Text>Signing out stops this device's link and removes managed work events when calendar permission allows. Other calendar entries are left alone. This feature requires an installed Android or iPhone build.</Text>
     </Card.Content></Card>
     {conflicts>0?<Text accessibilityRole="alert" style={styles.error}>{conflicts} confirmed work occurrence{conflicts===1?'':'s'} overlap personal busy time. Your bookings remain confirmed.</Text>:null}
