@@ -3,47 +3,47 @@
   "scope": "Focused checks described in LEGAL_ACCEPTANCE_CLOSEOUT_20261130.md. PostgreSQL logs identify tested dirty source by worktree hash; commit happened after testing. Counts overlap and are not additive.",
   "artifacts": [
     {
-      "file": "legal-postgres-reviewed.log",
+      "file": "legal-postgres-reviewed.txt",
       "sha256": "7b5a8ce7fcfba3c9b278472a61b5eaa1bc5cc5a85ff6f0793e4069a22c39c128",
       "bytes": 33252
     },
     {
-      "file": "legal-ui-reviewed.log",
+      "file": "legal-ui-reviewed.txt",
       "sha256": "c20e51b96ef7f31737ad5c329cd02476dc1d2faefc88f3e02b12c0c2089efbad",
       "bytes": 1287
     },
     {
-      "file": "legal-shared-tests.log",
+      "file": "legal-shared-tests.txt",
       "sha256": "b8f92498403fbd5e7dd5706a0416d0121396d5cb29a2032aa100825f2fa884c6",
       "bytes": 480
     },
     {
-      "file": "legal-mobile-contracts-final.log",
+      "file": "legal-mobile-contracts-final.txt",
       "sha256": "67bb00fb35d4b92a4487e4645d5fa731d499c7a89ddcb203e1bc68bd366259c7",
       "bytes": 2275
     },
     {
-      "file": "legal-architecture-pg.log",
+      "file": "legal-architecture-pg.txt",
       "sha256": "cf912f2bb8e88fa1cf8653d61690cbd995d5913f4b7d41e49b76b0928a6d71bf",
       "bytes": 1202
     },
     {
-      "file": "legal-web-types-reviewed.log",
+      "file": "legal-web-types-reviewed.txt",
       "sha256": "9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829",
       "bytes": 150
     },
     {
-      "file": "legal-next-build-reviewed.log",
+      "file": "legal-next-build-reviewed.txt",
       "sha256": "f0a3566c6fdd64b8e2a4f8bb59de5771b384f504ab0da470f324c6efa649ee3d",
       "bytes": 2170
     },
     {
-      "file": "legal-web-build.log",
+      "file": "legal-web-build.txt",
       "sha256": "3c5f16b365a453332a9613e3e0f90791d717cf175131e9af0e277e539cd346fd",
       "bytes": 29712
     },
     {
-      "file": "legal-mobile-types-final.log",
+      "file": "legal-mobile-types-final.txt",
       "sha256": "9aac3da9a7039a99c345545c32f286aa65c358d571bfce7e00d94625d095c829",
       "bytes": 150
     }

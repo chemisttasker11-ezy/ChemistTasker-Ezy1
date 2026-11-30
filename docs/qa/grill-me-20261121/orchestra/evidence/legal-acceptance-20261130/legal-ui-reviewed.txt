@@ -1,0 +1,20 @@
+✔ web actual agreement panel requires deliberate consent and submits displayed versions once (109.547522ms)
+✔ web failed consent keeps failure visible and reload requires a new explicit choice (22.431901ms)
+✔ web delayed responses cannot overwrite a later account or release its in-flight save (17.506549ms)
+✔ Expo actual agreement panel requires deliberate consent and submits displayed versions once (19.181438ms)
+✔ Expo failed consent keeps failure visible and reload requires a new explicit choice (14.199347ms)
+✔ Expo delayed responses cannot overwrite a later account or release its in-flight save (12.397479ms)
+✔ actual legal document hook blocks missing documents and ignores superseded responses (10.235506ms)
+✔ archived document body follows a query-only version change without remounting (12.188053ms)
+✔ Vite TermsOfServicePage passes the router's current archived version (7.25625ms)
+✔ Vite PrivacyPolicyPage passes the router's current archived version (7.004018ms)
+✔ Next TermsOfServicePage passes the router's current archived version (5.680712ms)
+✔ Next PrivacyPolicyPage passes the router's current archived version (4.642623ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 991.340301
