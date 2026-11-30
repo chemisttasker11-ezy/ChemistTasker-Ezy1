@@ -421,7 +421,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "=== backend ==="; cat /tmp/native-backend.log || true; echo "=== emulator ==="; cat /tmp/android-emulator.log || true; fi' EXIT
+          finish_android_journey() {
+            status=$?
+            if [ -n "${ANDROID_NATIVE_FLAGS_PID:-}" ]; then
+              kill "$ANDROID_NATIVE_FLAGS_PID" 2>/dev/null || true
+              wait "$ANDROID_NATIVE_FLAGS_PID" 2>/dev/null || true
+            fi
+            if [ "$status" -ne 0 ]; then
+              echo "=== backend ==="
+              cat /tmp/native-backend.log || true
+              echo "=== emulator ==="
+              cat /tmp/android-emulator.log || true
+            fi
+            exit "$status"
+          }
+          trap finish_android_journey EXIT
           curl -fsS http://127.0.0.1:8000/api/v1/users/mobile/app-config/ >/dev/null
           cp frontend_mobile/.maestro/invoice-acceptance.yaml /tmp/invoice-acceptance.yaml
           cp frontend_mobile/.maestro/package-c-acceptance.yaml /tmp/package-c-acceptance.yaml
@@ -496,11 +510,17 @@ jobs:
           YAML
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
-          adb logcat -c
+          adb -s "$ANDROID_SERIAL" logcat -c
+          # Keep the real startup observations across the longer C journey.
+          # A final buffer dump can have evicted every application-start line.
+          adb -s "$ANDROID_SERIAL" logcat -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2> /tmp/android-native-flags-stderr.txt &
+          ANDROID_NATIVE_FLAGS_PID=$!
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
           python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
           maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+          # A disconnected collector must not silently certify a partial run.
+          kill -0 "$ANDROID_NATIVE_FLAGS_PID"
 
       - name: Verify compiled Android preallocation mitigation
         if: ${{ !cancelled() && steps.android_emulator.outcome == 'success' }}
@@ -508,7 +528,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt
           python frontend_mobile/scripts/native_acceptance_android_flags.py verify /tmp/android-native-flags.txt
 
       - name: Capture Android diagnostics
@@ -518,7 +537,7 @@ jobs:
         run: |
           timeout 15 adb devices -l > /tmp/adb-devices.txt 2>&1 || true
           timeout 30 adb logcat -d > /tmp/android-logcat.txt 2>&1 || true
-          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2>&1 || true
+          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags-tail.txt 2>&1 || true
 
       - name: Upload Android diagnostics
         if: always()
@@ -534,6 +553,8 @@ jobs:
             /tmp/adb-devices.txt
             /tmp/android-logcat.txt
             /tmp/android-native-flags.txt
+            /tmp/android-native-flags-stderr.txt
+            /tmp/android-native-flags-tail.txt
             /tmp/maestro-version-android.txt
             ~/.maestro/tests
           if-no-files-found: ignore
@@ -993,9 +1014,21 @@ jobs:
           - extendedWaitUntil:
               visible: "Welcome back"
               timeout: 30000
-          - tapOn: "Email"
+          # A completed label tap did not focus the secure input in the failed
+          # C journey. Observe native focus and use the existing Next key chain.
+          - tapOn:
+              id: "login-email-input"
+          - assertVisible:
+              id: "login-email-input"
+              focused: true
           - inputText: "native-smoke@example.test"
-          - tapOn: "Password"
+          - assertVisible:
+              id: "login-email-input"
+              text: "native-smoke@example[.]test"
+          - pressKey: Enter
+          - assertVisible:
+              id: "login-password-input"
+              focused: true
           - inputText: "NativeSmoke1234"
           - tapOn: "Welcome back"
           - tapOn: "Sign in"

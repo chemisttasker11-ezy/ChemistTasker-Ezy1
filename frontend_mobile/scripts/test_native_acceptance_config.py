@@ -8,6 +8,7 @@ from pathlib import Path
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -16,6 +17,22 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "native_mobile_acceptance.yml"
 LOGIN = ROOT / "frontend_mobile" / "app" / "login.tsx"
+
+
+def require_ios_login_input_observations(workflow):
+    ios = workflow.split("\n  ios-native:\n", 1)[1]
+    normalized = '\n'.join(line.strip() for line in ios.splitlines()
+                           if line.strip() and not line.lstrip().startswith('#'))
+    sequence = '\n'.join((
+        '- tapOn:', 'id: "login-email-input"',
+        '- assertVisible:', 'id: "login-email-input"', 'focused: true',
+        '- inputText: "native-smoke@example.test"',
+        '- assertVisible:', 'id: "login-email-input"', 'text: "native-smoke@example[.]test"',
+        '- pressKey: Enter',
+        '- assertVisible:', 'id: "login-password-input"', 'focused: true',
+        '- inputText: "NativeSmoke1234"',
+    ))
+    assert sequence in normalized, 'Observe the actual credential inputs and native Next focus before typing the password.'
 
 
 
@@ -93,16 +110,38 @@ xcrun() {
 
 
 class NativeAcceptanceConfigurationTests(unittest.TestCase):
+    def test_ios_observes_input_focus_before_typing_credentials(self):
+        require_ios_login_input_observations(WORKFLOW.read_text(encoding="utf-8"))
+
+    def test_missing_input_focus_or_email_value_cannot_pass_as_completed_input(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        for observation in (
+            '          - assertVisible:\n              id: "login-email-input"\n              focused: true\n',
+            '          - assertVisible:\n              id: "login-password-input"\n              focused: true\n',
+            '          - assertVisible:\n              id: "login-email-input"\n              text: "native-smoke@example[.]test"\n',
+        ):
+            with self.subTest(observation=observation), self.assertRaises(AssertionError):
+                require_ios_login_input_observations(workflow.replace(observation, '', 1))
+
+    def test_ios_cannot_replace_keyboard_next_with_the_failed_password_label_tap(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        with self.assertRaises(AssertionError):
+            require_ios_login_input_observations(workflow.replace('- pressKey: Enter', '- tapOn: "Password"', 1))
+
     def test_both_native_flows_target_actual_email_field(self):
         login = LOGIN.read_text(encoding="utf-8")
         workflow = WORKFLOW.read_text(encoding="utf-8")
         field = re.search(r'<TextField\s+label="([^"]+)"', login)
         self.assertIsNotNone(field, "Login screen email TextField label is missing")
         email_label = field.group(1)
-        # A changed UI label must update both embedded Maestro flows, not just one.
+        # Android retains its proven label selector. iOS targets the native
+        # input ID and observes focus instead of trusting a completed label tap.
         selectors = re.findall(r'^\s*- tapOn: "([^"]+)"\s*$', workflow, re.MULTILINE)
-        self.assertEqual(2, selectors.count(email_label), "Android and iOS must tap the actual email label")
+        self.assertEqual(1, selectors.count(email_label), "Android must tap the actual email label")
         self.assertNotIn("Work email", selectors)
+        self.assertIn('label="Email"\n        testID="login-email-input"', login)
+        self.assertIn('label="Password"\n          testID="login-password-input"', login)
+        require_ios_login_input_observations(workflow)
 
     def test_ios_runner_uses_supported_swift_toolchain(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
@@ -347,13 +386,142 @@ class NativeRendererFlagObservationTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         android, ios = workflow.split("\n  ios-native:\n", 1)
         self.assertIn("python scripts/native_acceptance_android_flags.py prepare android/app/src/main", android)
-        self.assertIn(
-            'adb logcat -c\n          maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml',
-            android,
-        )
+        clear = android.index('adb -s "$ANDROID_SERIAL" logcat -c')
+        capture = android.index('adb -s "$ANDROID_SERIAL" logcat -v raw')
+        journey = android.index('maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml')
+        self.assertLess(clear, capture)
+        self.assertLess(capture, journey)
         self.assertIn("python frontend_mobile/scripts/native_acceptance_android_flags.py verify /tmp/android-native-flags.txt", android)
         self.assertIn("/tmp/android-native-flags.txt", android)
+        # Diagnostics must not overwrite the retained startup observations with
+        # the now-evicted tail of the ring buffer.
+        diagnostics = android.split('      - name: Capture Android diagnostics\n', 1)[1]
+        self.assertNotIn('> /tmp/android-native-flags.txt', diagnostics)
+        self.assertIn('> /tmp/android-native-flags-tail.txt', diagnostics)
         self.assertNotIn("native_acceptance_android_flags", ios)
+
+
+class AndroidFlagCaptureTests(unittest.TestCase):
+    """Run the actual shell step with a logcat whose final buffer is empty."""
+
+    def run_capture(self, *, mode="true", journey_status=0):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+
+        def shell_step(name):
+            step = workflow.split(f"      - name: {name}\n", 1)[1]
+            return textwrap.dedent(step.split("      - name:", 1)[0].split("        run: |\n", 1)[1])
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / "bin"
+            binary.mkdir()
+            # The collector observes an actual simulated startup event. Its
+            # dump mode deliberately contains none of that earlier evidence.
+            adb = '''import os, pathlib, sys, time
+root = pathlib.Path(os.environ["CT_CAPTURE_ROOT"])
+args = sys.argv[1:]
+if args in (["devices", "-l"], ["logcat", "-d"]) or "-d" in args:
+    sys.exit(0)
+assert args[:2] == ["-s", os.environ["ANDROID_SERIAL"]]
+if args[2:] == ["logcat", "-c"]:
+    (root / "cleared").touch()
+    sys.exit(0)
+assert args[2:] == ["logcat", "-v", "raw", "-s", "ChemistTaskerNativeFlags:I", "*:S"]
+assert (root / "cleared").exists()
+(root / "collector-pid").write_text(str(os.getpid()))
+mode = os.environ["CT_CAPTURE_MODE"]
+if mode == "exited":
+    (root / "collector-exited").touch()
+    sys.exit(17)
+deadline = time.monotonic() + 4
+while not (root / "app-started").exists():
+    assert time.monotonic() < deadline
+    time.sleep(0.005)
+if mode != "missing":
+    print("disableViewPreallocationAndroid=" + ("false" if mode == "false" else "true"), flush=True)
+(root / "observed").touch()
+while not (root / "invoice-started").exists():
+    time.sleep(0.005)
+if mode == "mixed":
+    print("disableViewPreallocationAndroid=false", flush=True)
+(root / "invoice-observed").touch()
+while True:
+    time.sleep(0.05)
+'''
+            maestro = '''import os, pathlib, sys, time
+root = pathlib.Path(os.environ["CT_CAPTURE_ROOT"])
+invoice = sys.argv[-1].endswith("invoice-acceptance.yaml")
+(root / ("invoice-started" if invoice else "app-started")).touch()
+deadline = time.monotonic() + 4
+while not (root / ("invoice-observed" if invoice else "observed")).exists():
+    if (root / "collector-exited").exists():
+        break
+    assert time.monotonic() < deadline
+    time.sleep(0.005)
+sys.exit(int(os.environ["CT_JOURNEY_STATUS"]))
+'''
+            for name, source in (("adb", adb), ("maestro", maestro)):
+                path = binary / name
+                path.write_text(f"#!{sys.executable}\n" + source)
+                path.chmod(0o755)
+            for name in ("curl", "python"):
+                path = binary / name
+                path.write_text("#!/bin/sh\nexit 0\n")
+                path.chmod(0o755)
+            # These common controls also run on macOS before native setup.
+            # The outer subprocess deadline bounds our instant fake tools;
+            # do not require Linux coreutils just to exercise diagnostics.
+            timeout = binary / "timeout"
+            timeout.write_text('#!/bin/sh\nshift\nexec "$@"\n')
+            timeout.chmod(0o755)
+            (root / "native-backend.log").write_text("retained-backend-diagnostics\n")
+            (root / "android-emulator.log").write_text("retained-emulator-diagnostics\n")
+            env = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"],
+                   "CT_CAPTURE_ROOT": directory, "CT_CAPTURE_MODE": mode,
+                   "CT_JOURNEY_STATUS": str(journey_status), "ANDROID_SERIAL": "emulator-test"}
+            commands = shell_step("Run Android restart, persona, deep-link and camera smoke")
+            result = subprocess.run(["bash", "-c", commands.replace("/tmp/", directory + "/")],
+                                    cwd=ROOT, env=env, capture_output=True, text=True, timeout=10)
+            pid_file = root / "collector-pid"
+            self.assertTrue(pid_file.exists(), result.stderr)
+            pid = int(pid_file.read_text())
+            with self.assertRaises(ProcessLookupError, msg="Collector must be reaped on every exit"):
+                os.kill(pid, 0)
+            diagnostics = shell_step("Capture Android diagnostics")
+            subprocess.run(["bash", "-c", diagnostics.replace("/tmp/", directory + "/")],
+                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=5, check=True)
+            self.assertEqual("", (root / "android-native-flags-tail.txt").read_text())
+            return result, (root / "android-native-flags.txt").read_text()
+
+    def test_long_journey_retains_startup_evidence_after_buffer_eviction(self):
+        from native_acceptance_android_flags import verify_log
+
+        result, evidence = self.run_capture()
+        self.assertEqual(0, result.returncode, result.stderr)
+        verify_log(evidence)
+
+    def test_missing_false_or_later_false_observations_still_fail_verification(self):
+        from native_acceptance_android_flags import verify_log
+
+        for mode in ("missing", "false", "mixed"):
+            with self.subTest(mode=mode):
+                result, evidence = self.run_capture(mode=mode)
+                self.assertEqual(0, result.returncode, result.stderr)
+                with self.assertRaises(ValueError):
+                    verify_log(evidence)
+
+    def test_journey_failure_preserves_status_diagnostics_and_cleanup(self):
+        result, evidence = self.run_capture(journey_status=29)
+        self.assertEqual(29, result.returncode)
+        self.assertIn("retained-backend-diagnostics", result.stdout)
+        self.assertIn("retained-emulator-diagnostics", result.stdout)
+        self.assertIn("disableViewPreallocationAndroid=true", evidence)
+
+    def test_disconnected_collector_cannot_silently_certify_partial_journey(self):
+        result, evidence = self.run_capture(mode="exited")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("retained-backend-diagnostics", result.stdout)
+        self.assertEqual("", evidence)
 
 
 if __name__ == "__main__":

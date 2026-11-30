@@ -195,6 +195,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/received-ratings.test.cjs \
       features/nextShift/offlineShiftMarkers.test.mjs \
       features/nextShift/offlineActions.test.mjs \
+      scripts/offline-banner.test.cjs \
       scripts/gm01-auth-clients.test.cjs \
       scripts/auth-startup.test.cjs scripts/login-biometric-prompt.test.cjs \
       scripts/availability-unsaved-guard.test.cjs \

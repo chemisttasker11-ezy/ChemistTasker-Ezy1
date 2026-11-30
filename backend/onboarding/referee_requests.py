@@ -222,6 +222,10 @@ def complete_request(token, actor, serializer=None):
             if serializer is not None:
                 previous = RefereeResponse.objects.filter(content_type=ContentType.objects.get_for_model(profile),
                     object_id=profile.pk, referee_index=index).first()
+                # A historical answer is not a receipt for this capability.
+                # Only this exact request's submitted state can acknowledge a retry.
+                if previous is not None and (row is None or row.state != 'SUBMITTED'):
+                    raise ValidationError({'detail': 'A reference has already been submitted for this candidate.'})
                 # Only the identical validated response is an acknowledged retry.
                 if state != 'SUBMITTED' or previous is None or any(
                     getattr(previous, name) != serializer.validated_data.get(name, RefereeResponse._meta.get_field(name).get_default())

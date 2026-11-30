@@ -272,6 +272,7 @@ export default function LoginScreen() {
 
       {!challenge && <><TextField
         label="Email"
+        testID="login-email-input"
         value={email}
         onChangeText={(value) => setEmail(value.toLowerCase())}
         keyboardType="email-address"
@@ -289,6 +290,7 @@ export default function LoginScreen() {
         <TextField
           ref={passwordRef}
           label="Password"
+          testID="login-password-input"
           value={password}
           onChangeText={setPassword}
           secure

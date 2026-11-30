@@ -53,8 +53,35 @@ def require_ios_password_enrollment(flow):
     assert normalized.count(sequence) == 2, 'Both fresh iOS password logins must resolve enrollment before observing the destination.'
 
 
+def require_ios_input_observations(flow):
+    normalized = '\n'.join(line.strip() for line in flow.splitlines()
+                           if line.strip() and not line.lstrip().startswith('#'))
+    email_focus = '\n'.join((
+        '- runFlow:', 'when:', 'platform: iOS', 'commands:',
+        '- tapOn:', 'id: "login-email-input"',
+        '- assertVisible:', 'id: "login-email-input"', 'focused: true',
+        '- runFlow:', 'when:', 'platform: Android', 'commands:', '- tapOn: "Email"',
+        '- eraseText: 200', '- inputText:',
+    ))
+    assert normalized.count(email_focus) == 2, 'Both account logins must focus the native email input before clearing or typing.'
+    fixture = constants()
+    for email, password in ((fixture['REFEREE_EMAIL'], 'NativeReferee1234'),
+                            (fixture['WORKER_EMAIL'], 'NativeSmoke1234')):
+        password_focus = '\n'.join((
+            f'- inputText: "{email}"',
+            '- runFlow:', 'when:', 'platform: iOS', 'commands:',
+            '- assertVisible:', 'id: "login-email-input"', f'text: "{email.replace(".", "[.]")}"',
+            '- pressKey: Enter',
+            '- assertVisible:', 'id: "login-password-input"', 'focused: true',
+            '- runFlow:', 'when:', 'platform: Android', 'commands:', '- tapOn: "Password"',
+            '- eraseText: 200', f'- inputText: "{password}"',
+        ))
+        assert password_focus in normalized, 'Observe entered email and native Next focus before clearing or typing a password.'
+
+
 def require_account_and_calendar_flow(flow):
     require_ios_password_enrollment(flow)
+    require_ios_input_observations(flow)
     fixture = constants()
     request = fixture['REQUEST_ID']
     assert f'frontendmobile://referee/questionnaire/{request}' in flow
@@ -102,6 +129,24 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
     def test_current_journey_preserves_account_calendar_and_money_boundaries(self):
         require_workflow_boundary(WORKFLOW.read_text())
         require_account_and_calendar_flow(FLOW.read_text())
+
+    def test_either_account_login_cannot_lose_credential_focus_observations(self):
+        flow = FLOW.read_text()
+        for field in ('email', 'password'):
+            old = ('      - assertVisible:\n'
+                   f'          id: "login-{field}-input"\n'
+                   '          focused: true\n')
+            for changed in (flow.replace(old, '', 1), ''.join(flow.rsplit(old, 1))):
+                with self.subTest(field=field), self.assertRaises(AssertionError):
+                    require_account_and_calendar_flow(changed)
+
+    def test_either_account_login_cannot_replace_next_with_the_failed_label_tap(self):
+        flow = FLOW.read_text()
+        old = '      - pressKey: Enter\n'
+        new = '      - tapOn: "Password"\n'
+        for changed in (flow.replace(old, new, 1), new.join(flow.rsplit(old, 1))):
+            with self.assertRaises(AssertionError):
+                require_account_and_calendar_flow(changed)
 
     def test_either_ios_password_login_cannot_skip_enrollment_observation(self):
         flow = FLOW.read_text()

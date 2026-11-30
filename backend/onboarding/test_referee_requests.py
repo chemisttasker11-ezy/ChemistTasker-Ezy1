@@ -1,6 +1,8 @@
 """Actual email/API/app request composition, current recipients and terminal decisions."""
 from datetime import timedelta
+import time
 from unittest.mock import patch
+from django.contrib.contenttypes.models import ContentType
 from django.core.signing import TimestampSigner
 from django.test import TestCase
 from django.utils import timezone
@@ -190,6 +192,82 @@ class RefereeRequestTests(TestCase):
         self.profile.referee1_last_sent = timezone.now() + timedelta(minutes=2)
         self.profile.save(update_fields=['referee1_last_sent'])
         self.assertEqual(client_for().get(self.url(legacy)).status_code, 403)
+
+    def test_historical_response_without_request_receipt_is_not_an_idempotent_retry(self):
+        self.request.delete()
+        payload = {'would_rehire': 'yes', 'referee_name': 'Referee Example'}
+        previous = RefereeResponse.objects.create(content_type=ContentType.objects.get_for_model(self.profile),
+            object_id=self.profile.pk, referee_index=1, **payload)
+        legacy = TimestampSigner().sign(f'pharmacistonboarding:{self.profile.pk}:1')
+        for body in (payload, {**payload, 'would_rehire': 'no'}):
+            with self.subTest(body=body), patch('onboarding.referee_requests.cancel_referee_reminder') as cancel:
+                response = client_for().post(self.url(legacy), body, format='json')
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertEqual(response.data, {'detail': 'A reference has already been submitted for this candidate.'})
+                cancel.assert_not_called()
+        self.assertFalse(RefereeRequest.objects.exists())
+        self.assertEqual(RefereeResponse.objects.count(), 1)
+        previous.refresh_from_db()
+        self.assertEqual(previous.would_rehire, 'yes')
+
+    def test_open_request_cannot_acknowledge_a_prior_response_as_its_own_receipt(self):
+        payload = {'would_rehire': 'yes', 'referee_name': 'Referee Example'}
+        RefereeResponse.objects.create(content_type=ContentType.objects.get_for_model(self.profile),
+            object_id=self.profile.pk, referee_index=1, **payload)
+        with patch('onboarding.referee_requests.cancel_referee_reminder') as cancel:
+            response = client_for().post(self.url(), payload, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(response.data, {'detail': 'A reference has already been submitted for this candidate.'})
+        cancel.assert_not_called()
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.state, 'OPEN')
+        self.assertIsNone(self.request.completed_at)
+        self.assertEqual(RefereeResponse.objects.count(), 1)
+
+    def test_legacy_submission_receipt_allows_only_the_identical_validated_response(self):
+        self.request.delete()
+        legacy = TimestampSigner().sign(f'pharmacistonboarding:{self.profile.pk}:1')
+        payload = {'would_rehire': 'yes', 'referee_name': 'Referee Example', 'additional_comments': 'Original response'}
+        with patch('onboarding.referee_requests.cancel_referee_reminder') as cancel:
+            first = client_for().post(self.url(legacy), payload, format='json')
+            repeat = client_for().post(self.url(legacy), payload, format='json')
+            changed = client_for().post(self.url(legacy), {**payload, 'additional_comments': 'Changed response'}, format='json')
+        self.assertEqual((first.status_code, repeat.status_code, changed.status_code), (201, 200, 400))
+        self.assertEqual(changed.data, {'detail': 'This reference request has already been answered.'})
+        cancel.assert_called_once()
+        receipt = RefereeRequest.objects.get()
+        self.assertEqual(receipt.state, 'SUBMITTED')
+        self.assertIsNotNone(receipt.completed_at)
+        self.assertEqual(RefereeResponse.objects.count(), 1)
+        self.assertEqual(RefereeResponse.objects.get().additional_comments, 'Original response')
+
+    def test_another_legacy_capability_cannot_replay_a_recorded_submission(self):
+        self.request.delete()
+        value = f'pharmacistonboarding:{self.profile.pk}:1'
+        issued = time.time()
+        with patch('django.core.signing.time.time', return_value=issued):
+            legacy = TimestampSigner().sign(value)
+        with patch('django.core.signing.time.time', return_value=issued + 2):
+            different = TimestampSigner().sign(value)
+        with patch('onboarding.referee_requests.cancel_referee_reminder') as cancel:
+            first = client_for().post(self.url(legacy), {'would_rehire': 'yes'}, format='json')
+            other = client_for().post(self.url(different), {'would_rehire': 'yes'}, format='json')
+        self.assertEqual((first.status_code, other.status_code), (201, 403))
+        cancel.assert_called_once()
+        self.assertEqual(RefereeRequest.objects.count(), 1)
+        self.assertEqual(RefereeResponse.objects.count(), 1)
+
+    def test_an_expired_legacy_receipt_does_not_acknowledge_a_retry(self):
+        self.request.delete()
+        legacy = TimestampSigner().sign(f'pharmacistonboarding:{self.profile.pk}:1')
+        with patch('onboarding.referee_requests.cancel_referee_reminder') as cancel:
+            first = client_for().post(self.url(legacy), {'would_rehire': 'yes'}, format='json')
+            self.assertEqual(first.status_code, 201, first.data)
+            RefereeRequest.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+            repeat = client_for().post(self.url(legacy), {'would_rehire': 'yes'}, format='json')
+        self.assertEqual(repeat.status_code, 403)
+        cancel.assert_called_once()
+        self.assertEqual(RefereeResponse.objects.count(), 1)
 
     def test_erasure_removes_private_contents_and_invalidates_links(self):
         from onboarding.services.referees import erase_account_reference_requests

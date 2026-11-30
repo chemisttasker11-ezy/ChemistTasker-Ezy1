@@ -241,10 +241,38 @@ appId: com.chemisttasker.app
 - extendedWaitUntil:
     visible: "Welcome back"
     timeout: 30000
-- tapOn: "Email"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "login-email-input"
+      - assertVisible:
+          id: "login-email-input"
+          focused: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Email"
 - eraseText: 200
 - inputText: "native-referee@acceptance.example.test"
-- tapOn: "Password"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "login-email-input"
+          text: "native-referee@acceptance[.]example[.]test"
+      - pressKey: Enter
+      - assertVisible:
+          id: "login-password-input"
+          focused: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Password"
 - eraseText: 200
 - inputText: "NativeReferee1234"
 - runFlow:
@@ -385,10 +413,38 @@ appId: com.chemisttasker.app
 - extendedWaitUntil:
     visible: "Welcome back"
     timeout: 30000
-- tapOn: "Email"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "login-email-input"
+      - assertVisible:
+          id: "login-email-input"
+          focused: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Email"
 - eraseText: 200
 - inputText: "native-smoke@example.test"
-- tapOn: "Password"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "login-email-input"
+          text: "native-smoke@example[.]test"
+      - pressKey: Enter
+      - assertVisible:
+          id: "login-password-input"
+          focused: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Password"
 - eraseText: 200
 - inputText: "NativeSmoke1234"
 - runFlow:

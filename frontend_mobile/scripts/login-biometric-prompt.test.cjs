@@ -6,7 +6,7 @@ const { createHookScheduler, load, jsx, deferred } = require('./m4-notification-
 function harness({ available = true, saved = null, verified = true, returnTo } = {}) {
   const hooks = createHookScheduler();
   const state = { user: { id: 1, email: 'first@example.test', role: 'PHARMACIST', is_mobile_verified: verified },
-    alerts: [], routes: [], logins: [], enables: [], authentications: 0, storedLogins: 0,
+    alerts: [], routes: [], logins: [], credentials: [], enables: [], authentications: 0, storedLogins: 0,
     availability: async () => ({ available, label: 'device PIN or passcode' }) };
   const router = { canGoBack: () => false, replace: route => state.routes.push(route), push: route => state.routes.push(route) };
   const Component = load('app/login.tsx', {
@@ -16,7 +16,7 @@ function harness({ available = true, saved = null, verified = true, returnTo } =
     'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ returnTo }) },
     'react-native-webview': { WebView: 'WebView' }, 'lucide-react-native': { Fingerprint: 'Fingerprint' },
     '../context/AuthContext': { useAuth: () => ({
-      loginWithCredentials: async email => { state.logins.push(email); return state.user; },
+      loginWithCredentials: async (email, password) => { state.logins.push(email); state.credentials.push({ email, password }); return state.user; },
       completeTwoFactor: async () => { throw Error('Unexpected two-factor submission'); },
       loginWithStoredSession: async () => { state.storedLogins++; return state.user; },
     }) },
@@ -51,8 +51,39 @@ function harness({ available = true, saved = null, verified = true, returnTo } =
     await press('Sign in');
   };
   const decline = async () => { state.alerts.at(-1).buttons.find(button => button.text === 'Not now').onPress(); await settle(); };
-  return { state, settle, press, login, decline, unmount: hooks.unmount };
+  const field = label => nodes.find(row => row.type === 'TextField' && row.props.label === label);
+  return { state, settle, press, login, decline, field, unmount: hooks.unmount };
 }
+
+test('keyboard Next focuses the secure password input and Go submits both credentials once', async () => {
+  const h = harness(); await h.settle();
+  assert.equal(h.field('Email').props.testID, 'login-email-input');
+  assert.equal(h.field('Password').props.testID, 'login-password-input');
+  assert.equal(h.field('Password').props.secure, true);
+  assert.equal(h.field('Email').props.submitBehavior, 'submit');
+  let focusCount = 0;
+  h.field('Password').props.ref.current = { focus: () => { focusCount++; } };
+  h.field('Email').props.onChangeText('KEYBOARD@EXAMPLE.TEST'); await h.settle();
+  h.field('Email').props.onSubmitEditing();
+  assert.equal(focusCount, 1, 'The existing native Next action must focus the password ref.');
+  h.field('Password').props.onChangeText('SyntheticKeyboard1234'); await h.settle();
+  h.field('Password').props.onSubmitEditing(); await h.settle();
+  assert.deepEqual(h.state.credentials, [{ email: 'keyboard@example.test', password: 'SyntheticKeyboard1234' }]);
+  assert.equal(h.state.alerts.length, 1); assert.equal(h.state.routes.length, 0);
+  h.field('Password').props.onSubmitEditing(); await h.settle();
+  assert.equal(h.state.logins.length, 1, 'A second Go while enrollment is pending cannot start another login.');
+  await h.decline(); assert.equal(h.state.routes[0], '/pharmacist/dashboard'); h.unmount();
+});
+
+test('a missed password input stays a validation failure before authentication or enrollment', async () => {
+  const h = harness(); await h.settle();
+  h.field('Email').props.onChangeText('native-smoke@example.test'); await h.settle();
+  await h.press('Sign in');
+  const nodes = await h.settle();
+  assert.ok(nodes.some(row => row.type === 'AuthNotice' && row.props.message === 'Please enter both email and password'));
+  assert.equal(h.state.logins.length, 0); assert.equal(h.state.alerts.length, 0); assert.equal(h.state.routes.length, 0);
+  h.unmount();
+});
 
 test('Not now is not remembered: new and returning accounts are offered enrollment on fresh password login', async () => {
   const h = harness();
