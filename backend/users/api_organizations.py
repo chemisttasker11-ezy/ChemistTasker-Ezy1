@@ -107,6 +107,13 @@ class InviteOrgUserView(generics.CreateAPIView):
             pharmacy_ids=[pharmacy.id for pharmacy in data.get('pharmacies') or []],
             existing=existing_membership,
         )
+        # Re-invitation is also a role writer. Retain the same non-orphan
+        # invariant as update/delete before changing an existing grant.
+        try:
+            ensure_org_admin_retained(existing_membership, replacement_role=data["role"],
+                replacement_organization_id=organization.pk)
+        except DomainValidationError as exc:
+            raise PermissionDenied(exc.messages[0]) from exc
 
         # 1) Find or create the User
         try:

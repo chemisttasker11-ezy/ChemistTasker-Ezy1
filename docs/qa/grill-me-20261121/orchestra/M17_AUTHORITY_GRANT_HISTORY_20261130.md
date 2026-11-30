@@ -67,3 +67,12 @@ The invitation/regrant API still has a separate identified last-Org-Admin bypass
 Pharmacy owner/organization foundation mutation history, organization/chain broader admin history, the unavailable financial-retention/private-erasure/global admin-guard slice, all remaining M8/M13/M16 implementation and final M17 obligations remain distinct. This document is not a complete GM26-Q38 closeout.
 
 Full Senior Package Testing still requires accepted A+B and all Package C lanes on one frozen exact source; all 18 milestones and 379 answer dispositions; applicable roles/personas and ten UI states; Vite/Next/Expo/Windows kiosk; visual/browser/native accessibility; real PostgreSQL migrations/concurrency; financial/cancellation/attendance/payroll/recovery; native simulator and physical Android/iPhone/kiosk acceptance; authorized provider evidence; staging deployment, backup/restore, rollback and owner sign-off. No production-ready, final acceptance, main merge or deployment is authorized or claimed.
+
+
+## Separate invitation/regrant follow-up
+
+After the frozen adapter/test child `58dac3464255e9f102b66f4c64dd2dbd5c6f90b4`, root authorized a separate bounded correction of the invitation writer identified above. The new call to the same users-owned non-orphan helper runs after existing current actor/target User locking and delegation validation, before any existing grant mutation or notice callback. It retains existing invitation permissions, validation, consent and delivery behavior. The ordinary update/delete guards are unchanged.
+
+Four additional actual HTTP tests cover refusal of sole-admin demotion through re-invitation with no deferred notice or state change; a valid multiple-admin demotion; a sole-admin invitation that retains the role; and an unrelated caller's permission denial. They live in the already registered organizations.test_admin_authority module. Separately, the deleted-staff route control expects the existing OTP site's login redirect (302); Explorer still expects the new adapter's403. All denial/no-write assertions remain.
+
+B was rechecked immediately before this follow-up and remains `7872e84ac36740ce80b866b480738a661ff708b1`; no shared-file overlap was introduced. This follow-up changes only the C users API writer, its tests and this source/evidence note. **No test or provider execution is claimed.** The invitation bypass is corrected in source, but the complete invariant remains subject to independent review and exact-source hosted HTTP/PostgreSQL verification.

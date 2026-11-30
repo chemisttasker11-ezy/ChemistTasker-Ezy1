@@ -194,7 +194,7 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
 
     def test_current_explorer_deleted_and_inactive_staff_cannot_use_grant_routes(self):
         for changes, expected in (({"role": "EXPLORER"}, 403),
-                                  ({"deleted_at": timezone.now()}, 403),
+                                  ({"deleted_at": timezone.now()}, 302),
                                   ({"is_active": False}, 302)):
             with self.subTest(changes=changes):
                 User.objects.filter(pk=self.staff.pk).update(role="OWNER", deleted_at=None, is_active=True)
@@ -492,3 +492,63 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(PharmacyAdmin.objects.filter(user=self.worker, pharmacy=self.pharmacy).exists())
         self.assertFalse(DomainAction.objects.filter(category="authority").exists())
+
+
+class OrganizationInvitationInvariantTests(AuthorityRouteFixture, TestCase):
+    """The existing invite endpoint is a role writer when the account already exists."""
+
+    def setUp(self):
+        super().setUp()
+        self.grant.role = "ORG_ADMIN"
+        self.grant.save(update_fields=["role"])
+        self.url_invite = "/api/v1/users/invite-org-user/"
+        self.data = {
+            "email": self.subject.email, "organization": self.organization.pk,
+            "role": "REGION_ADMIN", "admin_level": "MANAGER",
+            "job_title": "Scoped manager", "region": "Reviewed region",
+            "pharmacies": [self.second.pk],
+        }
+
+    def test_reinvitation_cannot_demote_the_sole_org_admin_or_schedule_notice(self):
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            response = client_for(self.subject).post(self.url_invite, self.data, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(str(response.data["detail"]), "Each organization must retain at least one Org Admin.")
+        self.grant.refresh_from_db()
+        self.assertEqual(self.grant.role, "ORG_ADMIN")
+        self.assertEqual(self.grant.region, "Private region")
+        self.assertEqual(list(self.grant.pharmacies.values_list("pk", flat=True)), [self.pharmacy.pk])
+        self.assertEqual(callbacks, [])
+
+    def test_reinvitation_can_change_a_nonlast_admin_with_existing_scope_validation(self):
+        other = OrganizationMembership.objects.create(user=make_user("ORG_STAFF"),
+            organization=self.organization, role="ORG_ADMIN", admin_level="MANAGER")
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            response = client_for(self.subject).post(self.url_invite, self.data, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.grant.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(self.grant.role, "REGION_ADMIN")
+        self.assertEqual(list(self.grant.pharmacies.values_list("pk", flat=True)), [self.second.pk])
+        self.assertEqual(other.role, "ORG_ADMIN")
+        self.assertEqual(len(callbacks), 1)
+
+    def test_reinvitation_retaining_last_admin_role_preserves_existing_success_behavior(self):
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            response = client_for(self.subject).post(self.url_invite,
+                {**self.data, "role": "ORG_ADMIN"}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.grant.refresh_from_db()
+        self.assertEqual(self.grant.role, "ORG_ADMIN")
+        self.assertEqual(self.grant.region, "Reviewed region")
+        self.assertEqual(len(callbacks), 1)
+
+    def test_nonmember_cannot_use_reinvitation_even_when_another_admin_exists(self):
+        OrganizationMembership.objects.create(user=make_user("ORG_STAFF"),
+            organization=self.organization, role="ORG_ADMIN", admin_level="MANAGER")
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            response = client_for(make_user("ORG_STAFF")).post(self.url_invite, self.data, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.grant.refresh_from_db()
+        self.assertEqual(self.grant.role, "ORG_ADMIN")
+        self.assertEqual(callbacks, [])
