@@ -232,6 +232,14 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
     engagement_terms_preview = serializers.SerializerMethodField()
     reduced_date_proposal = serializers.SerializerMethodField()
     booked_occurrences = serializers.SerializerMethodField()
+    booking_requirements = serializers.SerializerMethodField()
+
+    def get_booking_requirements(self, obj):
+        from shifts.offer_requirements import can_read_requirements, requirement_summary
+        viewer = getattr(self.context.get('request'), 'user', None)
+        if not getattr(viewer, 'is_authenticated', False) or not can_read_requirements(obj, viewer):
+            return None
+        return requirement_summary(obj, viewer)
 
     def get_booked_occurrences(self, obj):
         from shifts.booking_amendments import amendment_terms
@@ -319,6 +327,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'engagement_terms_preview',
             'reduced_date_proposal',
             'booked_occurrences',
+            'booking_requirements',
             'payment_preference_snapshot',
             'settlement_channel',
             'engagement_kind',
@@ -345,6 +354,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'engagement_terms_preview',
             'reduced_date_proposal',
             'booked_occurrences',
+            'booking_requirements',
             'payment_preference_snapshot',
             'settlement_channel',
             'engagement_kind',

@@ -24,6 +24,7 @@ CATALOGUE = {
     'availability_review_due': ('reminders', False, 'Review your saved availability'),
     'shift_completion_review_due': ('reminders', False, 'How did the completed shift go?'),
     'offer_withdrawn': ('offers', False, 'An offer was withdrawn'),
+    'offer_requirements_changed': ('offers', False, 'An offer has updated profile requirements'),
     'offer_declined': ('offers', False, 'An offer was declined'),
     'offer_expired': ('offers', False, 'An offer expired'),
     'acceptance_awaiting_payment': ('money', True, 'Payment is needed to confirm a booking'),

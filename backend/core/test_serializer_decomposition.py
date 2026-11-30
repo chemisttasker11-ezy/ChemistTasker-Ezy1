@@ -105,7 +105,7 @@ class SerializerDecompositionContracts(SimpleTestCase):
                 if qualified in ("shifts.MyShiftSerializer", "shifts.ShiftSerializer"):
                     self.assertEqual(actual["fields"].pop("booking_changes", None), method_field)
                 if qualified == "shifts.ShiftOfferSerializer":
-                    for name in ("booked_occurrences", "reduced_date_proposal"):
+                    for name in ("booked_occurrences", "reduced_date_proposal", "booking_requirements"):
                         self.assertEqual(actual["fields"].pop(name, None), method_field)
                     self.assertEqual(actual["fields"]["shift_detail"]["fields"].pop("booking_changes", None),
                                      method_field)
