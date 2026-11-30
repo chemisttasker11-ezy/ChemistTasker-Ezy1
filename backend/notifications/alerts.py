@@ -53,7 +53,7 @@ CATALOGUE = {
     'subscription_payment_failed': ('money', True, 'A subscription renewal needs payment'),
     'subscription_grace_ended': ('money', True, 'A subscription payment grace period ended'),
     'pill_balance_changed': ('rewards', True, 'Your Pills balance changed'),
-    'credential_problem': ('restrictions_security', True, 'An AHPRA registration needs attention'),
+    'credential_problem': ('restrictions_security', True, 'Worker credentials need review'),
     'pill_booking_returned': ('rewards', True, 'Pills returned after booking cancellation'),
     'rating_received': ('ratings', False, 'A new rating was received'),
     'rating_updated': ('ratings', False, 'A rating was updated'),

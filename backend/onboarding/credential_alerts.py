@@ -9,6 +9,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 
 from notifications.alerts import emit_alert
+from notifications.models import Notification
 from onboarding.models import AhpraCheck
 from onboarding.verification.ahpra_numbers import full_registration_number
 from onboarding.credential_scope_port import credential_notice_scopes
@@ -39,6 +40,50 @@ def record_credential_problem(profile, state, bookings=None):
     for scope in credential_notice_scopes().affected_pharmacies(profile.user_id, booking_pharmacies):
         emit_alert(event_key=f'{prefix}:{scope["source"]}:{scope["id"]}', kind=KIND,
                    recipient_ids=scope['recipient_ids'], action_url='/dashboard/alerts')
+
+
+def record_booking_credential_problem(*, shift_id, worker_id, credentials):
+    """Adapt the existing internal-booking warning, once per worker and shift.
+
+    The caller has already made the booking decision under its normal locks.
+    The same read-only check is repeated for current content and delivery; it
+    never changes that decision or schedules verification work.
+    """
+    if not isinstance(credentials, dict) or credentials.get('ok') is not False:
+        return
+    scope = credential_notice_scopes().booking_notice_scope(shift_id=shift_id, worker_id=worker_id)
+    if scope is None:
+        return
+    prefix = f'booking-credential:{shift_id}:{worker_id}'
+    emit_alert(event_key=f'{prefix}:self', kind=KIND, recipient_ids=[worker_id],
+               action_url=WORKER_PATHS.get(scope['worker_role'], '/dashboard/alerts'))
+    # A retried historical booking must not repeat a manager's existing legacy
+    # warning. New warnings use the durable unique event/recipient receipt.
+    legacy_recipients = set(Notification.objects.filter(
+        user_id__in=scope['recipient_ids'], payload__notification_kind='shift_worker_credentials_notice',
+        payload__shift_id=shift_id, payload__worker_id=worker_id,
+    ).values_list('user_id', flat=True))
+    emit_alert(event_key=f'{prefix}:pharmacy:{scope["pharmacy_id"]}', kind=KIND,
+               recipient_ids=[pk for pk in scope['recipient_ids'] if pk not in legacy_recipients],
+               action_url='/dashboard/alerts')
+
+
+def _booking_scope(kind, event_key, user_id):
+    if kind != KIND:
+        return None
+    parts = event_key.split(':')
+    if (len(parts) not in (4, 5) or parts[0] != 'booking-credential'
+            or any(not value.isascii() or not value.isdecimal() or str(int(value)) != value for value in parts[1:3])
+            or (len(parts) == 4 and parts[3] != 'self')
+            or (len(parts) == 5 and (parts[3] != 'pharmacy' or not parts[4].isascii()
+                or not parts[4].isdecimal() or str(int(parts[4])) != parts[4]))):
+        return None
+    scope = credential_notice_scopes().booking_notice_scope(shift_id=int(parts[1]), worker_id=int(parts[2]))
+    if scope is None:
+        return None
+    if len(parts) == 4:
+        return (scope, False) if scope['worker_id'] == user_id else None
+    return (scope, True) if (scope['pharmacy_id'] == int(parts[4]) and user_id in scope['recipient_ids']) else None
 
 
 def _scope(kind, event_key, user_id):
@@ -74,6 +119,17 @@ def _scope(kind, event_key, user_id):
 
 
 def credential_alert_content(*, kind, event_key, user_id):
+    if event_key.startswith('booking-credential:'):
+        booking_scope = _booking_scope(kind, event_key, user_id)
+        if booking_scope is None:
+            return None
+        scope, for_pharmacy = booking_scope
+        if for_pharmacy:
+            return (f'{scope["worker_name"]} did not pass the booking credential check for work at '
+                    f'{scope["pharmacy_name"]}. Review the worker\u2019s current credentials. '
+                    'This notice does not itself cancel or change a booking; check its current status.')
+        return ('Your booking credentials need review. Open your account to review your current onboarding status '
+                'and contact support if you need help. This notice does not itself cancel or change a booking.')
     scope = _scope(kind, event_key, user_id)
     if scope is None:
         return None
@@ -92,6 +148,13 @@ def credential_alert_content(*, kind, event_key, user_id):
 
 
 def authorize_credential_alert(event):
+    if event.event_key.startswith('booking-credential:'):
+        booking_scope = _booking_scope(event.kind, event.event_key, event.user_id)
+        if booking_scope is None:
+            return False
+        scope, for_pharmacy = booking_scope
+        expected = '/dashboard/alerts' if for_pharmacy else WORKER_PATHS.get(scope['worker_role'], '/dashboard/alerts')
+        return event.action_url == expected
     scope = _scope(event.kind, event.event_key, event.user_id)
     if scope is None:
         return False

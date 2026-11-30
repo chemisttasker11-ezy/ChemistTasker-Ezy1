@@ -5,6 +5,9 @@ from memberships.models import Membership
 from organizations.access import user_can_manage_pharmacy
 from organizations.models import Pharmacy, PharmacyAdmin
 from users.models import OrganizationMembership
+from shifts.access import ShiftActionRefused
+from shifts.assignment import check_shift_offer_credentials
+from shifts.models import Shift
 
 
 def _team_pharmacy_ids(user_id):
@@ -35,3 +38,27 @@ def authorized_pharmacy_name(*, worker_id, pharmacy_id, user, source):
             or (source == 'team' and pharmacy.pk not in _team_pharmacy_ids(worker_id))):
         return None
     return pharmacy.name
+
+
+def booking_notice_scope(*, shift_id, worker_id):
+    """Re-use the booking check without rechecks, locks, or booking mutations.
+
+    Only the existing allowed group-booking warning can qualify. A recovered
+    worker, removed group membership, or changed shift audience cannot keep an
+    old warning readable or deliverable.
+    """
+    shift = Shift.objects.select_related('pharmacy__owner').filter(pk=shift_id).first()
+    worker = get_user_model().objects.filter(pk=worker_id, is_active=True).first()
+    if shift is None or worker is None:
+        return None
+    try:
+        credentials = check_shift_offer_credentials(worker, shift, manager=True, schedule_recheck=False)
+    except ShiftActionRefused:
+        return None
+    if not isinstance(credentials, dict) or credentials.get('ok') is not False:
+        return None
+    return {
+        'worker_id': worker.pk, 'worker_name': worker.get_full_name() or 'A team member',
+        'worker_role': worker.role, 'pharmacy_id': shift.pharmacy_id, 'pharmacy_name': shift.pharmacy.name,
+        'recipient_ids': [pk for pk in _managers(shift.pharmacy) if pk != worker.pk],
+    }

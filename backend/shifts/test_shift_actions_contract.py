@@ -22,7 +22,7 @@ from client_profile.characterization_support import (
     client_for, make_owner_with_pharmacy, make_staff_member, make_user, make_verified_pharmacist,
 )
 from memberships.models import Membership
-from notifications.models import Notification
+from notifications.models import AlertEvent, Notification
 from onboarding.models import PharmacistOnboarding
 from organizations.models import Chain, Organization, Pharmacy
 from workforce.models import RosterPeriod
@@ -666,18 +666,19 @@ class CounterOfferTests(ShiftActionFixture):
                     offered = self.owner_client.post(f"{API}shifts/{shift.id}/accept_user/",
                                                      {"user_id": worker.id, "slot_id": slot.id}, format="json")
                 chain_offer = visibility in ("OWNER_CHAIN", "ORG_CHAIN")
-                notices = Notification.objects.filter(
-                    user=self.owner, payload__shift_id=shift.id,
-                    payload__notification_kind="shift_worker_credentials_notice",
+                notices = AlertEvent.objects.filter(
+                    user=self.owner, kind="credential_problem",
+                    event_key=f"booking-credential:{shift.pk}:{worker.pk}:pharmacy:{shift.pharmacy_id}",
                 )
                 if chain_offer:
                     self.assertEqual(offered.status_code, 200, offered.data)
                     credentials = {"ok": False, "code": "booking_onboarding_required"}
                     self.assertEqual(offered.data["worker_credentials"], credentials)
                     recheck.assert_called_once_with(worker)
-                    payload = notices.get().payload
-                    self.assertEqual(payload["worker_id"], worker.pk)
-                    self.assertEqual(payload["worker_credentials"], credentials)
+                    notice = notices.get()
+                    self.assertEqual(notice.email_status, 'pending')
+                    self.assertIn(worker.get_full_name(), notice.notification.body)
+                    self.assertIn(shift.pharmacy.name, notice.notification.body)
                 else:
                     self.assertEqual((offered.status_code, offered.data.get("code")), (403, "candidate_ahpra_ineligible"))
                 counter = ShiftCounterOffer.objects.create(shift=shift, user=worker)
@@ -1619,9 +1620,11 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED)
         assignment = ShiftSlotAssignment.objects.get(shift=shift, user=worker, source_offer=offer)
         self.assertEqual(assignment_ids, [assignment.pk])
-        [notice] = notifications_for(self.owner, "shift_worker_credentials_notice")
-        self.assertEqual(notice.payload["worker_id"], worker.pk)
-        self.assertEqual(notice.payload["worker_credentials"], {"ok": False, "code": "booking_onboarding_required"})
+        notice = AlertEvent.objects.get(user=self.owner, kind="credential_problem",
+            event_key=f"booking-credential:{shift.pk}:{worker.pk}:pharmacy:{shift.pharmacy_id}")
+        self.assertEqual(notice.email_status, 'pending')
+        self.assertIn(worker.get_full_name(), notice.notification.body)
+        self.assertIn(shift.pharmacy.name, notice.notification.body)
 
     def test_b54_posted_offers_can_both_be_accepted_only_one_confirmed(self):
         for payment in (True, False):

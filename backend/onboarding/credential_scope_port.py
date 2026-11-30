@@ -9,6 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 class CredentialNoticeScopes:
     affected_pharmacies: Callable
     authorized_pharmacy_name: Callable
+    booking_notice_scope: Callable
 
 
 _scopes = None

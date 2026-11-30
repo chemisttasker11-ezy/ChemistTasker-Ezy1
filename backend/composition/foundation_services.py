@@ -57,6 +57,7 @@ def configure_foundation_services():
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),
+        booking_notice_scope=_live(credential_scopes, 'booking_notice_scope'),
     ))
     configure_alert_content(reward_alerts.KIND, _live(reward_alerts, 'pill_alert_content'))
     configure_alert_delivery_policy(reward_alerts.KIND, _live(reward_alerts, 'authorize_pill_alert'))
