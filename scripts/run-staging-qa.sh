@@ -33,6 +33,11 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     cd ../frontend_web
     npm ci
     npm install --no-save --package-lock=false --ignore-scripts ../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
+    # The web cohort exercises Next redirects with its real locked runtime.
+    cd landing_next
+    npm ci
+    npm install --no-save --package-lock=false --ignore-scripts ../../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
+    cd ..
     npx tsc -p tsconfig.app.json --noEmit
     # Match the executable web cohort in Shared Core Consolidation.
     node --test \
@@ -85,8 +90,6 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     VITE_API_URL=http://127.0.0.1:8000 VITE_API_BASE_URL=http://127.0.0.1:8000 npx vite build
 
     cd landing_next
-    npm ci
-    npm install --no-save --package-lock=false --ignore-scripts ../../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
     npm run typecheck
     node --test \
       lib/api-root.test.mjs \
