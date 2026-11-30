@@ -9,12 +9,12 @@ const occurrence = { assignment_id: 17, shift_id: 5, slot_id: 7, date: '2026-12-
   start_time: '09:00:00', end_time: '17:00:00', start_at: '2026-12-04T09:00:00+10:00', end_at: '2026-12-04T17:00:00+10:00',
   timezone: 'Australia/Brisbane', rate: '60.00', agreed_pay: '480.00', fee_percent: 15, fee_amount: '72.00',
   booking_source: 'PUBLIC', source_visibility: 'PLATFORM' };
-const preview: CancellationPreview = { shift_id: 5, pharmacy_id: 9, worker_id: 2, party: 'worker', kind: 'cancel',
-  occurrences: [occurrence], fee_amount: '72.00', super_amount: '0.00', fee_recipient: 'pharmacy', policy_version: 'test', preview_token: 'server-token' };
+const preview: CancellationPreview = { shift_id: 5, pharmacy_id: 9, worker_id: 2, party: 'pharmacy', kind: 'cancel',
+  occurrences: [occurrence], fee_amount: '72.00', super_amount: '0.00', fee_recipient: 'worker', policy_version: 'test', preview_token: 'server-token' };
 const result = { id: 'case-one', shift_id: 5, pharmacy_id: 9, worker_id: 2, kind: 'cancel', snapshot: preview, actions: [],
   fee_amount: '72.00', state: 'cancelled' } as unknown as BookingCancellationCase;
 function board(): CancellationBoard {
-  return { cases: [], bookings: [{ ...occurrence, worker_id: 2, pharmacy_id: 9, party: 'worker', parties: ['worker'],
+  return { cases: [], bookings: [{ ...occurrence, worker_id: 2, pharmacy_id: 9, party: 'pharmacy', parties: ['pharmacy'],
     can_cancel: true, can_report_no_show: false }], reliability: { qualifying_incidents: 0, warning_active: false,
     pending_reviews: 0, warning_since: null, clears_at: null, restriction: null } };
 }
@@ -43,10 +43,23 @@ describe('canonical cancellation client journey', () => {
     api.mockResolvedValueOnce(result); await h.control.confirmCancellation();
     const [path, request] = api.mock.calls[2];
     expect(path).toBe('/shifts/5/cancellations/');
-    expect(JSON.parse(String(request?.body))).toMatchObject({ assignment_ids: [17], kind: 'cancel', party: 'worker',
+    expect(JSON.parse(String(request?.body))).toMatchObject({ assignment_ids: [17], kind: 'cancel', party: 'pharmacy',
       reason: 'Unable to attend', preview_token: 'server-token' });
     expect(h.state.data?.cases[0].id).toBe('case-one'); expect(h.state.data?.bookings).toEqual([]);
     expect(h.state.success).toContain('recorded'); h.control.dispose();
+  });
+  it('acknowledges a worker request without saying the confirmed booking was cancelled', async () => {
+    const h = controller(), data = board();
+    data.bookings[0] = { ...data.bookings[0], party: 'worker', parties: ['worker'], fee_amount: '0.00', fee_percent: 0 };
+    const workerPreview: CancellationPreview = { ...preview, party: 'worker', fee_amount: '0.00', fee_recipient: 'none',
+      occurrences: [{ ...occurrence, fee_amount: '0.00', fee_percent: 0 }], manager_approval_required: true, approval_mode: 'urgent' };
+    api.mockResolvedValueOnce(data); await h.control.load(); h.control.select([17]); h.control.setReason('Unable to attend');
+    api.mockResolvedValueOnce(workerPreview); await h.control.previewSelection();
+    api.mockResolvedValueOnce({ ...result, snapshot: workerPreview, state: 'awaiting_approval', cancelled_at: null, fee_amount: '0.00' });
+    await h.control.confirmCancellation();
+    expect(h.state.data?.cases[0].state).toBe('awaiting_approval');
+    expect(h.state.success).toContain('booking stays confirmed');
+    expect(h.state.success).not.toContain('cancellation is recorded'); h.control.dispose();
   });
   it('reuses the same request key after an ambiguous network failure and coalesces double presses', async () => {
     const h = await prepared(), response = deferred<BookingCancellationCase>();
