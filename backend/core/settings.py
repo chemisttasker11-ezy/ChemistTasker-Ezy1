@@ -274,6 +274,11 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'optional-availability-review-reminders': {
+        'task': 'talent.tasks.send_due_availability_reviews',
+        'schedule': 3600.0,
+        'options': {'queue': 'notifications'},
+    },
     'deliver-pending-booking-agreements': {
         'task': 'shifts.tasks.deliver_pending_agreements',
         'schedule': 60.0,

@@ -250,6 +250,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
     },
     '../pharmacies/GooglePlacesInput': () => null,
     './AvailabilityRadiusMap': () => null,
+    './AvailabilityReviewPanel': () => null,
     './availabilityModel': availabilityModel,
     '@/features/nextShift/useOfflineActions': { useOfflineActions: () => ({ scope: offlineScope, drafts: [], online: !offline, offline }) },
     '@/features/nextShift/OfflineActionsPanel': () => null,

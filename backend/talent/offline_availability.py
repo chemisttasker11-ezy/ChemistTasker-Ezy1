@@ -62,7 +62,7 @@ def apply_offline_availability(user, payload):
     fingerprint = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':'),
                                              allow_nan=False).encode()).hexdigest()
     # Serializes duplicate keys even for create/delete, which have no target row to lock.
-    user = get_user_model().objects.select_for_update().get(pk=user.pk)
+    user = get_user_model().objects.select_for_update(no_key=True).get(pk=user.pk)
     if not user.is_active:
         raise PermissionDenied('An active account is required to sync availability.')
     receipt = AvailabilityOfflineChange.objects.filter(user=user, request_id=change['request_id']).first()

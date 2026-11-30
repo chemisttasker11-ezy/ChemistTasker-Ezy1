@@ -1,4 +1,6 @@
 """Users' own availability slots API."""
+from django.db import transaction
+from django.contrib.auth import get_user_model
 from django.utils.cache import patch_vary_headers
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
@@ -22,8 +24,26 @@ class UserAvailabilityViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return UserAvailability.objects.filter(user=self.request.user).order_by('date', 'start_time', 'id')
 
+    @transaction.atomic
     def perform_create(self, serializer):
+        get_user_model().objects.select_for_update(no_key=True).get(pk=self.request.user.pk)
         serializer.save(user=self.request.user)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        get_user_model().objects.select_for_update(no_key=True).get(pk=self.request.user.pk)
+        serializer.save()
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        get_user_model().objects.select_for_update(no_key=True).get(pk=self.request.user.pk)
+        instance.delete()
+
+    @action(detail=False, methods=['get', 'post'], url_path='review')
+    def review(self, request):
+        from talent.availability_review import confirm_availability, review_state
+        return Response(confirm_availability(request.user, request.data) if request.method == 'POST'
+                        else review_state(request.user))
 
     @action(detail=False, methods=['post'], url_path='offline-change')
     def offline_change(self, request):

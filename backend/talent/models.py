@@ -281,3 +281,15 @@ class AvailabilityOfflineChange(models.Model):
         constraints = [models.UniqueConstraint(
             fields=['user', 'request_id'], name='talent_offline_change_user_key',
         )]
+
+
+class AvailabilityReview(models.Model):
+    """Private review metadata; never changes a schedule or an Explorer post."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    version = models.PositiveIntegerField(default=0)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_fingerprint = models.CharField(max_length=64, blank=True)
+    remind_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
+    last_request_id = models.UUIDField(null=True, blank=True)
+    last_request_fingerprint = models.CharField(max_length=64, blank=True)

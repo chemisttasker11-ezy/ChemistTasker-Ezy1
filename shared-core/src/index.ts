@@ -115,3 +115,5 @@ export * from './domains/ratings/privateWorkerBlock';
 
 export * from './domains/calendar/operations';
 export * from './domains/calendar/presentation';
+
+export * from './domains/talent/availabilityReview';

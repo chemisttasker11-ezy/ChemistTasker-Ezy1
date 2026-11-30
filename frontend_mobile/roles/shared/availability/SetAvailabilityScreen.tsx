@@ -32,6 +32,7 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import { Autocomplete as WebAutocomplete, Circle, GoogleMap, Marker, useJsApiLoader } from '@react-google-maps/api';
 import GooglePlacesInput from '../pharmacies/GooglePlacesInput';
+import AvailabilityReviewPanel from './AvailabilityReviewPanel';
 import AvailabilityRadiusMap from './AvailabilityRadiusMap';
 import {
   type AvailabilityEntry,
@@ -844,6 +845,7 @@ export function SetAvailabilityInner() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
+        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
         {availabilityLoading ? <BrandLoader size={24} accessibilityLabel="Loading your saved availability…" /> : null}
         {availabilityLoadError ? (
           <Surface style={styles.card} elevation={0}>

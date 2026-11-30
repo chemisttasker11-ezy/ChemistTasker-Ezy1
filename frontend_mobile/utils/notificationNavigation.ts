@@ -374,6 +374,10 @@ export const resolveWorkforceNotificationRoute = ({
   payload,
   canManageRoster,
 }: ResolveRouteInput & { canManageRoster?: ((pharmacyId: number) => boolean) | null }): string | null | undefined => {
+  if (payload?.kind === 'availability_review_due') {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/(pharmacist|otherstaff|explorer)\/availability$/.exec(actionUrl);
+    return match ? `/${match[1]}/availability` : null;
+  }
   if (['roster_cover_invited', 'roster_cover_responded'].includes(String(payload?.kind || ''))) {
     if (typeof actionUrl !== 'string' || actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl) || actionUrl.startsWith('//')) return null;
     try {

@@ -28,7 +28,7 @@ from shifts import talent_availability
 from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import unfilled_reminders
-from talent import account_cleanup
+from talent import account_cleanup, availability_review
 from workforce import award_rates, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 
@@ -49,6 +49,7 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    configure_alert_delivery_policy('availability_review_due', _live(availability_review, 'authorize_review_alert'))
     configure_marketplace_notifications(_live(marketplace_notifications, 'record_marketplace_update'))
     for kind in marketplace_notifications.KINDS:
         configure_alert_content(kind, _live(marketplace_notifications, 'marketplace_alert_content'))

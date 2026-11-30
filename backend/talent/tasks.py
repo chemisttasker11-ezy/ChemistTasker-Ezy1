@@ -11,3 +11,9 @@ def cleanup_expired_pitch_receipts():
 def send_due_talent_reminders():
     from talent.renewals import send_due_talent_reminders as send_reminders
     return send_reminders()
+
+
+@shared_task(name='talent.tasks.send_due_availability_reviews', queue='notifications')
+def send_due_availability_reviews():
+    from talent.availability_review import send_due_availability_reviews as send_reviews
+    return send_reviews()

@@ -196,6 +196,8 @@ class TaskIdentityContractTests(SimpleTestCase):
         beat = celery_app().conf.beat_schedule
         expected = {
             **LEGACY_BEAT,
+            "optional-availability-review-reminders": ("talent.tasks.send_due_availability_reviews", {"queue": "notifications"}),
+            "unfilled-shift-reminders-every-five-minutes": ("shifts.tasks.send_due_unfilled_reminders", {"queue": "notifications"}),
             "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),

@@ -30,6 +30,7 @@ import {
   getOnboarding,
   updateOnboardingForm,
 } from '@chemisttasker/shared-core';
+import AvailabilityReviewPanel from '../../../features/talent/AvailabilityReviewPanel';
 import { useAuth } from '../../../contexts/AuthContext';
 import { GoogleMap, Marker, Circle, Autocomplete, useJsApiLoader } from '@react-google-maps/api';
 
@@ -414,6 +415,7 @@ export default function SetAvailabilityPage() {
       >
         Set Your Availability
       </Typography>
+      <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
 
       <Paper
         sx={{
