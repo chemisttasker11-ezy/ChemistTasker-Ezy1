@@ -22,6 +22,12 @@ test('offer requirement sign-in restoration reconstructs only a finite exact cur
   }
 });
 
+test('limited share link survives canonical sign-in without permitting arbitrary return routes', () => {
+  assert.equal(sanitizeReturnTo('/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631'), '/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631');
+  assert.equal(sanitizeReturnTo('/shifts/link/other?token=secret'), null);
+  assert.equal(sanitizeReturnTo('/shifts/link?token=ok&redirect=evil'), '/shifts/link?token=ok');
+});
+
 test('allows valid existing membership apply, admin-invitations, and explore routes', () => {
   assert.equal(sanitizeReturnTo('/membership/apply/token123'), '/membership/apply/token123');
   assert.equal(sanitizeReturnTo('/admin-invitations'), '/admin-invitations');

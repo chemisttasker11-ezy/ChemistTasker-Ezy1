@@ -59,15 +59,20 @@ export function SharedShiftLandingScreen() {
   const [shift, setShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [requiresLogin, setRequiresLogin] = useState(false);
+  const [loadedScope, setLoadedScope] = useState('');
   const requestGenRef = useRef(0);
+  const requestScope = `${token}:${user?.id || ''}:${user?.role || ''}`;
 
 
   const loadShift = useCallback(async () => {
     const gen = ++requestGenRef.current;
     setShift(null);
+    setRequiresLogin(false);
     if (!token) {
       setError('No shift token provided in link.');
       setLoading(false);
+      setLoadedScope(requestScope);
       return;
     }
     setLoading(true);
@@ -80,11 +85,13 @@ export function SharedShiftLandingScreen() {
       setShift(mapPublicShift(raw));
     } catch (err: any) {
       if (gen !== requestGenRef.current) return;
-      setError(err?.response?.data?.detail || err?.message || 'This shift link is invalid or has expired.');
+      const detail = err?.payload ?? err?.response?.data;
+      setRequiresLogin(detail?.code === 'shared_shift_login_required');
+      setError(detail?.detail || err?.message || 'This shift link is invalid or has expired.');
     } finally {
-      if (gen === requestGenRef.current) setLoading(false);
+      if (gen === requestGenRef.current) { setLoading(false); setLoadedScope(requestScope); }
     }
-  }, [token]);
+  }, [token, requestScope]);
 
   useEffect(() => { void loadShift(); }, [loadShift]);
 
@@ -96,7 +103,7 @@ export function SharedShiftLandingScreen() {
 
   useEffect(() => {
     let active = true;
-    if (!authLoading && !workspaceLoading && user && shift?.id) {
+    if (!authLoading && !workspaceLoading && user && shift?.id && loadedScope === requestScope) {
       void resolvePublicShiftHandoffRoute({
         user,
         shiftId: shift.id,
@@ -111,15 +118,15 @@ export function SharedShiftLandingScreen() {
     return () => {
       active = false;
     };
-  }, [authLoading, hasCapability, router, selectedPharmacyId, shift?.id, user, workspaceLoading]);
+  }, [authLoading, hasCapability, router, selectedPharmacyId, shift?.id, user, workspaceLoading, loadedScope, requestScope]);
 
-  const authParams = buildReferralAuthParams({
+  const authParams = { ...buildReferralAuthParams({
     referral_code: referralCode,
     referral_event_id: referralEventId,
     referral_shift_id: shift?.id ? String(shift.id) : referralShiftId,
-  });
+  }), ...(token ? { returnTo: `/shifts/link?token=${encodeURIComponent(token)}` } : {}) };
 
-  if (loading || (authLoading && !error) || (user && workspaceLoading && !error)) {
+  if (loading || loadedScope !== requestScope || (authLoading && !error) || (user && workspaceLoading && !error)) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
         <View style={styles.centerBox}>
@@ -143,6 +150,7 @@ export function SharedShiftLandingScreen() {
         <View style={styles.contentWrap}>
           <ContentState actionLabel="Try again" description={error || 'This shift link is invalid or has expired.'} kind="error" onAction={loadShift} title="Shift Link Unavailable" />
           <View style={styles.errorActions}>
+            {requiresLogin && !user && <Button icon={<LogIn />} label="Sign in to view" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="primary" />}
             <Button icon={<Search />} label="Browse available shifts" onPress={() => router.push({ pathname: '/shifts/public-board', params: authParams })} variant="outlined" />
           </View>
         </View>

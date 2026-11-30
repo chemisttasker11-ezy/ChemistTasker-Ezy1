@@ -2,12 +2,23 @@
 // 409 payload mismatch includes existing shift_id; replay rechecks current authorization.
 import { afterEach, expect, it, vi } from 'vitest';
 import { createPendingIntentStore } from '../talent/pendingPitch';
-import { createOwnerShift, createOwnerShiftService, createShiftCounterOffer, submitShiftCounterOfferService } from './api';
+import { createOwnerShift, createOwnerShiftService, createShiftCounterOffer, submitShiftCounterOfferService, getViewSharedShift } from './api';
 import { configureApi } from '../../transport/application';
 import { deleteShiftDescriptionTemplate } from './descriptionTemplates';
 import { getActiveShiftDetail, getCommunityShiftDetail, getPublicShiftDetail, getActiveShiftsPage, getConfirmedShiftsPage, fetchAllActiveShifts, fetchAllConfirmedShifts, acceptShiftOfferService, fetchDeferredPayrollOffersService } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it.each([null, 'current-native-session'])('shared links retain the current optional session (%s)', async token => {
+    const received: Array<string | null> = [];
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => token,
+        fetchImpl: (async (_url: unknown, init?: RequestInit) => {
+            received.push(new Headers(init?.headers).get('Authorization'));
+            return new Response(JSON.stringify({ id: 8 }), { headers: { 'content-type': 'application/json' } });
+        }) as typeof fetch });
+    expect(await getViewSharedShift({ token: 'share-token' })).toEqual({ id: 8 });
+    expect(received).toEqual([token ? `Bearer ${token}` : null]);
+});
 
 const replayKey = '165416cf-c485-4aad-8914-d7580f831843';
 const shiftBody = { pharmacy: 7, slots: [{ date: '2026-12-01', start_time: '09:00', end_time: '17:00' }] };
