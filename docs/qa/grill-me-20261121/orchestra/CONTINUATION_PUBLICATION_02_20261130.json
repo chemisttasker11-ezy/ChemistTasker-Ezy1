@@ -1,0 +1,132 @@
+{
+  "schema": "chemisttasker-source-publication-map-v1",
+  "date": "2026-11-30",
+  "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "branch": "grill/orchestra-package-b-candidate",
+  "pull_request": 280,
+  "local_base": "8e28f1639628984ed91f458213b7c5ed9820aa4d",
+  "remote_base": "87051872d40fbd679bd4ec578ada257ab13d02e4",
+  "local_source_head": "5f4f6a45e0b739bbf976972c3506e2700966ba53",
+  "remote_source_head": "aad7574945f0e982a7079bbd8b8f1e979ee20a00",
+  "source_tree": "4b354c27c505aaa3c9f465f3e3bb90155be07258",
+  "source_commits": 19,
+  "tree_verification": "Every source and evidence commit has an identical local and remote Git tree.",
+  "reference_update": "Non-force fast-forward with expected predecessor; the containing manifest commit is a publication-only follow-up.",
+  "original_commit_preservation": [
+    {
+      "local_sha": "8bfc872503d236ecce0daa5085ede7048e5432bb",
+      "remote_sha": "d8f6b7408a5f73eb5a77ec55e97579fb7c48db57",
+      "tree_sha": "7f75ae794a91f3db38b705dfa85855c838753160",
+      "raw_commit": "tree 7f75ae794a91f3db38b705dfa85855c838753160\nparent 8e28f1639628984ed91f458213b7c5ed9820aa4d\nauthor Codex <codex@openai.com> 1795996593 +0200\ncommitter Codex <codex@openai.com> 1795997485 +0200\n\nPublish ordinary listings and safe photos immediately and protect accepted prices\n"
+    },
+    {
+      "local_sha": "39baa9cefa655c19c36e7e7a2ba9a988aee39812",
+      "remote_sha": "5de381a7a1b1ea53b289065af35ea5e8d6a565cc",
+      "tree_sha": "ca6f9b9676e9d550992816ffad12e454dcca421b",
+      "raw_commit": "tree ca6f9b9676e9d550992816ffad12e454dcca421b\nparent 8bfc872503d236ecce0daa5085ede7048e5432bb\nauthor Codex <codex@openai.com> 1795996619 +0200\ncommitter Codex <codex@openai.com> 1795997485 +0200\n\nRecord marketplace publication and pre-acceptance price proof\n"
+    },
+    {
+      "local_sha": "7e41e136861b221fbc9d00a36369f9f53df8608a",
+      "remote_sha": "4c8ed49ec2df2b7ea5c3d7c39ab358136cfdbe99",
+      "tree_sha": "df372e30bf229b229928ceb888a16d31a91b2ed2",
+      "raw_commit": "tree df372e30bf229b229928ceb888a16d31a91b2ed2\nparent 39baa9cefa655c19c36e7e7a2ba9a988aee39812\nauthor Codex <codex@openai.com> 1795997292 +0200\ncommitter Codex <codex@openai.com> 1795997485 +0200\n\nfeat(marketplace): authorize scoped receiving-manager transfers\n"
+    },
+    {
+      "local_sha": "b39ac4425f19b46148c1979f4d1506d533ef57c6",
+      "remote_sha": "e926898f106d19e306d691104e28813ecee4e1cb",
+      "tree_sha": "25b9e861cbfccdbc3a06986c9bd68d6b4d5284e4",
+      "raw_commit": "tree 25b9e861cbfccdbc3a06986c9bd68d6b4d5284e4\nparent 7e41e136861b221fbc9d00a36369f9f53df8608a\nauthor Codex <codex@openai.com> 1795997416 +0200\ncommitter Codex <codex@openai.com> 1795997485 +0200\n\ndocs(qa): record receiving-manager transaction and client proof\n"
+    },
+    {
+      "local_sha": "423bf209655d81053762820ea77f947a97d55f83",
+      "remote_sha": "0396760986c864d39a38310a3c0f1a001257ab76",
+      "tree_sha": "182c2ad74f615650fd5343dc9cd7db0f585006f1",
+      "raw_commit": "tree 182c2ad74f615650fd5343dc9cd7db0f585006f1\nparent b39ac4425f19b46148c1979f4d1506d533ef57c6\nauthor Codex <codex@openai.com> 1795997121 +0200\ncommitter Codex <codex@openai.com> 1795997485 +0200\n\nAdd private-safe rating receipt screens and authenticated push replay\n"
+    },
+    {
+      "local_sha": "ab7a01c1787ae369646bd99f16cbaa8e7b46d86f",
+      "remote_sha": "2c3dee369783733e052aedad3459456112736822",
+      "tree_sha": "c35ab1ab0acd29a442c5ee7005524c55531e8e70",
+      "raw_commit": "tree c35ab1ab0acd29a442c5ee7005524c55531e8e70\nparent 423bf209655d81053762820ea77f947a97d55f83\nauthor Codex <codex@openai.com> 1795997114 +0200\ncommitter Codex <codex@openai.com> 1795997485 +0200\n\nAdd private versioned booking agreements and durable email copies\n"
+    },
+    {
+      "local_sha": "955a5950fbddca111a5352cb9bde198976b72077",
+      "remote_sha": "530fdb79215b36d43d515fa7104266655080cb8c",
+      "tree_sha": "c0168f4a6456a72224775eb1940ae5cbfd054246",
+      "raw_commit": "tree c0168f4a6456a72224775eb1940ae5cbfd054246\nparent ab7a01c1787ae369646bd99f16cbaa8e7b46d86f\nauthor Codex <codex@openai.com> 1795997184 +0200\ncommitter Codex <codex@openai.com> 1795997485 +0200\n\nDefine scoped calendar operations and history client contracts\n"
+    },
+    {
+      "local_sha": "4067b6e27aa5595f5083c07adcb2e75c2c4f2ad2",
+      "remote_sha": "00ac9a77d5ef9167c9a81f48cb68fafdde3e296d",
+      "tree_sha": "8865bd69734c327744426bef8bd3f6d22f052372",
+      "raw_commit": "tree 8865bd69734c327744426bef8bd3f6d22f052372\nparent 955a5950fbddca111a5352cb9bde198976b72077\nauthor Codex <codex@openai.com> 1795997527 +0200\ncommitter Codex <codex@openai.com> 1795997527 +0200\n\nRun booking agreement, receiving-manager and rating receipt acceptance in CI\n"
+    },
+    {
+      "local_sha": "188434a61a81c06c0fc427fd6ecbbe007aeca5f2",
+      "remote_sha": "4ab5ca5573c0ef7866a335e0067b4cd21d49b715",
+      "tree_sha": "ced2c0d4e86c24292eb085b88fefc14e1c6950cd",
+      "raw_commit": "tree ced2c0d4e86c24292eb085b88fefc14e1c6950cd\nparent 4067b6e27aa5595f5083c07adcb2e75c2c4f2ad2\nauthor Codex <codex@openai.com> 1795997670 +0200\ncommitter Codex <codex@openai.com> 1795997739 +0200\n\nRecover integrated browser account routing and legal status contracts\n"
+    },
+    {
+      "local_sha": "395c3eaba8978925e302c5b76f31151bf469b899",
+      "remote_sha": "1904acbbdb72c53d686ca222a1de1b8f527f240d",
+      "tree_sha": "cdc15860f0e961096e857ea3bdd0bf482cbb2aa8",
+      "raw_commit": "tree cdc15860f0e961096e857ea3bdd0bf482cbb2aa8\nparent 188434a61a81c06c0fc427fd6ecbbe007aeca5f2\nauthor Codex <codex@openai.com> 1795997803 +0200\ncommitter Codex <codex@openai.com> 1795997866 +0200\n\nScope communication calendars to current work and retain daily operational history\n"
+    },
+    {
+      "local_sha": "63422bb34912e5e9d39c10132b78360627dff81e",
+      "remote_sha": "d495ce9924f055ceb0d5a6f0943b614151792c3c",
+      "tree_sha": "c501d7aee94320d8c78f1f78bc7f12a9413b1dc6",
+      "raw_commit": "tree c501d7aee94320d8c78f1f78bc7f12a9413b1dc6\nparent 395c3eaba8978925e302c5b76f31151bf469b899\nauthor Codex <codex@openai.com> 1795997856 +0200\ncommitter Codex <codex@openai.com> 1795997866 +0200\n\nPreserve calendar authority review and PostgreSQL acceptance evidence\n"
+    },
+    {
+      "local_sha": "a2a01f2dfe42524aa0dacd70902fff2ecb1bbebc",
+      "remote_sha": "52411645ac95bc79dd50073ff3410f9a713192b2",
+      "tree_sha": "8d1f4d75493d34b3125d99777e2928aecc047610",
+      "raw_commit": "tree 8d1f4d75493d34b3125d99777e2928aecc047610\nparent 63422bb34912e5e9d39c10132b78360627dff81e\nauthor Codex <codex@openai.com> 1795997866 +0200\ncommitter Codex <codex@openai.com> 1795997866 +0200\n\nEnforce calendar lock and working-day contracts in PostgreSQL CI\n"
+    },
+    {
+      "local_sha": "6cff263c69d64a915050a15d99c757846db077eb",
+      "remote_sha": "6a838271d6a14c0df2ac3259e9cb22043724d536",
+      "tree_sha": "8eb3a98b88ebe7f60f4e57b6b95844b7f5cba955",
+      "raw_commit": "tree 8eb3a98b88ebe7f60f4e57b6b95844b7f5cba955\nparent a2a01f2dfe42524aa0dacd70902fff2ecb1bbebc\nauthor Codex <codex@openai.com> 1795997759 +0200\ncommitter Codex <codex@openai.com> 1795998099 +0200\n\nRecord manager offer withdrawal reasons and notify the intended worker\n"
+    },
+    {
+      "local_sha": "ab6ccc3dd36740f979296bfd9a24e5097c9facb2",
+      "remote_sha": "f8ffef001aecdfe18818b0f2acca55d788bc5e97",
+      "tree_sha": "24b7c2b1a397f4eea5a0f3e75580da4474230351",
+      "raw_commit": "tree 24b7c2b1a397f4eea5a0f3e75580da4474230351\nparent 6cff263c69d64a915050a15d99c757846db077eb\nauthor Codex <codex@openai.com> 1795997953 +0200\ncommitter Codex <codex@openai.com> 1795998099 +0200\n\nRecheck withdrawal actor after booking lock waits\n"
+    },
+    {
+      "local_sha": "2d743da4aa19f5354db4c9b99c58a9784e77519c",
+      "remote_sha": "d40b8ed4f3d698676bc6e05bc58bceadb1e0b129",
+      "tree_sha": "0dd4f5801161df1c777517d8b9c7d7f1e7f7b354",
+      "raw_commit": "tree 0dd4f5801161df1c777517d8b9c7d7f1e7f7b354\nparent ab6ccc3dd36740f979296bfd9a24e5097c9facb2\nauthor Codex <codex@openai.com> 1795998133 +0200\ncommitter Codex <codex@openai.com> 1795998149 +0200\n\nComplete scoped calendar daily overview and audit interfaces\n"
+    },
+    {
+      "local_sha": "8d922be929eeb387edff5477820dcbd711a650ed",
+      "remote_sha": "dacc49d6471c491f1f25ce0536b99f9120fb72c3",
+      "tree_sha": "4adf9ee1e6f639444bf3f6ffd5c009e5bb93ffcb",
+      "raw_commit": "tree 4adf9ee1e6f639444bf3f6ffd5c009e5bb93ffcb\nparent 2d743da4aa19f5354db4c9b99c58a9784e77519c\nauthor Codex <codex@openai.com> 1795998177 +0200\ncommitter Codex <codex@openai.com> 1795998177 +0200\n\nRun scoped calendar interfaces and withdrawal races in cumulative CI\n"
+    },
+    {
+      "local_sha": "4d90b0bdaf7e12b19976bc49758157de3e230944",
+      "remote_sha": "f21607e8e9aaed9843277da87fb841b28a8fd29e",
+      "tree_sha": "7846a00323f73fe62e4b90bcef0cc134e3a553db",
+      "raw_commit": "tree 7846a00323f73fe62e4b90bcef0cc134e3a553db\nparent 8d922be929eeb387edff5477820dcbd711a650ed\nauthor Codex <codex@openai.com> 1795998460 +0200\ncommitter Codex <codex@openai.com> 1795998558 +0200\n\nPreserve failed and repaired full browser execution evidence\n"
+    },
+    {
+      "local_sha": "32b7d80e8ff1b16046970d723ad4c04cc7d9720e",
+      "remote_sha": "4531d56f6c74b97dd6eea9ccdff40979b6dfff10",
+      "tree_sha": "4e5696c2b55f6561a19802c9b93ee1df2a64fad7",
+      "raw_commit": "tree 4e5696c2b55f6561a19802c9b93ee1df2a64fad7\nparent 4d90b0bdaf7e12b19976bc49758157de3e230944\nauthor Codex <codex@openai.com> 1795998626 +0200\ncommitter Codex <codex@openai.com> 1795998626 +0200\n\nReconcile explicit rating exports and exact runtime dependency ledger\n"
+    },
+    {
+      "local_sha": "5f4f6a45e0b739bbf976972c3506e2700966ba53",
+      "remote_sha": "aad7574945f0e982a7079bbd8b8f1e979ee20a00",
+      "tree_sha": "4b354c27c505aaa3c9f465f3e3bb90155be07258",
+      "raw_commit": "tree 4b354c27c505aaa3c9f465f3e3bb90155be07258\nparent 32b7d80e8ff1b16046970d723ad4c04cc7d9720e\nauthor Codex <codex@openai.com> 1795998675 +0200\ncommitter Codex <codex@openai.com> 1795998675 +0200\n\nPreserve second continuation evidence and exact remaining acceptance boundaries\n"
+    }
+  ],
+  "boundaries": "Draft/unmerged. A+B acceptance incomplete. Package C HOLD. No main merge or deployment."
+}
