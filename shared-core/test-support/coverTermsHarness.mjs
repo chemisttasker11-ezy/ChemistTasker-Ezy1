@@ -45,7 +45,7 @@ export function text(node) {
   return [node.props?.label, node.props?.title, node.props?.body, node.props?.subtitle, text(node.props?.children), text(node.props?.action), text(node.props?.footer)].filter(value => value != null).join(' ');
 }
 
-async function mount(platform, { rows = [cover], loadError = false, acceptError = false, termsChanged = false, refreshError = false, pending = false, acceptPending = false, dialogOnly = false, pathname = '/dashboard/pharmacist/attendance', role = 'PHARMACIST' } = {}) {
+async function mount(platform, { rows = [cover], loadError = false, acceptError = false, termsChanged = false, refreshError = false, pending = false, acceptPending = false, dialogOnly = false, dialogTerms = camelTerms, pathname = '/dashboard/pharmacist/attendance', role = 'PHARMACIST' } = {}) {
   const mobile = platform === 'mobile';
   // Resolve from the app under test: clean CI installs each app separately.
   const ts = createRequire(new URL(mobile ? 'frontend_mobile/package.json' : 'frontend_web/package.json', root))('typescript');
@@ -176,6 +176,11 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
     return exports;
   }
   imports['./utils'] = load('frontend_mobile/features/parity/utils.ts');
+  // Use the actual platform labels required by the complete booking dialog.
+  // Every other undeclared import still fails the strict host check above.
+  imports[mobile ? '@/features/offers/requirementPresentation' : '../../../../../features/offers/requirementPresentation'] = load(
+    mobile ? 'frontend_mobile/features/offers/requirementPresentation.ts' : 'frontend_web/src/features/offers/requirementPresentation.ts',
+  );
   const dialogPath = mobile
     ? 'frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx'
     : 'frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
@@ -183,7 +188,7 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
   let Component, props;
   if (dialogOnly) {
     Component = TermsDialog;
-    props = { open: true, visible: true, offers: [{ id: 21, engagementTermsPreview: camelTerms }], onClose() {}, onDismiss() {}, onConfirm(payload) { calls.push(['booking-confirm', structuredClone(payload)]); } };
+    props = { open: true, visible: true, offers: [{ id: 21, engagementTermsPreview: dialogTerms }], onClose() {}, onDismiss() {}, onConfirm(payload) { calls.push(['booking-confirm', structuredClone(payload)]); } };
   } else {
     const module = load(mobile ? 'frontend_mobile/features/parity/attendance.tsx' : 'frontend_web/src/pages/attendance/WorkerAttendancePage.tsx');
     Component = mobile ? module.AttendanceParityScreen : module.default;
@@ -239,6 +244,22 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
 }
 
 export function coverTermsTests(platform) {
+  test(`${platform} real requirement labels render in the existing dialog without bypassing either consent`, async () => {
+    const ui = await mount(platform, { dialogOnly: true, dialogTerms: { ...camelTerms, requirementsVersion: 3,
+      requirements: [
+        { code: 'gov_id', label: 'Photo ID', mode: 'VERIFIED' },
+        { code: 'vaccination', label: 'Vaccination capability', mode: 'PROFILE' },
+        { code: 'indemnity', label: 'Indemnity cover', mode: 'SHOWN' },
+      ],
+    } });
+    for (const label of ['Booking requirements version 3', 'Verified badge', 'Shown in profile', 'Current cover shown']) {
+      assert.ok(text(ui.dialog()).replace(/\s+/g, ' ').includes(label), label);
+    }
+    assert.ok(ui.confirm().props.disabled);
+    await ui.consent(0); assert.ok(ui.confirm().props.disabled);
+    await ui.consent(1); await ui.click(ui.confirm());
+    assert.deepEqual(ui.calls, [['booking-confirm', { engagementTermsAccepted: true, independentContractorStatusConfirmed: true }]]);
+  });
   test(`${platform} changed terms refresh the preview and require fresh consent`, async () => {
     const ui = await mount(platform, { termsChanged: true }); await ui.open();
     await ui.consent(0); await ui.consent(1); await ui.click(ui.confirm());
