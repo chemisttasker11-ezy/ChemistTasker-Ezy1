@@ -2,7 +2,7 @@ name: Isolated Live ClamAV Acceptance
 'on':
   push:
     branches:
-    - grill/package-c-live-clamav-76407f0
+    - grill/package-c-live-clamav-12237315
 permissions:
   contents: read
 concurrency:
@@ -16,8 +16,8 @@ jobs:
       run:
         shell: bash
     env:
-      CT_EXPECTED_SOURCE: 76407f0cf346ab3c1653000c68e4824b81aced21
-      CT_EXPECTED_TREE: 02462a0bd0ffa4046ad7bee16b3bd67a0b5c95b9
+      CT_EXPECTED_SOURCE: 122373156634b4ba0ec309bf20a4166eef00022a
+      CT_EXPECTED_TREE: 8f92730f5f63d37a80501aabf275074606816727
       CT_CLAMAV_IMAGE: docker.io/clamav/clamav@sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
       CT_EXPECTED_IMAGE_MANIFEST: sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
       CT_EXPECTED_IMAGE_CONFIG: sha256:4157a36a7d8e6c75920bca95385e64d021769e6a8c804488f6c6ff1ae844d965
@@ -51,7 +51,7 @@ jobs:
       id: checkout
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
-        ref: 76407f0cf346ab3c1653000c68e4824b81aced21
+        ref: 122373156634b4ba0ec309bf20a4166eef00022a
         fetch-depth: 1
         persist-credentials: false
         path: source
@@ -274,7 +274,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
-        name: package-c-live-clamav-76407f0
+        name: package-c-live-clamav-12237315
         path: ${{ env.CT_CLAMAV_DIR }}/evidence
         if-no-files-found: error
         retention-days: 7
