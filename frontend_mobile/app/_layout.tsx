@@ -1,5 +1,6 @@
 import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import RatingNotificationGate from '@/features/ratings/RatingNotificationGate';
+import { resolveMarketplaceNotificationRoute } from '@/utils/notificationNavigation';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
@@ -560,6 +561,7 @@ function KioskLinkNotificationGate() {
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data || {};
+      if (resolveMarketplaceNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const route = String(data.kiosk_link_route || '');
       if (/^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(route) || route === '/attendance-pin?show_setup_code=1') {
         guardedNavigation(() => router.push(route as any));

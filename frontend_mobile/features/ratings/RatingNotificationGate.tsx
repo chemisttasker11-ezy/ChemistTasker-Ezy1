@@ -5,25 +5,34 @@ import { getAlertById } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 import { getSessionGeneration } from '@/utils/authSession';
-import { resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
+import { resolveMarketplaceNotificationRoute, resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
 
-/** Shared root listener also covers delegated-admin and non-persona screens. */
+const alertDestination = (actionUrl: string | null | undefined, payload: Record<string, any> | null | undefined) => {
+  const marketplace = resolveMarketplaceNotificationRoute({ actionUrl, payload });
+  return marketplace !== undefined
+    ? { family: 'marketplace', route: marketplace }
+    : { family: 'rating', route: resolveRatingNotificationRoute({ actionUrl, payload }) };
+};
+
+/** Verified rating and marketplace alerts also work on delegated-admin and non-persona screens. */
 export default function RatingNotificationGate() {
   const { user } = useAuth();
   const router = useRouter();
   const registry = useUnsavedChangesRegistry();
   const pending = useRef(new Set<string>());
   const handled = useRef(new Set<string>());
+  const account = useRef(user);
+  account.current = user;
   const session = getSessionGeneration();
   useEffect(() => {
     if (!user?.id) return;
     let active = true;
-    const current = () => active && session === getSessionGeneration();
+    const current = () => active && account.current === user && session === getSessionGeneration();
     const receive = async (response: Notifications.NotificationResponse | null) => {
       if (!response || !current()) return;
       const data = response?.notification?.request?.content?.data || {};
-      const route = resolveRatingNotificationRoute({ actionUrl: typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null, payload: data });
-      if (!route) return;
+      const intent = alertDestination(typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null, data);
+      if (!intent.route) return;
       const rawId = data.notification_id;
       const id = typeof rawId === 'number' || (typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId)) ? Number(rawId) : NaN;
       if (!Number.isSafeInteger(id) || id <= 0) return;
@@ -35,12 +44,12 @@ export default function RatingNotificationGate() {
         // device. Only the authenticated user's own alert can restore a route.
         const alert = await getAlertById(id);
         if (!current() || alert.id !== id) return;
-        const destination = resolveRatingNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload });
-        if (!destination) return;
+        const verified = alertDestination(alert.action_url, alert.payload);
+        if (verified.family !== intent.family || !verified.route) return;
         const navigate = () => {
           if (!current()) return;
           handled.current.add(key);
-          router.push(destination as any);
+          router.push(verified.route as any);
           try {
             const last = Notifications.getLastNotificationResponse();
             if (Number(last?.notification.request.content.data?.notification_id) === id) Notifications.clearLastNotificationResponse();
@@ -57,6 +66,6 @@ export default function RatingNotificationGate() {
     try { void receive(Notifications.getLastNotificationResponse()); }
     catch { /* No native retained-response API on web. */ }
     return () => { active = false; subscription.remove(); };
-  }, [user?.id, session, registry, router]);
+  }, [user, session, registry, router]);
   return null;
 }

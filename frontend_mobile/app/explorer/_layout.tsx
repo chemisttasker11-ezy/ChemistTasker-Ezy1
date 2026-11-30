@@ -6,7 +6,7 @@ import { useGuardedNavigation, useUnsavedChangesRegistry } from '../../roles/sha
 import * as Notifications from 'expo-notifications';
 import { BookOpen, Briefcase, CalendarCheck, CalendarDays, Compass, Gift, Heart, LifeBuoy, MessageSquare, ShoppingBag, Sparkles, Star, UserRound } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
-import { resolveRatingNotificationRoute, resolveChatNotificationRoomId } from '@/utils/notificationNavigation';
+import { resolveMarketplaceNotificationRoute, resolveRatingNotificationRoute, resolveChatNotificationRoomId } from '@/utils/notificationNavigation';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { colors } from '@/constants/tokens';
@@ -79,7 +79,8 @@ export default function ExplorerTabs() {
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data || {};
-      // The root rating listener handles these across every workspace.
+      // The root listener verifies private alert destinations across every workspace.
+      if (resolveMarketplaceNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const roomId = resolveChatNotificationRoomId({
         actionUrl: data.action_url ?? data.actionUrl ?? null,

@@ -75,6 +75,19 @@ const normalizeRoleSlug = (rawRole?: string | null): string | null => {
   return rawRole.toLowerCase();
 };
 
+/** Undefined is unrelated; null quarantines unsupported marketplace notices from legacy fallbacks. */
+export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: ResolveRouteInput): string | null | undefined => {
+  const kind = typeof payload?.kind === 'string' ? payload.kind : '';
+  const known = ['marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation'].includes(kind);
+  if (!known && !kind.startsWith('marketplace_') && payload?.category !== 'marketplace') return undefined;
+  if (!known || typeof actionUrl !== 'string' || ![
+    '/marketplace', '/marketplace/mine', '/marketplace/exchanges', '/marketplace/transfers',
+    '/marketplace/catalogue', '/terms-of-service',
+  ].includes(actionUrl)) return null;
+  // Marketplace owns native terms acceptance; there is no independent native legal editor.
+  return actionUrl === '/terms-of-service' ? '/marketplace' : actionUrl;
+};
+
 /** Reconstruct a receipt destination only. The receipt API rechecks current pharmacy authority. */
 export const resolveRatingNotificationRoute = ({ actionUrl, payload }: ResolveRouteInput): string | null | undefined => {
   const known = ['rating_received', 'rating_updated', 'repeat_feedback_received'].includes(String(payload?.kind || ''));

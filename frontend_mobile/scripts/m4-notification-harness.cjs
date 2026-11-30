@@ -170,14 +170,21 @@ function organizationPolicy() {
 function createInbox() {
   const engine = createHookScheduler();
   const scope = { user: { id: 1001, role: 'PHARMACIST' }, pathname: '/pharmacist/notifications' };
-  const events = [], routes = [], calls = [], pages = new Map(), marks = [];
+  const events = [], routes = [], calls = [], pages = new Map(), marks = [], alerts = new Map();
   const waitFor = (page, outcome) => {
     const queue = pages.get(page) || [];
     queue.push(outcome);
     pages.set(page, queue);
   };
   const waitForMark = outcome => { marks.push(outcome); };
+  const waitForAlert = (id, outcome) => { const queue = alerts.get(id) || []; queue.push(outcome); alerts.set(id, queue); };
   const network = {
+    getAlertById: async id => {
+      calls.push(['GET_ALERT', id, scope.user?.id ?? null]);
+      const item = (alerts.get(id) || []).shift();
+      if (!item) throw Error('No queued alert ' + id);
+      return item && 'promise' in item ? item.promise : item instanceof Error ? Promise.reject(item) : item;
+    },
     getAlerts: async page => {
       calls.push(['GET', page, scope.user?.id ?? null]);
       const queue = pages.get(page) || [];
@@ -231,6 +238,7 @@ function createInbox() {
       useRouter: () => ({ push: value => routes.push(value) }) },
     '@/context/AuthContext': { useAuth: () => ({ user: scope.user, hasCapability: () => false }) },
     '@/context/AdminWorkspaceContext': { useAdminCan: () => () => false },
+    '@/roles/shared/forms/UnsavedChangesRegistryProvider': { useUnsavedChangesRegistry: () => scope.registry || null },
     '@/utils/notificationNavigation': navigation,
     '@/utils/authSession': { getSessionGeneration: () => scope.sessionGeneration || 0 },
     '@/utils/apiClient': { fetchWsTicket: async () => null },
@@ -300,7 +308,7 @@ function createInbox() {
     return [list?.props?.ListHeaderComponent, list?.props?.ListFooterComponent]
       .map(text).join(' ');
   };
-  return { scope, calls, events, routes, waitFor, waitForMark, rows, list,
+  return { scope, calls, events, routes, waitFor, waitForMark, waitForAlert, rows, list,
     settle, focus, refocus, blur: engine.blur, flush: engine.flush,
     press, refresh, loadOlder, readError, text, engine, deferred, unmount: engine.unmount };
 }

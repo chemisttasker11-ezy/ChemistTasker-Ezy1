@@ -7,13 +7,17 @@ import vm from 'node:vm';
 import ts from 'typescript';
 const require = createRequire(import.meta.url);
 const { createHookScheduler, deferred, jsx } = require('../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+const marketplace = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../features/notifications/marketplaceNotification.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: marketplace });
 
 function mountBell() {
   const engine = createHookScheduler();
   engine.react.Fragment = 'Fragment';
-  const scope = { user: { id: 101, role: 'PHARMACIST' } };
-  const queues = { list: [], read: [] };
-  const calls = [], sockets = [];
+  const scope = { user: { id: 101, role: 'PHARMACIST' }, session: 0, pharmacy: null, pathname: '/dashboard/pharmacist/overview' };
+  const queues = { list: [], read: [], alert: [] };
+  const calls = [], sockets = [], routes = [], documents = [];
   const refreshUnreadCount = () => {};
   const list = () => {
     calls.push(['GET', scope.user?.id]);
@@ -37,7 +41,7 @@ function mountBell() {
   });
   const exports = {};
   const window = {
-    location: { origin: 'https://test.example', protocol: 'https:', host: 'test.example' },
+    location: { origin: 'https://test.example', protocol: 'https:', host: 'test.example', assign: route => documents.push(route) },
     addEventListener() {}, removeEventListener() {}, setInterval: () => 1,
     clearInterval() {}, dispatchEvent() {},
   };
@@ -51,20 +55,23 @@ function mountBell() {
       transitions: { create: () => '' }, shadows: ['', '', ''],
     }) },
     '@mui/material/useMediaQuery': component(() => true),
-    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ pathname: '/dashboard/pharmacist/overview' }) },
+    'react-router-dom': { useNavigate: () => route => routes.push(route), useLocation: () => ({ pathname: scope.pathname }) },
     '../theme/sleekTheme': { useColorMode: () => ({ mode: 'light', toggleColorMode() {} }) },
     '../contexts/AuthContext': { useAuth: () => ({
       user: scope.user, logout: async () => true, refreshUnreadCount,
       adminAssignments: [], activePersona: 'staff', activeAdminAssignment: null,
       selectRolePersona() {}, selectAdminPersona() {}, setActivePersona() {}, isAdminUser: false,
     }) },
-    '../contexts/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: null }) },
+    '../contexts/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: scope.pharmacy }) },
     '../contexts/DashboardNavigationContext': { useDashboardNavigation: () => [] },
     './dashboardRouteScope': { addDashboardScopeParams: s => s, normalizeDashboardSegment: s => s },
     '../api/notifications': { fetchNotifications: list, markNotificationsRead: read },
     '@chemisttasker/shared-core': {
       fetchRooms: async () => [], getOnboarding: async () => null, hasOrganizationAccess: () => false,
+      getAlertById: id => { calls.push(['GET_ALERT', id, scope.user?.id]); const value = queues.alert.shift(); if (!value) throw Error('Missing private alert fixture'); return value.promise || (value instanceof Error ? Promise.reject(value) : Promise.resolve(value)); },
     },
+    '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
+    '../features/notifications/marketplaceNotification': marketplace,
     '../constants/api': { API_BASE_URL: 'https://test.example' },
     '../utils/tokenService': { fetchWsTicket: async () => 'ticket' },
     '../utils/displayName': { dashboardGreetingName: () => 'Current user' },
@@ -98,7 +105,7 @@ function mountBell() {
     const badge = nodes.find(n => n.type === 'Badge' && n.props.badgeContent != null);
     return { value: badge?.props.badgeContent, click: notification.props.onClick };
   };
-  return { scope, queues, calls, sockets, engine, render, unread, deferred };
+  return { scope, queues, calls, sockets, routes, documents, engine, render, unread, deferred };
 }
 const note = (id, unread = true) => ({ id, title: 'Notice ' + id, body: 'Body',
   type: 'task', createdAt: '2026-11-07T02:00:00Z', readAt: unread ? null : '2026-11-07T02:03:00Z' });
@@ -212,4 +219,47 @@ test('C visible load settles spinner and displays current rows', async () => {
   assert.equal(h.unread(nodes).value, 1);
   assert.ok(nodes.some(n => n.type === 'ListItemText' && n.props.primary === 'Notice 3'));
   h.engine.unmount();
+});
+
+const marketplaceNote = () => ({ ...note(901, false), actionUrl: '/marketplace/mine', payload: { kind: 'marketplace_update', category: 'marketplace' } });
+const marketplaceDetail = (id = 901, action_url = '/marketplace/transfers') => ({ id, action_url, payload: { kind: 'marketplace_update', category: 'marketplace' } });
+const noticeClick = nodes => {
+  const node = nodes.find(node => node.type === 'ListItemButton' && node.props.children?.props?.primary === 'Notice 901');
+  assert.ok(node, 'actual bell row must render'); return node.props.onClick;
+};
+
+test('marketplace bell tap verifies the persisted alert and uses document navigation for the Next destination', async () => {
+  const h = mountBell(), detail = deferred();
+  h.queues.list.push({ results: [marketplaceNote()] }); h.queues.alert.push(detail); h.queues.read.push({ marked: 1 });
+  const click = noticeClick(await h.render()); click(); click();
+  assert.equal(h.calls.filter(call => call[0] === 'GET_ALERT').length, 1);
+  assert.deepEqual(h.documents, []); assert.deepEqual(h.routes, []);
+  detail.resolve(marketplaceDetail()); await h.engine.flush();
+  assert.deepEqual(h.documents, ['/marketplace/transfers']); assert.deepEqual(h.routes, []);
+  h.engine.unmount();
+});
+
+for (const transition of ['logout', 'account', 'workspace', 'screen', 'unmount']) {
+  test(`marketplace bell does not open a late persisted alert after ${transition}`, async () => {
+    const h = mountBell(), detail = deferred();
+    h.queues.list.push({ results: [marketplaceNote()] }); h.queues.alert.push(detail);
+    const click = noticeClick(await h.render()); click();
+    if (transition === 'logout') h.scope.session++;
+    if (transition === 'account') { h.queues.list.push({ results: [] }); h.scope.user = { id: 202, role: 'OWNER' }; await h.render(); }
+    if (transition === 'workspace') { h.scope.pharmacy = 88; await h.render(); }
+    if (transition === 'screen') { h.scope.pathname = '/dashboard/alerts'; await h.render(); }
+    if (transition === 'unmount') h.engine.unmount();
+    detail.resolve(marketplaceDetail()); await h.engine.flush();
+    assert.deepEqual(h.documents, []); assert.deepEqual(h.routes, []);
+    assert.equal(h.calls.filter(call => call[0] === 'POST').length, 0);
+    h.engine.unmount();
+  });
+}
+
+test('marketplace bell retains a revoked alert without following arbitrary or mismatched destinations', async () => {
+  for (const value of [Error('Not found'), marketplaceDetail(902), marketplaceDetail(901, 'https://evil.test/marketplace'), marketplaceDetail(901, '/marketplace?private=1')]) {
+    const h = mountBell(); h.queues.list.push({ results: [marketplaceNote()] }); h.queues.alert.push(value);
+    noticeClick(await h.render())(); await h.engine.flush();
+    assert.deepEqual(h.documents, []); assert.deepEqual(h.routes, []); h.engine.unmount();
+  }
 });

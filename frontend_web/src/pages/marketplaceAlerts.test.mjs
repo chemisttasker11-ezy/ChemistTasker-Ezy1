@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
+import ts from 'typescript';
+const require = createRequire(import.meta.url);
+const { createHookScheduler, deferred, jsx } = require('../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+
+function compile(filename, modules = {}, globals = {}) {
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(filename, import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+  }).outputText, { exports, module: { exports }, URL, URLSearchParams, Date, ...globals,
+    require(name) { assert.ok(name in modules, name); return modules[name]; },
+  });
+  return exports;
+}
+const marketplace = compile('../features/notifications/marketplaceNotification.ts');
+const payload = { kind: 'marketplace_update', category: 'marketplace' };
+const row = (action_url = '/marketplace/mine', extra = {}) => ({ id: 901, action_url, payload,
+  title: 'Marketplace account update', body: 'Review your marketplace account.', read_at: null, created_at: '2026-11-30T00:00:00Z', ...extra });
+
+test('web marketplace alerts allow only exact finite destinations and quarantine unsupported kinds', () => {
+  for (const kind of ['marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation']) {
+    for (const path of ['/marketplace', '/marketplace/mine', '/marketplace/exchanges', '/marketplace/transfers', '/marketplace/catalogue', '/terms-of-service']) {
+      assert.equal(marketplace.marketplaceAlertPath(path, { kind }), path);
+    }
+  }
+  for (const path of [null, [], {}, '//evil.test/marketplace', 'https://chemisttasker.com.au/marketplace', '/marketplace/', '/marketplace?listing=13',
+    '/marketplace#secret', '/marketplace/catalogue?access_token=secret', '/marketplace/../dashboard/ratings', '/marketplace\\mine', '/marketplace%2fmine',
+    '/marketplace\n', ' /marketplace', '/dashboard/ratings']) assert.equal(marketplace.marketplaceAlertPath(path, payload), null, String(path));
+  assert.equal(marketplace.marketplaceAlertPath('/dashboard/ratings', { kind: 'marketplace_unknown' }), null);
+  assert.equal(marketplace.marketplaceAlertPath('/dashboard/ratings', { category: 'marketplace' }), null);
+  assert.equal(marketplace.marketplaceAlertPath('/dashboard/ratings', { kind: 'rating_received' }), undefined);
+});
+
+function mount(record = row()) {
+  const engine = createHookScheduler();
+  const scope = { user: { id: 4, role: 'OWNER' }, session: 0, pathname: '/dashboard/alerts', rows: [record] };
+  const documents = [], routes = [], requests = [], reads = [];
+  const window = { location: { origin: 'https://chemisttasker.test', assign: path => documents.push(path) },
+    addEventListener() {}, removeEventListener() {}, setInterval: () => 1, clearInterval() {}, dispatchEvent() {},
+  };
+  const document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+  const modules = {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'FormControlLabel', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
+    'react-router-dom': { useLocation: () => ({ pathname: scope.pathname }), useNavigate: () => path => routes.push(path) },
+    '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
+    '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
+    '../features/notifications/marketplaceNotification': marketplace,
+    '@chemisttasker/shared-core': {
+      getAlerts: async () => ({ results: scope.rows, next: null }),
+      getAlertById: id => { const request = deferred(); requests.push({ id, ...request }); return request.promise; },
+      markAlertsRead: async ids => { reads.push(ids); return { marked: 1 }; },
+      getAlertPreferences: async () => ({ categories: {} }), updateAlertPreferences: async () => ({ categories: {} }),
+    },
+  };
+  const component = compile('./AlertsPage.tsx', modules, { window, document, Event: class {} }).default;
+  const render = () => engine.settle(component);
+  const open = nodes => nodes.find(node => node.type === 'Button' && node.props.children === 'Open')?.props.onClick;
+  return { scope, requests, reads, documents, routes, render, open, engine, unmount: engine.unmount };
+}
+
+test('actual Vite Alerts page verifies the persisted record before opening its authoritative Next destination', async () => {
+  const h = mount(); const click = h.open(await h.render()); assert.ok(click); click(); click();
+  assert.equal(h.requests.length, 1); assert.equal(h.requests[0].id, 901);
+  assert.deepEqual(h.documents, []); assert.deepEqual(h.routes, []); assert.equal(h.reads.length, 0);
+  h.requests[0].resolve(row('/marketplace/transfers')); await h.engine.flush();
+  assert.deepEqual(h.documents, ['/marketplace/transfers']); assert.deepEqual(h.routes, []); assert.equal(h.reads.length, 1); h.unmount();
+});
+
+test('web terms-change alerts open the existing terms page after current-account verification', async () => {
+  const h = mount(row('/terms-of-service', { payload: { ...payload, kind: 'marketplace_terms_changed' } }));
+  h.open(await h.render())(); h.requests[0].resolve(row('/terms-of-service', { payload: { ...payload, kind: 'marketplace_terms_changed' } }));
+  await h.engine.flush(); assert.deepEqual(h.documents, ['/terms-of-service']); h.unmount();
+});
+
+for (const transition of ['logout', 'account', 'access-scope', 'screen', 'unmount']) {
+  test(`Vite marketplace alert lookup cannot navigate or mark read after ${transition}`, async () => {
+    const h = mount(); h.open(await h.render())();
+    if (transition === 'logout') h.scope.session++;
+    if (transition === 'account') { h.scope.rows = []; h.scope.user = { id: 9, role: 'OWNER' }; await h.render(); }
+    if (transition === 'access-scope') { h.scope.user = { id: 4, role: 'OWNER', memberships: [] }; await h.render(); }
+    if (transition === 'screen') { h.scope.pathname = '/dashboard/alerts/settings'; await h.render(); }
+    if (transition === 'unmount') h.unmount();
+    h.requests[0].resolve(row()); await h.engine.flush();
+    assert.deepEqual(h.documents, []); assert.deepEqual(h.routes, []); assert.equal(h.reads.length, 0); h.unmount();
+  });
+}
+
+test('captured Vite alert handler refuses a new private read after logout invalidates its session', async () => {
+  const h = mount(); const click = h.open(await h.render()); h.scope.session++;
+  click(); await h.engine.flush(); assert.equal(h.requests.length, 0); assert.equal(h.reads.length, 0); h.unmount();
+});
+
+test('denied, mismatched and unsupported persisted marketplace records never fall back to SPA or external navigation', async () => {
+  for (const record of [Error('Not found'), row('/marketplace', { id: 902 }), row('/dashboard/ratings', { payload: { kind: 'rating_received' } }),
+    row('https://evil.test/marketplace'), row('/marketplace?listing_id=13')]) {
+    const h = mount(); h.open(await h.render())();
+    if (record instanceof Error) h.requests[0].reject(record); else h.requests[0].resolve(record);
+    await h.engine.flush(); assert.deepEqual(h.documents, []); assert.deepEqual(h.routes, []); assert.equal(h.reads.length, 0); h.unmount();
+  }
+});
+
+test('unknown marketplace intents have no Open action while existing rating alerts preserve their dashboard route', async () => {
+  for (const record of [row('/dashboard/ratings'), row('/marketplace', { payload: { kind: 'marketplace_unknown' } })]) {
+    const h = mount(record); assert.equal(h.open(await h.render()), undefined); assert.equal(h.requests.length, 0); h.unmount();
+  }
+  const h = mount(row('/dashboard/ratings', { payload: { kind: 'rating_received' } }));
+  h.open(await h.render())(); await h.engine.flush();
+  assert.deepEqual(h.routes, ['/dashboard/ratings']); assert.deepEqual(h.documents, []); assert.equal(h.requests.length, 0); h.unmount();
+});

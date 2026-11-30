@@ -3,7 +3,7 @@ import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitt
 import { Text, Surface, Icon, IconButton, Badge, Button, Switch } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getAlerts, markAlertsRead, getAlertPreferences, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
+import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -11,6 +11,7 @@ import {
   resolveCalendarNotificationRoute,
   resolveBillingNotificationRoute,
   resolveRatingNotificationRoute,
+  resolveMarketplaceNotificationRoute,
   resolveChatNotificationRoomId,
   resolveHubNotificationRoute,
   resolveMembershipNotificationRoute,
@@ -22,6 +23,7 @@ import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { NOTIFICATIONS_READ_EVENT } from './events';
 import { fetchWsTicket } from '@/utils/apiClient';
 import { getSessionGeneration } from '@/utils/authSession';
+import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
 
 type Notification = {
@@ -43,6 +45,10 @@ export default function NotificationsScreen() {
   useEffect(() => { notificationMounted.current = true; return () => { notificationMounted.current = false; }; }, []);
   // /admin/notifications opens admin routes even though a delegated admin's role is PHARMACIST, OWNER etc.
   const pathname = usePathname();
+  const navigationScope = useRef({ user, pathname });
+  navigationScope.current = { user, pathname };
+  const pendingMarketplace = useRef(new Set<string>());
+  const navigationRegistry = useUnsavedChangesRegistry();
   const settingsView = pathname === '/alert-settings';
   const persona = shiftPersonaFromPath(pathname);
   const adminCan = useAdminCan();
@@ -55,6 +61,7 @@ export default function NotificationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [readError, setReadError] = useState('');
+  const [navigationError, setNavigationError] = useState('');
   const [preferenceError, setPreferenceError] = useState('');
   const [olderError, setOlderError] = useState('');
   const [nextPage, setNextPage] = useState<number | null>(null);
@@ -87,6 +94,7 @@ export default function NotificationsScreen() {
         setNotifications([]);
         setNextPage(null);
         setReadError('');
+        setNavigationError('');
         setLoadError('');
         setOlderError('');
       }
@@ -291,6 +299,34 @@ export default function NotificationsScreen() {
 
   const handleNotificationPress = (item: Notification) => {
     if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
+    const marketplaceRoute = resolveMarketplaceNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload });
+    if (marketplaceRoute !== undefined) {
+      if (!marketplaceRoute || !user?.id || !Number.isSafeInteger(item.id) || item.id <= 0) return;
+      const listRequest = generation.current;
+      const current = () => notificationMounted.current && currentAccount() && notificationSession === getSessionGeneration()
+        && listRequest === generation.current && navigationScope.current.user === user && navigationScope.current.pathname === pathname;
+      const key = `${notificationSession}:${accountId}:${item.id}`;
+      if (!current() || pendingMarketplace.current.has(key)) return;
+      pendingMarketplace.current.add(key);
+      setNavigationError('');
+      void (async () => {
+        try {
+          const alert = await getAlertById(item.id);
+          if (!current() || alert.id !== item.id) return;
+          const destination = resolveMarketplaceNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload });
+          if (!destination) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
+          const navigate = () => {
+            if (!current()) return;
+            if (!item.readAt) void markAsRead(item.id);
+            router.push(destination as any);
+          };
+          if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
+          else navigate();
+        } catch { if (current()) setNavigationError('This alert is no longer available. Refresh alerts and try again.'); }
+        finally { pendingMarketplace.current.delete(key); }
+      })();
+      return;
+    }
     if (!item.readAt) {
       void markAsRead(item.id);
     }
@@ -439,11 +475,16 @@ export default function NotificationsScreen() {
           onEndReachedThreshold={0.5}
           onEndReached={settingsView ? undefined : loadOlder}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          ListHeaderComponent={<><Button onPress={() => settingsView ? router.back() : router.push("/alert-settings" as any)}>{settingsView ? "Back to alerts" : "Alert settings"}</Button>{!settingsView && <Button onPress={() => void markAll()}>Mark all as read</Button>}{settingsView && <><Text variant="titleMedium">Alert preferences</Text>{preferenceError ? <><Text accessibilityRole="alert">{preferenceError}</Text><Button onPress={() => void getAlertPreferences().then(value => { if (currentAccount()) { setPreferences(value); setPreferenceError(''); } }).catch(() => { if (currentAccount()) setPreferenceError('Could not load alert preferences.'); })}>Retry preferences</Button></> : null}<Text>Confirmations, money and security alerts are mandatory.</Text>{preferences && Object.entries(preferences.categories).map(([category, value]) => <View key={category}><Text variant="titleSmall">{category === "hub_tags" ? "Hub tag emails" : category}</Text>{category === "hub_tags" ? <Text>In-app mentions stay on.</Text> : <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>In app</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} in app`} value={value.app_enabled} onValueChange={v => void changePreference(category, "app_enabled", v)} /></View>}<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>Email</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} email`} value={value.email_enabled} onValueChange={v => void changePreference(category, "email_enabled", v)} /></View></View>)}</>}{loadError || readError ? <Surface elevation={0} style={styles.errorCard}>
+          ListHeaderComponent={<><Button onPress={() => settingsView ? router.back() : router.push("/alert-settings" as any)}>{settingsView ? "Back to alerts" : "Alert settings"}</Button>{!settingsView && <Button onPress={() => void markAll()}>Mark all as read</Button>}{settingsView && <><Text variant="titleMedium">Alert preferences</Text>{preferenceError ? <><Text accessibilityRole="alert">{preferenceError}</Text><Button onPress={() => void getAlertPreferences().then(value => { if (currentAccount()) { setPreferences(value); setPreferenceError(''); } }).catch(() => { if (currentAccount()) setPreferenceError('Could not load alert preferences.'); })}>Retry preferences</Button></> : null}<Text>Confirmations, money and security alerts are mandatory.</Text>{preferences && Object.entries(preferences.categories).map(([category, value]) => <View key={category}><Text variant="titleSmall">{category === "hub_tags" ? "Hub tag emails" : category}</Text>{category === "hub_tags" ? <Text>In-app mentions stay on.</Text> : <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>In app</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} in app`} value={value.app_enabled} onValueChange={v => void changePreference(category, "app_enabled", v)} /></View>}<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>Email</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} email`} value={value.email_enabled} onValueChange={v => void changePreference(category, "email_enabled", v)} /></View></View>)}</>}{loadError || readError || navigationError ? <Surface elevation={0} style={styles.errorCard}>
             {loadError ? <>
               <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
               <Text style={styles.errorBody}>{loadError}</Text>
               <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Try again</Button>
+            </> : null}
+            {navigationError ? <>
+              <Text accessibilityRole="alert" style={styles.errorTitle}>Alert unavailable</Text>
+              <Text style={styles.errorBody}>{navigationError}</Text>
+              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(false, 1); }}>Refresh alerts</Button>
             </> : null}
             {readError ? <>
               <Text accessibilityRole="alert" style={styles.errorTitle}>Read status could not be saved</Text>

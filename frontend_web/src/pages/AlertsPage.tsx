@@ -2,19 +2,28 @@ import React from 'react';
 import { Alert, Box, Button, Checkbox, FormControlLabel, List, ListItem, ListItemText, Stack, Typography } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { getAlerts, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
+import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
+import { getSessionGeneration } from '../../landing_next/shared/browser-session';
+import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
 
 type Row = { id: number; title: string; body: string; read_at: string | null; created_at: string; action_url: string | null; payload?: Record<string, unknown> };
 type Preferences = Awaited<ReturnType<typeof getAlertPreferences>>;
 
 export default function AlertsPage() {
   const { user } = useAuth();
-  return <AlertsContent key={String(user?.id ?? 'signed-out')} />;
+  return <AlertsContent key={`${user?.id ?? 'signed-out'}:${getSessionGeneration()}`} />;
 }
 
 function AlertsContent() {
+  const { user } = useAuth();
+  const account = React.useRef(user);
+  account.current = user;
+  const session = getSessionGeneration();
   const navigate = useNavigate();
-  const settingsView = useLocation().pathname.endsWith('/settings');
+  const pathname = useLocation().pathname;
+  const screen = React.useRef(pathname);
+  screen.current = pathname;
+  const settingsView = pathname.endsWith('/settings');
   const active = React.useRef(true);
   const [loading, setLoading] = React.useState(true);
   const [rows, setRows] = React.useState<Row[]>([]);
@@ -24,6 +33,11 @@ function AlertsContent() {
   const [preferences, setPreferences] = React.useState<Preferences | null>(null);
   const [error, setError] = React.useState('');
   const generation = React.useRef(0);
+  const opening = React.useRef<number | null>(null);
+  const openGeneration = React.useRef(0);
+  const [openingId, setOpeningId] = React.useState<number | null>(null);
+  React.useEffect(() => { openGeneration.current++; opening.current = null; setOpeningId(null); }, [user, session, pathname]);
+  const current = () => active.current && account.current === user && session === getSessionGeneration() && screen.current === pathname;
   const load = React.useCallback(async (target = 1) => {
     const request = ++generation.current;
     if (target === 1) setLoading(true);
@@ -57,6 +71,29 @@ function AlertsContent() {
     catch { if (active.current) setError('Alert preferences could not be saved. Try again.'); }
     finally { if (active.current) setSavingPreferences(false); }
   };
+  const openAlert = async (row: Row) => {
+    const marketplace = marketplaceAlertPath(row.action_url, row.payload);
+    if (marketplace === undefined) {
+      const path = safeAlertPath(row.action_url);
+      if (path && current()) { void read([row.id]); navigate(path); }
+      return;
+    }
+    if (!marketplace || !current() || !user?.id || opening.current != null || !Number.isSafeInteger(row.id) || row.id <= 0) return;
+    const request = ++openGeneration.current;
+    opening.current = row.id; setOpeningId(row.id); setError('');
+    try {
+      const alert = await getAlertById(row.id);
+      if (!current() || request !== openGeneration.current || alert.id !== row.id) return;
+      const destination = marketplaceAlertPath(alert.action_url, alert.payload);
+      if (!destination) { setError('This alert no longer has an available destination. Refresh alerts.'); return; }
+      void read([row.id]);
+      // Marketplace and legal pages belong to the existing Next app.
+      window.location.assign(destination);
+    } catch { if (current() && request === openGeneration.current) setError('This alert is no longer available. Refresh alerts and try again.'); }
+    finally {
+      if (request === openGeneration.current) { opening.current = null; if (current()) setOpeningId(null); }
+    }
+  };
   return <Box sx={{ maxWidth: 850, mx: 'auto', p: { xs: 2, md: 4 } }}>
     <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
       <Typography variant="h4" component="h1">{settingsView ? "Alert settings" : "Alerts"}</Typography>
@@ -69,7 +106,7 @@ function AlertsContent() {
     {!settingsView && <List>{rows.map(row => <ListItem key={row.id} divider>
       <ListItemText primary={<Stack direction="row" spacing={1}><Typography fontWeight={row.read_at ? 400 : 700}>{row.title}</Typography>{row.payload?.important === true && <Typography color="error">Important</Typography>}</Stack>} secondary={<>{row.body}<br />{new Date(row.created_at).toLocaleString()}</>} />
       {!row.read_at && <Button onClick={() => void read([row.id])}>Mark read</Button>}
-      {safeAlertPath(row.action_url) && <Button onClick={() => { void read([row.id]); navigate(safeAlertPath(row.action_url)!); }}>Open</Button>}
+      {(marketplaceAlertPath(row.action_url, row.payload) !== undefined ? marketplaceAlertPath(row.action_url, row.payload) : safeAlertPath(row.action_url)) && <Button disabled={openingId != null} onClick={() => void openAlert(row)}>{openingId === row.id ? 'Checking…' : 'Open'}</Button>}
     </ListItem>)}</List>}
     {!settingsView && more && <Button onClick={() => void load(page + 1)}>Load older alerts</Button>}
     {settingsView && <><Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
