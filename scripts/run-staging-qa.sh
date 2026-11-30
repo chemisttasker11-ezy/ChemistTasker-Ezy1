@@ -311,6 +311,7 @@ docker run --rm \
     talent.test_availability_dates_off \
     talent.test_pharmacy_unavailability \
     attendance.test_clock_out_notes \
+    attendance.test_rostered_corrections \
     workforce.tests.test_employment_lifecycle \
     workforce.tests.test_worker_request_timing \
     workforce.tests.test_rostered_recovery \
