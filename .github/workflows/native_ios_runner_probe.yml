@@ -1,0 +1,321 @@
+name: iOS Runner Preflight Probe
+
+on:
+  push:
+    branches: [grill/native-ios-runner-probe-7872]
+    paths: [.github/workflows/native_ios_runner_probe.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ios-runner-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: Fixed-source simulator and compiler-cache probe
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      TESTED_SHA: "e888d4154a0faf85431237aa54387886eb74601f"
+      PROBE_ROOT: "${{ runner.temp }}/chemisttasker-ios-runner-probe"
+    steps:
+      - name: Checkout immutable corrected candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: "${{ env.TESTED_SHA }}"
+          persist-credentials: false
+
+      - name: Verify candidate and extract exact accepted run blocks
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          git diff --quiet
+          git diff --cached --quiet
+          test -z "$(git status --porcelain)"
+          mkdir -p "$PROBE_ROOT/scripts" "$PROBE_ROOT/receipts"
+          ruby <<'RUBY'
+          require 'yaml'
+          require 'json'
+          require 'digest'
+          path = '.github/workflows/native_mobile_acceptance.yml'
+          bytes = File.binread(path)
+          workflow = YAML.safe_load(bytes, aliases: true)
+          steps = workflow.fetch('jobs').fetch('ios-native').fetch('steps')
+          names = {
+            'Select Xcode 26.6 with Swift 6.3 toolchain' => 'select-xcode.sh',
+            'Select and boot iOS acceptance simulator' => 'select-simulator.sh',
+            'Configure password manager on the acceptance simulator' => 'configure-preferences.sh',
+          }
+          receipts = names.map do |name, file|
+            matches = steps.select { |step| step['name'] == name }
+            raise "Expected one candidate step: #{name}" unless matches.length == 1
+            step = matches.first
+            raise "Unexpected shell: #{name}" unless step.fetch('shell') == 'bash'
+            if name.start_with?('Configure password manager')
+              raise 'Preference timeout changed' unless step.fetch('timeout-minutes') == 1
+            end
+            run = step.fetch('run')
+            raise "Invalid candidate run block: #{name}" unless run.is_a?(String)
+            File.binwrite(File.join(ENV.fetch('PROBE_ROOT'), 'scripts', file), run)
+            {name: name, file: file, sha256: Digest::SHA256.hexdigest(run)}
+          end
+          compile = steps.find { |step| step['name'] == 'Prebuild and compile iOS simulator acceptance build with embedded JavaScript' }.fetch('run')
+          export_lines = "CCACHE_BINARY=$(command -v ccache)\ntest -x \"$CCACHE_BINARY\"\nexport CCACHE_BINARY\n"
+          raise 'Candidate cache export is absent or ambiguous' unless compile.scan(export_lines).length == 1
+          File.binwrite(File.join(ENV.fetch('PROBE_ROOT'), 'scripts', 'candidate-cache-export.sh'), export_lines)
+          receipt = {
+            tested_sha: ENV.fetch('TESTED_SHA'),
+            workflow_sha256: Digest::SHA256.hexdigest(bytes),
+            extracted_steps: receipts,
+            cache_export_sha256: Digest::SHA256.hexdigest(export_lines),
+          }
+          File.write(File.join(ENV.fetch('PROBE_ROOT'), 'receipts', 'source.json'), JSON.pretty_generate(receipt) + "\n")
+          puts JSON.generate(receipt)
+          RUBY
+
+      - name: Execute exact candidate Xcode selection
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash --noprofile --norc -e -o pipefail "$PROBE_ROOT/scripts/select-xcode.sh"
+
+      - name: Execute exact candidate simulator selection and boot
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash --noprofile --norc -e -o pipefail "$PROBE_ROOT/scripts/select-simulator.sh"
+
+      - name: Execute exact candidate preference setup and prove readback
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash --noprofile --norc -e -o pipefail "$PROBE_ROOT/scripts/configure-preferences.sh"
+          cp /tmp/ios-simulator-preferences.txt "$PROBE_ROOT/receipts/ios-simulator-preferences.txt"
+          xcrun simctl list devices available -j > "$PROBE_ROOT/receipts/simulator-inventory.json"
+          python3 <<'PY'
+          import json, os, pathlib
+          root = pathlib.Path(os.environ["PROBE_ROOT"]) / "receipts"
+          fields = dict(line.split("=", 1) for line in (root / "ios-simulator-preferences.txt").read_text().splitlines())
+          assert fields == {"simulator": os.environ["SIM_UDID"], "com.apple.WebUI.AutoFillPasswords": "0"}, fields
+          devices = json.loads((root / "simulator-inventory.json").read_text())["devices"]
+          matches = [(runtime, item) for runtime, items in devices.items() for item in items if item["udid"] == os.environ["SIM_UDID"]]
+          assert len(matches) == 1 and matches[0][1]["state"] == "Booted", matches
+          receipt = {"tested_sha": os.environ["TESTED_SHA"], "simulator": matches[0][1], "runtime": matches[0][0], "observed_autofill": "0"}
+          (root / "simulator-proof.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          print(json.dumps(receipt))
+          print("IOS_SIMULATOR_PREFERENCES_PROBE=PASS")
+          PY
+
+      - name: Prepare verified RN wrappers and tiny compiler fixture
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ccache
+          if ! ruby -e "gem 'xcodeproj', '= 1.27.0'; require 'xcodeproj'"; then
+            gem install --user-install --no-document xcodeproj -v 1.27.0
+          fi
+          echo "CCACHE_DIR=$HOME/.ccache-ios" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.ccache-ios"
+          python3 <<'PY'
+          import base64, hashlib, hmac, io, json, os, pathlib, tarfile, urllib.request
+          root = pathlib.Path(os.environ["PROBE_ROOT"])
+          lock_path = pathlib.Path("frontend_mobile/package-lock.json")
+          manifest = json.loads(pathlib.Path("frontend_mobile/package.json").read_text())
+          assert manifest["dependencies"]["react-native"] == "0.88.1"
+          lock = json.loads(lock_path.read_text())
+          package = lock["packages"]["node_modules/react-native"]
+          assert package["version"] == "0.88.1"
+          expected_url = "https://registry.npmjs.org/react-native/-/react-native-0.88.1.tgz"
+          assert package["resolved"] == expected_url
+          algorithm, integrity = package["integrity"].split("-", 1)
+          assert algorithm == "sha512"
+          with urllib.request.urlopen(expected_url, timeout=60) as response:
+              archive = response.read(96 * 1024 * 1024 + 1)
+          assert len(archive) <= 96 * 1024 * 1024
+          observed = base64.b64encode(hashlib.sha512(archive).digest()).decode()
+          assert hmac.compare_digest(observed, integrity), "React Native tarball integrity mismatch"
+          selected = [
+              "package/package.json",
+              "package/scripts/xcode/ccache-clang.sh",
+              "package/scripts/xcode/ccache-clang++.sh",
+              "package/scripts/xcode/ccache.conf",
+          ]
+          receipts = []
+          with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
+              for name in selected:
+                  member = source.getmember(name)
+                  assert member.isfile() and member.size <= 1024 * 1024, name
+                  content = source.extractfile(member).read()
+                  relative = pathlib.PurePosixPath(name).relative_to("package")
+                  target = root / "rn" / relative
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(content)
+                  if target.suffix == ".sh":
+                      target.chmod(0o755)
+                  receipts.append({"path": str(relative), "sha256": hashlib.sha256(content).hexdigest()})
+          assert json.loads((root / "rn/package.json").read_text())["version"] == "0.88.1"
+          receipt = {"tested_sha": os.environ["TESTED_SHA"], "version": "0.88.1", "lock_sha256": hashlib.sha256(lock_path.read_bytes()).hexdigest(), "npm_url": expected_url, "integrity": package["integrity"], "verified": True, "files": receipts}
+          (root / "receipts/rn-wrapper-integrity.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          (root / "probe.cpp").write_text('extern "C" int native_cache_probe(int value) { return value * 2 + 7; }\n')
+          print(json.dumps(receipt))
+          PY
+          PROBE_CCACHE_EXECUTABLE=$(command -v ccache)
+          test -x "$PROBE_CCACHE_EXECUTABLE"
+          export PROBE_CCACHE_EXECUTABLE
+          ruby <<'RUBY'
+          gem 'xcodeproj', '= 1.27.0'
+          require 'xcodeproj'
+          root = ENV.fetch('PROBE_ROOT')
+          project = Xcodeproj::Project.new(File.join(root, 'CacheProbe.xcodeproj'))
+          target = project.new_target(:static_library, 'CacheProbe', :ios, '15.1')
+          source = project.main_group.new_file(File.join(root, 'probe.cpp'))
+          target.source_build_phase.add_file_reference(source)
+          # Match RN's project build settings. The old control still lacks a caller process variable.
+          project.build_configurations.each do |config|
+            config.build_settings.merge!(
+              'CC' => File.join(root, 'rn/scripts/xcode/ccache-clang.sh'),
+              'CXX' => File.join(root, 'rn/scripts/xcode/ccache-clang++.sh'),
+              'LD' => File.join(root, 'rn/scripts/xcode/ccache-clang.sh'),
+              'LDPLUSPLUS' => File.join(root, 'rn/scripts/xcode/ccache-clang++.sh'),
+              'CCACHE_BINARY' => ENV.fetch('PROBE_CCACHE_EXECUTABLE')
+            )
+          end
+          target.build_configurations.each do |config|
+            config.build_settings.merge!(
+              'SDKROOT' => 'iphonesimulator',
+              'SUPPORTED_PLATFORMS' => 'iphonesimulator',
+              'ARCHS' => 'arm64',
+              'ONLY_ACTIVE_ARCH' => 'YES',
+              'CLANG_CXX_LANGUAGE_STANDARD' => 'c++20',
+              'CODE_SIGNING_ALLOWED' => 'NO'
+            )
+          end
+          project.save
+          scheme = Xcodeproj::XCScheme.new
+          scheme.add_build_target(target)
+          scheme.save_as(project.path, 'CacheProbe', true)
+          RUBY
+
+      - name: Measure old and corrected compiler-cache wiring
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CCACHE_DIR" = "$HOME/.ccache-ios"
+          ccache --max-size=5G
+          export CCACHE_CONFIGPATH="$PROBE_ROOT/rn/scripts/xcode/ccache.conf"
+          ccache --clear
+          ccache --zero-stats
+          ccache --version > "$PROBE_ROOT/receipts/ccache-version.txt"
+          ccache --show-config > "$PROBE_ROOT/receipts/ccache-config.txt"
+          ccache --print-stats > "$PROBE_ROOT/receipts/stats-before.txt"
+          run_probe_build() {
+            local label="$1"
+            if xcodebuild -project "$PROBE_ROOT/CacheProbe.xcodeproj" -scheme CacheProbe -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath "$PROBE_ROOT/derived" ONLY_ACTIVE_ARCH=YES ARCHS=arm64 EXCLUDED_ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO clean build > "$PROBE_ROOT/receipts/$label-build.log" 2>&1; then
+              tail -n 12 "$PROBE_ROOT/receipts/$label-build.log"
+            else
+              local status="$?"
+              tail -n 100 "$PROBE_ROOT/receipts/$label-build.log" >&2
+              return "$status"
+            fi
+            test -s "$PROBE_ROOT/derived/Build/Products/Release-iphonesimulator/libCacheProbe.a"
+          }
+          # The project has CCACHE_BINARY as RN sets it; the old parent process does not.
+          unset CCACHE_BINARY
+          run_probe_build old
+          ccache --print-stats > "$PROBE_ROOT/receipts/stats-old.txt"
+          ccache --show-stats > "$PROBE_ROOT/receipts/stats-old-readable.txt"
+          ccache --zero-stats
+          # Source exactly the three caller-export lines from the corrected candidate.
+          source "$PROBE_ROOT/scripts/candidate-cache-export.sh"
+          printf 'CCACHE_BINARY=%s\nCCACHE_DIR=%s\n' "$CCACHE_BINARY" "$CCACHE_DIR" > "$PROBE_ROOT/receipts/fixed-cache-environment.txt"
+          run_probe_build fixed
+          ccache --print-stats > "$PROBE_ROOT/receipts/stats-fixed.txt"
+          ccache --show-stats > "$PROBE_ROOT/receipts/stats-fixed-readable.txt"
+          xcrun lipo -archs "$PROBE_ROOT/derived/Build/Products/Release-iphonesimulator/libCacheProbe.a" > "$PROBE_ROOT/receipts/fixture-architecture.txt"
+          python3 <<'PY'
+          import hashlib, json, os, pathlib
+          root = pathlib.Path(os.environ["PROBE_ROOT"]) / "receipts"
+          keys = ("cache_miss", "direct_cache_hit", "preprocessed_cache_hit")
+          integrity = json.loads((root / "rn-wrapper-integrity.json").read_text())
+          for item in integrity["files"]:
+              actual = (root.parent / "rn" / item["path"]).read_bytes()
+              assert hashlib.sha256(actual).hexdigest() == item["sha256"], item["path"]
+          def counters(name):
+              values = {}
+              for line in (root / name).read_text().splitlines():
+                  fields = line.split()
+                  if len(fields) == 2:
+                      try:
+                          values[fields[0]] = int(fields[1])
+                      except ValueError:
+                          pass
+              assert all(key in values for key in keys), values
+              return values
+          before = counters("stats-before.txt")
+          old = counters("stats-old.txt")
+          fixed = counters("stats-fixed.txt")
+          assert sum(before[key] for key in keys) == 0, before
+          assert sum(old[key] for key in keys) == 0, old
+          old_counter_changes = {key: [before.get(key), value] for key, value in old.items() if not key.endswith("_timestamp") and before.get(key) != value}
+          assert not old_counter_changes, old_counter_changes
+          assert fixed["cache_miss"] > 0 and sum(fixed[key] for key in keys) > 0, fixed
+          invocations = {}
+          wrappers = [str(root.parent / "rn/scripts/xcode" / name) for name in ("ccache-clang.sh", "ccache-clang++.sh")]
+          source = str(root.parent / "probe.cpp")
+          for label in ("old", "fixed"):
+              log = (root / (label + "-build.log")).read_text()
+              assert "** BUILD SUCCEEDED **" in log, label
+              lines = log.splitlines()
+              commands = []
+              for index, line in enumerate(lines):
+                  if not line.startswith("CompileC ") or source not in line:
+                      continue
+                  for candidate in lines[index + 1:index + 10]:
+                      command = candidate.strip()
+                      if any(command.startswith(wrapper + " ") for wrapper in wrappers) and "-x c++ " in command and "-c " + source in command:
+                          commands.append(command)
+              assert commands, (label, "No actual verified RN-wrapper C++ compile invocation for probe.cpp")
+              invocations[label] = commands
+          receipt = {
+              "tested_sha": os.environ["TESTED_SHA"],
+              "old_cacheable_calls": sum(old[key] for key in keys),
+              "old_counter_changes": old_counter_changes,
+              "fixed_cacheable_calls": sum(fixed[key] for key in keys),
+              "fixed_misses": fixed["cache_miss"],
+              "compiler_invocations": invocations,
+              "old": old,
+              "fixed": fixed,
+              "scope": "Tiny simulator C++ static-library fixture; no app runtime, warm-cache or speed claim.",
+          }
+          (root / "cache-wiring-proof.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          print(json.dumps(receipt))
+          print("IOS_COMPILER_CACHE_WIRING_PROBE=PASS")
+          PY
+
+      - name: Verify candidate source remains unchanged
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TESTED_SHA"
+          git diff --quiet
+          git diff --cached --quiet
+          test -z "$(git status --porcelain)"
+
+      - name: Retain bounded diagnostic receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-ios-runner-preflight
+          path: "${{ env.PROBE_ROOT }}/receipts"
+          if-no-files-found: error
