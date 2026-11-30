@@ -1916,6 +1916,12 @@
           "kind": "module"
         },
         {
+          "path": "workforce/roster/periods.py",
+          "line": 7,
+          "import": "shifts.breaks",
+          "kind": "module"
+        },
+        {
           "path": "workforce/roster/publication.py",
           "line": 9,
           "import": "shifts.models",
@@ -2012,6 +2018,12 @@
           "kind": "module"
         },
         {
+          "path": "workforce/roster/v2_views.py",
+          "line": 6,
+          "import": "shifts.breaks",
+          "kind": "module"
+        },
+        {
           "path": "workforce/roster/validation.py",
           "line": 8,
           "import": "shifts.models",
@@ -2093,6 +2105,12 @@
           "path": "workforce/roster/week_templates.py",
           "line": 8,
           "import": "shifts.engagement",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/roster/week_templates.py",
+          "line": 13,
+          "import": "shifts.breaks",
           "kind": "module"
         },
         {
@@ -2181,7 +2199,7 @@
         },
         {
           "path": "workforce/roster/periods.py",
-          "line": 86,
+          "line": 89,
           "import": "shifts.pricing",
           "kind": "delayed"
         },
@@ -2193,13 +2211,13 @@
         },
         {
           "path": "workforce/roster/publication.py",
-          "line": 239,
+          "line": 240,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/publication.py",
-          "line": 273,
+          "line": 274,
           "import": "shifts.models",
           "kind": "delayed"
         },
@@ -2223,13 +2241,13 @@
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 206,
+          "line": 207,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 225,
+          "line": 226,
           "import": "shifts.models",
           "kind": "delayed"
         },
@@ -2255,6 +2273,12 @@
           "path": "workforce/roster/worker_actions.py",
           "line": 73,
           "import": "shifts.engagement",
+          "kind": "delayed"
+        },
+        {
+          "path": "workforce/timesheet_data.py",
+          "line": 158,
+          "import": "shifts.breaks",
           "kind": "delayed"
         }
       ]
