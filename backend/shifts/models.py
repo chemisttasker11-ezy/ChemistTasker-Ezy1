@@ -9,6 +9,7 @@ from shifts.withdrawal_models import ShiftOfferWithdrawal
 from shifts.closure_models import ShiftOpportunityClosure
 from shifts.requirement_models import ShiftOfferRequirementRevision
 from shifts.post_lifecycle_models import ShiftPostTransition, ShiftInterestWithdrawal
+from shifts.booking_note_models import BookingInformationNote
 
 
 class ShiftPostingDraft(models.Model):

@@ -1533,13 +1533,13 @@
         },
         {
           "path": "shifts/models.py",
-          "line": 293,
+          "line": 294,
           "import": "workforce.models",
           "kind": "delayed"
         },
         {
           "path": "shifts/models.py",
-          "line": 311,
+          "line": 312,
           "import": "workforce.models",
           "kind": "delayed"
         },

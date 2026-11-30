@@ -27,6 +27,7 @@ from shifts.worker_requests import WorkerShiftRequestViewSet
 from shifts.posting_drafts import PostingDraftDetailView, PostingDraftListView
 from shifts.agreement_views import BookingAgreementListView, BookingAgreementPdfView
 from shifts.withdrawal_views import WithdrawableOffersView
+from shifts.booking_note_views import BookingNotesView
 from shifts.requirement_views import (
     OfferRequirementsView, OfferRequirementsReviewView, ShiftOfferRequirementsView, OwnOfferRequirementsView,
 )
@@ -68,6 +69,7 @@ router.registry.extend(lifecycle_router.registry)
 router.registry.extend(engagement_router.registry)
 
 urlpatterns = [
+    path('shifts/<int:shift_id>/booking-notes/', BookingNotesView.as_view(), name='booking-notes'),
     path('shift-offer-requirements/', OwnOfferRequirementsView.as_view(), name='own-offer-requirements'),
     path('shifts/<int:shift_id>/offer-requirements/', ShiftOfferRequirementsView.as_view(), name='shift-offer-requirements'),
     path('shift-offers/<int:offer_id>/requirements/', OfferRequirementsView.as_view(), name='offer-requirements'),

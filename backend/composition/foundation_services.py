@@ -33,6 +33,7 @@ from shifts import talent_availability
 from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import offer_requirements
+from shifts import booking_notes, booking_note_alerts
 from shifts import unfilled_reminders
 from shifts import clashing_intents, post_lifecycle_alerts
 from talent import account_cleanup, availability_review
@@ -58,6 +59,10 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    booking_notes.booking_note_notice.connect(receive_current_recipient_alert,
+        dispatch_uid='notifications.booking_note_added', weak=False)
+    configure_alert_content(booking_notes.KIND, _live(booking_note_alerts, 'booking_note_content'))
+    configure_alert_delivery_policy(booking_notes.KIND, _live(booking_note_alerts, 'authorize_booking_note'))
     correction_notices.correction_notice.connect(receive_current_recipient_alert,
         dispatch_uid='notifications.timesheet_correction', weak=False)
     for kind in correction_notices.KINDS:
