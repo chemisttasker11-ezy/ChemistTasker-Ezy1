@@ -131,6 +131,8 @@ export interface MarketplaceDashboardListing {
   id: string;
   slug: string;
   title: string;
+  mode: 'SELL' | 'FREE' | 'SWAP';
+  amount: string;
   seller_context: string;
   category: { slug: string; name: string };
   pharmacy: { id: number; label: string } | null;

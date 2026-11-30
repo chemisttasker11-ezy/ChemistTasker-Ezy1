@@ -296,7 +296,7 @@ class MarketplaceReplayContracts(ReplayFixture, TestCase):
         self.assertEqual(self.upload(listing_id, None).status_code, 201)
         submitted = self.submit(listing_id, None, version=3)
         self.assertEqual(submitted.status_code, 200, submitted.content)
-        self.assertEqual(submitted.json()['publication_status'], 'PENDING_REVIEW')
+        self.assertEqual(submitted.json()['publication_status'], 'PUBLISHED')
         self.assertEqual(MarketplaceImage.objects.filter(listing_id=listing_id).count(), 2)
         self.assertFalse(MarketplaceRequestReceipt.objects.exclude(action='LISTING_CREATE').exists())
 
@@ -430,7 +430,7 @@ class MarketplaceReplayConcurrency(ReplayFixture, TransactionTestCase):
         listing = MarketplaceListing.objects.select_related('audience').get(pk=listing_id)
         audience_won = results[0][0] == 200
         self.assertEqual(listing.audience.current_circle == 'ORGANISATION', audience_won)
-        self.assertEqual(listing.publication_status == 'PENDING_REVIEW', not audience_won)
+        self.assertEqual(listing.publication_status == 'PUBLISHED', not audience_won)
 
     def test_simultaneous_uploads_at_five_photos_never_exceed_six(self):
         listing_id = self.listing_for()

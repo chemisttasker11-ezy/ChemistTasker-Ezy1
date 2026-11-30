@@ -36,6 +36,8 @@ class MyListingDashboard(APIView):
                 "id": str(row.id),
                 "slug": row.slug,
                 "title": row.title,
+                "mode": row.mode,
+                "amount": str(row.amount),
                 "seller_context": row.seller_context,
                 "category": {"slug": row.category.slug, "name": row.category.name},
                 "pharmacy": ({"id": row.pharmacy_id, "label": row.pharmacy.name} if row.pharmacy_id else None),

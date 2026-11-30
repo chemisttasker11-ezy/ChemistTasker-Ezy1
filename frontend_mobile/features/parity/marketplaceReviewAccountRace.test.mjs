@@ -29,7 +29,7 @@ test('R account_switch_during_fetch_blocks_upload through actual keyed account w
   const h = await setup();
   const read = deferred();
   h.queueLocal('file:///photo-1', read);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await waitForCall(h, 'local-fetch');
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('local-fetch').length, 1);
@@ -53,7 +53,7 @@ test('R account_switch_while_blob_pending_blocks_upload on a retired ReviewStep'
   const h = await setup();
   const read = deferred();
   h.queueLocal('file:///photo-1', { blob: () => read.promise });
-  h.click('Submit for review');
+  h.click('Publish listing');
   await waitForCall(h, 'local-fetch');
   assert.equal(h.callsOf('local-fetch').length, 1);
   assert.equal(h.callsOf('upload').length, 0);
@@ -71,7 +71,7 @@ test('R late create response after account unmount cannot start audience/upload/
   const h = await setup({ seller_context: 'PHARMACY', pharmacy: 11 });
   const created = deferred();
   h.queue('create', created);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await waitForCall(h, 'create');
   await switched(h);
   created.resolve({ id: 'a1111111-1111-4111-8111-111111111111', version: 1 });
@@ -87,7 +87,7 @@ test('R late audience response cannot start previous-account image upload', asyn
   const h = await setup({ seller_context: 'PHARMACY', pharmacy: 11 });
   const audience = deferred();
   h.queue('audience', audience);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await waitForCall(h, 'audience');
   assert.equal(h.callsOf('audience').length, 1);
   await switched(h);
@@ -103,7 +103,7 @@ test('C late update response after account switch leaves personal draft intact',
     created_listing_version: 2 });
   const update = deferred();
   h.queue('update', update);
-  h.click('Submit for review'); await waitForCall(h, 'update');
+  h.click('Publish listing'); await waitForCall(h, 'update');
   assert.equal(h.callsOf('update').length, 1);
   await switched(h);
   update.resolve({ version: 3 });

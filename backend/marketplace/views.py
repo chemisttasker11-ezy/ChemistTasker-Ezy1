@@ -25,6 +25,7 @@ from .models import (ListingEscalationStep, MarketplaceAuditEvent, MarketplaceCa
                      MarketplaceCatalogueProduct, MarketplaceExchangeParticipant, MarketplaceImage, MarketplaceInternalTransfer, MarketplaceListing, MarketplaceMessage,
                      MarketplaceReport, MarketplaceRequestReceipt, MarketplaceSavedListing, MarketplaceTermsAcceptance)
 from .policy import CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pharmacy
+from .listing_policy import can_list_category
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
 from .services import accept_exchange, assert_listing_manager, buyer_can_contact, request_receipt, public_listing_queryset
 
@@ -184,13 +185,23 @@ class ListingDetail(APIView):
             return Response({"detail": "Authentication credentials were not provided."}, status=401)
         listing = get_object_or_404(MarketplaceListing.objects.select_related("pharmacy", "category", "audience", "delivery"), pk=pk)
         assert_listing_manager(request.user, listing)
-        if listing.publication_status not in ("DRAFT", "REJECTED"):
-            raise ValidationError({"publication_status": "Published content must be changed through a reviewed revision."})
+        if not settings.MARKETPLACE_ALL_WRITES_ENABLED:
+            return Response({"code": "WRITES_DISABLED"}, status=503)
+        if listing.publication_status == "PUBLISHED":
+            if set(request.data) - {"amount", "expected_version"} or "amount" not in request.data:
+                raise ValidationError({"detail": "Published listings support a price change before a deal is accepted."})
+            if listing.availability_status != "AVAILABLE" or listing.reservations.filter(active=True).exists():
+                return Response({"code": "PRICE_LOCKED_BY_ACCEPTED_DEAL"}, status=409)
+        elif listing.publication_status not in ("DRAFT", "REJECTED"):
+            raise ValidationError({"publication_status": "This listing cannot be edited in its current state."})
         if request.data.get("expected_version") != listing.version:
             return Response({"code": "STALE_VERSION"}, status=409)
         serializer = ListingWriteSerializer(listing, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=listing.pharmacy,
+            action="LISTING_PRICE_CHANGED" if listing.publication_status == "PUBLISHED" else "LISTING_UPDATED",
+            target_type="listing", target_id=str(listing.pk), safe_changes={"version": listing.version})
         return Response(serializer.data)
 
 
@@ -250,12 +261,18 @@ class ListingAction(APIView):
         expected = request.data.get("expected_version")
         if expected != listing.version:
             return Response({"code": "STALE_VERSION"}, status=409)
-        if action == "submit" and listing.publication_status in ("DRAFT", "REJECTED"):
+        if action == "submit" and listing.publication_status in ("DRAFT", "REJECTED", "PENDING_REVIEW"):
+            if not settings.MARKETPLACE_ALL_WRITES_ENABLED or not settings.MARKETPLACE_NEW_LISTINGS_ENABLED:
+                return Response({"code": "NEW_LISTINGS_DISABLED"}, status=503)
+            decision = can_list_category(request.user, listing.category, listing.seller_context, listing.pharmacy)
+            if not decision.allowed:
+                raise PermissionDenied({"code": decision.code, "detail": decision.message})
             repair_blank_listing_slug(listing)
             listing.full_clean()
-            listing.publication_status = "PENDING_REVIEW" if listing.category.requires_review else "PUBLISHED"
-            if listing.publication_status == "PUBLISHED":
-                listing.published_at = timezone.now()
+            # Owner answers GM21-Q07/Q17 replace the former pre-publication
+            # moderation queue. Reports and explicit hide/reject controls remain.
+            listing.publication_status = "PUBLISHED"
+            listing.published_at = timezone.now()
         elif action == "withdraw" and listing.publication_status in ("PUBLISHED", "PENDING_REVIEW"):
             listing.publication_status = "WITHDRAWN"
             listing.availability_status = "WITHDRAWN"
@@ -318,16 +335,18 @@ class ListingImages(APIView):
             source.verify()
             upload.seek(0)
             source = Image.open(upload)
-            source.thumbnail((2400, 2400))
             if source.width * source.height > 20_000_000:
                 raise ValueError
+            source.thumbnail((2400, 2400))
             safe = source.convert("RGB")
             buffer = io.BytesIO()
             safe.save(buffer, "JPEG", quality=88, optimize=True)
-        except (UnidentifiedImageError, OSError, ValueError):
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
             raise ValidationError({"image": "Upload a valid, safe raster image."})
         from django.core.files.base import ContentFile
-        row = MarketplaceImage(listing=listing, uploader=request.user, original=upload, position=next(i for i in range(6) if i not in positions), width=safe.width, height=safe.height)
+        row = MarketplaceImage(listing=listing, uploader=request.user, original=upload,
+            position=next(i for i in range(6) if i not in positions), width=safe.width, height=safe.height,
+            moderation_status="APPROVED")
         try:
             row.save()
             row.derivative.save(f"{uuid.uuid4().hex}.jpg", ContentFile(buffer.getvalue()), save=True)

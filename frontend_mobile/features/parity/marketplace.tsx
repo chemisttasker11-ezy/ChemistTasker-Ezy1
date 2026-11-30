@@ -510,13 +510,35 @@ function ReviewStep({draft,loading,error}:{draft:MarketplaceMobileDraft;loading:
      <DataRow title="Photos" subtitle={draft.image_uris.length+' selected'}/>
    </Section>
    <InfoNote title="Marketplace policy">Medicines are excluded from the ordinary Marketplace. Use Ethical Marketplace for eligible medicine exchange workflows.</InfoNote>
-   <InfoNote title="Draft or review">A private draft stays unpublished until you explicitly submit it for review.</InfoNote>
+   <InfoNote title="Draft or publish">A private draft stays unpublished until you explicitly publish it.</InfoNote>
    <ActionButtons>
      <Button mode="outlined" loading={busy} disabled={disabled} onPress={()=>void complete(false)}>Save private draft</Button>
-     <Button mode="contained" loading={busy} disabled={disabled} onPress={()=>void complete(true)}>Submit for review</Button>
+     <Button mode="contained" loading={busy} disabled={disabled} onPress={()=>void complete(true)}>Publish listing</Button>
    </ActionButtons>
    {blocked?<Button mode="text" disabled={busy} onPress={()=>void resolveBlocked()}>{blocked==='unreadable'?'Clear unreadable saved change':'Discard saved change'}</Button>:null}
  </ParityPage>;
+}
+function ListingPriceEditor({row,onSaved}:{row:MarketplaceDashboardListing;onSaved:()=>Promise<void>}){
+ const[draft,setDraft]=useState({amount:row.amount,version:row.version,dirty:false}),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const active=useRef(true),sending=useRef(false);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ useEffect(()=>{setDraft(current=>current.dirty?current:{amount:row.amount,version:row.version,dirty:false});},[row.amount,row.version]);
+ const save=async()=>{
+  if(sending.current)return;
+  if(!/^\d{1,8}(\.\d{1,2})?$/.test(draft.amount)||Number(draft.amount)<=0){setError('Enter a positive price in AUD with at most two decimal places.');return;}
+  sending.current=true;setBusy(true);setError('');
+  try{const updated=await api.updateListing(row.id,{amount:draft.amount,expected_version:draft.version});
+   if(!active.current)return;
+   setDraft({amount:updated.amount,version:updated.version,dirty:false});await onSaved();
+  }catch(e){if(active.current)setError(errorMessage(e,'The price could not be changed. Refresh before retrying.'));}
+  finally{sending.current=false;if(active.current)setBusy(false);}
+ };
+ return <Section title="Price" description="You can change the price until a deal is accepted.">
+  <Field label="Price (AUD)" value={draft.amount} keyboardType="decimal-pad" disabled={busy} onChangeText={amount=>setDraft(current=>({...current,amount,dirty:true}))}/>
+  {error?<InfoNote title="Price change could not be completed" tone="warning">{error}</InfoNote>:null}
+  <Button mode="outlined" loading={busy} disabled={busy||!draft.dirty} onPress={()=>void save()}>Save price</Button>
+  {draft.dirty&&draft.version!==row.version?<Button disabled={busy} onPress={()=>{setDraft({amount:row.amount,version:row.version,dirty:false});setError('');}}>Use current saved price</Button>:null}
+ </Section>;
 }
 function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardListing|undefined;loading:boolean;error:string;onReload:()=>Promise<void>}){
  const actionBusyRef=useRef(false);
@@ -536,8 +558,9 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
    {localError?<InfoNote title="Listing action could not be completed" tone="warning">{localError}</InfoNote>:null}
    <MetricGrid items={[{label:'Publication',value:replaceUnderscore(row.publication_status)},{label:'Availability',value:replaceUnderscore(row.availability_status)},{label:'Audience',value:replaceUnderscore(row.current_circle||'PRIVATE')}]}/>
    <DataRow title={row.title} subtitle={row.category?.name||'Marketplace listing'}/>
+   {row.mode==='SELL'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'?<ListingPriceEditor key={row.id} row={row} onSaved={onReload}/>:null}
    <ActionButtons>
-    {['DRAFT','REJECTED'].includes(String(row.publication_status||'').toUpperCase())?<Button mode="contained" loading={busy} onPress={()=>void act('submit')}>Submit for review</Button>:null}
+    {['DRAFT','REJECTED','PENDING_REVIEW'].includes(String(row.publication_status||'').toUpperCase())?<Button mode="contained" loading={busy} onPress={()=>void act('submit')}>Publish listing</Button>:null}
     {['PUBLISHED','PENDING_REVIEW'].includes(String(row.publication_status||'').toUpperCase())?<Button mode="outlined" disabled={busy} onPress={()=>void act('withdraw')}>Withdraw</Button>:null}
    </ActionButtons>
    {String(row.seller_context||'').toUpperCase()==='PHARMACY'&&String(row.publication_status||'').toUpperCase()==='PUBLISHED'&&next?<Section title="Audience widening" description={`Current: ${labels[currentCircle]||replaceUnderscore(currentCircle)} · Maximum: ${labels[row.maximum_circle||'PLATFORM']}`}>

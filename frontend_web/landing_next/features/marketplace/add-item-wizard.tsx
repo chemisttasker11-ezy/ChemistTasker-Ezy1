@@ -383,11 +383,11 @@ export default function AddItemWizard() {
         <div className="container">
           <section className="workspace-panel workspace-empty">
             <CheckCircle2 />
-            <h1>{isSubmitted ? 'Listing submitted' : 'Draft created'}</h1>
+            <h1>{isSubmitted ? 'Listing published' : 'Draft created'}</h1>
             <p>
               {isSubmitted
-                ? 'Your item has been submitted for moderation and publication.'
-                : 'Your draft has been saved. It remains private until submitted.'}
+                ? 'Your item is published. It can be reported for moderation.'
+                : 'Your draft has been saved. It remains private until you publish it.'}
             </p>
             <div className={styles.actions}>
               <Link className="button primary" href="/marketplace/mine">
@@ -943,7 +943,7 @@ export default function AddItemWizard() {
           <section className="workspace-panel">
             <Back onClick={() => setStep(7)} />
             <h2>Ready to finalize</h2>
-            <p>You can save this listing as a private draft to edit later, or submit it for review and publication.</p>
+            <p>You can save this listing as a private draft to edit later, or publish it now.</p>
 
             {error && (
               <p className="workspace-alert" role="alert">
@@ -967,7 +967,7 @@ export default function AddItemWizard() {
                 onClick={() => void handleComplete(true)}
               >
                 <PackagePlus size={16} />
-                {busy ? 'Submitting...' : 'Submit for review'}
+                {busy ? 'Submitting...' : 'Publish listing'}
               </button>
             </div>
           </section>

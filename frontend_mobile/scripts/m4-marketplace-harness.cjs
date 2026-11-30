@@ -236,7 +236,7 @@ function createMarketplace(shared = {}) {
     deleteImage: async id => { calls.push({ step: 'delete', id }); const result = await take('delete', undefined); serverImages.delete(id); return result; },
     actOnListing: async (id, action, version, key) => {
       calls.push({ step: 'submit', owner: env.user?.id, id, action, version, key, persisted: persisted(), images: [...serverImages] });
-      return commit(await take('submit', { publication_status: 'PENDING_REVIEW', version: version + 1 }), id);
+      return commit(await take('submit', { publication_status: 'PUBLISHED', version: version + 1 }), id);
     },
   };
   function commit(result, id = result?.id) {

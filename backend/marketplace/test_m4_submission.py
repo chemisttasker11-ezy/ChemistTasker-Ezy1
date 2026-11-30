@@ -184,7 +184,7 @@ class M4MarketplaceSubmissionContracts(TestCase):
             format='json',
         )
         self.assertEqual(submit.status_code, 200, submit.data)
-        self.assertEqual(submit.data['publication_status'], 'PENDING_REVIEW')
+        self.assertEqual(submit.data['publication_status'], 'PUBLISHED')
         self.assertEqual(foreign.post(
             url + 'submit/', {'expected_version': submit.data['version']},
             format='json',
@@ -235,7 +235,7 @@ class M4MarketplaceSubmissionContracts(TestCase):
         listing = MarketplaceListing.objects.get(pk=made.data['id'])
         self.assertEqual(listing.creator, self.tom)
         self.assertTrue(listing.slug)
-        self.assertEqual(listing.publication_status, 'PENDING_REVIEW')
+        self.assertEqual(listing.publication_status, 'PUBLISHED')
 
     def test_C_personal_sellers_and_delegated_admins(self):
         self.personal.field_schema = {'allowed_seller_roles': [

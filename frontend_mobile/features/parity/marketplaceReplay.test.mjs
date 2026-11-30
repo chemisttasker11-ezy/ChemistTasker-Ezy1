@@ -42,7 +42,7 @@ function assertKeyedBeforeSend(call, label) {
 test('update: lost response, restart and a later edit resend the frozen intent first, then the edit', async () => {
   const h = await ready({ created_listing_id: L1, created_listing_version: 5, image_uris: [], title: 'Frozen title' });
   h.queue('update', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('update');
   assertKeyedBeforeSend(first, 'listing update');
   assert.equal(first.body.expected_version, 5);
@@ -51,7 +51,7 @@ test('update: lost response, restart and a later edit resend the frozen intent f
   await h2.draftModule.patchMarketplaceDraft('1001', { title: 'Edited after send' });
   await h2.render();
   h2.queue('update', { id: L1, version: 6 }); // server replays the original outcome
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const updates = h2.callsOf('update');
   assert.equal(updates[0].key, first.key, 'restart resends the same key');
   assert.equal(json(updates[0].body), json(first.body), 'the edit must not overwrite the pending snapshot');
@@ -67,14 +67,14 @@ test('update: lost response, restart and a later edit resend the frozen intent f
 test('create: lost response and an edit after sending resend the frozen create, then patch the edit', async () => {
   const h = await ready({ image_uris: [], title: 'Frozen title' });
   h.queue('create', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('create');
   assert.ok(storedText(first).includes(first.body.client_request_id));
 
   const h2 = h.restart();
   await h2.draftModule.patchMarketplaceDraft('1001', { title: 'Edited after send' });
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const creates = h2.callsOf('create');
   assert.equal(creates.length, 1);
   assert.equal(json(creates[0].body), json(first.body), 'same client_request_id and frozen payload');
@@ -91,14 +91,14 @@ test('create: lost response and an edit after sending resend the frozen create, 
 test('audience: lost response is resent with the same key and body before anything else', async () => {
   const h = await ready({ seller_context: 'PHARMACY', pharmacy: 11, image_uris: [] });
   h.queue('audience', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('audience');
   assertKeyedBeforeSend(first, 'audience change');
 
   const h2 = h.restart();
   await h2.render();
   h2.queue('audience', { current_circle: 'OWNED_CHAIN', maximum_circle: 'PLATFORM', version: 2 });
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const [replay] = mutating(h2);
   assert.equal(replay?.step, 'audience', 'the pending audience intent is reconciled first');
   assert.equal(replay.key, first.key);
@@ -110,13 +110,13 @@ test('audience: lost response is resent with the same key and body before anythi
 test('submit: lost response replays once with the same key and version, then completes', async () => {
   const h = await ready({ image_uris: [] });
   h.queue('submit', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('submit');
   assertKeyedBeforeSend(first, 'submit');
 
   const h2 = h.restart();
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const calls = mutating(h2);
   assert.deepEqual(calls.map(call => call.step), ['submit'], 'only the pending submit is resent');
   assert.equal(calls[0].key, first.key);
@@ -128,7 +128,7 @@ test('submit: lost response replays once with the same key and version, then com
 test('photo: bytes stay in app storage until reconciled; restart resends the same key and bytes', async () => {
   const h = await ready({ image_uris: ['file:///photo-1', 'file:///photo-2'] });
   h.queue('upload', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('upload');
   assertKeyedBeforeSend(first, 'photo upload');
   assert.ok(durable(first.persisted.files).length >= 1, 'a durable copy exists before the first upload');
@@ -137,7 +137,7 @@ test('photo: bytes stay in app storage until reconciled; restart resends the sam
   h.purgeLocal('file:///photo-1'); // the OS cleared the picker's temporary file
   const h2 = h.restart();
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const uploads = h2.callsOf('upload');
   assert.equal(uploads.length, 2);
   assert.equal(uploads[0].key, first.key, 'photo-1 replays with its own key');
@@ -156,7 +156,7 @@ test('account switch mid-request: no pending intent crosses accounts', async () 
   await h.render();
   const inFlight = deferred();
   h.queue('update', inFlight);
-  h.click('Submit for review');
+  h.click('Publish listing');
   for (let i = 0; i < 30 && !h.callsOf('update').length; i++) await settled(h);
   const [tom] = h.callsOf('update');
   assertKeyedBeforeSend(tom, 'listing update');
@@ -164,7 +164,7 @@ test('account switch mid-request: no pending intent crosses accounts', async () 
   await h.render();
   inFlight.reject(lost());
   await settled(h);
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const nadia = mutating(h).filter(call => call.owner === 2002);
   assert.ok(nadia.length >= 1, 'the second account sends its own update');
   for (const call of nadia) {
@@ -178,14 +178,14 @@ test('account switch mid-request: no pending intent crosses accounts', async () 
 test('listing switch: a pending intent for one listing is never sent against another', async () => {
   const h = await ready({ created_listing_id: L1, created_listing_version: 5, image_uris: [] });
   h.queue('update', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('update');
   assertKeyedBeforeSend(first, 'listing update');
   await h.draftModule.clearMarketplaceDraft('1001');
   await h.setDraft(1001, { created_listing_id: L2, created_listing_version: 3, image_uris: [], title: 'Another listing' });
   const h2 = h.restart();
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const updates = h2.callsOf('update');
   assert.ok(updates.some(call => call.id === L2), 'the new listing is saved');
   for (const call of updates) {
@@ -204,7 +204,7 @@ const row = (version, publication_status = 'DRAFT') => ({ id: L1, publication_st
 async function lostSubmit(patch = {}) {
   const h = await ready({ image_uris: [], ...patch });
   h.queue('submit', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('submit');
   assert.equal(first.version, 1);
   return { h, first };
@@ -213,13 +213,13 @@ async function lostSubmit(patch = {}) {
 test('create: a crash before its frozen body is durable cannot produce a second create', async () => {
   const h = await ready({ image_uris: [], title: 'Frozen title' });
   h.pauseNextWrite(); // the app dies before this write lands
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   assert.equal(h.callsOf('create').length, 0, 'create must not leave before its intent is durable');
 
   const h2 = h.restart();
   await h2.draftModule.patchMarketplaceDraft('1001', { title: 'Edited after crash' });
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const creates = [...h.callsOf('create'), ...h2.callsOf('create')];
   assert.equal(creates.length, 1, 'one create in total');
   assert.equal(creates[0].body.title, 'Edited after crash');
@@ -232,11 +232,11 @@ test('create: a crash before its frozen body is durable cannot produce a second 
 test('create: reopening during a paused freeze sends the acquired body before the edit', async () => {
   const h = await ready({ image_uris: [], title: 'Frozen title' });
   const gate = h.pauseNextWrite();
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   h.unmount();
   await h.draftModule.patchMarketplaceDraft('1001', { title: 'Edited while saving' });
   await h.render();
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   gate.resolve(); await settled(h);
   const [create] = h.callsOf('create');
   const frozen = JSON.parse(create.persisted.storage.get(intentName(create.persisted.storage, create.body.client_request_id)));
@@ -250,7 +250,7 @@ test('create: reopening during a paused freeze sends the acquired body before th
 test('a corrupt saved upload intent blocks the submission and never duplicates the upload', async () => {
   const h = await ready({ image_uris: ['file:///photo-1'] });
   h.queue('upload', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('upload');
   const name = intentName(h.storage, first.key);
   assert.ok(name, 'the upload intent is stored');
@@ -258,18 +258,18 @@ test('a corrupt saved upload intent blocks the submission and never duplicates t
 
   const h2 = h.restart();
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2), [], 'nothing is sent while the saved change is unreadable');
   assert.match(screenError(h2), /review|check/i);
   assert.equal(h2.storage.get(name), '{broken', 'the record is kept for review');
   assert.equal(durable(h2.files).length, 1, 'the photo copy is kept');
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2), [], 'a second press is still blocked');
 
   // Positive control (D104 review-first recovery): only an explicit clear after review unblocks it.
   h2.click('Clear unreadable saved change'); await settled(h2);
   assert.equal(h2.storage.has(name), false);
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.equal(h2.callsOf('upload').length, 1);
   assert.equal(h2.callsOf('submit').length, 1);
   h2.unmount();
@@ -278,7 +278,7 @@ test('a corrupt saved upload intent blocks the submission and never duplicates t
 test('an unreadable saved intent blocks the submission, is kept, and replays its own key once readable', async () => {
   const h = await ready({ image_uris: ['file:///photo-1'] });
   h.queue('upload', lost());
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('upload');
   const name = intentName(h.storage, first.key);
   const saved = h.storage.get(name);
@@ -286,13 +286,13 @@ test('an unreadable saved intent blocks the submission, is kept, and replays its
 
   const h2 = h.restart();
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2), [], 'no upload while the intent cannot be read');
   assert.notEqual(screenError(h2), '');
   assert.equal(h2.storage.get(name), saved, 'the record is kept');
 
   h2.failingReads.delete(name);
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   const uploads = h2.callsOf('upload');
   assert.equal(uploads.length, 1);
   assert.equal(uploads[0].key, first.key, 'the same key, never a fresh one');
@@ -305,7 +305,7 @@ test('D125 dashboard: a submitted listing completes without resending', async ()
   const h2 = h.restart();
   h2.queue('dashboard', [row(2, 'PENDING_REVIEW')]);
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2), []);
   assert.equal(h2.nav.filter(x => x[0] === 'replace').length, 1);
   assert.equal((await h2.getDraft(1001)).created_listing_id, null);
@@ -317,7 +317,7 @@ test('D125 dashboard: an unchanged DRAFT at the frozen version resends the same 
   const h2 = h.restart();
   h2.queue('dashboard', [row(1)]);
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2).map(call => [call.step, call.key, call.version]), [['submit', first.key, 1]]);
   assert.equal(h2.nav.filter(x => x[0] === 'replace').length, 1);
   h2.unmount();
@@ -329,7 +329,7 @@ test('D125 dashboard: an edited DRAFT at the frozen version saves the edit, then
   h2.queue('dashboard', [row(1)]);
   await h2.draftModule.patchMarketplaceDraft('1001', { title: 'Edited after send' });
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2).map(call => call.step), ['update', 'submit']);
   assert.equal(h2.callsOf('update')[0].body.title, 'Edited after send');
   assert.equal(h2.callsOf('update')[0].body.expected_version, 1);
@@ -344,7 +344,7 @@ test('D125 dashboard: a DRAFT at another version is a conflict: reload, keep the
   h2.server.set(L1, { id: L1, owner: 1001, publication_status: 'DRAFT', version: 3 });
   await h2.draftModule.patchMarketplaceDraft('1001', { title: 'Edited locally' });
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2), [], 'a conflict is shown, not resolved silently');
   assert.match(screenError(h2), /changed/i);
   const saved = await h2.getDraft(1001);
@@ -352,7 +352,7 @@ test('D125 dashboard: a DRAFT at another version is a conflict: reload, keep the
   assert.equal(saved.created_listing_version, 3, 'the listing version is reloaded');
   assert.equal(saved.title, 'Edited locally', 'the user edit is kept');
 
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2).map(call => call.step), ['update', 'submit']);
   assert.equal(h2.callsOf('update')[0].body.expected_version, 3);
   assert.equal(h2.callsOf('update')[0].body.title, 'Edited locally');
@@ -366,11 +366,11 @@ test('D125 dashboard: a missing listing is terminal and nothing is resent', asyn
   const h2 = h.restart();
   h2.queue('dashboard', []);
   await h2.render();
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2), []);
   assert.match(screenError(h2), /no longer exists/i);
   assert.equal((await h2.getDraft(1001)).created_listing_id, L1, 'kept until the user resolves it');
-  h2.click('Submit for review'); await settled(h2);
+  h2.click('Publish listing'); await settled(h2);
   assert.deepEqual(mutating(h2), [], 'still not resent');
   assert.match(screenError(h2), /no longer exists/i);
   h2.unmount();
@@ -380,7 +380,7 @@ test('409 STALE_VERSION on an update reloads the version and keeps the edit (not
   const h = await ready({ created_listing_id: L1, created_listing_version: 5, image_uris: [], title: 'My edit' });
   h.server.set(L1, { id: L1, owner: 1001, publication_status: 'DRAFT', version: 7 });
   h.queue('update', httpError(409, 'STALE_VERSION'));
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   assert.equal(h.callsOf('update').length, 1);
   assert.equal(h.callsOf('submit').length, 0);
   assert.match(screenError(h), /changed/i);
@@ -388,7 +388,7 @@ test('409 STALE_VERSION on an update reloads the version and keeps the edit (not
   assert.equal(saved.title, 'My edit');
   assert.equal(saved.created_listing_version, 7);
 
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const updates = h.callsOf('update');
   assert.equal(updates.length, 2);
   assert.equal(updates[1].body.expected_version, 7);
@@ -402,11 +402,11 @@ test('400 payload mismatch on create is terminal: shown, kept, never resent', as
   const h = await ready({ image_uris: [] });
   // Correct the fixture to the create endpoint's actual validation response, not a weaker assertion.
   h.queue('create', Object.assign(Error('validation'), { status: 400, payload: { client_request_id: 'REQUEST_ID_REUSED_WITH_DIFFERENT_PAYLOAD' } }));
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('create');
   assert.notEqual(screenError(h), '');
   assert.ok(intentName(h.storage, first.body.client_request_id), 'the create intent is kept');
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   assert.equal(h.callsOf('create').length, 1, 'not resent, under any key');
   assert.notEqual(screenError(h), '');
   h.unmount();
@@ -415,12 +415,12 @@ test('400 payload mismatch on create is terminal: shown, kept, never resent', as
 test('410 on an upload is terminal: shown, kept with its photo copy, never re-uploaded under a new key', async () => {
   const h = await ready({ image_uris: ['file:///photo-1'] });
   h.queue('upload', httpError(410, 'IMAGE_DELETED'));
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   const [first] = h.callsOf('upload');
   assert.notEqual(screenError(h), '');
   assert.ok(intentName(h.storage, first.key), 'the upload intent is kept');
   assert.equal(durable(h.files).length, 1, 'the photo copy is kept');
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   assert.equal(h.callsOf('upload').length, 1, 'never re-uploaded automatically');
   assert.equal(h.callsOf('submit').length, 0);
 
@@ -428,7 +428,7 @@ test('410 on an upload is terminal: shown, kept with its photo copy, never re-up
   h.click('Discard saved change'); await settled(h);
   assert.equal(intentName(h.storage, first.key), undefined);
   assert.deepEqual(durable(h.files), []);
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   assert.equal(h.callsOf('upload').length, 2);
   assert.notEqual(h.callsOf('upload')[1].key, first.key);
   assert.equal(h.callsOf('submit').length, 1);
