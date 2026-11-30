@@ -277,14 +277,50 @@ remain unchanged. Independent shell-argument/path review passed at exact delta
 The exact **91-case cohort passed locally, zero skips**, and source stayed unchanged.
 Collection comparison identified only **11 additional active workforce cases** not
 covered by the 546-case preflight above: roster cover vacancies and worker display
-names. Those eleven also passed with zero skips and unchanged source. Full QA's
-112-label PostgreSQL command is the already-passing Shared Core 111-label command
+names. Those eleven also passed with zero skips and unchanged source. At that head,
+Full QA's 112-label PostgreSQL command is the already-passing Shared Core 111-label command
 plus the separately-passing nine-case post-producer module. A bounded inspection of
 the remaining selected source found no additional missing repository fixture.
 
 Docker is unavailable in this local environment. The actual complete container
 execution is therefore still required on the next published head; the local cohort
 and shell-argument proofs are not represented as a hosted Docker pass.
+
+## Register the two remaining attendance locking cases
+
+The exact kernel skip inventory was checked against the actual `cf70bb3a` Shared
+Core PostgreSQL suite and M1 candidate logs. **48 of the 50 PostgreSQL-only methods**
+had successful companion execution. Two existing methods in
+`attendance.test_rostered_corrections.RosteredCorrectionPostgresContracts` were
+absent from both selections: concurrent corrections and the attendance-event row
+lock. The live-ClamAV environment skip remains a separate external obligation.
+
+Source `a8dcc13fb9cb8b83a13a49fe36c7c893a4c9c324` adds the existing attendance module
+once after `attendance.test_clock_out_notes` in both explicit PostgreSQL commands.
+Shared Core labels increase from 111 to 112; Full Isolated QA labels from 112 to 113.
+Every previous label and its order is retained, with no duplicates. Runtime and test
+source files are unchanged. The complete module includes six ordinary correction
+contracts and both locking cases; its thread helper has no process-global patches.
+
+All **eight existing cases passed on real PostgreSQL 16, zero failures/errors/skips**,
+including both previously unregistered methods. The frozen delta
+`d59312ab59767e6e15ef33484038ff745af1b1ba3b8432d71b608c53ae9bd73a`
+and source head remained unchanged through execution. Independent list/order,
+whole-file reverse-insertion and actual result review passed. This closes that
+finite 48-plus-two companion-coverage gap; actual expanded cumulative execution on
+the next published head remains required.
+
+## Integrated source boundaries
+
+On clean integrated local `66b7d21c8f7c65f68ac869c02fd77f829d9493d9`, tree
+`2fe47c3ddada7982c438d77b2db69cc6b81d9b91`, all **12 existing boundary/architecture
+commands** passed against the fixed Package A comparison base. These include
+released migration immutability, strict changed-line ownership, the complete import
+graph and runtime cycle ledger, shared-package/API cutover and unchanged-permission
+checks. Source head, tree, empty diff and clean status were identical afterward.
+No ledger, baseline, tolerance or cycle allowance was increased. The subsequent
+two PostgreSQL command additions were separately reviewed as exact registrations;
+no runtime ownership source changed after those integrated checks.
 
 ## Release boundaries
 
