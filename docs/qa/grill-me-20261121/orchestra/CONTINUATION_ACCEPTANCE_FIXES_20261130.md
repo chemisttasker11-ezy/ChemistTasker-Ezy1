@@ -174,6 +174,118 @@ or assertion changes; the earlier unavailable system launcher is no longer a loc
 execution blocker. Both independent source reviews passed. The next published
 candidate still requires its own complete hosted seeded and native acceptance.
 
+## Isolated attendance fixtures exercise current audit and break contracts
+
+The eight Shared Core backend stages after the failed kernel cohort were executed
+locally on immutable `cf70bb3a`-equivalent source. The attendance/kiosk stage's exact
+14 commands ran **160 cases: 155 passed, three failed and two errored, zero skipped**.
+Two manager-timeline cases omitted the real `ManagerAttendanceEventAudit` table
+from their explicit in-memory schema. The worker-PIN delivery proof omitted the
+real `AlertEvent` table, so its actual required push did not occur. Two break cases
+still expected the older labels without the approved paid/unpaid classification.
+
+Source `3584c91727c4941b20ccc3c2a648735238dc2e0a`, integrated locally as
+`ed4098f2847ffcee1e4acca833af7736dc154509`, changes only three isolated test fixtures.
+The two real models are included in schema setup and child-first cleanup. Every
+manager API and worker-PIN test method is unchanged, including actual push delivery
+and the saved push-preference refusal. Break cases require the exact current
+`Unpaid lunch break (30 mins)` and `Paid tea break (10 mins)` text and additionally
+assert response and persisted event kind, kiosk-PIN source and the exact device.
+No runtime behavior, model definition, migration, setting or provider configuration
+changed.
+
+All **14 identical commands / 160 cases passed, zero failures/errors/skips**, with
+source unchanged throughout the correction run. Root independently reviewed the
+full before/after logs and exact delta
+`5b44c7502547e6dc9fb3c5de305ae1ba34c4d85f9a20e99fbfb6db89034f9488`.
+The next published head still requires its actual complete hosted backend result.
+
+## Historical migration fixtures and PostgreSQL-only races
+
+The published `cf70bb3a` Shared Core backend kernel cohort ran **928 cases: 877
+passed, three errors and 48 skips**. The migration fixture created a current
+`UserAvailability` while deliberately testing an older schema, which does not yet
+have `is_unavailable`. Two separate-connection race classes also ran on SQLite.
+
+Source `6fc97c7892ad97d6f48cad96afa3923e5c072009` changes three test files. The
+migration case obtains `UserAvailability` from `MigrationExecutor`'s exact historical
+app registry and supplies the user foreign-key ID. All six migration data assertions
+are preserved. The completed-review and availability-review concurrency classes
+receive explicit PostgreSQL-only guards; every function body and signature in both
+modules is unchanged. All three race methods remain in the existing real PostgreSQL
+acceptance command.
+
+At reviewed delta
+`4fccba4a64f1c76c23d6ba30a6993b31a16223729144e37dec04862c70b1117e`:
+
+- The identical SQLite command passed **877 of 928 cases, 51 skips, zero errors or
+  failures**, with unchanged source. Exactly three previously misrouted race methods
+  become PostgreSQL skips; no additional test is omitted.
+- Actual PostgreSQL 16 passed **all four required cases, zero skips**: both complete
+  race classes (three methods) and the migration-preservation case. Source remained
+  unchanged through execution.
+- A no-DB collection and environment-guard inventory identifies all 51 SQLite skips:
+  **50 PostgreSQL-only methods and one unchanged live-ClamAV case** that requires a
+  configured scanner. That live-provider obligation is not reported as a pass.
+- Independent source, function-body, complete result and skip-inventory review
+  found no blocker. Production behavior and business assertions did not change.
+
+## Complete the backend stages blocked by the first failure
+
+The eight subsequent Shared Core workflow steps were executed from their actual
+workflow commands in an isolated checkout of local `4cd6178e`, exactly equivalent
+to published `cf70bb3a`. Source head, tracked/untracked delta and all command exits
+were recorded; the final source check was unchanged. The seven unaffected steps
+passed. The attendance stage's original failures and separately verified correction
+are recorded above.
+
+| Actual step | Observed local result |
+| --- | --- |
+| Pharmacy authorization and multipart preservation | 20 passed, zero skips |
+| Promoted domain apps and architecture | 1,272 ran: 1,226 passed, 46 declared skips |
+| Public hub editorial and community | 31 passed, zero skips |
+| Attendance/kiosk, original then corrected | Original 160: 155 passed / three failures / two errors; all 160 passed on the reviewed correction, zero skips |
+| Workforce and finance | 546 ran: 477 passed, 69 declared skips |
+| Isolated finance settings | 57 ran: 49 passed, eight inverse full-app skips |
+| Withdrawn-post sharing and producers | Nine passed, zero skips |
+| Exact signal registry and startup | Five passed, zero skips |
+
+These commands overlap and are not added into a project test total. The immutable
+original eight-step record retains the attendance failures; the separate corrected
+160-case proof does not rewrite that history. The combined published head must
+still pass its actual complete hosted backend workflow.
+
+## Full Isolated QA receives its canonical review fixture
+
+The actual `cf70bb3a`
+[Full Isolated QA job 141743386253](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46388093795/job/141743386253)
+passed its complete JavaScript cohorts: shared-core **791 tests in 110 files**,
+Vite **464**, Next **62** and native **1,032**, each with zero skips/failures. Its
+backend then reached the 91-case serializer/notification/onboarding/availability
+cohort and errored once because the test container lacked
+`/docs/architecture/SERIALIZER_SPLIT_REVIEW.json`. Later workforce, isolated finance,
+PostgreSQL and Rust commands did not execute in that run.
+
+Source `98684ac6ad4c0582181cef20542f2f22e89b150b`, integrated locally as
+`3dbdc1d8`, adds one quoted read-only repository-docs mount to the existing
+`backend_run` helper. The Docker image locates backend code under `/app`, so the
+existing canonical ownership assertion correctly resolves the review fixture under
+`/docs`. The production Dockerfile, assertion, environment and every command label
+remain unchanged. Independent shell-argument/path review passed at exact delta
+`b86854c83eff2c42b75bb1fecc7bf59906b3fd9dd6b6ce126ba2faa1ff07b808`.
+
+The exact **91-case cohort passed locally, zero skips**, and source stayed unchanged.
+Collection comparison identified only **11 additional active workforce cases** not
+covered by the 546-case preflight above: roster cover vacancies and worker display
+names. Those eleven also passed with zero skips and unchanged source. Full QA's
+112-label PostgreSQL command is the already-passing Shared Core 111-label command
+plus the separately-passing nine-case post-producer module. A bounded inspection of
+the remaining selected source found no additional missing repository fixture.
+
+Docker is unavailable in this local environment. The actual complete container
+execution is therefore still required on the next published head; the local cohort
+and shell-argument proofs are not represented as a hosted Docker pass.
+
 ## Release boundaries
 
 Package A remains fixed at `5caa191befb3c66bf08d99a98f4a941d1c735bb2`. Package C
