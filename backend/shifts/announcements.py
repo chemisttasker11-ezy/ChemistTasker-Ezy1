@@ -20,6 +20,7 @@ from shifts.pharmacy_visibility import project_shift_pharmacy, shift_pharmacy_na
 from shifts.pricing import expand_shift_slots
 from shifts.access import _user_can_perform_shift_role
 from shifts.engagement import open_posted_occurrences
+from shifts.models import Shift
 from shifts.talent_availability import unbooked_shift_occurrences
 from shifts.travel import haversine_km
 from talent.models import UserAvailability
@@ -257,7 +258,7 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
     to use availability they have already declared.
     """
     from shifts.private_blocks import filter_shift_opportunities
-    shifts_qs = filter_shift_opportunities(shifts_qs, user)
+    shifts_qs = filter_shift_opportunities(shifts_qs, user).filter(withdrawn_at__isnull=True)
     availability_query = UserAvailability.objects.filter(user=user)
     if notification_only:
         availability_query = availability_query.filter(Q(notify_new_shifts=True) | Q(is_unavailable=True))
@@ -412,6 +413,12 @@ def announce_posted_shift(
     shift, slots_data, *, notify_pharmacy_staff=False,
     notify_favorite_staff=False, notify_chain_members=False,
 ):
+    # These callbacks can run after the creating transaction and retain an old
+    # model instance. Check persisted lifecycle state before the queue adapter
+    # creates its immediate in-app notification, as well as the email job.
+    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    if shift is None:
+        return
     recipients, audiences = _posted_shift_recipients(
         shift, notify_pharmacy_staff=notify_pharmacy_staff,
         notify_favorite_staff=notify_favorite_staff, notify_chain_members=notify_chain_members,
@@ -447,6 +454,9 @@ def announce_posted_shift(
         )
 
 def announce_availability_matches(shift):
+    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    if shift is None:
+        return
     if getattr(shift, 'dedicated_user_id', None):
         return
     if shift.visibility != "PLATFORM":

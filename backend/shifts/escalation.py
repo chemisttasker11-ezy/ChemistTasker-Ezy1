@@ -190,10 +190,15 @@ def escalate_shift(shift, *, allowed_tiers, target_visibility=None):
 
 def issue_share_token(shift):
     """A fresh public share token for a platform-visible shift (the previous link stops working)."""
-    # Only platform-visible shifts can be shared.
-    if shift.visibility != 'PLATFORM':
-        raise ShiftActionRefused('You must escalate this shift to platform level before it can be shared.')
+    with transaction.atomic():
+        # Sharing and withdrawal serialize on the same post; a captured instance
+        # from before withdrawal must not mint a new public opportunity link.
+        shift = Shift.objects.select_for_update(of=('self',)).get(pk=shift.pk)
+        if shift.withdrawn_at is not None:
+            raise ShiftActionRefused('Reopen this post before generating a share link.', 409)
+        if shift.visibility != 'PLATFORM':
+            raise ShiftActionRefused('You must escalate this shift to platform level before it can be shared.')
 
-    shift.share_token = uuid.uuid4()
-    shift.save(update_fields=['share_token'])
-    return shift.share_token
+        shift.share_token = uuid.uuid4()
+        shift.save(update_fields=['share_token'])
+        return shift.share_token

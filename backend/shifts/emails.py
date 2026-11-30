@@ -10,7 +10,7 @@ from shifts.travel import (
     extract_travel_origin_from_message,
 )
 from memberships.models import Membership
-from shifts.models import ShiftCounterOffer, ShiftInterest, ShiftOffer
+from shifts.models import Shift, ShiftCounterOffer, ShiftInterest, ShiftOffer
 from shifts.notifications import notify_shift_change
 from users.task_dispatch import async_task
 from datetime import date, datetime, time
@@ -432,6 +432,12 @@ def send_shift_payment_finalized_notifications(*, shift, offers, paid_by=None, p
 def send_shift_updated_notifications(shift):
     from notifications.services import notify_users
 
+    # Managers can edit a withdrawn post before explicitly reopening it. The
+    # edit must not invite historical applicants or followers back to the post.
+    # Re-read because this function also runs through captured on-commit work.
+    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    if shift is None:
+        return
     user_ids = set()
     user_ids.update(
         ShiftInterest.objects.filter(shift=shift, user__is_active=True).values_list("user_id", flat=True)

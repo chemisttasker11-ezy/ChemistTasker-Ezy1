@@ -134,6 +134,7 @@ def configure_foundation_services():
     configure_alert_delivery_policy('subscription_grace_ended', _live(subscription_grace, 'authorize_renewal_alert'))
     for template_name in ('emails/shift_posted.html', 'emails/shift_availability_match.html'):
         configure_email_delivery_policy(template_name, _live(opportunity_delivery, 'authorize_opportunity_email'))
+    configure_email_delivery_policy('emails/shift_updated.html', _live(opportunity_delivery, 'authorize_shift_update_email'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )
