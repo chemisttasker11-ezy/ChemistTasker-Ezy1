@@ -247,10 +247,11 @@ class ExplorerCountersTests(TestCase):
         self.viewer = make_user("PHARMACIST")
         self.post = post_for(self.author)
 
-    def test_view_counter_increments_for_any_authenticated_user(self):
+    def test_view_counter_counts_any_authenticated_user_once_per_day(self):
         c = client_for(self.viewer)
         self.assertEqual(c.post(f"{URL}{self.post.id}/view/").json(), {"view_count": 1})
-        self.assertEqual(c.post(f"{URL}{self.post.id}/view/").json(), {"view_count": 2})
+        # GM-24-Q30 supersedes the historical count-every-request contract.
+        self.assertEqual(c.post(f"{URL}{self.post.id}/view/").json(), {"view_count": 1})
 
     def test_like_is_idempotent_per_user_and_unlike_reverses_it(self):
         c = client_for(self.viewer)

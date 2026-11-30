@@ -33,7 +33,7 @@ def _active_public_shifts():
 
 def _build_shift_urls(base_url):
     base = (base_url or "").rstrip("/")
-    return [{"loc": f"{base}/shifts/link?id={shift.id}", "lastmod": shift.created_at.date().isoformat() if shift.created_at else None} for shift in _active_public_shifts().only("id", "created_at")]
+    return [{"loc": f"{base}/shifts/link?token={shift.share_token}", "lastmod": shift.created_at.date().isoformat() if shift.created_at else None} for shift in _active_public_shifts().only("id", "created_at", "share_token")]
 
 
 def _build_static_urls(base_url):

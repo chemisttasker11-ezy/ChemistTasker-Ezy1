@@ -22,6 +22,7 @@ from django.views.decorators.cache import never_cache
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from talent.post_visibility import visible_profile_posts
+from talent.post_views import record_post_view
 from talent.serializers.explorer import (
     ExplorerPostReadSerializer,
     ExplorerPostWriteSerializer,
@@ -363,13 +364,9 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
     # --------- Lightweight counters ---------
     @action(detail=True, methods=["post"], url_path="view")
     def add_view(self, request, pk=None):
-        """
-        Increment view count; any authenticated user can call.
-        """
+        """Count a currently visible post once per authenticated viewer per day."""
         post = self.get_object()
-        ExplorerPost.objects.filter(pk=post.pk).update(view_count=models.F("view_count") + 1)
-        post.refresh_from_db(fields=["view_count"])
-        return Response({"view_count": post.view_count})
+        return Response({"view_count": record_post_view(post, request.user)})
 
     # Historical like/unlike routes now represent private per-reader bookmarks.
     @action(detail=True, methods=["post"], url_path="like")
