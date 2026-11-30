@@ -4,6 +4,8 @@ This continues the existing Package A+B project and draft PR #280. Package A rem
 
 The last published source before this integration is `de785c8cf043197617a9a0458d481d1f75acb520`, exactly matching local `86d9c568d89119b77b18f82539287a88cad1ccce` and tree `a8d13d09d29aa722816926cc223183e94594f974`. `CONTINUATION_PUBLICATION_06_20261130.json` preserves all 66 verified continuation mappings through that head. Publication uses a non-force update with the expected previous head. The final integrated source and acceptance results must be recorded against their exact published SHA in PR #280 and its checks after those runs; this document does not claim future runs have passed.
 
+Implementation source identity: local `8974c1b10ca2a6534945f0eaff30a9d8804bdec2` maps to GitHub commit `772d7518713ecee2f387a9b2f87f6471c53433b1`, both with tree `46258e2fbb7b2a334ed5fc1eedd6ede55f09dff0`. `CONTINUATION_PUBLICATION_07_20261130.json` records all 81 verified continuation tree pairs through that source. The enclosing documentation-only commit follows this map; PR #280 must identify the exact published head accepted by the hosted runs.
+
 ## Retained implementation completed
 
 The four implementation areas outstanding at checkpoint 03 are implemented: global exceptional unavailable dates; optional planned paid/unpaid breaks and explicit actual-break evidence; current deployed Award-source notices; and credential, Pills, platform/subscription/refund and invoice money notification producers. Their existing domain closeouts preserve the source-specific tests and boundaries.
@@ -36,6 +38,7 @@ Source-specific evidence remains distinct from cumulative acceptance:
 | Integrated `e7f796e3`, migration drift | No changes detected on PostgreSQL; source unchanged. |
 | Integrated `4621ca46`, combined backend behavior and concurrency | 331 PostgreSQL tests passed, zero failures/skips, source unchanged. Includes post/notes/requirements, accepted agreements, leave classification, corrections, payroll/timesheets, breaks, date/pricing, startup, serializer and exact signal gates. |
 | Integrated `61fd612b`, real web/native controls, web inbox and cover terms | 156 passed, zero skips after correcting the isolated card host's sibling-component imports. |
+| Settlement fixture `c517365a`, integrated as `8974c1b1` | Exact hosted invoice cohort plus offer requirements: 167 PostgreSQL tests passed, zero skips. The fixture now declares its unsaved offer identity; production code and all 29 routing test methods/assertions are unchanged. |
 | Original notes backend `d81a5b83` | 118 PostgreSQL tests passed, zero skips, including the actual proposed/accepted amendment sequence and concurrent exact receipt recovery. |
 | Original post backend `6cd1dc3a` | 203 PostgreSQL tests and 47 date/pricing/foundation tests passed, zero skips. |
 | Original producer follow-up `341b6032`, integrated as `c3656a13` | 136 PostgreSQL contracts and nine SQLite producer tests passed; exact model-signal registry reconciled separately without weakening equality. |
