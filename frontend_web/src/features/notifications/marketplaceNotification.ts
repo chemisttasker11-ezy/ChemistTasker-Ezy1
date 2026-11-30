@@ -13,6 +13,11 @@ export function marketplaceAlertPath(actionUrl: unknown, payload?: Record<string
 
 /** Account notices are read again from the authenticated inbox before navigation. */
 export function verifiedAccountAlertPath(actionUrl: unknown, payload?: Record<string, unknown> | null): string | null | undefined {
+  if (String(payload?.kind).startsWith('offer_requirements_')) {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/offer-requirements\/([1-9]\d*)$/.exec(actionUrl);
+    return payload?.kind === 'offer_requirements_changed' && match && Number.isSafeInteger(Number(match[1]))
+      && (payload?.offer_id == null || String(payload.offer_id) === match[1]) ? actionUrl as string : null;
+  }
   if (['timesheet_correction_requested', 'timesheet_correction_responded'].includes(String(payload?.kind))) {
     const path = payload?.kind === 'timesheet_correction_requested' ? '/dashboard/workforce/timesheets' : '/dashboard/my-hours';
     const match = typeof actionUrl === 'string' ? actionUrl.match(/^(.+)\?timesheet=([1-9]\d*)$/) : null;
@@ -28,4 +33,4 @@ export function verifiedAccountAlertPath(actionUrl: unknown, payload?: Record<st
 }
 
 export const verifiedAccountAlertFamily = (payload?: Record<string, unknown> | null): string =>
-  ['timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';

@@ -131,7 +131,10 @@ class MixedInvoiceRouteConcurrencyTests(AcceptedCoverInvoiceFixture, Transaction
         user_table = connection.ops.quote_name(user_model._meta.db_table)
 
         def observe(execute, sql, params, many, context):
-            if "FOR UPDATE" in sql and user_table in sql:
+            # Both canonical row-lock modes serialize this actor. Finance uses
+            # NO KEY UPDATE so its foreign-key writes do not block other actors.
+            # The PostgreSQL blocker assertions below still prove the queue.
+            if user_table in sql and ("FOR UPDATE" in sql or "FOR NO KEY UPDATE" in sql):
                 reached.set()
             return execute(sql, params, many, context)
 

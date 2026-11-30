@@ -186,6 +186,7 @@ function cardFixture() {
     './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
     '../OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
+    '@/features/offers/OfferRequirements': { ManagerOfferRequirements: 'ManagerOfferRequirements' },
     './components/Escalation/EscalationStepper': { default: 'EscalationStepper' },
     './components/Candidates/PublicLevelView': { default: 'PublicLevelView' },
     './components/Candidates/CommunityLevelView': { default: 'CommunityLevelView' },
@@ -212,6 +213,15 @@ function cardFixture() {
 const findNodes = (tree, predicate) => collect(tree, predicate);
 const labels = tree => findNodes(tree, n => n.type === 'Pill').map(n => n.props.label);
 const button = (tree, label) => findNodes(tree, n => n.props && (n.props.accessibilityLabel === label || (n.type === 'Button' && n.props.children === label)))[0];
+test('expanded active post mounts booking requirements for that exact shift beside offer withdrawal', () => {
+  const f = cardFixture();
+  assert.equal(findNodes(f.render(), node => node.type === 'ManagerOfferRequirements').length, 0);
+  button(f.render(), 'Manage candidates').props.onPress();
+  // collect follows the mocked PaperCard's children twice; deduplicate the same node identity.
+  const controls = [...new Set(findNodes(f.render(), node => node.type === 'ManagerOfferRequirements'))];
+  assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, f.shift.id);
+  assert.equal(new Set(findNodes(f.render(), node => node.type === 'OfferWithdrawals')).size, 1);
+});
 test('R audience_pill: internal and platform labels and reach hints', () => {
   const f = cardFixture(); let tree = f.render();
   assert.ok(labels(tree).includes('Internal \u00b7 My Pharmacy'));

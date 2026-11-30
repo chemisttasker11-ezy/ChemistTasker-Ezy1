@@ -21,6 +21,18 @@ const payload = { kind: 'marketplace_update', category: 'marketplace' };
 const row = (action_url = '/marketplace/mine', extra = {}) => ({ id: 901, action_url, payload,
   title: 'Marketplace account update', body: 'Review your marketplace account.', read_at: null, created_at: '2026-11-30T00:00:00Z', ...extra });
 
+test('web offer requirements have one finite exact route and a distinct receipt family', () => {
+  const payload = { kind: 'offer_requirements_changed', offer_id: 18 };
+  assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/offer-requirements/18', payload), '/dashboard/offer-requirements/18');
+  assert.equal(marketplace.verifiedAccountAlertFamily(payload), 'offer_requirements_changed');
+  for (const path of ['/dashboard/offer-requirements/018', '/dashboard/offer-requirements/19', '/dashboard/offer-requirements/18/',
+    '/dashboard/offer-requirements/18?version=3', '/dashboard/offer-requirements/18#confirm', '/dashboard/offer-requirements/9007199254740992',
+    'https://chemisttasker.com.au/dashboard/offer-requirements/18', '//evil.test/dashboard/offer-requirements/18', '/dashboard/offer-requirements/18\n']) {
+    assert.equal(marketplace.verifiedAccountAlertPath(path, payload), null, path);
+  }
+  assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/offer-requirements/18', { kind: 'offer_requirements_future' }), null);
+});
+
 test('web marketplace alerts allow only exact finite destinations and quarantine unsupported kinds', () => {
   for (const kind of ['marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation']) {
     for (const path of ['/marketplace', '/marketplace/mine', '/marketplace/exchanges', '/marketplace/transfers', '/marketplace/catalogue', '/terms-of-service']) {
@@ -62,6 +74,26 @@ function mount(record = row()) {
   const open = nodes => nodes.find(node => node.type === 'Button' && node.props.children === 'Open')?.props.onClick;
   return { scope, requests, reads, documents, routes, render, open, engine, unmount: engine.unmount };
 }
+
+test('Vite offer requirements navigation waits for the persisted current-account receipt', async () => {
+  const record = row('/dashboard/offer-requirements/18', { payload: { kind: 'offer_requirements_changed', offer_id: 18 } });
+  const h = mount(record); h.open(await h.render())();
+  assert.equal(h.requests.length, 1); assert.deepEqual(h.routes, []);
+  h.requests[0].resolve(record); await h.engine.flush();
+  assert.deepEqual(h.routes, ['/dashboard/offer-requirements/18']); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 1); h.unmount();
+});
+
+test('Vite offer requirements ignore revoked receipts, wrong families and a late session change', async () => {
+  const record = row('/dashboard/offer-requirements/18', { payload: { kind: 'offer_requirements_changed', offer_id: 18 } });
+  for (const control of ['revoked', 'wrong family', 'logout', 'account']) {
+    const h = mount(record); h.open(await h.render())();
+    if (control === 'logout') h.scope.session++;
+    if (control === 'account') { h.scope.user = { id: 55, role: 'PHARMACIST' }; await h.render(); }
+    if (control === 'revoked') h.requests[0].reject(Object.assign(new Error('Revoked'), { status: 404 }));
+    else h.requests[0].resolve(control === 'wrong family' ? row() : record);
+    await h.engine.flush(); assert.deepEqual(h.routes, []); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 0); h.unmount();
+  }
+});
 
 test('actual Vite Alerts page verifies the persisted record before opening its authoritative Next destination', async () => {
   const h = mount(); const click = h.open(await h.render()); assert.ok(click); click(); click();

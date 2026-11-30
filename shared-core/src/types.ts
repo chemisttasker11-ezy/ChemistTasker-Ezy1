@@ -1004,6 +1004,8 @@ export interface ShiftEngagementOccurrenceApi {
 
 export interface ShiftEngagementTermsApi {
     version?: number;
+    requirements_version?: number;
+    requirements?: Array<import('./domains/shifts/offerRequirements').OfferRequirementChoice & { label: string }>;
     /** Hash of the exact server-built terms; must be echoed when accepting. */
     terms_version?: string;
     blocked?: boolean;
@@ -1127,6 +1129,7 @@ export interface ShiftOfferApi {
     user: number;
     status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
     engagement_terms_preview?: ShiftEngagementTermsApi | null;
+    booking_requirements?: import('./domains/shifts/offerRequirements').OfferRequirements | null;
     reduced_date_proposal?: ReducedDateProposalApi | null;
     payment_preference_snapshot?: string | null;
     settlement_channel?: string | null;

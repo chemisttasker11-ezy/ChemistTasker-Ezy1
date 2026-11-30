@@ -18,6 +18,7 @@ import type {
   ShiftOfferAcceptancePayload,
   ShiftEngagementTerms,
 } from '@chemisttasker/shared-core';
+import { requirementModeLabel } from '../../../../../features/offers/requirementPresentation';
 
 type Props = {
   open: boolean;
@@ -147,6 +148,13 @@ export default function ShiftEngagementTermsDialog({
                 </Stack>
               </Box>
 
+              {offers.map(offer => { const item = termsFor(offer); return item?.requirements?.length ? <Alert severity="info" key={`requirements-${offer.id}`}>
+                <Typography fontWeight={700}>Offer #{offer.id} · Booking requirements version {item.requirementsVersion}</Typography>
+                {item.requirements.map(requirement => <Typography key={requirement.code} variant="body2">
+                  {requirement.label} · {requirementModeLabel[requirement.mode]}
+                </Typography>)}
+                <Typography variant="body2">Accepting acknowledges these conditions. Missing evidence can be completed in your profile before the pharmacy’s final confirmation. You can review updated requirements or decline the offer from Offers.</Typography>
+              </Alert> : null; })}
               {primary.invoiceNotice && <Alert severity="info">{primary.invoiceNotice}</Alert>}
               {primary.superNotice && <Alert severity="warning">{primary.superNotice}</Alert>}
               {primary.legalReviewNotice && (

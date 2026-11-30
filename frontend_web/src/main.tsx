@@ -71,6 +71,7 @@ const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'))
 const ShiftCompletionReviewsPage = React.lazy(() => import('./features/ratings/ShiftCompletionReviewsPage'));
 const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
 const TeamCoverPage = React.lazy(() => import('./features/workforce/TeamCoverPage'));
+const OfferRequirementsPage = React.lazy(() => import('./features/offers/OfferRequirements'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
 const ManagerLeavePage = React.lazy(() => import('./features/workforce/ManagerLeavePage'));
 const WorkforceSettingsPage = React.lazy(() => import('./features/workforce/WorkforceSettingsPage'));
@@ -209,6 +210,10 @@ const router = createBrowserRouter([
       {
         path: 'dashboard/team-cover',
         element: <ProtectedRoute><TeamCoverPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/offer-requirements/:id',
+        element: <ProtectedRoute><OfferRequirementsPage /></ProtectedRoute>,
       },
       {
         path: 'dashboard/attendance',

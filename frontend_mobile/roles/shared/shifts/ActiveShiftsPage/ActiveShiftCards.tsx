@@ -1,4 +1,5 @@
 import React from 'react';
+import { ManagerOfferRequirements } from '@/features/offers/OfferRequirements';
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import {
   Button,
@@ -547,6 +548,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                     <>
                                         <Divider style={styles.divider} />
                                         <OfferWithdrawals shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                                        <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
 
                                         {description ? (
                                             <View style={styles.descriptionBox}>

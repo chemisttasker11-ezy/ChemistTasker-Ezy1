@@ -168,6 +168,59 @@ test('web transports track session generation before logout awaits and on login'
   } finally { restoreLocks(); globalThis.window = oldWindow; globalThis.localStorage = oldStorage; globalThis.fetch = oldFetch; }
 });
 
+test('the actual exact-offer requirements route waits for authentication before rendering its private detail', async () => {
+  const shared = await import('@chemisttasker/shared-core');
+  const ts = createRequire(import.meta.url)('typescript');
+  const jsx = (type, props) => ({ type, props });
+  const visual = id => new Proxy({ __esModule: true, default: id }, { get: (value, key) => value[key] ?? String(key) });
+  const react = { useEffect() {}, lazy: load => ({ load }) };
+  let user = null, loading = true, routes;
+  const location = { pathname: '/dashboard/offer-requirements/18', search: '', hash: '' };
+  const redirects = [];
+  const auth = { useAuth: () => ({ user, isLoading: loading, isAdminUser: false, hasCapability: () => false }) };
+  function execute(file, mocks, visualFallback = false) {
+    const module = { exports: {} };
+    const compiled = ts.transpileModule(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+    vm.runInNewContext(compiled, { module, exports: module.exports, URLSearchParams,
+      window: { location: { ...location, replace: value => redirects.push(value) } }, document: { getElementById: () => ({}) },
+      require(id) {
+        if (id === 'react') return react;
+        if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+        if (id in mocks) return mocks[id];
+        if (visualFallback || id.startsWith('@mui/')) return visual(id);
+        throw new Error(`Unmocked ${id}`);
+      },
+    });
+    return module.exports;
+  }
+  const guard = execute('../src/components/ProtectedRoute.tsx', {
+    '../contexts/AuthContext': auth,
+    '../contexts/AhpraContext': { useAhpra: () => ({ loading: false, summary: null, refusal: null }) },
+    './AhpraStatus': visual('AhpraStatus'), '../../landing_next/shared/browser-session': { loginHref },
+    'react-router-dom': { Navigate: 'Navigate', Link: 'Link', useLocation: () => location },
+    '@chemisttasker/shared-core': shared, '../utils/dashboardPath': { resolveDashboardPath },
+    './routeAccess': { canAccessRoute }, './RouteAccessDenied': visual('RouteAccessDenied'),
+  });
+  execute('../src/main.tsx', {
+    './components/ProtectedRoute': guard, './config/api': { initSharedCoreApi() {} },
+    'react-dom/client': { createRoot: () => ({ render() {} }) },
+    'react-router-dom': { createBrowserRouter: value => { routes = value; return {}; } },
+  }, true);
+  const find = rows => rows.find(row => row.path === 'dashboard/offer-requirements/:id')
+    ?? rows.map(row => find(row.children ?? [])).find(Boolean);
+  const route = find(routes);
+  assert.ok(route); assert.equal(route.element.type, guard.default);
+  assert.match(guard.default(route.element.props).props.children, /Loading authentication/);
+  loading = false;
+  assert.equal(guard.default(route.element.props).props.role, 'status'); assert.equal(redirects.length, 1);
+  for (const role of ['PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'OWNER']) {
+    user = { id: 7, role, is_mobile_verified: true, memberships: [] };
+    assert.equal(guard.default(route.element.props), route.element.props.children);
+  }
+});
+
 function sessionProviderHarness() {
   const require = createRequire(import.meta.url);
   const ts = require('typescript');

@@ -13,7 +13,7 @@ from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
 from marketplace.notification_port import configure_marketplace_notifications
-from notifications.receivers import receive_booking_alert, receive_current_recipient_alert, receive_financial_alert
+from notifications.receivers import receive_booking_alert, receive_current_recipient_alert, receive_current_booking_alert, receive_financial_alert
 from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
 from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
@@ -34,6 +34,7 @@ from shifts import public_sitemap as shift_sitemap
 from shifts import talent_availability
 from shifts import opportunity_delivery
 from shifts import offer_withdrawals
+from shifts import offer_requirements
 from shifts import unfilled_reminders
 from shifts import clashing_intents
 from talent import account_cleanup, availability_review
@@ -71,6 +72,10 @@ def configure_foundation_services():
         upgrade_newcomer=_live(onboarding_upgrade, 'upgrade_newcomer'),
         connected_profile=_live(onboarding_upgrade, 'connected_profile'),
     ))
+    events.offer_requirements_alert.connect(receive_current_booking_alert,
+        dispatch_uid='notifications.offer_requirements_alert', weak=False)
+    configure_alert_content(offer_requirements.KIND, _live(offer_requirements, 'requirement_alert_content'))
+    configure_alert_delivery_policy(offer_requirements.KIND, _live(offer_requirements, 'authorize_requirement_alert'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),

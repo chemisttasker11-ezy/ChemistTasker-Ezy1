@@ -51,7 +51,9 @@ def publish_roster_period(roster_period, published_by, force_warnings=False, *, 
         if period.status == RosterPeriod.Status.PUBLISHED and acknowledged_warning_keys is None:
             return period, validate_roster_period(period)
 
-        worker_ids = get_roster_period_assignments(period).values_list("user_id", flat=True)
+        from workforce.roster.hours_comparison import roster_hours_worker_ids
+        worker_ids = set(get_roster_period_assignments(period).values_list("user_id", flat=True))
+        worker_ids.update(roster_hours_worker_ids(period))
         lock_roster_workers(worker_ids)
         validation = validate_roster_period(period)
         if acknowledged_warning_keys is not None:

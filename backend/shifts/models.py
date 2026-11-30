@@ -7,6 +7,7 @@ from datetime import timedelta
 from shifts.agreement_models import BookingAgreement, BookingAgreementDelivery  # domain-owned model registration
 from shifts.withdrawal_models import ShiftOfferWithdrawal
 from shifts.closure_models import ShiftOpportunityClosure
+from shifts.requirement_models import ShiftOfferRequirementRevision
 
 
 class ShiftPostingDraft(models.Model):

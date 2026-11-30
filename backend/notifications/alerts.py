@@ -24,6 +24,7 @@ CATALOGUE = {
     'availability_review_due': ('reminders', False, 'Review your saved availability'),
     'shift_completion_review_due': ('reminders', False, 'How did the completed shift go?'),
     'offer_withdrawn': ('offers', False, 'An offer was withdrawn'),
+    'offer_requirements_changed': ('offers', False, 'An offer has updated profile requirements'),
     'offer_declined': ('offers', False, 'An offer was declined'),
     'offer_expired': ('offers', False, 'An offer expired'),
     'acceptance_awaiting_payment': ('money', True, 'Payment is needed to confirm a booking'),
@@ -205,7 +206,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
+        if event.kind in ('offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

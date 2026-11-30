@@ -225,6 +225,9 @@ def lock_ahpra_profiles(workers):
     profiles = {}
     for worker in workers:
         profile = ahpra_profile(worker)
+        if profile is None and str(worker.role).upper() == 'EXPLORER':
+            from onboarding.models import ExplorerOnboarding
+            profile = ExplorerOnboarding.objects.filter(user=worker).first()
         if profile is not None:
             profiles[(profile._meta.object_name, profile.pk)] = type(profile)
     for key in sorted(profiles):

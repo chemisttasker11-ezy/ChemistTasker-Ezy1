@@ -90,11 +90,16 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
 };
 
 export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
-  ['timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
 
 /** Finite account destinations also use the authenticated receipt lookup before opening. */
 export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
   const { actionUrl, payload, userRole } = input;
+  if (String(payload?.kind).startsWith('offer_requirements_')) {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/offer-requirements\/([1-9]\d*)$/.exec(actionUrl);
+    return payload?.kind === 'offer_requirements_changed' && match && Number.isSafeInteger(Number(match[1]))
+      && (payload?.offer_id == null || String(payload.offer_id) === match[1]) ? `/offer-requirements/${match[1]}` : null;
+  }
   if (['timesheet_correction_requested', 'timesheet_correction_responded'].includes(String(payload?.kind))) {
     const manager = payload?.kind === 'timesheet_correction_requested';
     const path = manager ? '/dashboard/workforce/timesheets' : '/dashboard/my-hours';
@@ -359,7 +364,7 @@ export const resolveShiftNotificationRoute = ({
   adminCan,
 }: ResolveRouteInput): string | null => {
   // These notices must retain their pharmacy scope in the team-cover screen.
-  if (['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
+  if (String(payload?.kind).startsWith('offer_requirements_') || ['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
   const actionMatch = parseShiftFromActionUrl(actionUrl);
   const shiftId = actionMatch?.shiftId ?? parseShiftIdFromPayload(payload);
   const offerId = actionMatch?.offerId ?? parseOfferIdFromPayload(payload);

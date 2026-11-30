@@ -78,6 +78,7 @@ export {
 } from './domains/onboarding/api';
 export {
   calculateShiftRates,
+  offerRequirements,
   getCommunityShifts,
   getPublicShifts,
   getActiveShifts,
