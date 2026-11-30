@@ -11,11 +11,11 @@ _policies: dict[str, Callable] = {}
 GUARDED_KINDS = frozenset({'hub_tag', 'chat_report_created', 'chat_report_assigned',
                            'subscription_payment_failed', 'subscription_grace_ended', 'offer_withdrawn',
                            'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
-                           'roster_cover_invited', 'roster_cover_responded'})
+                           'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h'})
 # These receipts are re-authorized for inbox reads, WebSocket delivery and push,
 # as well as email. The owning domain never imports the notification transport.
 CURRENT_ACCESS_KINDS = frozenset({'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
-                           'roster_cover_invited', 'roster_cover_responded'})
+                           'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h'})
 GUARDED_EMAIL_TEMPLATES = frozenset({'emails/shift_posted.html', 'emails/shift_availability_match.html'})
 _email_policies: dict[str, Callable] = {}
 
