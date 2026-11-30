@@ -12,6 +12,7 @@ from client_profile.characterization_support import client_for, make_owner_with_
 from organizations.models import Organization, Pharmacy
 from shifts.models import Shift
 from users.models import OrganizationMembership, User
+from users.authority_lock import lock_authority_users
 
 
 @skipUnless(connection.vendor == 'postgresql', 'Real PostgreSQL foundation authority contention')
@@ -42,12 +43,13 @@ class FoundationAuthorityMutationTests(TransactionTestCase):
         finally:
             connections.close_all()
 
-    def assert_revoked_during_booking_wait(self, operation):
+    def assert_revoked_during_booking_wait(self, operation, *, organization_wait=False):
         attempted = Event()
+        blocker = self.organization if organization_wait else self.shift
         with ThreadPoolExecutor(max_workers=1) as pool:
             with transaction.atomic():
-                Shift.objects.select_for_update().get(pk=self.shift.pk)
-                future = pool.submit(self.invoke, operation, attempted, Shift._meta.db_table)
+                type(blocker).objects.select_for_update().get(pk=blocker.pk)
+                future = pool.submit(self.invoke, operation, attempted, blocker._meta.db_table)
                 self.assertTrue(attempted.wait(5))
                 revoked = client_for(self.revoker).delete(self.authority_url)
                 self.assertEqual(revoked.status_code, 204, getattr(revoked, 'data', None))
@@ -66,8 +68,32 @@ class FoundationAuthorityMutationTests(TransactionTestCase):
     def test_pharmacy_delete_rechecks_authority_after_booking_wait(self):
         self.assert_revoked_during_booking_wait(lambda: client_for(self.actor).delete(self.pharmacy_url))
 
-    def test_organization_delete_rechecks_view_permission_after_booking_wait(self):
-        self.assert_revoked_during_booking_wait(lambda: client_for(self.actor).delete(self.organization_url))
+    def test_organization_delete_rechecks_view_permission_after_parent_wait(self):
+        # Organization deletion now shares its earliest parent with the API
+        # revocation. Do not construct a synthetic Shift -> Organization cycle.
+        self.assert_revoked_during_booking_wait(
+            lambda: client_for(self.actor).delete(self.organization_url), organization_wait=True)
+
+    def test_organization_delete_rechecks_fresh_actor_after_booking_wait(self):
+        attempted = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Shift.objects.select_for_update().get(pk=self.shift.pk)
+                future = pool.submit(self.invoke, lambda: client_for(self.actor).delete(self.organization_url),
+                    attempted, Shift._meta.db_table)
+                self.assertTrue(attempted.wait(5))
+                # Account deactivation can commit while deletion waits below its
+                # Organization lock; it uses the same real affected-User mutex.
+                lock_authority_users([self.actor.pk])
+                User.objects.filter(pk=self.actor.pk).update(is_active=False)
+                self.assertFalse(future.done())
+            status, data = future.result(timeout=15)
+            self.assertEqual(status, 403, data)
+        self.pharmacy.refresh_from_db()
+        self.assertEqual(self.pharmacy.name, 'Foundation authority test')
+        self.assertTrue(Organization.objects.filter(pk=self.organization.pk).exists())
+        self.assertTrue(Shift.objects.filter(pk=self.shift.pk).exists())
+        self.assertTrue(OrganizationMembership.objects.filter(pk=self.authority.pk).exists())
 
     def test_revocation_waits_until_already_authorized_pharmacy_update_commits(self):
         from organizations import views

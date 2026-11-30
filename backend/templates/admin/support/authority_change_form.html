@@ -1,0 +1,5 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+  {{ block.super }}
+  {% if authority_revoke_url %}<li><a href="{{ authority_revoke_url }}">Revoke access</a></li>{% endif %}
+{% endblock %}

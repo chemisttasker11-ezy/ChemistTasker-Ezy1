@@ -15,6 +15,7 @@ class OrganizationReads:
     admin_assignments_for: Callable
     visible_pharmacies_for_membership: Callable
     manager_dashboard_pharmacy_id: Callable
+    lock_admin_foundations: Callable
 
 
 _reads: OrganizationReads | None = None

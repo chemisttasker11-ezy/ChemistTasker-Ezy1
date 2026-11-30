@@ -316,16 +316,28 @@ def create_admin(self, request, *args, async_task, **kwargs):
     return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
-@transaction.atomic
-def revoke_admin(self, request, *args, **kwargs):
-    assignment: PharmacyAdmin = self.get_object()
-    request.user = current_authority_actor(lock_authority_users([request.user.pk, assignment.user_id]), request.user)
-    # The actor's scope may have changed while the target's committed send was
-    # finishing. Re-read authorization before locking and changing the grant.
-    assignment = self.get_object()
-    assignment = PharmacyAdmin.objects.select_for_update(of=('self',)).select_related('pharmacy__owner').get(pk=assignment.pk)
-    if not assignment.can_be_removed_by(request.user):
-        return Response({"detail": "Not allowed to remove this admin."}, status=status.HTTP_403_FORBIDDEN)
+def validate_admin_membership(assignment):
+    """Re-read the linked membership under the caller's User/grant transaction."""
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Administrator validation must share its caller's transaction.")
+    if not assignment.membership_id:
+        return
+    member = Membership.objects.select_for_update().filter(pk=assignment.membership_id).first()
+    if (member is None or member.user_id != assignment.user_id
+            or member.pharmacy_id != assignment.pharmacy_id):
+        raise DjangoValidationError({"membership": "The membership must belong to this account and pharmacy."})
+    if assignment.is_active and (member.status != Membership.Status.ACCEPTED or not member.is_active):
+        raise DjangoValidationError({"membership": "Pending or inactive membership cannot authorize active access."})
+
+
+def deactivate_admin_assignment(assignment):
+    """Canonical grant release after caller authorization and User/grant locks.
+
+    The API and platform-support adapter share this transition. It does not
+    authorize its caller, remove accepted membership or cancel confirmed work.
+    """
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Administrator revocation must share its caller's transaction.")
     # Conditional update: a concurrent accept must not be overwritten to REJECTED.
     now = timezone.now()
     Membership.objects.filter(pk=assignment.membership_id, status=Membership.Status.PENDING).update(
@@ -338,6 +350,20 @@ def revoke_admin(self, request, *args, **kwargs):
     assignment.is_active = False
     assignment.membership = None
     assignment.save(update_fields=["is_active", "membership", "updated_at"])
+    return assignment
+
+
+@transaction.atomic
+def revoke_admin(self, request, *args, **kwargs):
+    assignment: PharmacyAdmin = self.get_object()
+    request.user = current_authority_actor(lock_authority_users([request.user.pk, assignment.user_id]), request.user)
+    # The actor's scope may have changed while the target's committed send was
+    # finishing. Re-read authorization before locking and changing the grant.
+    assignment = self.get_object()
+    assignment = PharmacyAdmin.objects.select_for_update(of=('self',)).select_related('pharmacy__owner').get(pk=assignment.pk)
+    if not assignment.can_be_removed_by(request.user):
+        return Response({"detail": "Not allowed to remove this admin."}, status=status.HTTP_403_FORBIDDEN)
+    deactivate_admin_assignment(assignment)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -1,7 +1,11 @@
 """Organization-owned selectors for identity payloads and form validation."""
+from django.core.exceptions import ValidationError
+from django.db import connection
+
 from access_control.admin_roles import can_use_admin_authority
 from organizations.access import admin_assignments_for  # canonical permission-filtered selector
 from organizations.models import Organization, Pharmacy, PharmacyAdmin
+from organizations.feature_port import pharmacy_features
 from users.org_roles import membership_has_org_wide_scope
 
 
@@ -48,3 +52,31 @@ def manager_dashboard_pharmacy_id(user):
         .values_list("pharmacy_id", flat=True)
         .first()
     )
+
+
+def lock_admin_foundations(organization_ids, pharmacy_ids):
+    """Hold parent scope in canonical Organization -> Shift -> Pharmacy order.
+
+    User/grant locks follow in the caller. NO KEY UPDATE permits existing
+    concurrent grant FK checks while excluding a parent deletion or reassignment.
+    No grant, booking, membership or financial state is changed here.
+    """
+    if not connection.in_atomic_block:
+        raise RuntimeError("Administration scope locks require the grant transaction.")
+    pharmacies = sorted({int(value) for value in pharmacy_ids if value is not None})
+    parent_orgs = dict(Pharmacy.objects.filter(pk__in=pharmacies).values_list("pk", "organization_id"))
+    if sorted(parent_orgs) != pharmacies:
+        raise ValidationError("The pharmacy scope changed. Reload the grant.")
+    organizations = sorted(
+        {int(value) for value in organization_ids if value is not None}
+        | {value for value in parent_orgs.values() if value is not None}
+    )
+    found = list(Organization.objects.select_for_update(no_key=True).filter(
+        pk__in=organizations).order_by("pk").values_list("pk", flat=True))
+    if found != organizations:
+        raise ValidationError("The organization scope changed. Reload the grant.")
+    pharmacy_features().lock_pharmacy_booking_scope(pharmacies)
+    current_orgs = dict(Pharmacy.objects.filter(pk__in=pharmacies).values_list("pk", "organization_id"))
+    if current_orgs != parent_orgs:
+        raise ValidationError("The pharmacy scope changed. Reload the grant.")
+    return {"organizations": frozenset(organizations), "pharmacies": frozenset(pharmacies)}
