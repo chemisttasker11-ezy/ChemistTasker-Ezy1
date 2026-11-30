@@ -893,7 +893,10 @@ jobs:
           # This targets only the selected disposable simulator, before its first app launch.
           # A bare command uses the device PATH. /usr/bin/defaults instead launches
           # the macOS binary, whose Foundation library cannot load inside iOS.
-          [[ "$SIM_UDID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]
+          if ! [[ "$SIM_UDID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
+            echo "A single simulator UUID is required for password preferences." >&2
+            exit 2
+          fi
           xcrun simctl spawn "$SIM_UDID" defaults write com.apple.WebUI AutoFillPasswords '<integer>0</integer>'
           IOS_ACCEPTANCE_AUTOFILL=$(xcrun simctl spawn "$SIM_UDID" defaults read com.apple.WebUI AutoFillPasswords)
           printf 'simulator=%s\ncom.apple.WebUI.AutoFillPasswords=%s\n' "$SIM_UDID" "$IOS_ACCEPTANCE_AUTOFILL" | tee /tmp/ios-simulator-preferences.txt

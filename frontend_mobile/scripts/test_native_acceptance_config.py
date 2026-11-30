@@ -72,7 +72,7 @@ xcrun() {
 
     def test_ambiguous_simulator_is_rejected(self):
         result, evidence = self.run_preferences(simulator="booted")
-        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.returncode, 2)
         self.assertIsNone(evidence)
 
 
