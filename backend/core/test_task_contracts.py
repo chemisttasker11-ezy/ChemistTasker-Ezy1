@@ -435,6 +435,8 @@ class ReminderMarkerContractTests(SimpleTestCase):
             save=mock.Mock(),
         )
         with mock.patch.object(emails, "async_task") as sent, \
+                mock.patch("django.db.transaction.on_commit", side_effect=lambda callback: callback()), \
+                mock.patch("onboarding.referee_requests.issue_request", return_value=SimpleNamespace(pk="11111111-1111-4111-8111-111111111111")), \
                 mock.patch("onboarding.verification.reminders.schedule_referee_reminder",
                            side_effect=ConnectionError("broker down")), \
                 self.assertLogs("onboarding.emails", level="ERROR") as logs:

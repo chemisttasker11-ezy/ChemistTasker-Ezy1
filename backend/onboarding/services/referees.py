@@ -15,6 +15,7 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
     """
     from onboarding.emails import send_referee_emails
     update_fields = []
+    changed_indices = []
 
     def apply_ref(idx: int):
         prefix = f"referee{idx}_"
@@ -39,6 +40,7 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
                 changed = True
 
         if changed:
+            changed_indices.append(idx)
             if getattr(instance, f"{prefix}confirmed", False):
                 setattr(instance, f"{prefix}confirmed", False)
                 update_fields.append(f"{prefix}confirmed")
@@ -90,9 +92,45 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
             instance.verified = False
             update_fields.append('verified')
 
+    if changed_indices:
+        from django.contrib.contenttypes.models import ContentType
+        from onboarding.models import RefereeResponse
+        from onboarding.referee_models import RefereeRequest
+        RefereeRequest.objects.filter(candidate_id=instance.user_id, referee_index__in=changed_indices).update(state='REVOKED')
+        # A different nominee must not inherit another person's private answer.
+        RefereeResponse.objects.filter(content_type=ContentType.objects.get_for_model(instance),
+            object_id=instance.pk, referee_index__in=changed_indices).delete()
     if update_fields:
         instance.save(update_fields=list(set(update_fields)))
 
     if submit:
         send_referee_emails(instance, is_reminder=False)  # schedules per-ref inside
     return instance
+
+
+def erase_account_reference_requests(user):
+    """Remove private reference contents under the caller's locked identity cleanup."""
+    from django.contrib.contenttypes.models import ContentType
+    from django.db.models import Q
+    from django.utils import timezone
+    from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding, RefereeResponse
+    from onboarding.referee_models import RefereeRequest
+
+    # Reciprocal invitations must share one request-lock order across two
+    # concurrent erasures, before either transaction deletes its issued rows.
+    locked = list(RefereeRequest.objects.select_for_update().filter(
+        Q(candidate_id=user.pk) | Q(referee_id=user.pk)
+        | Q(recipient_email__iexact=clean_email(user.email))).order_by('pk'))
+    received = [row for row in locked if row.candidate_id != user.pk]
+    for model in (ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding):
+        profile_ids = list(model.objects.filter(user_id=user.pk).values_list('pk', flat=True))
+        RefereeResponse.objects.filter(content_type=ContentType.objects.get_for_model(model), object_id__in=profile_ids).delete()
+    RefereeRequest.objects.filter(candidate_id=user.pk).delete()
+    # Preserve only the candidate's minimal completed verification flags; private submitted text is erased.
+    for invitation in received:
+        for model in (ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding):
+            profile_ids = list(model.objects.filter(user_id=invitation.candidate_id).values_list('pk', flat=True))
+            RefereeResponse.objects.filter(content_type=ContentType.objects.get_for_model(model),
+                object_id__in=profile_ids, referee_index=invitation.referee_index).delete()
+    RefereeRequest.objects.filter(pk__in=[r.pk for r in received]).update(
+        state='REVOKED', recipient_email='', contact_fingerprint='', referee=None, completed_at=timezone.now())

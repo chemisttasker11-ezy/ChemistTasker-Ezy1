@@ -247,12 +247,15 @@ class NewcomerTransitionTests(TestCase):
         from onboarding.emails import send_referee_emails
 
         user, profile, post = newcomer(age=30, referee1_name='Dr Lee', referee1_email='lee@example.test')
-        with mock.patch('onboarding.emails.async_task') as send, mock.patch('onboarding.verification.reminders.schedule_referee_reminder'):
+        from onboarding.referee_delivery import deliver_current_referee_message
+        with self.captureOnCommitCallbacks(execute=True), mock.patch('onboarding.emails.async_task') as send, mock.patch('onboarding.verification.reminders.schedule_referee_reminder'):
             send_referee_emails(profile)
-        decline_path = urlsplit(send.call_args.kwargs['context']['reject_url']).path
+        with mock.patch('onboarding.referee_delivery.send_email_now') as smtp:
+            deliver_current_referee_message(send.call_args.args[1])
+        decline_path = urlsplit(smtp.call_args.kwargs['context']['reject_url']).path
         token = decline_path.rsplit('/', 1)[-1]
         self.assertTrue(decline_path.endswith('/onboarding/referee-reject/' + token))
-        with mock.patch('onboarding.views.cancel_referee_reminder') as cancel:
+        with mock.patch('onboarding.referee_requests.cancel_referee_reminder') as cancel:
             response = client_for(None).post(BASE + 'onboarding/referee-reject/' + token + 'forged/', {}, format='json')
             self.assertEqual(response.status_code, 403)
             profile.refresh_from_db()
@@ -308,8 +311,9 @@ class NewcomerTransitionTests(TestCase):
 
     def test_referee_links_sent_before_upgrade_follow_the_person(self):
         from django.core.signing import TimestampSigner
+        from django.utils import timezone
         user, profile, post = newcomer(age=30, referee1_name='Dr Lee', referee1_email='lee@example.test',
-                                       referee1_relation='manager', referee1_workplace='Clinic')
+                                       referee1_relation='manager', referee1_workplace='Clinic', referee1_last_sent=timezone.now())
         token = TimestampSigner().sign(f'exploreronboarding:{profile.pk}:1')
         upgrade_newcomer(user.pk, 'OTHER_STAFF', 'ASSISTANT')
         with mock.patch('onboarding.views.async_task', create=True), mock.patch('users.task_dispatch.async_task'):

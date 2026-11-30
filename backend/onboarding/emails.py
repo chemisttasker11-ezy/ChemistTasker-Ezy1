@@ -40,78 +40,30 @@ def get_candidate_role(obj) -> str:
     return model.replace('onboarding', '').replace('_', ' ').title()
 
 
-def send_referee_emails(obj, is_reminder=False):
-    """
-    Sends referee email(s). Generates a secure token for the questionnaire link.
-    Also schedules a per-referee reminder for each email sent.
-    """
-    signer = TimestampSigner()
-
+def send_referee_emails(obj, is_reminder=False, *, only_index=None):
+    """Queue only the canonical request ID after persistence; delivery reloads current private fields."""
+    from django.db import transaction
+    from onboarding.referee_requests import issue_request
     update_fields = []
-    for idx in [1, 2]:
-        email_raw = getattr(obj, f'referee{idx}_email', None)
-        confirmed = getattr(obj, f'referee{idx}_confirmed', None)
-        rejected = getattr(obj, f'referee{idx}_rejected', None)
-        name = getattr(obj, f'referee{idx}_name', '')
-        workplace = getattr(obj, f'referee{idx}_workplace', '')
-        relation = getattr(obj, f'referee{idx}_relation', '')
-        email = clean_email(email_raw)
-
-        if email and not confirmed and not rejected:
-            if is_reminder:
-                subject = f"Gentle Reminder: Reference Request for {obj.user.get_full_name()}"
-                template_name = "emails/referee_reminder.html"
-                text_template = "emails/referee_reminder.txt"
-            else:
-                subject = "Reference Request: Please Complete for ChemistTasker"
-                template_name = "emails/referee_request.html"
-                text_template = "emails/referee_request.txt"
-
-            token = signer.sign(f"{obj._meta.model_name}:{obj.pk}:{idx}")
-
-            # ✅ NEW: include role in the querystring
-            query = urlencode({
-                "candidate_name": obj.user.get_full_name(),
-                "position_applied_for": get_candidate_role(obj),
-            })
-            confirm_url = f"{settings.FRONTEND_BASE_URL}/referee/questionnaire/{token}?{query}"
-
-            reject_url = f"{settings.FRONTEND_BASE_URL}/onboarding/referee-reject/{token}"
-
-            async_task(
-                'users.tasks.send_async_email',
-                subject=subject,
-                recipient_list=[email],
-                template_name=template_name,
-                context={
-                    "referee_name": name,
-                    "referee_relation": relation,
-                    "referee_workplace": workplace,
-                    "candidate_name": obj.user.get_full_name(),
-                    "candidate_first_name": obj.user.first_name,
-                    "candidate_last_name": obj.user.last_name,
-                    "confirm_url": confirm_url,
-                    "reject_url": reject_url,
-                    # (optional if your template wants to render it)
-                    "position_applied_for": get_candidate_role(obj),
-                },
-                text_template=text_template
-            )
-            setattr(obj, f'referee{idx}_last_sent', timezone.now())
-            update_fields.append(f'referee{idx}_last_sent')
-
-            # Schedule THIS referee's reminder (initial)
-            try:
-                from onboarding.verification.reminders import schedule_referee_reminder
-                schedule_referee_reminder(obj._meta.model_name, obj.pk, idx)
-            except Exception:
-                # non-critical for this request: the e-mail is queued; the missing reminder must be visible
-                logger.exception(
-                    "[referee-reminder] Scheduling failed model=%s pk=%s ref_idx=%s", obj._meta.model_name, obj.pk, idx
-                )
-
+    for idx in (1, 2):
+        if only_index is not None and idx != only_index:
+            continue
+        if not clean_email(getattr(obj, f'referee{idx}_email', None)) or getattr(obj, f'referee{idx}_confirmed', False) or getattr(obj, f'referee{idx}_rejected', False):
+            continue
+        invitation = issue_request(obj, idx)
+        if invitation is None:
+            continue
+        transaction.on_commit(lambda request_id=str(invitation.pk): async_task(
+            'onboarding.tasks.deliver_referee_message', request_id, reminder=is_reminder))
+        setattr(obj, f'referee{idx}_last_sent', timezone.now())
+        update_fields.append(f'referee{idx}_last_sent')
+        try:
+            from onboarding.verification.reminders import schedule_referee_reminder
+            schedule_referee_reminder(obj._meta.model_name, obj.pk, idx)
+        except Exception:
+            logger.exception('[referee-reminder] Scheduling failed model=%s pk=%s ref_idx=%s', obj._meta.model_name, obj.pk, idx)
     if update_fields:
-        obj.save(update_fields=list(set(update_fields)))
+        obj.save(update_fields=update_fields)
 
 
 def summarize_onboarding_fields(obj):

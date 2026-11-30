@@ -24,6 +24,7 @@ from public_hub import permissions as content_permissions, sitemap_sources as co
 from rewards import registration, services as reward_services, alerts as reward_alerts
 from rewards import cancellation as reward_cancellation
 from onboarding import credential_alerts
+from onboarding import referee_requests
 from onboarding.services import upgrade as onboarding_upgrade
 from memberships.upgrade_port import ExplorerUpgradeServices, configure_explorer_upgrade_services
 from onboarding.credential_scope_port import CredentialNoticeScopes, configure_credential_notice_scopes
@@ -73,6 +74,14 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    referee_requests.referee_invited.connect(receive_current_recipient_alert,
+        dispatch_uid='notifications.referee_request', weak=False)
+    configure_alert_content(referee_requests.KIND, _live(referee_requests, 'referee_alert_content'))
+    configure_alert_delivery_policy(referee_requests.KIND, _live(referee_requests, 'authorize_referee_alert'))
+    configure_alert_content(referee_requests.DECLINED_KIND, _live(referee_requests, 'decline_alert_content'))
+    configure_alert_delivery_policy(referee_requests.DECLINED_KIND, _live(referee_requests, 'authorize_decline_alert'))
+    for template_name in ('emails/referee_declined_candidate.html', 'emails/referee_request.html', 'emails/referee_reminder.html'):
+        configure_email_delivery_policy(template_name, _live(referee_requests, 'authorize_referee_email'))
     booking_notes.booking_note_notice.connect(receive_current_recipient_alert,
         dispatch_uid='notifications.booking_note_added', weak=False)
     configure_alert_content(booking_notes.KIND, _live(booking_note_alerts, 'booking_note_content'))

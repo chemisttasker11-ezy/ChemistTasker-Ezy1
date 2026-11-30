@@ -9,6 +9,7 @@ from django.utils import timezone
 from infrastructure.encrypted_fields import EncryptedTextField
 from infrastructure.uploads import unique_upload_path as _unique_upload_path
 from onboarding.qualifications import DISPENSARY_QUALIFICATION_CHOICES
+from onboarding.referee_models import RefereeRequest  # noqa: F401 -- owning app model registration
 
 
 # `client_profile.models.common` re-exports this under the same name.

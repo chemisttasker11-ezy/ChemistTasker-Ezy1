@@ -54,6 +54,13 @@ from users.normalization import sanitize_email_text as clean_email
 logger = logging.getLogger(__name__)
 
 
+@shared_task(name='onboarding.tasks.deliver_referee_message', queue='email',
+    autoretry_for=(Exception,), retry_backoff=True, retry_jitter=True, max_retries=5)
+def deliver_referee_message(request_id, *, reminder=False, declined=False):
+    from onboarding.referee_delivery import deliver_current_referee_message
+    return deliver_current_referee_message(request_id, reminder=reminder, declined=declined)
+
+
 def _document_name_check(file_obj, first_name, last_name):
     """OCR the uploaded document and look for the person's name: (verified, note shown to the user on failure)."""
     is_verified = False
@@ -481,47 +488,9 @@ def run_referee_reminder(model_name: str, pk: int, ref_idx: int) -> None:
         cancel_referee_reminder(scheduled_model, scheduled_pk, ref_idx)
         return
 
-    # Build the single-ref reminder email
-    email_raw = getattr(obj, f'referee{ref_idx}_email', None)
-    name = getattr(obj, f'referee{ref_idx}_name', '')
-    relation = getattr(obj, f'referee{ref_idx}_relation', '')
-    workplace = getattr(obj, f'referee{ref_idx}_workplace', '')
-    email = clean_email(email_raw)
-    if not email:
-        cancel_referee_reminder(scheduled_model, scheduled_pk, ref_idx)
-        return
-
-    signer = TimestampSigner()
-    token = signer.sign(f"{model_name}:{pk}:{ref_idx}")
-
-    query = urlencode({
-        "candidate_name": obj.user.get_full_name(),
-        "position_applied_for": get_candidate_role(obj),
-    })
-    confirm_url = f"{settings.FRONTEND_BASE_URL}/referee/questionnaire/{token}?{query}"
-    reject_url = f"{settings.FRONTEND_BASE_URL}/onboarding/referee-reject/{token}"
-
-    async_task(
-        'users.tasks.send_async_email',
-        subject=f"Gentle Reminder: Reference Request for {obj.user.get_full_name()}",
-        recipient_list=[email],
-        template_name="emails/referee_reminder.html",
-        text_template="emails/referee_reminder.txt",
-        context={
-            "referee_name": name,
-            "referee_relation": relation,
-            "referee_workplace": workplace,
-            "candidate_name": obj.user.get_full_name(),
-            "candidate_first_name": obj.user.first_name,
-            "candidate_last_name": obj.user.last_name,
-            "confirm_url": confirm_url,
-            "reject_url": reject_url,
-            # (optional if your template wants to render it)
-            "position_applied_for": get_candidate_role(obj),
-        },
-    )
-
-    # Re-schedule this referee only
+    from onboarding.emails import send_referee_emails
+    send_referee_emails(obj, is_reminder=True, only_index=ref_idx)
+    # Keep the original marker identity across a role upgrade.
     _marker_delete(key)
     schedule_referee_reminder(scheduled_model, scheduled_pk, ref_idx)
 
