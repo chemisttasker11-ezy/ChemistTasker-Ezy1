@@ -103,7 +103,7 @@ class CancellationConcurrencyTests(CancellationFixture, TransactionTestCase):
         self.assertFalse(BookingCancellation.objects.exists())
 
     def test_database_rejects_direct_action_rewrite_and_delete_but_allows_actor_anonymization(self):
-        case = self.cancel()
+        case = self.cancel(approve=False)
         action = case.actions.get()
         for statement in ('UPDATE shifts_cancellationaction SET summary = %s WHERE id = %s',
                           'DELETE FROM shifts_cancellationaction WHERE id = %s'):
@@ -114,4 +114,4 @@ class CancellationConcurrencyTests(CancellationFixture, TransactionTestCase):
         action.refresh_from_db()
         self.assertIsNone(action.actor_id)
         self.assertEqual(action.original_actor_id, self.worker.pk)
-        self.assertEqual(action.summary, 'The confirmed booking was cancelled.')
+        self.assertEqual(action.summary, 'A worker cancellation request was recorded for urgent manager review. The booking remains confirmed until pharmacy approval.')

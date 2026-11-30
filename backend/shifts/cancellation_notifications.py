@@ -1,5 +1,7 @@
 """Durable cancellation support reminders and explicitly requested match alerts."""
 import hashlib
+from datetime import datetime, timedelta, timezone as utc
+from uuid import NAMESPACE_URL, uuid5
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -33,7 +35,7 @@ def authorize_support_alert(event):
         case = BookingCancellation.objects.filter(pk=case_id, support_due_at__lte=timezone.now()).first()
     except (ValueError, TypeError, ModelValidationError):
         return False
-    return bool(case and case.state != 'declined' and due_key(case) == event.event_key
+    return bool(case and case.state not in ('declined', 'withdrawn') and due_key(case) == event.event_key
                 and event.action_url == support_url(case))
 
 
@@ -45,14 +47,56 @@ def emit_due_support_reminders(*, now=None):
         | Q(groups__permissions__content_type__app_label='shifts', groups__permissions__codename='change_bookingcancellation')
     ).values_list('pk', flat=True).distinct())
     count = 0
-    ids = BookingCancellation.objects.filter(support_due_at__lte=now).exclude(state='declined').values_list('pk', flat=True)
+    ids = BookingCancellation.objects.filter(support_due_at__lte=now).exclude(state__in=('declined', 'withdrawn')).values_list('pk', flat=True)
     for case_id in ids.iterator():
         with transaction.atomic():
-            case = BookingCancellation.objects.select_for_update().filter(pk=case_id, support_due_at__lte=now).exclude(state='declined').first()
+            case = BookingCancellation.objects.select_for_update().filter(pk=case_id, support_due_at__lte=now).exclude(state__in=('declined', 'withdrawn')).first()
             if case:
                 emit_alert(event_key=due_key(case), kind='booking_cancellation_support_due', recipient_ids=reviewers,
                            action_url=support_url(case))
                 count += 1
+    return count
+
+
+def emit_pending_worker_request_notices(*, now=None):
+    """GM15-05/06/07: actionable escalation, never deadline-based release.
+
+    Use the existing five-minute M14 task and current recipient authorization.
+    The owner chose the poster/current managers, not the research proposal's
+    unapproved repeating 15-minute push cadence. Each stage has one receipt.
+    """
+    from shifts.booking_cancellation import lock_cancellation_case, audit_state, _action
+    now = now or timezone.now()
+    ids = BookingCancellation.objects.filter(state='awaiting_approval', kind='cancel', initiator='worker').values_list('pk', flat=True)
+    count = 0
+    for case_id in ids.iterator():
+        with transaction.atomic():
+            case = lock_cancellation_case(case_id)
+            if case.state != 'awaiting_approval' or not case.shift_id:
+                continue
+            start = min(datetime.fromisoformat(row['start_at']).astimezone(utc.utc) for row in case.snapshot['occurrences'])
+            if start <= now:
+                stage, field = 'start_reached', 'request_start_reached_at'
+                summary = ('The booking start passed with the worker request unanswered. The booking remains confirmed. '
+                           'A manager must review the request; any reported non-attendance is reviewed as a late cancellation, '
+                           'not automatically recorded as a no-show.')
+            elif start - now.astimezone(utc.utc) < timedelta(days=7) and case.snapshot.get('approval_mode') == 'standard':
+                stage, field = 'urgent', 'request_escalated_at'
+                summary = ('The unanswered worker cancellation request is now within seven days of the booked start. '
+                           'The poster and current pharmacy managers have been reminded; the booking remains confirmed.')
+            else:
+                continue
+            key = uuid5(NAMESPACE_URL, f'chemisttasker:cancellation:{case.pk}:worker-request:{stage}')
+            if case.actions.filter(kind=f'worker_request_{stage}', request_key=key).exists():
+                continue
+            before = audit_state(case)
+            case.snapshot[field] = now.isoformat()
+            if stage == 'start_reached':
+                due = now + timedelta(days=5)
+                case.support_due_at = min(case.support_due_at, due) if case.support_due_at else due
+            case.save(update_fields=['snapshot', 'support_due_at', 'updated_at'])
+            _action(case, None, f'worker_request_{stage}', summary, key=key, before=before)
+            count += 1
     return count
 
 

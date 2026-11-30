@@ -26,8 +26,9 @@ class BookingCancellation(models.Model):
     kind = models.CharField(max_length=12, choices=[('cancel', 'Cancellation'), ('mutual', 'Mutual agreement'),
                                                    ('no_show', 'Reported no-show')])
     state = models.CharField(max_length=20, default='cancelled', choices=[
-        ('awaiting_agreement', 'Awaiting the other party'), ('response_due', 'Worker response due'),
-        ('cancelled', 'Cancelled'), ('disputed', 'Disputed'), ('resolved', 'Resolved'), ('declined', 'Declined')])
+        ('awaiting_agreement', 'Awaiting the other party'), ('awaiting_approval', 'Awaiting pharmacy approval'),
+        ('response_due', 'Worker response due'), ('cancelled', 'Cancelled'), ('disputed', 'Disputed'),
+        ('resolved', 'Resolved'), ('declined', 'Declined'), ('withdrawn', 'Withdrawn by worker')])
     reason = models.TextField()
     snapshot = models.JSONField(default=dict)
     fee_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
@@ -63,7 +64,7 @@ class CancellationOccurrence(models.Model):
     assignment = models.ForeignKey('client_profile.ShiftSlotAssignment', null=True,
                                    on_delete=models.SET_NULL, related_name='cancellation_occurrences')
     original_assignment_id = models.PositiveBigIntegerField()
-    # A declined mutual proposal frees the occurrence for a later request.
+    # Declined proposals and withdrawn worker requests permit a later request.
     active = models.BooleanField(default=True)
     snapshot = models.JSONField()
 

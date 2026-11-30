@@ -10,7 +10,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from client_profile.characterization_support import client_for, make_user
 from shifts.cancellation_port import cancellation_services
 from shifts.cancellation_referrals import (referral_link, referral_preview, consent_to_referral, decide_replacement)
-from shifts.booking_cancellation import cancellation_preview, request_cancellation
+from shifts.booking_cancellation import cancellation_preview, request_cancellation, review_worker_cancellation
 from shifts.models import ShiftInterest, ShiftOffer, ShiftSlotAssignment
 from shifts.test_booking_cancellation import CancellationFixture
 
@@ -98,6 +98,8 @@ class ReplacementReferralTests(CancellationFixture, TestCase):
         preview = cancellation_preview(self.worker, shift_id=self.shift.pk, assignment_ids=ids, now=self.now)
         case = request_cancellation(self.worker, shift_id=self.shift.pk, assignment_ids=ids, reason='Both dates',
             request_key=uuid4(), preview_token=preview['preview_token'], now=self.now)
+        case = review_worker_cancellation(self.owner, case_id=case.pk, decision='approve', message='Approved both dates',
+            request_key=uuid4(), now=self.now)
         token = parse_qs(urlsplit(referral_link(case, self.worker)).query)['token'][0]
         self.apply()
         consent_to_referral(self.candidate, token=token, request_key=uuid4(), consent=True)

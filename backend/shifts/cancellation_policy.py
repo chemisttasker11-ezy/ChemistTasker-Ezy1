@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from rest_framework.exceptions import ValidationError
 from shifts.occurrences import assignment_occurrence
 
-POLICY_VERSION = 'grill-cancellation-20261130-nopen'
+POLICY_VERSION = 'grill-cancellation-20261130-nopen-r04d'
 OUTSIDE_SOURCES = ('FAVOURITE', 'CHAIN', 'ORGANISATION', 'PUBLIC')
 
 

@@ -1,7 +1,9 @@
 """Reviewed public-origin incidents and the confirmed three/six-month warning.
 
-No suspension duration or ban threshold has been approved here. Warnings never
-silently create restrictions. Waived/mutual/disputed incidents do not count.
+The historical P10 restriction durations are retained in the owner register,
+but their incident thresholds conflict with the later warning-at-three answer.
+That mapping remains an explicit policy gate. Warnings never silently create
+restrictions. Waived/mutual/disputed incidents do not count.
 """
 from calendar import monthrange
 from datetime import datetime
@@ -21,7 +23,8 @@ def reliability_summary(worker_id, *, now=None):
     for case in BookingCancellation.objects.filter(worker_id=worker_id, public_origin=True,
             incident_state='counted').exclude(cancelled_at=None):
         instant = min(datetime.fromisoformat(row['start_at']) for row in case.snapshot['occurrences']) \
-            if case.kind == 'no_show' else case.cancelled_at
+            if case.kind == 'no_show' else datetime.fromisoformat(case.snapshot['requested_at']) \
+            if case.snapshot.get('manager_approval_required') and case.snapshot.get('requested_at') else case.cancelled_at
         if instant <= now:
             instants.append(instant)
     instants.sort()
