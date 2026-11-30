@@ -14,7 +14,7 @@ Owner decision GM-09-Q01 (answer row139) asks for a short end-of-shift survey, c
 ## Evidence
 
 - Real PostgreSQL: 120 tests passed, zero failures/skips, source unchanged. Includes 15 new review tests, concurrent duplicate reviews/producers, altered-worker/occurrence versions, private/current manager access, queued-after-review suppression, catch-up bounds and existing ratings/task contracts. Evidence: `evidence/completion-pg-02.log` in the continuation workspace. Diagnostic run01 exposed a test fixture outside the new seven-day catch-up window; fixtures were corrected to an explicit recent day, without weakening production eligibility.
-- Ten actual Vite/Expo handler tests passed: `evidence/completion-clients-01.log`. Full Vite and Expo TypeScript checks and shared build passed.
+- Ten actual Vite/Expo handler tests passed: `evidence/completion-clients-01.log`. Expo TypeScript and shared build passed. The initial default Vite project check did not compile the actual application project. The explicit `tsc -p tsconfig.app.json --noEmit` integration check found two missing saved-state arguments to the unsaved-form guard; the follow-up supplies those arguments and adds a handler assertion. Acceptance uses the explicit application project check.
 - Additive migration `ratings.0006_shiftcompletionreview`; no existing completion, money or attendance records are rewritten. Integrated migration drift and package acceptance are still required on the final combined source.
 
 ## Independent review fixes

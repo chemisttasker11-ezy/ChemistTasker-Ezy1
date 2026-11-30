@@ -39,7 +39,7 @@ function mount(platform, target, api = {}, overrides = {}) {
   new Function('exports', 'require', 'window', code)(exports, name => {
     if (name.includes('AuthContext')) return { useAuth: () => ({ user: { id: 7 } }) };
     if (name.includes('browser-session') || name.includes('authSession')) return { getSessionGeneration: () => session };
-    if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean() {} }) };
+    if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(value) { assert.ok(value && Object.hasOwn(value, 'confirmed') && Object.hasOwn(value, 'note')); } }) };
     assert.ok(Object.hasOwn(imports, name), `Unmocked import ${name}`); return imports[name];
   }, { addEventListener(name, fn) { events[name] = fn; }, removeEventListener(name) { delete events[name]; } });
   const render = () => {

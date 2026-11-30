@@ -75,10 +75,10 @@ export function CompletionCard({ row, pharmacyId, current, onSaved, onDirty, onD
       const result = await recordShiftCompletionReview(pending.current);
       if (!active.current || !current()) return;
       if (result.assignment_id !== row.assignment_id || result.worker_id !== row.worker_id) throw new Error('Wrong shift');
-      pending.current = null; guard.markClean(); onSaved(result);
+      pending.current = null; guard.markClean({ confirmed, note }); onSaved(result);
     } catch (failure: any) {
       if (!active.current || !current()) return;
-      if ([401, 403, 404].includes(failure?.status)) { pending.current = null; guard.markClean(); onDenied(); return; }
+      if ([401, 403, 404].includes(failure?.status)) { pending.current = null; guard.markClean({ confirmed, note }); onDenied(); return; }
       if (failure?.status === 409) { setStale(true); pending.current = null; }
       setError('The review was not saved. Refresh after discarding these edits if the shift or your access changed.');
     } finally { flight.current = false; if (active.current && current()) setBusy(false); }
