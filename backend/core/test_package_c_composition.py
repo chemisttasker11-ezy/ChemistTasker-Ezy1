@@ -56,6 +56,14 @@ class AccountBookingCompositionTests(AgreementFixture, TestCase):
         self.assertEqual(ShiftAccountIntentClosure.objects.count(), 2)
 
     def test_confirmed_booking_uses_canonical_m8_obligation_and_preserves_assignment(self):
+        from shifts.engagement import outside_booking_source
+        # The agreement fixture also serves historical internal-roster tests.
+        # This journey explicitly accepts a modern posted booking, with the
+        # same frozen occurrence and origin fields the canonical builder emits.
+        self.terms.update(booking_source=outside_booking_source(self.worker, self.pharmacy),
+                          source_visibility=self.shift.visibility,
+                          booking_timezone=self.pharmacy.timezone,
+                          booking_occurrence_ids=[f'{self.slot.pk}:{self.slot.date}'])
         self.accept()
         confirmed = confirm_free_booking(self.owner, self.offer)
         self.assertEqual(confirmed.status_code, 200, confirmed.data)
@@ -69,4 +77,4 @@ class AccountBookingCompositionTests(AgreementFixture, TestCase):
         assignment.refresh_from_db()
         self.assertIsNone(assignment.cover_released_at)
         self.offer.refresh_from_db()
-        self.assertEqual(self.offer.status, 'CONFIRMED')
+        self.assertEqual(self.offer.status, self.offer.Status.ACCEPTED)
