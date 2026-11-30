@@ -1,0 +1,171 @@
+{
+  "source_head": "e888d4154a0faf85431237aa54387886eb74601f",
+  "status": "proposal_only_no_source_or_test_changes",
+  "authority_classification": [
+    "APPROVED_DIRECTION_DETAIL_REQUIRED",
+    "IMPLEMENTATION_GAP"
+  ],
+  "original_answer": "- **GM-06-Q05** (GM-06): B (Track balances and enforce them from launch): lets discuss the work needed first to be built",
+  "approved_direction": [
+    "before_launch",
+    "accrue",
+    "show",
+    "enforce_at_approval"
+  ],
+  "D26": "unapproved_My_call_not_deferral_authority",
+  "business_inputs": [
+    "authoritative_entitlement_policy_source_and_employer_specific_scope_not_owner_invented_rates",
+    "opening_source_cutover_certifier_and_adjustment_authority_not_individual_runtime_balances",
+    "ordinary_hours_evidence_and_accrued_versus_authorized_projection_at_approval"
+  ],
+  "engineering_choices": [
+    "canonical_versioned_accounts_and_append_only_events",
+    "exact_decimal_and_explicit_unit",
+    "unique_source_replay_and_revision_constraints",
+    "atomic_account_worker_lock_order",
+    "current_scope_read_contract_and_web_expo_parity",
+    "import_preview_validation_and_compensating_entries"
+  ],
+  "source_receipts": [
+    {
+      "key": "answer",
+      "path": "docs/qa/grill-me-20261121/codex-handover/research/answers-all-379.txt",
+      "lines": [
+        208,
+        208
+      ],
+      "blob": "50e8f67e9ce65e3cd3416d8da1fef3cc9770306c",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/docs/qa/grill-me-20261121/codex-handover/research/answers-all-379.txt#L208-L208"
+    },
+    {
+      "key": "original_options",
+      "path": "docs/qa/grill-me-20261121/codex-handover/research/areas/GM-06-employment-leave.md",
+      "lines": [
+        226,
+        236
+      ],
+      "blob": "2338fdf60c5412c31171e1c4717ee7a4646cd7d3",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/docs/qa/grill-me-20261121/codex-handover/research/areas/GM-06-employment-leave.md#L226-L236"
+    },
+    {
+      "key": "original_scope",
+      "path": "docs/qa/grill-me-20261121/codex-handover/research/areas/GM-06-employment-leave.md",
+      "lines": [
+        350,
+        355
+      ],
+      "blob": "2338fdf60c5412c31171e1c4717ee7a4646cd7d3",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/docs/qa/grill-me-20261121/codex-handover/research/areas/GM-06-employment-leave.md#L350-L355"
+    },
+    {
+      "key": "ledger",
+      "path": "docs/qa/grill-me-20261121/OWNER_DECISION_LEDGER.md",
+      "lines": [
+        3,
+        13
+      ],
+      "blob": "9017c06a3c8f1a842a7b4e862fd832e1aa4ce0e7",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/docs/qa/grill-me-20261121/OWNER_DECISION_LEDGER.md#L3-L13"
+    },
+    {
+      "key": "plan_status",
+      "path": "docs/qa/grill-me-20261121/codex-handover/plan/GRILL_FINAL_PLAN_2026-11-26.md",
+      "lines": [
+        685,
+        690
+      ],
+      "blob": "97456a373f9292b6bbc599fb67edae0e1cabac02",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/docs/qa/grill-me-20261121/codex-handover/plan/GRILL_FINAL_PLAN_2026-11-26.md#L685-L690"
+    },
+    {
+      "key": "plan_D26",
+      "path": "docs/qa/grill-me-20261121/codex-handover/plan/GRILL_FINAL_PLAN_2026-11-26.md",
+      "lines": [
+        748,
+        751
+      ],
+      "blob": "97456a373f9292b6bbc599fb67edae0e1cabac02",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/docs/qa/grill-me-20261121/codex-handover/plan/GRILL_FINAL_PLAN_2026-11-26.md#L748-L751"
+    },
+    {
+      "key": "employment",
+      "path": "backend/workforce/models.py",
+      "lines": [
+        66,
+        104
+      ],
+      "blob": "7f2bfb391ed236869825b0c2cb804401a5252a00",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/backend/workforce/models.py#L66-L104"
+    },
+    {
+      "key": "pattern_limit",
+      "path": "backend/workforce/models.py",
+      "lines": [
+        152,
+        163
+      ],
+      "blob": "7f2bfb391ed236869825b0c2cb804401a5252a00",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/backend/workforce/models.py#L152-L163"
+    },
+    {
+      "key": "leave_model",
+      "path": "backend/workforce/models.py",
+      "lines": [
+        216,
+        285
+      ],
+      "blob": "7f2bfb391ed236869825b0c2cb804401a5252a00",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/backend/workforce/models.py#L216-L285"
+    },
+    {
+      "key": "leave_projection",
+      "path": "backend/workforce/leave_service.py",
+      "lines": [
+        183,
+        205
+      ],
+      "blob": "ded70975bb852592366800eccdd7666713608093",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/backend/workforce/leave_service.py#L183-L205"
+    },
+    {
+      "key": "approval",
+      "path": "backend/workforce/leave_service.py",
+      "lines": [
+        332,
+        394
+      ],
+      "blob": "ded70975bb852592366800eccdd7666713608093",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/backend/workforce/leave_service.py#L332-L394"
+    },
+    {
+      "key": "classification",
+      "path": "backend/workforce/leave_pay_treatment.py",
+      "lines": [
+        1,
+        24
+      ],
+      "blob": "6c4d091e26defd2e38ab0fdd8c156a2a39283f06",
+      "identical_to_7872": true,
+      "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/e888d4154a0faf85431237aa54387886eb74601f/backend/workforce/leave_pay_treatment.py#L1-L24"
+    }
+  ],
+  "proposal_path": "docs/qa/grill-me-20261121/orchestra/OWNER_LEAVE_BALANCE_SCOPE_20261130.md",
+  "proposal_sha256": "b8e57d1097a8b213c346a99c07cfa9b0f4c42e2511586303407e92a2f775ca10",
+  "source_status": "",
+  "runtime_onboarding_inputs": [
+    "certified_per_worker_account_opening_quantity_and_as_of_date"
+  ],
+  "engineering_test_data": "Explicit synthetic balances and selected rule fixtures; real employee balances are not required to build or test.",
+  "scope_discussion": "Original owner requested discussion of work before build; no ledger code starts in this acceptance turn."
+}

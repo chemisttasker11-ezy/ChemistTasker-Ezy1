@@ -1,0 +1,160 @@
+{
+  "candidate": "e888d4154a0faf85431237aa54387886eb74601f",
+  "candidate_tree": "4526424ee561b8f948966ba575b6293a662ad9b5",
+  "local_read_source": "e888d4154a0faf85431237aa54387886eb74601f",
+  "equivalence": "Final source hashes read at clean e888. Earlier reading began at7872; e888-source-receipt.json records that only native workflow/configuration, native patch and native correction document changed; all listed billing/posting/owner sources are unchanged.",
+  "created_utc": "2026-11-30T14:10:42.697427+00:00",
+  "work_kind": "read-only source/authority analysis and proposed implementation; no source edits, tests or provider actions",
+  "source_clean": true,
+  "original_answer": {
+    "row": 115,
+    "id": "GM16-Q06",
+    "file": "docs/qa/grill-me-20261121/codex-handover/research/answers-all-379.txt",
+    "line": 115,
+    "direction_already_approved": "Full-time and part-time paid ahead; show full cost before posting and paying."
+  },
+  "required_policy_inputs": [
+    "upfront amount and unit/quantity",
+    "relationship to subsequent fulfillment charge",
+    "exact publication/audience gate",
+    "paid failure/no-hire/withdrawal disposition",
+    "replacement/edit/reopen/duration entitlement",
+    "subscriber/trial/exemption treatment"
+  ],
+  "safe_unblocked_engineering": "Disabled immutable purchase/attempt lifecycle, replay and exact binding, current-account status/transport, separate publication recovery, and synthetic-policy tests; no commercial defaults or provider activation.",
+  "proposal": {
+    "path": "docs/qa/grill-me-20261121/orchestra/OWNER_UPFRONT_FTPT_SCOPE_20261130.md",
+    "bytes": 18347,
+    "sha256": "08565ec574014b59f5ddd3d375e61884312c662005c82041a069f02a68b4bdf5",
+    "words": 2181
+  },
+  "source_files": [
+    {
+      "path": "docs/qa/grill-me-20261121/codex-handover/research/answers-all-379.txt",
+      "sha256": "54ec92dfe2bb1d745c158db70bcf06065f4fa51f75590719974620fa9fa6a76c",
+      "bytes": 55845
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_PREPOST_FEE_DISCLOSURE_20261130.md",
+      "sha256": "05f11bea6c4e94bcdfe1d5aa094fdf8c88a7d7da6e7d554bb6f785ae241b7a71",
+      "bytes": 6625
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/M6_PLATFORM_INVOICE_20261130.md",
+      "sha256": "28d3a519e4f216f1be027051b799d05ade467cbdcfbff814fcd6aa077c348600",
+      "bytes": 18106
+    },
+    {
+      "path": "backend/shifts/AGENTS.md",
+      "sha256": "6be3653cd8e057bb3432f634c53ddd7aab96a400956fab4320586f0d0f3c6255",
+      "bytes": 1622
+    },
+    {
+      "path": "backend/shifts/posting.py",
+      "sha256": "987c747d2caad341f891acbbe6bca553910069776c334a70d4f959aab0e06c81",
+      "bytes": 16635
+    },
+    {
+      "path": "backend/shifts/serialization/shifts.py",
+      "sha256": "3ecf8dd5c20d042d5612a1a69d8a95ae8c6b9e9ebcdc157dddf18c27741fac53",
+      "bytes": 25957
+    },
+    {
+      "path": "backend/shifts/base.py",
+      "sha256": "466ee80085126ce27596534c83aa9aa870d36b01c827743e82453b6e813dc302",
+      "bytes": 23807
+    },
+    {
+      "path": "backend/shifts/models.py",
+      "sha256": "706160fe8e3dd0730c5e923ec3a734fb6aeddbac9287b42c627a05dd7e7dcac4",
+      "bytes": 41229
+    },
+    {
+      "path": "backend/shifts/posting_drafts.py",
+      "sha256": "2e9959911d743facf2f1b800357f7852fd5e4d41a22f96bfc597dec2c67885f7",
+      "bytes": 8356
+    },
+    {
+      "path": "backend/billing/checkout_prices.py",
+      "sha256": "8c69e927f6afca82bb1cabfa12cdb48b54707aad0dd6c2da8a96d4569a611010",
+      "bytes": 2497
+    },
+    {
+      "path": "backend/billing/posting_quotes.py",
+      "sha256": "06e3559f3d57cde7ad122bef8fc0a053658f90e14b0087162a9f4bc3ba90858b",
+      "bytes": 5021
+    },
+    {
+      "path": "backend/billing/views.py",
+      "sha256": "e4347cd2368ffe9f5fc3a80384b17ca1e7163812a2aa9df0dd7cc2c59862db94",
+      "bytes": 11980
+    },
+    {
+      "path": "backend/billing/models.py",
+      "sha256": "fb539cc4cf7f778bfbeec03dbb48c6a480e8192ba4c82abc9bd75d144be9cd38",
+      "bytes": 12732
+    },
+    {
+      "path": "backend/billing/checkout_reservations.py",
+      "sha256": "821445cf3e5ef5040012bfb3fd52c11e89212f4e38f6aabc93cca2ef7149dace",
+      "bytes": 32209
+    },
+    {
+      "path": "backend/billing/webhooks.py",
+      "sha256": "c8dbff50d8d148d88f667b8c82be3babf811f8339ae8ccf44dec9ff944efb182",
+      "bytes": 4948
+    },
+    {
+      "path": "backend/billing/payment_events.py",
+      "sha256": "f95271d40b4ad90b2fadb1f9cd731c4b1ef4a004d6802b1fbf6fb43bec72acc3",
+      "bytes": 11824
+    },
+    {
+      "path": "backend/billing/platform_invoices.py",
+      "sha256": "7d9a2c1a5ef7e2ec6ee25d89c78aec718590bf1add5b36b02d9cdd35ebc7085e",
+      "bytes": 13914
+    },
+    {
+      "path": "backend/billing/release_guards.py",
+      "sha256": "7c51bb84f0dc5533b05445c8abfb29a0feada9a686de5442440803ac1d1c9a37",
+      "bytes": 2218
+    },
+    {
+      "path": "backend/billing/checkout_urls.py",
+      "sha256": "68d0b8fa510d105de9bd68e7d87b2c977a39d0e9bef609e33176385727d5c326",
+      "bytes": 2528
+    },
+    {
+      "path": "backend/billing/utils.py",
+      "sha256": "272382bca2bc09ebf972051ce37fd385563c9e577a32a5ceb276801cd45b2f55",
+      "bytes": 6898
+    },
+    {
+      "path": "backend/billing/money_alerts.py",
+      "sha256": "928acbc652de5e504eab603288eb9295052ca98d3b630c77acadfa3ccdd8bb2b",
+      "bytes": 7566
+    },
+    {
+      "path": "shared-core/src/domains/billing/api.ts",
+      "sha256": "42fcb85d3403ce8b851405feda468cac77deb50b120aedfd088286fe322afbd8",
+      "bytes": 9415
+    },
+    {
+      "path": "frontend_web/shared/postShift/PostShiftFeePreview.tsx",
+      "sha256": "6cb957ae2c103d66131aca3811f59a9cd2fba58f44975cf9a654acdf97a5d5ed",
+      "bytes": 2329
+    },
+    {
+      "path": "frontend_mobile/roles/shared/shifts/PostShiftFeePreview.tsx",
+      "sha256": "f8d82155829318cbf34c4b8149333252dfec71d2ca63727f2573c8d04bc3c396",
+      "bytes": 2193
+    }
+  ],
+  "independent_review": {
+    "reviewer": "/root/ci_recovery",
+    "recorded_at_utc": "2026-11-30T14:11:55.532313+00:00",
+    "scope": "Authority and money boundaries of this proposal only; no source/test execution or implementation acceptance.",
+    "outcome": "PASS",
+    "findings": "Approved upfront direction preserved; AUD80/40 remains per accepted offer; no imported booking-refund rules or trial allowances; immutable paid facts/publication recovery/current billing recipients and disabled new collection kept distinct."
+  }
+}
