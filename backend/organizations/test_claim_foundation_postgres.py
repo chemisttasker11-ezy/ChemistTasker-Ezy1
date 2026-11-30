@@ -11,6 +11,8 @@ from django.test import TransactionTestCase
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from organizations.claims import PharmacyClaimViewSet
 from organizations.models import Organization, Pharmacy, PharmacyClaim
+from support.domain_history import public_action
+from support.models import DomainAction
 from users.models import User
 
 
@@ -114,6 +116,41 @@ class ClaimFoundationTests(TransactionTestCase):
         self.assertEqual(self.pharmacy.organization_id, self.organization.pk)
         self.assertEqual(other.status, 'REJECTED')
         self.assertEqual(self.respond(state='REJECTED').status_code, 400)
+        action = DomainAction.objects.get(category='foundation')
+        self.assertEqual(action.operation, 'claim_accept')
+        self.assertEqual(action.changed_fields, ['organization'])
+        self.assertEqual(action.subject_references, [str(self.owner.pk)])
+        shown = public_action(action, subject_reference=self.owner.pk)
+        self.assertEqual(shown['actor'], 'pharmacy_owner')
+        self.assertNotIn('owner_reference', shown['before'])
+        self.assertNotIn('owner_reference', shown['after'])
+        self.assertEqual(shown['after']['organization_reference'], str(self.organization.pk))
+        self.assertNotIn(self.owner.email, str(shown))
+        self.assertEqual(DomainAction.objects.count(), 1)
+
+    def test_history_failure_rolls_back_claim_and_organization_together(self):
+        from organizations.claim_history import record_claim_foundation_change
+        def fail_after_history(*args):
+            record_claim_foundation_change(*args)
+            raise RuntimeError('Synthetic permanent-history failure')
+        with patch('organizations.claims.record_claim_foundation_change', side_effect=fail_after_history):
+            with self.assertRaisesMessage(RuntimeError, 'Synthetic permanent-history failure'):
+                self.respond()
+        self.claim.refresh_from_db()
+        self.pharmacy.refresh_from_db()
+        self.assertEqual(self.claim.status, 'PENDING')
+        self.assertIsNone(self.pharmacy.organization_id)
+        self.assertFalse(DomainAction.objects.exists())
+
+    def test_rejecting_an_existing_link_records_only_the_owners_scope_change(self):
+        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(organization=self.organization)
+        response = self.respond(state='REJECTED')
+        self.assertEqual(response.status_code, 200, response.data)
+        action = DomainAction.objects.get(category='foundation')
+        self.assertEqual(action.operation, 'claim_reject')
+        self.assertEqual(action.before['organization_reference'], str(self.organization.pk))
+        self.assertNotIn('organization_reference', action.after)
+        self.assertEqual(action.subject_references, [str(self.owner.pk)])
 
     def test_owner_is_reread_after_a_real_organization_lock_wait(self):
         attempted = Event()
