@@ -88,6 +88,7 @@ jobs:
           cache-dependency-path: |
             shared-core/package-lock.json
             frontend_web/package-lock.json
+            frontend_web/landing_next/package-lock.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: shared-core-package
@@ -117,6 +118,14 @@ jobs:
       - name: Package C private imported availability panel
         run: node --test scripts/personal-calendar-busy.test.mjs
         working-directory: frontend_web
+      - name: Install locked Next runtime for cross-frontend cancellation routes
+        run: npm ci
+        working-directory: frontend_web/landing_next
+        env:
+          CT_SHARED_CORE_SKIP_PREPARE: "1"
+      - name: Use verified shared core for cross-frontend cancellation routes
+        run: node ../../scripts/install-shared-core-artifact.mjs ../../.ci-artifacts/chemisttasker-shared-core-1.1.1.tgz .
+        working-directory: frontend_web/landing_next
       - name: Package C account lifecycle and cancellations
         working-directory: frontend_web
         run: node --test scripts/account-lifecycle.test.mjs src/features/cancellations/cancellations.test.mjs src/features/cancellations/routes.test.mjs

@@ -1,6 +1,6 @@
 import { useSearchParams } from '@/public/navigation';
 import LegalDocumentShell from '../components/LegalDocumentShell';
-import AccountDeletionInformation from '../../../shared/AccountDeletionInformation';
+import AccountDeletionInformation from '@chemisttasker/shared-ui/AccountDeletionInformation';
 
 export default function AccountDeletionPage() {
   const [params] = useSearchParams();
