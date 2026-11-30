@@ -19,6 +19,7 @@ from attendance.credentials import find_kiosk_pin_membership
 from attendance.transitions import clock_in, clock_out, end_break, start_break
 from attendance.eligibility import _find_matching_assignment
 from attendance.models import AttendanceEvent, KioskAttendanceEvent, KioskDevice
+from attendance.public_rejections import OFFLINE_RECORDING_FAILURE, public_offline_rejection_reason
 
 
 PROTOCOL_VERSION = 1
@@ -299,7 +300,7 @@ def ingest_offline_event(device, raw_event):
             rejection_reason = "; ".join(getattr(exc, "messages", [])) or str(exc)
         except IntegrityError:
             processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
-            rejection_reason = "Attendance could not be recorded. Contact the pharmacy manager."
+            rejection_reason = OFFLINE_RECORDING_FAILURE
 
     stored = KioskAttendanceEvent.objects.create(
         event_id=event_uuid,
@@ -357,7 +358,7 @@ def sync_offline_batch(device, events, *, app_version=""):
                 "event_hash": stored.event_hash,
                 "result": result,
                 "integrity_flags": stored.integrity_flags,
-                "reason": stored.rejection_reason or None,
+                "reason": public_offline_rejection_reason(stored.rejection_reason),
             })
         except ValidationError as exc:
             raw_summary = raw_event if isinstance(raw_event, dict) else {}
