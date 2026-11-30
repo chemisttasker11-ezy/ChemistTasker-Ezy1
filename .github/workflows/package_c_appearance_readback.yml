@@ -1,0 +1,65 @@
+name: Package C saved appearance readback
+
+on:
+  push:
+    branches:
+      - grill/package-c-appearance-readback
+    paths:
+      - .github/workflows/package_c_appearance_readback.yml
+      - scripts/read-saved-appearance-evidence.py
+
+# Reads the already completed immutable run. No repository, PR, or deployment writes.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify-saved-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.prepare.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check the bounded reader against synthetic invalid evidence
+        run: python3 scripts/read-saved-appearance-evidence.py self-test
+      - name: Verify the original archive, source, report and PNG bytes
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/read-saved-appearance-evidence.py prepare "$RUNNER_TEMP/package-c-appearance-readback"
+      - name: Preserve only verified image-record groups
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-c-appearance-readback-groups
+          path: ${{ runner.temp }}/package-c-appearance-readback
+          if-no-files-found: error
+          retention-days: 7
+
+  read-verified-image-group:
+    needs: verify-saved-evidence
+    name: Saved appearance image group ${{ matrix.group }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.verify-saved-evidence.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Read this run’s verified data groups
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: package-c-appearance-readback-groups
+          path: ${{ runner.temp }}/package-c-appearance-readback
+      - name: Emit a bounded group without executing artifact data
+        env:
+          READBACK_GROUP: ${{ matrix.group }}
+          READBACK_GROUP_SHA: ${{ matrix.sha256 }}
+        run: python3 scripts/read-saved-appearance-evidence.py emit "$RUNNER_TEMP/package-c-appearance-readback" "$READBACK_GROUP" "$READBACK_GROUP_SHA"
