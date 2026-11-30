@@ -10,6 +10,7 @@ import { useAdminCan } from '@/context/AdminWorkspaceContext';
 import {
   resolveCalendarNotificationRoute,
   resolveBillingNotificationRoute,
+  resolveRatingNotificationRoute,
   resolveChatNotificationRoomId,
   resolveHubNotificationRoute,
   resolveMembershipNotificationRoute,
@@ -292,6 +293,11 @@ export default function NotificationsScreen() {
     if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
     if (!item.readAt) {
       void markAsRead(item.id);
+    }
+    const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload });
+    if (ratingRoute !== undefined) {
+      if (ratingRoute) router.push(ratingRoute as any);
+      return;
     }
     const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload,
       userRole: user?.role, organizationRole: getOrganizationMembership(user)?.role });

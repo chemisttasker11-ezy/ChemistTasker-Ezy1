@@ -75,6 +75,26 @@ const normalizeRoleSlug = (rawRole?: string | null): string | null => {
   return rawRole.toLowerCase();
 };
 
+/** Reconstruct a receipt destination only. The receipt API rechecks current pharmacy authority. */
+export const resolveRatingNotificationRoute = ({ actionUrl, payload }: ResolveRouteInput): string | null | undefined => {
+  const known = ['rating_received', 'rating_updated', 'repeat_feedback_received'].includes(String(payload?.kind || ''));
+  if (typeof actionUrl !== 'string' || !actionUrl) return known ? null : undefined;
+  let url: URL;
+  try { url = new URL(actionUrl, 'https://chemisttasker.com.au'); }
+  catch { return known ? null : undefined; }
+  if (url.pathname !== '/dashboard/ratings') return known ? null : undefined;
+  if (actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl) || actionUrl.startsWith('//')
+    || (!actionUrl.startsWith('/') && !actionUrl.startsWith('https://')) || url.protocol !== 'https:'
+    || !['chemisttasker.com.au', 'www.chemisttasker.com.au'].includes(url.hostname)
+    || url.username || url.password || url.port || url.hash) return null;
+  const ids = url.searchParams.getAll('pharmacy_id');
+  if ([...url.searchParams.keys()].some(key => key !== 'pharmacy_id') || ids.length > 1) return null;
+  if (!ids.length) return payload?.pharmacy_id == null ? '/ratings' : null;
+  if (!/^[1-9]\d*$/.test(ids[0]) || !Number.isSafeInteger(Number(ids[0]))) return null;
+  if (payload?.pharmacy_id != null && String(payload.pharmacy_id) !== ids[0]) return null;
+  return `/ratings?pharmacy_id=${ids[0]}`;
+};
+
 /** Undefined is unrelated; null is a recognized billing notice that must not fall through to a calendar. */
 export const resolveBillingNotificationRoute = ({ actionUrl, payload, userRole, organizationRole }: ResolveRouteInput): string | null | undefined => {
   const billingKind = ['subscription_payment_failed', 'subscription_grace_ended'].includes(String(payload?.kind || ''));

@@ -163,6 +163,7 @@ test('Authenticated roles (OWNER, PHARMACIST, OTHER_STAFF) on root invoices, not
     { pathname: '/app-preferences', segments: ['app-preferences'] },
     { pathname: '/access-denied', segments: ['access-denied'] },
     { pathname: '/contact', segments: ['contact'] },
+    { pathname: '/ratings', segments: ['ratings'] },
   ];
 
   for (const role of roles) {

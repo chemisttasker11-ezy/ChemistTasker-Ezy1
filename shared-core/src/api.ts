@@ -348,6 +348,7 @@ export {
 export {
   fetchAlertsPage,
   getAlerts,
+  getAlertById,
   markAlertsRead,
   getAlertPreferences,
   updateAlertPreferences,

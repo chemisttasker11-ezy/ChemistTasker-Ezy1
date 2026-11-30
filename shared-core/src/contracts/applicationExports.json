@@ -339,6 +339,7 @@
   "reportInvoiceIssue": "domains/invoicing/api.ts",
   "fetchAlertsPage": "domains/notifications/api.ts",
   "getAlerts": "domains/notifications/api.ts",
+  "getAlertById": "domains/notifications/api.ts",
   "markAlertsRead": "domains/notifications/api.ts",
   "getAlertPreferences": "domains/notifications/api.ts",
   "updateAlertPreferences": "domains/notifications/api.ts",

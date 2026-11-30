@@ -68,6 +68,7 @@ const WorkerAttendancePage = React.lazy(() => import('./pages/attendance/WorkerA
 const ManagerAttendanceReviewPage = React.lazy(() => import('./pages/attendance/ManagerAttendanceReviewPage'));
 const TimesheetsPage = React.lazy(() => import('./features/workforce/TimesheetsPage'));
 const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'));
+const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
 const ManagerLeavePage = React.lazy(() => import('./features/workforce/ManagerLeavePage'));
 const WorkforceSettingsPage = React.lazy(() => import('./features/workforce/WorkforceSettingsPage'));
@@ -192,6 +193,12 @@ const router = createBrowserRouter([
       {
         path: 'dashboard/admin-invitations',
         element: <ProtectedRoute><ManageMembershipsPage /></ProtectedRoute>,
+      },
+      {
+        // A feedback receipt has an explicit account/pharmacy target. The shared
+        // workspace selector must not substitute its current pharmacy into this URL.
+        path: 'dashboard/ratings',
+        element: <ProtectedRoute><ReceivedRatingsPage /></ProtectedRoute>,
       },
       {
         path: 'dashboard/attendance',

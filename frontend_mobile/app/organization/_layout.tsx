@@ -32,6 +32,7 @@ import {
 import { hasOrganizationAccess, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '../../context/AuthContext';
 import {
+  resolveRatingNotificationRoute,
   resolveBillingNotificationRoute,
   resolveCalendarNotificationRoute,
   resolveChatNotificationRoomId,
@@ -143,6 +144,8 @@ export default function OrganizationLayout() {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
+      // The root rating listener handles these across every workspace.
+      if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const billingRoute = resolveBillingNotificationRoute({
         actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role, organizationRole,
       });

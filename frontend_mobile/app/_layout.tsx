@@ -1,4 +1,5 @@
 import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import RatingNotificationGate from '@/features/ratings/RatingNotificationGate';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
@@ -332,7 +333,7 @@ function AuthGate() {
 
     // `kiosk-link` is intentionally reachable only by an explicit deep link.
     // It is never included in normal startup or navigation menus.
-    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations']);
+    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'ratings', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations']);
     const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts', 'offline-changes']);
     const isSharedAuthenticatedRoute = allowAuthenticatedAccess.has(top ?? '') || sharedProductPrefixes.has(top ?? '');
     const isOwnerSetupRoute = top === 'setup' && second === 'owner';
@@ -598,6 +599,7 @@ export default function RootLayout() {
                   <WorkspaceProvider>
                     <GuardedRootContent>
                       <KioskLinkNotificationGate />
+                      <RatingNotificationGate />
                       <UpdatePrompt />
                       <OfflineBanner />
                       <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
