@@ -1,5 +1,15 @@
 // Shared API fixture for the browser suites: mocked users per persona and a catch-all ChemistTasker API.
 // Tests pass `extra(route, { path, method, url })` to answer specific endpoints first; return undefined to fall through.
+import { readFileSync } from 'node:fs';
+
+// The fixture presents the same document versions as the built client. No agreement
+// is invented: users start with no receipts and must explicitly accept when tested.
+export const legalDocuments = JSON.parse(readFileSync(new URL('../../../shared-core/src/domains/auth/legalDocuments.json', import.meta.url), 'utf8'));
+export const legalAgreementStatus = {
+  current_versions: Object.fromEntries(Object.entries(legalDocuments).map(([key, row]) => [key, row.current])),
+  requires_acceptance: true,
+  agreements: [],
+};
 export const baseCapabilities = ['MANAGE_STAFF', 'MANAGE_ROSTER', 'MANAGE_ADMINS', 'MANAGE_COMMUNICATIONS'];
 
 export const roleUsers = {
@@ -101,6 +111,8 @@ export async function installApiFixture(page, user, extra) {
     if (path.endsWith('/users/me/')) return json(route, user);
     if (path.endsWith('/users/csrf/')) return json(route, { csrfToken: 'breadth-csrf' });
     if (isRefreshPath(path)) return json(route, { access: 'breadth-access', refresh: '' });
+    if (method === 'GET' && path.endsWith('/users/legal/documents/')) return json(route, legalDocuments);
+    if (method === 'GET' && path.endsWith('/users/legal/agreements/')) return json(route, legalAgreementStatus);
 
     if (path.includes('/chat/rooms')) return json(route, { results: [], count: 0, next: null, previous: null });
     if (path.endsWith('/rooms/shift-contacts/')) return json(route, []);

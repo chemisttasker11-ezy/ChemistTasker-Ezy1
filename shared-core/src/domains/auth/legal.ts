@@ -45,12 +45,29 @@ export function getLegalDocuments(transport?: { baseUrl: string; fetchImpl?: typ
   return fetchApi<LegalDocumentManifest>('/users/legal/documents/', { skipAuth: true });
 }
 
-export function getLegalAgreements() {
-  return fetchApi<LegalAgreementStatus>('/users/legal/agreements/');
+function validateAgreementStatus(value: unknown): LegalAgreementStatus {
+  const status = value as LegalAgreementStatus | null;
+  const keys = Object.keys(documents);
+  const version = (item: unknown): item is string => typeof item === 'string' && item.trim().length > 0;
+  const versions = status?.current_versions;
+  if (!status || typeof status !== 'object' || !versions || typeof versions !== 'object' || Array.isArray(versions)
+    || Object.keys(versions).length !== keys.length || keys.some(key => !version(versions[key]))
+    || typeof status.requires_acceptance !== 'boolean' || !Array.isArray(status.agreements)
+    || status.agreements.some(row => !row || typeof row !== 'object' || !keys.includes(row.document)
+      || !version(row.version) || typeof row.content_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.content_sha256)
+      || typeof row.accepted_at !== 'string' || !Number.isFinite(Date.parse(row.accepted_at)))
+    || (!status.requires_acceptance && keys.some(key => !status.agreements.some(row => row.document === key && row.version === versions[key])))) {
+    throw new Error('The legal agreement status could not be verified. Reload and try again.');
+  }
+  return status;
 }
 
-export function acceptLegalAgreements(versions: LegalVersions) {
-  return fetchApi<LegalAgreementStatus>('/users/legal/agreements/', {
+export async function getLegalAgreements() {
+  return validateAgreementStatus(await fetchApi<unknown>('/users/legal/agreements/'));
+}
+
+export async function acceptLegalAgreements(versions: LegalVersions) {
+  return validateAgreementStatus(await fetchApi<unknown>('/users/legal/agreements/', {
     method: 'POST', body: JSON.stringify({ accepted: true, legal_versions: versions }),
-  });
+  }));
 }

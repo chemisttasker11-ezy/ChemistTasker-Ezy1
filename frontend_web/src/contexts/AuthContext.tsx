@@ -30,6 +30,7 @@ import { AdminCapability } from "../constants/adminCapabilities";
 import { API_BASE_URL } from "../constants/api";
 import { browserSessionCurrentUser } from '@chemisttasker/shared-core';
 import { clearPharmacyPageCache } from "../utils/pharmacyPageCache";
+import { resolveDashboardPath } from "../utils/dashboardPath";
 import { setTokens, clearTokens, refreshCookieSession, restoreTokensFromStorage, getAccessToken, getRefreshToken, AUTH_TOKENS_CLEARED_EVENT, AUTH_TOKENS_UPDATED_EVENT } from "../utils/tokenService";
 
 export interface OrgMembership {
@@ -276,11 +277,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
           claimUserBrowserStorage(current.id);
           // Keeping the mounted page is safe only while the authenticated identity is unchanged.
           // A different account can be established in another tab / the shared Next site while this
-          // dashboard is still open. Reload before rendering that identity so no account-scoped
-          // chat, form or dialog state from the previous user survives into the new session.
+          // dashboard is still open. Replace the whole document at the new account's
+          // own home so no old form/chat state or old persona URL survives the switch.
           if (user?.id != null && current.id != null && user.id !== current.id) {
             reloading = true;
-            window.location.reload();
+            setIdentityPending(true);
+            window.location.replace(resolveDashboardPath(current.role));
             return;
           }
           setAccess(getAccessToken());
