@@ -129,55 +129,55 @@
       "sources": [
         {
           "path": "billing/checkout_reservations.py",
-          "line": 13,
+          "line": 14,
           "import": "shifts.assignment",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 14,
+          "line": 15,
           "import": "shifts.booking",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 15,
+          "line": 16,
           "import": "shifts.engagement",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 16,
+          "line": 17,
           "import": "shifts.escalation",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 17,
+          "line": 18,
           "import": "shifts.models",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 18,
+          "line": 19,
           "import": "shifts.notifications",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 19,
+          "line": 20,
           "import": "shifts.payment_deadlines",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 20,
+          "line": 21,
           "import": "shifts.pricing",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 21,
+          "line": 22,
           "import": "shifts.occurrences",
           "kind": "module"
         },
@@ -279,13 +279,13 @@
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 327,
+          "line": 328,
           "import": "shifts.events",
           "kind": "delayed"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 329,
+          "line": 330,
           "import": "shifts.events",
           "kind": "delayed"
         },
@@ -1376,6 +1376,24 @@
       "to": "shifts",
       "sources": [
         {
+          "path": "ratings/completion_reviews.py",
+          "line": 19,
+          "import": "shifts.engagement",
+          "kind": "module"
+        },
+        {
+          "path": "ratings/completion_reviews.py",
+          "line": 20,
+          "import": "shifts.models",
+          "kind": "module"
+        },
+        {
+          "path": "ratings/completion_reviews.py",
+          "line": 21,
+          "import": "shifts.notifications",
+          "kind": "module"
+        },
+        {
           "path": "ratings/policy.py",
           "line": 14,
           "import": "shifts.models",
@@ -1521,13 +1539,13 @@
         },
         {
           "path": "shifts/models.py",
-          "line": 288,
+          "line": 289,
           "import": "workforce.models",
           "kind": "delayed"
         },
         {
           "path": "shifts/models.py",
-          "line": 306,
+          "line": 307,
           "import": "workforce.models",
           "kind": "delayed"
         },
@@ -1805,6 +1823,30 @@
           "path": "workforce/leave_staffing.py",
           "line": 10,
           "import": "shifts.occurrences",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/member_removal.py",
+          "line": 10,
+          "import": "shifts.models",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/member_removal.py",
+          "line": 11,
+          "import": "shifts.pharmacy_changes",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/member_removal.py",
+          "line": 12,
+          "import": "shifts.emails",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/member_removal.py",
+          "line": 13,
+          "import": "shifts.events",
           "kind": "module"
         },
         {
@@ -2114,6 +2156,12 @@
           "kind": "delayed"
         },
         {
+          "path": "workforce/member_removal.py",
+          "line": 21,
+          "import": "shifts.escalation",
+          "kind": "delayed"
+        },
+        {
           "path": "workforce/roster/assignment_rates.py",
           "line": 17,
           "import": "shifts.pricing",
@@ -2139,7 +2187,7 @@
         },
         {
           "path": "workforce/roster/periods.py",
-          "line": 84,
+          "line": 86,
           "import": "shifts.pricing",
           "kind": "delayed"
         },
@@ -2181,13 +2229,13 @@
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 204,
+          "line": 206,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 223,
+          "line": 225,
           "import": "shifts.models",
           "kind": "delayed"
         },
