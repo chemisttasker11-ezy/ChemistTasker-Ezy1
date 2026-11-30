@@ -70,3 +70,11 @@ outside its trigger. The workflow now includes C's actual B base branch and
 checks out and records the PR head explicitly. Both existing languages, findings
 reporting and SARIF retention remain unchanged. This enables the required
 analysis; it is not a claim that a queued or successful workflow has no findings.
+
+The first applicable public-repository analysis uploaded its findings but did
+not retain a downloadable SARIF artifact, because the original retention step
+was conditional on a private repository. SARIF retention now runs for both
+repository visibilities, including failed attempts where output is available.
+Analysis, upload behavior, queries and severity handling are unchanged. The
+observed check summary reported three medium alerts; their actual source paths
+and disposition require review and are not cleared by a green workflow badge.
