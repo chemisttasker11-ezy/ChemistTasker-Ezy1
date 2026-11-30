@@ -80,7 +80,7 @@ def calculate(data, lines):
             super_rate=data["super_rate"],
         )
     except CalculationError as exc:
-        raise ValidationError({"lines": str(exc)}) from exc
+        raise ValidationError({"lines": exc.public_detail}) from None
 
 
 def _system_item(owner, category):
@@ -1046,7 +1046,7 @@ def record_payment(owner, record_id, data, *, actor=None):
             component=record.calculation["sales_gross"],
         )
     except CalculationError as exc:
-        raise ValidationError(str(exc)) from exc
+        raise ValidationError(exc.public_detail) from None
     payment = Payment.objects.create(
         invoice=record,
         request_key=request_key,

@@ -643,8 +643,10 @@ def calculate_hours(request):
         start = datetime.fromisoformat(str(request.data.get('start')))
         end = datetime.fromisoformat(str(request.data.get('end')))
         hours = shift_hours(start, end, request.data.get('break_minutes', 0))
-    except (ValueError, TypeError, CalculationError) as exc:
-        raise ValidationError(str(exc)) from exc
+    except CalculationError as exc:
+        raise ValidationError(exc.public_detail) from None
+    except (ValueError, TypeError):
+        raise ValidationError('Supply valid ISO start and end times and an unpaid break in minutes.') from None
     return Response({'hours': str(hours)})
 
 
