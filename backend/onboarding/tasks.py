@@ -304,6 +304,9 @@ def _has_successful_lookup(obj) -> bool:
 @shared_task(name="client_profile.tasks.verify_ahpra_task", queue="ocr")
 def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name, email, **kwargs):
     source = configured_ahpra_source()
+    if kwargs.get('check_id') is not None:
+        from onboarding.verification.server import run_server_check
+        return run_server_check(kwargs['check_id'], model_name=model_name, object_pk=object_pk, number=ahpra_number)
     logger.info("[AHPRA TASK] Starting AHPRA lookup model=%s pk=%s", model_name, object_pk)
 
     Model = apps.get_model("client_profile", model_name)
@@ -374,7 +377,11 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     os.close(handle)
     try:
         try:
-            ahpra_lookup(full_ahpra_number, output_html, api_key=settings.SCRAPINGBEE_API_KEY)
+            if source == 'scrapling':
+                from onboarding.verification.scrapling import scrapling_lookup
+                scrapling_lookup(full_ahpra_number, output_html)
+            else:
+                ahpra_lookup(full_ahpra_number, output_html, api_key=settings.SCRAPINGBEE_API_KEY)
         except Exception as exc:
             logger.error("[verify_ahpra_task] AHPRA lookup failed for pk=%s error_type=%s", object_pk, type(exc).__name__, exc_info=(RuntimeError, RuntimeError(f"{type(exc).__name__} (details redacted)"), exc.__traceback__))
             store_result(model_name, object_pk, False, "AHPRA lookup failed. Please try again later.")

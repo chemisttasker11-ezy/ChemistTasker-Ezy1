@@ -84,7 +84,9 @@ class Review183Repro(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         with patch('onboarding.serializers.record_first_submission'), patch('users.task_dispatch.async_task'):
             serializer.save()
-        self.assertFalse(AhpraCheck.objects.filter(status='pending').exists())
+        self.assertFalse(AhpraCheck.objects.filter(status='pending', stage__in=['extension', 'bridge']).exists())
+        check = AhpraCheck.objects.get(status='pending', stage='scrapingbee')
+        self.assertEqual(check.registration_number, 'PHA0007654321')
 
     # 5
     def test_f5_org_admin_membership_lifts_freeze(self):

@@ -188,13 +188,19 @@ def renew_lease(check_id, stage):
 
 
 @transaction.atomic
-def apply_ahpra_result(check, payload):
+def apply_ahpra_result(check, payload, *, provider='desktop'):
     if not valid_result(payload):
         return False
     check = AhpraCheck.objects.select_for_update().filter(pk=check.pk).exclude(status='done').first()
     if check is None:
         return False
-    if settings.AHPRA_SOURCE != 'desktop' and check.model_name != 'AhpraTestLookup':
+    if provider == 'desktop':
+        if settings.AHPRA_SOURCE != 'desktop' and check.model_name != 'AhpraTestLookup':
+            return False
+        if check.stage not in ('extension', 'bridge'):
+            return False
+    elif (provider not in ('scrapingbee', 'scrapling') or settings.AHPRA_SOURCE != provider
+            or check.stage != provider or check.model_name not in PROFILE_MODELS):
         return False
     # Non-profile checks are diagnostic only, including after the lookup page is removed.
     if check.model_name not in VERIFICATION_MODELS:

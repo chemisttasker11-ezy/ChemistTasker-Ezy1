@@ -311,6 +311,8 @@ docker run --rm \
     onboarding.test_referee_recipient_postgres \
     onboarding.test_provider_configuration \
     onboarding.test_ahpra_provider_lifecycle \
+    onboarding.test_ahpra_server_providers \
+    onboarding.test_ahpra_server_postgres \
     organizations.test_claim_delivery \
     organizations.test_claim_delivery_postgres \
     organizations.test_authority_mutation_postgres \

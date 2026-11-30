@@ -107,7 +107,7 @@ class AhpraCheck(models.Model):
     registration_number = models.CharField(max_length=13)
     reason = models.CharField(max_length=16, choices=[(v, v) for v in ('onboarding', 'recheck', 'public_recheck')])
     status = models.CharField(max_length=8, default='pending', choices=[(v, v) for v in ('pending', 'sent', 'done')])
-    stage = models.CharField(max_length=9, default='extension', choices=[(v, v) for v in ('extension', 'bridge')])
+    stage = models.CharField(max_length=11, default='extension', choices=[(v, v) for v in ('extension', 'bridge', 'scrapingbee', 'scrapling')])
     needs_attention = models.BooleanField(default=False)
     extension_error = models.TextField(blank=True)
     repair_summary = models.TextField(blank=True)
