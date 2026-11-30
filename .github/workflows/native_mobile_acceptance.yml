@@ -807,7 +807,7 @@ jobs:
           xcrun simctl bootstatus "$SIM_UDID" -b
 
       - name: Configure password manager on the acceptance simulator
-        timeout-minutes: 1
+        timeout-minutes: 2
         shell: bash
         run: |
           set -euo pipefail

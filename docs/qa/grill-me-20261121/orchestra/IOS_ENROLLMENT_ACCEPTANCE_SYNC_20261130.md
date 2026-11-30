@@ -44,3 +44,11 @@ python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.
 Their 12 recorded source inputs remain unchanged during execution. The negative and positive logs are retained as `ios-enrollment-sync-before.log`, `ios-enrollment-sync-native-config.log`, and `ios-enrollment-sync-ios-consent.log` in the continuation evidence.
 
 These are local workflow-contract results. Installed iOS execution of this correction, including the full existing business journey and system-share assertions, remains pending.
+
+## Simulator preference setup deadline follow-up
+
+The [subsequent installed iOS job on `7fd4d8da`](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46452828456/job/141967675998) stopped before app compilation in the unchanged simulator password-preference setup step. Its terminal log explicitly reports that this action exceeded its **one-minute** setup deadline. The selected UUID and successful `com.apple.WebUI.AutoFillPasswords=0` readback were printed at `15:48:47.892` and `15:48:47.903 UTC`; the deadline error followed at `15:48:48.054 UTC`. The step's logged command block began at `15:47:46.351 UTC`, and its shell/environment announcement appeared at `15:48:19.135 UTC`. The retained 83-byte preference receipt is byte-identical to the successful e888 receipt, SHA256 `f48752616b9f6d97e3a6de9c13a01655a4e86ec475ae0ef91b4469df9dd311aa`.
+
+Only this infrastructure setup step's limit changes from **one to two minutes**, the smallest whole-minute bound that covers the observed successful operation and runner overhead. The UUID validation, guest commands, exact zero-readback gate, command failure behavior and lack of retries are unchanged. No enrollment, workspace, business, Maestro driver or overall job deadline changes. The complete Android workflow and all application source remain unchanged.
+
+The existing configuration test file passes **21 tests with zero failures or skips** on the bounded correction. No new mirror test or assertion relaxation was added. This local contract result does not establish installed iOS acceptance; the full new-source native journey remains required.
