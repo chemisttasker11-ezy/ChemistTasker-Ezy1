@@ -274,6 +274,7 @@ def evaluate_ahpra_record(record: dict, *, first_name, last_name, role) -> tuple
 
 @transaction.atomic
 def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, reg_status=None, expiry_date=None, *, expected_requested_at=None, expected_number=None):
+    from onboarding.verification.ahpra_numbers import normalize
     note = (note or "")[:255]
     Model = apps.get_model("client_profile", model_name)
     if model_name == 'PharmacyProprietor' and expected_requested_at is not None:
@@ -283,10 +284,10 @@ def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, r
         for field, value in (('ahpra_registration_type', reg_type), ('ahpra_registration_status', reg_status), ('ahpra_expiry_date', expiry_date)):
             if value is not None:
                 values[field] = value
-        current = Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at)
-        if expected_number is not None:
-            current = current.filter(ahpra_number=expected_number)
-        return current.update(**values)
+        current = Model.objects.select_for_update().filter(pk=object_pk, ahpra_requested_at=expected_requested_at).first()
+        if current is None or (expected_number is not None and normalize(current.ahpra_number) != normalize(expected_number)):
+            return
+        return Model.objects.filter(pk=current.pk, ahpra_requested_at=expected_requested_at).update(**values)
     try:
         obj = Model.objects.select_for_update().get(pk=object_pk)
     except Model.DoesNotExist:
@@ -295,7 +296,6 @@ def _update_ahpra_fields(model_name, object_pk, verified, note, reg_type=None, r
     from onboarding.services.account_access import profile_accepts_verification
     if not profile_accepts_verification(obj):
         return
-    from onboarding.verification.ahpra_numbers import normalize
     # The response belongs to the registration requested, including after a
     # wait behind a number correction. A queued result cannot verify its replacement.
     if expected_number is not None and normalize(obj.ahpra_number) != normalize(expected_number):

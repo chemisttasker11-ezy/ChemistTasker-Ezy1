@@ -311,7 +311,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     # no authority over the new row, even if the registration number is reused.
     expected_requested_at = kwargs.get('expected_requested_at')
     if model_name == 'PharmacyProprietor' and (not expected_requested_at or not Model.objects.filter(
-            pk=object_pk, ahpra_number=ahpra_number, ahpra_requested_at=expected_requested_at).exists()):
+            pk=object_pk, ahpra_requested_at=expected_requested_at).exists()):
         return
     def store_result(*args, **values):
         return _update_ahpra_fields(*args, **values,
@@ -359,7 +359,7 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     if model_name == 'PharmacyProprietor':
         # A newer recheck can finish between the initial task guard and this
         # clear. An old job must not erase that newer result before its lookup.
-        if not Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at, ahpra_number=ahpra_number).update(
+        if not Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at, ahpra_number=obj.ahpra_number).update(
                 **{field: getattr(obj, field) for field in clear_fields}):
             return
     else:
