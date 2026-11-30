@@ -19,6 +19,7 @@ import {
 } from '@/features/parity/ParityUI';
 import { errorMessage, replaceUnderscore } from '@/features/parity/utils';
 import { LeaveCoverActions } from '@/features/workforce/LeaveCoverActions';
+import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 
 const localTime = (value: string, zone?: string) => `${new Date(value).toLocaleString(undefined, { timeZone: zone || 'UTC' })} (${zone || 'UTC'})`;
 
@@ -209,6 +210,7 @@ function ManagerLeaveScoped({
               status={replaceUnderscore(row.status || '')}
             />
             {row.note ? <Text variant="bodySmall">{row.note}</Text> : null}
+            {row.status === 'APPROVED' ? <LeavePayTreatment value={row.pay_treatment} /> : null}
             {row.staffing_decisions?.some((choice: LeaveStaffingChoice) => choice.action === 'NEEDS_COVER') ? <InfoNote title="Cover required">Review the affected shifts in the roster before arranging a replacement.</InfoNote> : null}
             <LeaveCoverActions row={row} onSaved={load} />
             {String(row.status || '').toUpperCase() === 'PENDING' ? (
@@ -231,6 +233,7 @@ function ManagerLeaveScoped({
                 ? 'Choose what happens to each affected shift. Original assignments remain marked as leave for timesheets and payroll. Marking cover does not book a replacement.'
                 : 'A rejection reason is required so the worker has a clear audit trail.'}
             </Text>
+            {decision === 'APPROVED' ? <Text variant="bodySmall">Approval saves the leave pay classification from the applicable employment terms. Leave amounts and balances still need review in your payroll process.</Text> : null}
             {decision === 'APPROVED' ? (decisionRow?.affected_assignments || []).map((row: LeaveAffectedAssignment) => (
               <View key={row.assignment_id} style={{ marginTop: 14, gap: 8 }}>
                 <Text>{localTime(row.start_at, row.timezone)} – {localTime(row.end_at, row.timezone)}</Text>

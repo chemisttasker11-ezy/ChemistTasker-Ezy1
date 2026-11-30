@@ -3,6 +3,7 @@
 // invoice and rating after it). The pharmacy details dialog is shared by both.
 import { BookingChanges } from './BookingChanges';
 import { BookingAgreements } from './BookingAgreements';
+import { BookingNotes } from '../../../features/booking-notes/BookingNotes';
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Pagination, Rating, Skeleton, Stack, Typography } from "@mui/material";
 import { Building2, CalendarCheck, Clock, FileText, History, MapPin, Receipt, Star, Store } from "lucide-react";
@@ -131,7 +132,7 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
               sx={{ px: { xs: 2, md: 3 }, py: 1.25, borderTop: "1px solid var(--ct-border-color)", bgcolor: "var(--ct-subtle-bg)" }}>
               <Pill tone={mode === "history" ? "neutral" : "green"} icon={mode === "history" ? <History /> : <CalendarCheck />}
                 label={`${mode === "history" ? "Worked" : "Confirmed"} · ${slots.length} ${slots.length === 1 ? "date" : "dates"}`} />
-              <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap"><BookingAgreements shiftId={shift.id} />{actions(shift)}</Stack>
+              <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap"><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly />{actions(shift)}</Stack>
             </Stack>
           </Box>
         );

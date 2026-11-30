@@ -5,7 +5,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [('client_profile', '0107_offer_requirement_revisions')]
+    dependencies = [('client_profile', '0110_merge_post_lifecycle_booking_notes')]
     operations = [migrations.CreateModel(
         name='ExplorerUpgradeConsent',
         fields=[

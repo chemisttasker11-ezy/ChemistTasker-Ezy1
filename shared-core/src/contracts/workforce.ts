@@ -170,7 +170,7 @@ export interface WorkforceTimesheetDetail extends WorkforceTimesheetRow {
     period: { id: number; start_date: string; end_date: string; timezone: string };
     employment_engagements: WorkforceTimesheetEmploymentEngagement[];
     days: WorkforceTimesheetDay[];
-    leave: unknown[];
+    leave: WorkforceTimesheetLeave[];
     totals: Record<string, number | null>;
   } | null;
   checks: WorkforceTimesheetCheck[];
@@ -339,12 +339,49 @@ export interface WorkforceLeave {
   timezone?: string;
   affected_assignments?: LeaveAffectedAssignment[];
   staffing_decisions?: LeaveStaffingChoice[];
+  pay_treatment?: WorkforceLeavePayTreatment;
   leave_type: WorkforceLeaveType;
   start_at: string;
   end_at: string;
   status: string;
   note?: string;
   [key: string]: unknown;
+}
+
+export type WorkforceLeavePayClassification = 'PAID' | 'UNPAID' | 'UNKNOWN' | 'MIXED';
+
+export interface WorkforceLeavePayTreatment {
+  version: number | null;
+  policy?: string;
+  classification: WorkforceLeavePayClassification;
+  timezone?: string;
+  captured_at?: string;
+  reason?: string;
+  explanation?: string;
+  intervals: Array<{
+    start_at: string;
+    end_at: string;
+    classification: WorkforceLeavePayClassification;
+    reason: string;
+    employment_evidence?: Array<{
+      source: string;
+      engagement_id?: string | null;
+      membership_id?: number | null;
+      employment_type: string;
+      effective_from: string;
+      effective_to: string | null;
+    }>;
+  }>;
+}
+
+export interface WorkforceTimesheetLeave {
+  id: number;
+  leave_type: WorkforceLeaveType;
+  start_at: string;
+  end_at: string;
+  minutes: number;
+  note?: string;
+  pay_treatment?: WorkforceLeavePayTreatment;
 }
 
 export type WorkforceMyHoursRow = WorkforceTimesheetRow & {

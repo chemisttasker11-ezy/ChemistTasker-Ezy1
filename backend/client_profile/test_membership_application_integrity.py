@@ -484,7 +484,9 @@ class ExternalShiftSettlementRoutingTests(TestCase):
         )
         # Exercise settlement routing of an existing frozen occurrence, not
         # open-occurrence eligibility against today's clock.
+        # This routing-only fixture has no persisted offer or requirement revision.
         offer = SimpleNamespace(
+            pk=None,
             status="ACCEPTED",
             slot_id=slot.id,
             slot=slot,

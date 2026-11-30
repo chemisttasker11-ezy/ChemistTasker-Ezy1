@@ -54,6 +54,8 @@ class ActiveShiftViewSet(BaseShiftViewSet):
     def _has_open_active_occurrence(shift, *, now, today):
         now = now.astimezone(get_pharmacy_timezone(shift.pharmacy))
         today = now.date()
+        if shift.withdrawn_at is not None:
+            return True
         if shift.employment_type in ['FULL_TIME', 'PART_TIME'] and not shift.slots.exists():
             return True
 
@@ -103,6 +105,7 @@ class ActiveShiftViewSet(BaseShiftViewSet):
                 _matching_shift_slot_exists(now=now, today=today, state='active')
             ),
         ).filter(
+            Q(withdrawn_at__isnull=False) |
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |
             Q(slots__is_recurring=True, slots__recurring_end_date__gte=today) |
             Q(has_active_slot=True)

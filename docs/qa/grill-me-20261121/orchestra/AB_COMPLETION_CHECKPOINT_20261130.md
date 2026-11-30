@@ -1,4 +1,4 @@
-> Historical checkpoint: see [Continuation checkpoint 04](CONTINUATION_CHECKPOINT_04_20261130.md) and [owner-answer delta](OWNER_TRACE_DELTA_20261130.md) for the current integration and remaining work. The original evidence below is retained.
+> Historical checkpoint: see [Continuation checkpoint 05](CONTINUATION_CHECKPOINT_05_20261130.md) and [owner-answer delta](OWNER_TRACE_DELTA_20261130.md) for the current integration and remaining work. The original evidence below is retained.
 
 # A+B continuation checkpoint — 30 November 2026
 

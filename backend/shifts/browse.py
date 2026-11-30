@@ -518,6 +518,7 @@ class PublicJobBoardView(generics.ListAPIView):
             visibility='PLATFORM',
             dedicated_user__isnull=True,
             public_hidden_at__isnull=True,
+            withdrawn_at__isnull=True,
         ).exclude(slots__unpublished_at__isnull=False)
 
         org_param = self.request.query_params.get("organization")

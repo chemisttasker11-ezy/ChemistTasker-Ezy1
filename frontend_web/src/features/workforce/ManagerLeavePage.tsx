@@ -4,6 +4,7 @@ import { fetchPharmaciesService, type LeaveStaffingChoice, type WorkforceLeave }
 import { useAuth } from '../../contexts/AuthContext';
 import { decideWorkforceLeave, listWorkforceLeave } from './api';
 import LeaveCoverActions from './LeaveCoverActions';
+import LeavePayTreatment from './LeavePayTreatment';
 
 const message = (error: any, fallback: string) => {
   const status = error?.response?.status;
@@ -110,9 +111,10 @@ function LeaveRequests({ pharmacyId, status }: { pharmacyId: number; status: str
     {rows.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 2, borderRadius: 3 }}><Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
       <Box flex={1}><Typography fontWeight={900}>{String(row.worker_name || 'Worker')}</Typography><Typography variant="body2">{row.leave_type} · {localTime(row.start_at, row.timezone)} – {localTime(row.end_at, row.timezone)}</Typography>{row.note && <Typography variant="body2" color="text.secondary">{row.note}</Typography>}{row.staffing_decisions?.some(choice => choice.action === 'NEEDS_COVER') && <Alert severity="warning">Cover required. Review the affected shifts in the roster before arranging a replacement.</Alert>}</Box>
       <Chip label={row.status} />{row.status === 'PENDING' && <Stack direction="row" spacing={1}><Button disabled={busy || loading} color="error" onClick={() => open(row, 'REJECTED')}>Reject</Button><Button disabled={busy || loading} variant="contained" onClick={() => open(row, 'APPROVED')}>Review approval</Button></Stack>}
-    </Stack><LeaveCoverActions row={row} onSaved={load} /></Paper>)}
+    </Stack>{row.status === 'APPROVED' && <LeavePayTreatment value={row.pay_treatment} />}<LeaveCoverActions row={row} onSaved={load} /></Paper>)}
     <Dialog open={!!selected} onClose={() => !busy && setSelected(null)} maxWidth="sm" fullWidth><DialogTitle>{decision === 'APPROVED' ? 'Approve leave and review staffing' : 'Reject leave'}</DialogTitle><DialogContent dividers><Stack spacing={2}>
       {decision === 'APPROVED' && <Alert severity="info">Original assignments remain marked as leave for timesheets and payroll. Marking a shift for cover does not book a replacement.</Alert>}
+      {decision === 'APPROVED' && <Typography variant="body2">Approval saves the leave pay classification from the applicable employment terms. Leave amounts and balances still need review in your payroll process.</Typography>}
       {decision === 'APPROVED' && (selected?.affected_assignments || []).map(row => <FormControl key={row.assignment_id} fullWidth required><InputLabel id={`staffing-${row.assignment_id}`}>Shift on {new Date(row.start_at).toLocaleDateString(undefined, { timeZone: row.timezone || 'UTC' })}</InputLabel><Select labelId={`staffing-${row.assignment_id}`} label={`Shift on ${new Date(row.start_at).toLocaleDateString(undefined, { timeZone: row.timezone || 'UTC' })}`} disabled={busy} value={choices[row.assignment_id] || ''} onChange={e => setChoices(current => ({ ...current, [row.assignment_id]: e.target.value as LeaveStaffingChoice['action'] }))}><MenuItem value="KEEP">Keep marked as leave — no cover requested</MenuItem>{row.can_request_cover && <MenuItem value="NEEDS_COVER">Mark as needing cover</MenuItem>}</Select><Typography variant="caption">{localTime(row.start_at, row.timezone)} – {localTime(row.end_at, row.timezone)}</Typography></FormControl>)}
       {decision === 'APPROVED' && !selected?.affected_assignments?.length && <Typography>No existing roster shifts overlap this leave.</Typography>}
       <TextField label={decision === 'APPROVED' ? 'Manager note (optional)' : 'Rejection reason'} multiline minRows={2} disabled={busy} value={note} onChange={e => setNote(e.target.value)} />

@@ -15,6 +15,6 @@ def release_cancelled_checkout(sender, shift_id, offer_id, **kwargs):
 
 
 @receiver(pending_intent_closure_allowed)
-def pending_intent_is_unowned_by_payment(sender, shift, offer_ids, **kwargs):
+def pending_intent_is_unowned_by_payment(sender, shift, offer_ids, whole_post=False, **kwargs):
     from billing.checkout_reservations import pending_intent_payment_is_clear
-    return pending_intent_payment_is_clear(shift, offer_ids)
+    return pending_intent_payment_is_clear(shift, offer_ids, whole_post=whole_post)

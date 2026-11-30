@@ -102,6 +102,7 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
       if (id === 'react-native-paper-dates') return { DatePickerInput: 'DatePickerInput', TimePickerModal: 'TimePickerModal' };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 1, email: 'worker@test.com' } }) };
       if (id === '@/roles/shared/forms/useUnsavedChangesGuard') return { useUnsavedChangesGuard: () => ({}) };
+      if (id === '@/features/workforce/LeavePayTreatment') return { default: 'LeavePayTreatment', __esModule: true };
       if (id === '@chemisttasker/shared-core') return {
         leaveRequestMemberships: m => m || [{ id: 10, pharmacy_name: 'Pharmacy 10' }],
         workforce: workforceMock,
@@ -193,6 +194,7 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
     deleteWorkerShiftRequestService: async () => {},
     claimShiftService: async () => {},
     WORKFORCE_LEAVE_TYPE_OPTIONS: [{ value: 'ANNUAL', label: 'Annual' }],
+    workerRequestTimingState: require('./m4-notification-harness.cjs').load('../shared-core/src/domains/roster/workerRequestTiming.ts', {}).workerRequestTimingState,
   };
 
   const harness = createHarness();
@@ -219,6 +221,8 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
         startOfWeek: () => '2026-11-02',
       };
       if (id === '@/features/parity/PublishedRosterNotice') return { PublishedRosterNotice: () => null };
+      if (id === '@/features/workforce/PharmacyUnavailability') return { PharmacyUnavailability: 'PharmacyUnavailability' };
+      if (id === '@/features/workforce/TeamCover') return { TeamCover: 'TeamCover' };
       if (id === '@/features/parity/ParityUI') return {
         ActionButtons: 'ActionButtons', ChoiceChips: 'ChoiceChips', DataRow: 'DataRow', EmptyState: 'EmptyState', Field: 'Field', InfoNote: 'InfoNote', MetricGrid: 'MetricGrid', ParityPage: 'ParityPage', Section: 'Section',
       };
@@ -393,6 +397,7 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       if (id === '@chemisttasker/shared-core') return { workforce: workforceMock };
       if (id === '@/features/parity/utils') return { errorMessage: e => e.message, replaceUnderscore: s => s };
       if (id === '@/features/workforce/LeaveCoverActions') return { LeaveCoverActions: 'LeaveCoverActions' };
+      if (id === '@/features/workforce/LeavePayTreatment') return { default: 'LeavePayTreatment', __esModule: true };
       if (id === '@/features/parity/ParityUI') return Object.fromEntries(['ActionButtons', 'ChoiceChips', 'DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'PharmacyRequired', 'Section'].map(s => [s, s]));
       throw new Error(`Unmocked dependency ${id}`);
     },

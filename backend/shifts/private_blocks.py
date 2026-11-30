@@ -12,6 +12,10 @@ from shifts.private_block_port import private_block_policy
 
 
 def filter_shift_opportunities(queryset, user, *, preserve_existing=False, preserve_assignment_history=False):
+    open_post = Q(withdrawn_at__isnull=True)
+    if preserve_existing and getattr(user, 'is_authenticated', False):
+        open_post |= Q(pharmacy__in=managed_pharmacies(user))
+    queryset = queryset.filter(open_post)
     if not getattr(user, 'is_authenticated', False):
         return queryset
     allowed = (~Q(pharmacy_id__in=private_block_policy().blocked_pharmacy_ids(user))
@@ -27,6 +31,8 @@ def filter_shift_opportunities(queryset, user, *, preserve_existing=False, prese
 
 
 def require_new_work_allowed(shift, worker):
+    if getattr(shift, 'withdrawn_at', None) is not None:
+        raise NotFound('This shift is unavailable.')
     if (not shift.is_roster_container and shift.visibility != 'FULL_PART_TIME'
             and private_block_policy().is_worker_blocked(shift.pharmacy_id, worker.pk)):
         # Do not disclose a pharmacy's private preference to the worker.

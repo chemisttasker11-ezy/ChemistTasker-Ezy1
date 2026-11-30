@@ -13,6 +13,9 @@ export function marketplaceAlertPath(actionUrl: unknown, payload?: Record<string
 
 /** Account notices are read again from the authenticated inbox before navigation. */
 export function verifiedAccountAlertPath(actionUrl: unknown, payload?: Record<string, unknown> | null): string | null | undefined {
+  if (String(payload?.kind).startsWith('booking_note_')) {
+    return payload?.kind === 'booking_note_added' && actionUrl === '/dashboard/alerts' ? actionUrl : null;
+  }
   if (String(payload?.kind).startsWith('offer_requirements_')) {
     const match = typeof actionUrl === 'string' && /^\/dashboard\/offer-requirements\/([1-9]\d*)$/.exec(actionUrl);
     return payload?.kind === 'offer_requirements_changed' && match && Number.isSafeInteger(Number(match[1]))
@@ -22,6 +25,11 @@ export function verifiedAccountAlertPath(actionUrl: unknown, payload?: Record<st
     const path = payload?.kind === 'timesheet_correction_requested' ? '/dashboard/workforce/timesheets' : '/dashboard/my-hours';
     const match = typeof actionUrl === 'string' ? actionUrl.match(/^(.+)\?timesheet=([1-9]\d*)$/) : null;
     return match && actionUrl === `${path}?timesheet=${match[2]}` && Number.isSafeInteger(Number(match[2])) ? actionUrl as string : null;
+  }
+  const postKind = String(payload?.kind);
+  if (postKind.startsWith('shift_post_') || postKind === 'shift_interest_withdrawn') {
+    return ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn'].includes(postKind)
+      && actionUrl === '/dashboard/alerts' ? actionUrl : null;
   }
   if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? actionUrl : null;
   if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? actionUrl : null;
@@ -33,4 +41,4 @@ export function verifiedAccountAlertPath(actionUrl: unknown, payload?: Record<st
 }
 
 export const verifiedAccountAlertFamily = (payload?: Record<string, unknown> | null): string =>
-  ['offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';

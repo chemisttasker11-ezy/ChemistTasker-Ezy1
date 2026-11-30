@@ -18,6 +18,10 @@ from notifications.content_port import CONTENT_KINDS, resolve_alert_content
 
 # kind: (category, mandatory, title)
 CATALOGUE = {
+    'shift_post_withdrawn': ('offers', False, 'A shift post was withdrawn'),
+    'shift_post_reopened': ('offers', False, 'A shift post is open again'),
+    'shift_interest_withdrawn': ('offers', False, 'An application was withdrawn'),
+    'booking_note_added': ('offers', False, 'A note was added to your booked shift'),
     'platform_payment_recorded': ('money', True, 'A platform payment was recorded'),
     'platform_refund_recorded': ('money', True, 'A platform refund was recorded'),
     'subscription_payment_recorded': ('money', True, 'A subscription invoice was recorded paid'),
@@ -206,7 +210,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
+        if event.kind in ('booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

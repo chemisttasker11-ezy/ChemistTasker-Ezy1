@@ -83,6 +83,38 @@ test('Vite offer requirements navigation waits for the persisted current-account
   assert.deepEqual(h.routes, ['/dashboard/offer-requirements/18']); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 1); h.unmount();
 });
 
+test('booking-note receipts allow only the exact private inbox destination and retain their event family', () => {
+  const data = { kind: 'booking_note_added', shift_id: 4 };
+  assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/alerts', data), '/dashboard/alerts');
+  assert.equal(marketplace.verifiedAccountAlertFamily(data), 'booking_note_added');
+  for (const action of ['/dashboard/alerts?shift_id=4', '/dashboard/alerts/', '/dashboard/alerts#note',
+    '/dashboard/shifts/4', 'https://chemisttasker.com.au/dashboard/alerts', '//evil.test', '/dashboard/alerts\n']) {
+    assert.equal(marketplace.verifiedAccountAlertPath(action, data), null, action);
+  }
+  assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/alerts', { kind: 'booking_note_future' }), null);
+});
+
+test('Vite booking notes open only after the exact current-account persisted receipt is read', async () => {
+  const record = row('/dashboard/alerts', { payload: { kind: 'booking_note_added', shift_id: 4 } });
+  const h = mount(record); h.open(await h.render())();
+  assert.equal(h.requests.length, 1); assert.deepEqual(h.routes, []);
+  h.requests[0].resolve(record); await h.engine.flush();
+  assert.deepEqual(h.routes, ['/dashboard/alerts']); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 1); h.unmount();
+});
+
+test('Vite booking-note navigation rejects revoked scope, foreign receipt, changed kind and late account/session replacement', async () => {
+  const record = row('/dashboard/alerts', { payload: { kind: 'booking_note_added', shift_id: 4 } });
+  for (const control of ['revoked', 'wrong family', 'wrong id', 'logout', 'account']) {
+    const h = mount(record); h.open(await h.render())();
+    if (control === 'logout') h.scope.session++;
+    if (control === 'account') { h.scope.user = { id: 55, role: 'PHARMACIST' }; await h.render(); }
+    if (control === 'revoked') h.requests[0].reject(Object.assign(new Error('Revoked'), { status: 404 }));
+    else h.requests[0].resolve(control === 'wrong family' ? row('/dashboard/alerts', { payload: { kind: 'platform_payment_recorded' } })
+      : control === 'wrong id' ? { ...record, id: 902 } : record);
+    await h.engine.flush(); assert.deepEqual(h.routes, []); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 0); h.unmount();
+  }
+});
+
 test('Vite offer requirements ignore revoked receipts, wrong families and a late session change', async () => {
   const record = row('/dashboard/offer-requirements/18', { payload: { kind: 'offer_requirements_changed', offer_id: 18 } });
   for (const control of ['revoked', 'wrong family', 'logout', 'account']) {
@@ -93,6 +125,35 @@ test('Vite offer requirements ignore revoked receipts, wrong families and a late
     else h.requests[0].resolve(control === 'wrong family' ? row() : record);
     await h.engine.flush(); assert.deepEqual(h.routes, []); assert.deepEqual(h.documents, []); assert.equal(h.reads.length, 0); h.unmount();
   }
+});
+
+for (const kind of ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn']) {
+  test(`Vite ${kind} requires the current persisted private inbox receipt`, async () => {
+    const payload = { kind }, record = row('/dashboard/alerts', { payload });
+    assert.equal(marketplace.verifiedAccountAlertFamily(payload), kind);
+    for (const bad of ['/dashboard/alerts?offer=18', '/dashboard/pharmacist/shifts/18', 'https://chemisttasker.com.au/dashboard/alerts']) {
+      assert.equal(marketplace.verifiedAccountAlertPath(bad, payload), null);
+    }
+    const h = mount(record); h.open(await h.render())();
+    assert.equal(h.requests.length, 1); assert.deepEqual(h.routes, []);
+    h.requests[0].resolve(record); await h.engine.flush();
+    assert.deepEqual(h.routes, ['/dashboard/alerts']); assert.deepEqual(h.documents, []); h.unmount();
+  });
+  test(`Vite ${kind} rejects revoked or late account receipt results`, async () => {
+    const record = row('/dashboard/alerts', { payload: { kind } });
+    for (const transition of ['revoked', 'wrong family', 'logout', 'account']) {
+      const h = mount(record); h.open(await h.render())();
+      if (transition === 'logout') h.scope.session++;
+      if (transition === 'account') { h.scope.user = { id: 55, role: 'PHARMACIST' }; await h.render(); }
+      if (transition === 'revoked') h.requests[0].reject(Object.assign(new Error('No longer current'), { status: 404 }));
+      else h.requests[0].resolve(transition === 'wrong family' ? row() : record);
+      await h.engine.flush(); assert.deepEqual(h.routes, []); assert.equal(h.reads.length, 0); h.unmount();
+    }
+  });
+}
+
+test('unknown Vite post lifecycle kinds remain quarantined from legacy alert paths', () => {
+  assert.equal(marketplace.verifiedAccountAlertPath('/dashboard/alerts', { kind: 'shift_post_future' }), null);
 });
 
 test('actual Vite Alerts page verifies the persisted record before opening its authoritative Next destination', async () => {

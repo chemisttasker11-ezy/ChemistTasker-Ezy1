@@ -8,15 +8,15 @@ from collections.abc import Callable
 
 
 _policies: dict[str, Callable] = {}
-GUARDED_KINDS = frozenset({'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'availability_review_due', 'shift_completion_review_due', 'hub_tag', 'chat_report_created', 'chat_report_assigned',
+GUARDED_KINDS = frozenset({'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'availability_review_due', 'shift_completion_review_due', 'hub_tag', 'chat_report_created', 'chat_report_assigned',
                            'subscription_payment_failed', 'subscription_grace_ended', 'offer_withdrawn',
                            'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
                            'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'})
 # These receipts are re-authorized for inbox reads, WebSocket delivery and push,
 # as well as email. The owning domain never imports the notification transport.
-CURRENT_ACCESS_KINDS = frozenset({'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'availability_review_due', 'shift_completion_review_due', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
+CURRENT_ACCESS_KINDS = frozenset({'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'availability_review_due', 'shift_completion_review_due', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
                            'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'})
-GUARDED_EMAIL_TEMPLATES = frozenset({'emails/shift_posted.html', 'emails/shift_availability_match.html'})
+GUARDED_EMAIL_TEMPLATES = frozenset({'emails/shift_posted.html', 'emails/shift_availability_match.html', 'emails/shift_updated.html'})
 _email_policies: dict[str, Callable] = {}
 
 
@@ -43,7 +43,8 @@ def authorize_email_delivery(*, template_name, recipient_list, context, cc=None)
     """Authorize the existing templated-email worker immediately before SMTP.
 
     Template selection also catches old queue payloads without new scope data.
-    Other messages, including existing-booking alerts, keep their current path.
+    The edit-notice policy only checks the post lifecycle; existing booking
+    recipients retain their current path. Other messages are unaffected.
     """
     if template_name not in GUARDED_EMAIL_TEMPLATES:
         return True

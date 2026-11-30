@@ -35,8 +35,9 @@ from shifts import talent_availability
 from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import offer_requirements
+from shifts import booking_notes, booking_note_alerts
 from shifts import unfilled_reminders
-from shifts import clashing_intents
+from shifts import clashing_intents, post_lifecycle_alerts
 from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
@@ -62,6 +63,10 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    booking_notes.booking_note_notice.connect(receive_current_recipient_alert,
+        dispatch_uid='notifications.booking_note_added', weak=False)
+    configure_alert_content(booking_notes.KIND, _live(booking_note_alerts, 'booking_note_content'))
+    configure_alert_delivery_policy(booking_notes.KIND, _live(booking_note_alerts, 'authorize_booking_note'))
     correction_notices.correction_notice.connect(receive_current_recipient_alert,
         dispatch_uid='notifications.timesheet_correction', weak=False)
     for kind in correction_notices.KINDS:
@@ -76,6 +81,9 @@ def configure_foundation_services():
         dispatch_uid='notifications.offer_requirements_alert', weak=False)
     configure_alert_content(offer_requirements.KIND, _live(offer_requirements, 'requirement_alert_content'))
     configure_alert_delivery_policy(offer_requirements.KIND, _live(offer_requirements, 'authorize_requirement_alert'))
+    for kind in post_lifecycle_alerts.KINDS:
+        configure_alert_content(kind, _live(post_lifecycle_alerts, 'posting_alert_content'))
+        configure_alert_delivery_policy(kind, _live(post_lifecycle_alerts, 'authorize_posting_alert'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),
@@ -135,6 +143,7 @@ def configure_foundation_services():
     configure_alert_delivery_policy('subscription_grace_ended', _live(subscription_grace, 'authorize_renewal_alert'))
     for template_name in ('emails/shift_posted.html', 'emails/shift_availability_match.html'):
         configure_email_delivery_policy(template_name, _live(opportunity_delivery, 'authorize_opportunity_email'))
+    configure_email_delivery_policy('emails/shift_updated.html', _live(opportunity_delivery, 'authorize_shift_update_email'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )

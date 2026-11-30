@@ -97,6 +97,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     leave_minutes = 0
     leave_rows = []
     counted_leave_intervals = []
+    from workforce.leave_pay_treatment import projected_leave_pay_treatment
     for leave in modern_leave:
         requested_start = max(leave.start_at, start_bound)
         requested_end = min(leave.end_at, end_bound)
@@ -112,13 +113,17 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
             segments.append({
                 "segment_type": "LEAVE", "started_at": s, "ended_at": e, "minutes": mins,
                 "source_type": "WORKFORCE_LEAVE", "source_id": str(leave.pk),
-                "metadata": {"leave_type": leave.leave_type, "assignment_id": roster["assignment_id"]},
+                "metadata": {"leave_type": leave.leave_type, "assignment_id": roster["assignment_id"],
+                             **({'pay_treatment': projected_leave_pay_treatment(leave, s, e, roster=roster)}
+                                if leave.pay_treatment_snapshot else {})},
             })
         leave_rows.append({
             "id": leave.pk, "leave_type": leave.leave_type,
             "start_at": requested_start.isoformat(), "end_at": requested_end.isoformat(),
             "minutes": scheduled_minutes,
             "note": "Approved leave minutes count only overlap with published rostered work in this non-payroll phase.",
+            **({'pay_treatment': projected_leave_pay_treatment(leave, requested_start, requested_end)}
+               if leave.pay_treatment_snapshot else {}),
         })
 
     # Sum the union of scheduled leave intervals so overlapping records cannot
