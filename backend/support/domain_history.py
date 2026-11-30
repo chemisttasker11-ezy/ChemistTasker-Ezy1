@@ -46,9 +46,12 @@ INTEGER_FIELDS = frozenset({
 STATE_FIELDS = frozenset({"state", "status", "role", "check_status", "check_outcome",
                           "verification_method", "ahpra_state", "decision", "document", "currency"})
 AUTHORITY_REFERENCE_FIELDS = frozenset({"grant_holder_reference", "organization_reference"})
+FOUNDATION_REFERENCE_FIELDS = frozenset({"owner_reference"})
 MAX_AUTHORITY_PHARMACIES = 1000
 
 ENUM_FIELDS = {
+    "foundation_kind": frozenset({"ORGANIZATION", "PHARMACY", "CHAIN"}),
+    "marketplace_review_state": frozenset({"UNREVIEWED", "APPROVED", "REJECTED", "REVOKED"}),
     "grant_kind": frozenset({"ORGANIZATION_MEMBERSHIP", "PHARMACY_ADMIN"}),
     "scope_kind": frozenset({"ORGANIZATION", "SELECTED_PHARMACIES", "PHARMACY"}),
     "admin_level": frozenset({"OWNER", "MANAGER", "ROSTER_MANAGER", "COMMUNICATION_MANAGER"}),
@@ -62,7 +65,7 @@ ENUM_FIELDS = {
 }
 DATE_FIELDS = frozenset({"expires_at", "scheduled_for", "cancelled_at", "response_due_at",
                          "appeal_until", "support_due_at", "resolved_at"})
-CATEGORIES = frozenset({"account", "verification", "payment", "sanction", "terms", "export", "authority"})
+CATEGORIES = frozenset({"account", "verification", "payment", "sanction", "terms", "export", "authority", "foundation"})
 
 
 def validated_reason(value):
@@ -86,6 +89,8 @@ def safe_snapshot(value):
         )
         if key in AUTHORITY_REFERENCE_FIELDS:
             valid = isinstance(item, str) and item.isascii() and item.isdecimal() and 0 < len(item) <= 20 and int(item) > 0
+        elif key in FOUNDATION_REFERENCE_FIELDS:
+            valid = item is None or isinstance(item, str) and item.isascii() and item.isdecimal() and 0 < len(item) <= 20 and int(item) > 0
         elif key == "pharmacy_references":
             valid = (isinstance(item, list) and len(item) <= MAX_AUTHORITY_PHARMACIES
                      and all(isinstance(ref, str) and ref.isascii() and ref.isdecimal()
@@ -132,10 +137,16 @@ def record_domain_action(*, actor, category, operation, reason_code, target_type
             or not (IDENTIFIER.fullmatch(key) or REFERENCE.fullmatch(key))):
         raise ValidationError("Administration identifiers are invalid.")
     before, after = safe_snapshot(before), safe_snapshot(after)
-    if category != "authority" and any(
+    if category not in {"authority", "foundation"} and any(
             key in snapshot for snapshot in (before, after)
-            for key in (*AUTHORITY_REFERENCE_FIELDS, "pharmacy_references", "region_scope_sha256")):
-        raise ValidationError("Authority references require a scoped authority event.")
+            for key in (*AUTHORITY_REFERENCE_FIELDS, *FOUNDATION_REFERENCE_FIELDS, "pharmacy_references", "region_scope_sha256")):
+        raise ValidationError("Ownership and authority references require a scoped event.")
+    if category != "foundation" and any(key in snapshot for snapshot in (before, after)
+            for key in ("foundation_kind", "owner_reference", "marketplace_review_state")):
+        raise ValidationError("Foundation facts require a scoped foundation event.")
+    if category == "foundation" and any(key in snapshot for snapshot in (before, after)
+            for key in ("grant_kind", "grant_holder_reference", "region_scope_sha256")):
+        raise ValidationError("Foundation facts cannot represent an administration grant.")
     facts = dict(actor_reference=actor_reference, category=category, operation=operation,
                  reason_code=validated_reason(reason_code), target_type=target_type,
                  target_reference=target_reference, subject_references=subjects,
@@ -161,8 +172,19 @@ def public_action(row, *, subject_reference=None):
                 return {}
             return {key: value for key, value in snapshot.items() if key != "grant_holder_reference"}
         before, after = own_scope(before), own_scope(after)
+    elif row.category == "foundation":
+        subject = str(subject_reference) if subject_reference is not None else None
+        if subject is None or subject not in row.subject_references:
+            raise ValidationError("Choose an affected owner for this foundation history.")
+        def own_foundation(snapshot):
+            if snapshot.get("owner_reference") != subject:
+                return {}
+            return {key: value for key, value in snapshot.items() if key != "owner_reference"}
+        before, after = own_foundation(before), own_foundation(after)
     reference = row.event_key if REFERENCE.fullmatch(row.event_key) else str(row.pk)
+    actor = ("pharmacy_owner" if row.category == "foundation" and row.operation in {"claim_accept", "claim_reject"}
+             else "platform_support")
     return {"reference": reference, "occurred_at": row.occurred_at.isoformat(),
-            "actor": "platform_support", "operation": row.operation,
+            "actor": actor, "operation": row.operation,
             "reason_code": row.reason_code, "before": before, "after": after,
             "changed_fields": row.changed_fields}

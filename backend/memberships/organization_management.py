@@ -26,6 +26,7 @@ from memberships.serializers import (
 )
 from notifications.models import Notification
 from organizations.access import pharmacies_user_admins
+from organizations.identity_reads import lock_admin_foundations
 from organizations.models import Pharmacy, PharmacyAdmin
 from users.models import OrganizationMembership, User
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
@@ -203,6 +204,15 @@ def create_admin(self, request, *args, async_task, **kwargs):
 
     user_created = False
     with transaction.atomic():
+        # A new membership/admin reference takes a Pharmacy FK lock at commit.
+        # Take the same parent frontier as foundation support before Users so
+        # concurrent ownership edits cannot reverse that wait order.
+        lock_admin_foundations([], [pharmacy.pk])
+        current_pharmacy = Pharmacy.objects.select_related('owner__user').get(pk=pharmacy.pk)
+        if (current_pharmacy.owner_id, current_pharmacy.organization_id) != (pharmacy.owner_id, pharmacy.organization_id):
+            return Response({'detail': 'The pharmacy ownership changed. Reload before inviting an administrator.'},
+                            status=status.HTTP_409_CONFLICT)
+        pharmacy = current_pharmacy
         locked = lock_authority_users([request.user.pk, user.pk if user else None])
         request.user = current_authority_actor(locked, request.user)
         if user:
@@ -328,6 +338,27 @@ def validate_admin_membership(assignment):
         raise DjangoValidationError({"membership": "The membership must belong to this account and pharmacy."})
     if assignment.is_active and (member.status != Membership.Status.ACCEPTED or not member.is_active):
         raise DjangoValidationError({"membership": "Pending or inactive membership cannot authorize active access."})
+
+
+def validate_foundation_owner_change(current, proposed):
+    """Do not manufacture a membership/grant transfer from a foundation form.
+
+    The caller holds Organization/Shift/Pharmacy and affected Users. Existing
+    consent and OWNER access must be resolved by their own lifecycle first.
+    """
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Ownership validation requires the foundation transaction.")
+    if current.owner_id == proposed.owner_id:
+        return
+    # A historical OWNER grant may already disagree with the recorded owner.
+    # Refuse it too, without taking an out-of-order unrelated User/grant lock.
+    if PharmacyAdmin.objects.filter(pharmacy=current, admin_level=PharmacyAdmin.AdminLevel.OWNER, is_active=True).exists():
+        raise DjangoValidationError("Resolve the existing OWNER administration grant through the ownership support process before changing this pharmacy's owner.")
+    if proposed.owner_id:
+        memberships = Membership.objects.select_for_update().filter(
+            pharmacy=current, user_id=proposed.owner.user_id).order_by("pk")
+        if any(row.status != Membership.Status.ACCEPTED or not row.is_active for row in memberships):
+            raise DjangoValidationError("Resolve the proposed owner's pending or inactive membership before changing ownership. This form does not accept or reactivate invitations.")
 
 
 def deactivate_admin_assignment(assignment):

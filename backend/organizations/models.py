@@ -488,7 +488,7 @@ class Chain(models.Model):
         'OwnerOnboarding',
         on_delete=models.CASCADE,
         related_name='chains',
-        limit_choices_to={'role': 'OWNER'},
+        limit_choices_to={'user__role': 'OWNER'},
         null=True,
         blank=True
     )

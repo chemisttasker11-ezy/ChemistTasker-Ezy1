@@ -2,27 +2,23 @@
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
-from django.db import transaction
-from organizations.feature_port import pharmacy_features
+from organizations.foundation_history import FoundationHistoryAdminMixin
 from organizations.identity_reads import lock_admin_foundations
 from organizations.membership_port import membership_operations
 from support.authority_history import AuthorityHistoryAdminMixin
 from users.authority_lock import lock_authority_users
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin
-from organizations.pharmacy_profile import record_marketplace_review, validate_marketplace_review
+from organizations.pharmacy_profile import validate_marketplace_review
 
 
 @admin.register(Organization)
-class OrganizationAdmin(admin.ModelAdmin):
+class OrganizationAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
     list_display  = ['id', 'name']
     search_fields = ['name']
-    def save_model(self, request, obj, form, change):
-        obj.full_clean()  # Enforces model-level validation (e.g. PHARMACIST only)
-        super().save_model(request, obj, form, change)
 
 
 @admin.register(Chain)
-class ChainAdmin(admin.ModelAdmin):
+class ChainAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
     list_display = (
         'name',
         'owner',
@@ -81,7 +77,7 @@ class PharmacyMarketplaceReviewForm(forms.ModelForm):
 
 
 @admin.register(Pharmacy)
-class PharmacyModelAdmin(admin.ModelAdmin):
+class PharmacyModelAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
     form = PharmacyMarketplaceReviewForm
     readonly_fields = ("verified", "marketplace_reviewed_by", "marketplace_reviewed_at", "proprietor_check")
     list_display = (
@@ -136,16 +132,6 @@ class PharmacyModelAdmin(admin.ModelAdmin):
                 f'confirmation: {record.confirmed_at or "pending"}; '
                 f'AHPRA: {record.ahpra_verification_note or "pending"}; '
                 f'complete: {"yes" if record.is_verified else "no"}')
-
-    @transaction.atomic
-    def save_model(self, request, obj, form, change):
-        if change:
-            pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=obj.pk)
-            pharmacy_features().preserve_pharmacy_bookings(pharmacy, form.cleaned_data)
-        if "marketplace_review_status" in form.changed_data:
-            record_marketplace_review(obj, request.user)
-        super().save_model(request, obj, form, change)
-
 
 class PharmacyAdminGrantForm(forms.ModelForm):
     class Meta:

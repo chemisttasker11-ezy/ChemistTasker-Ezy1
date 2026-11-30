@@ -15,6 +15,7 @@ def configure_organization_memberships():
         revoke_admin=organization_management.revoke_admin,
         deactivate_admin_assignment=organization_management.deactivate_admin_assignment,
         validate_admin_membership=organization_management.validate_admin_membership,
+        validate_foundation_owner_change=organization_management.validate_foundation_owner_change,
         chain_add_user=organization_management.chain_add_user,
         chain_remove_user=organization_management.chain_remove_user,
     ))
