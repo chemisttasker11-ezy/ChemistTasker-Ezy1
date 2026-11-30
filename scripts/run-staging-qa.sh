@@ -39,6 +39,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/account-lifecycle.test.mjs \
       src/features/cancellations/cancellations.test.mjs \
       src/features/cancellations/routes.test.mjs \
+      landing_next/shared/referees/referees.test.mjs \
       scripts/explorer-invitation-consent.test.mjs \
       scripts/shared-shift-audience.test.mjs \
       scripts/personal-calendar-busy.test.mjs \

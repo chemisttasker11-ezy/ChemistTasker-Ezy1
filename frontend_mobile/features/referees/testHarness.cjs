@@ -3,7 +3,8 @@
 const assert = require('node:assert/strict');
 const { createHookScheduler, load, deferred, jsx } = require('../../scripts/m4-notification-harness.cjs');
 const routes = load('utils/authReturnRoute.ts', {});
-const model = load('features/referees/model.ts', {});
+const draft = load('../shared-core/src/domains/onboarding/refereeDraft.ts', {});
+const model = load('features/referees/model.ts', { '@chemisttasker/shared-core': draft });
 const ahpra = load('../shared-core/src/domains/onboarding/ahpra.ts', {});
 const errors = load('../shared-core/src/transport/errors.ts', { '../domains/onboarding/ahpra': ahpra });
 const refereePolicy = load('../shared-core/src/domains/onboarding/referees.ts', { '../../transport/client': errors });

@@ -128,7 +128,7 @@ jobs:
         working-directory: frontend_web/landing_next
       - name: Package C account lifecycle and cancellations
         working-directory: frontend_web
-        run: node --test scripts/account-lifecycle.test.mjs src/features/cancellations/cancellations.test.mjs src/features/cancellations/routes.test.mjs
+        run: node --test scripts/account-lifecycle.test.mjs src/features/cancellations/cancellations.test.mjs src/features/cancellations/routes.test.mjs landing_next/shared/referees/referees.test.mjs
       - name: Cross-frontend auth flow tests
         run: node --test scripts/auth-flow.test.mjs scripts/legal-agreements.test.mjs
         working-directory: frontend_web

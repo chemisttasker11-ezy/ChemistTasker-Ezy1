@@ -130,3 +130,6 @@ export * from './domains/talent/personalCalendar';
 export * from './domains/shifts/cancellations';
 export * from './domains/shifts/remainingWork';
 export * from './domains/shifts/sharedHandoff';
+
+export * from './domains/onboarding/refereeDraft';
+export { refereePathToken, refereeUsesAccount } from './domains/onboarding/referees';
