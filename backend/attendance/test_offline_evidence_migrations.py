@@ -8,7 +8,6 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 from client_profile.characterization_support import make_assignment, make_owner_with_pharmacy, make_user
-from talent.models import UserAvailability
 
 
 class OfflineEvidenceMigrationTests(TransactionTestCase):
@@ -19,11 +18,13 @@ class OfflineEvidenceMigrationTests(TransactionTestCase):
                     ('attendance', '0007_unbooked_locum_cover')]
         executor.migrate(previous)
         try:
+            previous_apps = executor.loader.project_state(previous).apps
+            availability_model = previous_apps.get_model('talent', 'UserAvailability')
             user = make_user('PHARMACIST')
             owner, pharmacy = make_owner_with_pharmacy()
             day = timezone.localdate() + timedelta(days=3)
             _, _, assignment = make_assignment(pharmacy, owner, user, day)
-            row = UserAvailability.objects.create(user=user, date=day, start_time='09:00', end_time='17:00', notes='existing private availability')
+            row = availability_model.objects.create(user_id=user.pk, date=day, start_time='09:00', end_time='17:00', notes='existing private availability')
             version = row.updated_at
             executor = MigrationExecutor(connection)
             executor.migrate(leaves)
