@@ -867,6 +867,7 @@ export interface ShiftPostingStateApi {
 export interface ShiftApi {
     /** Readonly lifecycle projection; mutations use the versioned posting-state operation. */
     posting_state?: ShiftPostingStateApi;
+    management_context?: { pharmacy_id: number; persona: 'owner' | 'organization' | 'admin' } | null;
     can_apply?: boolean | null;
     published_rates_visible?: boolean;
     dedicated_user?: number | null;

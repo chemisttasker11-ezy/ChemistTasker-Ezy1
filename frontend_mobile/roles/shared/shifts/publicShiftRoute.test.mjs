@@ -13,19 +13,23 @@ function loadTs(path, imports = {}) {
     exports: result,
     URL,
     URLSearchParams,
-    require: (name) => imports[name] || {},
+    require: (name) => name in imports ? imports[name] : name.startsWith('.')
+      ? loadTs(new URL(`${name}.ts`, new URL(path, import.meta.url)), imports) : {},
   });
   return result;
 }
 
 const surface = loadTs('./shiftSurface.ts');
+const handoffPolicy = loadTs('../../../../shared-core/src/domains/shifts/sharedHandoff.ts');
 const publicRoute = loadTs('./publicShiftRoute.ts', {
   './shiftSurface': surface,
+  '@chemisttasker/shared-core': handoffPolicy,
   '@/utils/mobilePersona': {
     readPersonaSelection: async () => null,
     resolvePersonaSelection: () => ({ mode: 'staff' }),
     getAssignmentPharmacyId: (assignment) => assignment?.pharmacy_id ?? assignment?.pharmacy?.id ?? null,
     getSelectedAdminAssignment: async (user) => user?.admin_assignments?.[0] ?? null,
+    selectAdminPersona: async (user, id) => user?.admin_assignments?.find(row => row.id === id) ?? null,
   },
 });
 
@@ -186,60 +190,40 @@ test('buildReferralAuthParams preserves referral parameters and mapPublicShift n
 });
 
 
-test('resolvePublicShiftHandoffRoute: waits for hydration, checks admin assignment and capability, falls back to role', async () => {
-  const delegatedAdmin = {
-    role: 'PHARMACIST',
-    admin_assignments: [{ id: 10, pharmacy_id: 42 }],
-  };
-
-  // 1. Not-yet-hydrated: must return null without navigating
-  const unhydrated = await resolvePublicShiftHandoffRoute({
-    user: delegatedAdmin,
-    shiftId: 101,
-    isHydrated: false,
-    hasCapability: () => true,
-    resolvePersona: () => 'admin',
-    resolveAdminAssignment: () => ({ id: 10, pharmacy_id: 42 }),
-  });
-  assert.equal(unhydrated, null, 'must wait for hydration before returning route');
-
-  // 2. Hydrated delegated admin with MANAGE_ROSTER capability routes to /admin/shifts/:id
-  const adminWithCap = await resolvePublicShiftHandoffRoute({
-    user: delegatedAdmin,
-    shiftId: 101,
-    isHydrated: true,
+test('target-aware native handoff waits for hydration and selects only the exact current assignment', async () => {
+  const target = { id: 10, pharmacy_id: 42, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] };
+  const user = { role: 'PHARMACY_MANAGER', admin_assignments: [{ ...target, id: 11, pharmacy_id: 91 }, target] };
+  const selected = [];
+  const base = { user, shiftId: 101, targetPharmacyId: 42, canManageShift: true, managementPersona: 'admin',
     hasCapability: (cap, id) => cap === 'MANAGE_ROSTER' && id === 42,
-    resolvePersona: () => 'admin',
-    resolveAdminAssignment: () => ({ id: 10, pharmacy_id: 42 }),
-  });
-  assert.equal(adminWithCap, '/admin/shifts/101', 'delegated admin with MANAGE_ROSTER must route to /admin');
+    selectAdminAssignment: async (_user, id) => { selected.push(id); return target; } };
+  assert.equal(await resolvePublicShiftHandoffRoute({ ...base, isHydrated: false }), null);
+  assert.deepEqual(selected, []);
+  assert.equal(await resolvePublicShiftHandoffRoute({ ...base, isHydrated: true, selectedPharmacyId: 91 }), '/admin/shifts/101');
+  assert.deepEqual(selected, [10]);
+  assert.equal(await resolvePublicShiftHandoffRoute({ ...base, isHydrated: true, targetPharmacyId: 93 }), null);
+  assert.equal(await resolvePublicShiftHandoffRoute({ ...base, isHydrated: true, canManageShift: false }), null);
+  assert.equal(await resolvePublicShiftHandoffRoute({ ...base, isHydrated: true, hasCapability: () => false }), null);
+  assert.deepEqual(selected, [10]);
+});
 
-  // 3. Hydrated delegated admin WITHOUT MANAGE_ROSTER falls back to worker route
-  const adminWithoutCap = await resolvePublicShiftHandoffRoute({
-    user: delegatedAdmin,
-    shiftId: 101,
-    isHydrated: true,
-    hasCapability: () => false,
-    resolvePersona: () => 'admin',
-    resolveAdminAssignment: () => ({ id: 10, pharmacy_id: 42 }),
-  });
-  assert.equal(adminWithoutCap, '/pharmacist/shifts/101', 'delegated admin without MANAGE_ROSTER must fall back to /pharmacist');
+test('public native handoff preserves reader context for unrelated owners/managers and personal routes for workers', async () => {
+  for (const role of ['OWNER', 'ORG_ADMIN', 'PHARMACY_MANAGER']) {
+    assert.equal(await resolvePublicShiftHandoffRoute({ user: { role }, shiftId: 102, isHydrated: true, selectedPharmacyId: 91 }), null);
+  }
+  const owner = { role: 'OWNER', memberships: [{ role: 'OWNER', pharmacy_id: 42 }] };
+  assert.equal(await resolvePublicShiftHandoffRoute({ user: owner, shiftId: 102, isHydrated: true,
+    targetPharmacyId: 42, canManageShift: true }), '/owner/shifts/102');
+  assert.equal(await resolvePublicShiftHandoffRoute({ user: { role: 'PHARMACIST' }, shiftId: 103, isHydrated: true }), '/pharmacist/shifts/103');
+});
 
-  // 4. Hydrated owner routes to /owner/shifts/:id
-  const ownerRoute = await resolvePublicShiftHandoffRoute({
-    user: { role: 'OWNER' },
-    shiftId: 102,
-    isHydrated: true,
-    resolvePersona: () => 'owner',
-  });
-  assert.equal(ownerRoute, '/owner/shifts/102', 'owner must route to /owner');
-
-  // 5. Hydrated worker routes to /pharmacist/shifts/:id
-  const workerRoute = await resolvePublicShiftHandoffRoute({
-    user: { role: 'PHARMACIST' },
-    shiftId: 103,
-    isHydrated: true,
-    resolvePersona: () => 'pharmacist',
-  });
-  assert.equal(workerRoute, '/pharmacist/shifts/103', 'worker must route to /pharmacist');
+test('native target assignment selection cannot navigate after account scope changes', async () => {
+  let current = true, release;
+  const selection = new Promise(resolve => { release = resolve; });
+  const target = { id: 10, pharmacy_id: 42, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] };
+  const pending = resolvePublicShiftHandoffRoute({ user: { role: 'PHARMACY_MANAGER', admin_assignments: [target] }, shiftId: 8,
+    isHydrated: true, targetPharmacyId: 42, canManageShift: true, isCurrent: () => current,
+    selectAdminAssignment: () => selection });
+  current = false; release(target);
+  assert.equal(await pending, null);
 });

@@ -4,7 +4,7 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Compass, LogIn, Search, UserPlus } from 'lucide-react-native';
-import { getViewSharedShift, type Shift } from '@chemisttasker/shared-core';
+import { getViewSharedShift, sharedShiftManagementContext, type Shift } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { Button, ContentState, ScalePressable } from '@/components/ui';
@@ -104,9 +104,14 @@ export function SharedShiftLandingScreen() {
   useEffect(() => {
     let active = true;
     if (!authLoading && !workspaceLoading && user && shift?.id && loadedScope === requestScope) {
+      const management = sharedShiftManagementContext(shift);
       void resolvePublicShiftHandoffRoute({
         user,
         shiftId: shift.id,
+        targetPharmacyId: management?.pharmacyId,
+        canManageShift: Boolean(management),
+        managementPersona: management?.persona,
+        isCurrent: () => active,
         isHydrated: !workspaceLoading,
         selectedPharmacyId,
         hasCapability,
@@ -118,7 +123,7 @@ export function SharedShiftLandingScreen() {
     return () => {
       active = false;
     };
-  }, [authLoading, hasCapability, router, selectedPharmacyId, shift?.id, user, workspaceLoading, loadedScope, requestScope]);
+  }, [authLoading, hasCapability, router, selectedPharmacyId, shift, user, workspaceLoading, loadedScope, requestScope]);
 
   const authParams = { ...buildReferralAuthParams({
     referral_code: referralCode,
@@ -192,11 +197,13 @@ export function SharedShiftLandingScreen() {
         ) : null}
 
         <View style={styles.actionCard}>
-          <Text style={styles.actionHeading}>Ready to apply?</Text>
-          <Text style={styles.actionBody}>Sign in or create a ChemistTasker account to apply, submit counter-offers, and access verified roster details.</Text>
+          <Text style={styles.actionHeading}>{user ? 'Shared opportunity' : 'Ready to apply?'}</Text>
+          <Text style={styles.actionBody}>{user ? 'You can review this shared opportunity. Applications require an eligible worker account.' : 'Sign in or create a ChemistTasker account to apply, submit counter-offers, and access verified roster details.'}</Text>
           <View style={styles.buttonStack}>
-            <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => router.push({ pathname: '/register', params: authParams })} variant="primary" />
-            <Button icon={<LogIn />} label="Sign in" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="outlined" />
+            {!user && <>
+              <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => router.push({ pathname: '/register', params: authParams })} variant="primary" />
+              <Button icon={<LogIn />} label="Sign in" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="outlined" />
+            </>}
             <Button icon={<Search />} label="Browse more shifts" onPress={() => router.push({ pathname: '/shifts/public-board', params: authParams })} variant="outlined" />
           </View>
         </View>

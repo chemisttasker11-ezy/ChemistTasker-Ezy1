@@ -13,11 +13,10 @@ import {
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import dayjs from 'dayjs';
-import { getViewSharedShift, Shift } from '@chemisttasker/shared-core';
+import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout';
 import { setCanonical, setJsonLd, setPageMeta, setSocialMeta, setRobotsMeta } from '../utils/seo';
 import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
-import { resolveDashboardPath } from '../utils/dashboardPath';
 
 const formatClockTime = (value?: string | null) => {
   if (!value) return '';
@@ -248,7 +247,12 @@ const SharedShiftLandingPage: React.FC = () => {
       if (generation !== requestGeneration.current) return;
       const mappedShift = mapSharedShift(response?.data ?? response);
       setShift(mappedShift);
-      if (user && mappedShift?.id) navigate(resolveDashboardPath(user.role, `shifts/${mappedShift.id}`), { replace: true });
+      if (user && mappedShift?.id) {
+        const management = sharedShiftManagementContext(mappedShift);
+        const destination = resolveSharedShiftDestination({ user, shiftId: mappedShift.id,
+          targetPharmacyId: management?.pharmacyId, canManageShift: Boolean(management), managementPersona: management?.persona });
+        if (destination) navigate(sharedShiftDestinationPath(destination, 'web'), { replace: true });
+      }
     } catch (err: any) {
       if (generation !== requestGeneration.current) return;
       const detail = err?.payload ?? err?.response?.data;
@@ -274,8 +278,8 @@ const SharedShiftLandingPage: React.FC = () => {
           title="Shift Details"
           shifts={shift ? [shift] : []}
           loading
-          onApplyAll={() => setLoginDialogOpen(true)}
-          onApplySlot={() => setLoginDialogOpen(true)}
+          onApplyAll={() => { if (!user) setLoginDialogOpen(true); }}
+          onApplySlot={() => { if (!user) setLoginDialogOpen(true); }}
           enableSaved={false}
           hideSaveToggle
           readOnlyActions
@@ -323,12 +327,15 @@ const SharedShiftLandingPage: React.FC = () => {
             </CardContent>
           </Card>
         )}
+        {user && <Typography role="status" sx={{ mb: 2 }}>
+          You can review this shared opportunity. Applications require an eligible worker account.
+        </Typography>}
         <ShiftsBoard
           title="Shift Details"
           shifts={shift ? [shift] : []}
           loading={loading}
-          onApplyAll={() => setLoginDialogOpen(true)}
-          onApplySlot={() => setLoginDialogOpen(true)}
+          onApplyAll={() => { if (!user) setLoginDialogOpen(true); }}
+          onApplySlot={() => { if (!user) setLoginDialogOpen(true); }}
           enableSaved={false}
           hideSaveToggle
           readOnlyActions
@@ -337,7 +344,7 @@ const SharedShiftLandingPage: React.FC = () => {
           hideFiltersAndSort
           hideTabs
         rejectActionGuard={() => isClosed}
-        actionDisabledGuard={() => isClosed}
+        actionDisabledGuard={() => isClosed || Boolean(user)}
         fallbackToAllShiftsWhenEmpty
         showAllSlots={isClosed}
         onRefresh={loadSharedShift}

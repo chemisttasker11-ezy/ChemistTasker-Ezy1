@@ -10,6 +10,7 @@ import logging
 from django.contrib.auth.tokens import default_token_generator
 from django.core import signing
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -87,6 +88,9 @@ def direct_application_category(membership):
 
 def activate_first_password_invites(user):
     """Join current direct invites when the invitee sets their first password."""
+    from users.lifecycle_policy import current_account_can_participate
+    if not current_account_can_participate(user.pk):
+        return
     if user.role == 'EXPLORER':
         return  # A password reset cannot stand in for explicit account-upgrade consent.
     now = timezone.now()
@@ -149,11 +153,14 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
                 "Review that application instead of creating a duplicate invitation."
             )
 
-        # Find or create user
-        # Serialize the cross-pharmacy active-membership cap on the worker row.
-        # Pharmacy locks alone do not coordinate two simultaneous invites to
-        # different pharmacies for the same existing user.
-        user = User.objects.select_for_update().filter(email__iexact=email).first()
+        # Both parties can pause while the request waits for pharmacy scope.
+        # Sorted User locks also preserve the cross-pharmacy membership cap and
+        # prevent reciprocal invitations from taking those locks in reverse.
+        parties = list(User.objects.select_for_update().filter(Q(pk=inviter.pk) | Q(email__iexact=email)).order_by('pk'))
+        inviter = next((party for party in parties if party.pk == inviter.pk), None)
+        if inviter is None or not current_account_can_participate(inviter.pk):
+            return None, 'Resume your account before inviting someone to a new connection.'
+        user = next((party for party in parties if party.email.casefold() == email.casefold()), None)
         if not user:
             try:
                 if role == "PHARMACIST":

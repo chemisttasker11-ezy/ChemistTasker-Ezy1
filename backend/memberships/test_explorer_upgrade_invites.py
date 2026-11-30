@@ -183,12 +183,16 @@ class ExplorerStaffInvitationTests(TestCase):
 
     def test_legacy_membership_does_not_give_explorer_community_shift_access(self):
         Membership.objects.create(user=self.explorer, pharmacy=self.pharmacy, role='CONTACT', employment_type='CASUAL')
-        Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, role_needed='EXPLORER',
+        shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, role_needed='EXPLORER',
                              employment_type='FULL_TIME', visibility='FULL_PART_TIME', min_hourly_rate=30, max_hourly_rate=35)
         response = self.client.get('/api/v1/community-shifts/')
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertEqual(data if isinstance(data, list) else data['results'], [])
+        self.assertEqual(self.client.get(f'/api/v1/community-shifts/{shift.pk}/').status_code, 404)
+        self.assertEqual(self.client.post(f'/api/v1/community-shifts/{shift.pk}/claim-shift/', {}, format='json').status_code, 403)
+        self.assertFalse(shift.offers.exists())
+        self.assertFalse(shift.slot_assignments.exists())
 
     def test_upgrade_receipt_survives_membership_removal(self):
         self.invite(); self.accept()

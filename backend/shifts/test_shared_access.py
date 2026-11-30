@@ -125,3 +125,39 @@ class SharedShiftAudienceTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertFalse({'created_by', 'dedicated_user', 'slot_assignments', 'payment_options'} & response.data.keys())
         self.assertFalse({'email', 'owner', 'sops', 'abn', 'organization'} & response.data['pharmacy_detail'].keys())
+
+    def test_management_handoff_is_bound_to_this_pharmacy_and_current_authority(self):
+        from organizations.models import PharmacyAdmin
+        from users.models import OrganizationMembership
+        Shift.objects.filter(pk=self.shift.pk).update(visibility='PLATFORM')
+        unrelated_owner, other = make_owner_with_pharmacy()
+        manager = make_user('PHARMACY_MANAGER')
+        unrelated_org = make_user('ORG_ADMIN')
+        for viewer in [None, self.worker, unrelated_owner, manager, unrelated_org]:
+            response = client_for(viewer).get(self.url)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIsNone(response.data['management_context'])
+        response = client_for(self.owner).get(self.url)
+        self.assertEqual(response.data['management_context'], {'pharmacy_id': self.pharmacy.pk, 'persona': 'owner'})
+        PharmacyAdmin.objects.create(user=manager, pharmacy=other, admin_level='ROSTER_MANAGER')
+        self.assertIsNone(client_for(manager).get(self.url).data['management_context'])
+        assignment = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level='ROSTER_MANAGER')
+        self.assertEqual(client_for(manager).get(self.url).data['management_context'], {'pharmacy_id': self.pharmacy.pk, 'persona': 'admin'})
+        assignment.is_active = False; assignment.save(update_fields=['is_active'])
+        self.assertIsNone(client_for(manager).get(self.url).data['management_context'])
+        org = Organization.objects.create(name='Target organization')
+        self.pharmacy.organization = org; self.pharmacy.save(update_fields=['organization'])
+        membership = OrganizationMembership.objects.create(user=unrelated_org, organization=org, role='ORG_ADMIN')
+        self.assertEqual(client_for(unrelated_org).get(self.url).data['management_context'], {'pharmacy_id': self.pharmacy.pk, 'persona': 'organization'})
+        membership.delete()
+        self.assertIsNone(client_for(unrelated_org).get(self.url).data['management_context'])
+
+    def test_legacy_explorer_admin_row_never_returns_a_manager_handoff(self):
+        from organizations.models import PharmacyAdmin
+        Shift.objects.filter(pk=self.shift.pk).update(visibility='PLATFORM', role_needed='EXPLORER')
+        explorer = make_user('EXPLORER')
+        PharmacyAdmin.objects.bulk_create([PharmacyAdmin(user=explorer, pharmacy=self.pharmacy, admin_level='ROSTER_MANAGER')])
+        response = client_for(explorer).get(self.url)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data['management_context'])
+        self.assertEqual(PharmacyAdmin.objects.filter(user=explorer).count(), 1)
