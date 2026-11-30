@@ -1,3 +1,5 @@
+> **Current Package C integration — checkpoint05, 30 November 2026:** reviewed B e7 is now an ancestor of isolated C. The workflow directory-key defect is corrected; all implementation and final-acceptance limits remain open. [Current reconciliation and CI evidence](PACKAGE_C_CHECKPOINT_05_20261130.md) supersedes older current-status labels, which remain historical.
+
 > **Current Package C status — checkpoint04, 30 November 2026:** isolated implementation is authorized; completion and release acceptance remain open. [Current source, evidence and recovery record](PACKAGE_C_CHECKPOINT_04_20261130.md) supersedes older progress/HOLD labels while retaining their history.
 
 ## Package C checkpoint 02 — 30 November 2026
@@ -167,3 +169,10 @@ Remaining: new-head CI/migration drift/concurrency/security/visual review; genui
 Isolated Package C development and draft PR #281 are authorized by the owner's latest instruction. Older HOLD and checkpoint status statements below/above are historical; A+B and final release acceptance are still incomplete. Captured local application source `a3418018d6f7184fe1481a7210a7687d0f251667` maps to published source `8ca0b771ddeb5020bf67ede64d5565fe767d2a0a`, identical tree `32aee7434652ee60ce53d609f64712be55430497`. See [checkpoint04](PACKAGE_C_CHECKPOINT_04_20261130.md), [publication03](PACKAGE_C_PUBLICATION_03_20261130.json), [source-specific evidence](PACKAGE_C_ACCEPTANCE_A341_20261130.json) and [interrupted-work recovery](PACKAGE_C_WORKSPACE_RECOVERY_20261130.md). The enclosing documentation commit is not the tested application SHA. Latest B e7eb89ebb is separate and not integrated.
 
 M8 canonical cancellation/approval/case clients, M13 operational authority/intent closure/referee transport, M16 personal-calendar integration and M17 support/provider preparations have advanced. Current source passed its explicitly identified local cohorts; it is not full acceptance. Separate clean lanes and dirty urgent work are listed in the recovery record and are not silently treated as integrated. The runtime is unavailable; the shared pending-action recovery implementation, native remaining-window UI, referee backend composition, final erasure controls, reasoned authority history and cumulative acceptance remain open.
+
+
+## 30 November 2026 — Package C checkpoint 05: reviewed B integration and CI repair
+
+Source `6763275cbdbff7af150bf72f75110eec83b81d7c`, tree `5dec3ac75fd1bcd7592e33506c2fcba6f5d00ec2`, preserves ordered parents C repair `24e912fb37cb9a8b64cc13c9540f50cdd29c8a2f` and original B `e7eb89ebb5aaca140472bd6ac6256ff7463be7c3`. See [checkpoint05](PACKAGE_C_CHECKPOINT_05_20261130.md) and [exact integration evidence](PACKAGE_C_INTEGRATION_E7_20261130.json). B e7 is now included; its acceptance and final C acceptance remain open. Original checkpoint04/mapping03/evidence files remain unchanged historical records.
+
+Remote-only engineering continued despite the unavailable execution environment: corrected two duplicate YAML working-directory keys and reconciled the reviewed nine-commit B delta. All15 uncontested output blobs exactly match upstream; two CI/runner files retain all C additions. Separate clean lane commits and dirty urgent/referee/privacy work are still not integrated. No new local execution or overall completion claim is made.

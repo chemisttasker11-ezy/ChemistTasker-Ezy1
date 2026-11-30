@@ -1,3 +1,5 @@
+> **Current Package C integration — checkpoint05, 30 November 2026:** reviewed B e7 is now an ancestor of isolated C. The workflow directory-key defect is corrected; all implementation and final-acceptance limits remain open. [Current reconciliation and CI evidence](PACKAGE_C_CHECKPOINT_05_20261130.md) supersedes older current-status labels, which remain historical.
+
 > **Current Package C status — checkpoint04, 30 November 2026:** isolated implementation is authorized; completion and release acceptance remain open. [Current source, evidence and recovery record](PACKAGE_C_CHECKPOINT_04_20261130.md) supersedes older progress/HOLD labels while retaining their history.
 
 # Decision register
@@ -156,3 +158,10 @@ Isolated Package C development and draft PR #281 are authorized by the owner's l
 Confirmed owner decisions retain authority: isolated C/new draft PR only; no worker monetary cancellation/no-show penalty; approved pharmacy lower-fee boundaries; manager decision for worker cancellation requests; explicit mutual agreement; public booking origin frozen at confirmation; warning after3 qualifying incidents in6months clearing after6 incident-free months;48-hour response,14-day appeal and5-day support;30-day account deletion waiting and7-year required financial retention. Existing production Explorer administration rows are not to be changed under this authorization.
 
 Owner-policy questions remain distinct from engineering: partial bundled-payment allocation; numeric automatic no-show threshold; restriction-ladder contradictions against the confirmed warning policy; precise retention start clock; deletion intersections with retained shared content/raw support attachments; unfinished-screen owner dispositions and separate legacy-row remediation authorization. Historical developer proposals do not approve these. Internal defects require implementation, not new owner permission: unknown POST recovery across refresh, reasoned grant history, referee composition and remaining erasure race verification. External-provider, physical-device and staging evidence must be real and authorized. No main merge, production migration/deployment/data operation, live charge/refund, final release approval or production-ready declaration occurred.
+
+
+## 30 November 2026 — Package C checkpoint 05: reviewed B integration and CI repair
+
+Source `6763275cbdbff7af150bf72f75110eec83b81d7c`, tree `5dec3ac75fd1bcd7592e33506c2fcba6f5d00ec2`, preserves ordered parents C repair `24e912fb37cb9a8b64cc13c9540f50cdd29c8a2f` and original B `e7eb89ebb5aaca140472bd6ac6256ff7463be7c3`. See [checkpoint05](PACKAGE_C_CHECKPOINT_05_20261130.md) and [exact integration evidence](PACKAGE_C_INTEGRATION_E7_20261130.json). B e7 is now included; its acceptance and final C acceptance remain open. Original checkpoint04/mapping03/evidence files remain unchanged historical records.
+
+This is an engineering integration/configuration correction under existing isolated-development authorization. It adds no owner policy, commercial rule or production approval. Latest B inclusion does not declare A+B accepted. Financial/privacy decisions, true implementation gaps, real provider/device/staging gates and owner-only production/sign-off actions retain their separate classifications from checkpoint04.
