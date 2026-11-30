@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { createAsyncScope, deleteMembershipService, getMembershipRemovalImpact, type MembershipRemovalImpact } from '@chemisttasker/shared-core';
 import { useAuth } from '../../contexts/AuthContext';
 import MemberWorkReview from './MemberWorkReview';
+import { cancellationBoardPath } from '../cancellations/links';
 
 type Props = { membershipId: string | number; pharmacyId: string | number; name: string; onClose: () => void; onRemoved: () => void };
 export default function MembershipRemovalDialog(props: Props) {
@@ -48,6 +49,7 @@ function RemovalReview({ membershipId, pharmacyId, name, onClose, onRemoved }: P
       {impact && <>
         {impact.assignments.length ? <MemberWorkReview key={impact.review_token} rows={impact.assignments} onSaved={load} acquire={acquire} release={release} /> : <Alert severity="info">No remaining assignment was found at this pharmacy.</Alert>}
         {impact.roster_url && <Button disabled={busy} onClick={() => { onClose(); navigate(impact.roster_url!); }}>Review in roster</Button>}
+        {!!impact.confirmed_bookings.length && <Button disabled={busy} onClick={() => { onClose(); navigate(cancellationBoardPath({ pharmacy_id: Number(pharmacyId), worker_id: impact.worker_id })); }}>Review confirmed-booking cancellation</Button>}
         <Alert severity="info">The roster will remind you about remaining work for members who have left. Cancel or reassign confirmed bookings through their existing booking workflow.</Alert>
         <FormControlLabel control={<Checkbox checked={keep} disabled={busy} onChange={(_, checked) => setKeep(checked)} />} label="I reviewed this work. Keep all remaining assignments and bookings when removing membership access." />
       </>}
