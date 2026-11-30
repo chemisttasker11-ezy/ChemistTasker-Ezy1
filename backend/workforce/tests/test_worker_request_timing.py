@@ -96,6 +96,33 @@ class WorkerRequestTimingContracts(TeamCoverFixture, TestCase):
                 self.assertEqual(response.status_code, 400, response.data)
             self.assertEqual(WorkerShiftRequest.objects.count(), before)
 
+    def test_legacy_serializer_exposes_exact_current_readonly_timing_projection(self):
+        with self.clock(self.late_at):
+            row = self.cover()
+        route = f'/api/v1/worker-shift-requests/{row.pk}/'
+        client = client_for(self.worker)
+        expected_keys = {'state', 'can_submit', 'message', 'timezone', 'starts_at', 'ends_at', 'late_at', 'closes_at'}
+        for instant, state, can_submit in ((self.late_at - timedelta(microseconds=1), 'OPEN', True),
+                                          (self.late_at, 'LATE', True), (self.close_at, 'CLOSED', False)):
+            with self.subTest(state=state), self.clock(instant):
+                response = client.get(route)
+                self.assertEqual(response.status_code, 200, response.data)
+                timing = response.data['request_timing']
+                self.assertEqual(set(timing), expected_keys)
+                self.assertEqual((timing['state'], timing['can_submit']), (state, can_submit))
+                self.assertEqual(timing['timezone'], 'Australia/Sydney')
+                self.assertEqual(timing['starts_at'], '2026-10-04T09:00:00+11:00')
+                self.assertEqual(timing['ends_at'], '2026-10-04T17:00:00+11:00')
+                self.assertEqual(timing['late_at'], self.late_at.isoformat())
+                self.assertEqual(timing['closes_at'], self.close_at.isoformat())
+                self.assertEqual(bool(timing['message']), state != 'OPEN')
+        with self.clock(self.late_at):
+            spoofed = client.patch(route, {'note': 'Updated reason', 'request_timing': {
+                'state': 'OPEN', 'closes_at': '2099-01-01T00:00:00Z'}}, format='json')
+        self.assertEqual(spoofed.status_code, 200, spoofed.data)
+        self.assertEqual(spoofed.data['request_timing']['state'], 'LATE')
+        self.assertEqual(spoofed.data['request_timing']['closes_at'], self.close_at.isoformat())
+
     def test_future_payload_cannot_retime_a_closed_assignment_or_existing_request(self):
         with self.clock(self.late_at):
             row = self.cover()

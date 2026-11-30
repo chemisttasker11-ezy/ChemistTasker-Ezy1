@@ -97,6 +97,11 @@ class SerializerDecompositionContracts(SimpleTestCase):
                     "allow_null": False, "type": "SerializerMethodField",
                     "source": "*", "validators": [], "default": "empty",
                 }
+                # Decision 29 adds the canonical read-only cover/swap timing
+                # projection. Pin the extension and retain all original field
+                # keys and hashes, including the write contract.
+                if qualified == "shifts.WorkerShiftRequestSerializer":
+                    self.assertEqual(actual["fields"].pop("request_timing", None), method_field)
                 if qualified in ("shifts.MyShiftSerializer", "shifts.ShiftSerializer"):
                     self.assertEqual(actual["fields"].pop("booking_changes", None), method_field)
                 if qualified == "shifts.ShiftOfferSerializer":
