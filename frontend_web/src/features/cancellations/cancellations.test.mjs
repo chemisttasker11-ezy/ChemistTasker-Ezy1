@@ -65,6 +65,20 @@ test('worker cancellation preview displays zero payment without a pharmacy payme
   assert.doesNotMatch(ui.text, /Payable to the pharmacy/);
 });
 
+test('worker requests manager approval without claiming release or automatic expiry', async () => {
+  const ui = boardUi(); await ui.resolve(0, board());
+  ui.check(ui.nodes('FormControlLabel')[0].label); ui.change('Reason shared with the other party and support', 'Please review my request');
+  ui.press('Review current fee preview');
+  const terms = preview({ manager_approval_required: true, approval_mode: 'urgent' });
+  await ui.resolve(1, terms);
+  assert.match(ui.text, /booking remains confirmed/); assert.match(ui.text, /Waiting does not automatically cancel/);
+  assert.equal(ui.nodes('Button').some(node => node.children === 'Confirm reviewed cancellation'), false);
+  ui.press('Send reviewed cancellation request');
+  assert.equal(ui.requests[2].body.party, 'worker'); assert.equal(ui.requests[2].body.kind, 'cancel');
+  await ui.resolve(2, item({ state: 'awaiting_approval', snapshot: terms }));
+  assert.match(ui.text, /request is recorded/); assert.match(ui.text, /booking stays confirmed/);
+});
+
 test('cross-worker selection is refused before a preview request; exact case route excludes booking actions', async () => {
   const ui = boardUi(); await ui.resolve(0, board({ bookings: [row(), row({ assignment_id: 2, worker_id: 12 })] }));
   ui.nodes('Checkbox')[0].onChange({}, true); ui.render();
@@ -150,6 +164,32 @@ test('release for cover requires its separate no-show attestation', () => {
   ui.check('I confirm the booked worker has not arrived and this work needs cover'); ui.press('Confirm this action');
   assert.deepEqual(actions[0][1], { action: 'release_no_show', attested: true });
   assert.match(ui.text, /48-hour response window remains open/);
+});
+
+test('manager review needs a reason, explicit confirmation and server-required unperformed-work attestation', () => {
+  const { ui, actions } = cardUi({ state: 'awaiting_approval', can_review_worker_request: true, approval_requires_attestation: true,
+    snapshot: preview({ manager_approval_required: true, approval_mode: 'urgent', requested_at: '2026-12-09T11:00:00Z' }) });
+  assert.match(ui.text, /booking remains confirmed/); assert.match(ui.text, /Cancellation requested/);
+  ui.press('Approve worker cancellation'); assert.equal(actions.length, 0);
+  assert.equal(ui.button('Confirm this action').disabled, true);
+  ui.change('Message for the other party and support', 'Reviewed unperformed work with the worker');
+  assert.equal(ui.button('Confirm this action').disabled, true);
+  assert.equal(ui.nodes('TextField').some(field => field.label === 'Private supporting evidence for support (optional)'), false);
+  ui.check('I confirm the worker has not performed the selected work being released'); ui.press('Confirm this action');
+  assert.deepEqual(actions[0][1], { action: 'approve_worker', message: 'Reviewed unperformed work with the worker', attested: true });
+});
+
+test('decline and withdrawal keep work confirmed and require an explanation without invented proof', () => {
+  for (const [flag, label, action] of [['can_review_worker_request', 'Decline worker cancellation', 'decline_worker'],
+                                     ['can_withdraw_worker_request', 'Withdraw cancellation request', 'withdraw_worker']]) {
+    const { ui, actions } = cardUi({ state: 'awaiting_approval', [flag]: true });
+    ui.press(label); assert.equal(ui.button('Confirm this action').disabled, true); assert.match(ui.text, /keeps.*booking confirmed/);
+    ui.change('Message for the other party and support', 'Shared decision reason'); ui.press('Confirm this action');
+    assert.deepEqual(actions[0][1], { action, message: 'Shared decision reason' });
+  }
+  const { ui } = cardUi({ state: 'awaiting_approval', can_review_worker_request: false, can_withdraw_worker_request: true });
+  assert.equal(ui.nodes('Button').some(node => node.children === 'Approve worker cancellation'), false);
+  assert.equal(ui.nodes('Button').some(node => node.children === 'Decline worker cancellation'), false);
 });
 
 test('reposting accepts only current allowed audience and sends optional matching consent only for public', () => {

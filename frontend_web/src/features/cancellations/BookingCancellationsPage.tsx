@@ -76,7 +76,7 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
             {parties.map(party => <FormControlLabel key={party} value={party} control={<Radio />} label={party === 'worker' ? 'Booked worker' : 'Pharmacy'} />)}
           </RadioGroup></FormControl>
           <FormControl component="fieldset" disabled={busy}><FormLabel component="legend">Action</FormLabel><RadioGroup value={state.kind} onChange={(_, value) => controller.current?.setKind(value as CancellationKind)}>
-            <FormControlLabel value="cancel" control={<Radio />} label="Cancel these occurrences" />
+            <FormControlLabel value="cancel" control={<Radio />} label={state.party === 'worker' ? 'Request cancellation of these occurrences' : 'Cancel these occurrences'} />
             <FormControlLabel value="mutual" control={<Radio />} label="Propose mutual cancellation — the other party must agree" />
             {state.party === 'pharmacy' && <FormControlLabel value="no_show" control={<Radio />} label="Report a no-show — the worker has 48 hours to respond" />}
           </RadioGroup></FormControl>
@@ -86,8 +86,11 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
             <Typography component="h4" variant="h6">Cancellation pay: {money(state.preview.fee_amount)}</Typography>
             {state.preview.occurrences.map(row => <Typography key={row.assignment_id}>{occurrenceLabel(row)} · {row.fee_percent}% · {money(row.fee_amount)}</Typography>)}
             <Typography>{Number(state.preview.fee_amount) > 0 ? `Payable to the ${state.preview.fee_recipient}.` : 'No cancellation payment applies to this selection.'} Platform refunds are reviewed separately. No super is added.</Typography>
-            <Typography>{state.kind === 'mutual' ? 'This records a proposal. Work stays confirmed until both parties explicitly agree.' : state.kind === 'no_show' ? 'This records a report, not an immediate fee or incident finding. Releasing work for cover requires a separate explicit action.' : 'Confirming cancels only the selected occurrences and preserves their booking and financial history.'}</Typography>
-            <Button variant="contained" disabled={busy || !state.reason.trim()} onClick={() => void controller.current?.confirmCancellation()}>Confirm reviewed {state.kind === 'mutual' ? 'proposal' : state.kind === 'no_show' ? 'report' : 'cancellation'}</Button>
+            <Typography>{state.kind === 'mutual' ? 'This records a proposal. Work stays confirmed until both parties explicitly agree.' : state.kind === 'no_show' ? 'This records a report, not an immediate fee or incident finding. Releasing work for cover requires a separate explicit action.'
+              : state.preview.manager_approval_required ? 'This sends a cancellation request. Your booking remains confirmed until the pharmacy manager approves it. Waiting does not automatically cancel the booking.'
+              : 'Confirming cancels only the selected occurrences and preserves their booking and financial history.'}</Typography>
+            {state.preview.manager_approval_required && state.preview.approval_mode === 'urgent' && <Alert severity="warning">This is an urgent request. Contact the pharmacy promptly; the manager must still review it.</Alert>}
+            <Button variant="contained" disabled={busy || !state.reason.trim()} onClick={() => void controller.current?.confirmCancellation()}>{state.preview.manager_approval_required && state.kind === 'cancel' ? 'Send reviewed cancellation request' : `Confirm reviewed ${state.kind === 'mutual' ? 'proposal' : state.kind === 'no_show' ? 'report' : 'cancellation'}`}</Button>
           </Stack>}
         </Stack></Paper>}
       </>}

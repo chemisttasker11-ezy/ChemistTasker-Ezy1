@@ -154,10 +154,11 @@ committed-head repeat of the applicable component cohort, shared tests, full
 Vite app check/build and strict committed-diff audits is recorded separately by
 the integration lead before accepting this slice.
 
-Four complete browser journeys are prepared in
+Five complete browser journeys are prepared in
 `frontend_web/e2e/frontend-cancellations.spec.mjs`: interrupted confirmation,
 no-show attestation/private dispute proof, replacement consent/app return, and
-current-access withdrawal/invalid scope. They are **not executed** here. The
+current-access withdrawal/invalid scope, plus a worker's manager-reviewed request
+and reasoned withdrawal. They are **not executed** here. The
 available Chromium wrapper points to a missing executable; the attempted
 official browser download returned 403. Browser/visual evidence cannot be
 claimed from the source-driven component cohort.
@@ -181,3 +182,48 @@ claimed from the source-driven component cohort.
 
 No A/B ref was modified, no main merge or deployment was performed, and no live
 financial or production data operation was executed.
+
+## Follow-up: original R04D manager approval
+
+Original owner **R04D**, carried forward by the final plan, requires the manager
+to approve a worker's public-booking cancellation; **GM15-05/07** distinguish the
+notice/emergency pathway. The original M8 shared contract
+`7d4c409a9b4b399d8f3b7ca9797cfdf3c8fea5f1` is merged with its existing backend
+ancestor `35204fb6be6e06ab2a31be0c6406e546f9c670ea`, preserving both histories.
+This client does not certify that backend's separate review or PostgreSQL gates.
+
+The worker preview now explicitly says when manager approval is required and
+uses **Send reviewed cancellation request**. An `awaiting_approval` response
+states the booking remains confirmed; time passing never implies release.
+Requested/approved timestamps and the server's urgent classification are shown
+without deriving an approval deadline on the client.
+
+Current server flags control manager approval/decline and the requesting
+worker's withdrawal. Each requires a shared explanation and explicit
+confirmation. Approval after the booked start additionally requires the
+server-requested attestation that the selected work was not performed. It does
+not infer a no-show. Private dispute evidence is not collected for an ordinary
+approval/withdrawal. A worker who is also a manager receives no self-approval
+action when the server denies that authority.
+
+Actual TSX controls cover the retained booking, explicit request/acknowledgment,
+required manager reason and attestation, decline/withdrawal, and omitted
+self-approval actions. Exact-source follow-up evidence is recorded separately;
+the initial `a2e91fec18d562ef4fd7e3e62a65d758d9e33cf7` slice's clean checks
+passed 93 applicable client controls, 38 shared tests, the full Vite app
+TypeScript/build, and strict committed-diff architecture boundaries. Those
+figures describe that source only and are not added to later cohorts.
+
+The follow-up's frozen pre-commit source, parent
+`3f8016efa6d03f8a181329f6189bbfc7871abfcd`, passed **96 applicable client
+controls**, **39 shared tests plus the shared build**, and the full Vite
+application TypeScript check and production build. Each run verified unchanged
+source fingerprint
+`c2c5d70dafec6d48e5d49113ada049dbf451c61a8337251b31b994c2a285b10d`.
+Logs are `m08-web-manager-approval-components-first.log`,
+`m08-web-manager-approval-shared-first.log` and
+`m08-web-manager-approval-app-first.log` in the local evidence directory.
+The following commit freezes this source for independent review and a clean
+exact-head repeat. Browser fixtures remain unexecuted, and manager approval's
+backend implementation and PostgreSQL acceptance remain the M8 lane's separate
+integration dependency.

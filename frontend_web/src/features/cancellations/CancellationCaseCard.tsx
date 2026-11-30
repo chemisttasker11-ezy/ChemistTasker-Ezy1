@@ -12,6 +12,8 @@ const labels: Partial<Record<CancellationActionInput['action'], string>> = {
   dispute: 'Dispute this cancellation', appeal: 'Appeal the decision', invoice: 'Prepare cancellation invoice',
   refund: 'Request platform refund', repost: 'Repost the cancelled work', release_no_show: 'Release no-show work for cover',
   waive_replacement: 'Accept replacement and waive fee', decline_replacement: 'Decline suggested replacement',
+  approve_worker: 'Approve worker cancellation', decline_worker: 'Decline worker cancellation',
+  withdraw_worker: 'Withdraw cancellation request',
 };
 
 export default function CancellationCaseCard({ item, controller, busy }: {
@@ -23,17 +25,19 @@ export default function CancellationCaseCard({ item, controller, busy }: {
   const [shareStatus, setShareStatus] = useState('');
   const session = useRef(getSessionGeneration()).current;
   const current = () => session === getSessionGeneration();
-  const needsMessage = action === 'response' || action === 'dispute' || action === 'appeal';
+  const needsEvidence = action === 'response' || action === 'dispute' || action === 'appeal';
+  const needsMessage = needsEvidence || action === 'approve_worker' || action === 'decline_worker' || action === 'withdraw_worker';
+  const needsAttestation = action === 'release_no_show' || (action === 'approve_worker' && item.approval_requires_attestation);
   const ready = !!action && !busy && (!needsMessage || !!message.trim())
-    && (action !== 'release_no_show' || attested) && (action !== 'repost' || item.repost_audiences.includes(audience));
+    && (!needsAttestation || attested) && (action !== 'repost' || item.repost_audiences.includes(audience));
   const choose = (next: CancellationActionInput['action']) => {
     if (!current() || busy) return;
     setAction(next); setMessage(''); setEvidence(''); setAttested(false); setAudience(''); setNotify(false);
   };
   const submit = async () => {
     if (!current() || !ready || !action) return;
-    await controller.caseAction(item.id, { action, ...(needsMessage ? { message: message.trim(), evidence: evidence.trim() } : {}),
-      ...(action === 'release_no_show' ? { attested: true } : {}),
+    await controller.caseAction(item.id, { action, ...(needsMessage ? { message: message.trim() } : {}),
+      ...(needsEvidence ? { evidence: evidence.trim() } : {}), ...(needsAttestation ? { attested: true } : {}),
       ...(action === 'repost' ? { target_visibility: audience, notify_matches: audience === 'PLATFORM' && notify } : {}) });
   };
   const review = replacementReviewPath(item.replacement_review_url, item.shift_id, item.pharmacy_id);
@@ -49,6 +53,12 @@ export default function CancellationCaseCard({ item, controller, busy }: {
     <Typography variant="h6" component="h3">{item.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Typography>
     {item.worker_name && <Typography>{item.worker_name}</Typography>}
     <Typography>Status: {humanize(item.state)} · Cancellation pay: {money(item.fee_amount)} ({humanize(item.fee_state)})</Typography>
+    {item.state === 'awaiting_approval' && <Alert severity={item.snapshot.approval_mode === 'urgent' ? 'warning' : 'info'}>
+      The cancellation request is awaiting the pharmacy manager's decision. The booking remains confirmed; submitting or waiting does not release the work.
+      {item.snapshot.approval_mode === 'urgent' ? ' This is an urgent request. Contact the pharmacy promptly.' : ''}
+    </Alert>}
+    {item.snapshot.requested_at && <Typography>Cancellation requested: {instant(item.snapshot.requested_at)}</Typography>}
+    {item.snapshot.manager_approved_at && <Typography>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Typography>}
     <Typography>Platform payment: {humanize(item.platform_remedy)}</Typography>
     <Stack spacing={0.5}>{item.snapshot.occurrences.map(row => <Typography key={row.assignment_id}>{occurrenceLabel(row)}</Typography>)}</Stack>
     <Typography sx={{ whiteSpace: 'pre-wrap' }}>Reason: {item.reason}</Typography>
@@ -59,6 +69,8 @@ export default function CancellationCaseCard({ item, controller, busy }: {
     {item.snapshot.pill_return && <Typography>Pills returned: {item.snapshot.pill_return.returned}{item.snapshot.pill_return.review_required ? '. The remaining allocation needs support review.' : '.'}</Typography>}
     {(item.platform_remedy.includes('review') || item.fee_state === 'review') && <Alert severity="info">A financial review remains open. This status does not confirm a refund or an amended invoice.</Alert>}
     <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
+      {item.can_review_worker_request && <><Button disabled={busy} onClick={() => choose('approve_worker')}>{labels.approve_worker}</Button><Button disabled={busy} onClick={() => choose('decline_worker')}>{labels.decline_worker}</Button></>}
+      {item.can_withdraw_worker_request && <Button disabled={busy} onClick={() => choose('withdraw_worker')}>{labels.withdraw_worker}</Button>}
       {item.can_agree && <><Button disabled={busy} onClick={() => choose('agree')}>{labels.agree}</Button><Button disabled={busy} onClick={() => choose('decline')}>{labels.decline}</Button></>}
       {item.can_respond && <Button disabled={busy} onClick={() => choose('response')}>{labels.response}</Button>}
       {item.can_dispute && <Button disabled={busy} onClick={() => choose('dispute')}>{labels.dispute}</Button>}
@@ -77,9 +89,14 @@ export default function CancellationCaseCard({ item, controller, busy }: {
     </Stack>}
     {action && <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6" component="h4">{labels[action]}</Typography>
-      {needsMessage && <><TextField label="Message for the other party and support" required multiline minRows={3} value={message} disabled={busy} onChange={event => setMessage(event.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
+      {needsMessage && <TextField label="Message for the other party and support" required multiline minRows={3} value={message} disabled={busy} onChange={event => setMessage(event.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />}
+      {needsEvidence && <>
         <TextField label="Private supporting evidence for support (optional)" multiline minRows={3} value={evidence} disabled={busy} onChange={event => setEvidence(event.target.value)} slotProps={{ htmlInput: { maxLength: 8000 } }} />
         <Typography variant="body2">The message is part of the case history. Private evidence is available to authorized support staff.</Typography></>}
+      {action === 'approve_worker' && <><Typography>Approval releases the requested occurrences through the booking service. The worker is not charged a monetary penalty. Record the reason for your decision.</Typography>
+        {needsAttestation && <FormControlLabel control={<Checkbox checked={attested} disabled={busy} onChange={(_, checked) => setAttested(checked)} />} label="I confirm the worker has not performed the selected work being released" />}</>}
+      {action === 'decline_worker' && <Typography>Declining the request keeps the booking confirmed. Explain your decision so the worker can respond or seek support.</Typography>}
+      {action === 'withdraw_worker' && <Typography>Withdrawing an undecided request keeps your booking confirmed. Record why you are withdrawing it.</Typography>}
       {action === 'agree' && <Typography>Both parties must explicitly agree. Confirming records your agreement to cancel these occurrences without a cancellation fee.</Typography>}
       {action === 'invoice' && <Typography>This prepares a draft in your invoice workspace. Review its details and delivery there.</Typography>}
       {action === 'refund' && <Typography>Request the approved platform remedy. The case will show whether the provider confirmed it or support must review it.</Typography>}
