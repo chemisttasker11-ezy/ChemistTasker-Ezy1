@@ -1,3 +1,4 @@
+from users.legal import current_legal_versions
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -152,7 +153,7 @@ class SignupEmailCorrectionTests(TestCase):
         ) as send:
             response = post("register", {
                 "email": email, "password": PASSWORD, "confirm_password": PASSWORD,
-                "role": "PHARMACIST", "accepted_terms": True, "captcha_token": "token",
+                "role": "PHARMACIST", "accepted_terms": True, "legal_versions": current_legal_versions(), "captcha_token": "token",
             })
         self.assertEqual(response.status_code, 201, response.data)
         return response.data["correction_token"], send.call_args.kwargs["context"]["otp"]

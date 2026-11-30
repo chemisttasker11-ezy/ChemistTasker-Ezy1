@@ -1,3 +1,4 @@
+from users.legal import current_legal_versions
 """New to pharmacy: sign-up questions and minimum age, the overseas mobile skip, and the one-post talent rules."""
 from uuid import uuid4
 from datetime import date, timedelta
@@ -21,7 +22,7 @@ def years_ago(years, days=0):
 def register(**extra):
     cache.clear()  # throttle counters
     data = {"email": "new@example.test", "password": "NewcomerPassword123!", "confirm_password": "NewcomerPassword123!",
-            "role": "EXPLORER", "accepted_terms": True, "captcha_token": "t", **extra}
+            "role": "EXPLORER", "accepted_terms": True, "legal_versions": current_legal_versions(), "captcha_token": "t", **extra}
     with override_settings(CELERY_TASK_ALWAYS_EAGER=False), mock.patch("users.api_auth.verify_recaptcha", return_value=True), mock.patch("celery.app.base.Celery.send_task"):
         return APIClient().post(f"{BASE}users/register/", data, format="json")
 

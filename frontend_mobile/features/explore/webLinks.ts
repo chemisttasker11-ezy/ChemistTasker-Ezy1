@@ -15,7 +15,8 @@ export function publicWebOrigin(configured: string | undefined = process.env.EXP
 }
 
 export function publicWebUrl(path: string): string {
-  if (!/^\/[A-Za-z0-9/_%-]+$/.test(path) || path.includes('..') || path.includes('//')) {
+  const versionedLegal = /^\/(terms-of-service|privacy-policy)\?version=[A-Za-z0-9._-]{1,40}$/.test(path);
+  if ((!versionedLegal && !/^\/[A-Za-z0-9/_%-]+$/.test(path)) || path.includes('..') || path.includes('//')) {
     throw new Error('Unsupported public website path');
   }
   return publicWebOrigin() + path;

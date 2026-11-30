@@ -39,6 +39,7 @@ export * from './domain';
 // Transitional domain namespaces. These let new work use stable domain seams
 // while legacy top-level exports remain backwards compatible.
 export * as authDomain from './domains/auth';
+export * from './domains/auth/legal';
 export * as shiftsDomain from './domains/shifts';
 export * as pharmaciesDomain from './domains/pharmacies';
 export * as chatDomain from './domains/chat';

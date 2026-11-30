@@ -1,3 +1,4 @@
+from users.legal import current_legal_versions
 """Security behaviour of the account endpoints: e-mail and mobile OTP (lockout, expiry, cooldowns, provider failure),
 logout revocation, WebSocket tickets, password-reset and resend non-enumeration, and account deletion.
 
@@ -86,7 +87,7 @@ class RegistrationDuplicateEmailTests(TestCase):
                 "password": "DifferentPassword123!",
                 "confirm_password": "DifferentPassword123!",
                 "role": "OWNER",
-                "accepted_terms": True,
+                "accepted_terms": True, "legal_versions": current_legal_versions(),
                 "captcha_token": "test-token",
             })
         self.assertEqual(response.status_code, 400)

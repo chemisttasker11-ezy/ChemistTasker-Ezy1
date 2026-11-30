@@ -1,3 +1,4 @@
+import LegalAgreementsPanel from "@/components/LegalAgreementsPanel";
 import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DeviceEventEmitter, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -236,6 +237,7 @@ function MobileSettingsContent({ user }: { user: any }) {
     <ScrollView contentContainerStyle={styles.content}>
       <Button icon="arrow-left" mode="text" onPress={() => router.back()}>Back</Button>
       <Text variant="headlineMedium" style={styles.heading}>Mobile settings</Text>
+      {userId != null ? <Card mode="outlined" style={styles.card}><Card.Content><LegalAgreementsPanel key={userId} accountId={userId} /></Card.Content></Card> : null}
       <Text style={styles.muted}>Your device controls camera, location and notifications. ChemistTasker only requests permissions when the corresponding feature needs them.</Text>
       {loading ? <ActivityIndicator accessibilityLabel="Loading mobile security settings" /> : null}
       <Card mode="outlined" style={styles.card}><Card.Content style={styles.group}>

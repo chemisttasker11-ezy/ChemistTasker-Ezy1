@@ -3,6 +3,7 @@ from .views import *
 from .browser_session import csrf_token
 from .api_passwords import RevokingPasswordResetConfirmView
 from .api_otp import RegistrationEmailChangeView
+from .api_legal import LegalDocumentsView, LegalAgreementsView
 from .api_auth import CompleteTwoFactorLoginView, SendTwoFactorLoginCodeView
 from .api_session_security import (
     ConfirmAuthenticatorView, ConfirmEmailTwoFactorView, DeviceSessionsView, DisableTwoFactorView,
@@ -28,6 +29,8 @@ organization_membership_detail = OrganizationMembershipViewSet.as_view({
 urlpatterns = [
     path('csrf/', csrf_token, name='browser-csrf'),
     path('register/', RegisterView.as_view()),
+    path('legal/documents/', LegalDocumentsView.as_view(), name='legal-documents'),
+    path('legal/agreements/', LegalAgreementsView.as_view(), name='legal-agreements'),
     path('login/', CustomLoginView.as_view(), name='custom_token_obtain_pair'),
     path('login/2fa/', CompleteTwoFactorLoginView.as_view(), name='login-two-factor'),
     path('login/2fa/email/', SendTwoFactorLoginCodeView.as_view(), name='login-two-factor-email'),

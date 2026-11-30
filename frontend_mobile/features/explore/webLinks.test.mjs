@@ -26,7 +26,10 @@ test('site origin is configured, HTTPS-only and every outbound path is relative'
   assert.equal(exports.publicWebOrigin('https://staging.chemisttasker.com.au/learn'), 'https://staging.chemisttasker.com.au');
   assert.equal(exports.publicWebOrigin('http://wrong.example/'), 'https://chemisttasker.com.au');
   assert.equal(exports.publicWebUrl('/privacy-policy'), 'https://chemisttasker.com.au/privacy-policy');
-  for (const path of ['//evil.example', '/../../admin', 'https://evil.example', '/blog/a?redirect=x']) {
+  assert.equal(exports.publicWebUrl('/privacy-policy?version=2026-01-15.1'), 'https://chemisttasker.com.au/privacy-policy?version=2026-01-15.1');
+  assert.equal(exports.publicWebUrl('/terms-of-service?version=2025-06-15.1'), 'https://chemisttasker.com.au/terms-of-service?version=2025-06-15.1');
+  for (const path of ['//evil.example', '/../../admin', 'https://evil.example', '/blog/a?redirect=x',
+    '/terms-of-service?version=x&redirect=evil', '/privacy-policy?version=../admin', '/privacy-policy?version=%2f', '/privacy-policy#x']) {
     assert.throws(() => exports.publicWebUrl(path));
   }
 });

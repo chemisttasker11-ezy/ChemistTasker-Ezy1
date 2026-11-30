@@ -17,6 +17,7 @@ export {
   passwordResetConfirm,
 } from './api';
 export * from './sessionSecurity';
+export * from './legal';
 export {
   getOnboarding,
   updateOnboarding,

@@ -14,6 +14,8 @@ from users.sessions import is_web_client
 from .models import OrganizationMembership, ContactMessage
 from users.otp import generate_otp, registration_correction_token
 from django.utils import timezone
+from django.db import transaction
+from users.legal import record_legal_agreements, validate_legal_versions
 from .org_roles import (
     ADMIN_LEVEL_DEFINITIONS,
     ROLE_DEFINITIONS,
@@ -81,6 +83,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
     confirm_password = serializers.CharField(write_only=True)
     accepted_terms = serializers.BooleanField(write_only=True)
+    legal_versions = serializers.DictField(child=serializers.CharField(max_length=40), write_only=True)
     correction_token = serializers.SerializerMethodField()
     referral_code = serializers.CharField(required=False, allow_blank=True, write_only=True)
     referral_shift_id = serializers.IntegerField(required=False, write_only=True)
@@ -97,6 +100,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             'confirm_password',
             'role',
             'accepted_terms',
+            'legal_versions',
             'correction_token',
             'referral_code',
             'referral_shift_id',
@@ -109,6 +113,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         return registration_correction_token(user)
 
     def validate(self, attrs):
+        validate_legal_versions(attrs.get('legal_versions'))
         if attrs.get('password') != attrs.pop('confirm_password'):
             raise serializers.ValidationError({
                 'confirm_password': 'Passwords do not match.'
@@ -154,6 +159,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     def validate_email(self, value):
         return value.strip().lower()
 
+    @transaction.atomic
     def create(self, validated_data):
         validated_data['email'] = validated_data['email'].strip().lower()
         if User.objects.filter(email__iexact=validated_data['email']).exists():
@@ -161,6 +167,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
                 "email": ["An account already exists with this email. Please log in or reset your password."]
             })
         accepted_terms = validated_data.pop('accepted_terms')
+        legal_versions = validated_data.pop('legal_versions')
         referral_code = validated_data.pop('referral_code', '')
         referral_shift_id = validated_data.pop('referral_shift_id', None)
         referral_event_id = validated_data.pop('referral_event_id', None)
@@ -175,6 +182,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         if accepted_terms:
             user.accepted_terms_at = timezone.now()
         user.save()
+
+        record_legal_agreements(user=user, versions=legal_versions, source="registration")
 
         # ---- OTP verification ----
         otp = generate_otp()
