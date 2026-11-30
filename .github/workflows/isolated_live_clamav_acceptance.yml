@@ -16,8 +16,8 @@ jobs:
       run:
         shell: bash
     env:
-      CT_EXPECTED_SOURCE: 7f3e51f831a9878863aa236188245710a259792a
-      CT_EXPECTED_TREE: ac202be9712cc1b163342a63676b5a1abe887617
+      CT_EXPECTED_SOURCE: 7fd4d8dabbbc37e2aaa946b302691661146ac9b8
+      CT_EXPECTED_TREE: af5a65ffa8fcf5758b069d40e9d5bca44738f69b
       CT_CLAMAV_IMAGE: docker.io/clamav/clamav@sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
       CT_EXPECTED_IMAGE_MANIFEST: sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
       CT_EXPECTED_IMAGE_CONFIG: sha256:4157a36a7d8e6c75920bca95385e64d021769e6a8c804488f6c6ff1ae844d965
@@ -51,7 +51,7 @@ jobs:
       id: checkout
       uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       with:
-        ref: 7f3e51f831a9878863aa236188245710a259792a
+        ref: 7fd4d8dabbbc37e2aaa946b302691661146ac9b8
         fetch-depth: 1
         persist-credentials: false
         path: source
