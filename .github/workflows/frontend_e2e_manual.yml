@@ -101,6 +101,8 @@ jobs:
           name: approved-main-appearance-reference
           path: frontend_web/e2e/frontend-appearance.spec.mjs-snapshots
           if-no-files-found: error
+      - name: Apply independently reviewed chat references
+        run: node scripts/apply-reviewed-chat-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         working-directory: frontend_web/e2e
         run: npm test -- frontend-appearance.spec.mjs --workers=2
