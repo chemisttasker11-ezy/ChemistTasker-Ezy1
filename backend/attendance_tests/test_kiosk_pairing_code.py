@@ -41,13 +41,15 @@ from attendance.credentials import (
 )
 from client_profile.models import Membership, Organization, OwnerOnboarding, Pharmacy, PharmacyAdmin
 from attendance.models import KioskDevice, KioskPairingAuthorization
-from notifications.models import Notification
+from notifications.models import AlertEvent, Notification, NotificationPushPreference
+from users.models import DeviceToken
 
 PAIRING_SCHEMA_MODELS = (
     ContentType,
     Permission,
     Group,
     User,
+    DeviceToken,
     Organization,
     OwnerOnboarding,
     Pharmacy,
@@ -56,6 +58,8 @@ PAIRING_SCHEMA_MODELS = (
     KioskDevice,
     KioskPairingAuthorization,
     Notification,
+    AlertEvent,
+    NotificationPushPreference,
 )
 
 
@@ -127,22 +131,25 @@ class KioskPairingCodeTests(unittest.TestCase):
     def tearDown(self):
         cache.clear()
         with connection.cursor() as cursor:
-            for table in (
-                "notifications_notification",
-                "attendance_kioskpairingauthorization",
-                "attendance_kioskdevice",
-                "client_profile_pharmacyadmin",
-                "client_profile_pharmacy",
-                "client_profile_owneronboarding",
-                "users_user",
-            ):
-                try:
-                    cursor.execute(f'DELETE FROM "{table}";')
-                except Exception:
-                    pass
+            for model in reversed(PAIRING_SCHEMA_MODELS):
+                table = connection.ops.quote_name(model._meta.db_table)
+                cursor.execute(f"DELETE FROM {table};")
 
-    def test_owner_generates_pairing_code(self):
+    @patch("notifications.services._send_expo_push")
+    @patch("notifications.services._broadcast")
+    def test_owner_generates_pairing_code(self, broadcast, push):
         """The owner gets a code; the notification contains only a protected link."""
+        # Exercise real recipient checks and preference/token reads; only the
+        # outbound transports are replaced with observers.
+        owner_token = "ExponentPushToken[synthetic-pairing-owner]"
+        for user, token, active in (
+            (self.owner_user, owner_token, True),
+            (self.owner_user, "ExponentPushToken[synthetic-inactive-owner]", False),
+            (self.manager_user, "ExponentPushToken[synthetic-pairing-manager]", True),
+            (self.unauth_user, "ExponentPushToken[synthetic-pairing-stranger]", True),
+        ):
+            DeviceToken.objects.create(user=user, platform="android", token=token, active=active)
+        NotificationPushPreference.objects.create(user=self.owner_user)
         code = generate_kiosk_pairing_code(
             client_kind="WEB_ONLINE",
             user=self.owner_user,
@@ -177,6 +184,18 @@ class KioskPairingCodeTests(unittest.TestCase):
         })
         self.assertFalse(Notification.objects.filter(title=notif.title).exclude(
             user=self.owner_user).exists())
+        push.assert_called_once_with(
+            [owner_token], title=notif.title, body=notif.body,
+            data={**notif.payload, "notification_id": notif.pk, "action_url": route},
+        )
+        self.assertEqual(broadcast.call_count, 2)
+        created, counter = broadcast.call_args_list
+        self.assertEqual(created.args[:2], (self.owner_user.pk, "notification.created"))
+        wire_notice = created.args[2]["notification"]
+        self.assertEqual(wire_notice["body"], notif.body)
+        self.assertEqual(wire_notice["action_url"], route)
+        self.assertEqual(wire_notice["payload"], notif.payload)
+        self.assertEqual(counter.args, (self.owner_user.pk, "notification.counter", {"unread": 1}))
         self.assertEqual(get_pairing_notice_code(self.owner_user, authorization.pk)["code"], code)
         self.assertIsNone(get_pairing_notice_code(self.unauth_user, authorization.pk))
         self.assertIsNone(get_pairing_notice_code(self.manager_user, authorization.pk))

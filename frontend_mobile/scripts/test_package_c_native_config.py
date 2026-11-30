@@ -58,8 +58,8 @@ def require_ios_input_observations(flow):
                            if line.strip() and not line.lstrip().startswith('#'))
     email_focus = '\n'.join((
         '- runFlow:', 'when:', 'platform: iOS', 'commands:',
-        '- tapOn:', 'id: "login-email-input"',
-        '- assertVisible:', 'id: "login-email-input"', 'focused: true',
+        '- tapOn:', 'id: "login-email-input(-focused)?"',
+        '- assertVisible:', 'id: "login-email-input-focused"',
         '- runFlow:', 'when:', 'platform: Android', 'commands:', '- tapOn: "Email"',
         '- eraseText: 200', '- inputText:',
     ))
@@ -70,13 +70,15 @@ def require_ios_input_observations(flow):
         password_focus = '\n'.join((
             f'- inputText: "{email}"',
             '- runFlow:', 'when:', 'platform: iOS', 'commands:',
-            '- assertVisible:', 'id: "login-email-input"', f'text: "{email.replace(".", "[.]")}"',
+            '- assertVisible:', 'id: "login-email-input-focused"', f'text: "{email.replace(".", "[.]")}"',
             '- pressKey: Enter',
-            '- assertVisible:', 'id: "login-password-input"', 'focused: true',
+            '- assertVisible:', 'id: "login-password-input-focused"',
+            '- assertNotVisible:', 'id: "login-email-input-focused"',
             '- runFlow:', 'when:', 'platform: Android', 'commands:', '- tapOn: "Password"',
             '- eraseText: 200', f'- inputText: "{password}"',
         ))
         assert password_focus in normalized, 'Observe entered email and native Next focus before clearing or typing a password.'
+    assert 'focused: true' not in normalized, 'XCUI hasFocus cannot replace native keyboard-focus observations on iOS.'
 
 
 def require_account_and_calendar_flow(flow):
@@ -134,10 +136,21 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
         flow = FLOW.read_text()
         for field in ('email', 'password'):
             old = ('      - assertVisible:\n'
-                   f'          id: "login-{field}-input"\n'
-                   '          focused: true\n')
+                   f'          id: "login-{field}-input-focused"\n')
             for changed in (flow.replace(old, '', 1), ''.join(flow.rsplit(old, 1))):
                 with self.subTest(field=field), self.assertRaises(AssertionError):
+                    require_account_and_calendar_flow(changed)
+
+    def test_both_logins_require_email_blur_and_reject_xcui_hasfocus(self):
+        flow = FLOW.read_text()
+        variants = (
+            ('      - assertNotVisible:\n          id: "login-email-input-focused"\n', ''),
+            ('      - assertVisible:\n          id: "login-email-input-focused"\n',
+             '      - assertVisible:\n          id: "login-email-input"\n          focused: true\n'),
+        )
+        for old, new in variants:
+            for changed in (flow.replace(old, new, 1), new.join(flow.rsplit(old, 1))):
+                with self.subTest(replacement=new), self.assertRaises(AssertionError):
                     require_account_and_calendar_flow(changed)
 
     def test_either_account_login_cannot_replace_next_with_the_failed_label_tap(self):

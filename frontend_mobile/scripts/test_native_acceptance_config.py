@@ -24,14 +24,16 @@ def require_ios_login_input_observations(workflow):
     normalized = '\n'.join(line.strip() for line in ios.splitlines()
                            if line.strip() and not line.lstrip().startswith('#'))
     sequence = '\n'.join((
-        '- tapOn:', 'id: "login-email-input"',
-        '- assertVisible:', 'id: "login-email-input"', 'focused: true',
+        '- tapOn:', 'id: "login-email-input(-focused)?"',
+        '- assertVisible:', 'id: "login-email-input-focused"',
         '- inputText: "native-smoke@example.test"',
-        '- assertVisible:', 'id: "login-email-input"', 'text: "native-smoke@example[.]test"',
+        '- assertVisible:', 'id: "login-email-input-focused"', 'text: "native-smoke@example[.]test"',
         '- pressKey: Enter',
-        '- assertVisible:', 'id: "login-password-input"', 'focused: true',
+        '- assertVisible:', 'id: "login-password-input-focused"',
+        '- assertNotVisible:', 'id: "login-email-input-focused"',
         '- inputText: "NativeSmoke1234"',
     ))
+    assert 'focused: true' not in normalized, 'XCUI hasFocus is not native keyboard-focus evidence on this iOS runtime.'
     assert sequence in normalized, 'Observe the actual credential inputs and native Next focus before typing the password.'
 
 
@@ -113,15 +115,23 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
     def test_ios_observes_input_focus_before_typing_credentials(self):
         require_ios_login_input_observations(WORKFLOW.read_text(encoding="utf-8"))
 
-    def test_missing_input_focus_or_email_value_cannot_pass_as_completed_input(self):
+    def test_missing_native_focus_blur_or_email_value_cannot_pass_as_completed_input(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         for observation in (
-            '          - assertVisible:\n              id: "login-email-input"\n              focused: true\n',
-            '          - assertVisible:\n              id: "login-password-input"\n              focused: true\n',
-            '          - assertVisible:\n              id: "login-email-input"\n              text: "native-smoke@example[.]test"\n',
+            '          - assertVisible:\n              id: "login-email-input-focused"\n',
+            '          - assertVisible:\n              id: "login-password-input-focused"\n',
+            '          - assertNotVisible:\n              id: "login-email-input-focused"\n',
+            '          - assertVisible:\n              id: "login-email-input-focused"\n              text: "native-smoke@example[.]test"\n',
         ):
             with self.subTest(observation=observation), self.assertRaises(AssertionError):
                 require_ios_login_input_observations(workflow.replace(observation, '', 1))
+
+    def test_xcui_hasfocus_cannot_replace_native_event_focus_observation(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        old = '          - assertVisible:\n              id: "login-email-input-focused"\n'
+        new = '          - assertVisible:\n              id: "login-email-input"\n              focused: true\n'
+        with self.assertRaises(AssertionError):
+            require_ios_login_input_observations(workflow.replace(old, new, 1))
 
     def test_ios_cannot_replace_keyboard_next_with_the_failed_password_label_tap(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
@@ -135,12 +145,14 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         self.assertIsNotNone(field, "Login screen email TextField label is missing")
         email_label = field.group(1)
         # Android retains its proven label selector. iOS targets the native
-        # input ID and observes focus instead of trusting a completed label tap.
+        # input ID and observes native focus events rather than XCUI hasFocus.
         selectors = re.findall(r'^\s*- tapOn: "([^"]+)"\s*$', workflow, re.MULTILINE)
         self.assertEqual(1, selectors.count(email_label), "Android must tap the actual email label")
         self.assertNotIn("Work email", selectors)
         self.assertIn('label="Email"\n        testID="login-email-input"', login)
         self.assertIn('label="Password"\n          testID="login-password-input"', login)
+        self.assertIn('focusedTestID="login-email-input-focused"', login)
+        self.assertIn('focusedTestID="login-password-input-focused"', login)
         require_ios_login_input_observations(workflow)
 
     def test_ios_runner_uses_supported_swift_toolchain(self):

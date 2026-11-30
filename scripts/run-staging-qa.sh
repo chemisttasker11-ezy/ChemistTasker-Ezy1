@@ -420,6 +420,7 @@ docker run --rm \
     billing.test_platform_invoices_postgres \
     billing.test_subscription_purchase_postgres \
     billing.test_subscription_grace_postgres \
+    billing.test_subscription_cancellation_postgres \
     attendance.test_offline_evidence_postgres \
     rewards.test_rewards \
     billing.test_pr201_finance_pg \

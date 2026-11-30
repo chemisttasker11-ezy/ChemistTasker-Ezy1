@@ -246,10 +246,9 @@ appId: com.chemisttasker.app
       platform: iOS
     commands:
       - tapOn:
-          id: "login-email-input"
+          id: "login-email-input(-focused)?"
       - assertVisible:
-          id: "login-email-input"
-          focused: true
+          id: "login-email-input-focused"
 - runFlow:
     when:
       platform: Android
@@ -262,12 +261,13 @@ appId: com.chemisttasker.app
       platform: iOS
     commands:
       - assertVisible:
-          id: "login-email-input"
+          id: "login-email-input-focused"
           text: "native-referee@acceptance[.]example[.]test"
       - pressKey: Enter
       - assertVisible:
-          id: "login-password-input"
-          focused: true
+          id: "login-password-input-focused"
+      - assertNotVisible:
+          id: "login-email-input-focused"
 - runFlow:
     when:
       platform: Android
@@ -418,10 +418,9 @@ appId: com.chemisttasker.app
       platform: iOS
     commands:
       - tapOn:
-          id: "login-email-input"
+          id: "login-email-input(-focused)?"
       - assertVisible:
-          id: "login-email-input"
-          focused: true
+          id: "login-email-input-focused"
 - runFlow:
     when:
       platform: Android
@@ -434,12 +433,13 @@ appId: com.chemisttasker.app
       platform: iOS
     commands:
       - assertVisible:
-          id: "login-email-input"
+          id: "login-email-input-focused"
           text: "native-smoke@example[.]test"
       - pressKey: Enter
       - assertVisible:
-          id: "login-password-input"
-          focused: true
+          id: "login-password-input-focused"
+      - assertNotVisible:
+          id: "login-email-input-focused"
 - runFlow:
     when:
       platform: Android

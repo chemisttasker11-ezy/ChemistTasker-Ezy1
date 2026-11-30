@@ -1015,20 +1015,21 @@ jobs:
               visible: "Welcome back"
               timeout: 30000
           # A completed label tap did not focus the secure input in the failed
-          # C journey. Observe native focus and use the existing Next key chain.
+          # C journey. Observe native onFocus/onBlur state and the existing Next
+          # key chain; XCUI hasFocus stays false for these focused iOS inputs.
           - tapOn:
-              id: "login-email-input"
+              id: "login-email-input(-focused)?"
           - assertVisible:
-              id: "login-email-input"
-              focused: true
+              id: "login-email-input-focused"
           - inputText: "native-smoke@example.test"
           - assertVisible:
-              id: "login-email-input"
+              id: "login-email-input-focused"
               text: "native-smoke@example[.]test"
           - pressKey: Enter
           - assertVisible:
-              id: "login-password-input"
-              focused: true
+              id: "login-password-input-focused"
+          - assertNotVisible:
+              id: "login-email-input-focused"
           - inputText: "NativeSmoke1234"
           - tapOn: "Welcome back"
           - tapOn: "Sign in"

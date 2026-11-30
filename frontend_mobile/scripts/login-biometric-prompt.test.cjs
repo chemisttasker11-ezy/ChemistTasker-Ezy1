@@ -1,4 +1,4 @@
-// Execute the shipped LoginScreen: native availability and UI alert transport are isolated.
+// Execute the shipped LoginScreen and TextField: native events and alert transport are isolated.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHookScheduler, load, jsx, deferred } = require('./m4-notification-harness.cjs');
@@ -59,6 +59,8 @@ test('keyboard Next focuses the secure password input and Go submits both creden
   const h = harness(); await h.settle();
   assert.equal(h.field('Email').props.testID, 'login-email-input');
   assert.equal(h.field('Password').props.testID, 'login-password-input');
+  assert.equal(h.field('Email').props.focusedTestID, 'login-email-input-focused');
+  assert.equal(h.field('Password').props.focusedTestID, 'login-password-input-focused');
   assert.equal(h.field('Password').props.secure, true);
   assert.equal(h.field('Email').props.submitBehavior, 'submit');
   let focusCount = 0;
@@ -73,6 +75,77 @@ test('keyboard Next focuses the secure password input and Go submits both creden
   h.field('Password').props.onSubmitEditing(); await h.settle();
   assert.equal(h.state.logins.length, 1, 'A second Go while enrollment is pending cannot start another login.');
   await h.decline(); assert.equal(h.state.routes[0], '/pharmacist/dashboard'); h.unmount();
+});
+
+function textFieldHarness(props) {
+  const hooks = createHookScheduler();
+  const forwardedRef = { current: null };
+  const TextField = load('components/ui/TextField.tsx', {
+    react: { ...hooks.react, forwardRef: render => values => render(values, forwardedRef) },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Text: 'Text', TextInput: 'TextInput', View: 'View', StyleSheet: { create: value => value } },
+    'lucide-react-native': { Eye: 'Eye', EyeOff: 'EyeOff' },
+    './ScalePressable': { ScalePressable: 'ScalePressable' },
+    '@/constants/tokens': {
+      colors: { status: { red: { solid: 'red', bg: 'pink', fg: 'red' } } },
+      font: { inter: { medium: 'medium', regular: 'regular' } }, radius: {}, space: {},
+      touch: { min: 44 }, type: { labelLarge: { fontSize: 16 }, bodySmall: { fontSize: 12, lineHeight: 16 } },
+    },
+  }).TextField;
+  const Component = () => jsx(TextField, props);
+  let nodes = [];
+  const settle = async () => { nodes = await hooks.settle(Component); };
+  const input = () => nodes.find(row => row.type === 'TextInput');
+  return { settle, input, forwardedRef, unmount: hooks.unmount };
+}
+
+test('the focus observation appears only after a native focus event and clears on blur', async () => {
+  const events = [];
+  const h = textFieldHarness({ label: 'Email', testID: 'login-email-input',
+    focusedTestID: 'login-email-input-focused', value: 'synthetic@example.test',
+    onFocus: event => events.push(['focus', event]), onBlur: event => events.push(['blur', event]),
+    onChangeText: value => events.push(['change', value]),
+  });
+  await h.settle();
+  assert.equal(h.input().props.testID, 'login-email-input');
+  h.input().props.onChangeText('typed@example.test'); await h.settle();
+  assert.equal(h.input().props.testID, 'login-email-input', 'A value or completed input command is not focus evidence.');
+  const nativeEvent = { nativeEvent: { target: 31 } };
+  h.input().props.onFocus(nativeEvent); await h.settle();
+  assert.equal(h.input().props.testID, 'login-email-input-focused');
+  assert.equal(h.input().props.focusedTestID, undefined, 'The custom observation prop is not forwarded to native TextInput.');
+  h.input().props.onBlur(nativeEvent); await h.settle();
+  assert.equal(h.input().props.testID, 'login-email-input', 'A stale focus observation cannot survive native blur.');
+  assert.deepEqual(events, [['change', 'typed@example.test'], ['focus', nativeEvent], ['blur', nativeEvent]]);
+  h.unmount();
+});
+
+test('focus observation preserves secure input, native ref, and submit callback without exposing a value', async () => {
+  let submitted = 0;
+  const h = textFieldHarness({ label: 'Password', testID: 'login-password-input',
+    focusedTestID: 'login-password-input-focused', secure: true, value: 'SyntheticSecret1234',
+    onSubmitEditing: () => { submitted++; }, returnKeyType: 'go', autoComplete: 'current-password',
+  });
+  await h.settle();
+  assert.equal(h.input().props.secureTextEntry, true);
+  assert.equal(h.input().props.ref, h.forwardedRef);
+  h.input().props.onFocus({ nativeEvent: { target: 32 } }); await h.settle();
+  assert.equal(h.input().props.testID, 'login-password-input-focused');
+  assert.equal(h.input().props.secureTextEntry, true);
+  assert.equal(h.input().props.value, 'SyntheticSecret1234');
+  assert.equal(h.input().props.autoComplete, 'current-password');
+  assert.equal(h.input().props.returnKeyType, 'go');
+  h.input().props.onSubmitEditing(); assert.equal(submitted, 1);
+  h.unmount();
+});
+
+test('fields without an explicit focus observation retain their original native ID', async () => {
+  const h = textFieldHarness({ label: 'Other input', testID: 'existing-input' });
+  await h.settle();
+  h.input().props.onFocus({ nativeEvent: { target: 33 } }); await h.settle();
+  assert.equal(h.input().props.testID, 'existing-input');
+  h.input().props.onBlur({ nativeEvent: { target: 33 } }); await h.settle();
+  assert.equal(h.input().props.testID, 'existing-input'); h.unmount();
 });
 
 test('a missed password input stays a validation failure before authentication or enrollment', async () => {

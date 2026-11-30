@@ -1275,13 +1275,13 @@
         },
         {
           "path": "onboarding/referee_requests.py",
-          "line": 331,
+          "line": 335,
           "import": "users.navigation",
           "kind": "delayed"
         },
         {
           "path": "onboarding/referee_requests.py",
-          "line": 343,
+          "line": 347,
           "import": "users.navigation",
           "kind": "delayed"
         },
