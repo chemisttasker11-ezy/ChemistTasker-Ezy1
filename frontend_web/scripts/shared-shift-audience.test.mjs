@@ -26,13 +26,31 @@ function hooks() {
   };
 }
 
+function sourceModule(file, imports = {}) {
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS,
+    target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const module = { exports: {} };
+  vm.runInNewContext(code, { module, exports: module.exports, URLSearchParams, console, require(name) {
+    if (name in imports) return imports[name];
+    if (name.startsWith('.')) return sourceModule(new URL(`${name}.ts`, file), imports);
+    throw new Error(`Unmocked source dependency ${name}`);
+  } });
+  return module.exports;
+}
+const handoffPolicy = sourceModule(new URL('shared-core/src/domains/shifts/sharedHandoff.ts', root));
+const nativeRoutes = sourceModule(new URL('frontend_mobile/roles/shared/shifts/publicShiftRoute.ts', root), {
+  '@chemisttasker/shared-core': handoffPolicy,
+  '@/utils/mobilePersona': { readPersonaSelection: async () => null,
+    selectAdminPersona: async (user, id) => user.admin_assignments?.find(row => row.id === id) ?? null },
+});
+
 function panel(platform, initialUser = null) {
   const h = hooks(), loads = [], navigations = [], meta = [];
   let user = initialUser;
   const native = platform === 'Expo';
   const navigate = path => navigations.push(path);
   const router = { replace: navigate, push: navigate };
-  const auth = { useAuth: () => ({ user, isLoading: false, hasCapability: () => false }) };
+  const auth = { useAuth: () => ({ user, isLoading: false, hasCapability: (_capability, pharmacyId) => user?.admin_assignments?.some(row => row.pharmacy_id === pharmacyId && row.capabilities?.includes('MANAGE_ROSTER')) ?? false }) };
   const params = new URLSearchParams('token=share-token');
   const mui = new Proxy({}, { get: (_, key) => key });
   const mapPublicShift = raw => raw;
@@ -42,7 +60,7 @@ function panel(platform, initialUser = null) {
     '@/public/navigation': { Link: 'Link', useSearchParams: () => [params], useNavigate: () => navigate },
     '../contexts/AuthContext': auth, '@/context/AuthContext': auth,
     '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false, selectedPharmacyId: null }) },
-    '@chemisttasker/shared-core': { getViewSharedShift: () => { const pending = deferred(); loads.push(pending); return pending.promise; } },
+    '@chemisttasker/shared-core': { ...handoffPolicy, getViewSharedShift: () => { const pending = deferred(); loads.push(pending); return pending.promise; } },
     dayjs: { __esModule: true, default: value => ({ format: () => String(value), toISOString: () => String(value) }) },
     '../layouts/AuthLayout': { __esModule: true, default: 'AuthLayout' },
     '../utils/seo': Object.fromEntries(['setCanonical', 'setJsonLd', 'setPageMeta', 'setSocialMeta', 'setRobotsMeta'].map(name => [name, (...args) => meta.push([name, ...args])])),
@@ -56,7 +74,7 @@ function panel(platform, initialUser = null) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     '@/constants/tokens': { colors: {}, font: { inter: {}, outfit: {} }, radius: {}, space: {}, type: { titleMedium: {}, headlineMedium: {}, bodyMedium: {}, labelLarge: {} } },
     './ShiftSummary': { ShiftSummary: 'ShiftSummary' },
-    './publicShiftRoute': { mapPublicShift, buildReferralAuthParams: () => ({}), resolvePublicShiftHandoffRoute: async ({ shiftId }) => `/pharmacist/shifts/${shiftId}` },
+    './publicShiftRoute': nativeRoutes,
   };
   const path = native ? 'frontend_mobile/roles/shared/shifts/SharedShiftLandingScreen.tsx'
     : platform === 'Next' ? 'frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx'
@@ -104,5 +122,27 @@ for (const platform of ['Vite', 'Next', 'Expo']) {
     const tree = p.render(); await tick();
     assert.doesNotMatch(JSON.stringify(tree), /Previous account only/);
     assert.equal(p.navigations.length, 0); p.unmount();
+  });
+}
+
+for (const platform of ['Vite', 'Next', 'Expo']) {
+  for (const role of ['OWNER', 'ORG_ADMIN', 'PHARMACY_MANAGER']) {
+    test(`${platform} unrelated ${role} keeps shared details without a misleading sign-in prompt`, async () => {
+      const p = panel(platform, { id: 1, role }); p.render();
+      p.loads[0].resolve({ id: 42, role_needed: 'PHARMACIST', slots: [], management_context: null });
+      await tick(); const tree = p.render(); await tick();
+      assert.equal(p.navigations.length, 0);
+      assert.match(JSON.stringify(tree), /Applications require an eligible worker account/);
+      if (platform === 'Expo') assert.equal(p.button(tree, 'Sign in'), undefined);
+      else assert.ok(nodes(tree, 'Dialog').every(row => row.open === false));
+      p.unmount();
+    });
+  }
+  test(`${platform} current manager opens the linked pharmacy instead of the first assignment`, async () => {
+    const assignment = { id: 9, pharmacy_id: 42, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] };
+    const p = panel(platform, { id: 1, role: 'PHARMACY_MANAGER', admin_assignments: [{ ...assignment, id: 8, pharmacy_id: 91 }, assignment] });
+    p.render(); p.loads[0].resolve({ id: 77, slots: [], management_context: { persona: 'admin', pharmacy_id: 42 } });
+    await tick(); p.render(); await tick();
+    assert.deepEqual(p.navigations, [platform === 'Expo' ? '/admin/shifts/77' : '/dashboard/admin/42/shifts/77']); p.unmount();
   });
 }

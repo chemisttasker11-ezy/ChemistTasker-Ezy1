@@ -139,7 +139,7 @@ test('persona from the route and from the role', () => {
   assert.equal(shiftPersonaFromPath('/admin/notifications?x=1'), 'admin');
   assert.equal(shiftPersonaFromPath('/notifications'), null);
   assert.equal(shiftPersonaFromPath(''), null);
-  const roles = { OWNER: 'owner', PHARMACIST: 'pharmacist', OTHER_STAFF: 'otherstaff', EXPLORER: 'explorer', ORG_ADMIN: 'organization', CHIEF_ADMIN: 'organization', PHARMACY_ADMIN: 'admin', admin: 'admin', NOPE: null };
+  const roles = { OWNER: 'owner', PHARMACIST: 'pharmacist', OTHER_STAFF: 'otherstaff', EXPLORER: 'explorer', ORG_ADMIN: 'organization', CHIEF_ADMIN: 'organization', PHARMACY_ADMIN: 'admin', PHARMACY_MANAGER: 'admin', admin: 'admin', NOPE: null };
   for (const [role, persona] of Object.entries(roles)) assert.equal(shiftPersonaFromRole(role), persona, role);
 });
 
@@ -148,7 +148,7 @@ test('sections per persona, and a stale ?section= falls back to the first', () =
   assert.deepEqual(Array.from(shiftSections({ persona: 'admin', workspace: null })), ['active', 'confirmed', 'history']);
   assert.deepEqual(Array.from(shiftSections({ persona: 'pharmacist', workspace: 'platform' })), ['public', 'confirmed', 'history']);
   assert.deepEqual(Array.from(shiftSections({ persona: 'otherstaff', workspace: 'internal' })), ['community', 'confirmed', 'history']);
-  assert.deepEqual(Array.from(shiftSections({ persona: 'explorer', workspace: 'platform' })), ['public', 'community']);
+  assert.deepEqual(Array.from(shiftSections({ persona: 'explorer', workspace: 'platform' })), ['public']);
   assert.deepEqual(Array.from(shiftSections({ persona: null, workspace: null })), []);
   assert.equal(pickShiftSection(['active', 'confirmed'], 'Confirmed'), 'confirmed');
   assert.equal(pickShiftSection(['active', 'confirmed'], 'public'), 'active');
@@ -350,4 +350,10 @@ test('slot rates: hourly employee contracts disclose each rate, annual packages 
   assert.equal(slotRateText(52, { employmentType: 'FULL_TIME', minAnnualSalary: '0.00', maxAnnualSalary: '0.00' }, true), '$52/hr');
   assert.equal(slotRateText(52, { employmentType: 'PART_TIME', minAnnualSalary: '0.00', maxAnnualSalary: null }, true), '$52/hr');
   assert.equal(slotRateText(52, { employmentType: 'FULL_TIME', minAnnualSalary: '0.00', maxAnnualSalary: '90000.00' }, true), null);
+});
+
+// GM-24-Q22: Explorer Community URLs never select the forbidden board.
+test('Explorer community deep links normalize to public without dropping return context', () => {
+  assert.equal(shiftRoute('explorer', { section: 'community', suffix: '?filter=new#detail' }), '/explorer/shifts?filter=new&section=public#detail');
+  assert.equal(pickShiftSection(shiftSections({ persona: 'explorer', workspace: 'platform' }), 'community'), 'public');
 });

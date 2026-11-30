@@ -40,6 +40,7 @@ const ROLE_OPTIONS = [
   { key: 'ASSISTANT', label: 'Assistant' },
   { key: 'TECHNICIAN', label: 'Technician' },
   { key: 'STUDENT', label: 'Student' },
+  { key: 'EXPLORER', label: 'New to Pharmacy' },
 ] as const;
 
 export function AnonymousShiftBoardScreen() {
@@ -69,6 +70,11 @@ export function AnonymousShiftBoardScreen() {
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const requestGenRef = useRef(0);
+  const accountScope = `${user?.id || ''}:${user?.role || ''}`;
+  const accountScopeRef = useRef(accountScope);
+  accountScopeRef.current = accountScope;
+  const handoffGeneration = useRef(0);
+  useEffect(() => { setSelectedShift(null); return () => { handoffGeneration.current++; }; }, [accountScope]);
 
   const loadShifts = useCallback(async (isRefresh = false) => {
     const gen = ++requestGenRef.current;
@@ -152,20 +158,19 @@ export function AnonymousShiftBoardScreen() {
   }, []);
 
   const handleCardPress = async (item: Shift) => {
-    if (user) {
-      const route = await resolvePublicShiftHandoffRoute({
-        user,
-        shiftId: item.id,
-        isHydrated: !workspaceLoading,
-        selectedPharmacyId,
-        hasCapability,
-      });
-      if (route) {
-        router.push(route as any);
-      }
-    } else {
-      setSelectedShift(item);
-    }
+    if (!user) { setSelectedShift(item); return; }
+    const generation = ++handoffGeneration.current;
+    const isCurrent = () => generation === handoffGeneration.current && accountScopeRef.current === accountScope;
+    const route = await resolvePublicShiftHandoffRoute({ user, shiftId: item.id,
+      isHydrated: !workspaceLoading, selectedPharmacyId, hasCapability, isCurrent });
+    if (!isCurrent()) return;
+    if (route) { router.push(route as any); return; }
+    const token = (item as any).share_token ?? (item as any).shareToken;
+    if (typeof token === 'string' && token) {
+      // The public board is anonymous data. Resolve a manager's current target
+      // authority through the canonical authenticated shared-link request.
+      router.push({ pathname: '/shifts/link', params: { token } });
+    } else setSelectedShift(item);
   };
 
   const sheetAuthParams = buildReferralAuthParams({
@@ -262,14 +267,14 @@ export function AnonymousShiftBoardScreen() {
         onClose={() => setSelectedShift(null)}
         open={selectedShift !== null}
         subtitle={selectedShift ? [selectedShift.roleNeeded || selectedShift.roleLabel, selectedShift.uiLocationCity].filter(Boolean).join(' · ') : undefined}
-        title="Apply for this shift"
+        title={user ? 'Shared opportunity' : 'Apply for this shift'}
       >
         <View style={styles.sheetContent}>
-          <Text style={styles.sheetMessage}>Create an account or sign in to submit your availability, counter-offer on rates, and connect directly with the pharmacy.</Text>
-          <View style={styles.sheetButtonStack}>
+          <Text style={styles.sheetMessage}>{user ? 'This shared opportunity has no current management link for this account. Refresh the board to check the latest availability.' : 'Create an account or sign in to submit your availability, counter-offer on rates, and connect directly with the pharmacy.'}</Text>
+          {!user && <View style={styles.sheetButtonStack}>
             <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
             <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />
-          </View>
+          </View>}
         </View>
       </BottomSheet>
     </SafeAreaView>

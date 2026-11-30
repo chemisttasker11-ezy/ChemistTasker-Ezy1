@@ -842,6 +842,7 @@ export interface ShiftRatingCommentApi {
 }
 
 export interface ShiftApi {
+    management_context?: { pharmacy_id: number; persona: 'owner' | 'organization' | 'admin' } | null;
     can_apply?: boolean | null;
     published_rates_visible?: boolean;
     dedicated_user?: number | null;
