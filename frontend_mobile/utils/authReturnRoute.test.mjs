@@ -153,10 +153,8 @@ test('VerifyOTPScreen actual handler: web success routes login, native success r
     let verifiedEmail = '', clearedCorrection = 0;
     const modules = {
       '@chemisttasker/shared-core': { getRegistrationCorrection: () => null, clearRegistrationCorrection: () => { clearedCorrection++; } },
-      '@/utils/authReturnRoute': { sanitizeReturnTo },
-      '../context/AuthContext': { useAuth: () => ({ verifyOTP: async (_, e) => { verifiedEmail = e; } }) },
-      '@chemisttasker/shared-core': { getRegistrationCorrection: () => null, clearRegistrationCorrection() {} },
       '@/utils/authReturnRoute': authReturnExports,
+      '../context/AuthContext': { useAuth: () => ({ verifyOTP: async (_, e) => { verifiedEmail = e; } }) },
       'expo-router': { useLocalSearchParams: () => ({ email: 'test@example.com' }) },
       '@/components/ui': { Button: 'Button', TextField: 'TextField' },
       '../components/AuthLayout': { default: (p) => p.children, AuthNotice: 'AuthNotice', AuthLink: 'AuthLink', AuthPrompt: 'AuthPrompt', OtpCodeInput: 'OtpCodeInput', __esModule: true },

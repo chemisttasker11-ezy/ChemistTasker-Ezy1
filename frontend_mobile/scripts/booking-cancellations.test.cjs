@@ -10,22 +10,40 @@ const occurrence = { assignment_id: 71, shift_id: 31, slot_id: 51, date: '2030-0
   start_at: '2030-01-03T09:00:00+11:00', end_at: '2030-01-03T17:00:00+11:00', timezone: 'Australia/Sydney', rate: '80.00', agreed_pay: '640.00',
   fee_percent: 0, fee_amount: '0.00', booking_source: 'PLATFORM', source_visibility: 'PLATFORM' };
 const preview = { shift_id: 31, pharmacy_id: 21, worker_id: 11, kind: 'cancel', party: 'worker', occurrences: [occurrence],
-  fee_amount: '0.00', super_amount: '0.00', fee_recipient: 'none', policy_version: 'synthetic', preview_token: 'current-fee-preview' };
+  fee_amount: '0.00', super_amount: '0.00', fee_recipient: 'none', policy_version: 'synthetic', preview_token: 'current-fee-preview',
+  manager_approval_required: true, approval_mode: 'standard' };
 const record = (values = {}) => ({ id: caseId, shift_id: 31, pharmacy_id: 21, worker_id: 11, kind: 'cancel', state: 'cancelled', reason: 'Synthetic reason', initiator: 'worker',
   snapshot: preview, fee_amount: '0.00', fee_state: 'assessed', incident_state: 'pending', platform_remedy: 'not_requested', cancelled_at: '2030-01-01T00:00:00Z',
   created_at: '2030-01-01T00:00:00Z', response_due_at: null, appeal_until: null, support_due_at: null, resolution_summary: '',
   can_agree: false, can_respond: false, can_dispute: false, can_appeal: false, can_invoice: false, can_request_remedy: false,
   can_release_no_show: false, can_waive_replacement: false, can_decline_replacement: false, available_remedies: [], repost_audiences: [], invoice_id: null,
+  can_review_worker_request: false, can_withdraw_worker_request: false, approval_requires_attestation: false,
   referral_url: null, replacement_worker_id: null, replacement_review_url: null, invoice_workspace: null, actions: [], ...values });
 const board = (cases = []) => ({ cases, bookings: [{ ...occurrence, pharmacy_id: 21, worker_id: 11, party: 'worker', parties: ['worker'], can_cancel: true, can_report_no_show: false }],
   reliability: { qualifying_incidents: 0, warning_active: false, warning_since: null, clears_at: null, pending_reviews: 0, restriction: null } });
 
-function harness({ referral = false, cases = [], initial = board(cases), params = {}, online = true } = {}) {
-  const scheduler = createHookScheduler(), calls = [], routes = [], shares = [], timers = [], handoffs = [];
+function harness({ referral = false, cases = [], initial = board(cases), params = {}, online = true, realHandoff = false } = {}) {
+  const scheduler = createHookScheduler(), calls = [], routes = [], shares = [], timers = [], handoffs = [], selections = [];
   let user = { id: 11, role: 'PHARMACIST' }, generation = 1, uuid = 0, networkListener, appListener;
   let read = () => Promise.resolve(referral ? { shift_id: 31, application_url: '/unused', applied: true, already_suggested: false, can_consent: true } : initial);
-  let write = (path, body) => Promise.resolve(path.includes('cancellation-preview') ? { ...preview, kind: body.kind } : record({ kind: body.kind || 'cancel' }));
+  let write = (path, body) => Promise.resolve(path.includes('cancellation-preview')
+    ? { ...preview, kind: body.kind, manager_approval_required: body.kind === 'cancel' && body.party === 'worker' }
+    : record({ kind: body.kind || 'cancel', ...(body.kind === 'cancel' && body.party === 'worker' ? { state: 'awaiting_approval' } : {}) }));
   let handoff = () => Promise.resolve('/admin/shifts/31');
+  if (realHandoff) {
+    const policy = load('../shared-core/src/policy/accessPolicy.ts', {
+      '../constants/capabilities': load('../shared-core/src/constants/capabilities.ts', {}),
+      '../constants/roles': load('../shared-core/src/constants/roles.ts', {}),
+    });
+    const targetPolicy = load('../shared-core/src/domains/shifts/sharedHandoff.ts', { '../../policy/accessPolicy': policy });
+    handoff = load('roles/shared/shifts/publicShiftRoute.ts', {
+      '@chemisttasker/shared-core': { ...targetPolicy, resolvePersonaSelection: () => { throw Error('An old selected persona cannot authorize the case target'); } },
+      './shiftSurface': load('roles/shared/shifts/shiftSurface.ts', {}),
+      '@/utils/mobilePersona': { readPersonaSelection: () => { throw Error('Must select the actual case target'); },
+        selectAdminPersona: async (account, assignmentId) => { selections.push({ account: account.id, assignmentId });
+          return account.admin_assignments.find(row => row.id === assignmentId) ?? null; } },
+    }).resolvePublicShiftHandoffRoute;
+  }
   const transport = { fetchApi(path, options = {}) { const body = options.body ? JSON.parse(options.body) : undefined;
     calls.push({ path, method: options.method || 'GET', body }); return options.method === 'POST' ? write(path, body) : read(path); } };
   const core = load('../shared-core/src/domains/shifts/cancellations.ts', { '../../transport/application': transport },
@@ -45,7 +63,7 @@ function harness({ referral = false, cases = [], initial = board(cases), params 
     '@/roles/shared/shifts/publicShiftRoute': { resolvePublicShiftHandoffRoute: options => { handoffs.push(options); return handoff(options); } },
   };
   const Component = load(`features/cancellations/${referral ? 'ReplacementReferralScreen' : 'BookingCancellationsScreen'}.tsx`, common).default;
-  return { scheduler, Component, calls, routes, shares, timers, handoffs, handoff: fn => { handoff = fn; }, settle: () => scheduler.settle(Component),
+  return { scheduler, Component, calls, routes, shares, timers, handoffs, selections, handoff: fn => { handoff = fn; }, settle: () => scheduler.settle(Component),
     read: fn => { read = fn; }, write: fn => { write = fn; }, change: value => { user = value; }, expire: () => { generation++; },
     network: value => networkListener({ isConnected: value, isInternetReachable: value }), resume: () => appListener?.('active'), params };
 }
@@ -54,7 +72,7 @@ const click = (nodes, label) => button(nodes, label).props.onPress();
 const input = (nodes, label, value) => nodes.find(node => node.type === 'TextInput' && node.props.label === label).props.onChangeText(value);
 const select = nodes => nodes.find(node => node.type === 'Checkbox').props.onPress();
 
-test('actual native screen previews the chosen occurrences and suppresses duplicate confirmations', async () => {
+test('actual native screen requests manager approval, retains confirmed work and suppresses duplicate requests', async () => {
   const h = harness(); let nodes = await h.settle(); select(nodes); nodes = await h.settle();
   input(nodes, 'Reason for the other party and support', 'Cannot attend'); nodes = await h.settle();
   click(nodes, 'Review fees and affected work'); nodes = await h.settle();
@@ -62,11 +80,13 @@ test('actual native screen previews the chosen occurrences and suppresses duplic
   assert.ok(nodes.some(node => text(node).includes('$0.00')));
   assert.ok(nodes.some(node => text(node).includes('Workers do not pay a monetary cancellation penalty')));
   const pending = deferred(); h.write(() => pending.promise);
-  const confirm = button(nodes, 'Confirm cancellation'); confirm.props.onPress(); confirm.props.onPress();
+  assert.ok(nodes.some(node => text(node).includes('booking remains confirmed until the pharmacy manager approves')));
+  const confirm = button(nodes, 'Send cancellation request'); confirm.props.onPress(); confirm.props.onPress();
   assert.equal(h.calls.filter(row => row.path === '/shifts/31/cancellations/').length, 1);
   assert.equal(h.calls.at(-1).body.preview_token, 'current-fee-preview');
-  pending.resolve(record()); nodes = await h.settle();
-  assert.ok(nodes.some(node => text(node).includes('The cancellation is recorded.'))); h.scheduler.unmount();
+  pending.resolve(record({ state: 'awaiting_approval' })); nodes = await h.settle();
+  assert.ok(nodes.some(node => text(node).includes('Your cancellation request is recorded.')));
+  assert.ok(nodes.some(node => text(node).includes('booking remains confirmed'))); h.scheduler.unmount();
 });
 
 test('mutual cancellation sends a proposal and only server-enabled actions appear', async () => {
@@ -208,4 +228,75 @@ test('replacement navigation requires positive integer case target IDs even when
     assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Review suggested replacement'), false);
     assert.equal(h.handoffs.length, 0); h.scheduler.unmount();
   }
+});
+
+test('real screen and shared handoff select pharmacy B instead of a previously selected pharmacy A', async () => {
+  const h = harness({ realHandoff: true, cases: [record({ replacement_review_url: '/dashboard/admin/21/shifts/31' })] });
+  h.change({ id: 22, role: 'PHARMACY_MANAGER', admin_assignments: [
+    { id: 1, pharmacy_id: 99, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] },
+    { id: 2, pharmacy_id: 21, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] },
+  ] });
+  let nodes = await h.settle(); click(nodes, 'Review suggested replacement'); await h.settle();
+  assert.deepEqual(h.selections, [{ account: 22, assignmentId: 2 }]);
+  assert.deepEqual(h.routes, ['/admin/shifts/31']);
+  h.read(() => Promise.resolve(board([record({ pharmacy_id: 123, replacement_review_url: '/dashboard/admin/123/shifts/31' })])));
+  click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  click(nodes, 'Review suggested replacement'); nodes = await h.settle();
+  assert.equal(h.selections.length, 1); assert.equal(h.routes.length, 1);
+  assert.ok(nodes.some(node => text(node).includes('unavailable in your current pharmacy role')));
+  h.scheduler.unmount();
+});
+
+test('manager approval uses server-required attestation and a reason, preserving request identity after interrupted response', async () => {
+  const h = harness({ cases: [record({ state: 'awaiting_approval', can_review_worker_request: true, approval_requires_attestation: true })] });
+  h.change({ id: 22, role: 'OWNER' }); let nodes = await h.settle();
+  click(nodes, 'Approve worker cancellation'); nodes = await h.settle();
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, true);
+  input(nodes, 'Message for the other party and support', 'Confirmed the selected work was not performed'); nodes = await h.settle();
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, true);
+  nodes.find(node => node.type === 'Checkbox' && node.props.label.includes('has not performed')).props.onPress(); nodes = await h.settle();
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, false);
+  h.write(() => Promise.reject(new Error('Connection interrupted after approval')));
+  click(nodes, 'Confirm this action'); nodes = await h.settle(); const first = h.calls.at(-1).body;
+  assert.equal(first.action, 'approve_worker'); assert.equal(first.attested, true); assert.equal('evidence' in first, false);
+  h.write(() => Promise.resolve(record({ state: 'cancelled', actions: [{ id: 2, kind: 'approved', created_at: '2030-01-01T00:00:00Z', summary: 'Approved by manager' }] })));
+  click(nodes, 'Confirm this action'); nodes = await h.settle();
+  assert.equal(h.calls.at(-1).body.request_key, first.request_key);
+  assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Confirm this action'), false); h.scheduler.unmount();
+});
+
+test('worker withdrawal keeps the confirmed-booking explanation and cannot expose manager self-approval', async () => {
+  const h = harness({ cases: [record({ state: 'awaiting_approval', can_withdraw_worker_request: true })] });
+  h.change({ id: 11, role: 'OWNER' }); let nodes = await h.settle();
+  assert.equal(nodes.some(node => node.type === 'Button' && ['Approve worker cancellation', 'Decline worker cancellation'].includes(text(node))), false);
+  click(nodes, 'Withdraw cancellation request'); nodes = await h.settle();
+  assert.ok(nodes.some(node => text(node).includes('keeps the booking confirmed')));
+  assert.equal(button(nodes, 'Confirm this action').props.disabled, true);
+  input(nodes, 'Message for the other party and support', 'I can attend as booked'); nodes = await h.settle();
+  click(nodes, 'Confirm this action'); await h.settle();
+  assert.equal(h.calls.at(-1).body.action, 'withdraw_worker'); assert.equal('attested' in h.calls.at(-1).body, false);
+  h.scheduler.unmount();
+});
+
+test('pharmacy-initiated cancellation still displays approved positive worker pay and confirms directly', async () => {
+  const initial = board(); initial.bookings[0] = { ...initial.bookings[0], party: 'pharmacy', parties: ['pharmacy'] };
+  const h = harness({ initial }); h.change({ id: 22, role: 'OWNER' });
+  h.write(() => Promise.resolve({ ...preview, party: 'pharmacy', fee_recipient: 'worker', fee_amount: '32.00',
+    occurrences: [{ ...occurrence, fee_amount: '32.00', fee_percent: 5 }], manager_approval_required: false }));
+  let nodes = await h.settle(); select(nodes); nodes = await h.settle();
+  input(nodes, 'Reason for the other party and support', 'Pharmacy needs to cancel'); nodes = await h.settle();
+  click(nodes, 'Review fees and affected work'); nodes = await h.settle();
+  assert.ok(nodes.some(node => text(node).includes('$32.00')));
+  assert.ok(nodes.some(node => text(node).includes('Recipient: booked worker')));
+  assert.ok(button(nodes, 'Confirm cancellation')); h.scheduler.unmount();
+});
+
+test('no-show reply collects the supported shared message without suggesting unsupported private evidence', async () => {
+  const h = harness({ cases: [record({ kind: 'no_show', state: 'no_show_reported', can_respond: true })] });
+  let nodes = await h.settle(); click(nodes, 'Respond to no-show report'); nodes = await h.settle();
+  assert.equal(nodes.some(node => node.type === 'TextInput' && node.props.label.includes('Private supporting evidence')), false);
+  input(nodes, 'Message for the other party and support', 'I arrived and contacted the pharmacy'); nodes = await h.settle();
+  click(nodes, 'Confirm this action'); await h.settle();
+  assert.equal(h.calls.at(-1).body.message, 'I arrived and contacted the pharmacy');
+  assert.equal('evidence' in h.calls.at(-1).body, false); h.scheduler.unmount();
 });

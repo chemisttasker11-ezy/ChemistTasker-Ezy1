@@ -23,7 +23,9 @@ const actionLabels: Partial<Record<CancellationActionInput['action'], string>> =
   agree: 'Agree to mutual cancellation', decline: 'Decline mutual cancellation', response: 'Respond to no-show report',
   dispute: 'Dispute this cancellation', appeal: 'Appeal the decision', invoice: 'Create cancellation invoice draft',
   refund: 'Request platform refund', repost: 'Repost the cancelled work', release_no_show: 'Release no-show work for cover',
-  waive_replacement: 'Accept replacement and waive fee', decline_replacement: 'Decline suggested replacement',
+  waive_replacement: 'Accept replacement and waive consequences', decline_replacement: 'Decline suggested replacement',
+  approve_worker: 'Approve worker cancellation', decline_worker: 'Decline worker cancellation',
+  withdraw_worker: 'Withdraw cancellation request',
 };
 
 export function cancellationFilters(params: Record<string, string | string[] | undefined>): CancellationFilters | null {
@@ -72,20 +74,22 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
       if (current()) setReviewing(false);
     }
   };
-  const needsMessage = action === 'response' || action === 'dispute' || action === 'appeal';
+  const needsEvidence = action === 'dispute' || action === 'appeal';
+  const needsMessage = needsEvidence || action === 'response' || action === 'approve_worker' || action === 'decline_worker' || action === 'withdraw_worker';
+  const needsAttestation = action === 'release_no_show' || (action === 'approve_worker' && item.approval_requires_attestation);
   const ready = !!action && !busy && (!needsMessage || !!message.trim())
-    && (action !== 'release_no_show' || attested) && (action !== 'repost' || item.repost_audiences.includes(audience));
+    && (!needsAttestation || attested) && (action !== 'repost' || item.repost_audiences.includes(audience));
   const choose = (next: CancellationActionInput['action']) => { setAction(next); setMessage(''); setEvidence(''); setAttested(false); setAudience(''); setNotify(false); };
   const submit = async () => {
     if (!ready || !action) return;
-    await controller.caseAction(item.id, { action, ...(needsMessage ? { message: message.trim(), evidence: evidence.trim() } : {}),
-      ...(action === 'release_no_show' ? { attested: true } : {}),
+    await controller.caseAction(item.id, { action, ...(needsMessage ? { message: message.trim() } : {}),
+      ...(needsEvidence ? { evidence: evidence.trim() } : {}), ...(needsAttestation ? { attested: true } : {}),
       ...(action === 'repost' ? { target_visibility: audience, notify_matches: audience === 'PLATFORM' && notify } : {}) });
     // The shared controller retains the request identity on uncertain failure.
     // Keep the form mounted so retrying cannot accidentally create a new decision.
   };
   const named = item as BookingCancellationCase & { pharmacy_name?: string; worker_name?: string };
-  const invoiceWorkspace = (item as BookingCancellationCase & { invoice_workspace?: string }).invoice_workspace;
+  const invoiceWorkspace = item.invoice_workspace;
   const invoiceRoute = Number.isSafeInteger(item.invoice_id) && Number(item.invoice_id) > 0
     ? invoiceWorkspace === 'issued' ? `/finance?invoice=${item.invoice_id}`
       : invoiceWorkspace === 'received' ? `/finance/received/${item.invoice_id}` : null : null;
@@ -93,6 +97,9 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     <Text variant="titleLarge">{named.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Text>
     {named.worker_name ? <Text>{named.worker_name}</Text> : null}
     <Text>Status: {humanize(item.state)} · Fee: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
+    {item.state === 'awaiting_approval' ? <Text accessibilityRole="alert">The cancellation request is awaiting the pharmacy manager’s decision. The booking remains confirmed until approval; waiting does not release the work.{item.snapshot.approval_mode === 'urgent' ? ' This is urgent. Contact the pharmacy promptly.' : ''}</Text> : null}
+    {item.snapshot.requested_at ? <Text>Cancellation requested: {instant(item.snapshot.requested_at)}</Text> : null}
+    {item.snapshot.manager_approved_at ? <Text>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Text> : null}
     {item.initiator === 'worker' || item.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty. Incident review and the pharmacy’s platform refund or replacement are handled separately.</Text> : null}
     <Text>Platform payment: {humanize(item.platform_remedy)}</Text>
     {item.snapshot.occurrences.map(row => <Text key={row.assignment_id}>{occurrence(row)}</Text>)}
@@ -103,6 +110,8 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {item.resolution_summary ? <Text>Decision: {item.resolution_summary}</Text> : null}
     {item.snapshot.pill_return ? <Text>Pills returned: {item.snapshot.pill_return.returned}{item.snapshot.pill_return.review_required ? '. The remaining allocation needs support review.' : '.'}</Text> : null}
     {item.platform_remedy.includes('review') || item.fee_state === 'review' ? <Text>A financial review remains open. This status does not confirm a refund or an amended invoice.</Text> : null}
+    {item.can_review_worker_request ? <><Button disabled={busy} onPress={() => choose('approve_worker')}>{actionLabels.approve_worker}</Button><Button disabled={busy} onPress={() => choose('decline_worker')}>{actionLabels.decline_worker}</Button></> : null}
+    {item.can_withdraw_worker_request ? <Button disabled={busy} onPress={() => choose('withdraw_worker')}>{actionLabels.withdraw_worker}</Button> : null}
     {item.can_agree ? <><Button disabled={busy} onPress={() => choose('agree')}>{actionLabels.agree}</Button><Button disabled={busy} onPress={() => choose('decline')}>{actionLabels.decline}</Button></> : null}
     {item.can_respond ? <Button disabled={busy} onPress={() => choose('response')}>{actionLabels.response}</Button> : null}
     {item.can_dispute ? <Button disabled={busy} onPress={() => choose('dispute')}>{actionLabels.dispute}</Button> : null}
@@ -120,9 +129,13 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {shareError ? <Text accessibilityRole="alert">{shareError}</Text> : null}
     {action ? <View style={styles.form}>
       <Text variant="titleMedium">{actionLabels[action]}</Text>
-      {needsMessage ? <><TextInput label="Message for the other party and support" multiline maxLength={2000} value={message} disabled={busy} onChangeText={setMessage}/>
-        <TextInput label="Private supporting evidence for support (optional)" multiline maxLength={8000} value={evidence} disabled={busy} onChangeText={setEvidence}/>
+      {needsMessage ? <TextInput label="Message for the other party and support" multiline maxLength={2000} value={message} disabled={busy} onChangeText={setMessage}/> : null}
+      {needsEvidence ? <><TextInput label="Private supporting evidence for support (optional)" multiline maxLength={8000} value={evidence} disabled={busy} onChangeText={setEvidence}/>
         <Text>The message is part of the case history. Private evidence is available to authorized support staff.</Text></> : null}
+      {action === 'approve_worker' ? <><Text>Approval releases these occurrences through the normal booking workflow. Workers do not pay a monetary cancellation penalty. Record the reason for your decision.</Text>
+        {needsAttestation ? <Checkbox.Item label="I confirm the worker has not performed the selected work being released" status={attested ? 'checked' : 'unchecked'} disabled={busy} onPress={() => setAttested(value => !value)}/> : null}</> : null}
+      {action === 'decline_worker' ? <Text>Declining keeps the booking confirmed. Explain the decision so the worker can respond or seek support.</Text> : null}
+      {action === 'withdraw_worker' ? <Text>Withdrawing your undecided request keeps the booking confirmed.</Text> : null}
       {action === 'agree' ? <Text>Both parties must explicitly agree. Confirming records your agreement to cancel these occurrences without a cancellation fee.</Text> : null}
       {action === 'invoice' ? <Text>This creates a draft in your invoice workspace. Review its details and delivery there.</Text> : null}
       {action === 'refund' ? <Text>Request the approved platform remedy for this booking. The case will show whether the provider has confirmed it or support must review it.</Text> : null}
@@ -184,7 +197,7 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
         <RadioButton.Group value={state.party} onValueChange={value => api?.setParty(value as 'worker' | 'pharmacy')}>
           {(['worker', 'pharmacy'] as const).filter(party => chosen.every(row => row.parties.includes(party))).map(party => <RadioButton.Item key={party} value={party} label={party === 'worker' ? 'Acting as the booked worker' : 'Acting for the pharmacy'} disabled={state.busy || !online}/>)}</RadioButton.Group>
         <RadioButton.Group value={state.kind} onValueChange={value => api?.setKind(value as 'cancel' | 'mutual' | 'no_show')}>
-          <RadioButton.Item value="cancel" label="Cancel confirmed work" disabled={state.busy || !online || chosen.some(row => !row.can_cancel)}/>
+          <RadioButton.Item value="cancel" label={state.party === 'worker' ? 'Request cancellation of confirmed work' : 'Cancel confirmed work'} disabled={state.busy || !online || chosen.some(row => !row.can_cancel)}/>
           <RadioButton.Item value="mutual" label="Propose mutual cancellation" disabled={state.busy || !online || chosen.some(row => !row.can_cancel)}/>
           <RadioButton.Item value="no_show" label="Report a worker no-show" disabled={state.busy || !online || state.party !== 'pharmacy' || chosen.some(row => !row.can_report_no_show)}/>
         </RadioButton.Group>
@@ -199,7 +212,8 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
         {Number(state.preview.super_amount) > 0 ? <Text>Recorded superannuation component: {money(state.preview.super_amount)}</Text> : null}
         {state.kind === 'mutual' ? <Text>This sends a proposal. The booking stays confirmed until the other party explicitly agrees.</Text> : null}
         {state.kind === 'no_show' ? <Text>This reports an incident. The worker has 48 hours to respond. It does not automatically prove fault or release the work.</Text> : null}
-        <Button mode="contained" disabled={state.busy || !online || !state.reason.trim()} onPress={() => void api?.confirmCancellation()}>{state.kind === 'mutual' ? 'Send mutual cancellation proposal' : state.kind === 'no_show' ? 'Submit no-show report' : 'Confirm cancellation'}</Button>
+        {state.kind === 'cancel' && state.preview.manager_approval_required ? <Text>This sends a request. Your booking remains confirmed until the pharmacy manager approves it. Waiting does not automatically cancel the booking.{state.preview.approval_mode === 'urgent' ? ' This is urgent. Contact the pharmacy promptly.' : ''}</Text> : null}
+        <Button mode="contained" disabled={state.busy || !online || !state.reason.trim()} onPress={() => void api?.confirmCancellation()}>{state.kind === 'mutual' ? 'Send mutual cancellation proposal' : state.kind === 'no_show' ? 'Submit no-show report' : state.preview.manager_approval_required ? 'Send cancellation request' : 'Confirm cancellation'}</Button>
       </View> : null}
     </Card.Content></Card> : null}
     <Text variant="titleLarge">{caseId ? 'Selected case' : 'Your cases'}</Text>
@@ -216,7 +230,8 @@ export default function BookingCancellationsScreen() {
   const caseId = typeof params.caseId === 'string' ? params.caseId : undefined;
   if (!user?.id) return <SafeAreaView style={styles.content}><Text>Sign in to review your bookings and cancellation cases.</Text></SafeAreaView>;
   if (!filters || (params.caseId !== undefined && (!caseId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId)))) return <SafeAreaView style={styles.content}><Text accessibilityRole="alert">This booking link is invalid. Open cancellations from your confirmed bookings.</Text></SafeAreaView>;
-  return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id || ''}:${filters.worker_id || ''}:${caseId || ''}`} accountId={user.id} generation={generation} filters={filters} caseId={caseId}/>;
+  const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
+  return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id || ''}:${filters.worker_id || ''}:${caseId || ''}:${authority}`} accountId={user.id} generation={generation} filters={filters} caseId={caseId}/>;
 }
 const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: colors.pageBg }, content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
   group: { gap: space.md }, form: { gap: space.md, padding: space.md, borderWidth: 1, borderColor: colors.border, borderRadius: 12 }, error: { color: colors.status.red.fg } });
