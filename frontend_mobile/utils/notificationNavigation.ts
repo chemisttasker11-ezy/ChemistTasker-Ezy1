@@ -387,6 +387,10 @@ export const resolveWorkforceNotificationRoute = ({
         || (payload?.pharmacy_id != null && String(payload.pharmacy_id) !== match[1])) return null;
     return `/workforce/employment-engagements?pharmacy_id=${match[1]}`;
   }
+  if (payload?.kind === 'shift_completion_review_due') {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/shift-reviews\?pharmacy_id=([1-9]\d*)$/.exec(actionUrl);
+    return match && Number.isSafeInteger(Number(match[1])) ? `/shift-reviews?pharmacy_id=${match[1]}` : null;
+  }
   if (['roster_cover_invited', 'roster_cover_responded'].includes(String(payload?.kind || ''))) {
     if (typeof actionUrl !== 'string' || actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl) || actionUrl.startsWith('//')) return null;
     try {

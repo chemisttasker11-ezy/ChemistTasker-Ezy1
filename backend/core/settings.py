@@ -280,6 +280,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': 3600.0,
         'options': {'queue': 'notifications'},
     },
+    'completed-shift-manager-reviews': {
+        'task': 'ratings.tasks.send_due_completion_reviews',
+        'schedule': 300.0,
+        'options': {'queue': 'notifications'},
+    },
     'deliver-pending-booking-agreements': {
         'task': 'shifts.tasks.deliver_pending_agreements',
         'schedule': 60.0,

@@ -21,6 +21,7 @@ from public_hub import permissions as content_permissions, sitemap_sources as co
 from rewards import registration, services as reward_services
 from ratings import private_blocks as rating_private_blocks
 from ratings import events as rating_events
+from ratings import completion_reviews
 from shifts.private_block_port import PrivateBlockPolicy, configure_private_block_policy
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
@@ -53,6 +54,8 @@ def configure_foundation_services():
     configure_alert_delivery_policy('availability_review_due', _live(availability_review, 'authorize_review_alert'))
     configure_alert_content(employment_lifecycle.KIND, _live(employment_lifecycle, 'expiry_alert_content'))
     configure_alert_delivery_policy(employment_lifecycle.KIND, _live(employment_lifecycle, 'authorize_expiry_alert'))
+    configure_alert_delivery_policy(completion_reviews.KIND, _live(completion_reviews, 'authorize_completion_alert'))
+    configure_alert_content(completion_reviews.KIND, _live(completion_reviews, 'completion_alert_content'))
     configure_marketplace_notifications(_live(marketplace_notifications, 'record_marketplace_update'))
     for kind in marketplace_notifications.KINDS:
         configure_alert_content(kind, _live(marketplace_notifications, 'marketplace_alert_content'))

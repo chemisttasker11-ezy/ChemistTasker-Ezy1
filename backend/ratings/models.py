@@ -167,3 +167,19 @@ class PharmacyWorkerBlock(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["pharmacy", "worker"],
                                                 name="uniq_private_pharmacy_worker_block")]
+
+
+class ShiftCompletionReview(models.Model):
+    """Private, explicit manager review; does not settle attendance or money."""
+    assignment_id = models.PositiveBigIntegerField()
+    reviewed_version = models.CharField(max_length=64)
+    occurrence_key = models.CharField(max_length=100)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='shift_completion_reviews')
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='completion_reviews_recorded')
+    confirmed_worked = models.BooleanField()
+    note = models.TextField(blank=True, max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['assignment_id', 'reviewed_version'], name='unique_shift_completion_version')]

@@ -19,6 +19,7 @@ from notifications.content_port import CONTENT_KINDS, resolve_alert_content
 # kind: (category, mandatory, title)
 CATALOGUE = {
     'availability_review_due': ('reminders', False, 'Review your saved availability'),
+    'shift_completion_review_due': ('reminders', False, 'How did the completed shift go?'),
     'offer_withdrawn': ('offers', False, 'An offer was withdrawn'),
     'offer_declined': ('offers', False, 'An offer was declined'),
     'offer_expired': ('offers', False, 'An offer expired'),
@@ -173,7 +174,7 @@ def deliver_alert_email(event_id):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
-        if (event.kind in SUBSCRIPTION_KINDS or event.kind in ('availability_review_due', 'talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag', 'roster_cover_invited', 'roster_cover_responded')) and (
+        if (event.kind in SUBSCRIPTION_KINDS or event.kind in ('availability_review_due', 'shift_completion_review_due', 'talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag', 'roster_cover_invited', 'roster_cover_responded')) and (
             path.startswith('/dashboard/') and not path.startswith('//') and '\\' not in path
             and not any(char.isspace() for char in path)
         ):
@@ -182,6 +183,7 @@ def deliver_alert_email(event_id):
             label = ('Review your billing account: ' if event.kind in SUBSCRIPTION_KINDS
                      else 'Review team cover: ' if event.kind in ('roster_cover_invited', 'roster_cover_responded')
                      else 'Review your availability: ' if event.kind == 'availability_review_due'
+                     else 'Review completed shifts: ' if event.kind == 'shift_completion_review_due'
                      else 'Open your hub: ' if event.kind == 'hub_tag'
                      else 'Review your saved listing: ')
             body += '\n\n' + label + settings.FRONTEND_BASE_URL.rstrip('/') + path

@@ -64,7 +64,7 @@ def completed_posted_assignments(*, now=None, **scope):
         | Q(source_offer__isnull=True, engagement_terms_accepted_at__isnull=False)
     ).filter(
         Q(slot_date__lte=day_ceiling) | Q(slot_date__isnull=True, slot__date__lte=day_ceiling)
-    ).select_related('slot', 'shift__pharmacy', 'source_offer')
+    ).select_related('slot', 'shift__pharmacy', 'source_offer', 'user')
     for assignment in candidates.iterator():
         try:
             ended = _assignment_end(assignment)
