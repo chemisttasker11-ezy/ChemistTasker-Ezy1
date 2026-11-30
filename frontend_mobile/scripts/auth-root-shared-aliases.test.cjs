@@ -317,3 +317,19 @@ test('frozen workers can read their own alert inbox but cannot reopen work or an
     } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], path);
   }
 });
+
+
+test('personal calendar is reachable through the real role gate, including permission withdrawal for frozen accounts', async () => {
+  const code = extractAuthGateBundle();
+  for (const role of ['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'PHARMACY_MANAGER', 'ORG_ADMIN']) {
+    for (const frozen of [false, true]) {
+      const runner = runAuthGateInVM(code, {
+        route: { pathname: '/personal-calendar', segments: ['personal-calendar'] },
+        user: { role, is_mobile_verified: true },
+        ahpra: { summary: { state: frozen ? 'suspended' : 'active', frozen }, loading: false, refusal: null, clearRefusal() {} },
+      });
+      assert.deepEqual((await runner.flush()).routerCalls, [], `${role}: frozen=${frozen}`);
+      assert.equal(runner.tree, null);
+    }
+  }
+});

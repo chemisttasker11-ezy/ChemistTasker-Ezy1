@@ -307,6 +307,7 @@ function AuthGate() {
   const onAlertInbox = pathname === '/notifications'
     || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
     || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
+  const onCalendarMaintenance = routeSegments[0] === 'personal-calendar';
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
@@ -323,7 +324,7 @@ function AuthGate() {
     }
     if (isLoading || ahpraLoading) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      if (!onAhpraStep && !onInvitePage && !onAlertInbox) router.replace(ahpraPath as any);
+      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onCalendarMaintenance) router.replace(ahpraPath as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -338,7 +339,7 @@ function AuthGate() {
 
     // `kiosk-link` is intentionally reachable only by an explicit deep link.
     // It is never included in normal startup or navigation menus.
-    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'ratings', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'team-cover', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations', 'offer-requirements']);
+    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'ratings', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'team-cover', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations', 'offer-requirements', 'personal-calendar']);
     const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts', 'offline-changes']);
     const isSharedAuthenticatedRoute = allowAuthenticatedAccess.has(top ?? '') || sharedProductPrefixes.has(top ?? '');
     const isOwnerSetupRoute = top === 'setup' && second === 'owner';
@@ -548,9 +549,9 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, pathname, localParams, expiredSession]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onCalendarMaintenance, pathname, localParams, expiredSession]);
 
-  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox))) {
+  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onCalendarMaintenance))) {
     return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;

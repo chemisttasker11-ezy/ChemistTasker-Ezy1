@@ -113,6 +113,10 @@ jobs:
         run: node scripts/audit-ui-boundaries.mjs
       - name: Package C Explorer consent and current-audience sharing
         run: node --test scripts/explorer-invitation-consent.test.mjs scripts/shared-shift-audience.test.mjs
+        working-directory: frontend_web
+      - name: Package C private imported availability panel
+        run: node --test scripts/personal-calendar-busy.test.mjs
+        working-directory: frontend_web
       - name: Cross-frontend auth flow tests
         run: node --test scripts/auth-flow.test.mjs scripts/legal-agreements.test.mjs
         working-directory: frontend_web
@@ -230,6 +234,10 @@ jobs:
         working-directory: frontend_mobile
       - name: Package C kiosk pairing account isolation
         run: node --test app/kiosk-link.test.mjs
+        working-directory: frontend_mobile
+      - name: Package C native personal calendar adapter and recovery
+        run: node --test scripts/personal-calendar*.test.cjs
+        working-directory: frontend_mobile
       - name: Mobile calendar, attendance, invoice and workspace contracts
         run: node --test scripts/leave-pay-treatment.test.cjs scripts/workforce-request-isolation.test.cjs scripts/roster-hours-warning.test.cjs scripts/m4-attendance.test.cjs scripts/my-roster-global-scope.test.cjs utils/authReturnRoute.test.mjs scripts/contact-navigation.test.cjs scripts/auth-root-shared-aliases.test.cjs scripts/explorer-finance-access.test.cjs scripts/shift-board-timezone.test.cjs scripts/m5-board-counter-offer.test.cjs scripts/admin-workspace-refresh.test.cjs scripts/calendar-request-budget.test.cjs scripts/calendar-operations.test.cjs scripts/attendance-double-clock.test.cjs scripts/planned-breaks.test.cjs scripts/attendance-pin-guidance.test.cjs scripts/invoice-generation.test.cjs scripts/native-file-bytes.test.cjs scripts/transport-session.test.cjs scripts/m4-finance.test.cjs scripts/invoice-pdf-auth.test.cjs scripts/finance-revision-history.test.cjs scripts/marketplace-parity.test.cjs scripts/marketplace-terms.test.cjs scripts/ethical-scope.test.cjs features/parity/marketplaceBrowseModel.test.mjs features/support/contactModel.test.mjs scripts/worker-roster-ack.test.cjs scripts/timesheet-workspace-scope.test.cjs roles/shared/timesheets/timesheetDetailPolicy.test.mjs roles/shared/timesheets/timesheetDetailRoutes.test.mjs roles/shared/timesheets/timesheetAdjustmentPolicy.test.mjs roles/shared/messages/messageHistory.test.mjs roles/shared/messages/messageHistoryRoutes.test.mjs scripts/chat-attachment-auth.test.cjs roles/shared/chat/pharmacyChats.test.mjs roles/explorer/explorerHomeModel.test.mjs roles/explorer/explorerDashboardRoutes.test.mjs roles/pharmacist/learningSearch.test.mjs features/parity/attendanceLocum.test.mjs features/parity/attendanceCoverTerms.test.mjs roles/shared/pharmacies/membershipApi.test.mjs roles/shared/pharmacies/organizationClaims.test.mjs roles/shared/calendar/calendarScope.test.mjs roles/shared/availability/availabilityModel.test.mjs roles/shared/shifts/activeShifts.test.mjs roles/shared/shifts/confirmedPayroll.test.mjs roles/shared/shifts/workerShiftPermissions.test.mjs roles/shared/memberships/magicApply.test.mjs
         working-directory: frontend_mobile
