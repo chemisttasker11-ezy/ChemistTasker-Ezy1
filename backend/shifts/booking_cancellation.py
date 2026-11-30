@@ -394,10 +394,10 @@ def _repeat_action(case, actor, key, kind, text, evidence=''):
     return action
 
 
-def require_independent_support_reviewer(actor, case=None):
+def require_independent_support_reviewer(actor, case=None, *, permission='shifts.change_bookingcancellation'):
     """Platform case permission does not let a participant decide their case."""
     if not actor.is_active or getattr(actor, 'deleted_at', None) or actor.role == 'EXPLORER' or not actor.is_staff \
-            or not actor.has_perm('shifts.change_bookingcancellation'):
+            or not actor.has_perm(permission):
         raise PermissionDenied('Support case permission is required.')
     if case is None:
         return

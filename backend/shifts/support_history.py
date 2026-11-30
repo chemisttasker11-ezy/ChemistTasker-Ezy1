@@ -37,10 +37,14 @@ def cancellation_case_history(reference, subject, limit):
     rows = case.actions.order_by('created_at', 'pk')[:limit]
     return [{
         'reference': cancellation_action_reference(row), 'occurred_at': row.created_at.isoformat(),
-        'actor': ('platform_support' if row.kind.startswith('resolution_')
+        'actor': ('platform_support' if _support_action(row.kind)
                   else 'account_holder' if row.original_actor_id else 'system'),
         'operation': row.kind,
-        'reason_code': 'EVIDENCE_REVIEW' if row.kind.startswith('resolution_') else 'SELF_REQUEST',
+        'reason_code': 'EVIDENCE_REVIEW' if _support_action(row.kind) else 'SELF_REQUEST',
         'before': cancellation_history_facts(row.before),
         'after': cancellation_history_facts(row.after), 'changed_fields': [],
     } for row in rows]
+
+
+def _support_action(kind):
+    return kind.startswith('resolution_') or kind == 'support_request_response'

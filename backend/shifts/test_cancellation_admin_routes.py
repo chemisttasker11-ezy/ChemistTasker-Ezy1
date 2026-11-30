@@ -1,5 +1,6 @@
 """Resolved OTP/CSRF cancellation actions and privacy-bounded affected export."""
 import json
+from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -9,6 +10,8 @@ from django_otp import DEVICE_ID_SESSION_KEY
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from shifts.test_booking_cancellation import CancellationFixture
+from client_profile.characterization_support import make_user
+from shifts.booking_cancellation import submit_case_response
 from shifts.support_history import cancellation_action_reference
 from support.models import DomainAction
 
@@ -19,11 +22,12 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         self.case = self.cancel()
         self.url = reverse('otpadmin:shifts_bookingcancellation_resolve', args=[self.case.pk])
 
-    def client_for(self, verified=True):
+    def client_for(self, verified=True, actor=None):
+        actor = actor or self.support
         client = Client(enforce_csrf_checks=True)
-        client.force_login(self.support, backend='django.contrib.auth.backends.ModelBackend')
+        client.force_login(actor, backend='django.contrib.auth.backends.ModelBackend')
         if verified:
-            device = TOTPDevice.objects.create(user=self.support, confirmed=True, name='Administration')
+            device = TOTPDevice.objects.create(user=actor, confirmed=True, name='Administration')
             session = client.session; session[DEVICE_ID_SESSION_KEY] = device.persistent_id; session.save()
         return client
 
@@ -73,3 +77,61 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         for forbidden in ('original_actor_id', 'actor_reference', 'invoice_id', 'replacement_worker_id', 'private_evidence'):
             self.assertNotIn(forbidden, result.content.decode())
         self.assertEqual(client.post(url, {**payload, 'subject_reference': self.other_owner.pk}).status_code, 404)
+
+    def test_pending_request_reply_uses_canonical_service_and_permanent_history_without_release(self):
+        assignment = self.book(self.now + timedelta(days=2))
+        self.case = self.cancel(assignment=assignment, approve=False)
+        self.case.support_due_at = self.now; self.case.save(update_fields=['support_due_at'])
+        self.url = reverse('otpadmin:shifts_bookingcancellation_resolve', args=[self.case.pk])
+        client = self.client_for()
+        self.assertContains(client.get(self.url), 'booking remains confirmed')
+        data = {'outcome': 'reply_pending', 'summary': 'We have contacted the pharmacy about the request.',
+                'request_key': str(uuid4()), 'reason_code': 'EVIDENCE_REVIEW',
+                'csrfmiddlewaretoken': client.cookies['csrftoken'].value}
+        with patch('shifts.cancellation_admin.record_domain_action', side_effect=RuntimeError('Synthetic ledger interruption')):
+            with self.assertRaises(RuntimeError): client.post(self.url, data)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.support_due_at, self.now)
+        self.assertFalse(self.case.actions.filter(kind='support_request_response').exists())
+        self.assertEqual(client.post(self.url, data).status_code, 302)
+        self.assertEqual(client.post(self.url, data).status_code, 302)
+        self.case.refresh_from_db(); assignment.refresh_from_db()
+        self.assertEqual((self.case.state, self.case.fee_amount, self.case.incident_state, self.case.platform_remedy),
+                         ('awaiting_approval', 0, 'none', 'not_requested'))
+        self.assertIsNone(self.case.support_due_at); self.assertIsNone(assignment.cover_released_at)
+        self.assertEqual(self.case.actions.filter(kind='support_request_response').count(), 1)
+        self.assertEqual(DomainAction.objects.filter(operation='support_request_response').count(), 1)
+        # The canonical projection must remain correct even without the admin
+        # ledger's deduplication overriding the service action's classification.
+        from shifts.support_history import cancellation_case_history
+        projected = cancellation_case_history(str(self.case.pk), str(self.worker.pk), 100)
+        reply = next(row for row in projected if row['operation'] == 'support_request_response')
+        self.assertEqual((reply['actor'], reply['reason_code']), ('platform_support', 'EVIDENCE_REVIEW'))
+        self.assertNotIn('We have contacted', json.dumps(reply))
+
+    def test_support_enabled_participant_cannot_read_or_export_opposing_private_evidence(self):
+        submit_case_response(self.owner, case_id=self.case.pk, kind='dispute', message='Please review',
+                             evidence='PRIVATE opposing proof', request_key=uuid4(), now=self.now)
+        type(self.worker).objects.filter(pk=self.worker.pk).update(is_staff=True, is_superuser=True)
+        self.worker.refresh_from_db()
+        client = self.client_for(actor=self.worker)
+        urls = [self.url, reverse('otpadmin:shifts_bookingcancellation_change', args=[self.case.pk]),
+                reverse('otpadmin:shifts_bookingcancellation_export', args=[self.case.pk]) + '?include_evidence=1']
+        for url in urls:
+            with self.subTest(url=url):
+                response = client.get(url)
+                self.assertEqual(response.status_code, 403)
+                self.assertNotIn(b'PRIVATE opposing proof', response.content)
+
+    def test_independent_read_only_support_can_view_proof_without_mutation_permission(self):
+        from django.contrib.auth.models import Permission
+        submit_case_response(self.owner, case_id=self.case.pk, kind='dispute', message='Please review',
+                             evidence='PRIVATE independent proof', request_key=uuid4(), now=self.now)
+        reviewer = make_user('OWNER', is_staff=True)
+        reviewer.user_permissions.add(*Permission.objects.filter(content_type__app_label='shifts',
+            codename__in=['view_bookingcancellation', 'view_cancellationaction']))
+        client = self.client_for(actor=reviewer)
+        response = client.get(reverse('otpadmin:shifts_bookingcancellation_export', args=[self.case.pk]) + '?include_evidence=1')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'PRIVATE independent proof', response.content)
+        self.assertEqual(client.get(self.url).status_code, 403)

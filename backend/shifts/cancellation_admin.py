@@ -14,7 +14,8 @@ from django.utils import timezone
 from django.utils.html import format_html
 from rest_framework.exceptions import APIException
 
-from shifts.booking_cancellation import audit_state, resolve_cancellation_case
+from shifts.booking_cancellation import (audit_state, require_independent_support_reviewer,
+                                         resolve_cancellation_case, respond_to_pending_worker_request)
 from shifts.cancellation_models import BookingCancellation, CancellationAction
 from support.audit import record_admin_request
 from support.admin_history import require_admin_permission
@@ -22,20 +23,31 @@ from support.domain_history import REASONS, record_domain_action
 from shifts.support_history import cancellation_action_reference, cancellation_history_facts, cancellation_history_subjects
 
 
-def permitted_reviewer(request, permission):
+def permitted_reviewer(request, permission, case=None):
     try:
-        return require_admin_permission(request, permission)
-    except PermissionDenied:
+        actor = require_admin_permission(request, permission)
+        require_independent_support_reviewer(actor, case, permission=permission)
+        return actor
+    except (PermissionDenied, APIException):
         return None
 
 
 class ResolutionForm(forms.Form):
     outcome = forms.ChoiceField(choices=(('uphold', 'Uphold after review'), ('waive', 'Waive after reviewing evidence'),
-                                        ('reject_no_show', 'Reject the no-show report')))
+                                        ('reject_no_show', 'Reject the no-show report'),
+                                        ('reply_pending', 'Respond to an unanswered worker request')))
     summary = forms.CharField(max_length=4000, widget=forms.Textarea(attrs={'rows': 5}),
         help_text='This explanation is shared with both booking parties. Keep private evidence out of it.')
     request_key = forms.UUIDField(widget=forms.HiddenInput)
     reason_code = forms.ChoiceField(choices=(("", "Choose a reason"), *REASONS), label='Administration reason')
+
+    def __init__(self, *args, pending_request=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound:
+            # Bound retries still reach the canonical idempotency check if a
+            # manager decided the booking after a support response committed.
+            self.fields['outcome'].choices = [choice for choice in self.fields['outcome'].choices
+                if (choice[0] == 'reply_pending') == pending_request]
 
 
 class SupportDueFilter(admin.SimpleListFilter):
@@ -61,7 +73,7 @@ class CancellationActionInline(admin.TabularInline):
     readonly_fields = fields + ('private_evidence',)
 
     def get_fields(self, request, obj=None):
-        return self.fields + (('private_evidence',) if permitted_reviewer(request, 'shifts.view_cancellationaction') else ())
+        return self.fields + (('private_evidence',) if permitted_reviewer(request, 'shifts.view_cancellationaction', obj) else ())
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -70,8 +82,8 @@ class CancellationActionInline(admin.TabularInline):
         return False
 
     def has_view_permission(self, request, obj=None):
-        return bool(permitted_reviewer(request, 'shifts.view_bookingcancellation') or
-                    permitted_reviewer(request, 'shifts.change_bookingcancellation'))
+        return bool(permitted_reviewer(request, 'shifts.view_bookingcancellation', obj) or
+                    permitted_reviewer(request, 'shifts.change_bookingcancellation', obj))
 
 
 @admin.register(BookingCancellation)
@@ -94,8 +106,8 @@ class BookingCancellationAdmin(admin.ModelAdmin):
         return False
 
     def has_view_permission(self, request, obj=None):
-        return bool(permitted_reviewer(request, 'shifts.view_bookingcancellation') or
-                    permitted_reviewer(request, 'shifts.change_bookingcancellation'))
+        return bool(permitted_reviewer(request, 'shifts.view_bookingcancellation', obj) or
+                    permitted_reviewer(request, 'shifts.change_bookingcancellation', obj))
 
     @admin.display(description='Support actions')
     def review_actions(self, obj):
@@ -119,14 +131,21 @@ class BookingCancellationAdmin(admin.ModelAdmin):
         case = self.get_object(request, str(object_id))
         if case is None:
             raise Http404
+        actor = permitted_reviewer(request, 'shifts.change_bookingcancellation', case)
+        if actor is None:
+            raise PermissionDenied
         form = ResolutionForm(request.POST if request.method == 'POST' else None,
-                              initial={'request_key': uuid4()})
+                              initial={'request_key': uuid4()}, pending_request=case.state == 'awaiting_approval')
         if request.method == 'POST' and form.is_valid():
             try:
                 with transaction.atomic():
                     data = dict(form.cleaned_data)
                     reason_code = data.pop('reason_code')
-                    case = resolve_cancellation_case(actor, case_id=case.pk, **data)
+                    if data['outcome'] == 'reply_pending':
+                        data.pop('outcome')
+                        case = respond_to_pending_worker_request(actor, case_id=case.pk, **data)
+                    else:
+                        case = resolve_cancellation_case(actor, case_id=case.pk, **data)
                     action = case.actions.get(original_actor_id=actor.pk, request_key=data['request_key'])
                     record_domain_action(actor=actor, category='sanction', operation=action.kind,
                         reason_code=reason_code, target_type=case._meta.label, target_reference=case.pk,
@@ -139,7 +158,8 @@ class BookingCancellationAdmin(admin.ModelAdmin):
                 return HttpResponseRedirect(reverse(f'{self.admin_site.name}:shifts_bookingcancellation_change', args=[case.pk]))
         response = TemplateResponse(request, 'admin/shifts/bookingcancellation/resolve.html', {
             **self.admin_site.each_context(request), 'opts': self.model._meta, 'original': case,
-            'title': 'Review booking cancellation', 'form': form,
+            'title': 'Respond to worker cancellation request' if case.state == 'awaiting_approval' else 'Review booking cancellation',
+            'pending_request': case.state == 'awaiting_approval', 'form': form,
             'case_url': reverse(f'{self.admin_site.name}:shifts_bookingcancellation_change', args=[case.pk]),
         })
         response['Cache-Control'] = 'private, no-store'
@@ -156,6 +176,9 @@ class BookingCancellationAdmin(admin.ModelAdmin):
         case = BookingCancellation.objects.select_for_update().filter(pk=object_id).first()
         if case is None:
             raise Http404
+        actor = permitted_reviewer(request, 'shifts.view_bookingcancellation', case) or permitted_reviewer(request, 'shifts.change_bookingcancellation', case)
+        if actor is None or (include_evidence and not permitted_reviewer(request, 'shifts.view_cancellationaction', case)):
+            raise PermissionDenied
         actions = []
         for action in case.actions.all():
             row = {field: getattr(action, field) for field in ('id', 'original_actor_id', 'kind', 'summary', 'before', 'after', 'created_at')}

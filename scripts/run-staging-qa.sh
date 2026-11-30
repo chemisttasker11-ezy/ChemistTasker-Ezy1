@@ -36,6 +36,12 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     npx tsc -p tsconfig.app.json --noEmit
     # Match the executable web cohort in Shared Core Consolidation.
     node --test \
+      scripts/account-lifecycle.test.mjs \
+      src/features/cancellations/cancellations.test.mjs \
+      src/features/cancellations/routes.test.mjs \
+      scripts/explorer-invitation-consent.test.mjs \
+      scripts/shared-shift-audience.test.mjs \
+      scripts/personal-calendar-busy.test.mjs \
       scripts/auth-flow.test.mjs \
       scripts/legal-agreements.test.mjs \
       scripts/ws-url.test.mjs \
@@ -100,6 +106,12 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     npx tsc --noEmit
     # Includes actual web/native continuation controls and account-scope races.
     node --test \
+      scripts/booking-cancellations.test.cjs \
+      roles/shared/shifts/publicShiftRoute.test.mjs \
+      features/referees/referees.test.cjs \
+      scripts/referee-notification-routing.test.cjs \
+      app/kiosk-link.test.mjs \
+      scripts/personal-calendar*.test.cjs \
       scripts/leave-pay-treatment.test.cjs \
       scripts/workforce-request-isolation.test.cjs \
       scripts/roster-hours-warning.test.cjs \
@@ -279,6 +291,28 @@ docker run --rm \
   -e LOCAL_DB_PORT=5432 \
   "$backend_image" \
   python manage.py test \
+    billing.test_cancellation_finance \
+    memberships.test_account_lifecycle_fences \
+    onboarding.test_account_erasure_fences \
+    onboarding.test_provider_configuration \
+    organizations.test_authority_mutation_postgres \
+    organizations.test_explorer_runtime_authority \
+    shifts.test_account_intents \
+    shifts.test_booking_cancellation \
+    shifts.test_booking_cancellation_postgres \
+    shifts.test_cancellation_admin \
+    shifts.test_cancellation_admin_routes \
+    shifts.test_cancellation_referrals \
+    shifts.test_public_sitemap \
+    shifts.test_worker_cancellation_approval \
+    support.test_domain_admin \
+    support.test_domain_admin_routes \
+    support.test_domain_history \
+    support.test_domain_history_postgres \
+    users.test_account_lifecycle \
+    users.test_calendar_logout \
+    worker_finance.test_cancellation_access \
+    core.test_package_c_composition \
     shifts.test_post_lifecycle \
     shifts.test_post_lifecycle_producers \
     shifts.test_booking_notes \
