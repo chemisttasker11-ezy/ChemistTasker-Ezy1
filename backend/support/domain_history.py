@@ -82,7 +82,7 @@ def safe_snapshot(value):
             or key in STATE_FIELDS and (item is None or isinstance(item, str) and STATE.fullmatch(item))
             or key in ENUM_FIELDS and isinstance(item, str) and item in ENUM_FIELDS[key]
             or key == "version" and isinstance(item, str) and re.fullmatch(r"[0-9][0-9A-Za-z_.-]{0,63}", item)
-            or key == "content_sha256" and isinstance(item, str) and re.fullmatch(r"[0-9a-f]{64}", item)
+            or key in {"content_sha256", "region_scope_sha256"} and isinstance(item, str) and re.fullmatch(r"[0-9a-f]{64}", item)
         )
         if key in AUTHORITY_REFERENCE_FIELDS:
             valid = isinstance(item, str) and item.isascii() and item.isdecimal() and 0 < len(item) <= 20 and int(item) > 0
@@ -134,7 +134,7 @@ def record_domain_action(*, actor, category, operation, reason_code, target_type
     before, after = safe_snapshot(before), safe_snapshot(after)
     if category != "authority" and any(
             key in snapshot for snapshot in (before, after)
-            for key in (*AUTHORITY_REFERENCE_FIELDS, "pharmacy_references")):
+            for key in (*AUTHORITY_REFERENCE_FIELDS, "pharmacy_references", "region_scope_sha256")):
         raise ValidationError("Authority references require a scoped authority event.")
     facts = dict(actor_reference=actor_reference, category=category, operation=operation,
                  reason_code=validated_reason(reason_code), target_type=target_type,

@@ -54,6 +54,19 @@ class UserAdmin(ReasonedHistoryAdminMixin, admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
+def _organization_region_scope_fingerprint(organization_id, region):
+    """Compare scope without retaining region text or an unkeyed dictionary hash."""
+    from django.utils.crypto import salted_hmac
+
+    # Keep this identical to the API's delegation and target-scope comparison.
+    normalized_region = (region or "").strip().casefold()
+    return salted_hmac(
+        "users.OrganizationMembership.region-scope.v1",
+        f"{int(organization_id)}:{normalized_region}",
+        algorithm="sha256",
+    ).hexdigest()
+
+
 def validate_organization_grant(instance, cleaned):
     """Reuse the API's role/admin-level/scope policy without executing an API write."""
     from rest_framework.exceptions import ValidationError as APIValidationError
@@ -141,7 +154,7 @@ class OrganizationMembershipAdmin(AuthorityHistoryAdminMixin, admin.ModelAdmin):
         return super().revoke_authority(obj)
 
     def history_snapshot(self, obj):
-        return {
+        snapshot = {
             "grant_kind": "ORGANIZATION_MEMBERSHIP",
             "grant_holder_reference": str(obj.user_id),
             "organization_reference": str(obj.organization_id),
@@ -149,6 +162,11 @@ class OrganizationMembershipAdmin(AuthorityHistoryAdminMixin, admin.ModelAdmin):
             "pharmacy_references": [str(pk) for pk in obj.pharmacies.order_by("pk").values_list("pk", flat=True)[:1001]],
             "role": obj.role, "admin_level": obj.admin_level, "is_active": True,
         }
+        if obj.role == "REGION_ADMIN":
+            snapshot["region_scope_sha256"] = _organization_region_scope_fingerprint(
+                obj.organization_id, obj.region,
+            )
+        return snapshot
 
 
 @admin.register(ContactMessage)

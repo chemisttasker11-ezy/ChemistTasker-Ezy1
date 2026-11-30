@@ -272,7 +272,7 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
     def test_reassignment_exports_only_each_holders_own_scope(self):
         client = self.verified_client()
         other = make_user("ORG_STAFF")
-        data = self.grant_data(client, user=other.pk, pharmacies=[self.second.pk])
+        data = self.grant_data(client, user=other.pk, pharmacies=[self.second.pk], region="Other private region")
         self.assertEqual(client.post(self.url(self.grant), data).status_code, 302)
         row = DomainAction.objects.get(category="authority")
         self.assertEqual(set(row.subject_references), {str(self.subject.pk), str(other.pk)})
@@ -282,6 +282,14 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
         self.assertEqual(old["after"], {})
         self.assertEqual(new["before"], {})
         self.assertEqual(new["after"]["pharmacy_references"], [str(self.second.pk)])
+        old_scope = row.before["region_scope_sha256"]
+        new_scope = row.after["region_scope_sha256"]
+        self.assertNotEqual(old_scope, new_scope)
+        self.assertEqual(old["before"]["region_scope_sha256"], old_scope)
+        self.assertEqual(new["after"]["region_scope_sha256"], new_scope)
+        self.assertNotIn(new_scope, json.dumps(old))
+        self.assertNotIn(old_scope, json.dumps(new))
+        self.assertNotIn("Other private region", json.dumps(old) + json.dumps(new))
         for item in (old, new):
             self.assertNotIn("grant_holder_reference", json.dumps(item))
             self.assertNotIn("actor_reference", item)
@@ -297,6 +305,9 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
         self.assertEqual(client.post(self.url(self.grant), self.grant_data(client, pharmacies=[self.second.pk])).status_code, 302)
         row = DomainAction.objects.get(category="authority")
         value = public_action(row, subject_reference=str(self.subject.pk))
+        # Isolate the original identity-injection control from the new digest refusal.
+        for snapshot in (value["before"], value["after"]):
+            snapshot.pop("region_scope_sha256", None)
         value["after"]["grant_holder_reference"] = str(self.staff.pk)
         with self.assertRaises(ValidationError):
             _projected_action(value)
@@ -545,6 +556,87 @@ class AuthorityHistoryRouteTests(AuthorityRouteFixture, TestCase):
         for row in rows:
             self.assertEqual(row.actor_reference, str(self.staff.pk))
             self.assertNotIn("created_by", row.changed_fields)
+
+
+
+    def test_region_only_change_records_distinct_scopes_and_shares_no_region_text(self):
+        client = self.verified_client()
+        response = client.post(self.url(self.grant),
+            self.grant_data(client, region="Changed private regional delegation"))
+        self.assertEqual(response.status_code, 302)
+        row = DomainAction.objects.get(category="authority")
+        self.assertEqual(row.changed_fields, ["region"])
+        before, after = row.before["region_scope_sha256"], row.after["region_scope_sha256"]
+        self.assertRegex(before, r"\A[0-9a-f]{64}\Z")
+        self.assertRegex(after, r"\A[0-9a-f]{64}\Z")
+        self.assertNotEqual(before, after)
+        self.assertEqual({key: value for key, value in row.before.items() if key != "region_scope_sha256"},
+                         {key: value for key, value in row.after.items() if key != "region_scope_sha256"})
+        response = self.export(client, self.grant, self.subject)
+        self.assertEqual(response.status_code, 200)
+        item = response.json()["records"][0]
+        self.assertEqual(item["before"]["region_scope_sha256"], before)
+        self.assertEqual(item["after"]["region_scope_sha256"], after)
+        evidence = json.dumps(row.before) + json.dumps(row.after) + json.dumps(item)
+        for private in ("Private region", "Changed private regional delegation", self.subject.email):
+            self.assertNotIn(private, evidence)
+        self.assertNotIn("grant_holder_reference", json.dumps(item))
+
+    def test_region_case_and_outer_spacing_match_but_internal_spacing_changes_scope(self):
+        client = self.verified_client()
+        self.assertEqual(client.post(self.url(self.grant),
+            self.grant_data(client, region="  PRIVATE REGION  ")).status_code, 302)
+        first = DomainAction.objects.get(category="authority")
+        self.assertEqual(first.before["region_scope_sha256"], first.after["region_scope_sha256"])
+        self.grant.refresh_from_db()
+        self.assertEqual(client.post(self.url(self.grant),
+            self.grant_data(client, region="PRIVATE  REGION")).status_code, 302)
+        second = DomainAction.objects.filter(category="authority").exclude(pk=first.pk).get()
+        self.assertEqual(second.before["region_scope_sha256"], first.after["region_scope_sha256"])
+        self.assertNotEqual(second.before["region_scope_sha256"], second.after["region_scope_sha256"])
+
+    def test_region_fingerprint_is_keyed_organization_scoped_and_only_regional(self):
+        from django.contrib import admin
+        from django.test import override_settings
+        from users.admin import _organization_region_scope_fingerprint
+        with override_settings(SECRET_KEY="synthetic-region-history-key-a"):
+            value = _organization_region_scope_fingerprint(self.organization.pk, " Private region ")
+            self.assertEqual(value, _organization_region_scope_fingerprint(self.organization.pk, "PRIVATE REGION"))
+            self.assertNotEqual(value, _organization_region_scope_fingerprint(self.organization.pk + 1, "Private region"))
+            self.assertNotEqual(value, _organization_region_scope_fingerprint(self.organization.pk, "Private  region"))
+        with override_settings(SECRET_KEY="synthetic-region-history-key-b"):
+            self.assertNotEqual(value, _organization_region_scope_fingerprint(self.organization.pk, "Private region"))
+        self.grant.role = "CHIEF_ADMIN"
+        self.assertNotIn("region_scope_sha256",
+            admin.site._registry[OrganizationMembership].history_snapshot(self.grant))
+
+    def test_region_scope_digest_is_finite_authority_only_and_not_a_generic_projection_fact(self):
+        from django.contrib import admin
+        from support.case_history import _projected_action
+        from support.domain_history import CATEGORIES
+        values = dict(actor=self.staff, category="authority", operation="admin_change",
+            reason_code="USER_REQUEST", target_type=self.grant._meta.label,
+            target_reference=self.grant.pk, subject_references=[self.subject.pk], before={})
+        for category in sorted(CATEGORIES - {"authority"}):
+            with self.subTest(category=category), self.assertRaises(ValidationError):
+                record_domain_action(**{**values, "category": category},
+                    after={"region_scope_sha256": "a" * 64})
+        for invalid in ("a" * 63, "a" * 65, "A" * 64, "Private region", None, 1):
+            with self.subTest(digest=invalid), self.assertRaises(ValidationError):
+                record_domain_action(**values, after={"region_scope_sha256": invalid})
+        self.assertFalse(DomainAction.objects.exists())
+        row = record_domain_action(**values,
+            after=admin.site._registry[OrganizationMembership].history_snapshot(self.grant))
+        item = public_action(row, subject_reference=str(self.subject.pk))
+        self.assertEqual(item["after"]["region_scope_sha256"], row.after["region_scope_sha256"])
+        self.assertNotIn("grant_holder_reference", item["after"])
+        with self.assertRaises(ValidationError):
+            _projected_action(item)
+        # Existing non-authority projections retain their approved finite facts.
+        ordinary = {**item, "before": {}, "after": {"state": "ACTIVE"}}
+        self.assertEqual(_projected_action(ordinary)["after"], {"state": "ACTIVE"})
+        with self.assertRaises(ValidationError):
+            public_action(row, subject_reference=str(self.staff.pk))
 
 
 class OrganizationInvitationInvariantTests(AuthorityRouteFixture, TestCase):

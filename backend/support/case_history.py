@@ -66,9 +66,10 @@ def _projected_action(value):
             or not isinstance(value.get("changed_fields", []), list)
             or any(not isinstance(field, str) or not FIELD.fullmatch(field) for field in value.get("changed_fields", []))):
         raise ValidationError("A case history description is unavailable.")
-    if any(isinstance(snapshot, dict) and "grant_holder_reference" in snapshot
+    if any(isinstance(snapshot, dict) and any(
+            key in snapshot for key in ("grant_holder_reference", "region_scope_sha256"))
            for snapshot in (value.get("before", {}), value.get("after", {}))):
-        raise ValidationError("Internal grant-holder identities cannot be shared by a case projection.")
+        raise ValidationError("Scoped authority facts require an affected-account-scoped authority record.")
     return {"reference": str(value["reference"]), "occurred_at": when.isoformat(),
             "actor": value["actor"], "operation": value["operation"], "reason_code": value["reason_code"],
             "before": safe_snapshot(value.get("before", {})), "after": safe_snapshot(value.get("after", {})),
