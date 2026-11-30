@@ -109,28 +109,5 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
 
 
 def erase_account_reference_requests(user):
-    """Remove private reference contents under the caller's locked identity cleanup."""
-    from django.contrib.contenttypes.models import ContentType
-    from django.db.models import Q
-    from django.utils import timezone
-    from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding, RefereeResponse
-    from onboarding.referee_models import RefereeRequest
-
-    # Reciprocal invitations must share one request-lock order across two
-    # concurrent erasures, before either transaction deletes its issued rows.
-    locked = list(RefereeRequest.objects.select_for_update().filter(
-        Q(candidate_id=user.pk) | Q(referee_id=user.pk)
-        | Q(recipient_email__iexact=clean_email(user.email))).order_by('pk'))
-    received = [row for row in locked if row.candidate_id != user.pk]
-    for model in (ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding):
-        profile_ids = list(model.objects.filter(user_id=user.pk).values_list('pk', flat=True))
-        RefereeResponse.objects.filter(content_type=ContentType.objects.get_for_model(model), object_id__in=profile_ids).delete()
-    RefereeRequest.objects.filter(candidate_id=user.pk).delete()
-    # Preserve only the candidate's minimal completed verification flags; private submitted text is erased.
-    for invitation in received:
-        for model in (ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding):
-            profile_ids = list(model.objects.filter(user_id=invitation.candidate_id).values_list('pk', flat=True))
-            RefereeResponse.objects.filter(content_type=ContentType.objects.get_for_model(model),
-                object_id__in=profile_ids, referee_index=invitation.referee_index).delete()
-    RefereeRequest.objects.filter(pk__in=[r.pk for r in received]).update(
-        state='REVOKED', recipient_email='', contact_fingerprint='', referee=None, completed_at=timezone.now())
+    from onboarding.services.referee_erasure import erase_account_reference_requests as erase
+    return erase(user)
