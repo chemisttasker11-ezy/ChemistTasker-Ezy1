@@ -297,6 +297,13 @@ docker run --rm \
   "$backend_image" \
   python manage.py test \
     billing.test_cancellation_finance \
+    core.test_referee_log_privacy \
+    users.test_email_log_privacy \
+    organizations.test_explorer_authority_inventory \
+    organizations.test_claim_foundation_postgres \
+    organizations.test_claim_creation_postgres \
+    shifts.test_cancellation_accepted_breaks \
+    shifts.test_cancellation_replacements \
     memberships.test_account_lifecycle_fences \
     onboarding.test_account_erasure_fences \
     onboarding.test_admin_erasure_postgres \
