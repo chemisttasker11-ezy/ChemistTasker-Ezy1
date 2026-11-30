@@ -922,6 +922,11 @@ class WorkerShiftRequest(models.Model):
         null=True,
         blank=True,
     )
+    team_visible_at = models.DateTimeField(null=True, blank=True)
+    team_visible_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='published_team_cover_requests',
+    )
 
     role = models.CharField(max_length=100)
     slot_date = models.DateField()
@@ -946,6 +951,28 @@ class WorkerShiftRequest(models.Model):
         ordering = ["-created_at"]
         verbose_name = "Worker Shift Request"
         verbose_name_plural = "Worker Shift Requests"
+
+
+class WorkerCoverInvitation(models.Model):
+    """Named internal cover consent, separate from ordinary roster assignment."""
+    class Status(models.TextChoices):
+        INVITED = 'INVITED', 'Invited'
+        ACCEPTED = 'ACCEPTED', 'Accepted'
+        DECLINED = 'DECLINED', 'Declined'
+
+    request = models.ForeignKey(WorkerShiftRequest, on_delete=models.CASCADE, related_name='cover_invitations')
+    target = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='team_cover_invitations')
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name='sent_team_cover_invitations')
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.INVITED)
+    accepted_snapshot = models.JSONField(default=dict)
+    responded_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        app_label = 'client_profile'
+        ordering = ['created_at', 'pk']
+        constraints = [models.UniqueConstraint(fields=['request', 'target'], name='unique_team_cover_invitation')]
 
 
 class ShiftSubmissionReceipt(models.Model):

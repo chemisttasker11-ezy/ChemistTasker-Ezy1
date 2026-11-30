@@ -37,6 +37,7 @@ import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGu
 import { ContentState } from '@/components/ui';
 import { PublishedRosterNotice } from '@/features/parity/PublishedRosterNotice';
 import { PharmacyUnavailability } from '@/features/workforce/PharmacyUnavailability';
+import { TeamCover } from '@/features/workforce/TeamCover';
 import { ownRosterAssignments } from '@/roles/shared/dashboard/workerHomeLogic';
 
 const addDays = (value: string, days: number) => {
@@ -494,6 +495,7 @@ function MyRosterScreenInner({
 
       <PublishedRosterNotice />
       {pharmacyId ? <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} /> : null}
+      {pharmacyId ? <TeamCover pharmacyId={pharmacyId} /> : null}
       <Section title="Week" description="The same weekly roster window used by the web workspace.">
         <DatePickerInput
           locale="en-AU"

@@ -251,9 +251,9 @@ class Pharmacy(models.Model):
     auto_publish_worker_requests = models.BooleanField(
         default=False,
         help_text=(
-            "If True, worker-initiated swap/cover requests will automatically "
-            "create and publish a new shift. "
-            "If False, the request must be approved by the owner or admin first."
+            "If True, worker-initiated cover requests are visible to this pharmacy's internal team. "
+            "If False, a roster manager controls team publication and invitations. "
+            "The original assignment stays until manager-approved replacement or release."
         ),
     )
 

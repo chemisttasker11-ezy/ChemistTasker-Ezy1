@@ -401,10 +401,18 @@ class RosterAssignmentProtectionTests(TestCase):
                                              target_user=swap_to, details={"request_id": req.pk})
         return req
 
-    def manager_actions(self, row):
+    def manager_actions(self, row, *, with_consent=False):
+        def requested(swap=False):
+            req = self.worker_request(row, swap_to=self.other if swap else None)
+            if with_consent:
+                from workforce.roster.team_cover import invite_colleague, preview_response, respond
+                invite_colleague(req, self.owner, self.other)
+                preview = preview_response(req, self.other)
+                respond(req, self.other, decision='ACCEPTED', expected_version=preview['version'])
+            return req
         return {
-            "swap": lambda: approve_direct_swap(self.worker_request(row, swap_to=self.other), self.owner),
-            "cover": lambda: approve_cover_replacement(self.worker_request(row), self.other, self.owner),
+            "swap": lambda: approve_direct_swap(requested(True), self.owner),
+            "cover": lambda: approve_cover_replacement(requested(), self.other, self.owner),
             "release": lambda: release_worker_from_assignment(self.worker_request(row), self.owner),
         }
 
@@ -431,16 +439,13 @@ class RosterAssignmentProtectionTests(TestCase):
         for name in ("swap", "cover", "release"):
             row = self.row("plain")
             with self.subTest(action=name):
-                self.manager_actions(row)[name]()
+                self.manager_actions(row, with_consent=True)[name]()
                 remaining = ShiftSlotAssignment.objects.filter(slot=row.slot, cover_released_at__isnull=True)
                 self.assertEqual(list(remaining.values_list("user_id", flat=True)),
                                  [] if name == "release" else [self.other.pk])
                 row.refresh_from_db()
-                if name in ('cover', 'release'):
-                    self.assertEqual(row.user_id, self.worker.pk)
-                    self.assertIsNotNone(row.cover_released_at)
-                else:
-                    self.assertEqual(row.user_id, self.other.pk)
+                self.assertEqual(row.user_id, self.worker.pk)
+                self.assertIsNotNone(row.cover_released_at)
             self.reset()
 
     def test_escalate_refuses_booked_or_pending_occurrences(self):

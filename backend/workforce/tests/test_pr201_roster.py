@@ -118,7 +118,11 @@ class ReplacementTermsContracts(TestCase):
 
     def test_staff_replacement_gets_their_own_terms(self):
         from workforce.roster.worker_actions import approve_cover_replacement
+        from workforce.roster.team_cover import invite_colleague, preview_response, respond
 
+        invite_colleague(self.req, self.owner, self.sara)
+        preview = preview_response(self.req, self.sara)
+        respond(self.req, self.sara, decision='ACCEPTED', expected_version=preview['version'])
         approve_cover_replacement(self.req, self.sara, self.owner)
         self.assignment.refresh_from_db()
         self.assertEqual(self.assignment.user_id, self.omar.pk)

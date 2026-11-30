@@ -41,6 +41,7 @@ import { BRAND_COLORS, BRAND_FONTS } from '../../../constants/brandTheme';
 import RosterPlanningToolbar from '../../../components/roster/RosterPlanningToolbar';
 import { useCalendarDragScroll } from '../../../components/roster/useCalendarDragScroll';
 import RosterCoveragePanel from '../../../features/workforce/RosterCoveragePanel';
+import TeamCover from '../../../features/workforce/TeamCover';
 import RosterManagerOverview from '../../../components/roster/RosterManagerOverview';
 import HorizontalCalendarGrid from '../../../components/roster/HorizontalCalendarGrid';
 import {
@@ -1019,6 +1020,7 @@ export default function RosterOwnerPage() {
         calendarDate={calendarDate}
         refreshKey={coverageRefreshKey}
       />
+      {selectedPharmacyId && <TeamCover pharmacyId={selectedPharmacyId} onChanged={reloadAssignments} />}
 
       {rosterViewMode === 'CALENDAR' && (
         <>

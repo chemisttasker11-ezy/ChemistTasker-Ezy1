@@ -94,4 +94,12 @@ class WorkerShiftRequestSerializer(serializers.ModelSerializer):
         validated_data["requested_by"] = user
         validated_data["status"] = "PENDING"
 
+        if validated_data.get('shift'):
+            from workforce.roster.worker_actions import submit_cover_request
+            from django.core.exceptions import PermissionDenied, ValidationError
+            try:
+                request, _audit = submit_cover_request(validated_data['shift'], user, validated_data.get('note') or '')
+            except (PermissionDenied, ValidationError) as exc:
+                raise serializers.ValidationError({'shift': str(exc)})
+            return request
         return super().create(validated_data)

@@ -29,6 +29,7 @@ from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from talent import account_cleanup
 from workforce import award_rates, membership_services, permissions as workforce_permissions
+from workforce.roster import team_cover
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
 from memberships.employment_port import EmploymentServices, configure_employment_services
@@ -51,6 +52,8 @@ def configure_foundation_services():
     for kind in marketplace_notifications.KINDS:
         configure_alert_content(kind, _live(marketplace_notifications, 'marketplace_alert_content'))
         configure_alert_delivery_policy(kind, _live(marketplace_notifications, 'authorize_marketplace_alert'))
+    for kind in ('roster_cover_invited', 'roster_cover_responded'):
+        configure_alert_delivery_policy(kind, _live(team_cover, 'authorize_cover_alert'))
     configure_alert_content('offer_withdrawn', _live(offer_withdrawals, 'withdrawal_alert_content'))
     configure_alert_delivery_policy('offer_withdrawn', _live(offer_withdrawals, 'authorize_withdrawal_alert'))
     configure_private_block_policy(PrivateBlockPolicy(

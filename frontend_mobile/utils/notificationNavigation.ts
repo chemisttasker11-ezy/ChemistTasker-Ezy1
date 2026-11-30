@@ -317,6 +317,8 @@ export const resolveShiftNotificationRoute = ({
   persona,
   adminCan,
 }: ResolveRouteInput): string | null => {
+  // These notices must retain their pharmacy scope in the team-cover screen.
+  if (['roster_cover_invited', 'roster_cover_responded'].includes(String(payload?.kind || ''))) return null;
   const actionMatch = parseShiftFromActionUrl(actionUrl);
   const shiftId = actionMatch?.shiftId ?? parseShiftIdFromPayload(payload);
   const offerId = actionMatch?.offerId ?? parseOfferIdFromPayload(payload);
@@ -359,6 +361,23 @@ export const resolveWorkforceNotificationRoute = ({
   payload,
   canManageRoster,
 }: ResolveRouteInput & { canManageRoster?: ((pharmacyId: number) => boolean) | null }): string | null | undefined => {
+  if (['roster_cover_invited', 'roster_cover_responded'].includes(String(payload?.kind || ''))) {
+    if (typeof actionUrl !== 'string' || actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl) || actionUrl.startsWith('//')) return null;
+    try {
+      const url = new URL(actionUrl, 'https://chemisttasker.com.au');
+      if ((!actionUrl.startsWith('/') && !actionUrl.startsWith('https://')) || url.protocol !== 'https:'
+          || !['chemisttasker.com.au', 'www.chemisttasker.com.au'].includes(url.hostname)
+          || url.username || url.password || url.port || url.hash
+          || url.pathname !== '/dashboard/team-cover'
+          || [...url.searchParams.keys()].join(',') !== 'pharmacy_id') return null;
+      const id = url.searchParams.get('pharmacy_id') || '';
+      if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return null;
+      if (payload?.pharmacy_id != null && String(payload.pharmacy_id) !== id) return null;
+      // A deep link is not authority. The private API rechecks the current
+      // account's own team or manager scope before returning any request.
+      return `/team-cover?pharmacy_id=${id}`;
+    } catch { return null; }
+  }
   let timesheetId = Number(payload?.timesheet_id ?? payload?.timesheetId);
   if (!(timesheetId > 0) && actionUrl) {
     try {

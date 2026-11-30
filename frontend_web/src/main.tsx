@@ -69,6 +69,7 @@ const ManagerAttendanceReviewPage = React.lazy(() => import('./pages/attendance/
 const TimesheetsPage = React.lazy(() => import('./features/workforce/TimesheetsPage'));
 const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'));
 const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
+const TeamCoverPage = React.lazy(() => import('./features/workforce/TeamCoverPage'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
 const ManagerLeavePage = React.lazy(() => import('./features/workforce/ManagerLeavePage'));
 const WorkforceSettingsPage = React.lazy(() => import('./features/workforce/WorkforceSettingsPage'));
@@ -199,6 +200,10 @@ const router = createBrowserRouter([
         // workspace selector must not substitute its current pharmacy into this URL.
         path: 'dashboard/ratings',
         element: <ProtectedRoute><ReceivedRatingsPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/team-cover',
+        element: <ProtectedRoute><TeamCoverPage /></ProtectedRoute>,
       },
       {
         path: 'dashboard/attendance',

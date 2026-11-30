@@ -182,6 +182,7 @@ function createRosterHarness({
       }
       if (id === '@/features/parity/PublishedRosterNotice') return { PublishedRosterNotice: () => null };
       if (id === '@/features/workforce/PharmacyUnavailability') return { PharmacyUnavailability: () => null };
+      if (id === '@/features/workforce/TeamCover') return { TeamCover: () => null };
       if (id === '@/components/ui') return { ContentState: (p) => ({ type: 'ContentState', props: p }) };
       if (id === '@/roles/shared/dashboard/workerHomeLogic') return { ownRosterAssignments: (arr) => arr };
       if (id === '@/features/parity/utils') {

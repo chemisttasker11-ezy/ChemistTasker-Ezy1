@@ -35,6 +35,8 @@ CATALOGUE = {
     'reduced_date_declined': ('offers', False, 'A booking date change was declined'),
     'roster_published': ('roster', False, 'Your roster was published'),
     'roster_republished': ('roster', False, 'Your roster was updated'),
+    'roster_cover_invited': ('roster', False, 'A colleague invited you to cover a shift'),
+    'roster_cover_responded': ('roster', False, 'A colleague responded to a cover request'),
     'booking_reminder_24h': ('reminders', False, 'Your booking starts within 24 hours'),
     'booking_reminder_2h': ('reminders', False, 'Your booking starts within 2 hours'),
     'talent_renewal_due': ('reminders', False, 'Your Talent listing expires soon'),
@@ -167,13 +169,14 @@ def deliver_alert_email(event_id):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
-        if (event.kind in SUBSCRIPTION_KINDS or event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag')) and (
+        if (event.kind in SUBSCRIPTION_KINDS or event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag', 'roster_cover_invited', 'roster_cover_responded')) and (
             path.startswith('/dashboard/') and not path.startswith('//') and '\\' not in path
             and not any(char.isspace() for char in path)
         ):
             # The authenticated destination rechecks the user's ownership. The
             # link contains no post or user identifier, secret, or bearer token.
             label = ('Review your billing account: ' if event.kind in SUBSCRIPTION_KINDS
+                     else 'Review team cover: ' if event.kind in ('roster_cover_invited', 'roster_cover_responded')
                      else 'Open your hub: ' if event.kind == 'hub_tag'
                      else 'Review your saved listing: ')
             body += '\n\n' + label + settings.FRONTEND_BASE_URL.rstrip('/') + path
