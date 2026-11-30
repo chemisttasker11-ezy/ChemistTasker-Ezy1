@@ -285,12 +285,15 @@ class OrganizationAdminAPIPostgresTests(OrganizationAPIAdminFixture, Transaction
         moving = Pharmacy.objects.create(name="Synthetic moving pharmacy", organization=foreign,
             owner=self.pharmacy.owner, abn="51824753556")
         client = self.verified_client()
-        self.assertEqual(client.get(self.url(moving)).status_code, 200)
+        page = client.get(self.url(moving))
+        self.assertEqual(page.status_code, 200)
         admin_data = {
             "name": moving.name, "owner": moving.owner_id, "organization": self.organization.pk,
             "state": moving.state or "", "abn": moving.abn or "", "email": moving.email or "",
             "marketplace_approval_number": "", "marketplace_business_phone": "",
             "marketplace_review_status": "", "marketplace_review_note": "",
+            "history_reason": "SUPPORT_CORRECTION",
+            "history_version": page.context["adminform"].form.initial["history_version"],
             "csrfmiddlewaretoken": client.cookies["csrftoken"].value, "_save": "Save",
         }
         attempted = Event()
@@ -305,11 +308,16 @@ class OrganizationAdminAPIPostgresTests(OrganizationAPIAdminFixture, Transaction
                 self.assertTrue(attempted.wait(5))
                 self.assertFalse(future.done())
                 response = client.post(self.url(moving), admin_data)
-                self.assertEqual(response.status_code, 302)
+                errors = response.context["adminform"].form.errors if response.context else None
+                self.assertEqual(response.status_code, 302, errors)
             status_code, _ = future.result(timeout=15)
         self.assertEqual(status_code, 409)
         moving.refresh_from_db()
         self.assertEqual(moving.organization_id, self.organization.pk)
+        action = DomainAction.objects.get(category="foundation", target_reference=str(moving.pk))
+        self.assertEqual(action.reason_code, "SUPPORT_CORRECTION")
+        self.assertEqual(action.before["organization_reference"], str(foreign.pk))
+        self.assertEqual(action.after["organization_reference"], str(self.organization.pk))
         self.grant.refresh_from_db()
         self.assertEqual(self.grant.job_title, "Private job title")
         self.assertEqual(list(self.grant.pharmacies.values_list("pk", flat=True)), [self.pharmacy.pk])

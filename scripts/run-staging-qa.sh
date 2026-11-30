@@ -298,6 +298,8 @@ docker run --rm \
   python manage.py test \
     billing.test_cancellation_finance \
     core.test_referee_log_privacy \
+    core.test_recovery_package_c \
+    organizations.test_proprietor_verification \
     users.test_email_log_privacy \
     organizations.test_explorer_authority_inventory \
     organizations.test_claim_foundation_postgres \

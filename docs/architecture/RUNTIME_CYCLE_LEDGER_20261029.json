@@ -1250,6 +1250,12 @@
           "kind": "module"
         },
         {
+          "path": "onboarding/verification/server.py",
+          "line": 23,
+          "import": "users.task_dispatch",
+          "kind": "module"
+        },
+        {
           "path": "onboarding/views.py",
           "line": 12,
           "import": "users.permissions",
@@ -1293,13 +1299,13 @@
         },
         {
           "path": "onboarding/tasks.py",
-          "line": 596,
+          "line": 603,
           "import": "users.navigation",
           "kind": "delayed"
         },
         {
           "path": "onboarding/tasks.py",
-          "line": 598,
+          "line": 605,
           "import": "users.task_dispatch",
           "kind": "delayed"
         },
