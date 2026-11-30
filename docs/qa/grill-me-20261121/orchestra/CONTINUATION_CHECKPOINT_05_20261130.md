@@ -8,6 +8,8 @@ Implementation source identity: local `8974c1b10ca2a6534945f0eaff30a9d8804bdec2`
 
 ## Retained implementation completed
 
+The subsequent cumulative acceptance corrections are recorded in `CONTINUATION_ACCEPTANCE_FIXES_20261130.md`. Their integrated source maps local `1397904d7958b1535be0c66ebce58f6f87e91ec0` to GitHub `62540f6cec2b1b89c3fba8dfc2a3c67538376bef`, with exact tree `cd92992fdcc3354d142b93ef9cb7a1ee22847d3f`. `CONTINUATION_PUBLICATION_08_20261130.json` preserves all 90 verified continuation mappings through that source; the enclosing mapping-document commit follows it. Publication and local source-specific evidence do not imply hosted acceptance has passed. PR #280 records the final head and actual outcomes.
+
 The four implementation areas outstanding at checkpoint 03 are implemented: global exceptional unavailable dates; optional planned paid/unpaid breaks and explicit actual-break evidence; current deployed Award-source notices; and credential, Pills, platform/subscription/refund and invoice money notification producers. Their existing domain closeouts preserve the source-specific tests and boundaries.
 
 The bounded owner-answer reconciliation also identified and completed these retained A+B requirements:
