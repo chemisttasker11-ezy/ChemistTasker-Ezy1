@@ -189,6 +189,32 @@ class ContactMessage(models.Model):
     def __str__(self):
         return f"{self.subject} ({self.email})"
 
+
+class LegalAgreement(models.Model):
+    """Immutable evidence of an explicitly presented document version."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="legal_agreements")
+    document = models.CharField(max_length=64)
+    version = models.CharField(max_length=40)
+    content_sha256 = models.CharField(max_length=64)
+    document_snapshot = models.JSONField()
+    accepted_at = models.DateTimeField(auto_now_add=True)
+    source = models.CharField(max_length=16)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["user", "document", "version"], name="unique_user_document_agreement",
+        )]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            from django.core.exceptions import ValidationError
+            raise ValidationError("Recorded legal agreements cannot be changed.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+        raise ValidationError("Recorded legal agreements cannot be removed individually.")
+
 class WebSocketTicket(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="ws_tickets")
     ticket = models.CharField(max_length=64, unique=True, db_index=True)

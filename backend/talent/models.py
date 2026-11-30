@@ -1,7 +1,8 @@
 """Talent board: explorer/availability posts with reactions, and users' own availability slots."""
 from django.db import models
 from django.conf import settings
-from datetime import date
+from datetime import date, timedelta
+from calendar import monthrange
 from django.utils import timezone
 
 
@@ -77,6 +78,10 @@ class ExplorerPost(models.Model):
     reply_count = models.PositiveIntegerField(default=0)  # future-ready (comments)
     created_at  = models.DateTimeField(auto_now_add=True)
     updated_at  = models.DateTimeField(auto_now=True)
+    # Explicit renewal clock; edits and engagement counters never reset it.
+    renewed_at = models.DateTimeField(blank=True, null=True)
+    # A separate confirmation clock for undated availability (not pitch renewal).
+    availability_confirmed_at = models.DateTimeField(blank=True, null=True)
 
     # Taken down by a moderator after a report (Moderation tab, Talent board area); hidden from every feed.
     hidden_at = models.DateTimeField(blank=True, null=True)
@@ -116,14 +121,40 @@ class ExplorerPost(models.Model):
             return None
         return max(dates)
 
-    def is_talent_board_visible(self, today=None):
-        if self.hidden_at:
+    @property
+    def expires_at(self):
+        return (self.renewed_at or self.created_at) + timedelta(days=30)
+
+    @property
+    def is_undated_availability(self):
+        return self.post_kind == "AVAILABILITY" and not self.parsed_availability_dates()
+
+    @property
+    def availability_confirmation_due_at(self):
+        if not self.is_undated_availability:
+            return None
+        baseline = self.availability_confirmed_at or self.created_at
+        # Two calendar months, clamped at the end of shorter months.
+        year, month_index = divmod(baseline.year * 12 + baseline.month - 1 + 2, 12)
+        month = month_index + 1
+        return baseline.replace(year=year, month=month,
+                                day=min(baseline.day, monthrange(year, month)[1]))
+
+    @property
+    def availability_expires_at(self):
+        due = self.availability_confirmation_due_at
+        return due + timedelta(days=7) if due else None
+
+    def is_talent_board_visible(self, today=None, *, now=None):
+        now = now if now is not None else timezone.now()
+        if self.hidden_at or self.expires_at <= now:
             return False
         if self.post_kind == "FULL_TIME_APPLICATION":
             return True
         latest_date = self.latest_availability_date()
         if latest_date is None:
-            return True
+            expiry = self.availability_expires_at
+            return expiry is None or expiry > now
         return latest_date >= (today or timezone.localdate())
 
 
@@ -178,6 +209,7 @@ class UserAvailability(models.Model):
     start_time = models.TimeField()
     end_time = models.TimeField()
     is_all_day = models.BooleanField(default=False)
+    is_unavailable = models.BooleanField(default=False, help_text='A whole date off overrides saved regular availability.')
     is_recurring = models.BooleanField(default=False)
     recurring_days = models.JSONField(default=list, blank=True)  # list of ints [0=Sun..6=Sat]
     recurring_end_date = models.DateField(null=True, blank=True)
@@ -190,13 +222,45 @@ class UserAvailability(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('user', 'date'), condition=models.Q(is_unavailable=True), name='talent_unique_user_date_off'),
+            models.CheckConstraint(condition=(models.Q(is_unavailable=False) | models.Q(is_all_day=True,
+                is_recurring=False, notify_new_shifts=False, recurring_days=[], recurring_end_date__isnull=True)),
+                name='talent_date_off_is_whole_date'),
+        ]
         indexes = [
             models.Index(fields=['user']),
         ]
 
     def __str__(self):
+        if self.is_unavailable:
+            return f"{self.user.username} unavailable on {self.date}"
         times = "All Day" if self.is_all_day else f"{self.start_time}-{self.end_time}"
         return f"{self.user.username} available {times} on {self.date}"
+
+
+class PharmacyUnavailability(models.Model):
+    """An own-team planning preference, separate from leave and public availability."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    is_all_day = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['date', 'start_time', 'id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'pharmacy', 'date', 'start_time', 'end_time', 'is_all_day'],
+                name='talent_pharmacy_unavailable_unique',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['pharmacy', 'user', 'date'], name='talent_unavailable_scope_date'),
+        ]
 
 
 class SavedProfessionalContact(models.Model):
@@ -212,3 +276,30 @@ class SavedProfessionalContact(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["user", "kind", "reference"], name="talent_saved_contact_unique")]
         indexes = [models.Index(fields=["user", "-created_at"], name="talent_saved_contact_user_date")]
+
+
+class AvailabilityOfflineChange(models.Model):
+    """Permanent replay key; response contains only identifiers, never the private notes."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    result = models.JSONField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=['user', 'request_id'], name='talent_offline_change_user_key',
+        )]
+
+
+class AvailabilityReview(models.Model):
+    """Private review metadata; never changes a schedule or an Explorer post."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    version = models.PositiveIntegerField(default=0)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_fingerprint = models.CharField(max_length=64, blank=True)
+    last_changed_at = models.DateTimeField(null=True, blank=True)
+    remind_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
+    last_request_id = models.UUIDField(null=True, blank=True)
+    last_request_fingerprint = models.CharField(max_length=64, blank=True)

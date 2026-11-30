@@ -160,6 +160,11 @@ def send_email_now(
     text_template=None, cc=None, attachments=None, notification=None,
 ):
     try:
+        from notifications.delivery_port import authorize_email_delivery
+        if not authorize_email_delivery(template_name=template_name, recipient_list=recipient_list,
+                                        context=context, cc=cc):
+            logger.info('Queued email no longer authorized: template=%s', template_name)
+            return
         msg = prepare_email_message(
             subject, recipient_list, template_name, context, from_email,
             text_template, cc, attachments,

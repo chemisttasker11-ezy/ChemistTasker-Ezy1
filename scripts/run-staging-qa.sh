@@ -33,14 +33,64 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     cd ../frontend_web
     npm ci
     npm install --no-save --package-lock=false --ignore-scripts ../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
-    npx tsc --noEmit
-    node --test scripts/auth-flow.test.mjs
+    npx tsc -p tsconfig.app.json --noEmit
+    # Match the executable web cohort in Shared Core Consolidation.
+    node --test \
+      scripts/auth-flow.test.mjs \
+      scripts/legal-agreements.test.mjs \
+      scripts/ws-url.test.mjs \
+      src/pages/ShareQrPage.test.mjs \
+      src/pages/attendance/KioskEvidenceReview.test.mjs \
+      src/pages/attendance/KioskPairingDialog.test.mjs \
+      src/pages/attendance/KioskDoubleClock.test.mjs \
+      src/pages/attendance/WorkerDoubleClock.test.mjs \
+      src/pages/attendance/WorkerAttendancePinGuidance.test.mjs \
+      src/pages/attendance/KioskLocumGuidance.test.mjs \
+      src/pages/attendance/ManagerLocumReview.test.mjs \
+      src/pages/attendance/WorkerCoverTerms.test.mjs \
+      src/features/ratings/ShiftCompletionReviewsPage.test.mjs \
+      src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs \
+      src/features/shifts/postLifecycle.test.mjs \
+      src/features/booking-notes/bookingNotes.test.mjs \
+      src/pages/marketplaceAlerts.test.mjs \
+      src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs \
+      scripts/post-shift-time-validation.test.mjs \
+      scripts/talent-storage.test.mjs \
+      shared/postShift/m4CalendarPreview.test.mjs \
+      shared/postShift/m4CalendarTimezoneIsolation.test.mjs \
+      src/layouts/m4TopBarAccountRace.test.mjs \
+      src/pages/attendance/m4Correction.test.mjs \
+      src/pages/dashboard/shiftCenter/m4Explorer.test.mjs \
+      src/pages/m4PublicDiscovery.test.mjs \
+      src/pages/finance/m4Finance.test.mjs \
+      src/pages/finance/m4WorksheetDownload.test.mjs \
+      src/features/offers/offerRequirements.test.mjs \
+      src/features/workforce/myHoursHistory.test.mjs \
+      src/pages/finance/invoiceReminders.test.mjs \
+      src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs \
+      src/pages/dashboard/sidebar/owner/subscriptionCancellation.test.mjs \
+      src/pages/dashboard/sidebar/owner/organizationBillingScope.test.mjs \
+      scripts/post-shift-window.test.mjs \
+      scripts/manager-leave-staffing.test.mjs \
+      scripts/roster-cover-actions.test.mjs
     VITE_API_URL=http://127.0.0.1:8000 VITE_API_BASE_URL=http://127.0.0.1:8000 npx vite build
 
     cd landing_next
     npm ci
     npm install --no-save --package-lock=false --ignore-scripts ../../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
     npm run typecheck
+    node --test \
+      lib/api-root.test.mjs \
+      migrated/components/accessRequest.test.mjs \
+      lib/public-route-contract.test.mjs \
+      shared/mobile-store-links.test.mjs \
+      features/marketplace/relistCancellation.test.mjs \
+      features/marketplace/agreementTerms.test.mjs \
+      features/marketplace/catalogueProposals.test.mjs \
+      features/marketplace/m4Review.test.mjs \
+      features/marketplace/receivingTransfers.test.mjs \
+      app/hubs/m4Community.test.mjs \
+      lib/platform-proxy.test.mjs
     npm run build
 
     cd ../../frontend_mobile
@@ -48,6 +98,111 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     npm install --no-save --package-lock=false --ignore-scripts ../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
     npm run lint
     npx tsc --noEmit
+    # Includes actual web/native continuation controls and account-scope races.
+    node --test \
+      scripts/leave-pay-treatment.test.cjs \
+      scripts/workforce-request-isolation.test.cjs \
+      scripts/roster-hours-warning.test.cjs \
+      scripts/m4-attendance.test.cjs \
+      scripts/my-roster-global-scope.test.cjs \
+      utils/authReturnRoute.test.mjs \
+      scripts/contact-navigation.test.cjs \
+      scripts/auth-root-shared-aliases.test.cjs \
+      scripts/explorer-finance-access.test.cjs \
+      scripts/shift-board-timezone.test.cjs \
+      scripts/m5-board-counter-offer.test.cjs \
+      scripts/admin-workspace-refresh.test.cjs \
+      scripts/calendar-request-budget.test.cjs \
+      scripts/calendar-operations.test.cjs \
+      scripts/attendance-double-clock.test.cjs \
+      scripts/planned-breaks.test.cjs \
+      scripts/attendance-pin-guidance.test.cjs \
+      scripts/invoice-generation.test.cjs \
+      scripts/native-file-bytes.test.cjs \
+      scripts/transport-session.test.cjs \
+      scripts/m4-finance.test.cjs \
+      scripts/invoice-pdf-auth.test.cjs \
+      scripts/finance-revision-history.test.cjs \
+      scripts/marketplace-parity.test.cjs \
+      scripts/marketplace-terms.test.cjs \
+      scripts/ethical-scope.test.cjs \
+      features/parity/marketplaceBrowseModel.test.mjs \
+      features/support/contactModel.test.mjs \
+      scripts/worker-roster-ack.test.cjs \
+      scripts/timesheet-workspace-scope.test.cjs \
+      roles/shared/timesheets/timesheetDetailPolicy.test.mjs \
+      roles/shared/timesheets/timesheetDetailRoutes.test.mjs \
+      roles/shared/timesheets/timesheetAdjustmentPolicy.test.mjs \
+      roles/shared/messages/messageHistory.test.mjs \
+      roles/shared/messages/messageHistoryRoutes.test.mjs \
+      scripts/chat-attachment-auth.test.cjs \
+      roles/shared/chat/pharmacyChats.test.mjs \
+      roles/explorer/explorerHomeModel.test.mjs \
+      roles/explorer/explorerDashboardRoutes.test.mjs \
+      roles/pharmacist/learningSearch.test.mjs \
+      features/parity/attendanceLocum.test.mjs \
+      features/parity/attendanceCoverTerms.test.mjs \
+      roles/shared/pharmacies/membershipApi.test.mjs \
+      roles/shared/pharmacies/organizationClaims.test.mjs \
+      roles/shared/calendar/calendarScope.test.mjs \
+      roles/shared/availability/availabilityModel.test.mjs \
+      roles/shared/shifts/activeShifts.test.mjs \
+      roles/shared/shifts/confirmedPayroll.test.mjs \
+      roles/shared/shifts/workerShiftPermissions.test.mjs \
+      roles/shared/memberships/magicApply.test.mjs \
+      scripts/member-removal-review.test.cjs \
+      scripts/employment-lifecycle.test.cjs \
+      scripts/applicant-pagination.test.cjs \
+      scripts/shift-board-next24.test.cjs \
+      scripts/marketplace-relist.test.cjs \
+      scripts/marketplace-agreement.test.cjs \
+      scripts/marketplace-notifications.test.cjs \
+      scripts/catalogue-proposals.test.cjs \
+      scripts/team-cover-notification-routing.test.cjs \
+      scripts/marketplace-price.test.cjs \
+      scripts/marketplace-transfers.test.cjs \
+      scripts/receipt-session-race.test.cjs \
+      scripts/m5-post-shift.test.cjs \
+      features/parity/marketplaceReviewAccountRace.test.mjs \
+      features/parity/marketplaceReviewSubmission.test.mjs \
+      scripts/m4-marketplace-step-races.test.cjs \
+      roles/shared/shifts/PostShiftScreen.replay.test.mjs \
+      roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs \
+      features/parity/marketplaceReplay.test.mjs \
+      scripts/public-hub-browser-handoff.test.cjs \
+      scripts/m4-public-hubs.test.cjs \
+      features/explore/webLinks.test.mjs \
+      utils/notificationHubRouting.test.mjs \
+      scripts/received-ratings.test.cjs \
+      features/nextShift/offlineShiftMarkers.test.mjs \
+      features/nextShift/offlineActions.test.mjs \
+      scripts/gm01-auth-clients.test.cjs \
+      scripts/auth-startup.test.cjs \
+      scripts/availability-unsaved-guard.test.cjs \
+      scripts/availability-delete-confirmation.test.cjs \
+      scripts/billing-notification-routing.test.cjs \
+      scripts/m4-notifications.test.cjs \
+      scripts/pharmacy-worker-block.test.cjs \
+      scripts/m5-active-shifts.test.cjs \
+      scripts/m5-assigned-boards.test.cjs \
+      scripts/m6-posting-fee-preview.test.cjs \
+      scripts/m5-post-shift-components.test.cjs \
+      features/nextShift/nextShiftModel.test.mjs \
+      features/nextShift/offlineConfirmedShifts.test.mjs \
+      features/share/shareCode.test.mjs \
+      utils/appLock.test.mjs \
+      scripts/mobile-settings.test.cjs \
+      scripts/notification-push-preferences.test.cjs \
+      scripts/saved-contact-sync.test.cjs \
+      scripts/app-lock-settings.test.cjs \
+      scripts/next-shifts-access.test.cjs \
+      scripts/public-worker-qr.test.cjs \
+      scripts/public-articles.test.cjs \
+      scripts/public-community.test.cjs \
+      scripts/w8-legal-and-editorial.test.cjs \
+      scripts/parity-p2-navigation.test.cjs \
+      scripts/parity-p2-qr.test.cjs \
+      scripts/parity-p2-roster.test.cjs
 
     cd ..
     node scripts/audit-shared-core-boundary.mjs --strict
@@ -77,7 +232,8 @@ common_env=(
 )
 
 backend_run() {
-  docker run --rm "${common_env[@]}" "$backend_image" "$@"
+  # Architecture contracts read the checked-in review ledgers beside /app.
+  docker run --rm -v "$ROOT_DIR/docs:/docs:ro" "${common_env[@]}" "$backend_image" "$@"
 }
 
 backend_run python manage.py check --settings=core.contract_test_settings
@@ -92,6 +248,8 @@ backend_run python manage.py test users.test_current_user_newcomer_contract shif
 backend_run python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings
 backend_run python manage.py test public_hub.tests --settings=public_hub.test_settings
 backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture --settings=core.contract_test_settings
+backend_run python manage.py test shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings
+backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
 backend_run python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings
 backend_run python manage.py test worker_finance.tests --settings=worker_finance.tests.settings
 
@@ -121,7 +279,121 @@ docker run --rm \
   -e LOCAL_DB_HOST=127.0.0.1 \
   -e LOCAL_DB_PORT=5432 \
   "$backend_image" \
-  python manage.py test client_profile.test_postgres_concurrency billing.test_checkout_reservations_postgres workforce.tests.test_payroll_activation_locking workforce.tests.test_assignment_freeze workforce.tests.test_assignment_freeze_postgres --settings=core.postgres_test_settings
+  python manage.py test \
+    shifts.test_post_lifecycle \
+    shifts.test_post_lifecycle_producers \
+    shifts.test_booking_notes \
+    workforce.tests.test_leave_pay_treatment \
+    shifts.test_post_lifecycle_postgres \
+    shifts.test_booking_notes_postgres \
+    workforce.tests.test_leave_pay_treatment_postgres \
+    workforce.tests.test_leave_roster_concurrency \
+    workforce.tests.test_roster_escalation_lock \
+    workforce.tests.test_rostered_corrections \
+    workforce.tests.test_roster_hours_comparison \
+    shifts.test_offer_requirements \
+    workforce.tests.test_correction_context \
+    workforce.tests.test_correction_context_postgres \
+    workforce.tests.test_planned_breaks \
+    attendance.test_break_kind \
+    billing.test_money_alerts \
+    shifts.test_credential_alerts \
+    onboarding.test_credential_alerts \
+    rewards.test_ledger_alerts \
+    workforce.tests.test_award_updates \
+    ratings.test_completion_reviews \
+    workforce.tests.test_member_removal \
+    shifts.test_clashing_intents \
+    shifts.test_unfilled_reminders \
+    shifts.test_next_24_hours \
+    shifts.test_applicant_ordering \
+    talent.test_availability_review \
+    talent.test_availability_dates_off \
+    talent.test_pharmacy_unavailability \
+    attendance.test_clock_out_notes \
+    attendance.test_rostered_corrections \
+    workforce.tests.test_employment_lifecycle \
+    workforce.tests.test_worker_request_timing \
+    workforce.tests.test_rostered_recovery \
+    workforce.tests.test_team_cover \
+    workforce.tests.test_team_cover_alert_delivery \
+    marketplace.test_catalogue_proposals \
+    marketplace.test_notification_producers \
+    marketplace.test_relist \
+    marketplace.test_agreement_terms \
+    marketplace.test_current_trade_policy \
+    team_calendar \
+    shifts.test_offer_withdrawals \
+    shifts.test_withdrawal_checkout \
+    shifts.test_offer_withdrawals_postgres \
+    shifts.test_posting_drafts_postgres \
+    shifts.test_agreement_delivery_postgres \
+    shifts.test_agreements \
+    notifications.test_rating_receipt_navigation \
+    marketplace.test_owner_publication \
+    marketplace.test_receiving_manager \
+    users.test_legal_agreements \
+    users.test_access_requests \
+    shifts.test_posting_drafts \
+    ratings.test_notifications \
+    client_profile.test_postgres_concurrency \
+    ratings.test_private_blocks \
+    ratings.test_private_block_cover \
+    shifts.test_owner_worker_offers \
+    shifts.test_opportunity_delivery \
+    billing.test_fulfillment_fee_postgres \
+    billing.test_platform_invoices_postgres \
+    billing.test_subscription_purchase_postgres \
+    billing.test_subscription_grace_postgres \
+    attendance.test_offline_evidence_postgres \
+    rewards.test_rewards \
+    billing.test_pr201_finance_pg \
+    billing.test_checkout_reservations_postgres \
+    worker_finance.test_preview_source \
+    ethical_marketplace.test_pr201_b31_pg \
+    marketplace.tests \
+    marketplace.test_pr201_b24_b25 \
+    marketplace.test_m4_submission \
+    attendance.test_approval_locking \
+    attendance.test_kiosk_pairing \
+    attendance.test_kiosk_review \
+    attendance.test_clock_locking \
+    attendance.test_pin_eligibility \
+    attendance.test_unbooked_locum_cover \
+    attendance.test_cover_terms_acceptance \
+    attendance.test_cover_terms_concurrency \
+    attendance.test_cover_terms_review \
+    invoicing.test_payment_notifications \
+    invoicing.test_payment_notifications_postgres \
+    invoicing.test_assignment_terms_postgres \
+    invoicing.test_delivery_postgres \
+    invoicing.test_serializer_runtime \
+    worker_finance.test_reminders \
+    workforce.tests.test_leave_staffing \
+    workforce.tests.test_cover_terms_authority \
+    workforce.tests.test_locum_approval_gate \
+    attendance_tests.test_double_clock_guard \
+    onboarding.test_verification_transitions \
+    shifts.test_shift_actions_contract \
+    shifts.test_offer_terms_version_postgres \
+    shifts.test_m5_posting_scope \
+    shifts.test_posting_date_window \
+    workforce.tests.test_sibling_posting_window \
+    workforce.tests.test_publication_contract \
+    workforce.tests.test_roster_slot_concurrency \
+    workforce.tests.test_payroll_export \
+    workforce.tests.test_timesheets \
+    workforce.tests.test_timesheet_state_machine \
+    workforce.tests.test_payroll_activation_locking \
+    workforce.tests.test_assignment_freeze \
+    workforce.tests.test_assignment_freeze_postgres \
+    client_profile.test_membership_application_integrity.DeferredPayrollActivationTests \
+    talent.test_pitch_idempotency \
+    shifts.test_submission_replay \
+    shifts.test_submission_replay_postgres \
+    client_profile.test_shift_submission_receipt \
+    marketplace.test_replay \
+    --settings=core.postgres_test_settings
 
 echo "== Tauri / Rust QA =="
 docker run --rm   -v "$ROOT_DIR:/src:ro"   rust:1-bookworm   bash -lc '

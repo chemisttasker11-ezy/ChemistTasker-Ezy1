@@ -7,6 +7,7 @@ import logging
 from datetime import date, datetime, time
 from decimal import Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 
 from users.task_dispatch import async_task
@@ -18,8 +19,12 @@ from shifts.emails import build_shift_email_context
 from shifts.pharmacy_visibility import project_shift_pharmacy, shift_pharmacy_name
 from shifts.pricing import expand_shift_slots
 from shifts.access import _user_can_perform_shift_role
+from shifts.engagement import open_posted_occurrences
+from shifts.models import Shift
+from shifts.talent_availability import unbooked_shift_occurrences
 from shifts.travel import haversine_km
 from talent.models import UserAvailability
+from talent.availability_rules import positive_slot_matches, saved_availability_allows
 
 logger = logging.getLogger(__name__)
 
@@ -192,28 +197,8 @@ def _build_shift_email_slot_meta(shift, slot_entries, *, user=None):
     }
 
 def _availability_matches_slot(availability, slot_date, slot_start, slot_end):
-    if not slot_date or not slot_start or not slot_end:
-        return False
-    if availability.is_recurring:
-        if availability.date and slot_date < availability.date:
-            return False
-        if availability.recurring_end_date and slot_date > availability.recurring_end_date:
-            return False
-        mapped_days = [int(day) for day in (availability.recurring_days or [])]
-        if not mapped_days:
-            return False
-        adjusted_weekday = (slot_date.weekday() + 1) % 7
-        if adjusted_weekday not in mapped_days:
-            return False
-    else:
-        if slot_date != availability.date:
-            return False
+    return positive_slot_matches(availability, slot_date, slot_start, slot_end)
 
-    if availability.is_all_day:
-        return True
-    if availability.start_time is None or availability.end_time is None:
-        return False
-    return availability.start_time <= slot_end and availability.end_time >= slot_start
 
 def _load_user_travel_prefs(user_ids_by_role):
     prefs = {}
@@ -265,16 +250,19 @@ def _user_can_travel_to_shift(pref_row, shift):
     distance = haversine_km(float(user_lat), float(user_lon), float(pharm_lat), float(pharm_lon))
     return distance <= float(radius_km)
 
-def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
+def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_only=False):
     """Return open shifts that genuinely fit this worker's declared availability and travel preferences.
 
     This reuses the same availability/location rules used by new-shift notifications so dashboard recommendations
     cannot drift from notification behaviour. The worker does not need to opt into notifications for the dashboard
     to use availability they have already declared.
     """
-    availabilities = list(
-        UserAvailability.objects.filter(user=user).select_related("user")
-    )
+    from shifts.private_blocks import filter_shift_opportunities
+    shifts_qs = filter_shift_opportunities(shifts_qs, user).filter(withdrawn_at__isnull=True)
+    availability_query = UserAvailability.objects.filter(user=user)
+    if notification_only:
+        availability_query = availability_query.filter(Q(notify_new_shifts=True) | Q(is_unavailable=True))
+    availabilities = list(availability_query.select_related("user"))
     if not availabilities:
         return []
 
@@ -299,24 +287,22 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
         if not _user_can_travel_to_shift(pref_row, shift):
             continue
 
+        entries = open_posted_occurrences(shift, expand_shift_slots(shift))
         slot_entries = [
             entry
-            for entry in expand_shift_slots(shift)
+            for entry in entries
             if entry.get("date") and entry["date"] >= today
         ]
         if not slot_entries:
             continue
 
-        if any(
-            _availability_matches_slot(
-                availability,
-                entry.get("date"),
-                entry.get("start_time"),
-                entry.get("end_time"),
-            )
-            for availability in availabilities
+        matched_entries = [
+            entry
             for entry in slot_entries
-        ):
+            if saved_availability_allows(availabilities, entry.get("date"),
+                       entry.get("start_time"), entry.get("end_time"))
+        ]
+        if unbooked_shift_occurrences(user, shift, matched_entries):
             matches.append(shift)
             if len(matches) >= limit:
                 break
@@ -324,16 +310,15 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6):
     return matches
 
 
-def announce_posted_shift(
+def _posted_shift_recipients(
     shift,
-    slots_data,
     *,
     notify_pharmacy_staff=False,
     notify_favorite_staff=False,
     notify_chain_members=False,
 ):
     if getattr(shift, 'dedicated_user_id', None):
-        return  # Direct offers notify their recipient through offer_dedicated_shift.
+        return [], set()  # Direct offers notify through offer_dedicated_shift.
     visibility_rules = {
         'FULL_PART_TIME': {'notify_pharmacy_staff'},
         'LOCUM_CASUAL': {'notify_pharmacy_staff', 'notify_favorite_staff'},
@@ -352,7 +337,7 @@ def announce_posted_shift(
         }
         allowed &= anonymous_rules.get(shift.visibility, set())
     if not allowed:
-        return
+        return [], set()
 
     if not notify_pharmacy_staff:
         allowed.discard('notify_pharmacy_staff')
@@ -362,7 +347,7 @@ def announce_posted_shift(
         allowed.discard('notify_chain_members')
 
     if not allowed:
-        return
+        return [], set()
 
     staff_types = {'FULL_TIME', 'PART_TIME', 'CASUAL'}
     favorite_types = {'LOCUM', 'SHIFT_HERO'}
@@ -401,9 +386,11 @@ def announce_posted_shift(
                 recipient_map[user.id] = user
 
     if not recipient_map:
-        return
+        return [], allowed
 
-    recipients = sorted(recipient_map.values(), key=lambda user: user.id)
+    from shifts.private_blocks import blocked_workers_for_shift
+    blocked_ids = set(blocked_workers_for_shift(shift))
+    recipients = sorted((user for user in recipient_map.values() if user.pk not in blocked_ids), key=lambda user: user.id)
     if len(recipients) > SHIFT_EMAIL_RECIPIENT_CAP:
         logger.warning(
             "Shift %s posted notification recipient cap hit: sending %s of %s recipients.",
@@ -413,6 +400,30 @@ def announce_posted_shift(
         )
         recipients = recipients[:SHIFT_EMAIL_RECIPIENT_CAP]
 
+    return recipients, allowed
+
+
+def _opportunity_scope(shift, user, audiences=()):
+    from shifts.rate_visibility import published_rates_visible
+    return {'recipient_id': user.pk, 'pharmacy_id': shift.pharmacy_id,
+            'audiences': sorted(audiences), 'rates_visible': published_rates_visible(user, shift.pharmacy)}
+
+
+def announce_posted_shift(
+    shift, slots_data, *, notify_pharmacy_staff=False,
+    notify_favorite_staff=False, notify_chain_members=False,
+):
+    # These callbacks can run after the creating transaction and retain an old
+    # model instance. Check persisted lifecycle state before the queue adapter
+    # creates its immediate in-app notification, as well as the email job.
+    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    if shift is None:
+        return
+    recipients, audiences = _posted_shift_recipients(
+        shift, notify_pharmacy_staff=notify_pharmacy_staff,
+        notify_favorite_staff=notify_favorite_staff, notify_chain_members=notify_chain_members,
+    )
+
     for user in recipients:
         ctx = build_shift_email_context(shift, user=user)
         pharmacy_display_name = _get_pharmacy_display_name(shift, user)
@@ -421,6 +432,7 @@ def announce_posted_shift(
             "pharmacy_name": pharmacy_display_name,
             "role_label": shift.get_role_needed_display(),
             "employment_type_label": shift.get_employment_type_display(),
+            "opportunity_scope": _opportunity_scope(shift, user, audiences),
             **slot_meta,
         })
         notification_payload = {
@@ -442,11 +454,14 @@ def announce_posted_shift(
         )
 
 def announce_availability_matches(shift):
+    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    if shift is None:
+        return
     if getattr(shift, 'dedicated_user_id', None):
         return
     if shift.visibility != "PLATFORM":
         return
-    slot_entries = expand_shift_slots(shift)
+    slot_entries = open_posted_occurrences(shift, expand_shift_slots(shift))
     if not slot_entries:
         return
 
@@ -464,9 +479,11 @@ def announce_availability_matches(shift):
         slot_entries = slot_entries[:max_entries]
 
     user_availabilities = (
-        UserAvailability.objects.filter(notify_new_shifts=True, user__is_active=True)
+        UserAvailability.objects.filter(Q(notify_new_shifts=True) | Q(is_unavailable=True), user__is_active=True)
         .select_related("user")
     )
+    from shifts.private_blocks import blocked_workers_for_shift
+    user_availabilities = user_availabilities.exclude(user_id__in=blocked_workers_for_shift(shift))
     if shift.created_by_id:
         user_availabilities = user_availabilities.exclude(user_id=shift.created_by_id)
     if not user_availabilities.exists():
@@ -511,21 +528,12 @@ def announce_availability_matches(shift):
         if not _user_can_travel_to_shift(pref_row, shift):
             continue
 
-        matched = False
-        for availability in availabilities:
-            for entry in slot_entries:
-                if _availability_matches_slot(
-                    availability,
-                    entry.get("date"),
-                    entry.get("start_time"),
-                    entry.get("end_time"),
-                ):
-                    matched = True
-                    break
-            if matched:
-                break
-
-        if not matched:
+        matched_entries = [
+            entry for entry in slot_entries
+            if saved_availability_allows(availabilities, entry.get("date"),
+                       entry.get("start_time"), entry.get("end_time"))
+        ]
+        if not unbooked_shift_occurrences(user, shift, matched_entries):
             continue
 
         ctx = build_shift_email_context(shift, user=user, role=user.role.lower())
@@ -535,6 +543,7 @@ def announce_availability_matches(shift):
             "pharmacy_name": pharmacy_display_name,
             "role_label": shift.get_role_needed_display(),
             "employment_type_label": shift.get_employment_type_display(),
+            "opportunity_scope": _opportunity_scope(shift, user),
             **slot_meta,
         })
         notification_payload = {

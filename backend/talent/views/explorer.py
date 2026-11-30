@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from talent.post_visibility import visible_profile_posts
 from talent.serializers.explorer import (
     ExplorerPostReadSerializer,
@@ -62,7 +63,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
     queryset = (
         ExplorerPost.objects
         .select_related("explorer_profile__user", "author_user")
-        .order_by("-created_at")
+        .order_by("-created_at", "-pk")
     )
     parser_classes = (MultiPartParser, FormParser, JSONParser)
     pagination_class = TalentPostPagination
@@ -80,7 +81,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(reference_code=public_reference)
         if self.action == "list" and self.request.query_params.get("mine") == "true":
             qs = qs.filter(Q(author_user=self.request.user) | Q(explorer_profile__user=self.request.user))
-        elif self.action not in ("update", "partial_update", "destroy"):
+        elif self.action not in ("update", "partial_update", "destroy", "renew", "confirm_availability"):
             qs = qs.filter(pk__in=[post.pk for post in self._visible_posts(qs)])
         return qs.annotate(
             rating_average=Avg(
@@ -176,19 +177,20 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         explorer_profile = serializer.validated_data.get("explorer_profile")
         if explorer_profile is not None and explorer_profile.user_id != self.request.user.id:
             raise PermissionDenied("You can only post from your own explorer profile.")
+        self._require_no_other_live_post()
         if self.request.user.is_explorer():
             self._create_newcomer_post(serializer)
             return
-        serializer.save(author_user=self.request.user)
+        now = timezone.now()
+        serializer.save(author_user=self.request.user, renewed_at=now, availability_confirmed_at=now)
 
     @transaction.atomic
     def _create_newcomer_post(self, serializer):
         """New to pharmacy: one active post; a re-post within 7 days keeps the previous post's place in the feed."""
         profile = ExplorerOnboarding.objects.select_for_update().get(user=self.request.user)
-        if ExplorerPost.objects.filter(Q(author_user=self.request.user) | Q(explorer_profile=profile)).exists():
-            raise ValidationError({"detail": "You already have a post on the talent hub. Edit it, or delete it to post again."})
         previous = profile.last_talent_post_at
-        post = serializer.save(author_user=self.request.user, explorer_profile=profile)
+        now = timezone.now()
+        post = serializer.save(author_user=self.request.user, explorer_profile=profile, renewed_at=now, availability_confirmed_at=now)
         if previous and timezone.now() - previous < NEWCOMER_REPOST_WINDOW:
             ExplorerPost.objects.filter(pk=post.pk).update(created_at=previous)
             post.created_at = previous
@@ -196,12 +198,88 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
             profile.last_talent_post_at = post.created_at
             profile.save(update_fields=["last_talent_post_at"])
 
+    def _require_no_other_live_post(self, exclude_id=None):
+        # Caller holds the author row lock for create, update and renew.
+        posts = ExplorerPost.objects.filter(
+            Q(author_user=self.request.user)
+            | Q(author_user__isnull=True, explorer_profile__user=self.request.user)
+        ).exclude(pk=exclude_id)
+        if any(post.is_talent_board_visible() for post in posts):
+            raise ValidationError({"detail": "You already have a live talent post. Edit it or wait until it expires."})
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        # Do not allow concurrent edits/renewals to revive two expired listings.
+        request.user = type(request.user).objects.select_for_update().get(pk=request.user.pk)
+        return super().update(request, *args, **kwargs)
+
     def perform_update(self, serializer):
-        # Only owner can update (object-level)
         instance = self.get_object()
         self.check_object_permissions_for_write(instance)
         self._require_public_staff_access()
-        serializer.save()
+        was_undated = instance.is_undated_availability
+        post = serializer.save()
+        if post.is_undated_availability and not was_undated:
+            post.availability_confirmed_at = timezone.now()
+            post.save(update_fields=['availability_confirmed_at', 'updated_at'])
+        if post.is_talent_board_visible():
+            self._require_no_other_live_post(exclude_id=post.pk)
+
+    @action(detail=True, methods=["post"], url_path="renew")
+    @transaction.atomic
+    def renew(self, request, pk=None):
+        request.user = type(request.user).objects.select_for_update().get(pk=request.user.pk)
+        post = get_object_or_404(
+            ExplorerPost.objects.select_for_update(of=("self",)).filter(
+                Q(author_user=request.user)
+                | Q(author_user__isnull=True, explorer_profile__user=request.user)
+            ), pk=pk,
+        )
+        self._require_create_access()
+        if post.hidden_at:
+            raise PermissionDenied("A moderated listing cannot be renewed.")
+        self._require_no_other_live_post(exclude_id=post.pk)
+        latest = post.latest_availability_date()
+        if post.post_kind != "FULL_TIME_APPLICATION" and latest and latest < timezone.localdate():
+            raise ValidationError({"detail": "Update your availability dates before renewing."})
+        now = timezone.now()
+        if post.availability_expires_at and post.availability_expires_at <= now:
+            raise ValidationError({"detail": "Confirm your current availability before renewing this pitch."})
+        post.renewed_at = now
+        post.is_anonymous = True
+        post.save(update_fields=["renewed_at", "is_anonymous", "updated_at"])
+        return Response({"id": post.pk, "expires_at": post.expires_at.isoformat(), "is_anonymous": True})
+
+    @action(detail=True, methods=["post"], url_path="confirm-availability")
+    @transaction.atomic
+    def confirm_availability(self, request, pk=None):
+        request.user = type(request.user).objects.select_for_update().get(pk=request.user.pk)
+        post = get_object_or_404(
+            ExplorerPost.objects.select_for_update(of=("self",)).filter(
+                Q(author_user=request.user)
+                | Q(author_user__isnull=True, explorer_profile__user=request.user)
+            ), pk=pk,
+        )
+        self._require_create_access()
+        if post.hidden_at:
+            raise PermissionDenied("A moderated listing cannot be confirmed.")
+        if not post.is_undated_availability:
+            raise ValidationError({"detail": "Only undated availability needs confirmation."})
+        now = timezone.now()
+        # Confirmation cannot renew an expired listing or revive a second live one.
+        if post.expires_at > now:
+            self._require_no_other_live_post(exclude_id=post.pk)
+        # Duplicate or early retries are harmless; don't silently extend the clock
+        # again when this cycle has already been confirmed.
+        if now >= post.availability_confirmation_due_at:
+            post.availability_confirmed_at = now
+            post.save(update_fields=["availability_confirmed_at", "updated_at"])
+        return Response({
+            "id": post.pk,
+            "expires_at": post.expires_at.isoformat(),
+            "availability_confirmation_due_at": post.availability_confirmation_due_at.isoformat(),
+            "availability_expires_at": post.availability_expires_at.isoformat(),
+        })
 
     def _require_public_staff_access(self):
         """An owner invitation grants internal membership, not public Talent access."""
@@ -236,17 +314,24 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         return [post for post in queryset if post.is_talent_board_visible(today=today)]
 
     # --------- Feeds ---------
+    def _discovery_feed(self, request, serializer_class):
+        from talent.discovery import TalentDiscoveryQuery, filter_visible_posts
+        query = TalentDiscoveryQuery(data=request.query_params, context={'request': request})
+        query.is_valid(raise_exception=True)
+        posts = list(self.filter_queryset(self.get_queryset()))
+        serializer = serializer_class(posts, many=True, context={'request': request})
+        matched, facets = filter_visible_posts(posts, serializer, query.validated_data)
+        page = self.paginate_queryset(matched)
+        rows = serializer_class(page if page is not None else matched, many=True, context={'request': request}).data
+        response = self.get_paginated_response(rows) if page is not None else Response(rows)
+        if page is not None:
+            response.data['facets'] = facets
+        return response
+
     @action(detail=False, methods=["get"], url_path="feed")
     def feed(self, request):
-        """
-        Newest-first feed. (Extend with follow-graph later if needed.)
-        """
-        qs = self.filter_queryset(self.get_queryset())
-        page = self.paginate_queryset(qs)
-        ser = ExplorerPostReadSerializer(page or qs, many=True, context={"request": request})
-        if page is not None:
-            return self.get_paginated_response(ser.data)
-        return Response(ser.data)
+        """Newest-first visible cards, matched and counted before pagination."""
+        return self._discovery_feed(request, ExplorerPostReadSerializer)
 
     @action(detail=False, methods=["get"], url_path="public-feed", permission_classes=[AllowAny])
     def public_feed(self, request):
@@ -254,17 +339,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         Public feed for non-authenticated users.
         A bounded reference-code lookup supports safe QR preview of published posts.
         """
-        qs = self.filter_queryset(self.get_queryset())
-        code = request.query_params.get('reference_code')
-        if code is not None:
-            if not isinstance(code, str) or not code or len(code) > 100:
-                raise ValidationError({'reference_code': 'Invalid public listing reference.'})
-            qs = qs.filter(reference_code=code)
-        page = self.paginate_queryset(qs)
-        ser = PublicExplorerPostReadSerializer(page or qs, many=True, context={"request": request})
-        if page is not None:
-            return self.get_paginated_response(ser.data)
-        return Response(ser.data)
+        return self._discovery_feed(request, PublicExplorerPostReadSerializer)
 
     @action(detail=False, methods=["get"], url_path=r"by-profile/(?P<profile_id>[^/.]+)")
     def by_profile(self, request, profile_id=None):
@@ -296,30 +371,20 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         post.refresh_from_db(fields=["view_count"])
         return Response({"view_count": post.view_count})
 
-    # --------- Reactions (like/unlike) (owner NOT required, but must be Explorer) ---------
+    # Historical like/unlike routes now represent private per-reader bookmarks.
     @action(detail=True, methods=["post"], url_path="like")
     def like(self, request, pk=None):
-        """
-        Like a post; available to any authenticated user.
-        """
+        """Save a visible card privately; repeat requests are harmless."""
         post = self.get_object()
         created = False
         with transaction.atomic():
             obj, created = ExplorerPostReaction.objects.get_or_create(post=post, user=request.user)
-            if created:
-                ExplorerPost.objects.filter(pk=post.pk).update(like_count=models.F("like_count") + 1)
-        post.refresh_from_db(fields=["like_count"])
-        return Response({"liked": True, "like_count": post.like_count, "created": created})
+        return Response({"liked": True, "saved": True, "created": created})
 
     @action(detail=True, methods=["post"], url_path="unlike")
     def unlike(self, request, pk=None):
-        """
-        Unlike a post; available to any authenticated user.
-        """
+        """Remove only this reader's private bookmark."""
         post = self.get_object()
         with transaction.atomic():
             deleted, _ = ExplorerPostReaction.objects.filter(post=post, user=request.user).delete()
-            if deleted:
-                ExplorerPost.objects.filter(pk=post.pk).update(like_count=models.F("like_count") - 1)
-        post.refresh_from_db(fields=["like_count"])
-        return Response({"liked": False, "like_count": post.like_count, "deleted": bool(deleted)})
+        return Response({"liked": False, "saved": False, "deleted": bool(deleted)})

@@ -11,11 +11,39 @@ export interface BillingSubscriptionSnapshot {
     stripeSubscriptionId?: string | null;
     currentPeriodEnd?: string | null;
     accountName?: string;
+    paymentOverdue?: boolean;
+    graceUntil?: string | null;
+    extraSeatGraceUntil?: string | null;
+    renewalPayments?: Array<{ component: 'base' | 'extra_seats'; graceUntil: string; paymentUrl: string | null }>;
+    cancellation?: Partial<Record<'base' | 'extra_seats', { subscriptionId: string; scheduled: boolean; endsAt: string | null; pendingRequestKey?: string }>>;
+}
+export type SubscriptionCancellationScope = 'subscription' | 'extra_seats';
+export interface SubscriptionCancellationPreview {
+    token: string;
+    components: Array<{ component: 'base' | 'extra_seats'; subscriptionId: string; endsAt: string | null; ended: boolean; scheduled: boolean }>;
+    pendingRequest?: { requestKey: string; scope: SubscriptionCancellationScope; previewToken: string };
+}
+export interface SubscriptionCancellationResult {
+    requestKey: string;
+    status: 'pending' | 'blocked' | 'confirmed';
+    message: string;
+    components: Array<{ component: 'base' | 'extra_seats'; state: 'pending' | 'blocked' | 'confirmed'; endsAt: string | null }>;
+}
+export function previewSubscriptionCancellation(pharmacyId?: number | string) {
+    return fetchApi<SubscriptionCancellationPreview>(`/billing/subscription/cancellation/${pharmacyId != null ? `?pharmacy_id=${encodeURIComponent(String(pharmacyId))}` : ''}`);
+}
+export function cancelSubscriptionRenewal(payload: {
+    scope: SubscriptionCancellationScope; requestKey: string; previewToken: string; pharmacyId?: number | string;
+}) {
+    return fetchApi<SubscriptionCancellationResult>('/billing/subscription/cancellation/', { method: 'POST',
+        body: JSON.stringify({ scope: payload.scope, request_key: payload.requestKey, preview_token: payload.previewToken,
+            confirmed: true, ...(payload.pharmacyId != null ? { pharmacy_id: payload.pharmacyId } : {}) }) });
 }
 export interface BillingCheckoutResponse { url?: string; message?: string; subscription_id?: string; }
 export function createSubscriptionCheckout(payload: {
     staffCount: number;
     paymentMethod: 'card' | 'invoice';
+    pharmacyId?: number | string;
     platform?: 'web' | 'mobile';
 }) {
     return fetchApi<BillingCheckoutResponse>('/billing/subscribe/', {
@@ -23,6 +51,7 @@ export function createSubscriptionCheckout(payload: {
         body: JSON.stringify({
             staff_count: payload.staffCount,
             payment_method: payload.paymentMethod,
+            ...(payload.pharmacyId != null ? { pharmacy_id: payload.pharmacyId } : {}),
             ...(payload.platform ? { platform: payload.platform } : {}),
         })
     });
@@ -49,6 +78,7 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
     offerIds?: number[];
     occurrenceIds?: BookingOccurrenceSelection;
     confirmationMethod?: BookingConfirmationMethod;
+    quotedAmountCents?: number;
     platform?: 'mobile' | 'web';
 }) {
     // The backend requires an explicit offer selection via offer_ids.
@@ -58,9 +88,62 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
             ...(payload.offerIds?.length ? { offer_ids: payload.offerIds } : {}),
             ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}),
             ...(payload.confirmationMethod ? { confirmation_method: payload.confirmationMethod } : {}),
+            ...(payload.quotedAmountCents != null ? { quoted_amount_cents: payload.quotedAmountCents } : {}),
             ...(payload.platform ? { platform: payload.platform } : {})
         }) } : {})
     });
+}
+export interface FulfillmentFeePreview {
+    free: boolean;
+    currency: 'AUD';
+    amountCents: number;
+    confirmationMethod: BookingConfirmationMethod | null;
+}
+export interface ShiftPostingFeePreview {
+    currency: 'AUD';
+    priceBasis: 'per_worker_days' | 'per_accepted_offer' | 'waived';
+    amountCents: number;
+    selectedDayCount: number;
+    trialDaysRemaining: number;
+    trialCoveredDays: number;
+    lines: string[];
+}
+export async function previewShiftPostingFee(pharmacyId: number | string, payload: {
+    employmentType: string; dates: string[]; editingShiftId?: number | string | null;
+}): Promise<ShiftPostingFeePreview> {
+    const result = await fetchApi<{ currency: string; price_basis: ShiftPostingFeePreview['priceBasis']; amount_cents: number;
+        selected_day_count: number; trial_days_remaining: number; trial_covered_days: number; lines: string[] }>(
+        `/billing/posting-fee-preview/${pharmacyId}/`, { method: 'POST', body: JSON.stringify({
+            employment_type: payload.employmentType, dates: payload.dates,
+            ...(payload.editingShiftId != null ? { editing_shift_id: payload.editingShiftId } : {}),
+        }) });
+    if (!result || result.currency !== 'AUD' || !['per_worker_days', 'per_accepted_offer', 'waived'].includes(result.price_basis)
+            || [result.amount_cents, result.selected_day_count, result.trial_days_remaining, result.trial_covered_days]
+                .some(value => !Number.isSafeInteger(value) || value < 0)
+            || !Array.isArray(result.lines) || !result.lines.length || result.lines.some(line => typeof line !== 'string' || !line)) {
+        throw new Error('The posting fee estimate could not be verified. Retry before posting.');
+    }
+    return { currency: 'AUD', priceBasis: result.price_basis, amountCents: result.amount_cents,
+        selectedDayCount: result.selected_day_count, trialDaysRemaining: result.trial_days_remaining,
+        trialCoveredDays: result.trial_covered_days, lines: result.lines };
+}
+/** Read the server's fee without reserving work, consuming trial days or charging. */
+export async function previewShiftFulfillment(shiftId: number | string, payload: {
+    offerIds: number[]; occurrenceIds?: BookingOccurrenceSelection;
+}): Promise<FulfillmentFeePreview> {
+    const result = await fetchApi<{ free: boolean; currency: string; amount_cents: number;
+        confirmation_method: BookingConfirmationMethod | null }>(`/billing/charge-fulfillment/${shiftId}/preview/`, {
+        method: 'POST', body: JSON.stringify({ offer_ids: payload.offerIds,
+            ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}) }),
+    });
+    if (result.currency !== 'AUD' || typeof result.free !== 'boolean'
+            || !Number.isSafeInteger(result.amount_cents) || result.amount_cents < 0
+            || (result.free ? result.amount_cents !== 0 : result.amount_cents === 0)
+            || (result.confirmation_method != null && !['trial', 'own_staff', 'pre_live', 'suspension_repost'].includes(result.confirmation_method))) {
+        throw new Error('The booking fee could not be verified. Refresh and review the booking again.');
+    }
+    return { free: result.free, currency: 'AUD', amountCents: result.amount_cents,
+        confirmationMethod: result.confirmation_method ?? null };
 }
 /** Explicit recovery actions preserve the server's original provider request. */
 export function resumeFulfillmentCheckout(shiftId: number | string, checkoutId: string) {

@@ -393,6 +393,16 @@
   }
 }
 
+/* Keep the short title readable when all safety/notification actions are present. */
+@media (max-width: 374px) {
+  .conversation-header {
+    gap: 4px;
+  }
+  .conversation-header .conversation-avatar {
+    display: none;
+  }
+}
+
 .chatpage-sidebar.collapsed {
   width: 80px;
   min-width: 80px;

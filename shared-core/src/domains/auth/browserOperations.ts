@@ -167,8 +167,9 @@ export async function browserWebSocketTicket(options: BrowserIdentityTransport, 
   );
   return data?.ticket ?? null;
 }
-export function browserPublicTalentFeed(options: BrowserIdentityTransport, page: number, pageSize = 200) {
+export function browserPublicTalentFeed(options: BrowserIdentityTransport, page: number, pageSize = 200,
+  filters: Record<string, unknown> = {}, signal?: AbortSignal) {
   return client(options).get<Collection<ExplorerPostApi>>('/explorer-posts/public-feed/', {
-    page, page_size: pageSize,
-  }, publicRequest);
+    ...filters, page, page_size: pageSize,
+  }, { ...publicRequest, signal });
 }

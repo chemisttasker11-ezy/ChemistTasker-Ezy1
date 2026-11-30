@@ -2,6 +2,7 @@
 import { ScrollView, View, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+import PublicHubBrowserHandoff from '@/features/explore/PublicHubBrowserHandoff';
 import {
   Button,
   Chip,
@@ -774,6 +775,9 @@ export default function HubScreen() {
         : undefined,
     };
 
+    if (selection.type === 'platform') {
+      return <PublicHubBrowserHandoff key={`${selection.id}:${targetPostId ?? ''}`} hub={selection.id} postId={targetPostId} onBack={() => { setSelection(null); clearDeepLinkParams(); }} />;
+    }
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <HubFeed

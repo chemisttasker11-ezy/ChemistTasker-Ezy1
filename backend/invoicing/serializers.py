@@ -6,6 +6,18 @@ from decimal import Decimal
 
 # === Invoice ===
 class InvoiceLineItemSerializer(serializers.ModelSerializer):
+    # Generated source provenance is server-owned. DRF's conditional-unique
+    # validator still needs its null default when validating a manual line.
+    source_assignment = serializers.PrimaryKeyRelatedField(read_only=True, default=None)
+
+    def run_validators(self, value):
+        # A parent invoice PATCH makes the nested line serializer partial too,
+        # so DRF skips even read-only defaults. Supply server provenance only
+        # to validators; it must never enter writable validated_data.
+        if 'source_assignment' not in value:
+            value = {**value, 'source_assignment': self.instance.source_assignment if self.instance else None}
+        return super().run_validators(value)
+
     class Meta:
         model = InvoiceLineItem
         fields = [

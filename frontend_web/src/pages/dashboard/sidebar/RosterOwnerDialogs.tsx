@@ -1,3 +1,5 @@
+import PlannedBreakEditor from '../../../features/workforce/PlannedBreakEditor';
+import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import {
   Box,
@@ -53,6 +55,8 @@ type DuplicateShiftData = {
 };
 
 type AddAssignmentDialogProps = {
+  plannedBreaks: PlannedRosterBreak[];
+  setPlannedBreaks: Setter<PlannedRosterBreak[]>;
   open: boolean;
   setOpen: Setter<boolean>;
   isDialogDataLoading: boolean;
@@ -130,6 +134,8 @@ type CoverDialogProps = {
   isActionLoading: boolean;
   handleRejectCoverRequest: () => void | Promise<void>;
   handleApproveCoverRequest: () => void | Promise<void>;
+  outsideCoverRate: string;
+  setOutsideCoverRate: Setter<string>;
 };
 
 type EditDialogProps = {
@@ -156,6 +162,9 @@ type EscalationDialogProps = {
   selectableEscalationLevels: string[];
   isActionLoading: boolean;
   handleConfirmEscalation: () => void | Promise<void>;
+  outsideCoverRate: string;
+  setOutsideCoverRate: Setter<string>;
+  needsRate: boolean;
 };
 
 type PostShiftDialogProps = {
@@ -186,6 +195,7 @@ export default function RosterOwnerDialogs({
   postShift,
 }: Props) {
   const {
+    plannedBreaks, setPlannedBreaks,
     open: isAddAssignmentDialogOpen,
     setOpen: setIsAddAssignmentDialogOpen,
     isDialogDataLoading,
@@ -257,6 +267,7 @@ export default function RosterOwnerDialogs({
     selectedCoverRequest,
     handleRejectCoverRequest,
     handleApproveCoverRequest,
+    outsideCoverRate, setOutsideCoverRate,
   } = cover;
 
   const {
@@ -322,6 +333,7 @@ export default function RosterOwnerDialogs({
                 label="Post as an Open Shift for the community to claim"
               />
 
+              {!postAsOpenShift && <PlannedBreakEditor value={plannedBreaks} onChange={setPlannedBreaks} disabled={isCreatingShift} />}
               {postAsOpenShift && (
                 <FormControl fullWidth required>
                   <InputLabel>Initial visibility</InputLabel>
@@ -724,6 +736,8 @@ export default function RosterOwnerDialogs({
                             {selectedCoverRequest.note || "No note provided."}
                         </Typography>
                     </Paper>
+                    <Typography sx={{ mt: 2 }}>Unpublish the roster shift before approving cover, then republish it. Its original assignment and leave history remain.</Typography>
+                    {selectedCoverRequest.role === 'PHARMACIST' && <TextField sx={{ mt: 2 }} fullWidth required type="number" label="Outside hourly rate ($)" value={outsideCoverRate} onChange={e => setOutsideCoverRate(e.target.value)} disabled={isActionLoading} inputProps={{ min: 0, step: '0.01' }} />}
                 </Box>
             ) : <Skeleton variant="rectangular" height={200} />}
         </DialogContent>
@@ -732,7 +746,7 @@ export default function RosterOwnerDialogs({
             <Button onClick={handleRejectCoverRequest} variant="outlined" color="error" disabled={isActionLoading}>
               {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Reject Request'}
             </Button>
-            <Button onClick={handleApproveCoverRequest} variant="contained" color="success" disabled={isActionLoading}>
+            <Button onClick={handleApproveCoverRequest} variant="contained" color="success" disabled={isActionLoading || (selectedCoverRequest?.role === 'PHARMACIST' && (!outsideCoverRate || Number(outsideCoverRate) <= 0))}>
               {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Approve Request'}
             </Button>
         </DialogActions>
@@ -748,6 +762,11 @@ export default function RosterOwnerDialogs({
                     <TextField label="Start Time" type="time" value={(shiftToEdit.slots[0].startTime || '').toString().slice(0,5)} onChange={e => setShiftToEdit(s => s && ({ ...s, slots: [{ ...s.slots[0], startTime: e.target.value }] }))} InputLabelProps={{ shrink: true }} fullWidth />
                     <TextField label="End Time" type="time" value={(shiftToEdit.slots[0].endTime || '').toString().slice(0,5)} onChange={e => setShiftToEdit(s => s && ({ ...s, slots: [{ ...s.slots[0], endTime: e.target.value }] }))} InputLabelProps={{ shrink: true }} fullWidth />
                   </Box>
+                  {!editIsOpenShift && <PlannedBreakEditor
+                    value={shiftToEdit.slots[0].plannedBreaks}
+                    legacyUnpaidMinutes={shiftToEdit.slots[0].plannedBreakMinutes}
+                    disabled={isActionLoading}
+                    onChange={(plannedBreaks) => setShiftToEdit(s => s && ({ ...s, slots: [{ ...s.slots[0], plannedBreaks, plannedBreaksEdited: true }] }))} />}
                   <FormControl fullWidth>
                       <InputLabel>Role Needed</InputLabel>
                       <Select value={shiftToEdit.roleNeeded ?? ''} label="Role Needed" onChange={e => setShiftToEdit(s => s && ({...s, roleNeeded: e.target.value}))}>
@@ -816,7 +835,7 @@ export default function RosterOwnerDialogs({
         fullWidth
         maxWidth="xs"
       >
-          <DialogTitle>Escalate Shift Visibility</DialogTitle>
+          <DialogTitle>{selectedAssignment?.isOpenShift ? 'Escalate Shift Visibility' : 'Open outside cover'}</DialogTitle>
           <DialogContent>
               <FormControl fullWidth sx={{mt: 1}}>
                   <InputLabel>New Visibility Level</InputLabel>
@@ -837,11 +856,13 @@ export default function RosterOwnerDialogs({
                       )}
                   </Select>
               </FormControl>
+              {!selectedAssignment?.isOpenShift && <Typography sx={{ mt: 2 }}>Unpublish this shift or its week first. Cover uses the same shift and keeps the original history. Republish the roster change to share it.</Typography>}
+              {escalation.needsRate && <TextField sx={{ mt: 2 }} fullWidth required type="number" label="Outside hourly rate ($)" value={outsideCoverRate} onChange={e => setOutsideCoverRate(e.target.value)} disabled={isActionLoading} inputProps={{ min: 0, step: '0.01' }} />}
           </DialogContent>
           <DialogActions>
               <Button onClick={() => setIsEscalateDialogOpen(false)} disabled={isActionLoading}>Cancel</Button>
-              <Button onClick={handleConfirmEscalation} variant="contained" disabled={isActionLoading || !escalationLevel}>
-                {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Confirm & Unassign'}
+              <Button onClick={handleConfirmEscalation} variant="contained" disabled={isActionLoading || !escalationLevel || (escalation.needsRate && (!outsideCoverRate || Number(outsideCoverRate) <= 0))}>
+                {isActionLoading ? <CircularProgress size={24} color="inherit" /> : selectedAssignment?.isOpenShift ? 'Update visibility' : 'Prepare cover'}
               </Button>
           </DialogActions>
       </Dialog>

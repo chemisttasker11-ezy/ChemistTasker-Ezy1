@@ -1,3 +1,4 @@
+import type { PlannedRosterBreakApi } from '../types';
 export const WORKFORCE_LEAVE_TYPES = [
   'SICK',
   'ANNUAL',
@@ -64,6 +65,7 @@ export interface WorkforceRosterWorkspace {
   };
   grid: unknown;
   coverage_view: WorkforceCoverageRow[];
+  removed_member_work?: MemberRemovalAssignment[];
   summary: { staff_count: number; shift_count: number; vacancy_count: number; coverage_shortfalls: number };
 }
 
@@ -102,6 +104,14 @@ export interface WorkforceTimesheetRow {
   revision_number: number | null;
   rostered_minutes: number;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
+  actual_work_minutes?: number;
+  recorded_paid_break_minutes?: number;
+  recorded_unpaid_break_minutes?: number;
+  recorded_legacy_break_minutes?: number;
   contracted_minutes: number | null;
   worked_minutes: number;
   approved_leave_minutes: number;
@@ -134,7 +144,18 @@ export interface WorkforceTimesheetDay {
   rostered_start: string | null;
   rostered_end: string | null;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
+  actual_work_minutes?: number;
+  recorded_paid_break_minutes?: number;
+  recorded_unpaid_break_minutes?: number;
+  recorded_legacy_break_minutes?: number;
   employment_engagement_public_id: string | null;
+  clock_out_note?: string;
+  start_variance_minutes?: number | null;
+  finish_variance_minutes?: number | null;
 }
 
 export interface WorkforceTimesheetDetail extends WorkforceTimesheetRow {
@@ -149,13 +170,74 @@ export interface WorkforceTimesheetDetail extends WorkforceTimesheetRow {
     period: { id: number; start_date: string; end_date: string; timezone: string };
     employment_engagements: WorkforceTimesheetEmploymentEngagement[];
     days: WorkforceTimesheetDay[];
-    leave: unknown[];
+    leave: WorkforceTimesheetLeave[];
     totals: Record<string, number | null>;
   } | null;
   checks: WorkforceTimesheetCheck[];
   effective_blocking_checks: number;
   effective_warning_checks: number;
   comments: Array<{ id: number; author_id: number; author_name: string; body: string; worker_visible: boolean; created_at: string }>;
+}
+
+export interface WorkforceCorrectionEvent {
+  event_id: number;
+  event_type: 'CLOCK_IN' | 'CLOCK_OUT' | 'BREAK_START' | 'BREAK_END';
+  original_timestamp: string;
+  effective_timestamp: string;
+  correction_id: number | null;
+}
+
+export interface WorkforceCorrectionContext {
+  date: string;
+  assignment_id: number | null;
+  shift_id: number | null;
+  slot_id: number | null;
+  session_id: number | null;
+  actual_start: string | null;
+  actual_end: string | null;
+  rostered_start: string | null;
+  rostered_end: string | null;
+  pharmacy_id: number;
+  pharmacy_name: string;
+  worker_id: number;
+  worker_name: string;
+  timezone: string;
+  revision_number: number;
+  event?: WorkforceCorrectionEvent | null;
+}
+
+export interface WorkforceCorrectionRequest {
+  id: number;
+  request_key: string | null;
+  revision_number: number;
+  kind: string;
+  body: string;
+  context: WorkforceCorrectionContext;
+  status: 'OPEN' | 'RESOLVED' | 'DECLINED';
+  manager_response: string;
+  decided_by: number | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface WorkforceCorrectionWorkspace {
+  timesheet_id: number;
+  worker_id: number;
+  revision_number: number | null;
+  can_request: boolean;
+  can_decide: boolean;
+  unavailable_reason: string;
+  contexts: Array<{ key: string; context: WorkforceCorrectionContext; events: WorkforceCorrectionEvent[] }>;
+  requests: WorkforceCorrectionRequest[];
+}
+
+export interface WorkforceCorrectionWrite {
+  request_key: string;
+  revision_number: number;
+  context_key: string;
+  event_id: number | null;
+  kind: string;
+  body: string;
 }
 
 export interface WorkforcePayrollConfiguration {
@@ -194,15 +276,112 @@ export interface WorkforceWorkSettings {
   work_pattern: Record<string, unknown>;
 }
 
+export interface LeaveStaffingChoice {
+  assignment_id: number;
+  start_at: string;
+  end_at: string;
+  action: 'KEEP' | 'NEEDS_COVER';
+}
+
+export interface LeaveAffectedAssignment {
+  assignment_id: number;
+  shift_id: number;
+  slot_id: number;
+  start_at: string;
+  end_at: string;
+  timezone?: string;
+  can_request_cover: boolean;
+  role?: string;
+  cover_audiences?: string[];
+  cover_vacancy?: { id: number; status: 'OPEN' | 'FILLED'; shift_id: number; audience: string } | null;
+}
+
+export interface MemberRemovalAssignment extends LeaveAffectedAssignment {
+  worker_id: number;
+  worker_name: string;
+  kind: 'INTERNAL_ROSTER' | 'BOOKING';
+  needs_unpublish: boolean;
+}
+
+export interface MembershipRemovalImpact {
+  membership_id: number;
+  pharmacy_id: number | null;
+  worker_id: number;
+  assignments: MemberRemovalAssignment[];
+  confirmed_bookings: Array<{ shift_id: number; date: string }>;
+  review_token: string;
+  roster_url: string | null;
+}
+
+export interface RosterCoverCommand {
+  assignment_id: number;
+  expected_start_at: string;
+  expected_end_at: string;
+  visibility: string;
+  fixed_rate?: string;
+}
+
+export interface RosterCoverVacancy {
+  id: number;
+  assignment_id: number;
+  shift_id: number;
+  slot_id: number;
+  work_date: string;
+  status: 'OPEN' | 'FILLED';
+  audience: string;
+  filled_assignment_id: number | null;
+  requires_republish: boolean;
+}
+
 export interface WorkforceLeave {
   id: number;
   pharmacy_name?: string;
+  timezone?: string;
+  affected_assignments?: LeaveAffectedAssignment[];
+  staffing_decisions?: LeaveStaffingChoice[];
+  pay_treatment?: WorkforceLeavePayTreatment;
   leave_type: WorkforceLeaveType;
   start_at: string;
   end_at: string;
   status: string;
   note?: string;
   [key: string]: unknown;
+}
+
+export type WorkforceLeavePayClassification = 'PAID' | 'UNPAID' | 'UNKNOWN' | 'MIXED';
+
+export interface WorkforceLeavePayTreatment {
+  version: number | null;
+  policy?: string;
+  classification: WorkforceLeavePayClassification;
+  timezone?: string;
+  captured_at?: string;
+  reason?: string;
+  explanation?: string;
+  intervals: Array<{
+    start_at: string;
+    end_at: string;
+    classification: WorkforceLeavePayClassification;
+    reason: string;
+    employment_evidence?: Array<{
+      source: string;
+      engagement_id?: string | null;
+      membership_id?: number | null;
+      employment_type: string;
+      effective_from: string;
+      effective_to: string | null;
+    }>;
+  }>;
+}
+
+export interface WorkforceTimesheetLeave {
+  id: number;
+  leave_type: WorkforceLeaveType;
+  start_at: string;
+  end_at: string;
+  minutes: number;
+  note?: string;
+  pay_treatment?: WorkforceLeavePayTreatment;
 }
 
 export type WorkforceMyHoursRow = WorkforceTimesheetRow & {

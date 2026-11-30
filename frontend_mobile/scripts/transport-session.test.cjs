@@ -57,7 +57,7 @@ for (const stale of [true, false]) {
   test(`hub vote: ${session} ${stale ? 'sends no poll refresh' : 'refreshes all loaded poll pages'}`, async () => {
     let sessionGeneration = 7;
     const gate = deferred(), votes = [], requests = [], displayed = [];
-    const vote = closure('app/explore/hubs/[hub].tsx', 'PublicHubFeedView', 'vote', {
+    const vote = closure('features/explore/NativePublicHubFeed.tsx', 'PublicHubFeedView', 'vote', {
       getSessionGeneration: () => sessionGeneration, generation: { current: 0 }, user: { id: 4 }, busy: false,
       hub: 'public-hub', pollPagesRef: { current: 2 }, setBusy() {}, setActionError() {}, setPollNext() {},
       nextPage: () => null, setPolls: rows => displayed.push(...rows.map(row => row.id)),
@@ -95,7 +95,8 @@ for (const stale of [true, false]) {
       find(source);
       assert.ok(effect, 'delayed search effect exists');
       const runEffect = evaluate(`(${effect.getText(source)})`, {
-        getSessionGeneration: () => generation, query: 'Alex', setLoading() {}, setError() {},
+        getSessionGeneration: () => generation, sessionGeneration: generation, alive: { current: true },
+        query: 'Alex', setLoading() {}, setError() {}, setResultQuery() {},
         setResults: rows => displayed.push(...rows.map(row => row.id)),
         setTimeout: (callback, delay) => { assert.equal(delay, 250); timer = callback; return 1; }, clearTimeout() {},
         searchParticipants: async query => { requests.push({ query, generation }); return [{ id: 9 }]; },

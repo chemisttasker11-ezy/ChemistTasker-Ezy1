@@ -91,6 +91,65 @@ class PostedBookingPolicyTests(TestCase):
             self.assertTrue(alert['action_url'].startswith('/'))
             self.assertNotIn('://', alert['action_url'])
 
+    def prepare_anonymous_pharmacy_context(self):
+        self.shift.visibility = 'PLATFORM'
+        self.shift.post_anonymously = True
+        self.shift.save(update_fields=['visibility', 'post_anonymously'])
+        self.pharmacy.street_address = '15 Private Street'
+        self.pharmacy.email = 'private-pharmacy@example.test'
+        self.pharmacy.marketplace_business_phone = '0730000000'
+        self.pharmacy.services, self.pharmacy.software = ['VACCINATION'], ['FRED']
+        self.pharmacy.save(update_fields=['street_address', 'email', 'marketplace_business_phone',
+                                         'services', 'software'])
+
+    def worker_pharmacy_detail(self):
+        response = client_for(self.worker).get(f'/api/v1/shift-offers/{self.offer.pk}/')
+        self.assertEqual(response.status_code, 200, response.data)
+        detail = response.data['shift_detail']['pharmacy_detail']
+        self.assertEqual(detail.get('services'), ['VACCINATION'])
+        self.assertEqual(detail.get('software'), ['FRED'])
+        return detail
+
+    def assert_waiting_pharmacy_identity_hidden(self):
+        detail = self.worker_pharmacy_detail()
+        self.assertEqual(detail['name'], 'Anonymous Pharmacy')
+        for field in ('street_address', 'email', 'phone', 'abn', 'logo', 'latitude', 'longitude',
+                      'google_place_id', 'owner', 'proprietor'):
+            self.assertNotIn(field, detail)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(self.shift.slot_assignments.exists())
+
+    def assert_booked_pharmacy_identity_revealed(self):
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED)
+        detail = self.worker_pharmacy_detail()
+        self.assertEqual(detail['name'], self.pharmacy.name)
+        self.assertEqual(detail['street_address'], self.pharmacy.street_address)
+        self.assertEqual(self.shift.slot_assignments.get().source_offer_id, self.offer.pk)
+
+    def test_anonymous_context_stays_visible_while_identity_waits_for_verified_payment(self):
+        self.prepare_anonymous_pharmacy_context()
+        self.assert_waiting_pharmacy_identity_hidden()
+        attempt = self.checkout_for(self.offer, session_id='cs_anonymous_context')
+        self.assert_waiting_pharmacy_identity_hidden()
+        self.paid(attempt, intent='pi_anonymous_context')
+        self.assertTrue(ShiftPayment.objects.filter(stripe_payment_intent_id='pi_anonymous_context', status='paid').exists())
+        self.assert_booked_pharmacy_identity_revealed()
+
+    def test_anonymous_context_stays_visible_while_identity_waits_for_explicit_trial_confirmation(self):
+        self.prepare_anonymous_pharmacy_context()
+        self.owner.date_joined = timezone.now() - timedelta(days=1)
+        self.owner.save(update_fields=['date_joined'])
+        self.assert_waiting_pharmacy_identity_hidden()
+        confirmed = self.client.post(self.url, {
+            'offer_ids': [self.offer.pk], 'confirmation_method': 'trial',
+        }, format='json')
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        self.checkout.assert_not_called()
+        self.assertEqual(PostedTrialUsage.objects.filter(pharmacy=self.pharmacy).count(), 1)
+        self.assert_booked_pharmacy_identity_revealed()
+
     def test_two_date_paid_booking_sends_one_confirmation_per_recipient(self):
         from shifts.engagement import shift_engagement_terms_version
         from shifts.notifications import shift_manager_recipients
@@ -232,17 +291,65 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
 
-    def test_public_missing_identity_is_refused_before_any_provider_charge(self):
+    def test_explicitly_requested_identity_is_refused_before_any_provider_charge(self):
+        from uuid import uuid4
         self.shift.visibility = 'PLATFORM'
         self.shift.save(update_fields=['visibility'])
+        requested = self.client.post(f'/api/v1/shift-offers/{self.offer.pk}/requirements/', {
+            'request_id': str(uuid4()), 'expected_version': 0,
+            'requirements': [{'code': 'ID', 'mode': 'VERIFIED'}],
+        }, format='json')
+        self.assertEqual(requested.status_code, 201, requested.data)
+        reviewed = client_for(self.worker).post(f'/api/v1/shift-offers/{self.offer.pk}/review-requirements/',
+            {'version': 1}, format='json')
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
         response = self.client.post(self.url, {'offer_ids': [self.offer.pk]}, format='json')
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(response.data['code'], 'worker_id_required')
+        self.assertEqual(response.data['code'], 'worker_requirements_unmet')
         self.checkout.assert_not_called()
         self.assertFalse(FulfillmentCheckout.objects.filter(shift=self.shift).exists())
         self.assertFalse(self.shift.slot_assignments.exists())
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_verified_paid_fulfillment_rechecks_requested_evidence_and_keeps_existing_refund_replay(self):
+        from uuid import uuid4
+        from onboarding.models import PharmacistOnboarding
+
+        self.shift.visibility = 'PLATFORM'
+        self.shift.save(update_fields=['visibility'])
+        profile = PharmacistOnboarding.objects.get(user=self.worker)
+        profile.gov_id_verified = True
+        profile.save(update_fields=['gov_id_verified'])
+        requested = self.client.post(f'/api/v1/shift-offers/{self.offer.pk}/requirements/', {
+            'request_id': str(uuid4()), 'expected_version': 0,
+            'requirements': [{'code': 'ID', 'mode': 'VERIFIED'}],
+        }, format='json')
+        self.assertEqual(requested.status_code, 201, requested.data)
+        reviewed = client_for(self.worker).post(f'/api/v1/shift-offers/{self.offer.pk}/review-requirements/',
+            {'version': 1}, format='json')
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        attempt = self.checkout_for(self.offer, session_id='cs_requested_identity')
+        frozen_terms = self.offer.engagement_terms_snapshot
+
+        # Evidence may change after checkout creation. The signed paid event must
+        # recheck it at fulfillment and reuse the existing reconciliation policy.
+        profile.gov_id_verified = False
+        profile.save(update_fields=['gov_id_verified'])
+        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_identity_changed'}) as refund:
+            self.paid(attempt, intent='pi_identity_changed')
+            self.paid(attempt, intent='pi_identity_changed', event_id='evt_identity_changed_replay')
+            refund.assert_called_once_with(payment_intent='pi_identity_changed',
+                idempotency_key='shift-booking-refund:pi_identity_changed')
+        payment = ShiftPayment.objects.get(stripe_payment_intent_id='pi_identity_changed')
+        self.assertTrue(payment.reconciliation_required)
+        self.assertEqual(payment.reconciliation_reason, 'paid_work_unavailable')
+        self.assertEqual(payment.stripe_refund_id, 're_identity_changed')
+        self.assertEqual(ShiftPayment.objects.filter(stripe_payment_intent_id='pi_identity_changed').count(), 1)
+        self.assertFalse(self.shift.slot_assignments.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertEqual(self.offer.engagement_terms_snapshot, frozen_terms)
 
     def test_mixed_legacy_and_modern_selection_is_refused_without_charge(self):
         later = self.next_slot()
@@ -401,7 +508,8 @@ class PostedBookingPolicyTests(TestCase):
         )
 
         self.assertEqual(cancel_upcoming_assignments(self.worker), {'cancelled': [
-            {'id': self.shift.pk, 'date': self.slot.date.isoformat(), 'pharmacy': self.pharmacy.name},
+            {'id': self.shift.pk, 'date': self.slot.date.isoformat(), 'pharmacy': self.pharmacy.name,
+             'pharmacy_id': self.pharmacy.pk},
         ], 'retained': []})
         self.assertFalse(ShiftSlotAssignment.objects.filter(pk=assignment.pk).exists())
         self.offer.refresh_from_db()
@@ -427,6 +535,68 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED)
         self.assertFalse(SuspensionRepostCredit.objects.exists())
+
+    def test_booking_amendment_notifies_only_current_counterparty_and_deduplicates_retries(self):
+        from client_profile.characterization_support import make_user
+        from notifications.models import AlertEvent
+        from organizations.models import PharmacyAdmin
+        checkout = self.checkout_for(self.offer, session_id='cs_amendment_alerts')
+        self.paid(checkout, intent='pi_amendment_alerts')
+        assignment = self.shift.slot_assignments.get()
+        endpoint = f'/api/v1/shift-offers/{self.offer.pk}/booked-occurrences/{assignment.pk}'
+        unrelated = make_user('OWNER')
+        communications = make_user('OWNER')
+        PharmacyAdmin.objects.create(user=communications, pharmacy=self.shift.pharmacy,
+                                     admin_level=PharmacyAdmin.AdminLevel.COMMUNICATION_MANAGER)
+
+        worker_api = client_for(self.worker)
+        with patch('notifications.alerts.queue_alert_email'), \
+                patch('notifications.alerts.deliver_created_notification'), \
+                self.captureOnCommitCallbacks(execute=True):
+            refused = client_for(unrelated).post(f'{endpoint}/propose-amendment/',
+                                                 {'notes': 'Foreign change'}, format='json')
+            self.assertIn(refused.status_code, (403, 404))
+            first = self.client.post(f'{endpoint}/propose-amendment/',
+                                     {'notes': 'Bring a badge.'}, format='json')
+            self.assertEqual(first.status_code, 200, first.data)
+            retry = self.client.post(f'{endpoint}/propose-amendment/',
+                                     {'notes': 'Bring a badge.'}, format='json')
+            self.assertEqual(retry.status_code, 200, retry.data)
+            self.assertEqual(retry.data['proposal'], first.data['proposal'])
+            version = first.data['proposal']['version']
+            refused = client_for(unrelated).post(f'{endpoint}/decide-amendment/',
+                                                  {'version': version, 'decision': 'accept'}, format='json')
+            self.assertIn(refused.status_code, (403, 404))
+            declined = worker_api.post(f'{endpoint}/decide-amendment/',
+                                       {'version': version, 'decision': 'decline'}, format='json')
+            self.assertEqual(declined.status_code, 200, declined.data)
+            replay = worker_api.post(f'{endpoint}/decide-amendment/',
+                                     {'version': version, 'decision': 'decline'}, format='json')
+            self.assertEqual(replay.status_code, 400, replay.data)
+
+        self.assertCountEqual(AlertEvent.objects.filter(kind__in=('amendment_proposed', 'amendment_declined'))
+                              .values_list('user_id', 'kind'), [
+                                  (self.worker.pk, 'amendment_proposed'),
+                                  (self.owner.pk, 'amendment_declined'),
+                              ])
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.booking_amendment, {})
+        self.assertFalse(assignment.engagement_terms_snapshot.get('agreed_booking_changes'))
+
+        with patch('notifications.alerts.queue_alert_email'), \
+                patch('notifications.alerts.deliver_created_notification'), \
+                self.captureOnCommitCallbacks(execute=True):
+            worker_proposal = worker_api.post(f'{endpoint}/propose-amendment/',
+                                              {'notes': 'Worker request'}, format='json')
+        self.assertEqual(worker_proposal.status_code, 200, worker_proposal.data)
+        version = worker_proposal.data['proposal']['version']
+        recipients = AlertEvent.objects.filter(
+            kind='amendment_proposed', event_key=f'booking:{assignment.pk}:amendment:{version}:proposed',
+        ).values_list('user_id', flat=True)
+        self.assertIn(self.owner.pk, recipients)
+        self.assertNotIn(communications.pk, recipients)
+        self.assertNotIn(unrelated.pk, recipients)
+        self.assertNotIn(self.worker.pk, recipients)
 
     def test_mutual_changes_keep_existing_terms_until_other_party_agrees(self):
         checkout = self.checkout_for(self.offer, session_id='cs_amendment')

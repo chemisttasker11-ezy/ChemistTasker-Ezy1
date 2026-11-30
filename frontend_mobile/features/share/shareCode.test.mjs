@@ -27,7 +27,8 @@ test('scanned QR requires exact trusted HTTPS origin and bounded route',()=>{
 });
 test('scanned tokens are not permissions and remain account scoped',()=>{
  const storage=readFileSync(new URL('./savedContacts.ts',import.meta.url),'utf8');
- assert.match(storage,/encodeURIComponent\(String\(accountId\)\)/);
+ const scopedStorage=readFileSync(new URL('./privateInviteStorage.ts',import.meta.url),'utf8');
+ assert.match(scopedStorage,/encodeURIComponent\(String\(accountId\)\)/);
  assert.match(storage,/parseChemistTaskerShareCode\(row\.url\)/);
  const scan=readFileSync(new URL('../../app/share/scan.tsx',import.meta.url),'utf8');
  assert.match(scan,/No action was taken/);
@@ -58,16 +59,23 @@ function savedContactHarness({plainRows=[],protectedRows=[],cloud=[]}={}){
   },
   'expo-secure-store':{
    getItemAsync: async k=>protectedStore.get(k)||null,
-   setItemAsync: async (k,v)=>{mutations.push('secure');protectedStore.set(k,v);}
+   setItemAsync: async (k,v)=>{mutations.push('secure');protectedStore.set(k,v);},
+   deleteItemAsync: async k=>{mutations.push('secure-delete');protectedStore.delete(k);}
   },
   '@chemisttasker/shared-core':{
    listSavedProfessionalContacts: async()=>remote,
+   getMagicMembershipInfo: async()=>({expires_at:new Date(Date.now()+86400000).toISOString()}),
    saveProfessionalContact: async()=>({}),
    deleteSavedProfessionalContact: async()=>({})
   },
   '../../utils/authSession':{getSessionGeneration:()=>gen},
   './shareCode':{parseChemistTaskerShareCode:parse}
  };
+ const storageSource=readFileSync(new URL('./privateInviteStorage.ts',import.meta.url),'utf8');
+ const storageCode=ts.transpileModule(storageSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const storageEnv={exports:{},require:name=>modules[name],JSON,String,Array,Promise,encodeURIComponent};
+ vm.runInNewContext(storageCode,storageEnv);
+ modules['./privateInviteStorage']=storageEnv.exports;
  const tsSource=readFileSync(new URL('./savedContacts.ts',import.meta.url),'utf8');
  const compiled=ts.transpileModule(tsSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  const env={exports:{},require:name=>{
@@ -160,4 +168,22 @@ test('online list honours cloud deletion while offline keeps last synced bookmar
  const restored=await h.api.listSavedContacts(7);
  assert.equal(restored.length,1);
  assert.equal(restored[0].synced,true);
+});
+
+test('expired or unverified private invitations never appear in saved contacts',async()=>{
+ const invite='https://chemisttasker.com.au/membership/apply/abcdefghijk';
+ const h=savedContactHarness({protectedRows:[{url:invite,expiresAt:'2000-01-01T00:00:00Z'},{url:invite+'2'}]});
+ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{throw Error('offline');};
+ assert.equal((await h.api.listSavedContacts(7)).length,0);
+ assert.equal(h.protectedStore.get('ct.mobile.qr.invites.v1.7'),'[]');
+ await assert.rejects(h.api.saveContact(7,parse(invite)),/offline/);
+});
+test('private invitation logout purge retains public contacts',async()=>{
+ const invite='https://chemisttasker.com.au/membership/apply/abcdefghijk';
+ const publicUrl='https://chemisttasker.com.au/organization/worker-group';
+ const h=savedContactHarness({plainRows:[{url:invite},{url:publicUrl}],protectedRows:[{url:invite}]});
+ await h.modules['./privateInviteStorage'].clearPrivateInvitations(7);
+ assert.equal(h.protectedStore.has('ct.mobile.qr.invites.v1.7'),false);
+ assert.equal(JSON.parse(h.plain.get('ct.mobile.qr.saved.v1.7'))[0].url,publicUrl);
+ assert.doesNotMatch(h.plain.get('ct.mobile.qr.saved.v1.7'),/abcdefghijk/);
 });

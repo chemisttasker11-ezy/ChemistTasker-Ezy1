@@ -1,7 +1,7 @@
 """Test suite for single-use 6-digit kiosk pairing codes via push notification.
 
 Verifies:
-1. Owner/Manager can generate a 6-digit pairing code with 15m TTL and notification dispatched.
+1. Owner/Manager can generate a 6-digit pairing code with 15m TTL and a code-free notification.
 2. Unauthorized user cannot request pairing code (PermissionDenied / 403).
 3. Physical kiosk can redeem valid 6-digit code without session auth, receiving a scoped ctk_kiosk_ token.
 4. Single-use enforcement: replaying an already-used code fails.
@@ -35,6 +35,7 @@ from attendance.credentials import (
     activate_kiosk_device,
     authenticate_kiosk_device,
     generate_kiosk_pairing_code,
+    get_pairing_notice_code,
     KIOSK_PAIR_CACHE_PREFIX,
     redeem_kiosk_pairing_code,
 )
@@ -141,7 +142,7 @@ class KioskPairingCodeTests(unittest.TestCase):
                     pass
 
     def test_owner_generates_pairing_code(self):
-        """Owner can generate a 6-digit pairing code stored in cache with notification."""
+        """The owner gets a code; the notification contains only a protected link."""
         code = generate_kiosk_pairing_code(
             user=self.owner_user,
             pharmacy=self.pharmacy,
@@ -157,13 +158,29 @@ class KioskPairingCodeTests(unittest.TestCase):
         self.assertEqual(cached["user_id"], self.owner_user.id)
         self.assertEqual(cached["device_name"], "Front Counter Tablet")
 
-        # Verify notification created
-        notif = Notification.objects.filter(
+        # Verify the durable notice is delivered to the issuer only and never
+        # persists a raw pairing secret in the notification or its push payload.
+        authorization = KioskPairingAuthorization.objects.get()
+        route = f"/kiosk-link?source=kiosk&authorization_id={authorization.pk}"
+        notif = Notification.objects.get(
             user=self.owner_user,
-            payload__pairing_code=code,
-        ).first()
-        self.assertIsNotNone(notif)
-        self.assertIn(code, notif.body)
+            title="Kiosk Terminal Pairing Code",
+        )
+        self.assertEqual(notif.body, "A kiosk pairing code is ready.")
+        self.assertEqual(notif.action_url, route)
+        self.assertEqual(notif.payload, {
+            "pharmacy_id": self.pharmacy.pk,
+            "pharmacy_name": self.pharmacy.name,
+            "expires_in_seconds": 900,
+            "kiosk_link_route": route,
+        })
+        self.assertFalse(Notification.objects.filter(title=notif.title).exclude(
+            user=self.owner_user).exists())
+        self.assertEqual(get_pairing_notice_code(self.owner_user, authorization.pk)["code"], code)
+        self.assertIsNone(get_pairing_notice_code(self.unauth_user, authorization.pk))
+        self.assertIsNone(get_pairing_notice_code(self.manager_user, authorization.pk))
+        redeem_kiosk_pairing_code(pairing_code=code)
+        self.assertIsNone(get_pairing_notice_code(self.owner_user, authorization.pk))
 
     def test_manager_generates_pairing_code(self):
         """Pharmacy manager can also request pairing code."""

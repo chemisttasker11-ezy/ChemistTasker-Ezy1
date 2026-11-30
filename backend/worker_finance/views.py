@@ -21,6 +21,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from worker_finance.permissions import CanAccessFinance
+from worker_finance.payment_access import lock_payment_actor
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from django.apps import apps
@@ -245,6 +246,7 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
     @action(detail=True, methods=['post'], url_path='mark-paid')
     def mark_paid(self, request, pk=None):
         with transaction.atomic():
+            lock_payment_actor(request.user)
             record = self.owned(request, pk, lock=True)
             version = request.data.get('version')
             if version is not None:
@@ -254,7 +256,7 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
             record = record_payment(record.user, record.pk, {
                 'date': timezone.localdate(),
                 'fund_payment_confirmed': request.data.get('fund_payment_confirmed') is True,
-            })
+            }, actor=request.user)
             record.refresh_from_db()
             record_revision_state(record)
         return Response(serialize_record(record))
@@ -344,7 +346,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         return (
             Invoice.objects.filter(source='internal', pharmacy__in=managed, request_key__isnull=False)
             .filter(
-                models.Q(deliveries__status__in=PUBLISHED_DELIVERY_STATUSES)
+                models.Q(deliveries__purpose='invoice', deliveries__status__in=PUBLISHED_DELIVERY_STATUSES)
                 | models.Q(status='sent')
                 | ~models.Q(review_status='NONE')
                 | models.Q(legacy_snapshot=True, version=1, status__in=['sent', 'paid'])
@@ -366,6 +368,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
     @staticmethod
     def _require_current_delivered(record):
         delivered = record.deliveries.filter(
+            purpose='invoice',
             version=record.version,
             status__in=PUBLISHED_DELIVERY_STATUSES,
         ).exists()
@@ -410,6 +413,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         record = self._get(request, pk)
         revision = get_object_or_404(record.revisions.all(), version=int(version))
         delivered = record.deliveries.filter(
+            purpose='invoice',
             version=revision.version,
             status__in=PUBLISHED_DELIVERY_STATUSES,
         ).exists()
@@ -424,6 +428,7 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         record = self._get(request, pk)
         revision = get_object_or_404(record.revisions.all(), version=int(version))
         delivered = record.deliveries.filter(
+            purpose='invoice',
             version=revision.version,
             status__in=PUBLISHED_DELIVERY_STATUSES,
         ).exists()
@@ -507,14 +512,10 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         if len(note) > 3000:
             raise ValidationError({'note': 'Notes are limited to 3000 characters.'})
         with transaction.atomic():
+            lock_payment_actor(request.user)
             record = self._get(request, pk, lock=True)
             self._require_current_delivered(record)
             check_version(record, request.data.get('version'))
-            record = record_payment(record.user, record.pk, {
-                'date': timezone.localdate(),
-                'fund_payment_confirmed': request.data.get('fund_payment_confirmed') is True,
-            })
-            record.refresh_from_db()
             record.review_status = 'APPROVED_FOR_PAYMENT'
             record.last_review_note = note
             record.last_reviewed_at = timezone.now()
@@ -523,20 +524,11 @@ class ReceivedInvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
                 resolved_at=timezone.now(),
                 resolved_by_version=record.version,
             )
+            record = record_payment(record.user, record.pk, {
+                'date': timezone.localdate(),
+                'fund_payment_confirmed': request.data.get('fund_payment_confirmed') is True,
+            }, actor=request.user)
             record_revision_state(record)
-            Notification.objects.create(
-                user=record.user,
-                type='alert',
-                title=f'Invoice INV-{record.pk:06d} marked paid',
-                body=note or 'The pharmacy marked this invoice as paid.',
-                action_url='/dashboard/invoices',
-                payload={
-                    'kind': 'invoice_paid',
-                    'finance_invoice_id': record.id,
-                    'invoice_id': record.pk,
-                    'version': record.version,
-                },
-            )
         return Response(owner_visible_document(record))
 
 

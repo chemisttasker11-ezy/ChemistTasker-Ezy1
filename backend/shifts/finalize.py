@@ -65,7 +65,7 @@ def expire_competing_offers(shift, offers):
     selected_ids = [offer.pk for offer in offers]
     if not shift.is_roster_container and offers:
         booked = {(slot_id, day or slot_date) for slot_id, day, slot_date in
-                  shift.slot_assignments.values_list('slot_id', 'slot_date', 'slot__date')}
+                  shift.slot_assignments.filter(cover_released_at__isnull=True).values_list('slot_id', 'slot_date', 'slot__date')}
         expanded = expand_shift_slots(shift)
         for competitor in shift.offers.filter(status__in=[
             ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
@@ -138,6 +138,8 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
 
     with transaction.atomic():
         shift = Shift.objects.select_for_update().get(pk=offer.shift_id)
+        if shift.withdrawn_at is not None:
+            raise ValidationError({'code': 'booking_selection_unavailable', 'detail': 'This post was withdrawn.'})
         worker_id = offer.user_id
         lock_booking_profiles([offer.user])
         offer.refresh_from_db(from_queryset=ShiftOffer.objects.select_for_update(of=("self",)))
@@ -164,7 +166,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
 
         new_occurrences = []
         for entry in occurrences:
-            existing = ShiftSlotAssignment.objects.filter(slot=entry['slot']).filter(
+            existing = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(slot=entry['slot']).filter(
                 Q(slot_date=entry['date']) | Q(slot_date__isnull=True, slot__date=entry['date']),
             ).first()
             if existing and existing.source_offer_id != offer.pk:
@@ -262,5 +264,11 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
                     event_key=f'booking:{offer.pk}:confirmed:{version}', kind='booking_confirmed',
                     users=[offer.user, *shift_manager_recipients(shift)], shift=shift,
                 )
+
+        if not shift.is_roster_container:
+            from shifts.clashing_intents import close_worker_clashing_intents
+            # Never take another posting lock while holding this booking's
+            # worker/profile locks. A losing confirmation may own that posting.
+            transaction.on_commit(lambda: close_worker_clashing_intents(offer.user_id), robust=True)
 
     return assignment_ids, assignment_rates

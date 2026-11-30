@@ -12,6 +12,8 @@ import { colors, radius, space } from '@/constants/tokens';
 import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type OfflineShift } from '@/features/nextShift/nextShiftModel';
 import { readConfirmedShiftSnapshot, saveConfirmedShiftSnapshot } from '@/features/nextShift/offlineConfirmedShifts';
 import { getSessionGeneration } from '@/utils/authSession';
+import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
+import { ShiftEvidenceActions, PrivateShiftEvidenceHistory } from '@/features/nextShift/ShiftEvidenceActions';
 
 export async function loadNextShiftsSequence({
  userId,
@@ -52,6 +54,39 @@ export async function loadNextShiftsSequence({
  }
 }
 
+/** A cached or previously loaded row is display-only. Recheck the worker's
+ * current booking before handing any address or calendar details to another app. */
+export async function openVerifiedShiftLink({
+ row, kind, userId, isCurrent, openLink, fetchLive = fetchMyConfirmedShifts,
+}: {
+ row: OfflineShift;
+ kind: 'calendar' | 'directions';
+ userId: number;
+ isCurrent: () => boolean;
+ openLink: (url: string) => Promise<unknown>;
+ fetchLive?: () => Promise<any[]>;
+}): Promise<'opened' | 'unavailable' | 'stale-session' | 'failed'> {
+ if (!isCurrent()) return 'stale-session';
+ try {
+  const current = await fetchLive();
+  if (!isCurrent()) return 'stale-session';
+  if (!Array.isArray(current) || current.some(shift => !Array.isArray(shift.assignedOccurrences))) {
+   return 'unavailable';
+  }
+  const latest = upcomingShifts(sanitizeConfirmedShifts(current, userId)).find(
+   candidate => offlineShiftKey(candidate) === offlineShiftKey(row)
+  );
+  if (!latest) return 'unavailable';
+  const url = kind === 'calendar' ? calendarEditorUrl(latest) : directionsUrl(latest);
+  if (!url) return 'unavailable';
+  if (!isCurrent()) return 'stale-session';
+  await openLink(url);
+  return 'opened';
+ } catch {
+  return isCurrent() ? 'failed' : 'stale-session';
+ }
+}
+
 export default function NextShiftScreen() {
  const { user, isLoading } = useAuth();
  // Redirect effects are too late: guard against worker API calls before the
@@ -72,6 +107,8 @@ function ScopedNextShifts({userId}:{userId?:number}) {
  const [offline,setOffline]=useState(true);
  const [loading,setLoading]=useState(true);
  const [message,setMessage]=useState('');
+ const [opening,setOpening]=useState(false);
+ const openingRef=useRef(false);
 
  const load=useCallback(async()=>{
   const gen=++generation.current;
@@ -96,8 +133,26 @@ function ScopedNextShifts({userId}:{userId?:number}) {
   return ()=>{generation.current++;};
  },[load]);
 
- const open=async(url:string)=>{
-  try{await Linking.openURL(url);}catch{setMessage('Could not open this link. Try again.');}
+ const open=async(row:OfflineShift, kind:'calendar'|'directions')=>{
+  if(userId==null || openingRef.current)return;
+  openingRef.current=true;
+  const session=getSessionGeneration();
+  const gen=generation.current;
+  const isCurrent=()=>gen===generation.current && session===getSessionGeneration();
+  setOpening(true);setMessage('');
+  try{
+   const result=await openVerifiedShiftLink({row,kind,userId,isCurrent,openLink:url=>Linking.openURL(url)});
+   if(!isCurrent())return;
+   if(result==='unavailable'){
+    setMessage('This booking could not be verified or has changed. Refresh your confirmed shifts before continuing.');
+    setOffline(true);
+   }else if(result==='failed'){
+    setMessage('Could not verify the booking or open the link. Connect to the internet and try again.');
+   }
+  }finally{
+   openingRef.current=false;
+   if(session===getSessionGeneration())setOpening(false);
+  }
  };
  const upcoming=upcomingShifts(rows);
  const dates=(row:OfflineShift)=>{
@@ -132,13 +187,17 @@ function ScopedNextShifts({userId}:{userId?:number}) {
       <Text style={styles.muted}>Pharmacy time zone: {row.timeZone}</Text>
       <Text style={styles.muted}>{row.address||'Pharmacy address not supplied'}</Text>
       <View style={styles.actions}>
-       <Button mode="outlined" icon="calendar-plus" onPress={()=>void open(calendarEditorUrl(row))}>Add to calendar</Button>
-       {directionsUrl(row)?<Button mode="outlined" icon="map-marker" onPress={()=>void open(directionsUrl(row)!)}>Directions</Button>:null}
+       <Button mode="outlined" icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>
+       {directionsUrl(row)?<Button mode="outlined" icon="map-marker" disabled={opening || loading} onPress={()=>void open(row,'directions')}>Directions</Button>:null}
+       {opening?<Text accessibilityRole="alert" style={styles.muted}>Checking your current booking…</Text>:null}
       </View>
       {offline?<Text style={styles.warning}>Saved information may be outdated. Do not assume this shift is still booked until you reconnect.</Text>:null}
+      <ShiftEvidenceActions row={row} />
      </Card.Content>
    </Card>)}
-   <Button mode="contained" onPress={()=>void load()} disabled={loading} loading={loading}>Refresh confirmed shifts</Button>
+   <Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>
+   <OfflineActionsPanel />
+   <PrivateShiftEvidenceHistory />
   </ScrollView>
  </SafeAreaView>;
 }

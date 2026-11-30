@@ -23,7 +23,8 @@ function loadTs(path, imports = {}) {
 }
 
 const surface = loadTs('./shiftSurface.ts');
-const nav = loadTs('../../../utils/notificationNavigation.ts', { '@/roles/shared/shifts/shiftSurface': surface });
+const nav = loadTs('../../../utils/notificationNavigation.ts', { '@/roles/shared/shifts/shiftSurface': surface,
+  '@/features/explore/publicHubRoutes': loadTs('../../../features/explore/publicHubRoutes.ts') });
 const chat = loadTs('../../../utils/chatRoutes.ts');
 const jsx = (type, props) => ({ type, props });
 const dashboardScope = loadTs('../dashboard/dashboardScope.tsx', {

@@ -9,6 +9,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { finance, financeStatus, financeToday, renderFinanceCsv, invoiceCsvRows, expenseCsvRows, worksheetCsvRows, type FinanceCustomer, type FinanceCustomerInput, type FinanceItem, type FinanceItemInput, type FinanceInvoice, type FinanceExpense, type FinanceExpenseInput, type FinanceWorksheet } from '@chemisttasker/shared-core';
 import FinanceInvoiceEditor from './FinanceInvoiceEditor';
+import InvoiceReminderDialog from './InvoiceReminderDialog';
 import { receivedInvoiceActions } from './receivedInvoicePolicy';
 import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
@@ -48,6 +49,8 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
   const [editor, setEditor] = useState<{ invoice?: FinanceInvoice; key: string } | null>(null);
   const [form, setForm] = useState<Form | null>(null); const [formError, setFormError] = useState('');
   const [selected, setSelected] = useState<FinanceInvoice | null>(null);
+  const [reminderInvoice, setReminderInvoice] = useState<FinanceInvoice | null>(null);
+  const [reminderNotice, setReminderNotice] = useState('');
   const selectedInvoiceRef = useRef<number | null>(null);
   selectedInvoiceRef.current = selected?.id ?? null;
   const [historyDocument, setHistoryDocument] = useState<FinanceInvoice | null>(null);
@@ -89,6 +92,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
     csvGeneration.current += 1; pdfGeneration.current += 1; csvPending.current = false; setCsvBusy(false);
     handledLink.current = '';
     setSelected(null); setHistoryDocument(null); setForm(null); setEditor(null);
+    setReminderInvoice(null); setReminderNotice('');
     setHistoryLoading(false); setHistoryError(''); setWorksheet(null);
     setError(''); setLoading(true);
     void load().catch(() => {});
@@ -267,6 +271,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
     ) : <ScrollView keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={busy} onRefresh={() => void run(load)} />} contentContainerStyle={{ padding: 16 }}>
       <SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap />
       <View {...tabPanelProps('finance-sections', tab)} style={{ marginTop: space.md }}>
+      {!!reminderNotice && <Text accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{reminderNotice}</Text>}
       {!!error && <Surface elevation={0} style={[panel, { backgroundColor: colors.status.red.bg, borderColor: colors.status.red.fg }]}>
         <Text accessibilityRole="alert" variant="titleSmall" style={{ color: colors.status.red.fg }}>Could not refresh this workspace</Text>
         <Text style={{ color: colors.textPrimary, marginTop: space.sm, marginBottom: space.md }}>{error}</Text>
@@ -387,6 +392,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
                 'Email revision ' + selected.version + ' to ' + (selected.payload.customer?.email || 'the saved recipient') + '.',
                 async () => { await finance.send(selected.id, selected.version); setSelected(null); await load(); },
               )}>Send email</Button>
+              <Button mode="outlined" disabled={busy || selected.status !== 'sent' || Number(selected.balance) <= 0 || selected.voided} onPress={() => { setReminderInvoice(selected); setSelected(null); clearInvoiceLink(); }}>Send payment reminder</Button>
               <Button disabled={selected.status === 'paid'} onPress={() => selected.kind === 'super_request' ? markPaidForm(selected) : ask(
                 'Mark paid?',
                 'This status can still be corrected later by editing and saving a new revision.',
@@ -404,6 +410,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
         </ScrollView>
       </SafeAreaView>
     </Modal>
+    {reminderInvoice && <InvoiceReminderDialog key={`${reminderInvoice.id}:${reminderInvoice.version}`} invoice={reminderInvoice} onClose={() => setReminderInvoice(null)} onSent={setReminderNotice} />}
     <Modal visible={!!form} animationType="slide" onRequestClose={closeForm}><SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><View style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}><IconButton icon="close" accessibilityLabel="Close form" disabled={busy} onPress={closeForm} /><Text variant="titleLarge" style={{ flex: 1 }}>{form?.title}</Text><Button mode="contained" disabled={busy} loading={busy} onPress={async () => { if (!form || running.current) return; running.current = true; setBusy(true); setFormError(''); try { await form.save(form.fields, form.booleans); await afterSave(); setForm(null); } catch (e: any) { setFormError(e.message || 'Unable to save.'); } finally { running.current = false; setBusy(false); } }}>Save</Button></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>{!!formError && <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{formError}</Text>}{form && Object.entries(form.fields).map(([name, value]) => fieldOptions[name] ? <View key={name} style={{ gap: 8 }}><Text variant="labelLarge">{labels[name] || name}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{fieldOptions[name].map(option => <Chip key={option} selected={value === option} onPress={() => setForm({ ...form, fields: { ...form.fields, [name]: option } })}>{option.replaceAll('_', ' ')}</Chip>)}</View></View> : <TextInput key={name} mode="outlined" dense label={labels[name] || name} value={value} disabled={busy} keyboardType={name === 'email' ? 'email-address' : ['amount', 'gst_amount', 'unit_price', 'business_use_percent', 'payment_terms_days'].includes(name) ? 'decimal-pad' : 'default'} onChangeText={text => setForm({ ...form, fields: { ...form.fields, [name]: text } })} />)}{form && Object.entries(form.booleans).map(([name, value]) => <Checkbox.Item key={name} label={labels[name] || name} disabled={busy} status={value ? 'checked' : 'unchecked'} onPress={() => setForm({ ...form, booleans: { ...form.booleans, [name]: !value } })} />)}</ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
   </SafeAreaView>;
 }

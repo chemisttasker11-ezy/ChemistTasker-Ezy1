@@ -39,6 +39,7 @@ export interface PublicArticle {
 }
 
 export interface PublicArticleDetail extends PublicArticle {
+  can_post?: boolean;
   body: string;
   body_document: JsonValue | null;
 }
@@ -59,6 +60,7 @@ export interface PublicHubSummary {
   key: string;
   label: string;
   can_interact: boolean;
+  can_post?: boolean;
 }
 
 export interface PublicHubAttachment {
@@ -82,6 +84,7 @@ export interface PublicHubPost {
   comment_count: number;
   reactions: Record<string, number>;
   can_interact: boolean;
+  can_post?: boolean;
   can_edit: boolean;
   editorial: { title: string; body_document: JsonValue } | null;
 }

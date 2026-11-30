@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
-from django.db.models import Avg
+from django.db.models import Avg, Q
 from django.utils import timezone
 from shifts.pricing import expand_shift_slots
 from shifts.booking import ensure_worker_booking_available, lock_booking_workers, lock_offer_for_acceptance
@@ -33,6 +33,7 @@ from users.role_labels import user_work_role_label
 from shifts.notifications import notify_shift_users, notify_worker_credentials
 from users.task_dispatch import async_task
 from shifts.access import Http400
+from shifts.private_blocks import filter_shift_opportunities, require_new_work_allowed
 from django.db import transaction
 from decimal import Decimal
 from organizations.access import managed_pharmacies as managed_pharmacies_for, user_can_manage_pharmacy
@@ -88,7 +89,14 @@ class ShiftInterestViewSet(viewsets.ModelViewSet):
             else:
                 qs = qs.filter(user=self.request.user)
 
-        return qs
+        # The pharmacy's applicant queue is oldest first on every page. A stable
+        # tie-breaker also covers interests created together for multiple slots.
+        return qs.order_by('expressed_at', 'pk')
+
+    def destroy(self, request, *args, **kwargs):
+        from shifts.post_lifecycle import withdraw_interest
+        withdraw_interest(interest_id=self.kwargs['pk'], actor=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     # Add a custom list method to ensure a 200 OK with content
     def list(self, request, *args, **kwargs):
@@ -151,10 +159,19 @@ class ShiftSavedViewSet(viewsets.ModelViewSet):
         shift_id = self.request.query_params.get('shift')
         if shift_id is not None:
             qs = qs.filter(shift_id=shift_id)
-        return qs
+        allowed = filter_shift_opportunities(Shift.objects.all(), self.request.user)
+        return qs.filter(shift__in=allowed)
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        # Keep the canonical shift -> worker order. The saved row's shift FK
+        # also takes a lock, so worker-first admission can deadlock acceptance.
+        shift = get_object_or_404(
+            Shift.objects.select_for_update(), pk=serializer.validated_data['shift'].pk,
+        )
+        lock_booking_workers([self.request.user.pk])
+        require_new_work_allowed(shift, self.request.user)
+        serializer.save(user=self.request.user, shift=shift)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -176,10 +193,21 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             qs = qs.filter(status=status_param)
 
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
-            return qs.filter(user=user)
+            allowed = filter_shift_opportunities(Shift.objects.all(), user)
+            return qs.filter(user=user).filter(Q(shift__in=allowed) | ~Q(status=ShiftOffer.Status.PENDING))
 
         managed = managed_pharmacies_for(user)
-        return qs.filter(shift__pharmacy__in=managed)
+        # Owners who also work as pharmacists can receive offers outside their
+        # managed pharmacies. That participant access must not confer manager
+        # authority, and a later role change must not erase accepted history.
+        allowed = filter_shift_opportunities(Shift.objects.all(), user)
+        own_history = Q(user=user) & ~Q(status=ShiftOffer.Status.PENDING)
+        own_pending = Q(
+            user=user, user__role='OWNER',
+            user__owneronboarding__role='PHARMACIST',
+            status=ShiftOffer.Status.PENDING, shift__in=allowed,
+        )
+        return qs.filter(Q(shift__pharmacy__in=managed) | own_history | own_pending)
 
     def list(self, request, *args, **kwargs):
         now = timezone.now()
@@ -347,6 +375,7 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             return Response({'detail': 'Offer is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
         shift = offer.shift
         lock_booking_workers([offer.user_id])
+        require_new_work_allowed(shift, request.user)
         credentials = check_shift_offer_credentials(request.user, shift)
         list(ShiftSlot.objects.select_for_update().filter(shift=shift).order_by('pk'))
 
@@ -366,14 +395,14 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                 shift=shift, slot=slot_obj, slot_date=offer.offered_slot_date,
             )
         elif slot_obj is None:
-            locked = shift.slot_assignments.exists() or shift.offers.filter(
+            locked = shift.slot_assignments.filter(cover_released_at__isnull=True).exists() or shift.offers.filter(
                 status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
             ).exclude(pk=offer.pk).exists()
         else:
             locked = slot_locked_for_shift_offer(shift=shift, slot=slot_obj, slot_date=offer.offered_slot_date)
             if shift.single_user_only:
                 pending = shift.offers.filter(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
-                locked = (locked or shift.slot_assignments.exclude(user=offer.user).exists()
+                locked = (locked or shift.slot_assignments.filter(cover_released_at__isnull=True).exclude(user=offer.user).exists()
                           or pending.exclude(user=offer.user).exists() or pending.filter(slot__isnull=True).exists())
         if locked:
             return Response({'detail': 'This shift occurrence is already locked or awaiting payment.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -423,6 +452,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             offer.engagement_kind = accepted_terms.get("engagement_kind", "")
             offer.engagement_terms_snapshot = accepted_terms
             offer.engagement_terms_accepted_at = terms_accepted_at
+            if accepted_terms.get('requirements_version') is not None and engagement_terms.get('acceptance_required'):
+                from shifts.offer_requirements import acknowledge_requirements
+                acknowledge_requirements(offer, request.user, accepted_terms['requirements_version'])
             ensure_worker_booking_available(offer)
             offer.save(update_fields=[
                 "payment_preference_snapshot",
@@ -470,6 +502,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                         slot__isnull=True,
                         status__in=[ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT],
                     ).exclude(id=offer.id).update(status=ShiftOffer.Status.EXPIRED, updated_at=timezone.now())
+
+        from shifts.agreements import record_booking_agreement
+        record_booking_agreement(offer)
 
         def send_acceptance_notifications():
             from shifts.events import booking_catalogue_handles_delivery
@@ -750,6 +785,10 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         shift, offer = lock_offer_for_acceptance(self.get_object(), request.user)
         if offer.user_id != request.user.id:
             return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
+        if 'requirements_version' in request.data:
+            from shifts.offer_requirements import requirement_decline
+            if requirement_decline(offer, request.user, request.data['requirements_version']):
+                return Response({'detail': 'Offer declined.'})
         pending = offer.status == ShiftOffer.Status.PENDING
         waiting = (offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT and not shift.is_roster_container)
         if not pending and not waiting:
@@ -814,7 +853,13 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def withdraw(self, request, pk=None):
-        from shifts.reduced_dates import withdraw_posted_offer
+        from shifts.offer_withdrawals import withdraw_posted_offer, withdrawal_summary
 
-        withdraw_posted_offer(offer=self.get_object(), actor=request.user)
-        return Response({'detail': 'Offer withdrawn.'})
+        # Management capability is independent of the actor's worker persona.
+        offer = get_object_or_404(ShiftOffer.objects.filter(
+            shift__pharmacy__in=managed_pharmacies_for(request.user),
+        ), pk=pk)
+        row = withdraw_posted_offer(offer=offer, actor=request.user, reason=request.data.get('reason'))
+        response = Response({'detail': 'Offer withdrawn.', 'withdrawal': withdrawal_summary(row)})
+        response['Cache-Control'] = 'private, no-store'
+        return response

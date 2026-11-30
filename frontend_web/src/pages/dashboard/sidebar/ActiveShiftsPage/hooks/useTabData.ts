@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
     Shift,
     ShiftMemberStatus,
@@ -15,16 +15,20 @@ export function useTabData(
     getTabKey: (shiftId: number, levelKey: EscalationLevelKey) => string
 ) {
     const [tabData, setTabData] = useState<Record<string, TabDataState>>({});
+    const generations = useRef<Record<string, number>>({});
 
     const loadTabDataForShift = useCallback(
         async (shift: Shift, levelKey: EscalationLevelKey) => {
             const key = getTabKey(shift.id, levelKey);
-            setTabData(prev => ({ ...prev, [key]: { loading: true } }));
+            const generation = (generations.current[key] ?? 0) + 1;
+            generations.current[key] = generation;
+            setTabData(prev => ({ ...prev, [key]: { loading: true, error: null } }));
 
             try {
                 // Public/platform: interests/rejections
                 if (levelKey === PUBLIC_LEVEL_KEY) {
                     const interests = await fetchShiftInterests({ shiftId: shift.id });
+                    if (generations.current[key] !== generation) return;
                     const interestsBySlot: Record<number, any[]> = {};
                     (shift.slots || []).forEach(slot => {
                         interestsBySlot[slot.id] = interests.filter((i: any) => i.slotId === slot.id || i.slotId == null);
@@ -65,6 +69,7 @@ export function useTabData(
                 const members = shift.slots?.length
                     ? membersBySlotEntries.flatMap(([, list]) => list)
                     : await fetchShiftMemberStatus(shift.id, { visibility: levelKey });
+                if (generations.current[key] !== generation) return;
 
                 setTabData(prev => ({
                     ...prev,
@@ -75,8 +80,10 @@ export function useTabData(
                     },
                 }));
             } catch (error) {
+                if (generations.current[key] !== generation) return;
                 console.error('Failed to load tab data', error);
-                setTabData(prev => ({ ...prev, [key]: { loading: false } }));
+                setTabData(prev => ({ ...prev, [key]: { loading: false,
+                    error: 'Could not load all applicants. Please try again.' } }));
             }
         },
         [getTabKey]
@@ -95,6 +102,9 @@ export function useTabData(
             ]);
             levelsToLoad.forEach(level => loadTabDataForShift(shift, level));
         });
+        return () => {
+            Object.keys(generations.current).forEach(key => { generations.current[key] += 1; });
+        };
     }, [shifts, selectedLevelByShift, loadTabDataForShift]);
 
     return { tabData, setTabData, loadTabDataForShift };

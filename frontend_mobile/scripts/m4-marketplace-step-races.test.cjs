@@ -4,8 +4,12 @@ const assert = require('node:assert/strict');
 const { createMarketplace, deferred } = require('./m4-marketplace-harness.cjs');
 
 const flush = async h => { for (let i = 0; i < 5; i++) await h.flush(); };
-async function ready(screen) {
+async function ready(screen, categories) {
   const h = createMarketplace();
+  if (categories) {
+    const previous = h.api.getListingOptions;
+    h.api.getListingOptions = async () => ({...await previous(), personal_categories: categories});
+  }
   await h.setDraft(1001, { title: 'Original title', description: 'Original description',
     image_uris: [] });
   h.env.screen = screen;
@@ -17,6 +21,18 @@ function field(h, label) {
   assert.ok(node, 'Real field not rendered: ' + label);
   return node;
 }
+test('catalogue approved reference is saved in the native draft and submitted through the normal listing flow', async () => {
+  const h = await ready('details', [{id: 7, slug: 'textbooks', name: 'Professional books', permitted_modes: ['SELL'], maximum_buyer_roles: ['PHARMACIST']}]);
+  field(h, 'Barcode / identifier').props.onChangeText('12345'); await h.render();
+  h.queue('lookup', {results: [{id: 51, name: 'Reviewed textbook', description: 'Reviewed ordinary book', category: {slug: 'textbooks', name: 'Professional books'}}]});
+  h.click('Look up product'); await flush(h); await h.render();
+  const draft = await h.getDraft(1001);
+  assert.equal(draft.catalogue_product, 51);
+  assert.equal(draft.title, 'Reviewed textbook');
+  h.env.screen = 'review'; await h.render(); h.click('Save private draft'); await flush(h);
+  assert.equal(h.callsOf('create')[0].body.catalogue_product, 51);
+  h.unmount();
+});
 test('R catalogue lookup result after unmount does not patch the former account draft', async () => {
   const h = await ready('details');
   field(h, 'Barcode / identifier').props.onChangeText('12345');

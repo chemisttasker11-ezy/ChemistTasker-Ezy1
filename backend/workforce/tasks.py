@@ -1,6 +1,18 @@
 from celery import shared_task
 
 
+@shared_task(ignore_result=True, queue='notifications')
+def send_due_employment_expiry_reminders():
+    from .employment_lifecycle import send_due_employment_expiry_reminders as send_due
+    return send_due()
+
+
+@shared_task(name='workforce.tasks.send_award_update_notices', queue='notifications', ignore_result=True)
+def send_award_update_notices():
+    from .award_updates import send_award_update_notices as send
+    return send()
+
+
 @shared_task(ignore_result=True, autoretry_for=(Exception,), retry_backoff=True, retry_jitter=True, max_retries=5)
 def rebuild_timesheet_task(period_id: int, user_id: int):
     from .models import Timesheet

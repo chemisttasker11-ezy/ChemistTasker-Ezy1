@@ -157,8 +157,23 @@ class PitchReceiptTests(TestCase):
             first = submit(user, self.key, payload)
             self.assertEqual(first.status_code, 201, first.data)
             self.assertEqual(submit(user, self.key, payload).data, first.data)
-            self.assertEqual(submit(user, str(uuid4()), payload).status_code, 400 if role == 'EXPLORER' else 201)
-        self.assertEqual(ExplorerPost.objects.count(), 5)
+            new_key = str(uuid4())
+            duplicate = submit(user, new_key, payload)
+            self.assertEqual(duplicate.status_code, 400, duplicate.data)
+            self.assertIn('already have a live talent post', str(duplicate.data))
+            self.assertFalse(self.ledger().filter(author=user, key=new_key).exists())
+            # A different intention is valid after the original listing genuinely expires.
+            ExplorerPost.objects.filter(pk=first.data['id']).update(
+                renewed_at=timezone.now() - timedelta(days=31))
+            replacement = submit(user, new_key, payload)
+            self.assertEqual(replacement.status_code, 201, replacement.data)
+            self.assertNotEqual(replacement.data['id'], first.data['id'])
+            self.assertEqual(submit(user, new_key, payload).data, replacement.data)
+            self.assertEqual(submit(user, self.key, payload).data, first.data)
+            self.assertEqual(sum(post.is_talent_board_visible() for post in
+                                 ExplorerPost.objects.filter(author_user=user)), 1)
+        self.assertEqual(ExplorerPost.objects.count(), 6)
+        self.assertEqual(self.ledger().count(), 6)
 
     def test_replay_still_requires_current_access(self):
         submit(self.user, self.key)
@@ -178,9 +193,9 @@ class PitchReceiptTests(TestCase):
 
     def test_fingerprint_preserves_types_array_order_and_omitted_null(self):
         for changed in ({**PAYLOAD, 'availability_mode': None}, {**PAYLOAD, 'open_to_travel': False}):
-            key = str(uuid4())
-            self.assertEqual(submit(self.user, key).status_code, 201)
-            self.assertEqual(submit(self.user, key, changed).status_code, 409)
+            author, key = worker(), str(uuid4())
+            self.assertEqual(submit(author, key).status_code, 201)
+            self.assertEqual(submit(author, key, changed).status_code, 409)
         key = str(uuid4())
         payload = {**PAYLOAD, 'work_types': ['CASUAL', 'PART_TIME']}
         first = submit(self.user, key, payload)
@@ -287,10 +302,10 @@ class PitchPostgresConcurrencyTests(TransactionTestCase):
         self.assertEqual(sorted(s for s, _ in outcomes), [201, 400], outcomes)
         self.assertEqual(ExplorerPost.objects.count(), 1)
 
-    def test_professional_different_keys_still_create_twice(self):
+    def test_professional_different_keys_create_only_one_live_post(self):
         outcomes = self.race([(self.user, str(uuid4()), PAYLOAD) for _ in range(2)])
-        self.assertEqual([s for s, _ in outcomes], [201, 201], outcomes)
-        self.assertEqual(ExplorerPost.objects.count(), 2)
+        self.assertEqual(sorted(s for s, _ in outcomes), [201, 400], outcomes)
+        self.assertEqual(ExplorerPost.objects.count(), 1)
 
     def race_with_replay(self, command):
         submit(self.user, self.key)

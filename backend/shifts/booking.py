@@ -104,7 +104,7 @@ def ensure_worker_booking_available(offer, occurrences=None, *, excluding_assign
     # Allow for overnight work and local dates on either side of the date line.
     days = [row['date'] for row in occurrences]
     nearby = (min(days) - timedelta(days=3), max(days) + timedelta(days=3))
-    assignments = ShiftSlotAssignment.objects.filter(user_id=offer.user_id).filter(
+    assignments = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(user_id=offer.user_id).filter(
         Q(slot_date__range=nearby) | Q(slot_date__isnull=True, slot__date__range=nearby)
     ).select_related('shift__pharmacy', 'slot', 'source_offer')
     if excluding_assignment is not None:
@@ -145,10 +145,13 @@ def validate_posted_booking_credentials(offer, occurrences=None):
     if not offer.user.is_active or not _user_can_perform_shift_role(offer.user, shift.role_needed):
         raise ValidationError({'code': 'worker_ineligible', 'detail': 'The worker can no longer perform this role.'})
 
+    from shifts.requirement_evidence import validate_offer_requirements
+    validate_offer_requirements(offer, occurrences)
+
     if shift.visibility == 'PLATFORM' and uses_posted_booking_policy(offer):
-        from onboarding.services.indemnity import indemnity_status
         from onboarding.services.skill_identity import evaluate_match
         from onboarding.services.work_profile import current_worker_profile
+        from onboarding.verification.policy import mobile_waived
         from shifts.engagement import direct_pharmacy_staff_membership
 
         profile = current_worker_profile(offer.user)
@@ -157,12 +160,10 @@ def validate_posted_booking_credentials(offer, occurrences=None):
 
             model = ExplorerOnboarding if offer.user.role == 'EXPLORER' else OwnerOnboarding
             profile = model.objects.filter(user=offer.user).first()
-        if not profile or not profile.gov_id_verified:
+        # ID is a base requirement only for the retained overseas-mobile waiver.
+        # Other ID/cover badges become conditions only on an explicit offer request.
+        if profile is not None and mobile_waived(profile) and not profile.gov_id_verified:
             raise ValidationError({'code': 'worker_id_required', 'detail': 'The worker must have verified identity.'})
-        if any(indemnity_status(profile, row['date']) in ('missing', 'expired') for row in occurrences
-               if hasattr(profile, 'indemnity_certificate')):
-            raise ValidationError({'code': 'worker_indemnity_required',
-                                   'detail': 'The worker must have current indemnity for the booked dates.'})
         if shift.must_have and not evaluate_match(shift.must_have, [], getattr(profile, 'skills', []))['matches_required']:
             raise ValidationError({'code': 'worker_requirements_unmet',
                                    'detail': 'The worker no longer meets the required skills.'})

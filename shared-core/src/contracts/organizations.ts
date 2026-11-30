@@ -1,3 +1,23 @@
+export type PharmacyProprietorInput = {
+    self_nominated: boolean;
+    expected_nomination_id?: number | null;
+    first_name?: string;
+    last_name?: string;
+    mobile_number?: string;
+    ahpra_number?: string;
+};
+export type PharmacyProprietorStatus = PharmacyProprietorInput & {
+    id: number;
+    verified: boolean;
+    confirmed_at: string | null;
+    ahpra_status: 'pending' | 'verified' | 'needs_review';
+    ahpra_note: string;
+    ahpra_expiry_date: string | null;
+    sms_status: 'pending' | 'sent' | 'failed' | 'confirmed';
+    code_expires_at: string | null;
+    retry_after_seconds: number;
+    locked_until: string | null;
+};
 /** Pharmacy wire contract shared with the established pharmacy editor. */
 export type PharmacyApi = {
     id: number;
@@ -5,6 +25,8 @@ export type PharmacyApi = {
     owner: number;
     name: string;
     email: string | null;
+    phone?: string;
+    proprietor?: PharmacyProprietorStatus | null;
     claimed?: boolean;
     claim_status?: string | null;
     organization?: {

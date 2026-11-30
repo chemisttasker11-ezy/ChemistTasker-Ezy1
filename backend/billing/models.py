@@ -39,6 +39,9 @@ class OwnerSubscription(models.Model):
     status = models.CharField(max_length=50, choices=STATUS_CHOICES, default='inactive')
     staff_count = models.IntegerField(default=5)
     current_period_end = models.DateTimeField(blank=True, null=True)
+    extra_seat_period_end = models.DateTimeField(blank=True, null=True)
+    base_cancellation_at = models.DateTimeField(blank=True, null=True)
+    extra_seat_cancellation_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -63,6 +66,83 @@ class OwnerSubscription(models.Model):
 
     def __str__(self):
         return f"{self.account_label} - {self.status} ({self.staff_count} staff)"
+
+
+class SubscriptionRenewalGrace(models.Model):
+    """One immutable deadline for an unpaid renewal, never an initial purchase."""
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='renewal_graces')
+    component = models.CharField(max_length=12, choices=[('base', 'Base'), ('extra_seats', 'Extra seats')])
+    provider_subscription_id = models.CharField(max_length=255)
+    invoice_id = models.CharField(max_length=255, unique=True)
+    invoice_url = models.URLField(max_length=2048, blank=True)
+    due_at = models.DateTimeField()
+    grace_until = models.DateTimeField()
+    state = models.CharField(max_length=12, default='pending', choices=[
+        ('pending', 'Pending'), ('recovered', 'Recovered'), ('expired', 'Expired'), ('cancelled', 'Cancelled')])
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['state', 'grace_until'], name='billing_grace_due')]
+
+
+class SubscriptionCancellationRequest(models.Model):
+    """Durable, explicit renewal cancellation with independent provider outcomes."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='cancellation_requests')
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    request_key = models.UUIDField()
+    scope = models.CharField(max_length=16, choices=[('subscription', 'Subscription and addons'), ('extra_seats', 'Extra seats')])
+    preview_token = models.CharField(max_length=64)
+    preview = models.JSONField(default=dict)
+    customer_id = models.CharField(max_length=255)
+    base_subscription_id = models.CharField(max_length=255, blank=True)
+    extra_subscription_id = models.CharField(max_length=255, blank=True)
+    base_state = models.CharField(max_length=16, default='not_needed')
+    extra_state = models.CharField(max_length=16, default='not_needed')
+    base_ends_at = models.DateTimeField(null=True, blank=True)
+    extra_ends_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['subscription', 'request_key'], name='billing_cancellation_request_key')]
+
+
+class SubscriptionPurchase(models.Model):
+    """One frozen provider request per account/component until its outcome is known."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='purchases')
+    requested_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    component = models.CharField(max_length=12, choices=[('base', 'Base'), ('extra_seats', 'Extra seats')])
+    method = models.CharField(max_length=8, choices=[('card', 'Card'), ('invoice', 'Invoice')])
+    previous_provider_id = models.CharField(max_length=255, blank=True)
+    parameter_hash = models.CharField(max_length=64)
+    parameters = models.JSONField()
+    customer_parameters = models.JSONField()
+    provider_id = models.CharField(max_length=255, blank=True)
+    provider_url = models.URLField(max_length=2048, blank=True)
+    state = models.CharField(max_length=12, default='prepared', choices=[
+        ('prepared', 'Prepared'), ('open', 'Open'), ('complete', 'Complete'), ('expired', 'Expired')])
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['subscription', 'component'],
+            condition=models.Q(state__in=['prepared', 'open']), name='billing_active_subscription_buy')]
+
+
+class SubscriptionPaymentReceipt(models.Model):
+    """Immutable paid provider invoice facts; separate from entitlement state."""
+    subscription = models.ForeignKey(OwnerSubscription, on_delete=models.CASCADE, related_name='payment_receipts')
+    provider_invoice_id = models.CharField(max_length=255, unique=True)
+    provider_subscription_id = models.CharField(max_length=255)
+    provider_customer_id = models.CharField(max_length=255)
+    component = models.CharField(max_length=12)
+    amount_paid_cents = models.PositiveBigIntegerField()
+    currency = models.CharField(max_length=3, default='aud')
+    created_at = models.DateTimeField(auto_now_add=True)
+
 
 class ShiftPayment(models.Model):
     PAYMENT_TYPE_CHOICES = (

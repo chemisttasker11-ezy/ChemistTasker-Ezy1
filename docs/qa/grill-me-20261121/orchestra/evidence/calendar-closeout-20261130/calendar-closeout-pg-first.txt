@@ -1,0 +1,121 @@
+waiting for server to start.... done
+server started
+SOURCE_HEAD=f8d1a2eb7e05828a0854fe238c58eaea35aa3572 POSTGRES_PORT=44989 SYNTHETIC_CLUSTER=/workspace/scratch/c35bd99709d5/calendar-pg
+SOURCE_WORKTREE_SHA256=81728c579cef1ad0b46fba677d755317619c4facc2e9ebba29646e1d04b0e5ed
+[INFO 2026-11-30 11:10:42 20] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 94 test(s).
+[INFO 2026-11-30 11:10:44 20] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 11:10:44 20] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 11:10:44 20] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 11:10:44 20] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 11:10:44 20] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 11:10:44 20] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+System check identified no issues (0 silenced).
+[WARNING 2026-11-30 11:10:45 20] django.request Unauthorized: /api/v1/calendar-events/
+[WARNING 2026-11-30 11:10:45 20] django.request Unauthorized: /api/v1/work-notes/
+[WARNING 2026-11-30 11:10:45 20] django.request Unauthorized: /api/v1/calendar-feed/
+.[WARNING 2026-11-30 11:10:45 20] django.request Forbidden: /api/v1/work-notes/
+.[WARNING 2026-11-30 11:10:45 20] django.request Forbidden: /api/v1/calendar-events/19/
+[WARNING 2026-11-30 11:10:45 20] django.request Forbidden: /api/v1/calendar-events/19/
+....[WARNING 2026-11-30 11:10:45 20] django.request Bad Request: /api/v1/calendar-events/
+.[WARNING 2026-11-30 11:10:45 20] django.request Forbidden: /api/v1/calendar-events/
+...[WARNING 2026-11-30 11:10:46 20] django.request Forbidden: /api/v1/calendar-events/28/
+[WARNING 2026-11-30 11:10:46 20] django.request Forbidden: /api/v1/calendar-events/28/
+.[WARNING 2026-11-30 11:10:46 20] django.request Forbidden: /api/v1/calendar-events/
+.[WARNING 2026-11-30 11:10:46 20] django.request Forbidden: /api/v1/calendar-events/
+....[WARNING 2026-11-30 11:10:46 20] django.request Forbidden: /api/v1/calendar-feed/
+.[WARNING 2026-11-30 11:10:46 20] django.request Bad Request: /api/v1/calendar-feed/
+[WARNING 2026-11-30 11:10:46 20] django.request Bad Request: /api/v1/calendar-feed/
+[WARNING 2026-11-30 11:10:46 20] django.request Bad Request: /api/v1/calendar-feed/
+[WARNING 2026-11-30 11:10:46 20] django.request Bad Request: /api/v1/calendar-feed/
+....[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/calendar-events/
+[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/calendar-events/
+[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/calendar-events/
+[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/work-notes/
+[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/work-notes/
+[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/work-notes/
+[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/calendar-events/
+...[WARNING 2026-11-30 11:10:47 20] django.request Forbidden: /api/v1/calendar-events/36/
+.[WARNING 2026-11-30 11:10:47 20] django.request Forbidden: /api/v1/work-notes/23/
+.[WARNING 2026-11-30 11:10:47 20] django.request Forbidden: /api/v1/work-notes/
+.[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/work-notes/
+.[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/work-notes/26/mark_done/
+.[WARNING 2026-11-30 11:10:47 20] django.request Bad Request: /api/v1/work-notes/
+...[WARNING 2026-11-30 11:10:47 20] django.request Not Found: /api/v1/work-notes/31/mark_done/
+.[WARNING 2026-11-30 11:10:48 20] django.request Forbidden: /api/v1/work-notes/32/mark_done/
+[WARNING 2026-11-30 11:10:48 20] django.request Forbidden: /api/v1/work-notes/32/mark_done/
+.[WARNING 2026-11-30 11:10:48 20] django.request Forbidden: /api/v1/calendar-history/
+.[WARNING 2026-11-30 11:10:48 20] django.request Forbidden: /api/v1/calendar-history/
+.[ERROR 2026-11-30 11:10:48 20] django.request Internal Server Error: /api/v1/calendar-events/39/
+Traceback (most recent call last):
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/viewsets.py", line 124, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/mixins.py", line 82, in partial_update
+    return self.update(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/mixins.py", line 68, in update
+    self.perform_update(serializer)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/calendar-lane/backend/team_calendar/views.py", line 185, in perform_update
+    record_change(row, actor=self.request.user, action='update', before=before, after=snapshot(row))
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+RuntimeError: Synthetic audit failure
+[WARNING 2026-11-30 11:10:48 20] django.request Not Found: /api/v1/calendar-events/39/
+.[WARNING 2026-11-30 11:10:48 20] django.request Forbidden: /api/v1/calendar-history/
+.[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/calendar-daily/
+.[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/calendar-daily/
+.[WARNING 2026-11-30 11:10:49 20] django.request Not Found: /api/v1/calendar-events/42/
+[WARNING 2026-11-30 11:10:49 20] django.request Not Found: /api/v1/calendar-events/43/
+.[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/calendar-feed/
+[WARNING 2026-11-30 11:10:49 20] django.request Not Found: /api/v1/calendar-events/44/
+[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/calendar-feed/
+.[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/work-notes/
+[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/calendar-history/
+.[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/calendar-feed/
+.[WARNING 2026-11-30 11:10:49 20] django.request Not Found: /api/v1/work-notes/38/
+[WARNING 2026-11-30 11:10:49 20] django.request Forbidden: /api/v1/work-notes/37/
+[WARNING 2026-11-30 11:10:50 20] django.request Forbidden: /api/v1/work-notes/37/mark_done/
+[WARNING 2026-11-30 11:10:50 20] django.request Forbidden: /api/v1/calendar-events/
+[WARNING 2026-11-30 11:10:50 20] django.request Forbidden: /api/v1/calendar-history/
+..[WARNING 2026-11-30 11:10:50 20] django.request Not Found: /api/v1/calendar-events/49/
+[WARNING 2026-11-30 11:10:50 20] django.request Not Found: /api/v1/calendar-events/50/
+.[WARNING 2026-11-30 11:10:50 20] django.request Forbidden: /api/v1/calendar-events/
+[WARNING 2026-11-30 11:10:50 20] django.request Forbidden: /api/v1/calendar-history/
+...............................................
+----------------------------------------------------------------------
+Ran 94 tests in 5.389s
+
+OK
+Preserving test database for alias 'default'...
+waiting for server to shut down.... done
+server stopped

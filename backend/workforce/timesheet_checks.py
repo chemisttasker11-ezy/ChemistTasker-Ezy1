@@ -27,6 +27,16 @@ def _nearest_roster(session_row, roster_rows, used_assignment_ids):
     return min(candidates, key=lambda r: abs((r["start"] - session_row["actual_start"]).total_seconds()))
 
 
+def _break_plan(roster):
+    roster = roster or {}
+    legacy = roster.get("planned_break_minutes", 0)
+    return {"planned_break_minutes": legacy,
+            "planned_breaks": roster.get("planned_breaks", []),
+            "planned_paid_break_minutes": roster.get("planned_paid_break_minutes", 0),
+            "planned_unpaid_break_minutes": roster.get("planned_unpaid_break_minutes", legacy),
+            "planned_total_break_minutes": roster.get("planned_total_break_minutes", legacy)}
+
+
 def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assignment_ids):
     checks = []
     day_rows = []
@@ -69,7 +79,7 @@ def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assign
                         work_date=session["date"], identity_parts=["session", session["session_id"], "duration"],
                         details={"session_id": session["session_id"], "assignment_id": roster["assignment_id"], "difference_minutes": duration_diff},
                     ))
-            break_diff = abs(session["break_minutes"] - roster["planned_break_minutes"])
+            break_diff = abs(session["break_minutes"] - roster.get("planned_total_break_minutes", roster["planned_break_minutes"]))
             if break_diff > CHECK_BREAK_TOLERANCE_MINUTES:
                 checks.append(_check(
                     "BREAK_DIFFERS_FROM_PLAN", "WARNING",
@@ -81,14 +91,27 @@ def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assign
         day_rows.append({
             "date": str(session["date"]),
             "session_id": session["session_id"],
+            "clock_out_note": session.get("clock_out_note", ""),
             "assignment_id": roster["assignment_id"] if roster else None,
             "actual_start": _serialize_dt(session["actual_start"]),
             "actual_end": _serialize_dt(session["actual_end"]),
             "recorded_break_minutes": session["break_minutes"],
             "worked_minutes": session["work_minutes"],
+            "actual_work_minutes": session.get("actual_work_minutes", session["work_minutes"]),
+            "recorded_paid_break_minutes": session.get("paid_break_minutes", 0),
+            "recorded_unpaid_break_minutes": session.get("unpaid_break_minutes", session["break_minutes"]),
+            "recorded_legacy_break_minutes": session.get("legacy_break_minutes", session["break_minutes"]),
             "rostered_start": _serialize_dt(roster["start"]) if roster else None,
             "rostered_end": _serialize_dt(roster["end"]) if roster else None,
-            "planned_break_minutes": roster["planned_break_minutes"] if roster else 0,
+            **_break_plan(roster),
+            "start_variance_minutes": (
+                (session["actual_start"] - roster["start"]).total_seconds() / 60
+                if roster else None
+            ),
+            "finish_variance_minutes": (
+                (session["actual_end"] - roster["end"]).total_seconds() / 60
+                if roster and session["actual_end"] else None
+            ),
         })
 
     for roster in roster_rows:
@@ -107,9 +130,13 @@ def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assign
             "actual_end": None,
             "recorded_break_minutes": 0,
             "worked_minutes": 0,
+            "actual_work_minutes": 0,
+            "recorded_paid_break_minutes": 0,
+            "recorded_unpaid_break_minutes": 0,
+            "recorded_legacy_break_minutes": 0,
             "rostered_start": _serialize_dt(roster["start"]),
             "rostered_end": _serialize_dt(roster["end"]),
-            "planned_break_minutes": roster["planned_break_minutes"],
+            **_break_plan(roster),
         })
     day_rows.sort(key=lambda row: (row["date"], row.get("actual_start") or row.get("rostered_start") or ""))
     return day_rows, checks

@@ -9,6 +9,9 @@ import { ContentState } from '@/components/ui/ContentState';
 import { useAuth } from '@/context/AuthContext';
 import { canApproveTimesheet, formatPharmacyClock, formatTimesheetMinutes, isSourceCorrectionRequired } from './timesheetDetailPolicy';
 import TimesheetAdjustTimesSheet from './TimesheetAdjustTimesSheet';
+import TimesheetRosteredRecoverySheet from './TimesheetRosteredRecoverySheet';
+import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
+import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 
 export default function TimesheetDetailScreen({ managerMode }: { managerMode: boolean }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -35,6 +38,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<WorkforceTimesheetDay | null>(null);
+  const [recoveringDay, setRecoveringDay] = useState<WorkforceTimesheetDay | null>(null);
   const managerAllowed = Boolean(managerMode && data?.pharmacy?.id && hasCapability('MANAGE_ROSTER', data.pharmacy.id));
   const periodLocked = data?.period_status === 'LOCKED';
   const managerCanChange = managerAllowed && !periodLocked;
@@ -55,7 +59,8 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
     setMissingPunchAt('');
     setMissingPunchReason('');
     setAdjustingDay(null);
-  }, [accountKey]);
+    setRecoveringDay(null);
+  }, [accountKey, timesheetId]);
 
   const load = useCallback(async () => {
     const request = ++generation.current;
@@ -173,7 +178,9 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           <View style={styles.metrics}>
             {([
               ['Worked', data.worked_minutes], ['Rostered', data.rostered_minutes],
-              ['Planned breaks', data.planned_break_minutes], ['Contracted', data.contracted_minutes],
+              ['Planned paid breaks', data.planned_paid_break_minutes ?? 0],
+              ['Planned unpaid breaks', data.planned_unpaid_break_minutes ?? data.planned_break_minutes],
+              ['Recorded paid breaks', data.recorded_paid_break_minutes ?? 0], ['Contracted', data.contracted_minutes],
               ['Approved leave', data.approved_leave_minutes], ['Reviewed', data.reviewed_minutes],
             ] as const).map(([label, amount]) => <View key={label} style={styles.metric}><Text style={styles.small}>{label}</Text><Text style={styles.metricValue}>{formatTimesheetMinutes(amount)}</Text></View>)}
           </View>
@@ -188,12 +195,33 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
               <View style={styles.compare}><Text style={styles.small}> </Text><Text style={styles.columnTitle}>Actual</Text><Text style={styles.columnTitle}>Rostered</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Start</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_start, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_start, timeZone)}</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Finish</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_end, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_end, timeZone)}</Text></View>
-              <View style={styles.compare}><Text style={styles.small}>Break</Text><Text style={styles.value}>{day.recorded_break_minutes} min</Text><Text style={styles.value}>{day.planned_break_minutes} min</Text></View>
+              <View style={styles.compare}><Text style={styles.small}>Break</Text><Text style={styles.value}>{day.recorded_break_minutes} min</Text><Text style={styles.value}>{day.planned_total_break_minutes ?? day.planned_break_minutes} min</Text></View>
+              <Text style={styles.small}>Recorded: {day.recorded_paid_break_minutes ?? 0} min paid (included in worked time) · {day.recorded_unpaid_break_minutes ?? day.recorded_break_minutes} min unpaid.</Text>
+              {day.recorded_legacy_break_minutes ? <Text style={styles.small}>{day.recorded_legacy_break_minutes} min has no recorded type; its existing unpaid calculation is retained.</Text> : null}
+              {day.planned_breaks?.map((row,index)=><Text key={index} style={styles.small}>Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time}</Text>)}
+              {day.clock_out_note ? <Text style={styles.value}>Clock-out note: {day.clock_out_note}</Text> : null}
+              {([['Start', day.start_variance_minutes], ['Finish', day.finish_variance_minutes]] as const).map(([label, minutes]) =>
+                typeof minutes === 'number' && Math.abs(minutes) > 15 ? <Text key={label} style={styles.warningText}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Text> : null)}
               {managerCanChange && data.status !== 'APPROVED' && day.session_id != null ?
                 <Button mode="outlined" disabled={busy !== ''} onPress={() => setAdjustingDay(day)}>Adjust times</Button> : null}
+              {managerCanChange && data.status !== 'APPROVED' && day.assignment_id && day.rostered_start && day.rostered_end ?
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecoveringDay(day)}>Use rostered times</Button> : null}
             </View>)}
         </Card.Content></Card>
 
+        {data.snapshot?.leave?.length ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.section}>
+          <Text style={styles.sectionTitle}>Approved leave</Text>
+          {data.snapshot.leave.map(row => <View key={row.id} style={styles.record}>
+            <Text>{row.leave_type} · {formatTimesheetMinutes(row.minutes)} overlapping rostered time</Text>
+            <LeavePayTreatment value={row.pay_treatment} />
+          </View>)}
+        </Card.Content></Card> : null}
+
+        {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
+          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
+          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
+          onSaved={(next) => { if (currentAccountRef.current !== accountKey) return; setData(next); setRecoveringDay(null); setSuccess('Rostered clock times recorded with an attendance audit. Review any remaining checks.'); }}
+        /> : null}
         {managerCanChange && data.status !== 'APPROVED' && adjustingDay?.session_id != null ?
           <TimesheetAdjustTimesSheet
             timesheetId={timesheetId} sessionId={adjustingDay.session_id}
@@ -239,6 +267,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           </View>
         </Card.Content></Card> : null}
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.section}>
+          <TimesheetCorrectionRequests key={`${accountKey}:${timesheetId}`} timesheetId={timesheetId} revisionNumber={data.revision_number} managerMode={managerMode} />
           <Text style={styles.sectionTitle}>Comments</Text>
           {data.comments.length === 0 ? <Text style={styles.subtitle}>No comments yet.</Text> : data.comments.filter(row => managerAllowed || row.worker_visible).map(row =>
             <View key={row.id} style={styles.record}><Text style={styles.day}>{row.author_name}{managerAllowed && !row.worker_visible ? ' · Managers only' : ''}</Text><Text style={styles.value}>{row.body}</Text><Text style={styles.small}>{new Date(row.created_at).toLocaleString('en-AU')}</Text></View>)}

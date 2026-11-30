@@ -1,0 +1,20 @@
+{
+  "baseline": "6c2f27a3d724d6b31aa46508587524d704b85a0f",
+  "source_sha256": {
+    "frontend_web/e2e/frontend-legal-status.spec.mjs": "1456555ce0de5c019449840fbebbbb2d91dd82855f978e8b9f766c96bcfff858",
+    "frontend_web/e2e/frontend-smoke.spec.mjs": "ed9184b3c46edf3a079a71d68a07cf2095be3841d15e3d721707c7090def478a",
+    "frontend_web/e2e/support/apiFixture.mjs": "d53df26b46ff04cf2ddc9c3bcc4af6b1d305ec0e2e8ca8755046b99dd99c8edd",
+    "frontend_web/src/contexts/AuthContext.tsx": "1e3eb7a82339b5dbc8867e70fcf274a3fd02c4a357ab90a92fc6211c4f10c696",
+    "shared-core/src/domains/auth/legal.ts": "6e94bce48f4cee32730097fa20f7f55372bd2ac50127805d8dd6553f3ba0a6b6",
+    "shared-core/src/domains/auth/legalStatus.test.ts": "799623bc78d079a53763fa3f9bf7202498d7e2c74204383eaacb43044309b233"
+  },
+  "logs_sha256": {
+    "browser-targeted.txt": "09aaa78213412f51fd6fed38f25936ea452d2d7f245648ace17b51139028ccbe",
+    "shared-build.txt": "c37558aa979f9f1c01d42b6176ff95f8dfb36f0c81a8fc6c3af87ce0a4fdf12b",
+    "shared-legal-transport.txt": "eb5a9e6856da5b3e106e76d536f52d8688749c99b8057c043f7af653e53c9d1e",
+    "typecheck-summary.txt": "16f8ecbf20dcc6a77038c38be906483ff852ff100591ea96274f7a2644425c3b",
+    "vite-build.txt": "14b1aa976034863d835ab1a26b561fcccca4cf8d8509e13f83e954891d4d2fbb"
+  },
+  "normalization": "Trailing whitespace and outer blank lines removed; silent typecheck outcome stated separately.",
+  "scope": "Targeted proof; full original/repaired suite outputs follow separately."
+}

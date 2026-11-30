@@ -8,6 +8,16 @@ beforeEach(() => {
     configureApi({ baseURL: 'https://example.test/api/v1', getToken: () => 'test', fetchImpl: fetchMock });
 });
 
+it('invoice reminder preserves the confirmed version, optional note and replay identity', async () => {
+    await financeApi.remind(12, 3, 'bf183890-9cd3-4f42-bbaa-b54392ed5baa', 'Please confirm receipt.');
+    const [url, options] = fetchMock.mock.calls.at(-1)!;
+    expect(url.pathname).toBe('/api/v1/finance/invoices/12/remind/');
+    expect(options.method).toBe('POST');
+    expect(JSON.parse(options.body)).toEqual({version: 3, request_key: 'bf183890-9cd3-4f42-bbaa-b54392ed5baa', note: 'Please confirm receipt.', confirmed: true});
+    await financeApi.remind(12, 3, 'bf183890-9cd3-4f42-bbaa-b54392ed5baa');
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body).note).toBe('');
+});
+
 it('markPaid sends explicit super fund confirmation with the invoice version', async () => {
     await financeApi.markPaid(12, 3, true);
     const [url, options] = fetchMock.mock.calls.at(-1)!;

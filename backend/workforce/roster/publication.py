@@ -4,6 +4,7 @@ from datetime import timedelta
 import logging
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from shifts.models import ShiftSlotAssignment
 from workforce.models import RosterPeriod, RosterPublicationAudit
@@ -50,7 +51,9 @@ def publish_roster_period(roster_period, published_by, force_warnings=False, *, 
         if period.status == RosterPeriod.Status.PUBLISHED and acknowledged_warning_keys is None:
             return period, validate_roster_period(period)
 
-        worker_ids = get_roster_period_assignments(period).values_list("user_id", flat=True)
+        from workforce.roster.hours_comparison import roster_hours_worker_ids
+        worker_ids = set(get_roster_period_assignments(period).values_list("user_id", flat=True))
+        worker_ids.update(roster_hours_worker_ids(period))
         lock_roster_workers(worker_ids)
         validation = validate_roster_period(period)
         if acknowledged_warning_keys is not None:
@@ -70,6 +73,7 @@ def publish_roster_period(roster_period, published_by, force_warnings=False, *, 
         from workforce.roster.assignment_rates import refresh_assignment_rate
         for assignment in get_roster_period_assignments(period).filter(
             engagement_terms_snapshot__draft_invite_membership_id__isnull=False,
+            cover_released_at__isnull=True,
         ).select_related("user", "slot"):
             final_terms = staff_assignment_defaults(
                 user=assignment.user, pharmacy=period.pharmacy,
@@ -90,6 +94,8 @@ def publish_roster_period(roster_period, published_by, force_warnings=False, *, 
         # Keep individual withdrawals while the week is draft, then clear them
         # atomically with publication so worker visibility never changes early.
         period.planned_slots.filter(unpublished_at__isnull=False).update(unpublished_at=None)
+        from workforce.roster.cover_vacancies import publish_cover_vacancies
+        publish_cover_vacancies(period.planned_slots.values_list('pk', flat=True))
 
         # Determine revision number
         last_audit = period.publication_audits.order_by("-revision_number").first()
@@ -105,7 +111,9 @@ def publish_roster_period(roster_period, published_by, force_warnings=False, *, 
         )
 
         # Roster assignments are created is_rostered=True; publishing never converts marketplace bookings.
-        assignments = get_roster_period_assignments(period)
+        assignments = get_roster_period_assignments(period).filter(
+            Q(source_offer__isnull=True) | Q(engagement_kind='STAFF_EMPLOYMENT'),
+        )
 
         worker_ids = list(assignments.values_list("user_id", flat=True).distinct())
         notify_roster_publication(period.pk, worker_ids, rev)
@@ -209,7 +217,9 @@ def _authorize_shift_change(user, slot):
 
 def _slot_worker_ids(slot):
     return list(
-        ShiftSlotAssignment.objects.filter(slot=slot, is_rostered=True)
+        ShiftSlotAssignment.objects.filter(slot=slot, is_rostered=True).filter(
+            Q(source_offer__isnull=True) | Q(engagement_kind='STAFF_EMPLOYMENT'),
+        )
         .values_list("user_id", flat=True)
         .distinct()
     )
@@ -222,6 +232,7 @@ def _slot_audit_snapshot(slot):
         "end_time": str(slot.end_time),
         "roster_period_id": slot.roster_period_id,
         "planned_break_minutes": slot.planned_break_minutes,
+        "planned_breaks": slot.planned_breaks,
         "role_needed": slot.shift.role_needed,
     }
 
@@ -289,7 +300,8 @@ def republish_roster_shift(slot, user, notify="worker"):
         if source_period and source_period.status == RosterPeriod.Status.ARCHIVED:
             raise ValidationError("Archived roster slots cannot be republished through the edit workflow.")
         for assignment in assignments:
-            if assignment.slot_id != locked.pk or not assignment.is_rostered:
+            if (assignment.slot_id != locked.pk or not assignment.is_rostered
+                    or assignment.cover_released_at or assignment.source_offer_id):
                 continue
             if assignment.slot_date != locked.date:
                 raise ValidationError("Assignment dates do not match this slot. Save the roster edit before republishing.")
@@ -305,10 +317,14 @@ def republish_roster_shift(slot, user, notify="worker"):
         locked.unpublished_at = None
         locked.roster_period = period
         slot_workers = _slot_worker_ids(locked)
+        from workforce.roster.cover_vacancies import publish_cover_vacancies
+        publish_cover_vacancies([locked.pk])
         if notify == "worker":
             recipients = slot_workers
         elif notify == "team":
-            recipients = list(get_roster_period_assignments(period).values_list("user_id", flat=True).distinct())
+            recipients = list(get_roster_period_assignments(period).filter(
+                Q(source_offer__isnull=True) | Q(engagement_kind='STAFF_EMPLOYMENT'),
+            ).values_list("user_id", flat=True).distinct())
         else:
             recipients = []
         audit = RosterActionAudit.objects.create(

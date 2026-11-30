@@ -1,5 +1,6 @@
 import { AwaitingBookingReview } from './AwaitingBookingReview';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { WorkerOfferRequirementsInbox } from '../../../features/offers/OfferRequirements';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Typography, Box, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -39,6 +40,7 @@ type FilterConfig = {
   timeOfDay: Array<'morning' | 'afternoon' | 'evening'>;
   dateRange: { start: string; end: string };
   onlyUrgent: boolean;
+  next24Hours?: boolean;
   negotiableOnly: boolean;
   flexibleOnly: boolean;
   travelProvided: boolean;
@@ -89,6 +91,8 @@ export default function CommunityShiftsPage({
   const queryTab = useMemo(() => new URLSearchParams(location.search).get('tab'), [location.search]);
 
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const latestResultsRequest = useRef(0);
+  useEffect(() => () => { latestResultsRequest.current += 1; }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
@@ -213,6 +217,7 @@ export default function CommunityShiftsPage({
 
   const loadShifts = useCallback(
     async (activeFilters: FilterConfig, activePage: number) => {
+      const requestId = ++latestResultsRequest.current;
       setLoading(true);
       setError(null);
       try {
@@ -224,6 +229,7 @@ export default function CommunityShiftsPage({
           state: [],
           minRate: activeFilters.minRate || undefined,
           onlyUrgent: activeFilters.onlyUrgent || undefined,
+          next24Hours: activeFilters.next24Hours || undefined,
           negotiableOnly: activeFilters.negotiableOnly || undefined,
           flexibleOnly: activeFilters.flexibleOnly || undefined,
           travelProvided: activeFilters.travelProvided || undefined,
@@ -242,6 +248,7 @@ export default function CommunityShiftsPage({
           fetchShiftInterests({ userId: user.id }),
           fetchShiftRejections({ userId: user.id }),
         ]);
+        if (requestId !== latestResultsRequest.current) return;
 
         const available = (communityShifts.results ?? []).filter((shift: Shift) => {
           const slots = shift.slots ?? [];
@@ -277,10 +284,11 @@ export default function CommunityShiftsPage({
         setRejectedShiftIds(Array.from(nextRejectedShiftIds));
         setRejectedSlotIds(Array.from(nextRejectedSlotIds));
       } catch (err) {
+        if (requestId !== latestResultsRequest.current) return;
         console.error('Failed to load community shifts', err);
         setError('Failed to load community shifts.');
       } finally {
-        setLoading(false);
+        if (requestId === latestResultsRequest.current) setLoading(false);
       }
     },
     [selectedPharmacyId, user.id, workspace]
@@ -554,6 +562,7 @@ export default function CommunityShiftsPage({
                 border: `1px dashed ${alpha(theme.palette.divider, 0.8)}`,
               }}
             >
+              <WorkerOfferRequirementsInbox />
               {!offersLoading && <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />}
               {offersLoading ? (
                 <Typography color="text.secondary">Loading offers...</Typography>

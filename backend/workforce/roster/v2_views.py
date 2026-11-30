@@ -2,6 +2,8 @@
 from workforce.roster.permissions import is_authorized_attendance_manager
 from organizations.models import Pharmacy
 from shifts.models import ShiftSlotAssignment, WorkerShiftRequest
+from shifts.occurrences import assignment_occurrence
+from shifts.breaks import planned_break_summary
 from workforce.models import RosterActionAudit, RosterPeriod, RosterTemplate
 from workforce.roster.services import (
     acknowledge_roster_period,
@@ -26,6 +28,7 @@ from workforce.roster.worker_actions import (
     request_direct_swap,
     submit_cover_request,
 )
+from workforce.roster.request_timing import assignment_request_window, request_window
 from workforce.roster.command_api import (
     RosterPublishRevisionView as RosterPublishView,
     RosterValidateRevisionView as RosterValidateView,
@@ -103,6 +106,7 @@ class RosterPeriodDetailView(APIView):
                 "total_assignments": rostered_count,
                 "created": False,
                 "assignments": grid["assignments"],
+                "removed_member_work": grid["removed_member_work"],
                 "vacant_slots": grid["vacant_slots"],
                 "staff_view": grid["staff_view"],
                 "stacked_view": grid["stacked_view"],
@@ -121,6 +125,7 @@ class RosterPeriodDetailView(APIView):
                 "total_assignments": rostered_count,
                 "created": False,
                 "assignments": grid["assignments"],
+                "removed_member_work": grid["removed_member_work"],
                 "vacant_slots": grid["vacant_slots"],
                 "staff_view": grid["staff_view"],
                 "stacked_view": grid["stacked_view"],
@@ -304,13 +309,18 @@ class WorkerPublishedRosterView(APIView):
                     "pharmacy_id": a.shift.pharmacy_id,
                     "pharmacy_name": a.shift.pharmacy.name,
                     "slot_date": str(a.slot_date),
-                    "start_time": str(a.slot.start_time),
-                    "end_time": str(a.slot.end_time),
+                    "start_time": occurrence['start_time'],
+                    "end_time": occurrence['end_time'],
                     "role": a.shift.role_needed,
                     "is_acknowledged": pid in acked_period_ids and can_acknowledge,
                     "can_acknowledge": can_acknowledge,
+                    "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
+                    "request_timing": assignment_request_window(a),
+                    **planned_break_summary(a.slot, work_date=a.slot_date or a.slot.date,
+                                            terms=a.engagement_terms_snapshot),
                 }
                 for a, pid, can_acknowledge in shift_items
+                for occurrence in [assignment_occurrence(a)]
             ],
         })
 
@@ -606,6 +616,7 @@ class RosterWorkerSwapRequestView(APIView):
                 "audit_id": audit.id,
                 "assignment_id": assignment.id,
                 "target_user_id": target_user.id,
+                "request_timing": request_window(req),
                 "message": "Direct swap request submitted successfully. Assignment is retained until approval.",
             }, status=status.HTTP_201_CREATED)
         except DjangoValidationError as e:
@@ -646,6 +657,7 @@ class RosterWorkerCoverRequestView(APIView):
                 "audit_id": audit.id,
                 "assignment_id": assignment.id,
                 "message": "Cover request submitted successfully. Assignment is retained until replacement or release.",
+                "request_timing": request_window(req),
             }, status=status.HTTP_201_CREATED)
         except DjangoValidationError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
@@ -733,7 +745,7 @@ class RosterManagerReleaseWorkerView(APIView):
     """
     POST /api/v1/attendance/roster/manager/release-worker/
     Body: {"request_id": int, "escalate_to_visibility": str | null}
-    Manager releases worker; deletes assignment and optionally escalates existing shift.
+    Manager opens a linked vacancy and retains the original assignment history.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -753,13 +765,14 @@ class RosterManagerReleaseWorkerView(APIView):
                 request_id_or_obj=req,
                 manager=request.user,
                 escalate_to_visibility=escalate_to_visibility,
+                fixed_rate=request.data.get('fixed_rate'),
             )
             return Response({
                 "status": "WORKER_RELEASED",
                 "request_id": req.id,
                 "shift_id": shift.id if shift else None,
                 "visibility": shift.visibility if shift else None,
-                "message": "Worker released from assignment. Existing shift preserved and escalated.",
+                "message": "A linked cover vacancy is open on the same shift. Original assignment history is retained.",
             })
         except DjangoValidationError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
+import { legalAgreementStatus, legalDocuments } from './support/apiFixture.mjs';
 
 const baseCapabilities = ['MANAGE_STAFF', 'MANAGE_ROSTER', 'MANAGE_ADMINS', 'MANAGE_COMMUNICATIONS'];
 
@@ -160,6 +161,8 @@ async function installApiFixture(page, user) {
     if (path.endsWith('/users/me/')) return json(route, user);
     if (path.endsWith('/users/csrf/')) return json(route, { csrfToken: 'smoke-csrf' });
     if (isPath(path, REFRESH_PATH)) return json(route, { access: 'smoke-access', refresh: '' });
+    if (method === 'GET' && path.endsWith('/users/legal/documents/')) return json(route, legalDocuments);
+    if (method === 'GET' && path.endsWith('/users/legal/agreements/')) return json(route, legalAgreementStatus);
     if (path.includes('/chat/rooms')) return json(route, { results: [], count: 0 });
     if (path.includes('/notifications')) return json(route, { results: [], unread_count: 0, count: 0 });
     if (path.includes('/pharmacies')) return json(route, []);
@@ -230,12 +233,14 @@ test.describe('session focus reconciliation', () => {
     expect(preserved).toBe(true);
   });
 
-  test('different authenticated user forces a full reload before continuing', async ({ page }) => {
+  test('different authenticated user opens their own dashboard in a new document before continuing', async ({ page }) => {
     const user = JSON.parse(JSON.stringify(roleUsers.pharmacist));
     await installApiFixture(page, user);
 
     await page.goto('/dashboard/pharmacist/overview');
     await page.waitForLoadState('networkidle');
+
+    await page.evaluate(() => { window.__previousAccountDraft = 'Private account A state'; });
 
     Object.assign(user, JSON.parse(JSON.stringify(roleUsers.otherstaff)));
 
@@ -247,6 +252,8 @@ test.describe('session focus reconciliation', () => {
     // The new document is the isolation boundary: account A's mounted page state cannot
     // survive while requests are now authenticated as account B.
     expect(new URL(page.url()).pathname).toBe('/dashboard/otherstaff/overview');
+    expect(await page.evaluate(() => window.__previousAccountDraft)).toBeUndefined();
+    await expect(page.locator('main')).toBeVisible();
   });
 });
 
@@ -584,7 +591,7 @@ test.describe('login keeps hub drafts per account', () => {
   test.skip(process.env.PLAYWRIGHT_PORT !== '3000', 'hub pages are served by the Next app');
   const post = {
     id: 7, platform_hub: 'public', body: 'Shared question', author_name: 'Someone', created_at: '2026-01-01T00:00:00Z',
-    allow_comments: true, is_pinned: false, comment_count: 0, reactions: {}, can_interact: true, can_edit: false, attachments: [], editorial: null,
+    allow_comments: true, is_pinned: false, comment_count: 0, reactions: {}, can_interact: true, can_post: true, can_edit: false, attachments: [], editorial: null,
   };
   const empty = { results: [], count: 0, next: null, previous: null };
   let backend;
@@ -612,7 +619,7 @@ test.describe('login keeps hub drafts per account', () => {
       if (apiPath.endsWith('/users/logout/')) { current = null; return json(route, {}); }
       if (apiPath.endsWith('/users/me/')) return current ? json(route, current) : json(route, { detail: 'Unauthenticated' }, 401);
       if (isPath(apiPath, REFRESH_PATH)) return json(route, { detail: 'Unauthenticated' }, 401);
-      if (apiPath.endsWith('/public-hub/community/')) return json(route, [{ key: 'public', can_interact: true }]);
+      if (apiPath.endsWith('/public-hub/community/')) return json(route, [{ key: 'public', can_interact: true, can_post: true }]);
       if (apiPath.endsWith('/posts/7/')) return json(route, post);
       return json(route, request.method() === 'GET' ? empty : {});
     });
@@ -671,6 +678,30 @@ test.describe('login keeps hub drafts per account', () => {
     await expect(page.locator('body')).not.toContainText(/A (hub|comment) draft/);
   });
 
+  test('login with reaction-only hub access cannot open a post or comment composer', async ({ page }) => {
+    const user = { ...roleUsers.pharmacist, id: 6, first_name: 'Reviewing' };
+    let writes = 0;
+    await page.route('**/api/**', async route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() !== 'GET' && /public-hub/.test(path)) writes++;
+      if (path.endsWith('/users/me/')) return json(route, user);
+      if (path.endsWith('/users/csrf/')) return json(route, { csrfToken: 'smoke-csrf' });
+      if (path.endsWith('/public-hub/community/')) return json(route, [{ key: 'public', can_interact: true, can_post: false }]);
+      if (path.endsWith('/posts/7/')) return json(route, { ...post, can_post: false });
+      return json(route, empty);
+    });
+    await page.goto('/hubs/public');
+    await expect(page.locator('summary:visible', { hasText: 'Reviewing' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Write something to/ })).toHaveCount(0);
+    await expect(page.getByLabel('Post text')).toHaveCount(0);
+    await page.goto('/hubs/posts/7');
+    await expect(page.getByRole('button', { name: 'Like', exact: true }).first()).toBeVisible();
+    await expect(page.getByLabel('Write a comment')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Post comment' })).toHaveCount(0);
+    expect(writes).toBe(0);
+  });
+
   test("cross-tab login drops A's identity and draft while the check is slow and after it fails", async ({ context }) => {
     const userA = { ...roleUsers.pharmacist, id: 4, first_name: 'Alice' };
     const page = await context.newPage();
@@ -680,7 +711,7 @@ test.describe('login keeps hub drafts per account', () => {
         const apiPath = new URL(route.request().url()).pathname;
         if (apiPath.endsWith('/users/me/')) return json(route, userA);
         if (apiPath.endsWith('/users/csrf/')) return json(route, { csrfToken: 'smoke-csrf' });
-        if (apiPath.endsWith('/public-hub/community/')) return json(route, [{ key: 'public', can_interact: true }]);
+        if (apiPath.endsWith('/public-hub/community/')) return json(route, [{ key: 'public', can_interact: true, can_post: true }]);
         return json(route, route.request().method() === 'GET' ? empty : {});
       });
     }
@@ -1351,13 +1382,24 @@ test.describe('owner/admin persona routing hardening', () => {
     await expect(page.getByRole('button', { name: 'Pharmacy owner' })).toHaveCount(0);
   });
 
-  test('unassigned pharmacy manager lands on admin invitations instead of dead dashboard', async ({ page }) => {
+  test('unassigned pharmacy manager receives an access explanation and can return to invitations without opening the workspace', async ({ page }) => {
+    const protectedRequests = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes('/pharmacies/155/') || path.includes('/workforce/') || path.includes('/dashboards/')) protectedRequests.push(path);
+    });
     await installApiFixture(page, roleUsers.pharmacyManagerNoAssignment);
 
     await page.goto('/dashboard/admin/155/overview');
     await page.waitForLoadState('networkidle');
 
-    expect(new URL(page.url()).pathname).toBe('/dashboard/admin-invitations');
+    expect(new URL(page.url()).pathname).toBe('/dashboard/admin/155/overview');
+    await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Request access', exact: true })).toBeVisible();
+    expect(protectedRequests).toEqual([]);
+    await page.getByRole('link', { name: 'Return to my dashboard' }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/dashboard/admin-invitations');
+    expect(protectedRequests).toEqual([]);
   });
 
   test('pharmacy manager with a bad admin pharmacy id returns to their real admin home', async ({ page }) => {

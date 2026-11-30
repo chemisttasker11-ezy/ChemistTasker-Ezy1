@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Avatar, Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { ArrowLeft, Pin, PinOff } from 'lucide-react';
 import type { ChatRoom } from './types';
@@ -6,6 +7,8 @@ import { initialsOf } from './chatFormat';
 /** Conversation title, who is in it or who is typing, and the pin toggle. */
 export function ConversationHeader({
   title,
+  notificationControl,
+  safetyControl,
   statusLine,
   statusIsTyping,
   isMobile,
@@ -14,6 +17,8 @@ export function ConversationHeader({
   onTogglePin,
 }: {
   title: string;
+  notificationControl?: ReactNode;
+  safetyControl?: ReactNode;
   statusLine: string;
   statusIsTyping: boolean;
   isMobile: boolean;
@@ -28,7 +33,7 @@ export function ConversationHeader({
           <ArrowLeft size={20} />
         </IconButton>
       )}
-      <Avatar sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
+      <Avatar className="conversation-avatar" sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
         {initialsOf(null, null, title)}
       </Avatar>
       <Box sx={{ minWidth: 0, flex: 1 }}>
@@ -39,6 +44,8 @@ export function ConversationHeader({
           {statusLine}
         </Typography>
       </Box>
+      {notificationControl}
+      {safetyControl}
       <Tooltip title={isPinned ? 'Unpin conversation' : 'Pin conversation'}>
         <IconButton
           aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}

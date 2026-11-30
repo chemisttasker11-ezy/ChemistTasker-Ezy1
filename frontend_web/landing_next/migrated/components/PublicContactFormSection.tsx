@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Container, Stack, TextField, Typography } from '@mui/material';
 import { contactSupport } from '@chemisttasker/shared-core';
 import ReCAPTCHA from 'react-google-recaptcha';
@@ -11,8 +11,13 @@ type Props = {
   defaultSubject?: string;
   defaultMessage?: string;
   submitLabel?: string;
-  source?: string;
+  source?: 'web';
   pageUrl?: string;
+  authenticated?: boolean;
+  defaultName?: string;
+  defaultEmail?: string;
+  successMessage?: string;
+  submissionDisabled?: boolean;
 };
 
 export default function PublicContactFormSection({
@@ -25,10 +30,18 @@ export default function PublicContactFormSection({
   submitLabel = 'Send message',
   source = 'web',
   pageUrl,
+  authenticated = false,
+  defaultName = '',
+  defaultEmail = '',
+  successMessage = 'Thanks — your message has been sent.',
+  submissionDisabled = false,
 }: Props) {
+  const pending = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [form, setForm] = useState({
-    name: '',
-    email: '',
+    name: defaultName,
+    email: defaultEmail,
     phone: '',
     subject: defaultSubject,
     message: defaultMessage,
@@ -53,10 +66,15 @@ export default function PublicContactFormSection({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (pending.current || submissionDisabled) return;
     setAttempted(true);
     setServerState(null);
 
-    if (!recaptchaSiteKey) {
+    if (!navigator.onLine) {
+      setServerState({ type: 'error', message: 'Reconnect before sending. Your message is kept here.' });
+      return;
+    }
+    if (!authenticated && !recaptchaSiteKey) {
       setServerState({ type: 'error', message: 'Contact is temporarily unavailable because the verification service is not configured.' });
       return;
     }
@@ -64,24 +82,27 @@ export default function PublicContactFormSection({
       setServerState({ type: 'error', message: 'Check the required fields below and try again.' });
       return;
     }
-    if (!captchaValue) {
+    if (!authenticated && !captchaValue) {
       setServerState({ type: 'error', message: 'Complete the reCAPTCHA challenge before sending your message.' });
       return;
     }
 
+    pending.current = true;
     setSubmitting(true);
     try {
       await contactSupport({
         ...form,
         source,
         page_url: pageUrl || window.location.href,
-        captcha_token: captchaValue,
+        ...(captchaValue ? { captcha_token: captchaValue } : {}),
       });
-      setServerState({ type: 'success', message: 'Thanks — your message has been sent.' });
-      setForm({ name: '', email: '', phone: '', subject: defaultSubject, message: defaultMessage });
+      if (!mounted.current) return;
+      setServerState({ type: 'success', message: successMessage });
+      setForm({ name: defaultName, email: defaultEmail, phone: '', subject: defaultSubject, message: defaultMessage });
       setCaptchaValue(null);
       setAttempted(false);
     } catch (err: any) {
+      if (!mounted.current) return;
       const message =
         err?.response?.data?.detail ||
         err?.response?.data?.message ||
@@ -89,7 +110,8 @@ export default function PublicContactFormSection({
         'We could not send your message. Please try again.';
       setServerState({ type: 'error', message: String(message) });
     } finally {
-      setSubmitting(false);
+      pending.current = false;
+      if (mounted.current) setSubmitting(false);
     }
   };
 
@@ -129,7 +151,7 @@ export default function PublicContactFormSection({
                 </Alert>
               )}
 
-              {!recaptchaSiteKey && (
+              {!authenticated && !recaptchaSiteKey && (
                 <Alert severity="warning">
                   Contact verification is not configured for this environment. The form cannot be submitted until it is available.
                 </Alert>
@@ -137,6 +159,7 @@ export default function PublicContactFormSection({
 
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
                 <TextField
+                  disabled={submitting}
                   label="Full name"
                   value={form.name}
                   onChange={handleChange('name')}
@@ -146,6 +169,7 @@ export default function PublicContactFormSection({
                   autoComplete="name"
                 />
                 <TextField
+                  disabled={submitting}
                   label="Email"
                   type="email"
                   value={form.email}
@@ -156,6 +180,7 @@ export default function PublicContactFormSection({
                   autoComplete="email"
                 />
                 <TextField
+                  disabled={submitting}
                   label="Phone (optional)"
                   value={form.phone}
                   onChange={handleChange('phone')}
@@ -163,6 +188,7 @@ export default function PublicContactFormSection({
                   autoComplete="tel"
                 />
                 <TextField
+                  disabled={submitting}
                   label={subjectPlaceholder}
                   value={form.subject}
                   onChange={handleChange('subject')}
@@ -173,6 +199,7 @@ export default function PublicContactFormSection({
               </Box>
 
               <TextField
+                  disabled={submitting}
                 label="Message"
                 value={form.message}
                 onChange={handleChange('message')}
@@ -184,7 +211,7 @@ export default function PublicContactFormSection({
                 helperText={errors.message || 'Tell us enough detail to route your request correctly.'}
               />
 
-              {recaptchaSiteKey && (
+              {!authenticated && recaptchaSiteKey && (
                 <Box sx={{ overflowX: 'auto', py: .5 }}>
                   <ReCAPTCHA sitekey={recaptchaSiteKey} onChange={setCaptchaValue} />
                 </Box>
@@ -197,7 +224,7 @@ export default function PublicContactFormSection({
                 <Button
                   type="submit"
                   variant="contained"
-                  disabled={submitting || !recaptchaSiteKey}
+                  disabled={submitting || submissionDisabled || (!authenticated && !recaptchaSiteKey)}
                   sx={{ minWidth: 150 }}
                   startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : undefined}
                 >

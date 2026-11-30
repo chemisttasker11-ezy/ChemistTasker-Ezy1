@@ -22,6 +22,12 @@ class ConfirmedBookingsNeedDecision(Exception):
         self.bookings = bookings
 
 
+class MemberRemovalNeedsReview(Exception):
+    def __init__(self, impact):
+        self.impact = impact
+        super().__init__('Review the current roster work before removing this member.')
+
+
 def lock_membership_for_change(membership, changes):
     """Lock user then membership (the worker self-acceptance order) and re-check activation on the locked row.
 
@@ -32,6 +38,11 @@ def lock_membership_for_change(membership, changes):
     locked = Membership.objects.select_for_update().get(pk=membership.pk)
 
     will_be_active = changes.get("is_active", locked.is_active)
+    will_be_accepted = changes.get('status', locked.status) == Membership.Status.ACCEPTED
+    if locked.is_active and locked.status == Membership.Status.ACCEPTED and (not will_be_active or not will_be_accepted):
+        impact = employment_services().membership_removal_impact(locked)
+        if any(row['kind'] == 'INTERNAL_ROSTER' for row in impact['assignments']):
+            raise ValidationError({'is_active': 'Review the affected roster work in Remove member before ending access.'})
     if will_be_active and locked.direct_invited_at and locked.status == Membership.Status.PENDING:
         raise ValidationError({"is_active": "The worker needs to join from their invitation first."})
     if will_be_active and not locked.is_active:
@@ -47,12 +58,16 @@ def lock_membership_for_change(membership, changes):
 
 
 @transaction.atomic
-def remove_member(membership, *, removed_by, keep_confirmed_bookings):
+def remove_member(membership, *, removed_by, keep_confirmed_bookings, removal_review=None):
     """Withdraw a pending invitation, or remove a member once their confirmed future work has been decided."""
     User.objects.select_for_update().only("pk").get(pk=membership.user_id)
     locked = get_object_or_404(Membership.objects.select_for_update(), pk=membership.pk)
     if not user_can_change_membership(removed_by, locked):
         raise PermissionDenied(CHANGE_DENIED)
+    impact = employment_services().membership_removal_impact(locked, actor=removed_by)
+    if (removal_review is not None or any(row['kind'] == 'INTERNAL_ROSTER' for row in impact['assignments'])):
+        if not keep_confirmed_bookings or removal_review != impact['review_token']:
+            raise MemberRemovalNeedsReview(impact)
     if locked.status == Membership.Status.PENDING:
         locked.status = Membership.Status.REJECTED
         locked.is_active = False

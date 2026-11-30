@@ -22,7 +22,7 @@ from client_profile.characterization_support import (
     client_for, make_owner_with_pharmacy, make_staff_member, make_user, make_verified_pharmacist,
 )
 from memberships.models import Membership
-from notifications.models import Notification
+from notifications.models import AlertEvent, Notification
 from onboarding.models import PharmacistOnboarding
 from organizations.models import Chain, Organization, Pharmacy
 from workforce.models import RosterPeriod
@@ -122,13 +122,40 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.pharmacy.street_address = "15 Secret Street"
         self.pharmacy.suburb = "Brisbane"
         self.pharmacy.email = "secret-pharmacy@example.com"
-        self.pharmacy.save(update_fields=["street_address", "suburb", "email"])
+        self.pharmacy.marketplace_business_phone = "0730000000"
+        self.pharmacy.services = ["VACCINATION"]
+        self.pharmacy.software = ["FRED"]
+        self.pharmacy.save(update_fields=["street_address", "suburb", "email", "marketplace_business_phone",
+                                         "services", "software"])
         self.candidate = self.worker(employment_type=None)
         PharmacistOnboarding.objects.filter(user=self.candidate).update(
             payment_preference="ABN", abn="53004085616", abn_verified=True, abn_entity_confirmed=True,
         )
         self.shift_post = self.shift(visibility="PLATFORM", post_anonymously=True, fixed_rate=Decimal("70"))
         self.client = client_for(self.candidate)
+
+    def test_unbooked_offer_api_retains_canonical_context_without_pharmacy_identity(self):
+        self.pharmacy.services = ["vaccination", self.pharmacy.name, {"name": self.pharmacy.name}, "FRED"]
+        self.pharmacy.software = ["WinIFRED", self.pharmacy.email, ["FRED"], None, "VACCINATION"]
+        self.pharmacy.save(update_fields=["services", "software"])
+        offer = ShiftOffer.objects.create(shift=self.shift_post, user=self.candidate, offered_rate=Decimal("70"))
+
+        response = self.client.get(f"{API}shift-offers/{offer.pk}/")
+        self.assertEqual(response.status_code, 200, response.data)
+        detail = response.data["shift_detail"]["pharmacy_detail"]
+        self.assertEqual(detail["name"], "Anonymous Pharmacy")
+        for field in ("street_address", "email", "phone", "abn", "logo", "latitude", "longitude",
+                      "google_place_id", "owner", "proprietor", "marketplace_business_phone"):
+            self.assertNotIn(field, detail)
+        for private_value in (self.pharmacy.name, self.pharmacy.street_address, self.pharmacy.email,
+                              self.pharmacy.marketplace_business_phone):
+            self.assertNotIn(private_value, str(detail))
+        self.assertEqual(detail.get("services"), ["VACCINATION"])
+        self.assertEqual(detail.get("software"), ["FRED"])
+        self.assertFalse(self.shift_post.slot_assignments.exists())
+        self.pharmacy.refresh_from_db()
+        self.assertIn(self.pharmacy.name, self.pharmacy.services)
+        self.assertIn(self.pharmacy.email, self.pharmacy.software)
 
     def assert_delivery_identity(self, worker, kind, sent, name):
         [notice] = notifications_for(worker, kind)
@@ -161,6 +188,8 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertIn("Brisbane", detail["ui_address_line"])
         for field in ("abn", "email", "street_address", "logo"):
             self.assertNotIn(field, detail["pharmacy_detail"])
+        self.assertEqual(detail["pharmacy_detail"].get("services"), ["VACCINATION"])
+        self.assertEqual(detail["pharmacy_detail"].get("software"), ["FRED"])
 
         with mock.patch("billing.utils.get_billing_state_for_pharmacy", return_value=BILLING_STATE_PAYMENT_REQUIRED), \
                 queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
@@ -182,9 +211,15 @@ class PharmacyAnonymityTests(ShiftActionFixture):
                 self.assertNotIn(self.pharmacy.street_address, str(content))
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_name"], self.pharmacy.name)
         self.assertEqual(offer.engagement_terms_snapshot["pharmacy_abn"], "51 824 753 556")
-        snapshot = self.client.get(url).data["engagement_terms_snapshot"]
+        awaiting_payment = self.client.get(url).data
+        snapshot = awaiting_payment["engagement_terms_snapshot"]
         self.assertEqual(snapshot["pharmacy_name"], "Anonymous Pharmacy")
         self.assertIsNone(snapshot.get("pharmacy_abn"))
+        self.assertEqual(awaiting_payment["shift_detail"]["pharmacy_detail"]["name"], "Anonymous Pharmacy")
+        self.assertEqual(awaiting_payment["shift_detail"]["pharmacy_detail"].get("services"), ["VACCINATION"])
+        self.assertEqual(awaiting_payment["shift_detail"]["pharmacy_detail"].get("software"), ["FRED"])
+        for field in ("abn", "email", "phone", "street_address", "logo", "latitude", "longitude"):
+            self.assertNotIn(field, awaiting_payment["shift_detail"]["pharmacy_detail"])
         owner_view = self.owner_client.get(url).data
         self.assertEqual(owner_view["engagement_terms_snapshot"], offer.engagement_terms_snapshot)
         self.assertEqual(owner_view["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
@@ -198,6 +233,8 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         self.assertIsNotNone(confirmation.notification_id)
         booked = self.client.get(url).data
         self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["name"], self.pharmacy.name)
+        self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["services"], ["VACCINATION"])
+        self.assertEqual(booked["shift_detail"]["pharmacy_detail"]["software"], ["FRED"])
         self.assertIn(self.pharmacy.street_address, booked["shift_detail"]["ui_address_line"])
         self.assertEqual(booked["engagement_terms_preview"]["pharmacy_name"], self.pharmacy.name)
         self.assertEqual(booked["engagement_terms_preview"]["pharmacy_abn"], "51 824 753 556")
@@ -666,18 +703,19 @@ class CounterOfferTests(ShiftActionFixture):
                     offered = self.owner_client.post(f"{API}shifts/{shift.id}/accept_user/",
                                                      {"user_id": worker.id, "slot_id": slot.id}, format="json")
                 chain_offer = visibility in ("OWNER_CHAIN", "ORG_CHAIN")
-                notices = Notification.objects.filter(
-                    user=self.owner, payload__shift_id=shift.id,
-                    payload__notification_kind="shift_worker_credentials_notice",
+                notices = AlertEvent.objects.filter(
+                    user=self.owner, kind="credential_problem",
+                    event_key=f"booking-credential:{shift.pk}:{worker.pk}:pharmacy:{shift.pharmacy_id}",
                 )
                 if chain_offer:
                     self.assertEqual(offered.status_code, 200, offered.data)
                     credentials = {"ok": False, "code": "booking_onboarding_required"}
                     self.assertEqual(offered.data["worker_credentials"], credentials)
                     recheck.assert_called_once_with(worker)
-                    payload = notices.get().payload
-                    self.assertEqual(payload["worker_id"], worker.pk)
-                    self.assertEqual(payload["worker_credentials"], credentials)
+                    notice = notices.get()
+                    self.assertEqual(notice.email_status, 'pending')
+                    self.assertIn(worker.get_full_name(), notice.notification.body)
+                    self.assertIn(shift.pharmacy.name, notice.notification.body)
                 else:
                     self.assertEqual((offered.status_code, offered.data.get("code")), (403, "candidate_ahpra_ineligible"))
                 counter = ShiftCounterOffer.objects.create(shift=shift, user=worker)
@@ -1619,9 +1657,11 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED)
         assignment = ShiftSlotAssignment.objects.get(shift=shift, user=worker, source_offer=offer)
         self.assertEqual(assignment_ids, [assignment.pk])
-        [notice] = notifications_for(self.owner, "shift_worker_credentials_notice")
-        self.assertEqual(notice.payload["worker_id"], worker.pk)
-        self.assertEqual(notice.payload["worker_credentials"], {"ok": False, "code": "booking_onboarding_required"})
+        notice = AlertEvent.objects.get(user=self.owner, kind="credential_problem",
+            event_key=f"booking-credential:{shift.pk}:{worker.pk}:pharmacy:{shift.pharmacy_id}")
+        self.assertEqual(notice.email_status, 'pending')
+        self.assertIn(worker.get_full_name(), notice.notification.body)
+        self.assertIn(shift.pharmacy.name, notice.notification.body)
 
     def test_b54_posted_offers_can_both_be_accepted_only_one_confirmed(self):
         for payment in (True, False):
@@ -2281,8 +2321,6 @@ class OfferConfirmationRaceTests(TransactionTestCase):
 # ============================================================================
 # B21 / B55: Worker cover request scope & unlinked concurrency contracts
 # ============================================================================
-from queue import Queue
-from threading import Barrier, Thread
 from unittest import skipUnless
 from django.db import close_old_connections, connection
 from django.test import TransactionTestCase
@@ -2357,31 +2395,41 @@ class UnlinkedCoverApprovalTests(UnlinkedCoverFixture, TestCase):
 @skipUnless(connection.vendor == "postgresql", "Requires independent PostgreSQL transactions and row locks.")
 class UnlinkedCoverApprovalPostgresTests(UnlinkedCoverFixture, TransactionTestCase):
     def test_concurrent_approvals_publish_one_vacancy(self):
+        from shifts import worker_requests
+
         barrier = Barrier(2)
-        results = Queue()
+        canonical_dispatch = worker_requests.async_task
+        permissions = worker_requests.WorkerShiftRequestViewSet._assert_decider_permissions
+
+        def synchronized_permissions(view, req):
+            permissions(view, req)
+            # Align the initial checks before either request takes the row
+            # lock. Approval rechecks current permission after acquiring it;
+            # that second check must not wait for the blocked opponent.
+            if not getattr(view, '_initial_permissions_synchronized', False):
+                view._initial_permissions_synchronized = True
+                barrier.wait(timeout=10)
 
         def approve():
             close_old_connections()
             try:
                 manager = User.objects.get(pk=self.owner.pk)
-                with mock.patch("shifts.worker_requests.async_task"), mock.patch(
-                    "shifts.worker_requests.WorkerShiftRequestViewSet._assert_decider_permissions",
-                    side_effect=lambda req: barrier.wait(timeout=10),
-                ):
-                    res = client_for(manager).post(f"{WORKER_REQUEST_URL}{self.req.pk}/approve/")
-                results.put(res.status_code)
-            except Exception as exc:
-                results.put(repr(exc))
+                return client_for(manager).post(f"{WORKER_REQUEST_URL}{self.req.pk}/approve/").status_code
             finally:
                 connection.close()
 
-        threads = [Thread(target=approve, daemon=True) for _ in range(2)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=30)
-        outcomes = sorted(str(results.get(timeout=2)) for _ in threads)
-        self.assertEqual(outcomes, ["200", "400"])
+        # These are process-wide attributes: overlapping per-thread patches
+        # can restore the other thread's mock and leak it into later tests.
+        # Keep one patch owner until both independent DB connections finish.
+        with mock.patch.object(worker_requests, "async_task") as dispatch, mock.patch.object(
+            worker_requests.WorkerShiftRequestViewSet, "_assert_decider_permissions", synchronized_permissions,
+        ), ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(approve) for _ in range(2)]
+            outcomes = [future.result(timeout=30) for future in futures]
+        self.assertEqual(sorted(outcomes), [200, 400])
+        self.assertEqual(dispatch.call_count, 1)
+        self.assertIs(worker_requests.async_task, canonical_dispatch)
+        self.assertIs(worker_requests.WorkerShiftRequestViewSet._assert_decider_permissions, permissions)
         self.assertEqual(Shift.objects.filter(pharmacy=self.pharmacy).count(), 1)
         self.req.refresh_from_db()
         self.assertEqual(self.req.status, "AUTO_PUBLISHED")

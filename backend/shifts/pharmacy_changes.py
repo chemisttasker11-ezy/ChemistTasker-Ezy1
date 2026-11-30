@@ -32,6 +32,7 @@ def upcoming_pharmacy_assignments(pharmacy, *, user_id=None):
         Q(is_rostered=False) | Q(slot__roster_period__isnull=True) | Q(slot__roster_period__status="PUBLISHED"),
         slot__unpublished_at__isnull=True,
         shift__pharmacy=pharmacy,
+        cover_released_at__isnull=True,
     )
     if user_id is not None:
         rows = rows.filter(user_id=user_id)

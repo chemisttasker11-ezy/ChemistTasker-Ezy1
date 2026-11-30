@@ -98,7 +98,7 @@ export default function TalentCardV2({
               </View>
             </View>
           </View>
-          <Text style={styles.rating}>★ {candidate.ratingAverage.toFixed(1)} ({candidate.ratingCount})</Text>
+          <Text style={styles.rating}>{candidate.ratingCount > 0 ? `★ ${candidate.ratingAverage.toFixed(1)} (${candidate.ratingCount})` : 'No reviews yet'}</Text>
         </View>
 
         <View style={{ gap: 8 }}>
@@ -182,12 +182,14 @@ export default function TalentCardV2({
         <ReportButton kind="talent" id={candidate.id} />
         <View style={styles.likeWrap}>
           <IconButton
+            accessibilityLabel={candidate.isLikedByMe ? 'Remove saved card' : 'Save card privately'}
+            accessibilityState={{ selected: candidate.isLikedByMe }}
             icon={candidate.isLikedByMe ? 'heart' : 'heart-outline'}
             iconColor={candidate.isLikedByMe ? '#DC2626' : '#6B7280'}
             onPress={() => onToggleLike(candidate)}
             size={20}
           />
-          <Text style={styles.subtle}>{candidate.likeCount}</Text>
+          <Text style={styles.subtle}>{candidate.isLikedByMe ? 'Saved' : 'Save'}</Text>
         </View>
       </View>
     </Card>

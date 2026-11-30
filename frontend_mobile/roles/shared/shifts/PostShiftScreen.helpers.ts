@@ -1,4 +1,5 @@
-import { getPharmacyHoursForDate, isValidShiftPostingTimeRange, splitPostableDates } from '@chemisttasker/shared-core';
+import { getPharmacyHoursForDate, isValidShiftPostingTimeRange, pharmacyPostingDate, splitPostableDates } from '@chemisttasker/shared-core';
+export { pharmacyPostingDate } from '@chemisttasker/shared-core';
 export const ROLE_OPTIONS = ['PHARMACIST', 'TECHNICIAN', 'ASSISTANT', 'INTERN', 'STUDENT'];
 export const EMPLOYMENT_TYPES = ['LOCUM', 'PART_TIME', 'FULL_TIME'];
 export const PRIMARY = '#4F46E5';
@@ -135,24 +136,6 @@ export const toIsoDate = (value: string): Date | null => {
 
 export const toLocalIsoDate = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-
-export const pharmacyPostingDate = (timezone?: string | null, now = new Date(), state?: string | null, postcode?: string | null): string => {
-    const zones: Record<string, string> = {
-        NSW: 'Sydney', 'NEW SOUTH WALES': 'Sydney', VIC: 'Melbourne', VICTORIA: 'Melbourne',
-        QLD: 'Brisbane', QUEENSLAND: 'Brisbane', WA: 'Perth', 'WESTERN AUSTRALIA': 'Perth',
-        SA: 'Adelaide', 'SOUTH AUSTRALIA': 'Adelaide', TAS: 'Hobart', TASMANIA: 'Hobart',
-        ACT: 'Sydney', 'AUSTRALIAN CAPITAL TERRITORY': 'Sydney', NT: 'Darwin', 'NORTHERN TERRITORY': 'Darwin',
-    };
-    const fallback = `Australia/${String(postcode || '').trim() === '2880' ? 'Broken_Hill' : zones[(state || '').trim().replace(/\s+/g, ' ').toUpperCase()] || 'Sydney'}`;
-    let formatter: Intl.DateTimeFormat;
-    try {
-        formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone?.trim() || fallback, year: 'numeric', month: '2-digit', day: '2-digit' });
-    } catch {
-        formatter = new Intl.DateTimeFormat('en-CA', { timeZone: fallback, year: 'numeric', month: '2-digit', day: '2-digit' });
-    }
-    const parts = formatter.formatToParts(now);
-    return ['year', 'month', 'day'].map((part) => parts.find((item) => item.type === part)?.value).join('-');
-};
 
 /** Native date/time picker adapters must preserve the local calendar day, not UTC. */
 export const getEscalationClock = (value?: string | null): { hours: number; minutes: number } => {
@@ -335,10 +318,9 @@ export function validateSlotEntries(entries: SlotEntry[], today: string = pharma
     for (const entry of entries) {
         const error = validateSlotEntry(entry);
         if (error) return error;
-        if (!splitPostableDates([entry.date], today).valid.length ||
-            (entry.isRecurring && !splitPostableDates([entry.recurringEndDate], today).valid.length)) {
-            return 'That date has passed. Pick today or later.';
-        }
+        const { past, late } = splitPostableDates([entry.date, ...(entry.isRecurring ? [entry.recurringEndDate] : [])], today);
+        if (past.length) return 'That date has passed. Pick today or later.';
+        if (late.length) return 'Choose a date within the next six months.';
     }
     return null;
 }

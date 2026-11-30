@@ -48,6 +48,11 @@ function createHost(apiOverrides = {}) {
         state[index] = typeof update === 'function' ? update(state[index]) : update;
       }];
     },
+    useRef(initial) {
+      const index = stateIndex++;
+      if (!(index in state)) state[index] = { current: initial };
+      return state[index];
+    },
     useMemo(fn) { stateIndex++; return fn(); },
     useCallback(fn) { stateIndex++; return fn; },
     useEffect(fn) { stateIndex++; effects.push(fn); },
@@ -85,6 +90,8 @@ function createHost(apiOverrides = {}) {
     '../../../contexts/WorkspaceContext': { useWorkspace: () => ({
       workspace: 'platform', selectedPharmacyId: null }) },
     './ShiftsBoard': { __esModule: true, default: 'ShiftsBoard' },
+    './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
+    '../../../features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'WorkerOfferRequirementsInbox' },
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
@@ -180,7 +187,8 @@ test('R: Vite direct Explorer Confirmed/History routes redirect without mounting
   }
   execute('../../../main.tsx', core);
   assert.ok(registered, 'the real createBrowserRouter must be called');
-  const root = registered[0];
+  const root = registered.find(node => node.children?.some(child => child.path === 'dashboard/explorer'));
+  assert.ok(root, 'dashboard routes must remain inside the application root');
   const dashboard = root.children.find(node => node.path === 'dashboard/explorer');
   assert.ok(dashboard);
   const shifts = dashboard.children.find(node => node.path === 'shifts');
@@ -240,6 +248,8 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   const dashboardPath = execute('../../../../landing_next/migrated/utils/dashboardPath.ts', {});
   const gate = execute('../../../../landing_next/app/dashboard/page.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'next/link': { __esModule: true, default: 'Link' },
+    '@chemisttasker/shared-core': { authDomain: { accessRequestHref() { throw Error('Explorer must not be sent to access requests'); } } },
     '@/shared/session-provider': session, '@/shared/browser-session': browser,
     '@/migrated/utils/dashboardPath': dashboardPath,
   }, display);
@@ -277,6 +287,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
     '@chemisttasker/shared-core': { hasOrganizationAccess: () => false },
     '../utils/dashboardPath': { resolveDashboardPath: dashboardPath.resolveDashboardPath },
     './routeAccess': access,
+    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied' },
   }, display);
 
   // Execute the actual Vite Explorer overview host and its read effect.

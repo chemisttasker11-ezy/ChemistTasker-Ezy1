@@ -38,6 +38,7 @@ import uuid
 from shifts.base import BaseShiftViewSet
 from shifts.escalation import COMMUNITY_LEVELS, PUBLIC_LEVEL
 from shifts.serializers import SharedShiftSerializer
+from shifts.discovery import ShiftDiscoveryPagination, starting_in_next_24_hours
 import logging
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,9 @@ def _claim_refused(request, shift, reason, detail, code, status_code=status.HTTP
 
 class CommunityShiftViewSet(BaseShiftViewSet):
     """Community‐level shifts, only for users who are active members of that pharmacy."""
+    pagination_class = ShiftDiscoveryPagination
     def get_queryset(self):
+        now = timezone.now()
         user = self.request.user
         # _dbg(f"get_queryset: user_id={getattr(user,'id',None)} email={getattr(user,'email',None)} top_role={getattr(user,'role',None)}")
 
@@ -72,7 +75,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
             slot_count=Count('slots', distinct=True)
         ).filter(
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |
-            _future_or_current_slot_q(timezone.now(), date.today(), prefix="slots__")
+            _future_or_current_slot_q(now, date.today(), prefix="slots__")
         )
         # Scope by pharmacy when requested
         pharmacy_id = self.request.query_params.get('pharmacy')
@@ -105,7 +108,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
         # NEW: Filter by 'unassigned' query parameter
         unassigned_param = self.request.query_params.get('unassigned')
         if unassigned_param and unassigned_param.lower() == 'true':
-            qs = qs.annotate(assigned_slot_count=Count('slots__assignments', distinct=True)).filter(assigned_slot_count=0)
+            qs = qs.annotate(assigned_slot_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True)).filter(assigned_slot_count=0)
 
         # Q filters for all escalation levels:
         eligible_q = community_membership_q(user)
@@ -183,7 +186,9 @@ class CommunityShiftViewSet(BaseShiftViewSet):
             if time_q:
                 qs = qs.filter(Q(slot_count=0) | time_q)
 
-        return qs.distinct()
+        if params.get('next_24_hours') == 'true':
+            qs = starting_in_next_24_hours(qs, now=now)
+        return qs.distinct().order_by('-created_at', '-pk')
 
     @action(detail=True, methods=['post'], url_path='claim-shift')
     def claim_shift(self, request, pk=None):
@@ -389,6 +394,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
 
 class PublicShiftViewSet(BaseShiftViewSet):
     """Platform‐public shifts, filtered by the user’s exact clinical role."""
+    pagination_class = ShiftDiscoveryPagination
     def get_queryset(self):
         now = timezone.now()
         today = date.today()
@@ -491,13 +497,16 @@ class PublicShiftViewSet(BaseShiftViewSet):
             except ValueError:
                 pass
 
-        return qs.distinct()
+        if params.get('next_24_hours') == 'true':
+            qs = starting_in_next_24_hours(qs, now=now)
+        return qs.distinct().order_by('-created_at', '-pk')
 
 
 class PublicJobBoardView(generics.ListAPIView):
     """ Lists all available shifts with PLATFORM visibility for the public job board. """
     serializer_class = SharedShiftSerializer
     permission_classes = [permissions.AllowAny]
+    pagination_class = ShiftDiscoveryPagination
 
     def get_queryset(self):
         """
@@ -507,6 +516,7 @@ class PublicJobBoardView(generics.ListAPIView):
             visibility='PLATFORM',
             dedicated_user__isnull=True,
             public_hidden_at__isnull=True,
+            withdrawn_at__isnull=True,
         ).exclude(slots__unpublished_at__isnull=False)
 
         org_param = self.request.query_params.get("organization")
@@ -521,7 +531,7 @@ class PublicJobBoardView(generics.ListAPIView):
         today = date.today()
         qs = qs.annotate(
             slot_count=Count('slots', distinct=True),
-            assigned_count=Count('slots__assignments', distinct=True)
+            assigned_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True)
         ).filter(
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |  # slotless FT/PT roles
             Q(assigned_count__lt=F('slot_count'))                              # open, unassigned slots
@@ -615,7 +625,11 @@ class PublicJobBoardView(generics.ListAPIView):
             except ValueError:
                 pass
 
-        return qs.distinct().order_by('-created_at')
+        from shifts.private_blocks import filter_shift_opportunities
+        qs = filter_shift_opportunities(qs, self.request.user)
+        if params.get('next_24_hours') == 'true':
+            qs = starting_in_next_24_hours(qs, now=now)
+        return qs.distinct().order_by('-created_at', '-pk')
 
 
 class SharedShiftDetailView(APIView):
@@ -628,10 +642,12 @@ class SharedShiftDetailView(APIView):
     def get(self, request, *args, **kwargs):
         shift = None
         token = request.query_params.get('token')
-        base_qs = Shift.objects.annotate(
+        base_qs = Shift.objects.exclude(slots__unpublished_at__isnull=False).annotate(
             slot_count=Count('slots', distinct=True),
-            assigned_count=Count('slots__assignments', distinct=True),
+            assigned_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True),
         )
+        from shifts.private_blocks import filter_shift_opportunities
+        base_qs = filter_shift_opportunities(base_qs, request.user, preserve_existing=True)
 
         if token:
             try:

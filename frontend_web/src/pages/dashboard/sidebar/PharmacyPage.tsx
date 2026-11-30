@@ -2,6 +2,7 @@
 
 import { PharmacyProfileFields } from '../../../../shared/PharmacyProfileFields';
 import PharmacySoftwareFields from './PharmacySoftwareFields';
+import { ProprietorFields, ProprietorVerification } from '../../../features/pharmacies/ProprietorVerification';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PageHeader from "../../../components/ui/PageHeader";
 import {
@@ -54,6 +55,7 @@ import { ORG_ROLES } from "../../../constants/roles";
 import { clearOwnerPharmacySetupSkipped, markOwnerPharmacySetupSkipped } from "../../../utils/ownerSetup";
 import {
   ApiError,
+  emptyProprietorInput, proprietorInput, proprietorInputChanged, proprietorInputError,
   claimOnboarding,
   createPharmacy,
   deletePharmacy,
@@ -307,6 +309,8 @@ function PharmacyPageContent({
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState('');
+  const [proprietor, setProprietor] = useState(emptyProprietorInput);
   const [streetAddress, setStreetAddress] = useState("");
   const [suburb, setSuburb] = useState("");
   const [postcode, setPostcode] = useState("");
@@ -696,6 +700,9 @@ function PharmacyPageContent({
 
           <TextField label="Pharmacy Name" fullWidth margin="normal" value={name} onChange={(e) => setName(e.target.value)} />
           <TextField label="Pharmacy Email" type="email" fullWidth margin="normal" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <TextField label="Pharmacy business phone" type="tel" fullWidth margin="normal" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <ProprietorFields value={proprietor} onChange={setProprietor} disabled={isSaving} />
+          {editing?.id && !proprietorInputChanged(proprietor, editing.proprietor) && <ProprietorVerification key={editing.id} pharmacyId={editing.id} />}
         </Box>
       )}
 
@@ -1557,7 +1564,7 @@ function PharmacyPageContent({
     setViewWithHistory("list", { replace: true });
   }, [setViewWithHistory]);
 
-  const resetDialogState = () => {
+  const resetDialogState = useCallback(() => {
     setApprovalCertFile(null);
     setSopsFile(null);
     setInductionGuidesFile(null);
@@ -1566,15 +1573,17 @@ function PharmacyPageContent({
     setCheckingABN(false);
     setTabIndex(0);
     setError("");
-  };
+  }, [applyAbnMeta]);
 
-  const openDialog = (pharmacy?: Pharmacy) => {
+  const openDialog = useCallback((pharmacy?: Pharmacy) => {
     createIdempotencyKeyRef.current = null;
     resetDialogState();
     if (pharmacy) {
       setEditing(pharmacy);
       setName(pharmacy.name || "");
       setEmail(pharmacy.email ?? "");
+      setPhone(pharmacy.phone ?? '');
+      setProprietor(proprietorInput(pharmacy.proprietor));
       setStreetAddress(pharmacy.street_address || "");
       setSuburb(pharmacy.suburb || "");
       setPostcode(pharmacy.postcode || "");
@@ -1634,6 +1643,8 @@ function PharmacyPageContent({
       setEditing(null);
       setName("");
       setEmail("");
+      setPhone('');
+      setProprietor(emptyProprietorInput());
       setStreetAddress("");
       setSuburb("");
       setPostcode("");
@@ -1696,7 +1707,7 @@ function PharmacyPageContent({
     return;
   }
   setDialogOpen(true);
-};
+}, [applyAbnMeta, resetDialogState, standalone]);
 
   useEffect(() => {
     const action = searchParams.get("action");
@@ -1709,12 +1720,14 @@ function PharmacyPageContent({
     if (target.can_edit === false) {
       clearActionParam();
     } else if (action === "edit") {
-      openDialog(target);
+      // Consuming a URL action can overlap a refreshed list or a pending router transition.
+      // Initialise a draft only when opening it, never overwrite the current pharmacy's typing.
+      if (!dialogOpen || editing?.id !== target.id) openDialog(target);
       clearActionParam();
     } else if (action === "delete") {
       setPendingDeletePharmacy((current) => (current?.id === target.id ? current : target));
     }
-  }, [searchParams, pharmacies, freshPharmaciesKey, pharmaciesKey, openDialog, clearActionParam]);
+  }, [searchParams, pharmacies, freshPharmaciesKey, pharmaciesKey, openDialog, clearActionParam, dialogOpen, editing?.id]);
 
   const isEditable = useCallback(
     (id: string) => pharmacies.some((item) => item.id === id && item.can_edit !== false),
@@ -1894,6 +1907,7 @@ function PharmacyPageContent({
     Boolean(
       name.trim() ||
       email.trim() ||
+      phone.trim() || proprietor.self_nominated || proprietor.first_name?.trim() || proprietor.last_name?.trim() || proprietor.mobile_number?.trim() || proprietor.ahpra_number?.trim() ||
       streetAddress.trim() ||
       suburb.trim() ||
       postcode.trim() ||
@@ -1910,6 +1924,7 @@ function PharmacyPageContent({
 
   const canCreatePharmacyDraft =
     Boolean(name.trim() && streetAddress.trim() && suburb.trim() && postcode.trim()) &&
+    !proprietorInputError(proprietor) &&
     abnDigits.length === 11 &&
     (!defaultRateType ||
       defaultRateType === "PHARMACIST_PROVIDED" ||
@@ -1919,6 +1934,8 @@ function PharmacyPageContent({
     const fd = new FormData();
     fd.append("name", name);
     fd.append("email", email.trim());
+    fd.append('phone', phone.trim());
+    if (proprietorInputChanged(proprietor, editing?.proprietor)) fd.append('proprietor_details', JSON.stringify(proprietor));
     fd.append("street_address", streetAddress);
     fd.append("suburb", suburb);
     fd.append("postcode", postcode);
@@ -1989,6 +2006,13 @@ function PharmacyPageContent({
   };
 
   const persistPharmacy = async ({ redirectAfterSave = false }: { redirectAfterSave?: boolean } = {}) => {
+    const proprietorError = proprietorInputError(proprietor);
+    const nominationChanged = proprietorInputChanged(proprietor, editing?.proprietor);
+    if (proprietorError || (nominationChanged && (!email.trim() || !phone.trim()))) {
+      setError(proprietorError || 'Enter the pharmacy email and business phone.');
+      setTabIndex(0);
+      return false;
+    }
     if (abnDigits.length !== 11) {
       setError("ABN must be 11 digits.");
       return false;
@@ -2010,6 +2034,8 @@ function PharmacyPageContent({
       if (editing) {
         const res = await updatePharmacy(editing.id, fd);
         const saved = normalizePharmacy(res);
+        setEditing(saved);
+        setProprietor(proprietorInput(saved.proprietor));
         setPharmacies((prev) =>
           scopePharmacies(prev.map((p) => (p.id === saved.id ? saved : p)))
         );
@@ -2039,7 +2065,7 @@ function PharmacyPageContent({
           return scopePharmacies([...prev, saved]);
         });
         await loadMembers(saved.id);
-        showSnackbar("Pharmacy added!", "success");
+        showSnackbar(saved.proprietor && !saved.proprietor.verified ? 'Pharmacy saved. Open its details to finish proprietor confirmation.' : 'Pharmacy added.', "success");
         if (redirectAfterSave) {
           closeDialog();
           navigate(onCompletePath);
@@ -2513,6 +2539,8 @@ function PharmacyPageContent({
           onDeletePharmacy={handleRequestDeletePharmacy}
         />
       ) : activePharmacy ? (
+        <>
+        {activePharmacy.can_edit !== false && <ProprietorVerification key={activePharmacy.id} pharmacyId={activePharmacy.id} />}
         <OwnerPharmacyDetailPage
           pharmacy={toOwnerPharmacyDTO(activePharmacy)}
           profile={activePharmacy as any}
@@ -2529,6 +2557,7 @@ function PharmacyPageContent({
           autoPublishSaving={autoPublishSaving}
           autoPublishError={autoPublishError}
         />
+        </>
       ) : (
         <Box sx={{ ...pharmacyPageFrameSx, pt: 3 }}>
           <Alert severity="info">Select a pharmacy to view its details.</Alert>

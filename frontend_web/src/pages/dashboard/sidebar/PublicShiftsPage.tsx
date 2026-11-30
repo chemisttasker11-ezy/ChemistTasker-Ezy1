@@ -1,5 +1,6 @@
 import { AwaitingBookingReview } from './AwaitingBookingReview';
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { WorkerOfferRequirementsInbox } from '../../../features/offers/OfferRequirements';
+import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { Typography, Snackbar, Alert, Box, Button, Chip, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -38,6 +39,7 @@ type FilterConfig = {
   timeOfDay: Array<'morning' | 'afternoon' | 'evening'>;
   dateRange: { start: string; end: string };
   onlyUrgent: boolean;
+  next24Hours?: boolean;
   negotiableOnly: boolean;
   flexibleOnly: boolean;
   travelProvided: boolean;
@@ -98,6 +100,8 @@ export default function PublicShiftsPage({
   const [isVerified, setIsVerified] = useState<boolean>(initialVerified);
 
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const latestResultsRequest = useRef(0);
+  useEffect(() => () => { latestResultsRequest.current += 1; }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorOpen, setErrorOpen] = useState(false);
@@ -178,6 +182,7 @@ export default function PublicShiftsPage({
 
   const loadShifts = useCallback(
     async (activeFilters: FilterConfig, activePage: number) => {
+      const requestId = ++latestResultsRequest.current;
       setLoading(true);
       setError(null);
       try {
@@ -189,6 +194,7 @@ export default function PublicShiftsPage({
           state: [],
           minRate: activeFilters.minRate || undefined,
           onlyUrgent: activeFilters.onlyUrgent || undefined,
+          next24Hours: activeFilters.next24Hours || undefined,
           negotiableOnly: activeFilters.negotiableOnly || undefined,
           flexibleOnly: activeFilters.flexibleOnly || undefined,
           travelProvided: activeFilters.travelProvided || undefined,
@@ -205,6 +211,7 @@ export default function PublicShiftsPage({
           fetchPublicShifts(apiFilters) as Promise<PaginatedResponse<Shift>>,
           fetchShiftInterests({ userId: user.id }),
         ]);
+        if (requestId !== latestResultsRequest.current) return;
 
         const available = (publicShifts.results ?? []).filter((shift: Shift) => {
           const slots = shift.slots ?? [];
@@ -228,10 +235,11 @@ export default function PublicShiftsPage({
         setAppliedShiftIds(Array.from(nextShiftIds));
         setAppliedSlotIds(Array.from(nextSlotIds));
       } catch (err) {
+        if (requestId !== latestResultsRequest.current) return;
         console.error('Failed to load public shifts', err);
         showError('Failed to load public shifts.');
       } finally {
-        setLoading(false);
+        if (requestId === latestResultsRequest.current) setLoading(false);
       }
     },
     [user.id]
@@ -545,6 +553,7 @@ export default function PublicShiftsPage({
             border: `1px dashed ${alpha(theme.palette.divider, 0.8)}`,
           }}
         >
+          <WorkerOfferRequirementsInbox />
           {offersLoading ? (
             <Typography color="text.secondary">Loading offers...</Typography>
           ) : (

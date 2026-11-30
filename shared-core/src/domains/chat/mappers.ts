@@ -22,14 +22,23 @@ export const mapChatMessage = (api: ChatMessageApi) => ({
     is_deleted: api.is_deleted,
     is_edited: api.is_edited,
     original_body: api.is_deleted ? null : api.original_body ?? null,
+    reaction_revision: api.reaction_revision,
     reactions: api.reactions?.map(reaction => ({
         reaction: reaction.reaction,
         user_id: reaction.user_id,
     })),
     attachment_filename: api.is_deleted ? null : api.attachment_filename ?? null,
+    attachment_status: api.is_deleted ? null : api.attachment_status ?? null,
     is_pinned: api.is_pinned,
 });
 export const mapChatRoom = (api: ChatRoomApi) => ({
+    can_write: api.can_write,
+    my_mute: api.my_mute,
+    can_manage: api.can_manage === true,
+    can_delete: api.can_delete === true,
+    can_moderate: api.can_moderate === true,
+    my_is_admin: api.my_is_admin === true,
+    created_by_user_id: api.created_by_user_id ?? null,
     id: api.id,
     type: api.type,
     title: api.title,

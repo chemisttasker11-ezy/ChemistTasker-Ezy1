@@ -81,7 +81,7 @@ def make_room_with(users_memberships):
 
 
 class RoomSocketTests(TransactionTestCase):
-    async def test_inactive_contact_can_still_receive_their_direct_messages(self):
+    async def test_legacy_contact_retains_history_but_cannot_type_without_booking(self):
         alice, alice_m, bob, bob_m, _ = await make_actors()
         room = await make_room_with([(alice, alice_m), (bob, bob_m)])
         @database_sync_to_async
@@ -94,7 +94,7 @@ class RoomSocketTests(TransactionTestCase):
         self.assertTrue(ok)
         await a.receive_json_from(timeout=TIMEOUT)
         await a.send_json_to({'type': 'typing', 'is_typing': True})
-        self.assertEqual((await a.receive_json_from(timeout=TIMEOUT))['type'], 'typing')
+        self.assertEqual(await a.receive_output(timeout=TIMEOUT), {'type': 'websocket.close', 'code': 4403})
         await a.disconnect()
 
     async def test_revoked_connections_close_before_receive_or_delivery(self):

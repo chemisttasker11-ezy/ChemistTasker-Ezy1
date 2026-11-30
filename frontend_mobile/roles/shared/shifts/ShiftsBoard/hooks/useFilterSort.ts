@@ -30,6 +30,7 @@ const DEFAULT_FILTERS: FilterConfig = {
     timeOfDay: [],
     dateRange: { start: '', end: '' },
     onlyUrgent: false,
+    next24Hours: false,
     negotiableOnly: false,
     flexibleOnly: false,
     travelProvided: false,
@@ -181,6 +182,7 @@ export const useFilterSort = ({
             timeOfDay: [],
             dateRange: { start: '', end: '' },
             onlyUrgent: false,
+            next24Hours: false,
             negotiableOnly: false,
             flexibleOnly: false,
             travelProvided: false,
@@ -199,6 +201,7 @@ export const useFilterSort = ({
         (filterConfig.minRate > 0 ? 1 : 0) +
         (filterConfig.search ? 1 : 0) +
         (filterConfig.onlyUrgent ? 1 : 0) +
+        (filterConfig.next24Hours ? 1 : 0) +
         (filterConfig.negotiableOnly ? 1 : 0) +
         (filterConfig.flexibleOnly ? 1 : 0) +
         (filterConfig.travelProvided ? 1 : 0) +

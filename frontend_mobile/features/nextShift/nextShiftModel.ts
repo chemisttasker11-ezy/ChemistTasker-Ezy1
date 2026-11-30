@@ -3,6 +3,7 @@ import type { Shift } from '@chemisttasker/shared-core';
 export type OfflineShift = {
  shiftId: number; slotId: number; pharmacy: string; address: string; role: string;
  start: string; end: string; wallStart: string; wallEnd: string; timeZone: string;
+ assignmentId?: number; arrivalStampAvailable?: boolean;
 };
 const STATE_ZONE: Record<string,string> = {
  QLD:'Australia/Brisbane', NSW:'Australia/Sydney', ACT:'Australia/Sydney',
@@ -76,6 +77,9 @@ export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | strin
     shiftId:shift.id,slotId:occurrence.slotId,pharmacy:String(pharmacy?.name||'Pharmacy').slice(0,120),
     address:address.slice(0,300),role:String(shift.roleLabel||shift.roleNeeded||'Shift').slice(0,100),
     start,end,wallStart:date+'T'+from.slice(0,5)+':00',wallEnd:endDate+'T'+to.slice(0,5)+':00',timeZone:zone
+    ,...(Number.isSafeInteger(occurrence.assignmentId) && occurrence.assignmentId! > 0 ? {
+      assignmentId: occurrence.assignmentId, arrivalStampAvailable: occurrence.arrivalStampAvailable === true,
+    } : {})
    });
   }
  }

@@ -1,4 +1,6 @@
 import { BookingChanges } from '../shiftCenter/BookingChanges';
+import { BookingAgreements } from '../shiftCenter/BookingAgreements';
+import { BookingNotes } from '../../../features/booking-notes/BookingNotes';
 import React, { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Box, Button, Collapse, Pagination, Skeleton, Stack, Typography } from '@mui/material';
@@ -408,6 +410,8 @@ export default function OwnerAssignedShiftBoard({
                     );
                   })}
                 </Box>
+                <BookingAgreements shiftId={shift.id} />
+                <BookingNotes shiftId={shift.id} />
                 {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
                     <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
                       change={change} side='manager' />

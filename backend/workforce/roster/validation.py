@@ -6,7 +6,8 @@ from django.db.models import Q
 
 from memberships.models import Membership
 from shifts.models import ShiftSlotAssignment
-from talent.models import UserAvailability
+from talent.models import PharmacyUnavailability, UserAvailability
+from talent.availability_rules import dates_off_conflict
 from organizations.timezone import get_booking_timezone
 from users.presentation import user_display_name
 
@@ -47,7 +48,13 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
         error("ROLE_MISMATCH", f"Worker {name} role does not match required role {role}.", required_role=role)
 
     start, end = work_interval(pharmacy, work_date, start_time, end_time)
-    nearby = ShiftSlotAssignment.objects.filter(user=worker).filter(
+    from workforce.employment_lifecycle import uncovered_employment_date
+    uncovered = uncovered_employment_date(memberships, start, end)
+    if uncovered is not None:
+        error("EMPLOYMENT_TERMS_EXPIRED", f"Worker {name} needs employment terms covering {uncovered}. "
+              "Review or renew their dated terms before rostering or publishing this shift.",
+              uncovered_date=str(uncovered))
+    nearby = ShiftSlotAssignment.objects.filter(user=worker, cover_released_at__isnull=True).filter(
         Q(slot_date__range=(work_date - timedelta(days=2), work_date + timedelta(days=2)))
         | Q(slot_date__isnull=True, slot__date__range=(work_date - timedelta(days=2), work_date + timedelta(days=2)))
     ).exclude(pk=exclude_assignment_id).select_related("slot", "shift__pharmacy")
@@ -70,19 +77,38 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
         ).exists():
             error("APPROVED_LEAVE_CONFLICT", f"Worker {name} has approved leave overlapping this shift.")
 
-    availabilities = UserAvailability.objects.filter(user=worker).filter(
-        Q(date=work_date) | Q(is_recurring=True, date__lte=work_date)
-    )
+    availabilities = list(UserAvailability.objects.filter(user=worker).filter(
+        Q(date__in=(work_date, work_date + timedelta(days=1))) | Q(is_recurring=True, date__lte=work_date)
+    ))
     applicable = []
     for av in availabilities:
+        if av.is_unavailable:
+            continue
         if av.date == work_date or (av.is_recurring
                 and (av.recurring_end_date is None or av.recurring_end_date >= work_date)
                 and (work_date.weekday() + 1) % 7 in av.recurring_days):
             applicable.append(av)
-    if applicable and not any(av.is_all_day or (
+    date_off = dates_off_conflict(availabilities, work_date, start_time, end_time)
+    if date_off or (applicable and not any(av.is_all_day or (
         work_interval(pharmacy, work_date, av.start_time, av.end_time)[0] <= start
         and end <= work_interval(pharmacy, work_date, av.start_time, av.end_time)[1]
-    ) for av in applicable):
+    ) for av in applicable)):
         warnings.append({"type": "AVAILABILITY_CONFLICT", "user_id": worker.pk, "date": str(work_date),
-                         "message": f"Shift is outside worker {name}'s declared availability."})
+                         "message": (f"Worker {name} has marked a whole date off overlapping this shift."
+                                     if date_off else f"Shift is outside worker {name}'s declared availability.")})
+
+    # A negative preference wins over a positive recurring pattern for this
+    # pharmacy only. It remains a planning warning, never approved leave or an
+    # automatic cancellation/change to an existing roster assignment.
+    for block in PharmacyUnavailability.objects.filter(
+        user=worker, pharmacy=pharmacy,
+        date__range=(work_date - timedelta(days=1), work_date + timedelta(days=1)),
+    ):
+        block_start, block_end = work_interval(pharmacy, block.date, block.start_time, block.end_time)
+        if start < block_end and block_start < end:
+            warnings.append({
+                "type": "PHARMACY_UNAVAILABILITY", "user_id": worker.pk, "date": str(work_date),
+                "message": f"Worker {name} has marked unavailable time at this pharmacy overlapping this shift.",
+                "start_at": block_start.isoformat(), "end_at": block_end.isoformat(),
+            })
     return errors, warnings

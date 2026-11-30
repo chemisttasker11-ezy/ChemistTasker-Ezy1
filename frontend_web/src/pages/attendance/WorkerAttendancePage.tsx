@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -20,7 +20,7 @@ import moment from "moment";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { attendance, rosterV2, formatAttendanceMinutes } from "@chemisttasker/shared-core";
-import type { ShiftOffer, WorkerCoverTerms } from "@chemisttasker/shared-core";
+import type { ShiftOffer, WorkerCoverTerms, PlannedRosterBreakApi } from "@chemisttasker/shared-core";
 import ShiftEngagementTermsDialog from "../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog";
 import PageHeader from "../../components/ui/PageHeader";
 import IconTile from "../../components/ui/IconTile";
@@ -35,6 +35,8 @@ const PAGE_SUBTITLE = "Clock in at the pharmacy counter, manage your kiosk PIN a
 
 
 export interface WorkerRosterShift {
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_break_minutes?: number;
   assignment_id: number;
   period_id: number | null;
   pharmacy_id: number;
@@ -62,6 +64,10 @@ const canAcceptCover = (cover: WorkerCoverTerms) => {
 export default function WorkerAttendancePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const accountKey = String(user?.id ?? user?.email ?? user?.role ?? '');
+  const accountRef = useRef(accountKey);
+  accountRef.current = accountKey;
+  const clockBusy = useRef(false);
   const roleSegment = user?.role === "OTHER_STAFF" ? "otherstaff" : user?.role === "PHARMACIST" ? "pharmacist" : null;
   const openPaymentProfile = roleSegment ? () => navigate(`/dashboard/${roleSegment}/onboarding?step=payment`) : undefined;
   const [loading, setLoading] = useState(true);
@@ -94,8 +100,17 @@ export default function WorkerAttendancePage() {
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [scanAction, setScanAction] = useState<"CLOCK_IN" | "CLOCK_OUT">("CLOCK_IN");
   const [qrInputToken, setQrInputToken] = useState("");
-  const [confirmDialog, setConfirmDialog] = useState<{ message: string; action: "CLOCK_IN" | "CLOCK_OUT"; token: string; observedSessionId: number } | null>(null);
+  const [clockOutNote, setClockOutNote] = useState("");
+  const [clockSessionId, setClockSessionId] = useState<number | undefined>();
+  const [confirmDialog, setConfirmDialog] = useState<{ message: string; action: "CLOCK_IN" | "CLOCK_OUT"; token: string; observedSessionId: number; note: string } | null>(null);
   const [submittingAction, setSubmittingAction] = useState(false);
+
+  useEffect(() => {
+    setClockOutNote('');
+    setClockSessionId(undefined);
+    setConfirmDialog(null);
+    setScanModalOpen(false);
+  }, [accountKey, statusInfo?.session_id]);
 
   // Kiosk PIN self-service state
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -278,11 +293,11 @@ export default function WorkerAttendancePage() {
   }, [statusInfo]);
 
   // Handle Break Start
-  const handleStartBreak = async () => {
+  const handleStartBreak = async (kind: 'PAID' | 'UNPAID') => {
     try {
       setSubmittingAction(true);
       setErrorMsg(null);
-      await attendance.breakStart();
+      await attendance.breakStart(kind);
       setSuccessMsg("Break started.");
       await fetchStatus();
     } catch (err: any) {
@@ -312,11 +327,15 @@ export default function WorkerAttendancePage() {
     setScanAction(action);
     setQrInputToken("");
     setErrorMsg(null);
+    setClockSessionId(statusInfo?.session_id ?? undefined);
     setScanModalOpen(true);
   };
 
   // Submit Clock In / Out
   const handleQrSubmit = async (confirmOpposite = false) => {
+    if (clockBusy.current) return;
+    const requestedAccount = accountKey;
+    const stillCurrent = () => accountRef.current === requestedAccount;
     const token = confirmDialog?.token || qrInputToken.trim();
     if (!token) {
       setErrorMsg("Please scan or paste the kiosk QR code token.");
@@ -324,26 +343,36 @@ export default function WorkerAttendancePage() {
     }
 
     setSubmittingAction(true);
+    clockBusy.current = true;
     setErrorMsg(null);
 
     const action = confirmDialog?.action || scanAction;
+    const note = confirmDialog?.note ?? clockOutNote;
 
     try {
       if (action === "CLOCK_IN") {
         const data = await attendance.clockIn(token, confirmOpposite ? { confirm_opposite: true, expected_action: action, observed_session_id: confirmDialog?.observedSessionId } : undefined) as any;
+        if (!stillCurrent()) return;
         setSuccessMsg(
           data.is_provisional
             ? `Clocked in provisionally at ${data.pharmacy_name}. Pending manager review.`
             : `Clocked in successfully at ${data.pharmacy_name}.`
         );
       } else {
-        const data = await attendance.clockOut(token, confirmOpposite ? { confirm_opposite: true, expected_action: action, observed_session_id: confirmDialog?.observedSessionId } : undefined) as any;
+        const data = await attendance.clockOut(token, {
+          note,
+          observed_session_id: confirmDialog?.observedSessionId ?? clockSessionId,
+          ...(confirmOpposite ? { confirm_opposite: true, expected_action: action } : {}),
+        }) as any;
+        if (!stillCurrent()) return;
         setSuccessMsg(`Clocked out successfully from ${data.pharmacy_name}.`);
+        setClockOutNote('');
       }
       setScanModalOpen(false);
       setConfirmDialog(null);
       await fetchStatus();
     } catch (err: any) {
+      if (!stillCurrent()) return;
       // shared-core ApiError carries the server body in `payload`.
       const errData = err?.payload;
       const is409 = err?.status === 409 && errData?.code === 'CONFIRM_OPPOSITE_ACTION';
@@ -353,6 +382,7 @@ export default function WorkerAttendancePage() {
           action,
           token,
           observedSessionId: errData.observed_session_id,
+          note,
         });
         return;
       }
@@ -364,7 +394,8 @@ export default function WorkerAttendancePage() {
       }
       setErrorMsg(err?.payload?.error || err?.message || "QR verification or clock transition failed.");
     } finally {
-      setSubmittingAction(false);
+      clockBusy.current = false;
+      if (stillCurrent()) setSubmittingAction(false);
     }
   };
 
@@ -489,17 +520,18 @@ export default function WorkerAttendancePage() {
                           End break
                         </Button>
                       ) : (
-                        <Button
+                        <Stack spacing={1}><Button
                           fullWidth
                           variant="outlined"
                           color="warning"
                           startIcon={submittingAction ? <CircularProgress size={16} color="inherit" /> : <Pause size={18} />}
-                          onClick={handleStartBreak}
+                          onClick={() => void handleStartBreak('PAID')}
                           disabled={submittingAction}
                           sx={{ minHeight: 48 }}
                         >
-                          Start break
+                          Paid break (10 min)
                         </Button>
+                        <Button fullWidth variant="outlined" disabled={submittingAction} onClick={() => void handleStartBreak('UNPAID')}>Unpaid break (30 min)</Button></Stack>
                       )}
                       <Button
                         fullWidth
@@ -712,6 +744,7 @@ export default function WorkerAttendancePage() {
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, fontVariantNumeric: "tabular-nums" }}>
                           {moment(shift.slot_date).format("ddd D MMM YYYY")} · {timeBand}
                         </Typography>
+                        {shift.planned_breaks?.map((row,index)=><Typography key={index} variant="body2">Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time} (pharmacy local time)</Typography>)}
                       </Box>
                     </Stack>
 
@@ -774,6 +807,13 @@ export default function WorkerAttendancePage() {
             autoFocus
             sx={{ mt: 1 }}
           />
+          {scanAction === 'CLOCK_OUT' && <TextField
+            label="Clock-out note (optional)" value={clockOutNote}
+            onChange={(event) => setClockOutNote(event.target.value)}
+            helperText="Explain an early or late finish, or another attendance concern. Your manager can see this note."
+            inputProps={{ maxLength: 1000 }} disabled={submittingAction || Boolean(confirmDialog)}
+            multiline minRows={2} fullWidth sx={{ mt: 2 }}
+          />}
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={() => setScanModalOpen(false)} disabled={submittingAction}>Cancel</Button>

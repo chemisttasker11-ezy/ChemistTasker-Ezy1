@@ -5,8 +5,8 @@ const { resolve } = require('node:path');
 const read = path => readFileSync(resolve(__dirname, '..', path), 'utf8');
 
 test('public hubs use approved shared-core public endpoints and reliable retry', () => {
-  const src = read('app/explore/hubs/index.tsx');
-  const feed = read('app/explore/hubs/[hub].tsx');
+  const src = read('features/explore/NativePublicHubIndex.tsx');
+  const feed = read('features/explore/NativePublicHubFeed.tsx');
   assert.match(src, /publicContent\.listHubs\(\)/);
   assert.match(feed, /publicContent\.listCommunityPosts\(hub/);
   assert.match(feed, /publicContent\.listCommunityPolls\(hub/);
@@ -16,7 +16,7 @@ test('public hubs use approved shared-core public endpoints and reliable retry',
   assert.match(feed, /poll\.can_interact/);
 });
 test('public hub details guard mutating operations with current post permissions', () => {
-  const post = read('app/explore/hubs/post/[id].tsx');
+  const post = read('features/explore/NativePublicHubPostDetail.tsx');
   assert.match(post, /post\.can_interact/);
   assert.match(post, /post\.allow_comments/);
   assert.match(post, /row\.can_edit/);
@@ -26,7 +26,7 @@ test('public hub details guard mutating operations with current post permissions
 });
 
 test('community uploads use native document picker with 15 MB limit and server upload operation', () => {
- const src = read('app/explore/hubs/[hub].tsx');
+ const src = read('features/explore/NativePublicHubFeed.tsx');
  assert.match(src, /DocumentPicker\.getDocumentAsync/);
  assert.match(src, /15 \* 1024 \* 1024/);
  assert.match(src, /request\.append\('attachments',/);

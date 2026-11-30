@@ -321,9 +321,11 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
 
                 <ConfirmDialog
                     open={Boolean(bookingConfirmation)}
-                    title="Confirm booking without a platform fee?"
-                    body="This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming."
-                    confirmLabel="Confirm booking"
+                    title={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
+                    body={bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                        ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
+                        : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
+                    confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
                     busyLabel="Confirming…"
                     busy={confirmingBooking}
                     destructive={false}

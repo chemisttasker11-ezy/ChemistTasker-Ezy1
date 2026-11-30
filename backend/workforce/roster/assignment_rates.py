@@ -37,7 +37,7 @@ def _refresh_locked_rate(assignment):
 
 
 def _validate_and_price(roster_period, slot_ids=None):
-    assignments = get_roster_period_assignments(roster_period)
+    assignments = get_roster_period_assignments(roster_period).filter(cover_released_at__isnull=True)
     lock_roster_workers(assignments.values_list("user_id", flat=True))
     validation = validate_roster_period(roster_period, allow_invited=True)
     if validation["errors"]:

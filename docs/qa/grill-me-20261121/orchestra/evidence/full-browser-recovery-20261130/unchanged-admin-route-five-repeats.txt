@@ -1,0 +1,19 @@
+Running 5 tests using 1 worker
+
+(node:52) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › frontend-smoke.spec.mjs:1405:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home (4.9s)
+(node:132) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [chromium] › frontend-smoke.spec.mjs:1405:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home (5.5s)
+(node:212) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  3 [chromium] › frontend-smoke.spec.mjs:1405:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home (4.9s)
+(node:295) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  4 [chromium] › frontend-smoke.spec.mjs:1405:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home (4.3s)
+(node:377) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  5 [chromium] › frontend-smoke.spec.mjs:1405:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home (4.9s)
+
+  5 passed (31.6s)

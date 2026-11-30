@@ -107,7 +107,7 @@ def _past_slot_q(now, today):
 
 def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='active'):
     slots = ShiftSlot.objects.filter(shift_id=OuterRef('pk'))
-    slot_assignments = ShiftSlotAssignment.objects.filter(
+    slot_assignments = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
         shift_id=OuterRef('shift_id'),
         slot_id=OuterRef('pk'),
     )
@@ -130,7 +130,7 @@ def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='act
             Q(has_assignment=False) | Q(has_pending_payment=True)
         )
     elif state == 'confirmed':
-        scope = ShiftSlotAssignment.objects.filter(
+        scope = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
             Q(slot_date__gte=now.date() - timedelta(days=2))
             | Q(slot_date__isnull=True, slot__date__gte=now.date() - timedelta(days=2))
         )

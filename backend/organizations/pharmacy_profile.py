@@ -8,6 +8,34 @@ from infrastructure.serializer_values import json_list
 from onboarding.services.skill_identity import canonical_skill, normalize_skills, registry
 
 
+def public_pharmacy_context(detail):
+    """Registry-backed work context for an anonymous pharmacy, never legacy free text."""
+    context = {}
+    if 'services' in detail:
+        allowed = set(registry().get('pharmacy_profile', {}).get('service_codes', []))
+        services = []
+        for value in _public_context_values(detail['services']):
+            code = canonical_skill(value)
+            if code in allowed and code not in services:
+                services.append(code)
+        context['services'] = services
+    if 'software' in detail:
+        context['software'] = normalize_skills(
+            _public_context_values(detail['software']), matchable_only=True, software_only=True,
+        )
+    return context
+
+
+def _public_context_values(value):
+    # Older rows may contain JSON-encoded arrays, free text or mixed JSON values.
+    # A read must keep recognized codes without publishing or echoing those values.
+    try:
+        values = json_list(value, 'Pharmacy context')
+    except serializers.ValidationError:
+        return []
+    return [item for item in values if isinstance(item, str)]
+
+
 def validate_marketplace_review(pharmacy, data):
     status = data.get("marketplace_review_status")
     if status in {"REJECTED", "REVOKED"} and not (data.get("marketplace_review_note") or "").strip():

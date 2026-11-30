@@ -31,8 +31,8 @@ export function createWorkerShiftRequest(data: unknown) {
 export function updateWorkerShiftRequest(id: number | string, data: unknown) {
     return fetchApi(`/worker-shift-requests/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
 }
-export function approveWorkerShiftRequest(id: number | string) {
-    return fetchApi(`/worker-shift-requests/${id}/approve/`, { method: 'POST' });
+export function approveWorkerShiftRequest(id: number | string, cover?: { fixed_rate?: string }) {
+    return fetchApi(`/worker-shift-requests/${id}/approve/`, { method: 'POST', ...(cover ? { body: JSON.stringify(cover) } : {}) });
 }
 export function rejectWorkerShiftRequest(id: number | string) {
     return fetchApi(`/worker-shift-requests/${id}/reject/`, { method: 'POST' });
@@ -68,8 +68,8 @@ export async function updateWorkerShiftRequestService(requestId: number | string
 export async function deleteWorkerShiftRequestService(requestId: number | string) {
     await deleteWorkerShiftRequest(requestId);
 }
-export async function approveWorkerShiftRequestService(requestId: number | string) {
-    await approveWorkerShiftRequest(requestId);
+export async function approveWorkerShiftRequestService(requestId: number | string, cover?: { fixed_rate?: string }) {
+    await approveWorkerShiftRequest(requestId, cover);
 }
 export async function rejectWorkerShiftRequestService(requestId: number | string) {
     await rejectWorkerShiftRequest(requestId);

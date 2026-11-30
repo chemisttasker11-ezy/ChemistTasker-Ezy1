@@ -6,6 +6,7 @@ import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
 import dayjs from 'dayjs';
 import { fetchRosterWorkspace } from './api';
 import type { RosterWorkspaceResponse } from './types';
+import MemberWorkReview from './MemberWorkReview';
 
 export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshKey = 0 }: { pharmacyId: number | null; calendarDate: Date; refreshKey?: number }) {
   const [data, setData] = useState<RosterWorkspaceResponse | null>(null);
@@ -90,6 +91,10 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
           <Button size="small" onClick={() => void load()} color="inherit" startIcon={<ReplayRoundedIcon />} sx={{ minHeight: 44, fontWeight: 800 }}>Retry</Button>
         }>{error}</Alert>
       )}
+      {!!data?.removed_member_work?.length && <Stack spacing={1.5} sx={{ mt: 2 }}>
+        <Alert severity="warning">Members who have left still have work on this roster. Review the retained assignments and open cover where needed.</Alert>
+        <MemberWorkReview key={`${pharmacyId}:${weekStart}`} rows={data.removed_member_work} onSaved={load} />
+      </Stack>}
       <Collapse in={expanded} unmountOnExit>
         <Box id="roster-coverage-details" sx={{ mt: 2, borderTop: '1px solid #E5EAF2', pt: 2 }}>
           {data?.validation.errors.map((item, index) => (

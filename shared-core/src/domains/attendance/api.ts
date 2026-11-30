@@ -15,6 +15,17 @@ import type {
 /** Domain-owned operations extracted from the established shared API. */
 import { API_ENDPOINTS } from '../../constants/endpoints';
 import { operationalRequest } from '../../transport/operational';
+import type { ShiftEvidencePayload, WorkerShiftEvidence } from '../../contracts/offlineActions';
+
+export function recordWorkerShiftEvidence(payload: ShiftEvidencePayload) {
+    return operationalRequest<WorkerShiftEvidence>('/attendance/worker/shift-evidence/', {
+        method: 'POST', body: payload,
+    });
+}
+
+export function listWorkerShiftEvidence() {
+    return operationalRequest<WorkerShiftEvidence[]>('/attendance/worker/shift-evidence/');
+}
 export const attendance = {
     getNoticeCode: (kind: 'pairing' | 'pin', authorizationId?: string) => operationalRequest<{
         code: string; pharmacy_id: number; device_name?: string; expires_at?: string;
@@ -39,7 +50,7 @@ export const attendance = {
                 terms_version: payload.termsVersion,
             },
         }),
-    breakStart: () => operationalRequest<AttendanceBreakResult>(API_ENDPOINTS.attendance.workerBreakStart, { method: 'POST', body: {} }),
+    breakStart: (breakKind?: 'PAID' | 'UNPAID') => operationalRequest<AttendanceBreakResult>(API_ENDPOINTS.attendance.workerBreakStart, { method: 'POST', body: breakKind ? { break_kind: breakKind } : {} }),
     breakEnd: () => operationalRequest<AttendanceBreakResult>(API_ENDPOINTS.attendance.workerBreakEnd, { method: 'POST', body: {} }),
     clockOut: (qrToken: string, options?: boolean | AttendanceClockOptions) => {
         const opts = typeof options === 'boolean' ? { confirm_opposite: options } : (options || {});
@@ -48,6 +59,7 @@ export const attendance = {
         if (opts.request_id !== undefined) body.request_id = opts.request_id;
         if (opts.expected_action !== undefined) body.expected_action = opts.expected_action;
         if (opts.observed_session_id !== undefined) body.observed_session_id = opts.observed_session_id;
+        if (opts.note !== undefined) body.note = opts.note;
         return operationalRequest<AttendanceClockResult>(API_ENDPOINTS.attendance.workerClockOut, { method: 'POST', body });
     },
     getPinPharmacies: () => operationalRequest<{

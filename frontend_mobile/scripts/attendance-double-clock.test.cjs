@@ -35,8 +35,8 @@ function load(relativePath, imports, globals = {}, append = '') {
 }
 
 async function clock({ active = true, reject = true, stale = false } = {}) {
-  const state = [];
-  let cursor = 0, dirty = true, tree, alert = null, reloads = 0;
+  const state = [], deps = [], cleanups = [];
+  let cursor = 0, dirty = true, tree, alert = null, reloads = 0, effects = [];
   const calls = [];
   const now = Date.parse('2026-10-28T00:00:30Z');
   class ControlledDate extends Date {
@@ -53,6 +53,12 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
     },
     useRef(initial) { const index = cursor++; return state[index] ??= { current: initial }; },
     useMemo: (fn) => fn(), useCallback: (fn) => fn(),
+    useEffect(fn, next) {
+      const index = cursor++;
+      if (!deps[index] || next.some((value, i) => !Object.is(value, deps[index][i]))) {
+        deps[index] = next; effects.push(() => { cleanups[index]?.(); cleanups[index] = fn(); });
+      }
+    },
   };
   const endpoints = { workerClockIn: '/clock-in/', workerClockOut: '/clock-out/', workerBreakStart: '/break-start/', workerBreakEnd: '/break-end/' };
   // Exercise the real shared-core serializer as well as the real screen handler.
@@ -96,8 +102,9 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
     for (let i = 0; i < 30; i++) {
       if (dirty) {
         cursor = 0; dirty = false;
-        tree = exports.__ClockScreen({ status: { has_active_session: active, pharmacy_name: 'CLOCK Pharmacy' },
+        tree = exports.__ClockScreen({ status: { has_active_session: active, session_id: active ? 41 : null, pharmacy_name: 'CLOCK Pharmacy' },
           loading: false, error: '', onReload: async () => { reloads++; } });
+        const pending = effects; effects = []; pending.forEach(fn => fn());
       }
       await new Promise(setImmediate);
       if (!dirty) return;
@@ -139,6 +146,11 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
       assert.ok(field, 'Missing manual QR input'); field.onChangeText(value); await flush();
     },
     async submit() { await press(active ? /^Clock out with token$/ : /^Clock in with token$/); },
+    async note(value) {
+      const field = nodes(tree, 'Field').find(props => props.label === 'Clock-out note (optional)');
+      assert.ok(field); field.onChangeText(value); await flush();
+    },
+    unmount() { cleanups.forEach(fn => fn?.()); },
     async scan() {
       await press(/^Open camera$/);
       const camera = nodes(tree, 'CameraView')[0];
@@ -146,7 +158,7 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
       camera.onBarcodeScanned({ data: 'signed-qr-token' }); await flush();
     },
     async confirm() { await respond(true); }, async cancel() { await respond(false); },
-    async breakStart() { await press(/^Start break$/); },
+    async breakStart() { await press(/^Paid break \(10 min\)$/); },
   };
   await flush(); return ui;
 }
@@ -202,6 +214,7 @@ test('mobile normal clock success still refreshes attendance', async () => {
 test('mobile breaks keep their existing confirmation-free route', async () => {
   const ui = await clock(); await ui.breakStart();
   assert.equal(ui.calls.length, 1); assert.equal(ui.calls[0].url, '/break-start/');
+  assert.deepEqual(ui.calls[0].body, { break_kind: 'PAID' });
   assert.equal(ui.reloads, 1);
 });
 
@@ -211,4 +224,20 @@ for (const active of [true,false]) test(`mobile stale clock ${active ? 'out' : '
   assert.equal(ui.calls.length,2);
   assert.equal(ui.reloads,1);
   assert.match(ui.error,/Your attendance changed/);
+});
+
+test('mobile note is frozen across confirmation and belongs to the observed session', async () => {
+  const ui = await clock();
+  await ui.note('Late finish for handover'); await ui.token(); await ui.submit();
+  assert.equal(ui.calls[0].body.note, 'Late finish for handover');
+  assert.equal(ui.calls[0].body.observed_session_id, 41);
+  await ui.note('An unsent edit'); await ui.confirm();
+  assert.equal(ui.calls[1].body.note, 'Late finish for handover');
+});
+
+test('native alert from an unmounted account cannot submit a clock-out note', async () => {
+  const ui = await clock();
+  await ui.note('Private explanation'); await ui.token(); await ui.submit();
+  ui.unmount(); await ui.confirm();
+  assert.equal(ui.calls.length, 1);
 });

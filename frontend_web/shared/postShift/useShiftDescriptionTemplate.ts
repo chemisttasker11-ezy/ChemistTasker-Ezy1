@@ -86,5 +86,5 @@ export function useShiftDescriptionTemplate({ pharmacyId, roleNeeded, editingShi
     }
   };
 
-  return { descriptionTemplate, descriptionTemplateLoading, descriptionTemplateSaving, handleUseDescriptionTemplate, handleSaveDescriptionTemplate };
+  return { setDescriptionTemplateAutoAppliedKey, descriptionTemplate, descriptionTemplateLoading, descriptionTemplateSaving, handleUseDescriptionTemplate, handleSaveDescriptionTemplate };
 }

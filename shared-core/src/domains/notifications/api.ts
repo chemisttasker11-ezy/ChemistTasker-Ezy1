@@ -73,6 +73,11 @@ export function updateNotificationPushPreferences(data: Partial<NotificationPush
 export function getAlerts(page = 1) {
   return fetchApi<Collection<NotificationApi>>(`/alerts/?page=${page}`);
 }
+/** Resolve a tapped notification against the current account before restoring a native destination. */
+export function getAlertById(id: number) {
+  if (!Number.isSafeInteger(id) || id <= 0) return Promise.reject(new Error('Invalid alert ID.'));
+  return fetchApi<NotificationApi>(`/alerts/${id}/`, { cache: 'no-store' });
+}
 export function markAlertsRead(ids?: number[]) {
   return fetchApi<{ marked: number; unread: number }>('/alerts/mark-read/', {
     method: 'POST', body: JSON.stringify(ids ? { ids } : {}),

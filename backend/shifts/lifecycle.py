@@ -54,12 +54,14 @@ class ActiveShiftViewSet(BaseShiftViewSet):
     def _has_open_active_occurrence(shift, *, now, today):
         now = now.astimezone(get_pharmacy_timezone(shift.pharmacy))
         today = now.date()
+        if shift.withdrawn_at is not None:
+            return True
         if shift.employment_type in ['FULL_TIME', 'PART_TIME'] and not shift.slots.exists():
             return True
 
         assigned_pairs = {
             (assignment.slot_id, assignment.slot_date)
-            for assignment in shift.slot_assignments.all()
+            for assignment in shift.slot_assignments.filter(cover_released_at__isnull=True)
         }
         pending_pairs = {
             (offer.slot_id, offer.offered_slot_date)
@@ -103,6 +105,7 @@ class ActiveShiftViewSet(BaseShiftViewSet):
                 _matching_shift_slot_exists(now=now, today=today, state='active')
             ),
         ).filter(
+            Q(withdrawn_at__isnull=False) |
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |
             Q(slots__is_recurring=True, slots__recurring_end_date__gte=today) |
             Q(has_active_slot=True)
@@ -196,6 +199,10 @@ class HistoryShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
 
 
 class ShiftDetailViewSet(BaseShiftViewSet):
+    # A former worker can still read their record after a same-slot cover post.
+    # Lists and all new-work actions deliberately retain the current-work filter.
+    preserve_assignment_history_on_retrieve = True
+
     @action(detail=False, methods=['post'], url_path='calculate-rates')
     def calculate_rates(self, request):
         from shifts.pricing import calculate_shift_rates
@@ -359,12 +366,15 @@ class ShiftDetailViewSet(BaseShiftViewSet):
 
         # 5. Allow workers to view dedicated shifts and shifts where they have an offer,
         # counter-offer, interest, or assignment.
+        assignment_access = Q(slot_assignments__user=user)
+        if getattr(self, 'action', None) != 'retrieve':
+            assignment_access &= Q(slot_assignments__cover_released_at__isnull=True)
         combined_filter |= (
             Q(dedicated_user=user)
             | Q(offers__user=user)
             | Q(counter_offers__user=user)
             | Q(interests__user=user)
-            | Q(slot_assignments__user=user)
+            | assignment_access
         )
 
         return qs.filter(combined_filter).distinct()

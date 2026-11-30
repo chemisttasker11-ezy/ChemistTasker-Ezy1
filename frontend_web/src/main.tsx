@@ -68,6 +68,10 @@ const WorkerAttendancePage = React.lazy(() => import('./pages/attendance/WorkerA
 const ManagerAttendanceReviewPage = React.lazy(() => import('./pages/attendance/ManagerAttendanceReviewPage'));
 const TimesheetsPage = React.lazy(() => import('./features/workforce/TimesheetsPage'));
 const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'));
+const ShiftCompletionReviewsPage = React.lazy(() => import('./features/ratings/ShiftCompletionReviewsPage'));
+const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
+const TeamCoverPage = React.lazy(() => import('./features/workforce/TeamCoverPage'));
+const OfferRequirementsPage = React.lazy(() => import('./features/offers/OfferRequirements'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
 const ManagerLeavePage = React.lazy(() => import('./features/workforce/ManagerLeavePage'));
 const WorkforceSettingsPage = React.lazy(() => import('./features/workforce/WorkforceSettingsPage'));
@@ -194,6 +198,24 @@ const router = createBrowserRouter([
         element: <ProtectedRoute><ManageMembershipsPage /></ProtectedRoute>,
       },
       {
+        // A feedback receipt has an explicit account/pharmacy target. The shared
+        // workspace selector must not substitute its current pharmacy into this URL.
+        path: 'dashboard/ratings',
+        element: <ProtectedRoute><ReceivedRatingsPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/shift-reviews',
+        element: <ProtectedRoute><ShiftCompletionReviewsPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/team-cover',
+        element: <ProtectedRoute><TeamCoverPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/offer-requirements/:id',
+        element: <ProtectedRoute><OfferRequirementsPage /></ProtectedRoute>,
+      },
+      {
         path: 'dashboard/attendance',
         element: (
           <ProtectedRoute>
@@ -217,6 +239,7 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: 'dashboard/rewards/pills', element: <PillsPage /> },
           {
             path: 'dashboard/alerts/settings',
             element: <AlertsPage /> ,

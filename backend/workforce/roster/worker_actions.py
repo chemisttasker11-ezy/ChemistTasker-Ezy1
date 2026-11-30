@@ -49,8 +49,11 @@ def validate_worker_replacement_eligibility(
         target_user = get_user_model().objects.select_for_update().get(pk=target_user.pk)
     errors, warnings = worker_issues(pharmacy, target_user, slot_date, start_time, end_time,
                                     role_needed, exclude_assignment_id)
-    if errors or warnings:
-        raise ValidationError([item["message"] for item in errors + warnings])
+    # A colleague may explicitly consent despite their optional pharmacy
+    # preference. Approved leave, overlap and existing availability rules stay blocking.
+    blocking = errors + [item for item in warnings if item['type'] != 'PHARMACY_UNAVAILABILITY']
+    if blocking:
+        raise ValidationError([item["message"] for item in blocking])
     return True
 
 
@@ -92,15 +95,20 @@ def request_direct_swap(
     CRITICAL RULE: Submitting a request PRESERVES the current assignment.
     The requesting_user remains assigned until a replacement is approved.
     """
+    if assignment.cover_released_at:
+        raise ValidationError("This assignment is retained as history and no longer needs a worker request.")
     if assignment.user_id != requesting_user.id:
         raise PermissionDenied("You can only request swaps for shifts assigned to you.")
+
+    from workforce.roster.request_timing import assignment_request_window, require_open_request
+    timing = require_open_request(assignment_request_window(assignment))
 
     if target_user.id == requesting_user.id:
         raise ValidationError("Cannot swap a shift with yourself.")
 
     pharmacy = assignment.shift.pharmacy
     slot = assignment.slot
-    slot_date = assignment.slot_date
+    slot_date = assignment.slot_date or slot.date
     role_needed = assignment.shift.role_needed
 
     # Check eligibility of target worker
@@ -116,6 +124,7 @@ def request_direct_swap(
 
     with transaction.atomic():
         # Create WorkerShiftRequest linking to the existing assignment
+        timing = require_open_request(assignment_request_window(assignment))
         target_name = user_display_name(target_user)
         req = WorkerShiftRequest.objects.create(
             pharmacy=pharmacy,
@@ -140,104 +149,29 @@ def request_direct_swap(
                 "target_user_id": target_user.id,
                 "target_user_name": target_name,
                 "notes": notes,
+                "request_timing": timing,
             },
         )
+
+        from workforce.roster.team_cover import initialize_publication
+        initialize_publication(req, target=target_user)
 
     return req, audit
 
 
-def approve_direct_swap(
-    request_id_or_obj,
-    manager,
-    target_user=None,
-):
-    """
-    Manager approves a direct swap request.
-    Atomic execution: verifies target availability at approval time and
-    reassigns assignment.user = target_user in a single transaction.
-    Protects against stale requests if the assignment or assignee changed in the interim.
-    """
-    with transaction.atomic():
-        if isinstance(request_id_or_obj, WorkerShiftRequest):
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj.pk)
-        else:
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj)
-
-        if req.status != "PENDING":
-            raise ValidationError(f"Request is already {req.status.lower()}.")
-
-        pharmacy = req.pharmacy
-        if not is_authorized_attendance_manager(manager, pharmacy):
-            raise PermissionDenied("You are not authorized to approve roster actions for this pharmacy.")
-
-        if not req.shift_id:
-            raise ValidationError("Associated shift assignment no longer exists.")
-
-        try:
-            assignment = ShiftSlotAssignment.objects.select_for_update().get(pk=req.shift_id)
-        except ShiftSlotAssignment.DoesNotExist:
-            raise ValidationError("Associated shift assignment no longer exists.")
-
-        # Stale request protection: requester must still be the current assignee!
-        if assignment.user_id != req.requested_by_id:
-            raise ValidationError("Stale request: the requesting worker is no longer assigned to this shift.")
-        if assignment.shift.pharmacy_id != pharmacy.pk:
-            raise ValidationError("This request does not belong to the assignment's pharmacy.")
-
-        swap_audit = RosterActionAudit.objects.filter(
-            details__request_id=req.pk, shift_assignment=assignment,
-            performed_by=req.requested_by, action_type=RosterActionAudit.ActionType.SWAP_REQUESTED,
-        ).order_by("-created_at").first()
-        if not swap_audit or not swap_audit.target_user_id:
-            raise ValidationError("Target swap worker could not be determined for this request.")
-        if target_user and target_user.pk != swap_audit.target_user_id:
-            raise ValidationError("Target worker does not match the original swap request.")
-        target_user = swap_audit.target_user
-
-        # Re-verify eligibility at decision time
-        validate_worker_replacement_eligibility(
-            pharmacy=pharmacy,
-            target_user=target_user,
-            slot_date=assignment.slot_date or assignment.slot.date,
-            start_time=assignment.slot.start_time,
-            end_time=assignment.slot.end_time,
-            role_needed=assignment.shift.role_needed,
-            exclude_assignment_id=assignment.id,
-        )
-
-        previous_user_id = assignment.user_id
-
-        # Atomic transfer of assignment
-        _reassign(assignment, target_user)
-
-        # Mark request approved
-        req.status = "APPROVED"
-        req.resolved_by = manager
-        req.resolved_at = timezone.now()
-        req.save(update_fields=["status", "resolved_by", "resolved_at"])
-
-        # Audit log
-        audit = RosterActionAudit.objects.create(
-            pharmacy=pharmacy,
-            shift_assignment=assignment,
-            action_type=RosterActionAudit.ActionType.SWAP_APPROVED,
-            performed_by=manager,
-            target_user=target_user,
-            details={
-                "request_id": req.id,
-                "previous_user_id": previous_user_id,
-                "new_user_id": target_user.id,
-            },
-        )
-        transaction.on_commit(
-            lambda: notify_shift_change(
-                assignment.shift, kind="shift_swap_approved", title="Shift swap confirmed",
-                workers=(req.requested_by, target_user),
-            ),
-            robust=True,
-        )
-
-    return assignment
+def approve_direct_swap(request_id_or_obj, manager, target_user=None):
+    from workforce.roster.team_cover import _request, swap_target, approve_consented_cover
+    from users.models import User
+    req = _request(request_id_or_obj)
+    if not is_authorized_attendance_manager(manager, req.pharmacy):
+        raise PermissionDenied("You are not authorized to approve roster actions for this pharmacy.")
+    target_id = swap_target(req)
+    if not target_id or (target_user and target_user.pk != target_id):
+        raise ValidationError("Target worker does not match the original swap request.")
+    target = User.objects.filter(pk=target_id).first()
+    if target is None:
+        raise ValidationError("Target swap worker is no longer available.")
+    return approve_consented_cover(req, target, manager, direct_swap=True)
 
 
 def submit_cover_request(
@@ -250,15 +184,21 @@ def submit_cover_request(
     CRITICAL RULE: Submitting a request PRESERVES the assignment.
     Original worker remains assigned until a replacement is approved or released.
     """
+    if assignment.cover_released_at:
+        raise ValidationError("This assignment is retained as history and no longer needs a worker request.")
     if assignment.user_id != requesting_user.id:
         raise PermissionDenied("You can only request cover for shifts assigned to you.")
 
+    from workforce.roster.request_timing import assignment_request_window, require_open_request
+    timing = require_open_request(assignment_request_window(assignment))
+
     pharmacy = assignment.shift.pharmacy
     slot = assignment.slot
-    slot_date = assignment.slot_date
+    slot_date = assignment.slot_date or slot.date
     role_needed = assignment.shift.role_needed
 
     with transaction.atomic():
+        timing = require_open_request(assignment_request_window(assignment))
         req = WorkerShiftRequest.objects.create(
             pharmacy=pharmacy,
             requested_by=requesting_user,
@@ -279,180 +219,55 @@ def submit_cover_request(
             details={
                 "request_id": req.id,
                 "reason": reason,
+                "request_timing": timing,
             },
         )
+
+        from workforce.roster.team_cover import initialize_publication
+        initialize_publication(req)
 
     return req, audit
 
 
-def approve_cover_replacement(
-    request_id_or_obj,
-    replacement_user,
-    manager,
-):
-    """
-    Manager approves a replacement worker for a cover request.
-    Atomically reassigns assignment.user = replacement_user with role/conflict/leave checks.
-    """
-    with transaction.atomic():
-        if isinstance(request_id_or_obj, WorkerShiftRequest):
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj.pk)
-        else:
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj)
-
-        if req.status != "PENDING":
-            raise ValidationError(f"Request is already {req.status.lower()}.")
-
-        pharmacy = req.pharmacy
-        if not is_authorized_attendance_manager(manager, pharmacy):
-            raise PermissionDenied("You are not authorized to approve roster actions for this pharmacy.")
-
-        if not req.shift_id:
-            raise ValidationError("Associated shift assignment no longer exists.")
-
-        try:
-            assignment = ShiftSlotAssignment.objects.select_for_update().get(pk=req.shift_id)
-        except ShiftSlotAssignment.DoesNotExist:
-            raise ValidationError("Associated shift assignment no longer exists.")
-
-        # Stale request protection: requester must still be the current assignee!
-        if assignment.user_id != req.requested_by_id:
-            raise ValidationError("Stale request: the requesting worker is no longer assigned to this shift.")
-        if assignment.shift.pharmacy_id != pharmacy.pk:
-            raise ValidationError("This request does not belong to the assignment's pharmacy.")
-
-        # Validate replacement worker eligibility
-        validate_worker_replacement_eligibility(
-            pharmacy=pharmacy,
-            target_user=replacement_user,
-            slot_date=assignment.slot_date or assignment.slot.date,
-            start_time=assignment.slot.start_time,
-            end_time=assignment.slot.end_time,
-            role_needed=assignment.shift.role_needed,
-            exclude_assignment_id=assignment.id,
-        )
-
-        previous_user_id = assignment.user_id
-
-        # Atomic reassignment
-        _reassign(assignment, replacement_user)
-
-        # Mark request approved
-        req.status = "APPROVED"
-        req.resolved_by = manager
-        req.resolved_at = timezone.now()
-        req.save(update_fields=["status", "resolved_by", "resolved_at"])
-
-        audit = RosterActionAudit.objects.create(
-            pharmacy=pharmacy,
-            shift_assignment=assignment,
-            action_type=RosterActionAudit.ActionType.COVER_APPROVED,
-            performed_by=manager,
-            target_user=replacement_user,
-            details={
-                "request_id": req.id,
-                "previous_user_id": previous_user_id,
-                "replacement_user_id": replacement_user.id,
-            },
-        )
-
-        transaction.on_commit(
-            lambda: notify_shift_change(
-                assignment.shift, kind="shift_cover_approved", title="Shift cover confirmed",
-                workers=(req.requested_by, replacement_user),
-            ),
-            robust=True,
-        )
-
-    return assignment
+def approve_cover_replacement(request_id_or_obj, replacement_user, manager):
+    from workforce.roster.team_cover import approve_consented_cover
+    return approve_consented_cover(request_id_or_obj, replacement_user, manager)
 
 
 def release_worker_from_assignment(
     request_id_or_obj,
     manager,
     escalate_to_visibility: str = None,
+    fixed_rate=None,
 ):
-    """
-    Manager explicitly releases a worker without replacement.
-    Deletes the ShiftSlotAssignment row, but REUSES the existing Shift and ShiftSlot.
-    If escalate_to_visibility is provided, updates shift.visibility directly.
-    NEVER creates duplicate marketplace shifts.
-    Rejects stale requests if the assignment was already transferred to another worker.
-    """
+    """Open a same-slot vacancy while retaining the original assignment history."""
+    from workforce.roster.cover_vacancies import open_roster_cover
     with transaction.atomic():
-        if isinstance(request_id_or_obj, WorkerShiftRequest):
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj.pk)
-        else:
-            req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id_or_obj)
-
+        request_id = getattr(request_id_or_obj, 'pk', request_id_or_obj)
+        req = WorkerShiftRequest.objects.select_for_update().get(pk=request_id)
         if req.status != "PENDING":
             raise ValidationError(f"Request is already {req.status.lower()}.")
-
-        pharmacy = req.pharmacy
-        if not is_authorized_attendance_manager(manager, pharmacy):
+        if not is_authorized_attendance_manager(manager, req.pharmacy):
             raise PermissionDenied("You are not authorized to release workers for this pharmacy.")
-
+        from workforce.roster.request_timing import request_window, require_open_request
+        require_open_request(request_window(req))
+        if not req.shift_id:
+            raise ValidationError("Associated shift assignment no longer exists.")
         assignment = req.shift
-        released_worker = req.requested_by
-        shift = None
-
-        if assignment:
-            # Stale request protection: requester must still be the current assignee!
-            if assignment.user_id != req.requested_by_id:
-                raise ValidationError("Stale request: the requesting worker is no longer assigned to this shift.")
-            # Managers are authorized on the request's pharmacy, so it must own the assignment.
-            if assignment.shift.pharmacy_id != pharmacy.pk:
-                raise ValidationError("This request does not belong to the assignment's pharmacy.")
-
-            shift = assignment.shift
-            # Explicit deletion of the filled slot assignment
-            from workforce.roster.services import _protect_assignment_history
-            _protect_assignment_history(assignment)
-            _guard_booked(assignment)
-            assignment.delete()
-            req.shift = None
-
-        if shift and escalate_to_visibility:
-            from shifts.limits import enforce_public_shift_daily_limit
-            from shifts.escalation import PUBLIC_LEVEL, allowed_tiers, apply_escalation
-            tiers = allowed_tiers(shift.pharmacy)
-            if escalate_to_visibility not in tiers:
-                raise ValidationError("Invalid escalation visibility for this pharmacy.")
-            if escalate_to_visibility == PUBLIC_LEVEL:
-                enforce_public_shift_daily_limit(shift.pharmacy)
-            apply_escalation(shift, tiers, tiers.index(escalate_to_visibility))
-            # Released work now belongs to the established marketplace workflow.
-            shift.slots.filter(roster_period__isnull=False).update(roster_period=None)
-
+        if assignment.user_id != req.requested_by_id or assignment.shift.pharmacy_id != req.pharmacy_id:
+            raise ValidationError("Stale request: its original worker or pharmacy changed.")
+        _guard_booked(assignment)
+        if ((req.slot_date and req.slot_date != (assignment.slot_date or assignment.slot.date))
+                or (req.start_time and req.start_time != assignment.slot.start_time)
+                or (req.end_time and req.end_time != assignment.slot.end_time)):
+            raise ValidationError("The shift changed since this request. Review the current occurrence first.")
+        vacancy = open_roster_cover(manager, assignment.pk, visibility=escalate_to_visibility,
+                                   fixed_rate=fixed_rate, expected_worker_id=req.requested_by_id)
         req.status = "APPROVED"
         req.resolved_by = manager
         req.resolved_at = timezone.now()
-        req.save(update_fields=["status", "resolved_by", "resolved_at", "shift"])
-
-        audit = RosterActionAudit.objects.create(
-            pharmacy=pharmacy,
-            shift_assignment=None,
-            action_type=RosterActionAudit.ActionType.WORKER_RELEASED,
-            performed_by=manager,
-            target_user=released_worker,
-            details={
-                "request_id": req.id,
-                "released_worker_id": released_worker.id,
-                "escalate_to_visibility": escalate_to_visibility,
-                "shift_id": shift.id if shift else None,
-            },
-        )
-
-        if shift:
-            transaction.on_commit(
-                lambda: notify_shift_change(
-                    shift, kind="shift_worker_released", title="Shift updated",
-                    workers=(released_worker,),
-                ),
-                robust=True,
-            )
-
-    return shift
+        req.save(update_fields=["status", "resolved_by", "resolved_at"])
+        return vacancy.shift
 
 
 def reject_worker_shift_request(
@@ -482,7 +297,8 @@ def reject_worker_shift_request(
         req.resolved_at = timezone.now()
         req.save(update_fields=["status", "resolved_by", "resolved_at"])
 
-        is_swap = "swap" in (req.note or "").lower()
+        from workforce.roster.team_cover import swap_target
+        is_swap = swap_target(req) is not None
         action_type = (
             RosterActionAudit.ActionType.SWAP_REJECTED
             if is_swap

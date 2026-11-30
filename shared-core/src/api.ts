@@ -4,6 +4,8 @@ export {
 } from "./transport/application";
 export {
   attendance,
+  recordWorkerShiftEvidence,
+  listWorkerShiftEvidence,
 } from './domains/attendance/api';
 export {
   rosterV2,
@@ -75,7 +77,10 @@ export {
   createExplorerOnboardingProfile,
 } from './domains/onboarding/api';
 export {
+  postLifecycle,
   calculateShiftRates,
+  offerRequirements,
+  bookingNotes,
   getCommunityShifts,
   getPublicShifts,
   getActiveShifts,
@@ -191,6 +196,7 @@ export {
   deleteChainService,
   fetchChainPharmaciesService,
   getPharmacyById,
+  confirmPharmacyProprietor,
   getPharmacyBookingImpact,
   createPharmacy,
   updatePharmacy,
@@ -236,6 +242,7 @@ export {
   bulkInviteMembers,
   bulkInviteMembersService,
   deleteMembership,
+  getMembershipRemovalImpact,
   deleteMembershipService,
   getMembershipInviteLinks,
   createMembershipInviteLink,
@@ -282,6 +289,7 @@ export {
 } from './domains/shiftRequests/api';
 export {
   getUserAvailability,
+  submitOfflineAvailabilityChange,
   getUserAvailabilityDetail,
   createUserAvailability,
   updateUserAvailability,
@@ -305,6 +313,8 @@ export {
   createExplorerPost,
   updateExplorerPost,
   deleteExplorerPost,
+  renewExplorerPost,
+  confirmExplorerAvailability,
 } from './domains/talent/api';
 export type { SavedProfessionalContact } from './domains/talent/api';
 export {
@@ -342,6 +352,7 @@ export {
 export {
   fetchAlertsPage,
   getAlerts,
+  getAlertById,
   markAlertsRead,
   getAlertPreferences,
   updateAlertPreferences,
@@ -360,12 +371,18 @@ export {
   getRatingsSummary,
   getMyRatings,
   getPendingRatings,
+  getRepeatWorkPrompt,
+  submitRepeatWorkResponse,
+  getPharmacyWorkerBlock,
+  setPharmacyWorkerBlock,
   fetchRatingsSummaryService,
   fetchRatingsPageService,
+  fetchReceivedRatingsService,
   fetchMyRatingForTargetService,
   createRatingService,
   reportRatingService,
 } from './domains/ratings/api';
+export type { ReceivedRatingApi, ReceivedRatingsPageApi, ReceivedRatingsPage } from './domains/ratings/api';
 export {
   getHubContext,
   getHubGroups,
@@ -471,10 +488,13 @@ export {
   getOrCreatePharmacyGroup,
   startDirectMessageByUser,
   fetchChatParticipants,
+  searchDirectMessageContacts,
   fetchRoomMessages,
   updateMessageService,
   deleteMessageService,
   reactToMessageService,
+  reactToMessageOutcome,
+  applyOwnReactionOutcome,
   deleteRoomService,
   toggleRoomPinService,
 } from './domains/chat/api';
@@ -521,10 +541,20 @@ export {
   getCurrentSubscription,
   updateSubscriptionSeats,
   chargeShiftFulfillment,
+  previewShiftFulfillment,
+  type FulfillmentFeePreview,
+  previewShiftPostingFee,
+  type ShiftPostingFeePreview,
   resumeFulfillmentCheckout,
   expireFulfillmentCheckout,
   getFulfillmentCheckoutStatus,
   chargeShiftPenalty,
+  type BillingSubscriptionSnapshot,
+  previewSubscriptionCancellation,
+  cancelSubscriptionRenewal,
+  type SubscriptionCancellationScope,
+  type SubscriptionCancellationPreview,
+  type SubscriptionCancellationResult,
 } from './domains/billing/api';
 
 

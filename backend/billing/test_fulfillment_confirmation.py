@@ -25,6 +25,8 @@ RATE = patch("shifts.finalize.get_locked_rate_for_slot", return_value=(Decimal("
 
 class _ShiftBase(TestCase):
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         from shifts.models import ShiftSlot
         self.owner, self.pharmacy = make_owner_with_pharmacy("Repro203")
         self.day = timezone.localdate() + timedelta(days=3)

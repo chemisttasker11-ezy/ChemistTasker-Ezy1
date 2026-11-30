@@ -62,6 +62,7 @@ class ShiftSerializer(serializers.ModelSerializer):
     pending_payment_slot_ids = serializers.SerializerMethodField()
     payment_options = serializers.SerializerMethodField()
     booking_changes = serializers.SerializerMethodField()
+    posting_state = serializers.SerializerMethodField()
 
     role_label = serializers.SerializerMethodField()
     ui_is_negotiable = serializers.SerializerMethodField()
@@ -93,7 +94,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             'post_anonymously',
             'escalate_to_locum_casual',
             'interested_users_count', 'reveal_quota', 'reveal_count', 'workload_tags','support_on_shift','slot_assignments',
-            'pending_payment_slot_ids', 'payment_options', 'booking_changes',
+            'pending_payment_slot_ids', 'payment_options', 'booking_changes', 'posting_state',
             'allowed_escalation_levels','is_single_user', 'description',
             'flexible_timing',
             'min_hourly_rate', 'max_hourly_rate', 'min_annual_salary', 'max_annual_salary', 'super_percent',
@@ -110,6 +111,10 @@ class ShiftSerializer(serializers.ModelSerializer):
             'id', 'created_by', 'escalation_level', 'payment_status',
             'interested_users_count', 'reveal_count',
             'allowed_escalation_levels']
+
+    def get_posting_state(self, obj):
+        from shifts.post_lifecycle import post_state
+        return post_state(obj)
 
     def get_fields(self):
         fields = super().get_fields()
@@ -375,11 +380,11 @@ class ShiftSerializer(serializers.ModelSerializer):
         # Get all slots for this shift
         assigned_pairs = {
             (assignment.slot_id, assignment.slot_date)
-            for assignment in obj.slot_assignments.all()
+            for assignment in obj.slot_assignments.filter(cover_released_at__isnull=True).all()
         }
         assignment_by_pair = {
             (assignment.slot_id, assignment.slot_date): assignment.id
-            for assignment in obj.slot_assignments.all()
+            for assignment in obj.slot_assignments.filter(cover_released_at__isnull=True).all()
         }
         pending_payment_offers = list(obj.offers.filter(
             status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
@@ -432,7 +437,7 @@ class ShiftSerializer(serializers.ModelSerializer):
         view = self.context.get('view')
         history_view = getattr(view, 'assigned_profile_contact', True) is False
         viewer = getattr(self.context.get('request'), 'user', None)
-        visible = shift.slot_assignments.all()
+        visible = shift.slot_assignments.filter(cover_released_at__isnull=True).all()
         if not user_can_manage_pharmacy(viewer, shift.pharmacy):
             visible = visible.filter(user_id=getattr(viewer, 'pk', None))
         for assignment in visible:

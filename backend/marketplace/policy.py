@@ -1,6 +1,7 @@
 from dataclasses import asdict, dataclass, field
 
 from django.utils import timezone
+from django.db.models import Q
 
 from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, OwnerOnboarding, PharmacistOnboarding
 from organizations.models import Pharmacy
@@ -55,8 +56,29 @@ def _onboarding(user):
 
 
 def _identity_ok(user, profile):
-    explicit = IdentityVerification.objects.filter(user=user, status=IdentityVerification.Status.VERIFIED).exists()
-    return explicit or bool(getattr(profile, "gov_id_verified", False))
+    status = IdentityVerification.objects.filter(user=user).values_list('status', flat=True).first()
+    # A current adverse identity decision must not be revived by an older
+    # onboarding flag. Pending review preserves already verified legacy access.
+    if status in (IdentityVerification.Status.REVOKED, IdentityVerification.Status.REJECTED):
+        return False
+    return status == IdentityVerification.Status.VERIFIED or bool(getattr(profile, "gov_id_verified", False))
+
+
+def active_restrictions():
+    now = timezone.now()
+    return MarketplaceRestriction.objects.filter(starts_at__lte=now).filter(Q(ends_at__isnull=True) | Q(ends_at__gt=now))
+
+
+def user_restriction_blocker(user):
+    if active_restrictions().filter(user_id=user.pk).exists():
+        return {"code": "TRADING_RESTRICTED", "message": "Marketplace trading is restricted."}
+    return None
+
+
+def pharmacy_trade_blocker(pharmacy):
+    if pharmacy and active_restrictions().filter(pharmacy_id=pharmacy.pk).exists():
+        return {"code": "PHARMACY_TRADING_RESTRICTED", "message": "Marketplace trading is restricted for this pharmacy."}
+    return None
 
 
 def evaluate_marketplace_access(user):
@@ -85,12 +107,12 @@ def evaluate_marketplace_access(user):
         blockers.append({"code": "AGE_ASSURANCE_REQUIRED", "message": "Adult age assurance is required for this role."})
     if not MarketplaceTermsAcceptance.objects.filter(user=user, version=CURRENT_TERMS_VERSION).exists():
         blockers.append({"code": "MARKETPLACE_TERMS_REQUIRED", "message": "Accept the current marketplace terms."})
-    now = timezone.now()
-    if MarketplaceRestriction.objects.filter(user=user, starts_at__lte=now).filter(ends_at__isnull=True).exists() or MarketplaceRestriction.objects.filter(user=user, starts_at__lte=now, ends_at__gt=now).exists():
-        blockers.append({"code": "TRADING_RESTRICTED", "message": "Marketplace trading is restricted."})
+    if blocker := user_restriction_blocker(user):
+        blockers.append(blocker)
     eligible = []
     if user.role == "OWNER" and profile:
-        for pharmacy in Pharmacy.objects.filter(owner=profile, verified=True).only("id", "name", "suburb", "state"):
+        restricted = active_restrictions().filter(pharmacy_id__isnull=False).values('pharmacy_id')
+        for pharmacy in Pharmacy.objects.filter(owner=profile, verified=True).exclude(pk__in=restricted).only("id", "name", "suburb", "state"):
             eligible.append({"id": pharmacy.id, "label": pharmacy.name, "suburb": pharmacy.suburb or "", "state": pharmacy.state or ""})
     base_ok = not blockers
     return AccessDecision(base_ok, base_ok and bool(eligible), role, ROLE_LABELS.get(role, "Verified member"), blockers, eligible)

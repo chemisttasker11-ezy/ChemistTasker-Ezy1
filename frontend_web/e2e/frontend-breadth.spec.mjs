@@ -159,12 +159,18 @@ test.describe('authenticated route breadth', () => {
   }
 });
 
-test('manager leave approval uses the existing pharmacy-scoped decision contract exactly once', async ({ page }) => {
+test('manager leave approval requires every staffing choice and confirms the pharmacy-scoped decision once', async ({ page }) => {
   await installApiFixture(page, roleUsers.admin);
 
   let decided = false;
   let decisionPosts = 0;
   let observedDecision = null;
+  let releaseDecision;
+  const decisionHeld = new Promise((resolve) => { releaseDecision = resolve; });
+  const affectedAssignments = [
+    { assignment_id: 901, start_at: '2026-09-28T09:00:00+10:00', end_at: '2026-09-28T13:00:00+10:00', timezone: 'Australia/Brisbane', can_request_cover: true },
+    { assignment_id: 902, start_at: '2026-09-28T14:00:00+10:00', end_at: '2026-09-28T17:00:00+10:00', timezone: 'Australia/Brisbane', can_request_cover: false },
+  ];
 
   await page.route('**/api/v1/pharmacies/**', async (route) => {
     const request = route.request();
@@ -191,6 +197,8 @@ test('manager leave approval uses the existing pharmacy-scoped decision contract
         end_at: '2026-09-28T17:00:00+10:00',
         note: 'Smoke leave',
         status: 'PENDING',
+        timezone: 'Australia/Brisbane',
+        affected_assignments: affectedAssignments,
       }]);
     }
 
@@ -201,6 +209,7 @@ test('manager leave approval uses the existing pharmacy-scoped decision contract
         path: url.pathname,
         body: request.postDataJSON(),
       };
+      await decisionHeld;
       decided = true;
       return json(route, { id: 801, status: 'APPROVED' });
     }
@@ -211,13 +220,31 @@ test('manager leave approval uses the existing pharmacy-scoped decision contract
   await page.goto('/dashboard/workforce/leave');
   await expect(page.getByText('Smoke Worker')).toBeVisible();
 
-  page.once('dialog', async (dialog) => {
-    expect(dialog.type()).toBe('prompt');
-    await dialog.accept('Approved in smoke');
-  });
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Review approval' }).click();
+  const approval = page.getByRole('dialog', { name: 'Approve leave and review staffing' });
+  const confirm = approval.getByRole('button', { name: 'Approve leave', exact: true });
+  await expect(confirm).toBeDisabled();
+  await approval.getByRole('button', { name: 'Cancel' }).click();
+  await expect(approval).toBeHidden();
+  expect(decisionPosts).toBe(0);
+
+  await page.getByRole('button', { name: 'Review approval' }).click();
+  await expect(confirm).toBeDisabled();
+  await approval.getByLabel('Manager note (optional)').fill('Approved in smoke');
+  await approval.getByRole('combobox').nth(0).click();
+  await page.getByRole('option', { name: 'Mark as needing cover' }).click();
+  await expect(confirm).toBeDisabled();
+  await approval.getByRole('combobox').nth(1).click();
+  await expect(page.getByRole('option', { name: 'Mark as needing cover' })).toHaveCount(0);
+  await page.getByRole('option', { name: 'Keep marked as leave — no cover requested' }).click();
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(approval.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+  await expect.poll(() => decisionPosts).toBe(1);
+  releaseDecision();
 
   await expect(page.getByText('No leave requests match the selected filters.')).toBeVisible();
+  await expect(page.getByText('Leave approved. Staffing choices have been recorded.')).toBeVisible();
   expect(decisionPosts).toBe(1);
   expect(observedDecision).toEqual({
     method: 'POST',
@@ -225,6 +252,9 @@ test('manager leave approval uses the existing pharmacy-scoped decision contract
     body: {
       decision: 'APPROVED',
       manager_note: 'Approved in smoke',
+      staffing_decisions: affectedAssignments.map(({ assignment_id, start_at, end_at }, index) => ({
+        assignment_id, start_at, end_at, action: index === 0 ? 'NEEDS_COVER' : 'KEEP',
+      })),
     },
   });
 });
@@ -576,7 +606,7 @@ test('pharmacy edit dialog keeps unsaved typing through a same-user focus refetc
   await page.route('**/api/v1/pharmacies/**', async (route) => {
     if (route.request().method() !== 'GET') return json(route, {});
     if (held) await refetchHeld;
-    return json(route, [{ id: 101, name: 'Linked Pharmacy', can_edit: true }]);
+    return json(route, [{ id: 101, name: held ? 'Updated on server' : 'Linked Pharmacy', can_edit: true }]);
   });
   await page.goto('/dashboard/owner/manage-pharmacies?workspace=internal&pharmacy_id=101&view=detail&pharmacyId=101&action=edit');
   const dialog = page.getByRole('dialog', { name: 'Edit Pharmacy' });
@@ -584,6 +614,8 @@ test('pharmacy edit dialog keeps unsaved typing through a same-user focus refetc
   await page.waitForLoadState('networkidle');
   const nameField = dialog.getByLabel('Pharmacy Name');
   await nameField.fill('Unsaved New Name');
+  await expect(nameField).toHaveValue('Unsaved New Name');
+  await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBeNull();
 
   held = true;
   user.first_name = 'Refreshed';
@@ -598,6 +630,52 @@ test('pharmacy edit dialog keeps unsaved typing through a same-user focus refetc
   await page.waitForLoadState('networkidle');
   await expect(dialog).toBeVisible();
   await expect(nameField).toHaveValue('Unsaved New Name');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('action', 'edit');
+    window.history.pushState({}, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(dialog).toBeVisible();
+  await expect(nameField).toHaveValue('Updated on server');
+});
+
+test('pharmacy edit permission revocation closes an unsaved draft while retaining read access', async ({ page }) => {
+  const user = { ...roleUsers.owner };
+  await installApiFixture(page, user);
+  let canEdit = true;
+  const writes = [];
+  await page.route('**/api/v1/pharmacies/**', (route) => {
+    if (route.request().method() !== 'GET') {
+      writes.push(route.request().method());
+      return json(route, {});
+    }
+    return json(route, [{ id: 101, name: 'Readable Pharmacy', can_edit: canEdit }]);
+  });
+  await page.goto('/dashboard/owner/manage-pharmacies?workspace=internal&pharmacy_id=101&view=detail&pharmacyId=101&action=edit');
+  const dialog = page.getByRole('dialog', { name: 'Edit Pharmacy' });
+  await expect(dialog).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await dialog.getByLabel('Pharmacy Name').fill('Private unsaved draft');
+  canEdit = false;
+  user.first_name = 'Read only';
+  const refetched = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/pharmacies/'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await refetched;
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('main')).toContainText('Readable Pharmacy');
+  await expect(page.locator('body')).not.toContainText('Private unsaved draft');
+  await page.evaluate(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('action', 'edit');
+    window.history.pushState({}, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect.poll(() => new URL(page.url()).searchParams.get('action')).toBeNull();
+  await expect(dialog).toBeHidden();
+  expect(writes).toEqual([]);
 });
 
 test('pharmacy edit dialog closes when a same-user focus refetch no longer returns the pharmacy', async ({ page }) => {

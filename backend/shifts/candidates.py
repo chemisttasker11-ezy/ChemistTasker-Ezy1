@@ -292,12 +292,12 @@ def member_status(*, shift, requested_visibility, slot_id, slot_date, request):
 
         is_assigned = False
         if shift.single_user_only:
-            is_assigned = ShiftSlotAssignment.objects.filter(
+            is_assigned = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
                 user=user,
                 shift=shift
             ).exists()
         else:
-            is_assigned = ShiftSlotAssignment.objects.filter(
+            is_assigned = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
                 user=user,
                 slot=slot_obj,
                 **({'slot_date': slot_date} if slot_obj and slot_obj.is_recurring and slot_date else {})
@@ -484,15 +484,15 @@ def assigned_profile(*, request, shift, candidate, slot_id, slot, contact=True):
     reveal it uses no quota and sends no e-mail. Returns the profile as the endpoint renders it."""
     # Verify the user is actually assigned to this shift/slot
     if shift.single_user_only:
-        if not ShiftSlotAssignment.objects.filter(shift=shift, user=candidate).exists():
+        if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(shift=shift, user=candidate).exists():
             raise ShiftActionRefused('User is not assigned to this shift.', status.HTTP_404_NOT_FOUND)
     else:
         if slot_id is None:
             # If slot_id is not provided for a multi-slot shift, check if assigned to any slot of this shift
-            if not ShiftSlotAssignment.objects.filter(shift=shift, user=candidate).exists():
+            if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(shift=shift, user=candidate).exists():
                 raise ShiftActionRefused('User is not assigned to any slot in this shift.', status.HTTP_404_NOT_FOUND)
         else:
-            if not ShiftSlotAssignment.objects.filter(shift=shift, slot_id=slot_id, user=candidate).exists():
+            if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(shift=shift, slot_id=slot_id, user=candidate).exists():
                 raise ShiftActionRefused('User is not assigned to this specific slot.', status.HTTP_404_NOT_FOUND)
 
     _log_shift_profile_access(

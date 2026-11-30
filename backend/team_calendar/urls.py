@@ -2,6 +2,8 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from team_calendar.views import CalendarEventViewSet, CalendarFeedView, WorkNoteViewSet
+from team_calendar.history import CalendarHistoryView
+from team_calendar.overview import CalendarScopeView, CalendarDailyView
 
 
 router = DefaultRouter()
@@ -10,4 +12,7 @@ router.register(r'calendar-events', CalendarEventViewSet, basename='calendar-eve
 router.register(r'work-notes', WorkNoteViewSet, basename='work-note')
 router.register(r'calendar-feed', CalendarFeedView, basename='calendar-feed')
 
-urlpatterns = [path('', include(router.urls))]
+urlpatterns = [path('calendar-scope/', CalendarScopeView.as_view()),
+               path('calendar-daily/', CalendarDailyView.as_view()),
+               path('calendar-history/', CalendarHistoryView.as_view()),
+               path('', include(router.urls))]

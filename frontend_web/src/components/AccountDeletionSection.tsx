@@ -1,3 +1,4 @@
+import LegalAgreementsPanel from "./LegalAgreementsPanel";
 import { useState } from "react";
 import {
   Alert,
@@ -22,7 +23,7 @@ const CONFIRM_TEXT = "DELETE";
 
 export default function AccountDeletionSection() {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmValue, setConfirmValue] = useState("");
@@ -59,6 +60,8 @@ export default function AccountDeletionSection() {
   };
 
   return (
+    <>
+    {user?.id != null ? <LegalAgreementsPanel key={user.id} accountId={user.id} /> : null}
     <Box
       sx={(theme) => ({
         border: "1px solid",
@@ -151,5 +154,6 @@ export default function AccountDeletionSection() {
         </Alert>
       </Snackbar>
     </Box>
+    </>
   );
 }

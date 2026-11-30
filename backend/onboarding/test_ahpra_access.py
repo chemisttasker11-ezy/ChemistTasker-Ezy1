@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_assignment, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
+from notifications.models import AlertEvent
 from onboarding.admin import AhpraCheckAdmin
 from onboarding.models import AhpraCheck, OtherStaffOnboarding, OwnerOnboarding
 from onboarding.serializers import OtherStaffOnboardingV2Serializer, PharmacistOnboardingV2Serializer
@@ -28,6 +29,8 @@ from shifts.models import ShiftOffer, ShiftSlotAssignment
                    ADMINS=[('Admin', 'admin@example.test')])
 class AhpraAccessTests(TestCase):
     def setUp(self):
+        self.enterContext(patch('notifications.alerts.queue_alert_email'))
+        self.enterContext(patch('notifications.alerts.deliver_created_notification'))
         caches['ahpra'].clear()
         caches['verifier_presence'].clear()
         self.profile = profile_fixture()
@@ -35,6 +38,13 @@ class AhpraAccessTests(TestCase):
         self.user.is_otp_verified = self.user.is_mobile_verified = True
         self.user.save(update_fields=['is_otp_verified', 'is_mobile_verified'])
         self.client = client_for(self.user)
+
+    def credential_events(self, state, recipients):
+        events = AlertEvent.objects.filter(kind='credential_problem', event_key__contains=f':{state}:')
+        self.assertEqual(set(events.values_list('user_id', flat=True)), set(recipients))
+        self.assertEqual(events.count(), len(recipients))
+        self.assertEqual(events.filter(notification__isnull=False, email_status='pending').count(), len(recipients))
+        return events
 
     def finish(self, outcome='verified', status='Registered', **kwargs):
         return check_fixture(self.profile, status='done', outcome=outcome,
@@ -133,7 +143,8 @@ class AhpraAccessTests(TestCase):
                     self.assertEqual(profile.ahpra_verified, registration_type == 'General')
                     self.assertEqual(ahpra_state(profile)['state'],
                                      'ok' if registration_type == 'General' else 'type_not_accepted')
-            announce.assert_called_once()
+            announce.assert_not_called()  # Durable catalogue receipt owns delivery.
+            self.credential_events('type_not_accepted', [owner.pk])
             close.assert_not_called()
 
     def test_registration_type_transition_cancels_public_atomically_notifies_after_commit(self):
@@ -152,6 +163,8 @@ class AhpraAccessTests(TestCase):
         with patch('notifications.services.notify_users') as notify, \
                 patch('shifts.cancellation.notify_shift_managers', return_value=[owner]) as managers, \
                 patch('users.task_dispatch.async_task') as email, patch('shifts.cancellation.async_task', new=email), \
+                patch('notifications.alerts.queue_alert_email') as queued, \
+                patch('notifications.alerts.deliver_created_notification'), \
                 patch('onboarding.verification.state.close_chat_sockets') as close:
             with self.captureOnCommitCallbacks(execute=True):
                 check = check_fixture(self.profile)
@@ -165,11 +178,16 @@ class AhpraAccessTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 repeat = check_fixture(self.profile)
                 apply_ahpra_result(repeat, result(repeat.pk, registration_type='Non Practising'))
-            notify.assert_called_once()
-            self.assertEqual(notify.call_args.kwargs['payload']['code'], 'ahpra_type_not_accepted')
-            managers.assert_called_once()
-            self.assertIn('registration type is not accepted', managers.call_args.kwargs['body'])
-            self.assertEqual(len(email.call_args_list), 2)
+            notify.assert_not_called()
+            self.credential_events('type_not_accepted', [owner.pk, self.user.pk])
+            managers.assert_not_called()  # M14 catalogue owns confirmed cancellation delivery.
+            from notifications.models import AlertEvent
+            events = AlertEvent.objects.filter(event_key=f'assignment:{public.pk}:suspension-cancelled',
+                                               kind='suspension_cancellation_confirmed')
+            self.assertEqual(set(events.values_list('user_id', flat=True)), {owner.pk, self.user.pk})
+            self.assertEqual(events.filter(email_status='pending', notification__isnull=False).count(), 2)
+            self.assertEqual(queued.call_count, 4)
+            email.assert_not_called()
             self.assertEqual(len(mail.outbox), 1)
             self.assertIn('AHPRA support review', mail.outbox[0].subject)
             self.assertIn('Type: Non Practising', mail.outbox[0].body)
@@ -208,12 +226,12 @@ class AhpraAccessTests(TestCase):
                 apply_ahpra_result(repeat, result(repeat.pk, profession='Medicine'))
         self.assertEqual(ahpra_state(self.profile)['state'], 'rejected')
         self.assertEqual(ShiftSlotAssignment.objects.filter(pk__in=[public.pk, internal.pk]).count(), 2)
-        managers.assert_called_once()
-        self.assertEqual(managers.call_args.args[0], shift)
-        self.assertIn('booking stands for now', managers.call_args.kwargs['body'])
-        self.assertEqual(email.call_args.kwargs['recipient_list'], [owner.email])
-        worker_email.assert_called_once()
-        self.assertEqual(worker_email.call_args.kwargs['recipient_list'], [self.user.email])
+        managers.assert_not_called()
+        email.assert_not_called()
+        worker_email.assert_not_called()
+        events = self.credential_events('rejected', [owner.pk, self.user.pk])
+        self.assertIn(pharmacy.name, events.get(user=owner).notification.body)
+        self.assertIn('does not itself cancel or change a booking', events.get(user=owner).notification.body)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('AHPRA support review', mail.outbox[0].subject)
         self.assertIn(f'Shift {shift.pk}: ', mail.outbox[0].body)
@@ -243,14 +261,12 @@ class AhpraAccessTests(TestCase):
         self.assertIn('AHPRA support review', mail.outbox[0].subject)
         self.assertIn(f'User id: {self.user.pk}', mail.outbox[0].body)
         self.assertIn(f'Shift {shift.pk}: {slot.date} - {pharmacy.name}', mail.outbox[0].body)
-        worker_email.assert_called_once()
-        self.assertEqual(worker_email.call_args.kwargs['recipient_list'], [self.user.email])
-        self.assertIn('checking your AHPRA registration', worker_email.call_args.kwargs['context']['message'])
-        managers.assert_called_once()
-        self.assertEqual(managers.call_args.args[0], shift)
-        self.assertIn('booking stands for now', managers.call_args.kwargs['body'])
-        pharmacy_email.assert_called_once()
-        self.assertEqual(pharmacy_email.call_args.kwargs['recipient_list'], [owner.email])
+        worker_email.assert_not_called()
+        managers.assert_not_called()
+        pharmacy_email.assert_not_called()
+        events = self.credential_events('not_found', [owner.pk, self.user.pk])
+        self.assertIn('could not be confirmed', events.get(user=self.user).notification.body)
+        self.assertIn(pharmacy.name, events.get(user=owner).notification.body)
 
     def test_unreadable_after_confirmation_keeps_public_access_and_bookings(self):
         owner, pharmacy = make_owner_with_pharmacy()
@@ -453,7 +469,8 @@ class AhpraAccessTests(TestCase):
                                                      registration_number=NUMBER, reason='onboarding')
                     apply_ahpra_result(check, result(check.pk, name=f'{owner.first_name} {owner.last_name}',
                                                      registration_status='Suspended'))
-            self.assertEqual(notify.call_count, 1)
+            notify.assert_not_called()
+            self.credential_events('suspended', [owner.pk])
             self.assertEqual(len(mail.outbox), 1)
             close.assert_not_called()
 
@@ -594,18 +611,27 @@ class AhpraAccessTests(TestCase):
         with patch('notifications.services.notify_users') as notify, \
                 patch('shifts.cancellation.notify_shift_managers', return_value=[owner]) as managers, \
                 patch('users.task_dispatch.async_task') as email, \
-                patch('shifts.cancellation.async_task', new=email):
+                patch('shifts.cancellation.async_task', new=email), \
+                patch('notifications.alerts.queue_alert_email') as queued, \
+                patch('notifications.alerts.deliver_created_notification'):
             with self.captureOnCommitCallbacks(execute=True):
                 self.assertTrue(apply_ahpra_result(check, payload))
                 self.assertFalse(apply_ahpra_result(check, payload))
                 self.assertFalse(ShiftSlotAssignment.objects.filter(pk=future.pk).exists())
             self.assertFalse(ShiftSlotAssignment.objects.filter(pk=future.pk).exists())
             self.assertTrue(ShiftSlotAssignment.objects.filter(pk=past.pk).exists())
-            notify.assert_called_once()
-            managers.assert_called_once()
+            notify.assert_not_called()
+            managers.assert_not_called()
+            from notifications.models import AlertEvent
+            events = AlertEvent.objects.filter(event_key=f'assignment:{future.pk}:suspension-cancelled',
+                                               kind='suspension_cancellation_confirmed')
+            self.assertEqual(set(events.values_list('user_id', flat=True)), {owner.pk, self.user.pk})
+            self.assertEqual(events.filter(email_status='pending', notification__isnull=False).count(), 2)
+            self.assertEqual(queued.call_count, 4)
             messages = [call.kwargs for call in email.call_args_list
                         if call.args[0] == 'users.tasks.send_async_email']
-            self.assertEqual(len(messages), 2)  # worker + pharmacy
+            self.assertEqual(len(messages), 0)  # Catalogue owns both credential and booking deliveries.
+            self.credential_events('suspended', [owner.pk, self.user.pk])
             self.assertEqual(len(mail.outbox), 1)
             self.assertIn('AHPRA support review', mail.outbox[0].subject)
             self.assertIn(f'User id: {self.user.pk}', mail.outbox[0].body)
@@ -616,7 +642,9 @@ class AhpraAccessTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 repeat = check_fixture(self.profile)
                 apply_ahpra_result(repeat, result(repeat.pk, registration_status='Suspended'))
-            notify.assert_called_once()
+            notify.assert_not_called()
+            self.assertEqual(events.count(), 2)
+            self.assertEqual(queued.call_count, 4)
             self.assertEqual(len(mail.outbox), 1)
 
     def test_rollback_never_announces_suspension(self):
@@ -658,7 +686,7 @@ class AhpraAccessTests(TestCase):
         offer.refresh_from_db()
         self.assertEqual(offer.status, ShiftOffer.Status.DECLINED)
         self.assertEqual(cancelled, {'cancelled': [
-            {'id': shift.pk, 'date': slot.date.isoformat(), 'pharmacy': pharmacy.name}], 'retained': []})
+            {'id': shift.pk, 'date': slot.date.isoformat(), 'pharmacy': pharmacy.name, 'pharmacy_id': pharmacy.pk}], 'retained': []})
         self.assertEqual(cancel_upcoming_assignments(self.user), {'cancelled': [], 'retained': []})
 
     def test_retained_booking_is_reported_for_manual_action_without_manager_cancellation(self):
@@ -671,7 +699,7 @@ class AhpraAccessTests(TestCase):
         assignment.source_offer = offer
         assignment.save(update_fields=['source_offer'])
         LeaveRequest.objects.create(slot_assignment=assignment, user=self.user, leave_type='SICK')
-        expected = {'id': shift.pk, 'date': slot.date.isoformat(), 'pharmacy': pharmacy.name}
+        expected = {'id': shift.pk, 'date': slot.date.isoformat(), 'pharmacy': pharmacy.name, 'pharmacy_id': pharmacy.pk}
         with patch('shifts.cancellation.notify_shift_managers') as managers, \
                 patch('users.task_dispatch.async_task'), patch('notifications.services.notify_users'):
             with self.captureOnCommitCallbacks(execute=True):
@@ -702,7 +730,8 @@ class AhpraAccessTests(TestCase):
             with self.captureOnCommitCallbacks(execute=True):
                 admin.mark_rejected(request, AhpraCheck.objects.filter(pk=check.pk))
                 admin.mark_rejected(request, AhpraCheck.objects.filter(pk=check.pk))
-            announce.assert_called_once()
+            announce.assert_not_called()
+            self.credential_events('suspended', [self.user.pk])
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.verified)
         restored = self.finish(outcome='review', status='Registered')

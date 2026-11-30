@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
-import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon } from 'react-native-paper';
+import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon, Button, Dialog, Portal } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -9,11 +9,12 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as DocumentPicker from 'expo-document-picker';
 import {
     getRoomMessages,
+    getRoomDetail,
     fetchRoomMessagesByUrl,
     sendRoomMessageService,
     downloadChatAttachment,
     markRoomAsRead,
-    reactToMessageService,
+    chatDomain,
     updateMessageService,
     deleteMessageService,
     toggleRoomPinService,
@@ -28,6 +29,9 @@ import debounce from 'lodash.debounce';
 import { triggerUnreadBump } from '@/utils/pushNotifications';
 import { getActiveRoomId, setActiveRoomId } from '../chat/activeRoomState';
 import { displayNameFromUser } from '../chat/displayName';
+import ChatMuteControl from '../chat/ChatMuteControl';
+import ChatReportDialog from '../chat/ChatReportDialog';
+import { BlockContactDialog } from '../chat/ChatPrivacyControls';
 import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
 import { isNextPageForRoom, mergeOlderMessages, shouldAutoFollowMessage } from './messageHistory';
 
@@ -91,7 +95,7 @@ const upsertSortedMessage = (list: MessageDisplay[], incoming: MessageDisplay) =
     const existingIndex = list.findIndex((msg) => messageKey(msg) === key);
     if (existingIndex >= 0) {
         const next = [...list];
-        next[existingIndex] = { ...next[existingIndex], ...incoming };
+        next[existingIndex] = chatDomain.preserveNewerReactionSnapshot(next[existingIndex], { ...next[existingIndex], ...incoming });
         return next;
     }
 
@@ -137,11 +141,17 @@ export default function SharedMessageDetailScreen() {
     const [editingId, setEditingId] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
+    const [scanningScope, setScanningScope] = useState<string | null>(null);
     const sendBusyRef = useRef(false);
     const sendScopeRef = useRef(0);
     const [menuFor, setMenuFor] = useState<number | null>(null);
+    const [report, setReport] = useState<{ scope: string; target: chatDomain.ChatReportTarget } | null>(null);
+    const [block, setBlock] = useState<{ scope: string; userId: number } | null>(null);
+    const [customReaction, setCustomReaction] = useState<{ messageId: number; scope: string; text: string } | null>(null);
+    const pendingReactions = useRef(new Set<string>());
     const [snackbar, setSnackbar] = useState<string | null>(null);
     const [roomPinned, setRoomPinned] = useState<boolean>(false);
+    const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean;moderate:boolean;direct:boolean}|null>(null);
     const [typingUsernames, setTypingUsernames] = useState<string[]>([]);
     const typingSentRef = useRef(0);
     const [lastReadAt, setLastReadAt] = useState<string | null>(null);
@@ -166,11 +176,17 @@ export default function SharedMessageDetailScreen() {
     const validRoomId = Number.isSafeInteger(currentRoomId) && currentRoomId > 0;
     const currentComposerScope = `${user?.id ?? 'signed-out'}:${validRoomId ? currentRoomId : 'invalid'}`;
     const visibleNewMessage = composerScope === currentComposerScope ? newMessage : '';
+    const canWrite = writePermission?.scope === currentComposerScope && writePermission.allowed;
+    const canModerate = writePermission?.scope === currentComposerScope && writePermission.moderate;
     useEffect(() => {
         setNewMessage('');
         setComposerScope(currentComposerScope);
         setEditingId(null);
         setMenuFor(null);
+        setCustomReaction(null);
+        setReport(null);
+        setBlock(null);
+        setScanningScope(null);
         setRoomPinned(false);
         setTypingUsernames([]);
         setSnackbar(null);
@@ -186,8 +202,10 @@ export default function SharedMessageDetailScreen() {
             created_at: msg.created_at ?? new Date().toISOString(),
             attachment_url: msg.attachment_url ?? null,
             attachment_filename: msg.attachment_filename ?? null,
+            attachment_status: msg.attachment_status ?? null,
             is_deleted: msg.is_deleted,
             is_edited: msg.is_edited,
+            reaction_revision: msg.reaction_revision,
             reactions: msg.reactions ?? [],
             is_pinned: msg.is_pinned,
             is_me: user?.id != null ? senderUserId === user.id : false,
@@ -321,13 +339,14 @@ export default function SharedMessageDetailScreen() {
             return;
         }
         try {
-            const data = await getRoomMessages(roomId);
+            const [data, detail] = await Promise.all([getRoomMessages(roomId), getRoomDetail(roomId)]);
             if (generation !== roomGenerationRef.current || accountRef.current !== requestedAccountId) return;
             const rows = Array.isArray((data as any)?.results) ? (data as any).results
                 : Array.isArray(data) ? data : [];
             setMessages(current => mergeOlderMessages(current, rows.map((msg: any, idx: number) => mapMessage(msg, roomId, idx))));
             setMessagesRoomId(roomId);
             setMessagesAccountId(requestedAccountId);
+            setWritePermission({scope: `${requestedAccountId}:${roomId}`, allowed: detail.can_write === true, moderate: detail.can_moderate === true, direct: detail.type === 'DM'});
             const next = (data as any)?.next ?? null;
             setNextHistoryUrl(isNextPageForRoom(next, roomId) ? next : null);
             if ((data as any)?.my_last_read_at) setLastReadAt((data as any).my_last_read_at);
@@ -412,8 +431,10 @@ export default function SharedMessageDetailScreen() {
                 created_at: msg.created_at ?? new Date().toISOString(),
                 attachment_url: msg.attachment_url ?? null,
                 attachment_filename: msg.attachment_filename ?? null,
+                attachment_status: msg.attachment_status ?? null,
                 is_deleted: msg.is_deleted,
                 is_edited: msg.is_edited,
+                reaction_revision: msg.reaction_revision,
                 reactions: msg.reactions ?? [],
                 is_pinned: msg.is_pinned,
                 is_me: user?.id != null ? senderUserId === user.id : false,
@@ -439,7 +460,7 @@ export default function SharedMessageDetailScreen() {
             const messageId = payload.message_id;
             if (messageId) {
                 setMessages((prev) =>
-                    updateMessageById(prev, messageId, (m) => ({ ...m, reactions: payload.reactions ?? [] }))
+                    updateMessageById(prev, messageId, (m) => chatDomain.applyReactionSnapshot(m, payload))
                 );
             }
         } else if (payload.type === 'typing') {
@@ -462,7 +483,7 @@ export default function SharedMessageDetailScreen() {
 
     const sendMessage = async () => {
         const body = visibleNewMessage.trim();
-        if (!body || sendBusyRef.current) return;
+        if (!canWrite || !body || sendBusyRef.current) return;
         const roomId = parseRoomId();
         const sendingAccountId = user?.id ?? null;
         if (!roomId || sendingAccountId == null) return;
@@ -491,6 +512,7 @@ export default function SharedMessageDetailScreen() {
                 created_at: sentMessage.created_at ?? new Date().toISOString(),
                 attachment_url: sentMessage.attachment_url ?? null,
                 attachment_filename: sentMessage.attachment_filename ?? null,
+                attachment_status: sentMessage.attachment_status ?? null,
                 reactions: sentMessage.reactions ?? [],
                 is_me: true,
             };
@@ -508,7 +530,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const pickAttachment = async () => {
-        if (sendBusyRef.current) return;
+        if (!canWrite || sendBusyRef.current) return;
         const pickingAccountId = user?.id ?? null;
         const pickScope = sendScopeRef.current;
         const pickRoomId = parseRoomId();
@@ -530,6 +552,7 @@ export default function SharedMessageDetailScreen() {
 
         sendBusyRef.current = true;
         setSending(true);
+        setScanningScope(currentComposerScope);
         try {
             const form = new FormData();
             const body = visibleNewMessage.trim();
@@ -550,6 +573,7 @@ export default function SharedMessageDetailScreen() {
                 created_at: sent.created_at ?? new Date().toISOString(),
                 attachment_url: sent.attachment_url ?? null,
                 attachment_filename: sent.attachment_filename ?? null,
+                attachment_status: sent.attachment_status ?? null,
                 reactions: sent.reactions ?? [],
                 is_me: true,
             };
@@ -557,18 +581,19 @@ export default function SharedMessageDetailScreen() {
             shouldScrollRef.current = true;
             setNewMessage(''); // This was already correct, just ensuring it's not changed.
         } catch (err: any) {
-            if (stillCurrent()) setSnackbar(err?.message || 'Failed to send attachment');
+            if (stillCurrent()) setSnackbar(err?.message || 'Attachment not sent. Remove the file or retry when the security check is available.');
         } finally {
             if (stillCurrent()) {
                 sendBusyRef.current = false;
                 setSending(false);
+                setScanningScope(null);
             }
         }
     };
 
     const sendTyping = useCallback(async () => {
         const roomId = parseRoomId();
-        if (!roomId || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+        if (!canWrite || !roomId || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
         const now = Date.now();
         if (now - typingSentRef.current < 2000) return; // throttle
         typingSentRef.current = now;
@@ -577,7 +602,7 @@ export default function SharedMessageDetailScreen() {
         } catch {
             // ignore
         }
-    }, [parseRoomId]);
+    }, [parseRoomId, canWrite]);
 
     const debouncedTyping = useMemo(() => debounce(sendTyping, 300), [sendTyping]);
 
@@ -597,32 +622,35 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onReact = async (messageId: number, reaction: string) => {
+        if (!canWrite) return;
         const requestedRoomId = parseRoomId();
         const requestedAccountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
-        const stillCurrent = () => generation === roomGenerationRef.current && accountRef.current === requestedAccountId && parseRoomId() === requestedRoomId;
-        if (requestedAccountId == null || !validRoomId || messagesAccountId !== requestedAccountId || messagesRoomId !== requestedRoomId) return;
+        const sessionGeneration = getSessionGeneration();
+        const stillCurrent = () => generation === roomGenerationRef.current && accountRef.current === requestedAccountId && parseRoomId() === requestedRoomId && sessionGeneration === getSessionGeneration();
+        if (requestedAccountId == null || !validRoomId || messagesAccountId !== requestedAccountId || messagesRoomId !== requestedRoomId
+            || !messages.some(message => message.id === messageId && !message.is_deleted)) return;
+        const key = `${generation}:${messageId}`;
+        if (pendingReactions.current.has(key)) return;
+        pendingReactions.current.add(key);
+        const currentMessage = messages.find(message => message.id === messageId);
+        const desired = currentMessage?.reactions?.some(r => r.user_id === requestedAccountId && r.reaction === reaction) ? null : reaction;
         try {
-            // Wait for server confirmation rather than retaining an unverified optimistic
-            // reaction when the backend rejects the change.
-            await reactToMessageService(messageId, reaction);
+            const snapshot = await chatDomain.setMessageReaction(messageId, desired);
             if (!stillCurrent()) return;
             setMessages(prev => prev.map(message => {
-                if (message.id !== messageId) return message;
-                const reactions = message.reactions || [];
-                const mine = reactions.find(item => item.user_id === requestedAccountId);
-                const remaining = reactions.filter(item => item.user_id !== requestedAccountId);
-                return {
-                    ...message,
-                    reactions: mine?.reaction === reaction ? remaining : [...remaining, { user_id: requestedAccountId, reaction }],
-                };
+                if (!stillCurrent() || message.id !== messageId) return message;
+                return chatDomain.applyReactionSnapshot(message, snapshot);
             }));
         } catch (err: any) {
-            if (stillCurrent()) setSnackbar(err?.response?.data?.detail || 'Reaction failed');
+            if (stillCurrent()) setSnackbar(err?.response?.data?.detail || 'Use one emoji and try again.');
+        } finally {
+            pendingReactions.current.delete(key);
         }
     };
 
     const onDelete = async (messageId: number) => {
+        if (!canWrite) return;
         const roomId = parseRoomId();
         const accountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
@@ -639,6 +667,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onEditStart = (message: MessageDisplay) => {
+        if (!canWrite) return;
         if (messagesAccountId !== (user?.id ?? null) || messagesRoomId !== currentRoomId) return;
         setEditingId(message.id as number);
         setComposerScope(currentComposerScope);
@@ -728,6 +757,8 @@ const pinnedMessage = useMemo(() => {
 
     const renderMessage = ({ item }: { item: MessageDisplay; index: number }) => {
         const isMe = item.is_me;
+        const reportUserId = senderUserIdOf(item);
+        const mayReport = !isMe && !item.is_deleted && user?.id != null && reportUserId != null && reportUserId !== user.id;
         const senderName = senderNameOf(item);
         const senderPhoto = photoOf(resolveMessageIdentity(item));
         const attachmentAvailable = Number.isSafeInteger(item.id) && Number(item.id) > 0 &&
@@ -802,6 +833,8 @@ const pinnedMessage = useMemo(() => {
                             {item.is_edited ? ' (edited)' : ''}
                             </Text>
                         </View>
+                    {item.attachment_status === 'pending_review' && <Text accessibilityRole="text" style={styles.attachmentLabel}>Attachment awaiting security review.</Text>}
+                    {item.attachment_status === 'rejected' && <Text accessibilityRole="text" style={styles.attachmentLabel}>Attachment rejected by the security check.</Text>}
                     {item.attachment_url && !attachmentAvailable ? (
                         <Text accessibilityRole="alert" style={styles.attachmentLabel}>Attachment unavailable</Text>
                     ) : null}
@@ -831,30 +864,48 @@ const pinnedMessage = useMemo(() => {
                     </Surface>
                 </TouchableOpacity>
                 <Menu
-                    visible={menuFor === item.id}
+                    visible={(canWrite || mayReport) && !item.is_deleted && menuFor === item.id}
                     onDismiss={() => setMenuFor(null)}
                     anchor={<View style={{ width: 1, height: 1 }} />}
                 >
+                    {mayReport && reportUserId != null && <Menu.Item leadingIcon="block-helper" onPress={() => {
+                        setMenuFor(null);
+                        setBlock({ scope: currentComposerScope, userId: reportUserId });
+                    }} title="Block direct messages" />}
+                    {mayReport && <Menu.Item leadingIcon="flag-outline" onPress={() => {
+                        setMenuFor(null);
+                        setReport({ scope: currentComposerScope, target: { kind: 'message', messageId: Number(item.id) } });
+                    }} title="Report message" />}
+                    {mayReport && reportUserId != null && <Menu.Item leadingIcon="account-alert-outline" onPress={() => {
+                        setMenuFor(null);
+                        setReport({ scope: currentComposerScope, target: { kind: 'user', roomId: currentRoomId, userId: reportUserId } });
+                    }} title="Report participant" />}
+                    {canWrite && <>
                     {isMe ? <Menu.Item leadingIcon="pencil" onPress={() => onEditStart(item)} title="Edit" /> : null}
-                    {isMe ? <Menu.Item leadingIcon="delete" onPress={() => onDelete(item.id as number)} title="Delete" /> : null}
+                    {isMe || canModerate ? <Menu.Item leadingIcon="delete" onPress={() => onDelete(item.id as number)} title={isMe ? "Delete" : "Remove as administrator"} /> : null}
                     <Divider />
                     <View style={styles.reactionPicker}>
                         {REACTION_EMOJIS.map((emoji) => (
                             <TouchableOpacity
                                 key={emoji}
-                                onPress={() => onReact(item.id as number, emoji)}
+                                onPress={() => { setMenuFor(null); void onReact(item.id as number, emoji); }}
                                 style={styles.reactionOption}
                             >
                                 <Text style={styles.reactionEmoji}>{emoji}</Text>
                             </TouchableOpacity>
                         ))}
                     </View>
+                    <Menu.Item leadingIcon="emoticon-outline" onPress={() => {
+                        setMenuFor(null);
+                        setCustomReaction({ messageId: item.id as number, scope: currentComposerScope, text: '' });
+                    }} title="Choose any emoji" />
                     <Divider />
                     {viewerReaction(item) ? (
                         <Menu.Item leadingIcon="close" onPress={() => onReact(item.id as number, viewerReaction(item) as string)} title="Remove reaction" />
                     ) : null}
                     <Divider />
                     <Menu.Item leadingIcon={item.is_pinned ? 'pin-off' : 'pin'} onPress={() => onPinMessage(item.id as number)} title={item.is_pinned ? 'Unpin' : 'Pin'} />
+                    </>}
                 </Menu>
             </View>
         );
@@ -872,12 +923,16 @@ const pinnedMessage = useMemo(() => {
                 },
                 headerBackTitle: 'Messages',
                 headerRight: () => (
-                    <IconButton
-                        icon={roomPinned ? 'pin' : 'pin-outline'}
-                        onPress={onPinRoom}
-                        accessibilityLabel={roomPinned ? 'Unpin conversation' : 'Pin conversation'}
-                        accessibilityRole="button"
-                    />
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {validRoomId && messagesRoomId === currentRoomId && messagesAccountId === (user?.id ?? null) && user?.id != null
+                            ? <ChatMuteControl key={currentComposerScope} roomId={currentRoomId} /> : null}
+                        <IconButton
+                            icon={roomPinned ? 'pin' : 'pin-outline'}
+                            onPress={onPinRoom}
+                            accessibilityLabel={roomPinned ? 'Unpin conversation' : 'Pin conversation'}
+                            accessibilityRole="button"
+                        />
+                    </View>
                 ),
             }} />
 
@@ -966,7 +1021,8 @@ const pinnedMessage = useMemo(() => {
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
             >
-                <Surface style={styles.inputContainer} elevation={4}>
+                {!canWrite ? <Text accessibilityRole="text" style={{padding:16}}>{loading ? 'Checking chat access…' : 'This conversation is read-only. You can still view its history.'}</Text> : <Surface style={styles.inputContainer} elevation={4}>
+                    {scanningScope === currentComposerScope && <Text accessibilityLiveRegion="polite">Checking attachment for malware…</Text>}
                     <TextInput
                         mode="outlined"
                         placeholder={editingId ? 'Edit message...' : 'Type a message...'}
@@ -996,9 +1052,37 @@ const pinnedMessage = useMemo(() => {
                             />
                         }
                     />
-                </Surface>
+                </Surface>}
             </KeyboardAvoidingView>
 
+            {block?.scope === currentComposerScope && messagesAccountId === (user?.id ?? null) && messagesRoomId === currentRoomId && <BlockContactDialog key={currentComposerScope} roomId={currentRoomId} userId={block.userId} onClose={() => setBlock(null)} onBlocked={() => {
+                setBlock(null);
+                if (writePermission?.scope === currentComposerScope && writePermission.direct) {
+                    setMessages([]); setWritePermission(null); router.back();
+                } else setSnackbar('Direct messages blocked. Shared chats are unchanged.');
+            }} />}
+            {report?.scope === currentComposerScope && messagesAccountId === (user?.id ?? null) && messagesRoomId === currentRoomId && <ChatReportDialog key={currentComposerScope + ':' + report.target.kind} target={report.target} onClose={() => setReport(null)} />}
+            <Portal>
+                <Dialog visible={canWrite && customReaction?.scope === currentComposerScope &&
+                    messages.some(m => m.id === customReaction.messageId && !m.is_deleted)}
+                    onDismiss={() => setCustomReaction(null)}>
+                    <Dialog.Title>Choose any emoji</Dialog.Title>
+                    <Dialog.Content>
+                        <Text>Use your emoji keyboard or paste one emoji.</Text>
+                        <TextInput mode="outlined" label="Emoji" value={customReaction?.scope === currentComposerScope ? customReaction.text : ''}
+                            onChangeText={text => setCustomReaction(current => current ? { ...current, text } : null)}
+                            maxLength={64} autoCorrect={false} autoCapitalize="none" />
+                    </Dialog.Content>
+                    <Dialog.Actions>
+                        <Button onPress={() => setCustomReaction(null)}>Cancel</Button>
+                        <Button disabled={!customReaction?.text.trim()} onPress={() => {
+                            if (!canWrite || customReaction?.scope !== currentComposerScope || !customReaction.text.trim()) return;
+                            void onReact(customReaction.messageId, customReaction.text.trim());
+                            setCustomReaction(null);
+                        }}>React</Button>
+                    </Dialog.Actions>
+                </Dialog>
+            </Portal>
             <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3000}>
                 {snackbar}
             </Snackbar>

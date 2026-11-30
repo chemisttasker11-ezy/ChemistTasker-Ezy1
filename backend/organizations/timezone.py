@@ -31,6 +31,11 @@ def get_pharmacy_timezone(pharmacy) -> ZoneInfo:
     )
 
 
+def get_location_timezone(*, timezone_name=None, postcode=None, state=None) -> ZoneInfo:
+    """Resolve public location wall times with the same rules as store locations."""
+    return _resolve_timezone(timezone_name, postcode, state)
+
+
 def get_booking_timezone(pharmacy, terms) -> ZoneInfo:
     site = (terms or {}).get("booking_site")
     if site:

@@ -260,6 +260,12 @@ class WorkforceLeaveRequest(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
     note = models.TextField(blank=True)
     manager_note = models.TextField(blank=True)
+    # Explicit manager choices captured against the exact affected roster occurrences.
+    # This never replaces the original assignments, attendance or payroll records.
+    staffing_decisions = models.JSONField(default=list, blank=True)
+    # Versioned employee classification captured once at approval. Empty means
+    # historical/undecided, never an entitlement inferred from today's membership.
+    pay_treatment_snapshot = models.JSONField(default=dict, blank=True, editable=False)
     decided_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -299,6 +305,14 @@ class WorkforceLeaveRequest(models.Model):
             raise ValidationError("Leave roster assignment does not belong to the selected pharmacy.")
         if not self.membership_id and not self.slot_assignment_id:
             raise ValidationError("Leave requires either a pharmacy membership or a roster assignment.")
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get('update_fields')
+        if self.pk and (fields is None or 'pay_treatment_snapshot' in fields):
+            previous = type(self).objects.filter(pk=self.pk).values_list('pay_treatment_snapshot', flat=True).first()
+            if previous and previous != self.pay_treatment_snapshot:
+                raise ValidationError('Approved leave pay classification is frozen history.')
+        return super().save(*args, **kwargs)
 
 
 class TimesheetPeriod(models.Model):
@@ -515,6 +529,10 @@ class TimesheetCorrectionRequest(models.Model):
     )
     kind = models.CharField(max_length=24, choices=Kind.choices, default=Kind.GENERAL)
     body = models.TextField()
+    request_key = models.UUIDField(null=True, blank=True)
+    request_fingerprint = models.CharField(max_length=64, blank=True)
+    context = models.JSONField(default=dict)
+    context_fingerprint = models.CharField(max_length=64, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
     manager_response = models.TextField(blank=True)
     decided_by = models.ForeignKey(
@@ -527,6 +545,9 @@ class TimesheetCorrectionRequest(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         indexes = [models.Index(fields=["timesheet", "status", "created_at"])]
+        constraints = [models.UniqueConstraint(
+            fields=["requested_by", "request_key"], name="wf_correction_request_key_unique",
+        )]
 
 
 class TimesheetApproval(models.Model):
@@ -805,3 +826,6 @@ class RosterActionAudit(models.Model):
 
     def __str__(self):
         return f"[{self.action_type}] at {self.pharmacy.name} by {self.performed_by} at {self.created_at}"
+
+
+from .cover_models import RosterCoverVacancy  # noqa: E402,F401

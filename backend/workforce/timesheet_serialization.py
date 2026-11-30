@@ -34,6 +34,7 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
     effective = effective_open_checks(revision) if revision else []
     effective_blockers = sum(1 for check in effective if check.severity == TimesheetCheck.Severity.BLOCKER)
     effective_warnings = sum(1 for check in effective if check.severity == TimesheetCheck.Severity.WARNING)
+    totals = (revision.snapshot.get("totals") or {}) if revision else {}
     data = {
         "id": timesheet.pk,
         "period_id": timesheet.period_id,
@@ -44,6 +45,12 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
         "revision_number": revision.revision_number if revision else None,
         "rostered_minutes": timesheet.rostered_minutes,
         "planned_break_minutes": timesheet.planned_break_minutes,
+        "planned_paid_break_minutes": totals.get("planned_paid_break_minutes", 0),
+        "planned_unpaid_break_minutes": totals.get("planned_unpaid_break_minutes", timesheet.planned_break_minutes),
+        "planned_total_break_minutes": totals.get("planned_total_break_minutes", timesheet.planned_break_minutes),
+        "actual_work_minutes": totals.get("actual_work_minutes", timesheet.worked_minutes),
+        "recorded_paid_break_minutes": totals.get("recorded_paid_break_minutes", 0),
+        "recorded_unpaid_break_minutes": totals.get("recorded_unpaid_break_minutes", 0),
         "contracted_minutes": timesheet.contracted_minutes,
         "worked_minutes": timesheet.worked_minutes,
         "approved_leave_minutes": timesheet.approved_leave_minutes,

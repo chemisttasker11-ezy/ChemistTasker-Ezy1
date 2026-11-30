@@ -1,0 +1,46 @@
+Running 1 test using 1 worker
+
+(node:52) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › frontend-ratings.spec.mjs:64:1 › invalid pharmacy scope never requests feedback (9.0s)
+
+
+  1) [chromium] › frontend-ratings.spec.mjs:64:1 › invalid pharmacy scope never requests feedback ──
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Choose a valid pharmacy rating inbox.')
+    Expected: visible
+    Timeout: 8000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Choose a valid pharmacy rating inbox.') with timeout 8000ms
+      - waiting for getByText('Choose a valid pharmacy rating inbox.')
+
+
+      69 |   for (const query of ['pharmacy_id=0', 'pharmacy_id=01', 'pharmacy_id=1&pharmacy_id=2', 'pharmacy_id=9007199254740992']) {
+      70 |     await page.goto('/dashboard/ratings?' + query);
+    > 71 |     await expect(page.getByText('Choose a valid pharmacy rating inbox.')).toBeVisible();
+         |                                                                           ^
+      72 |   }
+      73 |   expect(calls).toEqual([]);
+      74 | });
+        at /workspace/scratch/c35bd99709d5/browser-lane/frontend_web/e2e/frontend-ratings.spec.mjs:71:75
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/test-results/frontend-ratings-invalid-p-98612-ope-never-requests-feedback-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/test-results/frontend-ratings-invalid-p-98612-ope-never-requests-feedback-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/test-results/frontend-ratings-invalid-p-98612-ope-never-requests-feedback-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/test-results/frontend-ratings-invalid-p-98612-ope-never-requests-feedback-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [chromium] › frontend-ratings.spec.mjs:64:1 › invalid pharmacy scope never requests feedback ───

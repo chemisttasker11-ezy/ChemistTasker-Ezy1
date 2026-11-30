@@ -1,7 +1,7 @@
 from datetime import datetime, time, timedelta
 from importlib import import_module
 from queue import Queue
-from threading import Barrier, Thread
+from threading import Barrier, Thread, local
 from unittest import skipUnless
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -192,7 +192,10 @@ class TimesheetProjectionTests(TestCase):
         leave = create_leave(self.worker, {
             "slot_assignment": self.assignment.pk, "leave_type": "ANNUAL",
         })
-        decide_leave(self.owner, leave.pk, "APPROVED")
+        from workforce.leave_staffing import staffing_preview
+        choices = [{"assignment_id": row["assignment_id"], "start_at": row["start_at"],
+                    "end_at": row["end_at"], "action": "KEEP"} for row in staffing_preview(leave)]
+        decide_leave(self.owner, leave.pk, "APPROVED", staffing_decisions=choices)
         errors, _warnings = worker_issues(
             self.pharmacy, self.worker, self.work_date,
             time(8, 0), time(16, 0), "PHARMACIST",
@@ -523,15 +526,25 @@ class LeaveOverlapApprovalPostgresTests(LeaveOverlapFixture, TransactionTestCase
     def test_concurrent_overlapping_approvals_approve_one(self):
         # B60: each approval locks only its own row; both must not pass the overlap check.
         barrier = Barrier(2)
+        permission_phase = local()
         results = Queue()
+        from workforce.leave_service import can_manage_pharmacy as real_can_manage_pharmacy
+
+        def synchronize_permission(*args, **kwargs):
+            allowed = real_can_manage_pharmacy(*args, **kwargs)
+            # Synchronize the two initial scope checks only. The winning
+            # approval now rechecks current scope after its worker/terms waits;
+            # waiting at the same barrier there would manufacture a deadlock.
+            if not getattr(permission_phase, 'initial_checked', False):
+                permission_phase.initial_checked = True
+                barrier.wait(timeout=10)
+            return allowed
 
         def approve(leave_id):
             close_old_connections()
             try:
                 manager = get_user_model().objects.get(pk=self.owner.pk)
-                with patch("workforce.leave_service.can_manage_pharmacy",
-                           side_effect=lambda *args: barrier.wait(timeout=10) is not None):
-                    decide_leave(manager, leave_id, "APPROVED")
+                decide_leave(manager, leave_id, "APPROVED")
                 results.put("approved")
             except ValidationError:
                 results.put("refused")
@@ -541,9 +554,18 @@ class LeaveOverlapApprovalPostgresTests(LeaveOverlapFixture, TransactionTestCase
                 connection.close()
 
         threads = [Thread(target=approve, args=(pk,), daemon=True) for pk in (self.first.pk, self.second.pk)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(timeout=30)
+        # A single patch encloses both threads. Thread-local patch contexts on
+        # the same module attribute can restore one another's mocks and leak
+        # the barrier into subsequent PostgreSQL tests.
+        with patch("workforce.leave_service.can_manage_pharmacy",
+                   side_effect=synchronize_permission) as permission_check:
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=30)
+            self.assertFalse(any(thread.is_alive() for thread in threads))
+            self.assertEqual(permission_check.call_count, 3)  # two initial checks + winning post-lock check
+        self.assertIs(import_module("workforce.leave_service").can_manage_pharmacy,
+                      real_can_manage_pharmacy)
         self.assertEqual(sorted(results.get(timeout=2) for _ in threads), ["approved", "refused"])
         self.assertEqual(WorkforceLeaveRequest.objects.filter(user=self.worker, status="APPROVED").count(), 1)

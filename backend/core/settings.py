@@ -227,7 +227,7 @@ CELERY_TASK_TRACK_STARTED = env.bool("CELERY_TASK_TRACK_STARTED", default=True)
 CELERY_TASK_SERIALIZER = env("CELERY_TASK_SERIALIZER", default="json")
 CELERY_RESULT_SERIALIZER = env("CELERY_RESULT_SERIALIZER", default="json")
 CELERY_ACCEPT_CONTENT = _clean_env_list("CELERY_ACCEPT_CONTENT", default=["json"])
-CELERY_IMPORTS = ("team_calendar.tasks", "marketplace.tasks", "ethical_marketplace.tasks", "workforce.tasks")
+CELERY_IMPORTS = ("team_calendar.tasks", "marketplace.tasks", "ethical_marketplace.tasks", "workforce.tasks", "pharmacy_hub.tasks")
 EMAIL_TASK_RATE_LIMIT = env("EMAIL_TASK_RATE_LIMIT", default="30/m")
 
 # Marketplace capabilities are independently reversible. Public reads are safe to
@@ -248,7 +248,7 @@ VERIFICATION_EXTRA_REQUIREMENTS = [
 _verification_grace = env("VERIFICATION_GRACE_UNTIL", default="")
 VERIFICATION_GRACE_UNTIL = date.fromisoformat(_verification_grace) if _verification_grace else None
 
-ETHICAL_ACCESS_APPLICATIONS_ENABLED = env.bool("ETHICAL_ACCESS_APPLICATIONS_ENABLED", default=True)
+ETHICAL_ACCESS_APPLICATIONS_ENABLED = env.bool("ETHICAL_ACCESS_APPLICATIONS_ENABLED", default=False)
 ETHICAL_PRIVATE_READ_ENABLED = env.bool("ETHICAL_PRIVATE_READ_ENABLED", default=False)
 ETHICAL_INVENTORY_ENABLED = env.bool("ETHICAL_INVENTORY_ENABLED", default=False)
 ETHICAL_NEW_TRANSFERS_ENABLED = env.bool("ETHICAL_NEW_TRANSFERS_ENABLED", default=False)
@@ -256,11 +256,17 @@ ETHICAL_ESCALATION_ENABLED = env.bool("ETHICAL_ESCALATION_ENABLED", default=Fals
 ETHICAL_S8_ENABLED = env.bool("ETHICAL_S8_ENABLED", default=False)
 CELERY_TASK_ROUTES = {
     "users.tasks.send_email_task": {"queue": "email"},
+    "pharmacy_hub.tasks.deliver_tag_email": {"queue": "email"},
     "invoicing.tasks.deliver_invoice_email": {"queue": "email"},
+    "worker_finance.tasks.send_due_invoice_reminders": {"queue": "email"},
     "client_profile.tasks.run_all_verifications": {"queue": "default"},
     "client_profile.tasks.final_evaluation": {"queue": "default"},
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
+    "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
+    "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},
+    "workforce.tasks.send_award_update_notices": {"queue": "notifications"},
+    "shifts.tasks.deliver_pending_agreements": {"queue": "email"},
     "client_profile.tasks.run_referee_reminder": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_submitted": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_approved": {"queue": "notifications"},
@@ -270,9 +276,46 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'optional-availability-review-reminders': {
+        'task': 'talent.tasks.send_due_availability_reviews',
+        'schedule': 3600.0,
+        'options': {'queue': 'notifications'},
+    },
+    'completed-shift-manager-reviews': {
+        'task': 'ratings.tasks.send_due_completion_reviews',
+        'schedule': 300.0,
+        'options': {'queue': 'notifications'},
+    },
+    'deliver-pending-booking-agreements': {
+        'task': 'shifts.tasks.deliver_pending_agreements',
+        'schedule': 60.0,
+        'options': {'queue': 'email'},
+    },
+    'retry-subscription-cancellations': {
+        'task': 'billing.tasks.retry_subscription_cancellations',
+        'schedule': 300.0,
+    },
+    'expire-subscription-renewal-grace': {
+        'task': 'billing.tasks.expire_subscription_grace',
+        'schedule': 3600.0,
+    },
+    'invoice-four-day-reminders': {
+        'task': 'worker_finance.tasks.send_due_invoice_reminders',
+        'schedule': 3600.0,
+        'options': {'queue': 'email'},
+    },
+    'retry-chat-attachment-deletions': {
+        'task': 'chat.tasks.retry_attachment_deletions',
+        'schedule': 300.0,
+    },
     'retry-recorded-gov-id-deletions': {
         'task': 'onboarding.tasks.retry_gov_id_deletions',
         'schedule': crontab(minute='*/15'),
+    },
+    'recover-marketplace-notifications': {
+        'task': 'marketplace.tasks.recover_marketplace_notifications',
+        'schedule': 60.0,
+        'options': {'queue': 'notifications'},
     },
     'deliver-pending-alert-emails': {
         'task': 'notifications.tasks.deliver_pending_alert_emails',
@@ -282,6 +325,20 @@ CELERY_BEAT_SCHEDULE = {
     'expire-shift-payment-reservations': {
         'task': 'billing.tasks.expire_payment_reservations',
         'schedule': 60.0,
+    },
+    'talent-reminders-daily': {
+        'task': 'talent.tasks.send_due_talent_reminders',
+        'schedule': crontab(hour=9, minute=0),
+    },
+    'employment-expiry-reminders-daily': {
+        'task': 'workforce.tasks.send_due_employment_expiry_reminders',
+        'schedule': crontab(hour=21, minute=0),
+        'options': {'queue': 'notifications'},
+    },
+    'award-source-update-notices-hourly': {
+        'task': 'workforce.tasks.send_award_update_notices',
+        'schedule': 3600.0,
+        'options': {'queue': 'notifications'},
     },
     'cleanup-pitch-receipts-daily': {
         'task': 'talent.tasks.cleanup_expired_pitch_receipts',
@@ -312,6 +369,16 @@ CELERY_BEAT_SCHEDULE = {
     },
     "booking-reminders-every-five-minutes": {
         "task": "shifts.tasks.send_due_booking_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "unfilled-shift-reminders-every-five-minutes": {
+        "task": "shifts.tasks.send_due_unfilled_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "recover-clashing-intents-every-five-minutes": {
+        "task": "shifts.tasks.recover_clashing_intents",
         "schedule": 300.0,
         "options": {"queue": "notifications"},
     },
@@ -563,6 +630,13 @@ CSRF_COOKIE_SAMESITE = env("CSRF_COOKIE_SAMESITE", default="Lax")
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+# Chat file release is fail-closed unless the trusted scanner and private storage are configured.
+CHAT_CLAMD_HOST = env('CHAT_CLAMD_HOST', default='').strip()
+CHAT_CLAMD_PORT = env.int('CHAT_CLAMD_PORT', default=3310)
+CHAT_CLAMD_UNIX_SOCKET = env('CHAT_CLAMD_UNIX_SOCKET', default='').strip()
+CHAT_SCAN_TIMEOUT_SECONDS = env.int('CHAT_SCAN_TIMEOUT_SECONDS', default=20)
+CHAT_PRIVATE_MEDIA_ROOT = env('CHAT_PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_chat_files'))
+CHAT_PRIVATE_AZURE_CONTAINER = env('CHAT_PRIVATE_AZURE_CONTAINER', default='').strip()
 
 _azure_storage_required = [
     env("AZURE_ACCOUNT_NAME", default="").strip(),
@@ -700,6 +774,7 @@ MOBILE_IOS_STORE_URL = env(
 STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY', default='')
 # New live collection is enabled per accepted capability; test-mode staging stays usable.
 BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED = env.bool("BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED", default=False)
+BILLING_PLATFORM_INVOICE_CONFIG = env.json("BILLING_PLATFORM_INVOICE_CONFIG", default={})
 BILLING_LIVE_SHIFT_PENALTY_ENABLED = env.bool("BILLING_LIVE_SHIFT_PENALTY_ENABLED", default=False)
 STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='')
 

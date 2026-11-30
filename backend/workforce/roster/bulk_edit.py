@@ -119,6 +119,7 @@ def bulk_edit_roster_period(roster_period, operations, user):
                     date=shift_date,
                     roster_period=roster_period,
                     planned_break_minutes=op.get("planned_break_minutes", 0),
+                    planned_breaks=op.get("planned_breaks", []),
                     start_time=st,
                     end_time=et,
                 )
@@ -247,7 +248,10 @@ def bulk_edit_roster_period(roster_period, operations, user):
                 slot.end_time = et
                 if "planned_break_minutes" in op:
                     slot.planned_break_minutes = op["planned_break_minutes"]
-                slot.save(update_fields=["start_time", "end_time", "planned_break_minutes"])
+                if "planned_breaks" in op:
+                    slot.planned_breaks = op["planned_breaks"]
+                slot.save(update_fields=["start_time", "end_time"] +
+                    [field for field in ("planned_break_minutes", "planned_breaks") if field in op])
                 changed_slots.add(slot.pk)
                 summary["updated"] += 1
 

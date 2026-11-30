@@ -196,9 +196,23 @@ class TaskIdentityContractTests(SimpleTestCase):
         beat = celery_app().conf.beat_schedule
         expected = {
             **LEGACY_BEAT,
+            "optional-availability-review-reminders": ("talent.tasks.send_due_availability_reviews", {"queue": "notifications"}),
+            "completed-shift-manager-reviews": ("ratings.tasks.send_due_completion_reviews", {"queue": "notifications"}),
+            "unfilled-shift-reminders-every-five-minutes": ("shifts.tasks.send_due_unfilled_reminders", {"queue": "notifications"}),
+            "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
+            "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
+            "employment-expiry-reminders-daily": ("workforce.tasks.send_due_employment_expiry_reminders", {"queue": "notifications"}),
+            "award-source-update-notices-hourly": ("workforce.tasks.send_award_update_notices", {"queue": "notifications"}),
             "expire-shift-payment-reservations": ("billing.tasks.expire_payment_reservations", {}),
             "deliver-pending-alert-emails": ("notifications.tasks.deliver_pending_alert_emails", {"queue": "notifications"}),
+            "recover-marketplace-notifications": ("marketplace.tasks.recover_marketplace_notifications", {"queue": "notifications"}),
+            "retry-subscription-cancellations": ("billing.tasks.retry_subscription_cancellations", {}),
+            "expire-subscription-renewal-grace": ("billing.tasks.expire_subscription_grace", {}),
+            "invoice-four-day-reminders": ("worker_finance.tasks.send_due_invoice_reminders", {"queue": "email"}),
+            "retry-chat-attachment-deletions": ("chat.tasks.retry_attachment_deletions", {}),
+            "deliver-pending-booking-agreements": ("shifts.tasks.deliver_pending_agreements", {"queue": "email"}),
+            "recover-clashing-intents-every-five-minutes": ("shifts.tasks.recover_clashing_intents", {"queue": "notifications"}),
         }
         self.assertEqual(
             {key: (entry["task"], entry.get("options", {})) for key, entry in beat.items()},
@@ -208,11 +222,29 @@ class TaskIdentityContractTests(SimpleTestCase):
             beat["cleanup-pitch-receipts-daily"]["schedule"],
             crontab(hour=2, minute=30),
         )
+        self.assertEqual(beat["talent-reminders-daily"]["schedule"], crontab(hour=9, minute=0))
+        self.assertEqual(beat["employment-expiry-reminders-daily"]["schedule"], crontab(hour=21, minute=0))
+        self.assertIn("workforce.tasks.send_due_employment_expiry_reminders", celery_app().tasks)
+        self.assertIn("workforce.tasks.send_award_update_notices", celery_app().tasks)
+        self.assertEqual(beat['award-source-update-notices-hourly']['schedule'], 3600.0)
+        self.assertIn("talent.tasks.send_due_talent_reminders", celery_app().tasks)
+        self.assertEqual(beat["retry-recorded-gov-id-deletions"]["schedule"], crontab(minute="*/15"))
+        self.assertIn("onboarding.tasks.retry_gov_id_deletions", celery_app().tasks)
         self.assertEqual(beat["expire-shift-payment-reservations"]["schedule"], 60.0)
         self.assertIn("billing.tasks.expire_payment_reservations", celery_app().tasks)
         self.assertEqual(beat["booking-reminders-every-five-minutes"]["schedule"], 300.0)
         self.assertIn("shifts.tasks.send_due_booking_reminders", celery_app().tasks)
         self.assertNotIn("shift-reminders-hourly", beat)
+        for key, seconds in {
+            "recover-marketplace-notifications": 60.0,
+            "retry-subscription-cancellations": 300.0,
+            "expire-subscription-renewal-grace": 3600.0,
+            "invoice-four-day-reminders": 3600.0,
+            "retry-chat-attachment-deletions": 300.0,
+            "deliver-pending-booking-agreements": 60.0,
+        }.items():
+            self.assertEqual(beat[key]["schedule"], seconds)
+            self.assertIn(beat[key]["task"], celery_app().tasks)
 
     @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
     def test_string_dispatch_resolves_every_legacy_name(self):

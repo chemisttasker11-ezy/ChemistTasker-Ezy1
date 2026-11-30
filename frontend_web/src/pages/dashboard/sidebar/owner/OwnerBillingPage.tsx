@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
     Alert,
     Box,
@@ -10,13 +10,15 @@ import {
     Typography,
 } from '@mui/material';
 import { ArrowLeft, Check, CreditCard, Minus, Plus, ReceiptText, RefreshCw, Users } from 'lucide-react';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats } from '@chemisttasker/shared-core';
+import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
+import { getSessionGeneration } from '../../../../../landing_next/shared/browser-session';
 import { useToast } from '../../../../contexts/ToastContext';
 import { useSearchParams } from 'react-router-dom';
 import PageHeader from '../../../../components/ui/PageHeader';
 import IconTile from '../../../../components/ui/IconTile';
 import DashboardContentState from '../../../../components/dashboard/DashboardContentState';
 import { Pill } from '../../../../components/ui/Pill';
+import SubscriptionCancellationDialog from './SubscriptionCancellationDialog';
 
 type SubscriptionState = {
     exists: boolean;
@@ -28,6 +30,8 @@ type SubscriptionState = {
     stripeSubscriptionId: string | null;
     currentPeriodEnd: string | null;
     accountName?: string;
+    renewalPayments?: BillingSubscriptionSnapshot['renewalPayments'];
+    cancellation?: BillingSubscriptionSnapshot['cancellation'];
 };
 
 type View = 'plans' | 'subscribe' | 'manage';
@@ -82,7 +86,7 @@ const defaultSubscription: SubscriptionState = {
     accountName: '',
 };
 
-export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: () => void; totalPharmacies: number }) {
+export default function OwnerBillingPage({ onBack, totalPharmacies, pharmacyId }: { onBack: () => void; totalPharmacies: number; pharmacyId?: number }) {
     const { showToast } = useToast();
     const [searchParams] = useSearchParams();
 
@@ -95,13 +99,22 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
     const [loadingSubscription, setLoadingSubscription] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
     const [loadedOnce, setLoadedOnce] = useState(false);
+    const [cancellationScope, setCancellationScope] = useState<SubscriptionCancellationScope | null>(null);
     const seatsOnlyMode = searchParams.get('mode') === 'seats';
+    const loadGeneration = useRef(0);
+    const accountGeneration = useRef(getSessionGeneration());
+    useEffect(() => () => { loadGeneration.current++; }, []);
 
     const loadSubscription = async () => {
+        const request = ++loadGeneration.current;
+        const session = getSessionGeneration();
+        const current = () => request === loadGeneration.current && session === getSessionGeneration();
         setLoadingSubscription(true);
         setLoadFailed(false);
         try {
-            const res = await getCurrentSubscription();
+            const res = await getCurrentSubscription(pharmacyId);
+            if (!current()) return;
+            accountGeneration.current = session;
             const normalized: SubscriptionState = {
                 exists: !!res.exists,
                 active: !!res.active,
@@ -112,6 +125,8 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                 stripeSubscriptionId: res.stripeSubscriptionId ?? null,
                 currentPeriodEnd: res.currentPeriodEnd ?? null,
                 accountName: res.accountName ?? '',
+                renewalPayments: res.renewalPayments,
+                cancellation: res.cancellation,
             };
             setSubscription(normalized);
             setLoadedOnce(true);
@@ -123,9 +138,9 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                 setView(normalized.active ? 'manage' : 'plans');
             }
         } catch {
-            setLoadFailed(true);
+            if (current()) setLoadFailed(true);
         } finally {
-            setLoadingSubscription(false);
+            if (current()) setLoadingSubscription(false);
         }
     };
 
@@ -142,16 +157,20 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
         } else if (checkout === 'seat_cancel') {
             showToast('Extra seat checkout was cancelled.', 'warning');
         }
-    }, []);
+    }, [pharmacyId]);
 
     const handleSubscribe = async () => {
+        if (accountGeneration.current !== getSessionGeneration()) return;
+        const request = loadGeneration.current, session = getSessionGeneration();
+        const current = () => request === loadGeneration.current && session === getSessionGeneration();
         setLoading(true);
         try {
             const res: any = await createSubscriptionCheckout({
                 staffCount: 5,
                 paymentMethod,
+                ...(pharmacyId ? { pharmacyId } : {}),
             });
-
+            if (!current()) return;
             if (res.url) {
                 window.location.href = res.url;
                 return;
@@ -165,13 +184,17 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
 
             showToast('Unexpected response from server.', 'error');
         } catch (err: any) {
-            showToast(err?.message || 'Failed to initialize subscription.', 'error');
+            if (current()) showToast(err?.message || 'Failed to initialize subscription.', 'error');
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     };
 
     const handleSeatUpdate = async () => {
+        if (accountGeneration.current !== getSessionGeneration()) return;
+        if (seatChangesPaused) return;
+        const request = loadGeneration.current, session = getSessionGeneration();
+        const current = () => request === loadGeneration.current && session === getSessionGeneration();
         const desiredStaffCount = 5 + Math.max(targetExtraSeats, 0);
         if (desiredStaffCount < 5) {
             showToast('Minimum staff count is 5.', 'warning');
@@ -184,16 +207,17 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
 
         setLoading(true);
         try {
-            const res = await updateSubscriptionSeats({ staffCount: desiredStaffCount });
+            const res = await updateSubscriptionSeats({ staffCount: desiredStaffCount, ...(pharmacyId ? { pharmacyId } : {}) });
+            if (!current()) return;
             if (res.url) {
                 window.location.href = res.url;
                 return;
             }
             showToast(res.message || 'Redirecting to Stripe checkout.', 'success');
         } catch (err: any) {
-            showToast(err?.message || 'Failed to update subscription seats.', 'error');
+            if (current()) showToast(err?.message || 'Failed to update subscription seats.', 'error');
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     };
 
@@ -207,9 +231,32 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
         ? new Date(subscription.currentPeriodEnd).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
         : null;
     const seatsChanged = targetExtraSeats !== subscription.extraSeatCount;
+    const seatChangesPaused = Object.values(subscription.cancellation ?? {}).some(details => details?.scheduled || details?.pendingRequestKey);
     const backButton = (onClick: () => void, label: string) => (
         <Button variant="outlined" onClick={onClick} startIcon={<ArrowLeft size={16} />} sx={{ minHeight: 40 }}>{label}</Button>
     );
+    const renewalWarnings = subscription.renewalPayments?.map(payment => <Alert key={payment.component} severity="warning" sx={{ mb: 2 }}>
+        {payment.component === 'extra_seats' ? 'Extra-seat' : 'Subscription'} renewal payment is overdue.
+        {' '}The seven-day grace deadline is {new Date(payment.graceUntil).toLocaleString()}. Affected benefits end at that time if payment remains unpaid.
+        {payment.paymentUrl && <Button sx={{ display: 'block', mt: 1 }} onClick={() => {
+            if (accountGeneration.current === getSessionGeneration()) window.location.assign(payment.paymentUrl!);
+        }}>Pay renewal on the website</Button>}
+    </Alert>);
+    const cancellationControls = subscription.cancellation && <Box sx={{ mb: 2 }}>
+        {Object.entries(subscription.cancellation).map(([component, details]) => details?.scheduled && <Alert key={component} severity="info" sx={{ mb: 1 }}>
+            {component === 'base' ? 'Base subscription' : 'Extra seats'} renewal cancellation is scheduled{details.endsAt ? ` for ${new Date(details.endsAt).toLocaleString()}` : ''}.
+        </Alert>)}
+        <Stack direction="row" gap={1} flexWrap="wrap">
+            {subscription.cancellation.base && (!subscription.cancellation.base.scheduled || subscription.cancellation.base.pendingRequestKey) && <Button color="error" variant="outlined" onClick={() => {
+                if (accountGeneration.current === getSessionGeneration()) setCancellationScope('subscription');
+            }}>Cancel subscription at renewal</Button>}
+            {subscription.cancellation.extra_seats && (!subscription.cancellation.extra_seats.scheduled || subscription.cancellation.extra_seats.pendingRequestKey) && <Button color="error" onClick={() => {
+                if (accountGeneration.current === getSessionGeneration()) setCancellationScope('extra_seats');
+            }}>Cancel extra seats at renewal</Button>}
+        </Stack>
+        {cancellationScope && <SubscriptionCancellationDialog key={`${pharmacyId ?? 'owner'}:${cancellationScope}`} scope={cancellationScope} pharmacyId={pharmacyId}
+            onClose={() => setCancellationScope(null)} onComplete={message => { showToast(message, 'success'); void loadSubscription(); }} />}
+    </Box>;
 
     if (loadingSubscription && !loadedOnce) {
         return (
@@ -245,6 +292,8 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                     actions={backButton(onBack, 'Back to overview')}
                 />
 
+                {renewalWarnings}
+                {cancellationControls}
                 {pendingActivation && (
                     <Alert
                         severity="warning"
@@ -261,11 +310,11 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                             <Typography component="h2" sx={titleSx}>Pay as you go</Typography>
                             <Pill tone="neutral" label="Current plan" />
                         </Stack>
-                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For occasional cover. You pay only when a shift is filled.</Typography>
+                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For occasional cover. Review the exact platform fee before confirming a booking.</Typography>
                         <Typography sx={{ ...priceSx, mt: 2.5 }}>$0 <Box component="span" sx={{ fontSize: 16, color: 'var(--ct-text-secondary)', fontFamily: 'var(--ct-font-body)' }}>/ month</Box></Typography>
                         <Typography sx={{ mt: 2.5, mb: 1.25, fontWeight: 600, color: 'var(--ct-text-primary)' }}>Fees when a shift is filled</Typography>
                         <Stack component="ul" spacing={1.25} sx={{ p: 0, m: 0 }}>
-                            <Feature><strong>$30</strong> per locum shift</Feature>
+                            <Feature>Locum bookings start at <strong>$30</strong>. Review the exact fee for your accepted dates before payment.</Feature>
                             <Feature><strong>$80</strong> per part-time or full-time job</Feature>
                             <Feature muted>No fee if the shift goes unfilled</Feature>
                         </Stack>
@@ -276,13 +325,13 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                             <Typography component="h2" sx={titleSx}>Owner subscription</Typography>
                             <Pill tone="violet" label="Recommended" />
                         </Stack>
-                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For active pharmacies. Half price on every filled public shift.</Typography>
+                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For active pharmacies. Review the current subscriber fee before each booking payment.</Typography>
                         <Typography sx={{ ...priceSx, mt: 2.5 }}>$30 <Box component="span" sx={{ fontSize: 16, color: 'var(--ct-text-secondary)', fontFamily: 'var(--ct-font-body)' }}>/ month</Box></Typography>
                         <Typography sx={{ mt: 2.5, mb: 1.25, fontWeight: 600, color: 'var(--ct-text-primary)' }}>Includes</Typography>
                         <Stack component="ul" spacing={1.25} sx={{ p: 0, m: 0, flex: 1 }}>
                             <Feature>Connect up to <strong>5 internal staff</strong> per pharmacy</Feature>
                             <Feature><strong>$5</strong> a month per extra staff member</Feature>
-                            <Feature><strong>50% off public shift fees</strong>: $15 per locum shift, $40 per part-time or full-time job</Feature>
+                            <Feature><strong>Subscriber booking fees</strong>: the booking review shows the exact total for your selected offers and dates.</Feature>
                         </Stack>
                         <Button variant="contained" size="large" fullWidth onClick={() => setView('subscribe')} sx={{ mt: 3, minHeight: 48 }}>
                             Subscribe and save
@@ -302,6 +351,8 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                     actions={backButton(() => setView('plans'), 'Back to plans')}
                 />
 
+                {renewalWarnings}
+                {cancellationControls}
                 {seatsOnlyMode && (
                     <Alert severity="info" sx={{ mb: 2.5, maxWidth: 760 }}>
                         Start the base subscription first. You can then add staff seats on this page.
@@ -352,7 +403,7 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
         <Box>
             <PageHeader
                 title={seatsOnlyMode ? 'Staff seats' : 'Billing & subscription'}
-                subtitle={`Your owner subscription covers all ${totalPharmacies} ${totalPharmacies === 1 ? 'pharmacy' : 'pharmacies'} on this account.`}
+                subtitle={`Your subscription covers all ${totalPharmacies} ${totalPharmacies === 1 ? 'pharmacy' : 'pharmacies'} on this account.`}
                 actions={
                     <Stack direction="row" spacing={1}>
                         <Button variant="outlined" onClick={() => void loadSubscription()} disabled={loadingSubscription || loading} startIcon={loadingSubscription ? <CircularProgress size={16} color="inherit" /> : <RefreshCw size={16} />} sx={{ minHeight: 40 }}>
@@ -366,6 +417,8 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
             {loadFailed && (
                 <Alert severity="error" sx={{ mb: 2.5 }} onClose={() => setLoadFailed(false)}>We couldn't refresh your subscription. Showing the last details we had.</Alert>
             )}
+            {renewalWarnings}
+            {cancellationControls}
 
             <Stack spacing={2.5} sx={{ maxWidth: 980 }} aria-busy={loadingSubscription}>
                 {!seatsOnlyMode && (
@@ -413,13 +466,13 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                         <Box>
                             <Typography id="extra-seats-label" variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)', mb: 0.75 }}>Extra seats</Typography>
                             <Stack direction="row" alignItems="center" spacing={1} role="group" aria-labelledby="extra-seats-label">
-                                <IconButton aria-label="One fewer extra seat" onClick={() => setTargetExtraSeats((n) => Math.max(n - 1, 0))} disabled={loading || targetExtraSeats <= 0} sx={{ width: 44, height: 44, border: '1px solid var(--ct-border-color)' }}>
+                                <IconButton aria-label="One fewer extra seat" onClick={() => setTargetExtraSeats((n) => Math.max(n - 1, 0))} disabled={loading || seatChangesPaused || targetExtraSeats <= 0} sx={{ width: 44, height: 44, border: '1px solid var(--ct-border-color)' }}>
                                     <Minus size={18} />
                                 </IconButton>
                                 <Typography aria-live="polite" sx={{ minWidth: 40, textAlign: 'center', fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 26, color: 'var(--ct-text-primary)', fontVariantNumeric: 'tabular-nums' }}>
                                     {targetExtraSeats}
                                 </Typography>
-                                <IconButton aria-label="One more extra seat" onClick={() => setTargetExtraSeats((n) => n + 1)} disabled={loading} sx={{ width: 44, height: 44, border: '1px solid var(--ct-border-color)' }}>
+                                <IconButton aria-label="One more extra seat" onClick={() => setTargetExtraSeats((n) => n + 1)} disabled={loading || seatChangesPaused} sx={{ width: 44, height: 44, border: '1px solid var(--ct-border-color)' }}>
                                     <Plus size={18} />
                                 </IconButton>
                             </Stack>
@@ -435,14 +488,14 @@ export default function OwnerBillingPage({ onBack, totalPharmacies }: { onBack: 
                         <Button
                             variant="contained"
                             onClick={handleSeatUpdate}
-                            disabled={loading || targetExtraSeats < 1 || !seatsChanged}
+                            disabled={loading || seatChangesPaused || targetExtraSeats < 1 || !seatsChanged}
                             startIcon={loading ? <CircularProgress size={16} color="inherit" /> : undefined}
                             sx={{ minHeight: 44 }}
                         >
                             {seatsChanged ? `Change to ${targetExtraSeats} extra ${targetExtraSeats === 1 ? 'seat' : 'seats'}` : 'Change extra seats'}
                         </Button>
                         <Typography variant="body2" color="text.secondary">
-                            {seatsChanged ? 'You will confirm the change on Stripe\'s secure checkout.' : 'Use + and − to choose how many extra seats you need.'}
+                            {seatChangesPaused ? 'Seat changes are paused while renewal cancellation is scheduled or awaiting confirmation.' : seatsChanged ? 'You will confirm the change on Stripe\'s secure checkout.' : 'Use + and − to choose how many extra seats you need.'}
                         </Typography>
                     </Stack>
                 </Paper>

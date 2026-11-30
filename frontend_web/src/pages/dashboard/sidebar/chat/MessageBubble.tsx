@@ -1,9 +1,11 @@
 import { FC, useMemo, useState } from 'react';
-import { Avatar, Box, IconButton, Paper, Tooltip, Typography } from '@mui/material';
-import { Copy, FileText, MessageCircle, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
+import { Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, TextField, Tooltip, Typography } from '@mui/material';
+import { Ban, Copy, FileText, Flag, MessageCircle, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
 import type { ChatMessage, UserLite } from './types';
 import { API_BASE_URL } from '../../../../constants/api';
-import { downloadChatAttachment } from '@chemisttasker/shared-core';
+import { downloadChatAttachment, chatDomain } from '@chemisttasker/shared-core';
+import { ChatReportDialog } from './ChatReportDialog';
+import { BlockContactDialog } from './ChatPrivacyControls';
 import {
   EMOJI_FONT,
   REACTIONS,
@@ -36,6 +38,8 @@ export const safeChatAttachmentHref = (raw: string | null | undefined, messageId
 const REACTION_NAMES: Record<string, string> = { '👍': 'Thumbs up', '❤️': 'Heart', '🔥': 'Fire', '💩': 'Poop' };
 
 type Props = {
+  readOnly?: boolean;
+  canModerate?: boolean;
   msg: ChatMessage;
   isMe: boolean;
   isGroupRoom: boolean;
@@ -46,6 +50,7 @@ type Props = {
   onRequestDelete: (message: ChatMessage) => void;
   onReact: (messageId: number, reaction: string) => void;
   onTogglePin: (target: 'conversation' | 'message', messageId?: number) => void;
+  onBlocked?: (roomId: number, isDirect: boolean) => void;
   innerRef?: (node: HTMLDivElement | null) => void;
   resolveMemberDetails?: (membershipId: number | null) => UserLite | null;
   resolveUserName?: (userId: number) => string | null;
@@ -65,6 +70,8 @@ const ToolButton: FC<{ label: string; onClick: () => void; children: React.React
 
 export const MessageBubble: FC<Props> = ({
   msg,
+  readOnly = false,
+  canModerate = false,
   isMe: isMine,
   isGroupRoom,
   position,
@@ -74,11 +81,17 @@ export const MessageBubble: FC<Props> = ({
   onRequestDelete,
   onReact,
   onTogglePin,
+  onBlocked,
   innerRef,
   resolveMemberDetails,
   resolveUserName,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const reactionScope = `${currentUserId ?? 'signed-out'}:${msg.id}`;
+  const [customReaction, setCustomReaction] = useState<{ scope: string; text: string } | null>(null);
+  const customOpen = !readOnly && !msg.is_deleted && customReaction?.scope === reactionScope;
+  const [report, setReport] = useState<{ scope: string; target: chatDomain.ChatReportTarget } | null>(null);
+  const [block, setBlock] = useState<{ scope: string; userId: number } | null>(null);
   const [pinnedOpen, setPinnedOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
@@ -99,6 +112,8 @@ export const MessageBubble: FC<Props> = ({
   const sender = msg.sender;
   const user = sender?.user_details;
   const isMe = Boolean(sender && isMine);
+  const reportUserId = sender?.user_details?.id;
+  const mayReport = currentUserId != null && !isMe && !msg.is_deleted && !!reportUserId && reportUserId !== currentUserId;
   const fallback = sender && resolveMemberDetails ? resolveMemberDetails(sender.id) : null;
   const photo = user?.profile_photo_url || fallback?.profile_photo_url || null;
   const first = user?.first_name || fallback?.first_name;
@@ -132,7 +147,7 @@ export const MessageBubble: FC<Props> = ({
   const startsGroup = position === 'single' || position === 'first';
   const endsGroup = position === 'single' || position === 'last';
   const showName = !isMe && (isGroupRoom || !sender) && startsGroup;
-  const emojiOnly = !msg.is_deleted && !msg.attachment_url && isEmojiOnly(msg.body);
+  const emojiOnly = !msg.is_deleted && !msg.attachment_url && !msg.attachment_status && isEmojiOnly(msg.body);
 
   // Chained corners: the side facing the sender's avatar tightens between grouped messages.
   const big = 18;
@@ -192,8 +207,14 @@ export const MessageBubble: FC<Props> = ({
           <ToolButton label="Delete message" onClick={() => onRequestDelete(msg)}><Trash2 size={16} /></ToolButton>
         </>
       ) : sender && (
-        <ToolButton label={`Message ${first || fullName} privately`} onClick={() => onStartDm(sender.id)}><MessageCircle size={16} /></ToolButton>
+        <>
+          <ToolButton label={`Message ${first || fullName} privately`} onClick={() => onStartDm(sender.id)}><MessageCircle size={16} /></ToolButton>
+          {mayReport && reportUserId != null && <ToolButton label="Report participant" onClick={() => setReport({ scope: reactionScope, target: { kind: 'user', roomId: msg.conversation, userId: reportUserId } })}><Flag size={16} /></ToolButton>}
+        </>
       )}
+      {mayReport && reportUserId != null && <ToolButton label="Block direct messages" onClick={() => setBlock({ scope: reactionScope, userId: reportUserId })}><Ban size={16} /></ToolButton>}
+      {mayReport && <ToolButton label="Report message" onClick={() => setReport({ scope: reactionScope, target: { kind: 'message', messageId: msg.id } })}><Flag size={16} /></ToolButton>}
+      {!isMe && canModerate && <ToolButton label="Remove message as administrator" onClick={() => onRequestDelete(msg)}><Trash2 size={16} /></ToolButton>}
       {pickerOpen && (
         <Paper
           elevation={0}
@@ -222,6 +243,11 @@ export const MessageBubble: FC<Props> = ({
               {emoji}
             </IconButton>
           ))}
+          <IconButton aria-label="Choose another emoji" onClick={(event) => {
+            event.stopPropagation();
+            setPickerOpen(false);
+            setCustomReaction({ scope: reactionScope, text: '' });
+          }}><SmilePlus size={20} /></IconButton>
         </Paper>
       )}
     </Paper>
@@ -260,7 +286,7 @@ export const MessageBubble: FC<Props> = ({
           title={fullTimestamp(msg.created_at)}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest('a,button')) return;
-            setPinnedOpen((open) => !open);
+            if (!readOnly) setPinnedOpen((open) => !open);
           }}
         >
           {msg.is_deleted ? (
@@ -273,6 +299,8 @@ export const MessageBubble: FC<Props> = ({
             <Box sx={{ fontSize: 40, lineHeight: 1.15, fontFamily: EMOJI_FONT, py: 0.25 }}>{msg.body.trim()}</Box>
           ) : (
             <Box className={`bubble ${isMe ? 'me' : ''}`} sx={{ borderRadius: radius }}>
+              {msg.attachment_status === 'pending_review' && <Typography role="status" variant="body2">Attachment awaiting security review.</Typography>}
+              {msg.attachment_status === 'rejected' && <Typography role="status" variant="body2">Attachment rejected by the security check.</Typography>}
               {msg.attachment_url && (
                 <Box sx={{ mb: msg.body ? 1 : 0 }}>
                   {!attachmentHref ? (
@@ -301,9 +329,13 @@ export const MessageBubble: FC<Props> = ({
               )}
             </Box>
           )}
-          {toolbar}
+          {!readOnly && toolbar}
+          {readOnly && mayReport && reportUserId != null && <ToolButton label="Block direct messages" onClick={() => setBlock({ scope: reactionScope, userId: reportUserId })}><Ban size={16} /></ToolButton>}
+          {readOnly && mayReport && <ToolButton label="Report message" onClick={() => setReport({ scope: reactionScope, target: { kind: 'message', messageId: msg.id } })}><Flag size={16} /></ToolButton>}
         </Box>
 
+        {mayReport && block?.scope === reactionScope && <BlockContactDialog key={reactionScope} roomId={msg.conversation} userId={block.userId} onClose={() => setBlock(null)} onBlocked={() => { setBlock(null); onBlocked?.(msg.conversation, !isGroupRoom); }} />}
+        {mayReport && reportUserId != null && report?.scope === reactionScope && <ChatReportDialog key={reactionScope + ':' + report.target.kind} target={report.target} onClose={() => setReport(null)} />}
         {groupedReactions.length > 0 && (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: '-6px', px: 1, position: 'relative', zIndex: 1, justifyContent: isMe ? 'flex-end' : 'flex-start' }}>
             {groupedReactions.map(([emoji, info]) => {
@@ -313,7 +345,8 @@ export const MessageBubble: FC<Props> = ({
                   <Box
                     component="button"
                     type="button"
-                    onClick={() => onReact(msg.id, emoji)}
+                    disabled={readOnly}
+                    onClick={() => { if (!readOnly) onReact(msg.id, emoji); }}
                     aria-pressed={info.mine}
                     aria-label={`${REACTION_NAMES[emoji] || emoji}, ${info.count}${info.mine ? ', including you' : ''}`}
                     sx={{
@@ -346,6 +379,23 @@ export const MessageBubble: FC<Props> = ({
           </Box>
         )}
       </Box>
+      <Dialog open={customOpen} onClose={() => setCustomReaction(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Choose any emoji</DialogTitle>
+        <DialogContent>
+          <TextField autoFocus fullWidth label="Emoji" value={customReaction?.scope === reactionScope ? customReaction.text : ''}
+            onChange={event => setCustomReaction({ scope: reactionScope, text: event.target.value })}
+            inputProps={{ maxLength: 64 }}
+            helperText="Use your device emoji keyboard or paste one emoji, including flags and skin tones." />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCustomReaction(null)}>Cancel</Button>
+          <Button disabled={!customOpen || !customReaction?.text.trim()} onClick={() => {
+            if (!customOpen || !customReaction?.text.trim()) return;
+            onReact(msg.id, customReaction.text.trim());
+            setCustomReaction(null);
+          }}>React</Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

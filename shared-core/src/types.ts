@@ -559,6 +559,9 @@ export interface PaginatedResponse<T> {
 
 export interface ExplorerPostApi {
     id: number;
+    expires_at?: string;
+    availability_confirmation_due_at?: string | null;
+    availability_expires_at?: string | null;
     explorer_profile?: number | null;
     author_user_id?: number | null;
     headline: string;
@@ -666,7 +669,22 @@ export interface ShiftPayBandsApi {
     super_percent?: string | null;
 }
 
+/** Optional pharmacy-local roster plan; recorded attendance is separate evidence. */
+export interface PlannedRosterBreakApi {
+    kind: 'PAID' | 'UNPAID';
+    minutes: 10 | 30;
+    start_time: string;
+    start_at?: string;
+    end_at?: string;
+    timezone?: string;
+    source?: 'ROSTER_PLAN';
+    slot_id?: number | null;
+}
+export type PlannedRosterBreak = CamelCasedPropertiesDeep<PlannedRosterBreakApi>;
+
 export interface ShiftSlotApi {
+    planned_breaks?: PlannedRosterBreakApi[];
+    planned_break_minutes?: number;
     id: number;
     date: string;
     start_time: string;
@@ -826,6 +844,8 @@ export interface ShiftShareLinkApi {
 export interface ShiftRatingSummaryApi {
     average: number;
     count: number;
+    would_work_again_yes?: number;
+    would_work_again_no?: number;
 }
 
 export interface ShiftRatingCommentApi {
@@ -836,7 +856,16 @@ export interface ShiftRatingCommentApi {
     user?: ShiftUserApi | null;
 }
 
+export interface ShiftPostingStateApi {
+    shift_id: number;
+    revision: number;
+    state: 'OPEN' | 'WITHDRAWN';
+    withdrawn_at: string | null;
+}
+
 export interface ShiftApi {
+    /** Readonly lifecycle projection; mutations use the versioned posting-state operation. */
+    posting_state?: ShiftPostingStateApi;
     can_apply?: boolean | null;
     published_rates_visible?: boolean;
     dedicated_user?: number | null;
@@ -861,6 +890,8 @@ export interface ShiftApi {
     slots?: ShiftSlotApi[];
     /** Authorised worker-specific assigned dates, distinct from recurring slot templates. */
     assigned_occurrences?: Array<{
+        assignment_id?: number;
+        arrival_stamp_available?: boolean;
         slot_id: number;
         date: string;
         start_time: string;
@@ -982,6 +1013,8 @@ export interface ShiftEngagementOccurrenceApi {
 
 export interface ShiftEngagementTermsApi {
     version?: number;
+    requirements_version?: number;
+    requirements?: Array<import('./domains/shifts/offerRequirements').OfferRequirementChoice & { label: string }>;
     /** Hash of the exact server-built terms; must be echoed when accepting. */
     terms_version?: string;
     blocked?: boolean;
@@ -1105,6 +1138,7 @@ export interface ShiftOfferApi {
     user: number;
     status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
     engagement_terms_preview?: ShiftEngagementTermsApi | null;
+    booking_requirements?: import('./domains/shifts/offerRequirements').OfferRequirements | null;
     reduced_date_proposal?: ReducedDateProposalApi | null;
     payment_preference_snapshot?: string | null;
     settlement_channel?: string | null;
@@ -1196,15 +1230,24 @@ export interface ChatMessageApi {
     is_deleted?: boolean;
     is_edited?: boolean;
     original_body?: string | null;
+    reaction_revision?: number;
     reactions?: {
         reaction: string;
         user_id: number;
     }[];
     attachment_filename?: string | null;
+    attachment_status?: 'clean' | 'pending_review' | 'rejected' | null;
     is_pinned?: boolean;
 }
 
 export interface ChatRoomApi {
+    my_mute?: { muted: boolean; muted_until: string | null };
+    can_write?: boolean;
+    can_manage?: boolean;
+    can_delete?: boolean;
+    can_moderate?: boolean;
+    my_is_admin?: boolean;
+    created_by_user_id?: number | null;
     id: number;
     type: 'GROUP' | 'DM';
     title: string;
@@ -1260,12 +1303,21 @@ export type ChatMessage = {
     is_deleted?: boolean;
     is_edited?: boolean;
     original_body?: string | null;
+    reaction_revision?: number;
     reactions?: ChatReaction[];
     attachment_filename?: string | null;
+    attachment_status?: 'clean' | 'pending_review' | 'rejected' | null;
     is_pinned?: boolean;
 };
 
 export type ChatRoom = {
+    my_mute?: { muted: boolean; muted_until: string | null };
+    can_write?: boolean;
+    can_manage?: boolean;
+    can_delete?: boolean;
+    can_moderate?: boolean;
+    my_is_admin?: boolean;
+    created_by_user_id?: number | null;
     id: number;
     type: 'GROUP' | 'DM';
     title: string;
@@ -1298,6 +1350,7 @@ export type ChatParticipant = {
 export type PharmacySummary = {
     id: number;
     name: string;
+    timezone?: string | null;
     /** Registry IDs: software (one per category) and services offered; script bands are registry codes. */
     software?: string[];
     services?: string[];
@@ -1443,6 +1496,8 @@ export interface RosterUserDetailApi {
 export type RosterUserDetail = CamelCasedPropertiesDeep<RosterUserDetailApi>;
 
 export interface RosterSlotDetailApi {
+    planned_breaks?: PlannedRosterBreakApi[];
+    planned_break_minutes?: number;
     id: number;
     date: string;
     start_time: string;
@@ -1473,6 +1528,19 @@ export interface LeaveRequestApi {
 
 export type LeaveRequest = CamelCasedPropertiesDeep<LeaveRequestApi>;
 
+export interface WorkerRequestTimingApi {
+    state: 'OPEN' | 'LATE' | 'CLOSED';
+    can_submit: boolean;
+    message: string;
+    timezone: string;
+    starts_at: string;
+    ends_at: string;
+    late_at: string;
+    closes_at: string;
+}
+
+export type WorkerRequestTiming = CamelCasedPropertiesDeep<WorkerRequestTimingApi>;
+
 export interface WorkerShiftRequestApi {
     id: number;
     pharmacy: number | null;
@@ -1488,6 +1556,7 @@ export interface WorkerShiftRequestApi {
     status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'AUTO_PUBLISHED';
     created_at?: string | null;
     updated_at?: string | null;
+    request_timing?: WorkerRequestTimingApi;
 }
 
 export type WorkerShiftRequest = CamelCasedPropertiesDeep<WorkerShiftRequestApi>;
@@ -1498,6 +1567,8 @@ export interface RosterAssignmentApi {
     unit_rate?: string | number | null;
     rate_reason?: Record<string, unknown> | null;
     is_rostered?: boolean;
+    cover_released_at?: string | null;
+    request_timing?: WorkerRequestTimingApi;
     payment_preference_snapshot?: string | null;
     settlement_channel?: 'PAYROLL' | 'TIMESHEET_ONLY' | 'INVOICE' | string | null;
     engagement_kind?: string | null;
@@ -1583,11 +1654,13 @@ export interface UserAvailabilityApi {
     start_time: string;
     end_time: string;
     is_all_day: boolean;
+    is_unavailable?: boolean;
     is_recurring: boolean;
     recurring_days: number[];
     recurring_end_date?: string | null;
     notify_new_shifts?: boolean;
     notes?: string | null;
+    updated_at?: string;
 }
 
 export type UserAvailability = CamelCasedPropertiesDeep<UserAvailabilityApi>;
@@ -1597,6 +1670,7 @@ export interface UserAvailabilityPayload {
     start_time: string;
     end_time: string;
     is_all_day: boolean;
+    is_unavailable?: boolean;
     is_recurring: boolean;
     recurring_days: number[];
     recurring_end_date?: string | null;

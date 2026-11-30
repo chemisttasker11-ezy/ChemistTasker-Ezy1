@@ -11,8 +11,8 @@ class UploadPathBehaviourTests(SimpleTestCase):
         from client_profile.models.common import chat_upload_path, hub_attachment_upload_path
         with mock.patch.object(uploads.uuid, 'uuid4', return_value=SimpleNamespace(hex='fixed')):
             self.assertEqual(uploads.unique_upload_path('proof', 'Report.PDF'), 'proof/fixed.pdf')
-            self.assertEqual(chat_upload_path(SimpleNamespace(conversation_id=7), 'PHOTO.PNG'), 'chat/7/fixed.png')
-            self.assertEqual(chat_upload_path(SimpleNamespace(conversation_id=None), 'noextension'), 'chat/new/fixed')
+            self.assertEqual(chat_upload_path(SimpleNamespace(conversation_id=7), 'PHOTO.PNG'), 'chat-private/7/fixed.png')
+            self.assertEqual(chat_upload_path(SimpleNamespace(conversation_id=None), 'noextension'), 'chat-private/new/fixed')
             self.assertEqual(hub_attachment_upload_path(None, 'report.PDF'), 'pharmacy_hub/attachments/fixed.pdf')
         self.assertEqual(uploads.safe_extension(None), '')
 

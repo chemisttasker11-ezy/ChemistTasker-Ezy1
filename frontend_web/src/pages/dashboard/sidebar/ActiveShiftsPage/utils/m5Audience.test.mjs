@@ -86,3 +86,58 @@ test('M1 Vite no-fee booking requires explicit confirmation, keeps exact dates, 
   assert.equal(notices.length, 0);
   engine.unmount();
 });
+
+test('M6 Vite reviews the server fee before charging, then requires confirmation again after a price change', async () => {
+  const { createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+  const engine = createHookScheduler();
+  const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+  const previews = [], charges = [], location = { href: '' };
+  let cents = 5000, actions;
+  const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+    react: engine.react,
+    '@chemisttasker/shared-core': {
+      postedBookingSelection,
+      previewShiftFulfillment: async (...args) => {
+        previews.push(args); return { free: false, currency: 'AUD', amountCents: cents, confirmationMethod: null };
+      },
+      chargeShiftFulfillment: async (...args) => {
+        charges.push(args);
+        if (charges.length === 1) { cents = 3000; throw { status: 409, payload: { code: 'booking_fee_changed' } }; }
+        return { url: 'https://checkout.stripe.com/reviewed' };
+      },
+    },
+  }, { window: { location } });
+  function Host() { actions = useShiftPaymentActions(async () => {}, () => {}, 'owner:1'); return jsx('div', {}); }
+  const shift = { id: 5, paymentOptions: [{ offerId: 12, occurrences: [{ occurrenceId: '4:2026-12-09' }] }] };
+  await engine.settle(Host);
+  await Promise.all([actions.handlePayWithStripe(shift, [12]), actions.handlePayWithStripe(shift, [12])]);
+  await engine.settle(Host);
+  assert.equal(previews.length, 1); assert.equal(charges.length, 0);
+  assert.equal(actions.bookingConfirmation.quote.amountCents, 5000);
+  await actions.confirmBooking(); await engine.settle(Host);
+  assert.equal(charges.length, 1); assert.equal(location.href, '');
+  assert.equal(charges[0][1].quotedAmountCents, 5000);
+  assert.equal(actions.bookingConfirmation.quote.amountCents, 3000, 'changed quote remains open for a new user decision');
+  await actions.confirmBooking(); await engine.settle(Host);
+  assert.equal(charges.length, 2); assert.equal(charges[1][1].quotedAmountCents, 3000);
+  assert.equal(location.href, 'https://checkout.stripe.com/reviewed');
+  engine.unmount();
+});
+
+test('M6 Vite ignores a fee preview returned after account change', async () => {
+  const { createHookScheduler, deferred, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+  const engine = createHookScheduler(), reply = deferred();
+  const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+  let actions, scope = 'owner:1';
+  const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+    react: engine.react, '@chemisttasker/shared-core': { postedBookingSelection, previewShiftFulfillment: () => reply.promise },
+  }, { window: { location: {} } });
+  function Host() { actions = useShiftPaymentActions(async () => {}, () => {}, scope); return jsx('div', {}); }
+  await engine.settle(Host);
+  const pending = actions.handlePayWithStripe({ id: 1, paymentOptions: [{ offerId: 1, occurrences: [] }] }, [1]);
+  scope = 'owner:2'; await engine.settle(Host);
+  reply.resolve({ free: false, currency: 'AUD', amountCents: 3000, confirmationMethod: null });
+  await pending; await engine.settle(Host);
+  assert.equal(actions.bookingConfirmation, null);
+  engine.unmount();
+});

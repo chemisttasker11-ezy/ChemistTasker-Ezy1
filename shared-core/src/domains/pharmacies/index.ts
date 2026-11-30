@@ -32,6 +32,7 @@ export {
   getMyMemberships,
   createMembership,
   deleteMembership,
+  getMembershipRemovalImpact,
   fetchMyMemberships,
   fetchMembershipsByPharmacy,
 } from '../memberships/api';

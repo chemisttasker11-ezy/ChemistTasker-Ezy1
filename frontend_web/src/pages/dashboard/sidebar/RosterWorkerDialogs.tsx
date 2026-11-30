@@ -1,6 +1,8 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { workerRequestTimingState } from '@chemisttasker/shared-core';
 import {
   Box,
+  Alert,
   Button,
   CircularProgress,
   Dialog,
@@ -113,6 +115,14 @@ export default function RosterWorkerDialogs({
   isSubmitting,
   handleClaimShift,
 }: Props) {
+  const [timingNow, setTimingNow] = useState(Date.now());
+  useEffect(() => {
+    if (!isSwapDialogOpen) return;
+    setTimingNow(Date.now());
+    const timer = setInterval(() => setTimingNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [isSwapDialogOpen]);
+  const timing = workerRequestTimingState(selectedAssignment?.request_timing || selectedAssignment?.swap_request?.request_timing, timingNow);
   return (
     <>
 {/* NEW: Action Choice Dialog */}
@@ -287,6 +297,7 @@ export default function RosterWorkerDialogs({
 >
   <DialogTitle>{isEditingSwapRequest ? "Manage Swap / Cover Request" : "Request Swap / Cover"}</DialogTitle>
   <DialogContent dividers>
+    {timing.message && <Alert severity="warning">{timing.message}</Alert>}
     <List dense>
       <ListItem><ListItemText primary="Pharmacy" secondary={pharmacies.find(p => p.id === selectedPharmacyId)?.name || 'Unknown'} /></ListItem>
       {selectedSlotDate && (
@@ -327,7 +338,7 @@ export default function RosterWorkerDialogs({
     <Button
       variant="contained"
       onClick={handleSubmitSwapRequest}
-      disabled={isSubmitting || (isEditingSwapRequest && !canModifySwapRequest)}
+      disabled={isSubmitting || !timing.canSubmit || (isEditingSwapRequest && !canModifySwapRequest)}
     >
       {isSubmitting ? <CircularProgress size={24} /> : (isEditingSwapRequest ? 'Save Changes' : 'Submit Request')}
     </Button>

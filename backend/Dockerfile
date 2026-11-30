@@ -8,6 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 ENV SKILLS_REGISTRY_PATH=/opt/chemisttasker/skills_registry.json
 COPY shared-core/skills_registry.json /opt/chemisttasker/skills_registry.json
+ENV LEGAL_DOCUMENTS_PATH=/opt/chemisttasker/legalDocuments.json
+COPY shared-core/src/domains/auth/legalDocuments.json /opt/chemisttasker/legalDocuments.json
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \

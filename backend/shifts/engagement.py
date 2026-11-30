@@ -53,6 +53,30 @@ def outside_booking_source(user, pharmacy):
     return "PUBLIC"
 
 
+def assignment_allows_arrival_stamp(assignment, *, is_direct_staff):
+    """Optional personal phone evidence belongs to locum bookings, not staff attendance.
+
+    M1 marks its confirmed outside assignments is_rostered=True too; that flag
+    alone does not identify an internal staff roster booking.
+    """
+    from shifts.models import ShiftOffer
+
+    terms = assignment.engagement_terms_snapshot or {}
+    if (is_direct_staff or assignment.shift.employment_type != 'LOCUM'
+            or assignment.engagement_kind == KIND_STAFF_EMPLOYMENT
+            or terms.get('booking_source') == 'STAFF'
+            or getattr(assignment, 'cover_released_at', None) is not None
+            or assignment.slot.unpublished_at is not None):
+        return False
+    if assignment.source_offer_id:
+        return (assignment.source_offer.status == ShiftOffer.Status.ACCEPTED
+                and (not assignment.shift.is_roster_container
+                     or terms.get('booking_source') in ('PUBLIC', 'FAVOURITE', 'CHAIN', 'ORGANISATION')))
+    # Keep existing confirmed non-roster locum records usable, without treating
+    # a source-less staff roster row as a paid outside booking.
+    return not assignment.is_rostered and not assignment.shift.is_roster_container
+
+
 ACCEPTED_TERMS_FIELDS = (
     "payment_preference_snapshot", "settlement_channel", "engagement_kind",
     "engagement_terms_snapshot", "engagement_terms_accepted_at", "unit_rate", "rate_reason",
@@ -65,7 +89,7 @@ def keep_accepted_terms(defaults, *, slot, slot_date):
     # Lock the occurrence (unfiltered by acceptance) so a concurrent acceptance commits first and is seen here;
     # the caller's transaction keeps the lock through its write. Order: slot -> assignment, as acceptance ends.
     current = ShiftSlotAssignment.objects.select_for_update(of=("self",)).filter(
-        slot=slot, slot_date=slot_date,
+        slot=slot, slot_date=slot_date, cover_released_at__isnull=True,
     ).values_list("user_id", "engagement_terms_accepted_at").first()
     user_id = getattr(defaults["user"], "pk", defaults["user"])
     if current and current[0] == user_id and current[1] is not None:
@@ -311,16 +335,17 @@ def _external_payment_profile(user):
     return onboarding, pref
 
 
-def open_posted_occurrences(shift, rows):
+def open_posted_occurrences(shift, rows, *, now=None):
     """Return future unbooked occurrences; share the same filter at offer and acceptance."""
     from organizations.timezone import get_pharmacy_timezone
 
-    now = timezone.now()
+    now = now if now is not None else timezone.now()
     zone = get_pharmacy_timezone(shift.pharmacy)
-    assigned = set(shift.slot_assignments.values_list('slot_id', Coalesce('slot_date', 'slot__date')))
+    assigned = set(shift.slot_assignments.filter(cover_released_at__isnull=True).values_list('slot_id', Coalesce('slot_date', 'slot__date')))
     return [
         row for row in rows
-        if datetime.combine(row['date'], row['start_time'], zone) > now
+        if row['slot'].unpublished_at is None
+        and datetime.combine(row['date'], row['start_time'], zone) > now
         and (row['slot'].pk, row['date']) not in assigned
     ]
 
@@ -629,6 +654,8 @@ def _build_tfn_award_terms(*, shift, onboarding, occurrences):
     }
 
 def build_shift_engagement_terms(*, shift, user, offer=None):
+    from shifts.requirement_evidence import requirement_terms
+    requested_conditions = requirement_terms(offer)
     staff_membership = direct_pharmacy_staff_membership(user=user, pharmacy=shift.pharmacy)
     occurrences = offer_occurrence_terms(shift, offer)
     pharmacy = shift.pharmacy
@@ -665,6 +692,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
         return {
             "version": 1,
             "booking_source": "STAFF",
+            **requested_conditions,
             "acceptance_required": False,
             "engagement_kind": KIND_STAFF_EMPLOYMENT,
             "settlement_channel": SETTLEMENT_PAYROLL if payroll_enabled else SETTLEMENT_TIMESHEET_ONLY,
@@ -695,6 +723,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
 
     base = {
         "version": 1,
+        **requested_conditions,
         "acceptance_required": True,
         "pharmacy_id": pharmacy.id,
         "pharmacy_name": pharmacy.name,

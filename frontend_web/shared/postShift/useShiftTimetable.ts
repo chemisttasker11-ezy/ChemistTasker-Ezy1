@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import dayjs from 'dayjs';
-import { expandShiftDraftSlots, isValidShiftPostingTimeRange } from '@chemisttasker/shared-core';
+import { expandShiftDraftSlots, isValidShiftPostingTimeRange, pharmacyPostingDate, shiftPostingDateWindow, splitPostableDates } from '@chemisttasker/shared-core';
 import { type PharmacyOption, type SlotEntry, type SlotTime, type CalendarEvent, type CalendarViewOption,
   toIsoDate, isValidDate, applyTimeToDate, formatSlotTime, pharmacyHoursForDate } from './helpers';
 
@@ -25,10 +25,12 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
 
   const [timetableError, setTimetableError] = useState('');
   // --- Calendar Control State ---
-  const todayStart = useMemo(() => dayjs().startOf('day'), []);
+  const todayIso = pharmacyPostingDate(selectedPharmacy?.timezone, new Date(), selectedPharmacy?.state, selectedPharmacy?.postcode);
+  const todayStart = useMemo(() => dayjs(todayIso).startOf('day'), [todayIso]);
+  const postingWindow = shiftPostingDateWindow(todayIso);
   const [calendarDate, setCalendarDate] = useState(todayStart.toDate());
   const minCalendarDate = useMemo(() => todayStart.toDate(), [todayStart]);
-  const maxCalendarDate = useMemo(() => todayStart.add(4, 'month').endOf('month').toDate(), [todayStart]);
+  const maxCalendarDate = useMemo(() => dayjs(postingWindow.maxIso).endOf('day').toDate(), [postingWindow.maxIso]);
   const safeCalendarDate = useMemo(
     () => (isValidDate(calendarDate) ? calendarDate : todayStart.toDate()),
     [calendarDate, todayStart]
@@ -101,7 +103,8 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     (incomingDates: string[], timeOverride?: { startTime: string; endTime: string }) => {
       if (!incomingDates.length) return;
 
-      const normalizedIncoming = incomingDates.filter((date) => !dayjs(date).isBefore(todayStart, 'day'));
+      const { valid: normalizedIncoming, past, late } = splitPostableDates(incomingDates, todayIso);
+      if (past.length || late.length) setTimetableError(past.length ? 'That date has passed. Pick today or later.' : 'Choose a date within the next six months.');
       if (!normalizedIncoming.length) return;
 
       setSelectedDates((prev) => {
@@ -130,7 +133,7 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
         setSlotEndTime(latestHours.endTime);
       }
     },
-    [getDefaultTimesForDate, todayStart]
+    [getDefaultTimesForDate, todayIso]
   );
 
   useEffect(() => {
@@ -242,8 +245,9 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
       return false;
     }
 
-    if (dayjs(slotDate).isBefore(todayStart, 'day')) {
-      setTimetableError('That date has passed. Pick today or later.');
+    const { past, late } = splitPostableDates([slotDate, ...(isRecurring ? [recurringEndDate] : [])], todayIso);
+    if (past.length || late.length) {
+      setTimetableError(past.length ? 'That date has passed. Pick today or later.' : 'Choose a date within the next six months.');
       return false;
     }
 
@@ -269,8 +273,9 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
       setTimetableError('Enter valid start and finish times.');
       return false;
     }
-    if (dayjs(date).isBefore(todayStart, 'day')) {
-      setTimetableError('That date has passed. Pick today or later.');
+    const { past, late } = splitPostableDates([date], todayIso);
+    if (past.length || late.length) {
+      setTimetableError(past.length ? 'That date has passed. Pick today or later.' : 'Choose a date within the next six months.');
       return false;
     }
     return addSlotEntries([{
@@ -289,13 +294,13 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
       return false;
     }
 
-    const validDates = selectedDates.filter((date) => !dayjs(date).isBefore(todayStart, 'day'));
+    const { valid: validDates, past, late } = splitPostableDates(selectedDates, todayIso);
     if (!validDates.length) {
-      setTimetableError('That date has passed. Pick today or later.');
+      setTimetableError(past.length ? 'That date has passed. Pick today or later.' : 'Choose a date within the next six months.');
       return false;
     }
     if (validDates.length < selectedDates.length) {
-      showSnackbar('Past dates were left out.');
+      showSnackbar(late.length ? 'Dates outside the six-month posting window were left out.' : 'Past dates were left out.');
     }
 
     const newEntries: SlotEntry[] = [];

@@ -35,6 +35,7 @@ function EthicalMarketplaceContent({screen}:{screen:EthicalScreen}){
      const a=await api.getAccess();
      if(request!==requestRef.current)return;
      setAccess(a);
+     if(!(a as any)?.application_enabled && !(a as any)?.private_read_enabled)return;
      if(screen==='access'||!pharmacyId)return;
      const admitted=asArray<any>((a as any)?.contexts).find(x=>Number(x.pharmacy_id)===Number(pharmacyId));
      // Do not request or display protected ethical data before server-admitted pharmacy scope is known.
@@ -57,6 +58,8 @@ function EthicalMarketplaceContent({screen}:{screen:EthicalScreen}){
  },[screen,pharmacyId,id]);
  useEffect(()=>{void load();return()=>{requestRef.current+=1;};},[load]);
 
+ if(access && !access.application_enabled && !access.private_read_enabled)return <ParityPage title="Ethical Marketplace" subtitle="This service is not open yet."><InfoNote title="Not currently available">Pharmacy access applications and private medicine exchange are closed.</InfoNote></ParityPage>;
+ if(screen==='pharmacy' && access && !access.application_enabled)return <ParityPage title="Ethical pharmacy approval" subtitle="Access applications are closed."><InfoNote title="Applications unavailable">New and updated pharmacy access applications are not currently being accepted.</InfoNote></ParityPage>;
  if(screen==='access')return <Access access={access} loading={loading} error={error}/>;
  if(!pharmacyId)return <ParityPage title="Ethical Marketplace" subtitle="Verified pharmacy context required."><PharmacyRequired onOpen={()=>router.push('/owner/dashboard' as any)}/></ParityPage>;
  if(screen!=='pharmacy'&&loading&&(!access||!context))return <ParityPage title="Ethical Marketplace" subtitle="Verifying your current pharmacy access." loading>{null}</ParityPage>;

@@ -33,4 +33,7 @@ membership = Membership.objects.create(user=worker, pharmacy=p1, role="PHARMACIS
 PharmacyAdmin.objects.create(user=worker, pharmacy=p1, membership=membership, admin_level="MANAGER", staff_role="PHARMACIST", created_by=owner)
 from testing.invoice_acceptance_fixture import seed_invoice_work
 seed_invoice_work(worker, p1)
+if os.environ.get('E2E_SEEDED_CANDIDATES') == '1':
+    from testing.candidate_acceptance_fixture import seed_candidate_work
+    seed_candidate_work(owner, p1)
 print("Seeded disposable owner, two pharmacies, delegated pharmacist and accepted invoice work.")

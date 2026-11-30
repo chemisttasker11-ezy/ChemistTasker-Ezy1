@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getRooms,
-  fetchChatParticipants,
+  searchDirectMessageContacts,
   startDirectMessageByUser,
   startDirectMessageByMembership,
   fetchShiftContacts,
@@ -88,15 +88,7 @@ export function useChatRooms(): UseChatRoomsResult {
 }
 
 export async function searchParticipants(query: string): Promise<ChatUserLite[]> {
-  const data: any = await fetchChatParticipants();
-  const list = (Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []) as ChatUserLite[];
-  const q = query.toLowerCase();
-  return list.filter((p) => {
-    const first = (p as any).first_name || (p as any).firstName || '';
-    const last = (p as any).last_name || (p as any).lastName || '';
-    const email = (p as any).email || '';
-    return `${first} ${last}`.toLowerCase().includes(q) || email.toLowerCase().includes(q);
-  });
+  return searchDirectMessageContacts(query);
 }
 
 type StartDmParams =

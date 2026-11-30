@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Button, Dialog, Portal, Text } from 'react-native-paper';
-import { workforce } from '@chemisttasker/shared-core';
+import { workforce, type LeaveStaffingChoice, type LeaveAffectedAssignment } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -18,6 +18,10 @@ import {
   Section,
 } from '@/features/parity/ParityUI';
 import { errorMessage, replaceUnderscore } from '@/features/parity/utils';
+import { LeaveCoverActions } from '@/features/workforce/LeaveCoverActions';
+import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
+
+const localTime = (value: string, zone?: string) => `${new Date(value).toLocaleString(undefined, { timeZone: zone || 'UTC' })} (${zone || 'UTC'})`;
 
 const statusOptions = [
   { value: 'PENDING', label: 'Pending' },
@@ -74,6 +78,8 @@ function ManagerLeaveScoped({
   const [decisionRow, setDecisionRow] = useState<any | null>(null);
   const [decision, setDecision] = useState<'APPROVED' | 'REJECTED'>('APPROVED');
   const [note, setNote] = useState('');
+  const [notice, setNotice] = useState('');
+  const [staffingChoices, setStaffingChoices] = useState<Record<number, LeaveStaffingChoice['action']>>({});
 
   const loadSequence = useRef(0);
   const mutationSequence = useRef(0);
@@ -127,10 +133,13 @@ function ManagerLeaveScoped({
     setDecisionRow(row);
     setDecision(next);
     setNote('');
+    setStaffingChoices({});
   };
 
+  const staffingIncomplete = decision === 'APPROVED' && (decisionRow?.affected_assignments || []).some((row: LeaveAffectedAssignment) => !staffingChoices[row.assignment_id]);
+
   const submitDecision = async () => {
-    if (busy || busyRef.current || !decisionRow?.id || (decision === 'REJECTED' && !note.trim())) return;
+    if (busy || busyRef.current || staffingIncomplete || !decisionRow?.id || (decision === 'REJECTED' && !note.trim())) return;
     const seq = ++mutationSequence.current;
     const currentAccount = accountKey;
     const currentPharmacy = pharmacyId;
@@ -145,10 +154,12 @@ function ManagerLeaveScoped({
     setBusy(true);
     setError('');
     try {
-      await workforce.decideLeave(Number(decisionRow.id), decision, note.trim());
+      const choices = (decisionRow.affected_assignments || []).map((row: LeaveAffectedAssignment) => ({ assignment_id: row.assignment_id, start_at: row.start_at, end_at: row.end_at, action: staffingChoices[row.assignment_id] }));
+      await workforce.decideLeave(Number(decisionRow.id), decision, note.trim(), decision === 'APPROVED' ? choices : undefined);
       if (!isCurrent()) return;
       setDecisionRow(null);
       setNote('');
+      setNotice(decision === 'APPROVED' ? 'Leave approved. Staffing choices have been recorded.' : 'Leave rejected. The worker will be notified.');
       await load();
     } catch (e) {
       if (isCurrent()) setError(errorMessage(e, 'Unable to update the leave request.'));
@@ -180,6 +191,8 @@ function ManagerLeaveScoped({
         { label: 'Pending', value: pending, tone: pending ? 'warning' : 'success' },
       ]} />
 
+      {notice ? <InfoNote title="Saved">{notice}</InfoNote> : null}
+
       <Section title="Status filter">
         <ChoiceChips value={status} options={statusOptions} onChange={onStatusChange} />
       </Section>
@@ -193,10 +206,13 @@ function ManagerLeaveScoped({
           <View key={row.id} style={{ gap: 8 }}>
             <DataRow
               title={row.worker_name || row.workerName || 'Worker'}
-              subtitle={`${replaceUnderscore(row.leave_type || row.leaveType || '')} · ${new Date(row.start_at || row.startAt).toLocaleString()} – ${new Date(row.end_at || row.endAt).toLocaleString()}`}
+              subtitle={`${replaceUnderscore(row.leave_type || row.leaveType || '')} · ${localTime(row.start_at || row.startAt, row.timezone)} – ${localTime(row.end_at || row.endAt, row.timezone)}`}
               status={replaceUnderscore(row.status || '')}
             />
             {row.note ? <Text variant="bodySmall">{row.note}</Text> : null}
+            {row.status === 'APPROVED' ? <LeavePayTreatment value={row.pay_treatment} /> : null}
+            {row.staffing_decisions?.some((choice: LeaveStaffingChoice) => choice.action === 'NEEDS_COVER') ? <InfoNote title="Cover required">Review the affected shifts in the roster before arranging a replacement.</InfoNote> : null}
+            <LeaveCoverActions row={row} onSaved={load} />
             {String(row.status || '').toUpperCase() === 'PENDING' ? (
               <ActionButtons>
                 <Button mode="contained" disabled={busy} onPress={() => openDecision(row, 'APPROVED')}>Approve</Button>
@@ -210,22 +226,35 @@ function ManagerLeaveScoped({
       <Portal>
         <Dialog visible={!!decisionRow} onDismiss={() => !busy && setDecisionRow(null)}>
           <Dialog.Title>{decision === 'APPROVED' ? 'Approve leave' : 'Reject leave'}</Dialog.Title>
-          <Dialog.Content>
+          <Dialog.ScrollArea>
+          <ScrollView contentContainerStyle={{ paddingVertical: 12 }}>
             <Text variant="bodyMedium">
               {decision === 'APPROVED'
-                ? 'You can add an optional manager note before approval.'
+                ? 'Choose what happens to each affected shift. Original assignments remain marked as leave for timesheets and payroll. Marking cover does not book a replacement.'
                 : 'A rejection reason is required so the worker has a clear audit trail.'}
             </Text>
+            {decision === 'APPROVED' ? <Text variant="bodySmall">Approval saves the leave pay classification from the applicable employment terms. Leave amounts and balances still need review in your payroll process.</Text> : null}
+            {decision === 'APPROVED' ? (decisionRow?.affected_assignments || []).map((row: LeaveAffectedAssignment) => (
+              <View key={row.assignment_id} style={{ marginTop: 14, gap: 8 }}>
+                <Text>{localTime(row.start_at, row.timezone)} – {localTime(row.end_at, row.timezone)}</Text>
+                <ChoiceChips value={staffingChoices[row.assignment_id] || ''}
+                  options={[{ value: 'KEEP', label: 'Keep as leave' }, ...(row.can_request_cover ? [{ value: 'NEEDS_COVER', label: 'Needs cover' }] : [])]}
+                  onChange={value => setStaffingChoices(current => ({ ...current, [row.assignment_id]: value as LeaveStaffingChoice['action'] }))}
+                  disabled={busy} />
+              </View>
+            )) : null}
+            {staffingIncomplete ? <Text>Select a staffing choice for every affected shift.</Text> : null}
             <View style={{ marginTop: 14 }}>
               <Field label={decision === 'APPROVED' ? 'Manager note (optional)' : 'Rejection reason'} value={note} onChangeText={setNote} multiline disabled={busy} />
             </View>
-          </Dialog.Content>
+          </ScrollView>
+          </Dialog.ScrollArea>
           <Dialog.Actions>
             <Button disabled={busy} onPress={() => setDecisionRow(null)}>Cancel</Button>
             <Button
               mode="contained"
               loading={busy}
-              disabled={busy || (decision === 'REJECTED' && !note.trim())}
+              disabled={busy || staffingIncomplete || (decision === 'REJECTED' && !note.trim())}
               onPress={() => void submitDecision()}
             >
               {decision === 'APPROVED' ? 'Approve' : 'Reject'}

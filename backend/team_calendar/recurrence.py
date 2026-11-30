@@ -1,124 +1,56 @@
-from __future__ import annotations
-
+"""Bounded expansion anchored to the original calendar series, not the view window."""
+from calendar import monthrange
 from datetime import date, timedelta
-from typing import Iterable, List, Optional
-
-"""
-Lightweight recurrence expansion for daily/weekly/monthly.
-Recurrence schema:
-{
-    "freq": "DAILY" | "WEEKLY" | "MONTHLY",
-    "interval": int,                  # defaults to 1
-    "until_date": "YYYY-MM-DD" | None,
-    "byweekday": [0-6]                # only for WEEKLY; 0=Monday
-}
-"""
 
 
-def expand_recurrence_dates(
-    start_date: date,
-    recurrence: Optional[dict],
-    from_date: date,
-    to_date: date,
-) -> List[date]:
-    if not recurrence:
+def expand_recurrence_dates(start_date, recurrence, from_date, to_date):
+    if not recurrence or not isinstance(recurrence, dict) or to_date < from_date:
         return []
-
-    freq = (recurrence.get("freq") or "").upper()
-    interval = int(recurrence.get("interval") or 1)
-    until_str = recurrence.get("until_date")
-    byweekday = recurrence.get("byweekday") or []
-
-    if interval < 1:
-        interval = 1
-
-    until: Optional[date] = None
-    if until_str:
-        try:
-            until = date.fromisoformat(until_str)
-        except Exception:
-            until = None
-
-    # Start from the later of start_date or from_date
-    current = start_date
-    results: List[date] = []
-
-    def in_range(d: date) -> bool:
-        if d < from_date or d > to_date:
-            return False
-        if until and d > until:
-            return False
-        return True
-
-    if freq == "DAILY":
-        # Find the first occurrence on or after from_date
-        if current < from_date:
-            delta_days = (from_date - current).days
-            steps = delta_days // interval
-            current = current + timedelta(days=steps * interval)
-        while in_range(current):
-            results.append(current)
-            current = current + timedelta(days=interval)
-
-    elif freq == "WEEKLY":
-        # If byweekday provided, expand each chosen weekday
-        weekdays: Iterable[int]
-        if byweekday:
-            weekdays = [int(x) for x in byweekday if isinstance(x, (int, str))]
-        else:
-            weekdays = [current.weekday()]
-
-        # Move current to the beginning of the week containing max(current, from_date)
-        anchor = max(current, from_date)
-        # Align anchor backwards to Monday
-        anchor_monday = anchor - timedelta(days=anchor.weekday())
-        week_index = 0
-        while True:
-            week_start = anchor_monday + timedelta(weeks=week_index * interval)
-            for wd in weekdays:
-                try:
-                    wd_int = int(wd)
-                except Exception:
-                    continue
-                occurrence = week_start + timedelta(days=wd_int)
-                if occurrence < current:
-                    continue
-                if in_range(occurrence):
-                    results.append(occurrence)
-            # Stop if next week start goes beyond to_date or until
-            next_week_start = week_start + timedelta(weeks=interval)
-            if next_week_start > to_date or (until and next_week_start > until):
-                break
-            week_index += 1
-
-    elif freq == "MONTHLY":
-        # Monthly on the same day-of-month as start_date
-        anchor = start_date
-        if anchor < from_date:
-            # advance month until on/after from_date
-            while True:
-                anchor = _add_months(anchor, interval)
-                if anchor >= from_date:
+    try:
+        interval = int(recurrence.get('interval') or 1)
+        if interval < 1:
+            return []
+        until = date.fromisoformat(recurrence['until_date']) if recurrence.get('until_date') else to_date
+        limit = min(to_date, until)
+        if limit < max(start_date, from_date):
+            return []
+        frequency = str(recurrence.get('freq', '')).upper()
+        result = []
+        if frequency == 'DAILY':
+            steps = max(0, ((from_date - start_date).days + interval - 1) // interval)
+            current = start_date + timedelta(days=steps * interval)
+            while current <= limit:
+                result.append(current)
+                if (limit - current).days < interval:
                     break
-        current = anchor
-        while in_range(current):
-            results.append(current)
-            current = _add_months(current, interval)
-
-    return [d for d in results if in_range(d)]
-
-
-def _add_months(d: date, months: int) -> date:
-    month = d.month - 1 + months
-    year = d.year + month // 12
-    month = month % 12 + 1
-    day = min(d.day, _days_in_month(year, month))
-    return date(year, month, day)
-
-
-def _days_in_month(year: int, month: int) -> int:
-    if month == 12:
-        next_month = date(year + 1, 1, 1)
-    else:
-        next_month = date(year, month + 1, 1)
-    return (next_month - date(year, month, 1)).days
+                current += timedelta(days=interval)
+        elif frequency == 'WEEKLY':
+            weekdays = recurrence.get('byweekday') or [start_date.weekday()]
+            weekdays = sorted({int(day) for day in weekdays if type(day) is int and 0 <= day <= 6})
+            anchor = start_date - timedelta(days=start_date.weekday())
+            first_week = max(0, (from_date - anchor).days // 7)
+            current = anchor + timedelta(weeks=(first_week // interval) * interval)
+            while current <= limit:
+                for weekday in weekdays:
+                    occurrence = current + timedelta(days=weekday)
+                    if max(start_date, from_date) <= occurrence <= limit:
+                        result.append(occurrence)
+                if (limit - current).days < 7 * interval:
+                    break
+                current += timedelta(weeks=interval)
+        elif frequency == 'MONTHLY':
+            difference = (from_date.year - start_date.year) * 12 + from_date.month - start_date.month
+            step = max(0, difference // interval)
+            while True:
+                month_index = start_date.year * 12 + start_date.month - 1 + step * interval
+                year, month = divmod(month_index, 12)
+                month += 1
+                occurrence = date(year, month, min(start_date.day, monthrange(year, month)[1]))
+                if occurrence > limit:
+                    break
+                if occurrence >= max(start_date, from_date):
+                    result.append(occurrence)
+                step += 1
+        return result
+    except (TypeError, ValueError, OverflowError):
+        return []

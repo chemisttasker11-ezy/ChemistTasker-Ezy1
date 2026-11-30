@@ -167,7 +167,12 @@ class ShiftVisibilitySafetyTests(TestCase):
         self.assertEqual(occurrences[0]['start_time'], '10:00:00')
         self.assertEqual(occurrences[0]['end_time'], '18:00:00')
         self.assertTrue(all(item['timezone'] == 'Australia/Sydney' for item in occurrences))
-        self.assertTrue(all(set(item) == {'slot_id','date','start_time','end_time','timezone'} for item in occurrences))
+        self.assertTrue(all(set(item) == {'assignment_id','arrival_stamp_available','slot_id','date',
+                                         'start_time','end_time','timezone'} for item in occurrences))
+        self.assertEqual({item['assignment_id'] for item in occurrences},
+                         set(ShiftSlotAssignment.objects.filter(user=self.worker, shift=self.shift)
+                             .values_list('pk', flat=True)))
+        self.assertTrue(all(item['arrival_stamp_available'] is True for item in occurrences))
         self.assertNotIn(str(PAST), [item['date'] for item in occurrences])
 
     def test_c021_n5_boards_and_lifecycle_use_each_pharmacy_clock(self):

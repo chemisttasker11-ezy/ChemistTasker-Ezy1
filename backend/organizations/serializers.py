@@ -53,7 +53,7 @@ user_can_view_full_pharmacy = user_can_manage_pharmacy
 
 def anonymize_pharmacy_detail(detail: dict | None) -> dict | None:
     """
-    Strip sensitive pharmacy fields. Keep only the suburb-level context.
+    Keep suburb-level and registry-backed work context without pharmacy identity.
     """
     if not isinstance(detail, dict):
         return detail
@@ -73,11 +73,12 @@ def anonymize_pharmacy_detail(detail: dict | None) -> dict | None:
         masked['state'] = state
     if postcode is not None:
         masked['postcode'] = postcode
-    # Script volume is general context; services and software are kept back because a distinctive mix could
-    # identify a small-suburb pharmacy.
     for key in ('script_volume_weekday', 'script_volume_weekend'):
         if detail.get(key):
             masked[key] = detail[key]
+    # GM-11-Q07 retains this context; GM-11-Q08/D37 still owns identity reveal.
+    from organizations.pharmacy_profile import public_pharmacy_context
+    masked.update(public_pharmacy_context(detail))
 
     return masked
 
@@ -104,6 +105,7 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
     public_holiday_windows = serializers.SerializerMethodField()
     public_holiday_calendar_status = serializers.SerializerMethodField()
     email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
+    phone = serializers.CharField(source='marketplace_business_phone', required=False, allow_blank=True, max_length=32)
     submitted_for_verification = serializers.BooleanField(write_only=True, required=False)
     file_fields = [
         'methadone_s8_protocols',
@@ -126,6 +128,7 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
             "id",
             "name",
             "email",
+            "phone",
             "street_address",
             "suburb",
             "postcode",
@@ -287,6 +290,14 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
     def validate_services(self, value):
         from organizations.pharmacy_profile import validate_services
         return validate_services(value)
+
+    def validate_phone(self, value):
+        if not value.strip():
+            return ''
+        digits = ''.join(char for char in value if char.isascii() and char.isdigit())
+        if len(digits) < 8 or len(digits) > 15 or any(char not in '+()- 0123456789' for char in value):
+            raise serializers.ValidationError('Enter the pharmacy’s business phone number.')
+        return value.strip()
 
     def validate_script_volume_weekday(self, value):
         from organizations.pharmacy_profile import validate_script_band
@@ -516,9 +527,57 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
 class PharmacyWithEditSerializer(PharmacySerializer):
     # Only PharmacyViewSet adds can_edit: nested pharmacy_detail would pay one query per row.
     can_edit = serializers.SerializerMethodField()
+    proprietor = serializers.SerializerMethodField()
+    proprietor_details = serializers.JSONField(write_only=True, required=False)
 
     class Meta(PharmacySerializer.Meta):
-        fields = PharmacySerializer.Meta.fields + ["can_edit"]
+        fields = PharmacySerializer.Meta.fields + ["can_edit", "proprietor", "proprietor_details"]
+
+    def validate_proprietor_details(self, value):
+        import json
+        from organizations.proprietors import ProprietorInput
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                raise serializers.ValidationError('Enter the proprietor pharmacist details.')
+        data = ProprietorInput(data=value, context=self.context)
+        data.is_valid(raise_exception=True)
+        return data.validated_data
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        # GM-03-Q07 / decision 18 still leaves mandatory nomination open.
+        # Optional nominations are complete evidence flows, never a new creation gate.
+        if 'proprietor_details' in attrs:
+            email = attrs.get('email', getattr(self.instance, 'email', None))
+            phone = attrs.get('marketplace_business_phone', getattr(self.instance, 'marketplace_business_phone', ''))
+            if not email or not phone:
+                raise serializers.ValidationError({'proprietor_details': 'Add the pharmacy email and business phone before nominating its proprietor.'})
+        return attrs
+
+    def get_proprietor(self, obj):
+        from organizations.models import PharmacyProprietor
+        from organizations.proprietors import status_payload
+        if not self.get_can_edit(obj):
+            return None
+        return status_payload(PharmacyProprietor.objects.filter(pharmacy=obj).first())
+
+    def create(self, validated_data):
+        from organizations.proprietors import save_nomination
+        data = validated_data.pop('proprietor_details', None)
+        pharmacy = super().create(validated_data)
+        if data is not None:
+            save_nomination(pharmacy, self.context['request'].user, data)
+        return pharmacy
+
+    def update(self, instance, validated_data):
+        from organizations.proprietors import save_nomination
+        data = validated_data.pop('proprietor_details', None)
+        pharmacy = super().update(instance, validated_data)
+        if data is not None:
+            save_nomination(pharmacy, self.context['request'].user, data)
+        return pharmacy
 
     @extend_schema_field(OpenApiTypes.BOOL)
     def get_can_edit(self, obj) -> bool:

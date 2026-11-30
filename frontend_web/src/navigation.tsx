@@ -177,6 +177,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
   }
 
   navigation.push(
+    { segment: "dashboard/organization/invoice", title: "Invoices", icon: <ReceiptText /> },
     { kind: "divider" as const },
     { kind: "header" as const, title: "Learning & Explorer Hub" },
     { segment: "dashboard/organization/interests", title: "Talent Hub", icon: <UserSearch /> },

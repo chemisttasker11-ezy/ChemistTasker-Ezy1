@@ -298,4 +298,35 @@ describe('createApiClient', () => {
     await expect(api(503, { code: 'OTHER', detail: 'internal' }).get('/x/')).rejects.toMatchObject({ status: 503, message: 'Request failed with status 503', payload: null });
     await expect(api(500, { code: 'NEW_LISTINGS_DISABLED' }).get('/x/')).rejects.toMatchObject({ message: 'Request failed with status 500', payload: null });
   });
+
+  it('shows an actionable invoice refusal without exposing provider or server detail', async () => {
+    const api = (status: number) => createApiClient({
+      baseUrl: 'https://example.test/api/v1',
+      fetchImpl: (async () => new Response(JSON.stringify({
+        code: 'PLATFORM_INVOICE_UNAVAILABLE', detail: 'private provider diagnostic',
+      }), { status, headers: { 'content-type': 'application/json' } })) as typeof fetch,
+    });
+    await expect(api(503).post('/billing/charge-fulfillment/1/', {})).rejects.toMatchObject({
+      status: 503,
+      message: 'This payment cannot open because the tax invoice is unavailable. Retry later or contact support.',
+      payload: { code: 'PLATFORM_INVOICE_UNAVAILABLE' },
+    });
+    await expect(api(500).post('/billing/charge-fulfillment/1/', {})).rejects.toMatchObject({
+      message: 'Request failed with status 500', payload: null,
+    });
+  });
+
+  it('tells subscription purchasers how to recover an unknown outcome without exposing provider detail', async () => {
+    const api = createApiClient({
+      baseUrl: 'https://example.test/api/v1',
+      fetchImpl: (async () => new Response(JSON.stringify({
+        code: 'SUBSCRIPTION_PURCHASE_UNCERTAIN', detail: 'private provider diagnostic',
+      }), { status: 503, headers: { 'content-type': 'application/json' } })) as typeof fetch,
+    });
+    await expect(api.post('/billing/subscribe/', {})).rejects.toMatchObject({
+      status: 503,
+      message: 'Your subscription purchase is not yet confirmed. Retry the same purchase to recover it, or contact support. Do not start a different payment.',
+      payload: { code: 'SUBSCRIPTION_PURCHASE_UNCERTAIN' },
+    });
+  });
 });

@@ -1,4 +1,4 @@
-"""Run with --settings=public_hub.integration_settings (real platform user/models)."""
+"""Run with the hermetic application settings and real account/verification models."""
 import hashlib
 from datetime import timedelta
 from unittest.mock import patch
@@ -44,6 +44,7 @@ def payload(title='A pharmacy perspective', slug='pharmacy-perspective'):
             {'type': 'doc', 'content': [{'type': 'paragraph', 'content': [{'type': 'text', 'text': title}]}]}}
 
 
+@override_settings(PUBLIC_COMMUNITY_ENABLED=True)
 class EditorialTests(TestCase):
     def setUp(self):
         from django.core.cache import cache

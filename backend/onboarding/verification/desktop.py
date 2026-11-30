@@ -23,6 +23,9 @@ from onboarding.verification.ahpra_numbers import full_registration_number
 logger = logging.getLogger(__name__)
 
 PROFILE_MODELS = ('PharmacistOnboarding', 'OwnerOnboarding', 'OtherStaffOnboarding')
+# Pharmacy nominations use the same register decision, without worker/account
+# transitions. Their immutable row identity fences a replaced nomination.
+VERIFICATION_MODELS = PROFILE_MODELS + ('PharmacyProprietor',)
 
 
 def verifier_seen(kind):
@@ -149,9 +152,12 @@ def claim_checks(check_id=None, stage='extension', limit=None):
 
 
 def check_profile(check):
-    if check.model_name not in PROFILE_MODELS:
+    if check.model_name not in VERIFICATION_MODELS:
         return None
-    return apps.get_model('client_profile', check.model_name).objects.select_for_update().select_related('user').filter(pk=check.object_pk).first()
+    query = apps.get_model('client_profile', check.model_name).objects.select_for_update()
+    if check.model_name in PROFILE_MODELS:
+        query = query.select_related('user')
+    return query.filter(pk=check.object_pk).first()
 
 
 def renew_lease(check_id, stage):
@@ -171,7 +177,7 @@ def apply_ahpra_result(check, payload):
     if settings.AHPRA_SOURCE != 'desktop' and check.model_name != 'AhpraTestLookup':
         return False
     # Non-profile checks are diagnostic only, including after the lookup page is removed.
-    if check.model_name not in PROFILE_MODELS:
+    if check.model_name not in VERIFICATION_MODELS:
         inputs = check.register_data.get('_test_input', {})
         record = payload['register'] or {}
         outcome, note = payload['outcome'], payload['error']
@@ -193,7 +199,7 @@ def apply_ahpra_result(check, payload):
         return True
     profile = check_profile(check)
     from onboarding.verification.state import ahpra_state, apply_state_transition
-    previous = ahpra_state(profile)
+    previous = ahpra_state(profile) if check.model_name in PROFILE_MODELS else None
     outcome = payload['outcome']
     record = payload['register']
     note = payload['error']
@@ -209,24 +215,32 @@ def apply_ahpra_result(check, payload):
         outcome, note = evaluate_ahpra_record(
             {**record, 'practitioner_name': record['name'],
              'expiry_date': date.fromisoformat(record['expiry_date']) if record['expiry_date'] else None},
-            first_name=profile.user.first_name, last_name=profile.user.last_name,
+            first_name=(profile.user if check.model_name in PROFILE_MODELS else profile).first_name,
+            last_name=(profile.user if check.model_name in PROFILE_MODELS else profile).last_name,
             # An owner AHPRA switched to MANAGER is still checked as the pharmacist they were.
             role=_resolve_ahpra_role(profile, model_name=check.model_name,
                                      role_override='pharmacist' if getattr(profile, 'ahpra_switched_to_manager', False) else None),
         )
         if outcome in ('review', 'rejected'):
             note = ('Rejected: ' if outcome == 'rejected' else 'Needs review: ') + note
-        _update_ahpra_fields(check.model_name, check.object_pk, outcome == 'verified', note,
-                             reg_type=record['registration_type'], reg_status=record['registration_status'],
-                             expiry_date=date.fromisoformat(record['expiry_date']) if record['expiry_date'] else None)
+        if check.model_name in PROFILE_MODELS:
+            _update_ahpra_fields(check.model_name, check.object_pk, outcome == 'verified', note,
+                                 reg_type=record['registration_type'], reg_status=record['registration_status'],
+                                 expiry_date=date.fromisoformat(record['expiry_date']) if record['expiry_date'] else None)
     elif outcome == 'not_found':
         note = 'Registration number not found on the AHPRA register'
-        _update_ahpra_fields(check.model_name, check.object_pk, False, note)
+        if check.model_name in PROFILE_MODELS:
+            _update_ahpra_fields(check.model_name, check.object_pk, False, note)
     check.status, check.outcome, check.note = 'done', outcome, note
     check.register_data = record or {}
     check.completed_at = timezone.now()
     check.save()
-    if (outcome not in ('error', 'blocked') and profile is not None
+    if check.model_name == 'PharmacyProprietor' and profile is not None and full_registration_number(profile.ahpra_number) == check.registration_number:
+        _update_ahpra_fields(check.model_name, check.object_pk, outcome == 'verified',
+                             note or ('Registration check unavailable. Please retry.' if outcome in ('error', 'blocked') else ''),
+                             reg_type=(record or {}).get('registration_type'), reg_status=(record or {}).get('registration_status'),
+                             expiry_date=date.fromisoformat(record['expiry_date']) if record and record.get('expiry_date') else None)
+    if (check.model_name in PROFILE_MODELS and outcome not in ('error', 'blocked') and profile is not None
             and full_registration_number(profile.ahpra_number) == check.registration_number):
         apply_state_transition(profile, previous)
     return True

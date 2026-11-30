@@ -2,6 +2,7 @@
 // Mirrors web logic for filters, pagination, and rejections
 
 import { AwaitingBookingReview } from './AwaitingBookingReview';
+import { WorkerOfferRequirementsInbox } from '@/features/offers/OfferRequirements';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -188,6 +189,7 @@ function CommunityShiftsBoard({
                     state: [],
                     minRate: activeFilters.minRate || undefined,
                     onlyUrgent: activeFilters.onlyUrgent || undefined,
+                    next24Hours: activeFilters.next24Hours || undefined,
                     negotiableOnly: activeFilters.negotiableOnly || undefined,
                     flexibleOnly: activeFilters.flexibleOnly || undefined,
                     travelProvided: activeFilters.travelProvided || undefined,
@@ -585,7 +587,10 @@ function CommunityShiftsBoard({
 
     if (!userId) return null;
 
-    const boardHeader = !hideTabs ? <BoardTabs value={boardTab} onChange={handleBoardTabChange} savedCount={savedShiftIds.size} /> : null;
+    const boardHeader = <>
+      {!hideTabs ? <BoardTabs value={boardTab} onChange={handleBoardTabChange} savedCount={savedShiftIds.size} /> : null}
+      {boardTab === 'accepted' ? <WorkerOfferRequirementsInbox /> : null}
+    </>;
 
     return (
         <View style={styles.container}>

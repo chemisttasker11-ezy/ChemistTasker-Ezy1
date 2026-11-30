@@ -58,6 +58,7 @@ interface RegisterData {
   last_name?: string;
   role: string;
   accepted_terms: boolean;
+  legal_versions: Record<string, string>;
   captcha_token?: string | null;
   referral_code?: string;
   referral_shift_id?: number;

@@ -25,9 +25,13 @@ export * from './transport/client';
 export * from './platformApi';
 export * from './contracts/publicContent';
 export * from './contracts/marketplace';
+export * from './marketplaceAgreement';
 export * from './contracts/ethicalMarketplace';
 export * from './contracts/attendanceRoster';
+export * from './contracts/offlineActions';
 export * from './contracts/workforce';
+export * from './domains/workforce/correctionRequests';
+export * from './domains/workforce/leavePayTreatment';
 
 // Re-export all types
 export * from './types';
@@ -38,6 +42,7 @@ export * from './domain';
 // Transitional domain namespaces. These let new work use stable domain seams
 // while legacy top-level exports remain backwards compatible.
 export * as authDomain from './domains/auth';
+export * from './domains/auth/legal';
 export * as shiftsDomain from './domains/shifts';
 export * as pharmaciesDomain from './domains/pharmacies';
 export * as chatDomain from './domains/chat';
@@ -80,15 +85,26 @@ export * from './contracts/invoiceGeneration';
 export * from './skills';
 export * from './pharmacyProfile';
 export * from './domains/organizations/pharmacyMultipart';
+export * from './domains/organizations/proprietor';
+export type { PharmacyProprietorInput, PharmacyProprietorStatus } from './contracts/organizations';
 export * from './domains/shifts/skillPresets';
 export * from './domains/shifts/visibility';
 export * from './domains/shifts/postingDraft';
+export * from './domains/shifts/privateDrafts';
+export * from './domains/shifts/agreements';
+export * from './domains/shifts/offerWithdrawals';
+export * from './domains/shifts/offerRequirements';
+export * from './domains/shifts/postLifecycle';
+export * from './domains/shifts/bookingNotes';
 export * from './domains/shifts/audience';
 export * from './domains/shifts/postingWindow';
 export * from './domains/shifts/descriptionTemplates';
 export * from './domains/shifts/workProfile';
 export * from './domains/shifts/draftSlots';
 export * from './domains/talent/presentation';
+export * from './domains/talent/pharmacyUnavailability';
+export * from './domains/roster/teamCover';
+export * from './domains/roster/workerRequestTiming';
 export * from './domains/onboarding/qualifications';
 export * from './domains/onboarding/verification';
 export * from './domains/onboarding/ahpra';
@@ -101,3 +117,11 @@ export * from './domains/shifts/holidays';
 export { countOwnedPharmaciesFromUser } from './domains/onboarding/ownerSetup';
 
 export * from './domains/shifts/bookingSelection';
+export * from './domains/ratings/privateWorkerBlock';
+
+export * from './domains/calendar/operations';
+export * from './domains/calendar/presentation';
+
+export * from './domains/talent/availabilityReview';
+export * from './domains/talent/availabilityDatesOff';
+export * from './domains/ratings/completionReviews';

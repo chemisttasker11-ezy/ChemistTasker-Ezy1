@@ -3,14 +3,20 @@ import logging
 
 from channels.layers import get_channel_layer
 from django.db import transaction
-from django.db.models.signals import post_save
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from chat.models import Conversation, Message, Participant
-from chat.realtime import broadcast_room_event, broadcast_message_badge, participant_can_receive_chat_updates
+from chat.attachment_lifecycle import schedule_attachment_deletion
+from chat.realtime import (
+    broadcast_room_event, broadcast_message_badge, participant_can_receive_chat_updates,
+    authorized_participant,
+)
 from chat.serializers import MessageSerializer
+from chat.text import chat_display_name, mask_chat_email
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from notifications.models import Notification
+from notifications.chat_preferences import chat_notification_muted
 from notifications.services import notify_users
 
 log = logging.getLogger(__name__)
@@ -46,7 +52,7 @@ def broadcast_new_message(sender, instance, created, **kwargs):
             layer = get_channel_layer()
             if not layer:
                 log.warning("No channel layer configured; cannot broadcast message.created")
-                return
+                # Durable delivery must not depend on a socket transport.
 
             # Re-fetch with related user so the serializer can include user_details
             msg = (
@@ -54,6 +60,9 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                 .select_related("sender__user")
                 .get(pk=instance.pk)
             )
+
+            if msg.is_deleted:
+                return
 
             # 🔄 Build payload exactly like REST does
             payload = MessageSerializer(msg).data  # matches fields: id, conversation, sender{ id, user_details{...} }, body, attachment, attachment_url, created_at
@@ -63,8 +72,8 @@ def broadcast_new_message(sender, instance, created, **kwargs):
             })
             sender_user = getattr(msg.sender, "user", None)
             sender_user_id = getattr(sender_user, "id", None)
-            sender_name = (sender_user.get_full_name() or sender_user.email) if sender_user else ""
-            body_preview = (msg.body or "").strip()
+            sender_name = chat_display_name(sender_user)
+            body_preview = mask_chat_email((msg.body or "").strip())
             if not body_preview:
                 body_preview = "Sent an attachment." if msg.attachment else "New message."
             conversation_title = ""
@@ -75,6 +84,7 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                 elif getattr(conversation, "title", ""):
                     conversation_title = conversation.title
 
+            recipients_by_route = {}
             recipient_user_ids = set()
             for participant in Participant.objects.select_related("membership__user", "conversation").filter(conversation_id=msg.conversation_id):
                 if not participant_can_receive_chat_updates(participant):
@@ -84,25 +94,24 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                     continue
                 if sender_user_id and getattr(participant.membership, "user_id", None) == sender_user_id:
                     continue
-                broadcast_message_badge(participant, sender_user_id=sender_user_id)
                 participant_user = getattr(participant.membership, "user", None)
-                if participant_user and participant_user.is_active:
-                    recipient_user_ids.add(participant_user.id)
+                if not participant_user or not participant_user.is_active or participant_user.id in recipient_user_ids:
+                    continue
+                recipient_user_ids.add(participant_user.id)
+                # A legacy room can contain more than one valid membership
+                # for a user. Deliver once, using the same read position as REST.
+                current_participant = authorized_participant(msg.conversation_id, participant_user.id)
+                if current_participant is None:
+                    continue
+                if chat_notification_muted(participant_user.id, msg.conversation_id):
+                    continue
+                broadcast_message_badge(current_participant, sender_user_id=sender_user_id)
+                route = _chat_action_url_for_user(participant_user, msg.conversation_id)
+                recipients_by_route.setdefault(route, set()).add(participant_user.id)
 
-            if recipient_user_ids:
-                action_url = None
-                if recipient_user_ids:
-                    # Use any recipient user to resolve the correct chat route; all recipients share role-based routes.
-                    sample_user = None
-                    for participant in Participant.objects.select_related("membership__user").filter(conversation_id=msg.conversation_id):
-                        participant_user = getattr(participant.membership, "user", None)
-                        if participant_user and participant_user.id in recipient_user_ids:
-                            sample_user = participant_user
-                            break
-                    if sample_user:
-                        action_url = _chat_action_url_for_user(sample_user, msg.conversation_id)
+            for action_url, user_ids in recipients_by_route.items():
                 notify_users(
-                    recipient_user_ids,
+                    user_ids,
                     title=sender_name or "New message",
                     body=(body_preview or "New message.")[:200],
                     notification_type=Notification.Type.MESSAGE,
@@ -113,7 +122,7 @@ def broadcast_new_message(sender, instance, created, **kwargs):
                         "message_id": msg.id,
                         "sender_user_id": sender_user_id,
                         "sender_name": sender_name,
-                        "conversation_title": conversation_title,
+                        "conversation_title": mask_chat_email(conversation_title),
                     },
                 )
         except Exception:
@@ -148,3 +157,9 @@ def sync_membership_to_community_chat(sender, instance, created, **kwargs):
             conversation__pharmacy_id=instance.pharmacy_id,
             membership=instance,
         ).delete()
+
+
+@receiver(post_delete, sender=Message)
+def purge_deleted_message_attachment(sender, instance, **kwargs):
+    if instance.attachment:
+        schedule_attachment_deletion(instance.attachment.name, reason='message_purged')

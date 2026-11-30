@@ -171,6 +171,7 @@ export default function TimesheetAdjustTimesSheet({
           <Text style={styles.hint}>{'Worker: ' + timeline.worker_name + ' · Pharmacy: ' + timeline.pharmacy_name}</Text>
           {startEvent ? <TextInput mode="outlined" label="Clock-in local time (YYYY-MM-DDTHH:mm)" value={startLocal} onChangeText={setStartLocal} editable={!busy} autoCapitalize="none" autoCorrect={false} /> : <Text style={styles.hint}>No clock-in event. Add it through Missing Punch.</Text>}
           {finishEvent ? <TextInput mode="outlined" label="Clock-out local time (YYYY-MM-DDTHH:mm)" value={finishLocal} onChangeText={setFinishLocal} editable={!busy} autoCapitalize="none" autoCorrect={false} /> : <Text style={styles.hint}>No clock-out event. Add it through Missing Punch.</Text>}
+          {[startEvent, finishEvent].map(event => event?.manager_entry_reason ? <Text key={event.event_id} style={styles.hint}>{event.event_type === 'CLOCK_IN' ? 'Clock-in' : 'Clock-out'} entered by a manager: {event.manager_entry_reason}</Text> : null)}
           <TextInput mode="outlined" label="Reason for correction" value={reason} onChangeText={setReason} editable={!busy} multiline maxLength={1000} />
           <Text style={styles.hint}>The original events are retained. Changes to approved hours require reopening the timesheet first. Locked payroll periods must use the separate audited correction process.</Text>
         </> : !loading ? <Button mode="outlined" onPress={() => void reload()}>Retry attendance timeline</Button> : null}

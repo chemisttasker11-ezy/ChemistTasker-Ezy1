@@ -4,14 +4,18 @@ on:
   pull_request:
     paths:
       - 'backend/requirements*.txt'
+      - 'backend/Dockerfile*'
       - 'scripts/collect_backend_runtime_releases.py'
+      - 'scripts/test_backend_runtime_releases.py'
       - '.github/workflows/backend_runtime_audit.yml'
       - 'docs/architecture/BACKEND_RUNTIME_BASELINE.md'
   push:
     branches: [main]
     paths:
       - 'backend/requirements*.txt'
+      - 'backend/Dockerfile*'
       - 'scripts/collect_backend_runtime_releases.py'
+      - 'scripts/test_backend_runtime_releases.py'
       - '.github/workflows/backend_runtime_audit.yml'
   workflow_dispatch:
 
@@ -39,10 +43,22 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: backend/requirements.txt
+      - name: Install independent audit and metadata tools
+        run: |
+          python -m venv "${RUNNER_TEMP}/runtime-auditor"
+          "${RUNNER_TEMP}/runtime-auditor/bin/python" -m pip install pip-audit==2.10.1 packaging==25.0
+          "${RUNNER_TEMP}/runtime-auditor/bin/python" -m unittest discover -s scripts -p test_backend_runtime_releases.py -v
+      - name: Record requested runtime before dependency resolution
+        run: |
+          mkdir -p runtime-evidence
+          git rev-parse HEAD > runtime-evidence/COMMIT
+          cp backend/requirements.txt runtime-evidence/requirements.requested.txt
       - name: Install the application runtime in an isolated environment
         run: |
           python -m venv "${RUNNER_TEMP}/application-runtime"
-          "${RUNNER_TEMP}/application-runtime/bin/python" -m pip install -r backend/requirements.txt
+          "${RUNNER_TEMP}/application-runtime/bin/python" -m pip install \
+            --report runtime-evidence/install-report.json -r backend/requirements.txt \
+            2>&1 | tee runtime-evidence/install.txt
       - name: Record actual runtime and resolved dependency set
         run: |
           mkdir -p runtime-evidence
@@ -50,10 +66,6 @@ jobs:
           "${RUNNER_TEMP}/application-runtime/bin/python" -m pip freeze > runtime-evidence/requirements.resolved.txt
           "${RUNNER_TEMP}/application-runtime/bin/python" -c "import django, sys; print(sys.version); print('Django', django.get_version()); assert django.VERSION[:2] == (5, 2)" > runtime-evidence/runtime.txt
           "${RUNNER_TEMP}/application-runtime/bin/python" -m pip check | tee runtime-evidence/pip-check.txt
-      - name: Install a pinned auditor separately from the application
-        run: |
-          python -m venv "${RUNNER_TEMP}/runtime-auditor"
-          "${RUNNER_TEMP}/runtime-auditor/bin/python" -m pip install pip-audit==2.10.1
       - name: Audit the exact resolved application packages
         run: |
           "${RUNNER_TEMP}/runtime-auditor/bin/python" -m pip_audit \
@@ -80,7 +92,7 @@ jobs:
       - name: Verify release availability and dependency constraints
         if: always()
         run: |
-          "${RUNNER_TEMP}/application-runtime/bin/python" scripts/collect_backend_runtime_releases.py
+          "${RUNNER_TEMP}/runtime-auditor/bin/python" scripts/collect_backend_runtime_releases.py
       - name: Retain reviewable evidence even if the audit fails
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -89,3 +101,42 @@ jobs:
           path: runtime-evidence/
           if-no-files-found: warn
           retention-days: 7
+
+  container-runtime-smoke:
+    name: container-${{ matrix.dockerfile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [Dockerfile, Dockerfile.dev]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Build backend from the supported repository-root context
+        run: docker build --file "backend/${{ matrix.dockerfile }}" --tag runtime-smoke .
+      - name: Verify installed graph, application startup and actual PDF rendering
+        run: |
+          source_mount=()
+          if [ "${{ matrix.dockerfile }}" = "Dockerfile.dev" ]; then
+            # The development image uses the same source bind mount as compose.
+            # The production image must prove its own packaged source works.
+            source_mount=(--mount "type=bind,source=$PWD/backend,target=/app,readonly")
+          fi
+          docker run --rm --entrypoint sh "${source_mount[@]}" \
+            --env APP_ENV=test --env SECRET_KEY=ci-only-runtime-smoke-key \
+            --env ADMIN_URL=admin/ --env EMAIL_HOST_USER=ci@example.test \
+            --env EMAIL_HOST_PASSWORD=ci-placeholder --env DEFAULT_FROM_EMAIL=ci@example.test \
+            --env RECAPTCHA_SECRET_KEY=ci-placeholder --env AZURE_OCR_ENDPOINT=https://example.test \
+            --env AZURE_OCR_KEY=ci-placeholder --env SCRAPINGBEE_API_KEY=ci-placeholder \
+            --env MOBILEMESSAGE_USERNAME=ci-placeholder --env MOBILEMESSAGE_PASSWORD=ci-placeholder \
+            --env MOBILEMESSAGE_SENDER=ChemistTasker --env DJANGO_SETTINGS_MODULE=core.contract_test_settings \
+            runtime-smoke -ec '
+              python -m pip check
+              python -c "from core.asgi import application; assert application is not None"
+              python manage.py check --settings=core.contract_test_settings
+              python manage.py test core.test_runtime_contract core.test_pdf_rendering_contract \
+                --settings=core.contract_test_settings --verbosity=2 --noinput
+            '

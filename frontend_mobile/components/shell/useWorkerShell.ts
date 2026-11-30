@@ -20,7 +20,6 @@ import {
   MessageSquare,
   ReceiptText,
   Search,
-  ShieldCheck,
   ShoppingBag,
   Star,
   Store,
@@ -122,7 +121,6 @@ export function useWorkerShell(persona: 'pharmacist' | 'otherstaff') {
           { label: 'Pharmacy Hub', icon: Users, route: `${p}/hub` },
           { label: 'Learning', icon: GraduationCap, route: `${p}/learning` },
           { label: 'Marketplace', icon: ShoppingBag, route: '/marketplace' },
-          { label: 'Ethical Marketplace', icon: ShieldCheck, route: '/marketplace/ethical/access' },
         ],
       },
     ];

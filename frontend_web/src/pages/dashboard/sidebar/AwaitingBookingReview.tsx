@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BookingAgreements } from '../shiftCenter/BookingAgreements';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { decideReducedShiftDates, type ShiftOffer } from '@chemisttasker/shared-core';
 import { formatAuSlotDateTime } from './ActiveShiftsPage/utils/activeShiftRuntime';
@@ -50,6 +51,7 @@ function BookingReview({ offer, onChanged }: { offer: ShiftOffer; onChanged: () 
                     <Button disabled={busy} onClick={() => void decide('decline')}>Keep accepted dates</Button>
                 </>
             ) : <Typography>The pharmacy still needs to confirm the booking.</Typography>}
+            <BookingAgreements shiftId={offer.shift} />
             {error && <Alert severity="error">{error}</Alert>}
         </Stack>
     );

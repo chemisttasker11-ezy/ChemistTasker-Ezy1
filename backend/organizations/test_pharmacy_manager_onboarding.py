@@ -1,3 +1,4 @@
+from users.legal import current_legal_versions
 """Email onboarding makes the invited contact the manager of that one pharmacy, never an organisation-wide admin.
 
 Chief Admin is an organisation-wide role, so the onboarding flow grants a pharmacy-level MANAGER assignment (the
@@ -379,7 +380,7 @@ class SelfRegistrationRoleTests(TestCase):
                         "password": "Sufficiently-Long-9",
                         "confirm_password": "Sufficiently-Long-9",
                         "role": role,
-                        "accepted_terms": True,
+                        "accepted_terms": True, "legal_versions": current_legal_versions(),
                         "captcha_token": "test-token",
                     },
                     format="json",

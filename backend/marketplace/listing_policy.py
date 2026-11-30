@@ -7,7 +7,7 @@ from django.conf import settings
 from organizations.models import PharmacyAdmin
 
 from .models import MarketplaceCategory, MarketplaceListing
-from .policy import evaluate_marketplace_access, owns_pharmacy, resolved_role
+from .policy import evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker, resolved_role
 
 
 PERSONAL_SELLER_ROLES = {
@@ -66,6 +66,8 @@ def can_list_category(user, category: MarketplaceCategory, seller_context: str, 
     if context == MarketplaceListing.SellerContext.PHARMACY:
         if not pharmacy or not owns_pharmacy(user, pharmacy):
             return ListingPolicyDecision(False, "PHARMACY_OWNER_REQUIRED", "Only the verified current owner can list ordinary pharmacy-owned goods.")
+        if blocker := pharmacy_trade_blocker(pharmacy):
+            return ListingPolicyDecision(False, blocker['code'], blocker['message'])
         if role != "OWNER":
             return ListingPolicyDecision(False, "PHARMACY_OWNER_REQUIRED", "Pharmacy-admin status does not grant ordinary pharmacy asset selling authority.")
         return ListingPolicyDecision(True)
@@ -101,7 +103,7 @@ def listing_options_for(user) -> dict:
                     pharmacy_categories.append(category_payload(category))
 
     ethical_candidate = False
-    if getattr(user, "is_authenticated", False):
+    if settings.ETHICAL_ACCESS_APPLICATIONS_ENABLED and getattr(user, "is_authenticated", False):
         if user.role == "OWNER" and access.eligible_pharmacies:
             ethical_candidate = True
         elif PharmacyAdmin.objects.filter(user=user, is_active=True, pharmacy__verified=True).exists():

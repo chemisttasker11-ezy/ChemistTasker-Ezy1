@@ -36,17 +36,21 @@ test('C W8 native blog feed unmount ignores a late article reply',async()=>{
   assert.equal(h.calls.length,1,'no extra page call after unmount');
   assert.equal(h.routes.length,0);
 });
-test('C W8 unaffected public hosts retain the original deferred effect cancellation controls',()=>{
+test('public article and organization hosts retain deferred effect cancellation controls',()=>{
   for(const file of [
     "features/explore/ArticleDetail.tsx",
-    "app/explore/hubs/index.tsx",
-    "app/explore/hubs/[hub].tsx",
-    "app/explore/hubs/post/[id].tsx",
     "app/explore/organization/[slug].tsx",
   ]){
     const src=read(file);
     assert.match(src,/Promise\.resolve\(\)\.then\(\(\) => \{ if \(active\) void load\(\); \}\)/);
     assert.match(src,/active = false/);
+  }
+});
+test('public hub route wrappers delegate lifecycle to the browser handoff',()=>{
+  for(const file of ['app/explore/hubs/index.tsx','app/explore/hubs/[hub].tsx','app/explore/hubs/post/[id].tsx']) {
+    const src=read(file);
+    assert.match(src,/PublicHubBrowserHandoff/);
+    assert.doesNotMatch(src,/getPublicHub|fetchPublicHub/);
   }
 });
 test('publisher link cannot leak across account transitions',()=>{

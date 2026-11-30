@@ -1,5 +1,4 @@
-"""Real PostgreSQL race: a booking finalized while an escalation waits must survive the escalation's delete."""
-import time as clock
+"""Real PostgreSQL race: cover refuses a busy booking lock and never erases the winner."""
 from datetime import time, timedelta
 from queue import Queue
 from threading import Event, Thread
@@ -44,6 +43,7 @@ class RosterEscalationLockTests(TransactionTestCase):
 
     def test_a_booking_finalized_while_escalation_waits_is_not_erased(self):
         locked = Event()
+        attempted = Event()
         results = Queue()
 
         def finalize_booking():
@@ -51,14 +51,7 @@ class RosterEscalationLockTests(TransactionTestCase):
                 Shift.objects.select_for_update().get(pk=self.shift.pk)
                 list(ShiftSlot.objects.select_for_update().filter(shift_id=self.shift.pk).order_by("pk"))
                 locked.set()
-                for _ in range(100):   # wait until the escalation is blocked on one of our locks
-                    with connection.cursor() as cursor:
-                        cursor.execute(
-                            "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() "
-                            "AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")
-                        if cursor.fetchone():
-                            break
-                    clock.sleep(0.05)
+                self.assertTrue(attempted.wait(timeout=10))
                 offer = ShiftOffer.objects.create(shift_id=self.shift.pk, slot_id=self.open_slot.pk,
                                                   offered_slot_date=self.day, user=self.booked_worker,
                                                   status=ShiftOffer.Status.ACCEPTED)
@@ -72,7 +65,8 @@ class RosterEscalationLockTests(TransactionTestCase):
             client.force_authenticate(User.objects.get(pk=self.owner.pk))
             client.raise_request_exception = False
             response = client.post(f"/api/v1/roster-shifts/{self.shift.pk}/escalate/",
-                                   {"target_visibility": "LOCUM_CASUAL"}, format="json")
+                                   {"target_visibility": "LOCUM_CASUAL", 'fixed_rate': '70.00'}, format="json")
+            attempted.set()
             return response.status_code, str(response.data)
 
         threads = [Thread(target=self.run_thread, args=(results, name, command), daemon=True)
@@ -87,5 +81,5 @@ class RosterEscalationLockTests(TransactionTestCase):
         self.assertIsInstance(booked_id, int, outcomes)
         self.assertTrue(ShiftSlotAssignment.objects.filter(pk=booked_id).exists(), outcomes)
         self.assertEqual(outcomes["escalate"][0], 400, outcomes)
-        self.assertIn("already assigned or awaiting payment", outcomes["escalate"][1])
+        self.assertIn("being booked or edited", outcomes["escalate"][1])
         self.assertEqual(Shift.objects.get(pk=self.shift.pk).visibility, "FULL_PART_TIME")

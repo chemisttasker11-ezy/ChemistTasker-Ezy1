@@ -104,8 +104,8 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     prepareDesktopCaptureRequest: async (identifier, action) => {
       const id = randomUUID(); prepared.push({ identifier, action, id }); return id;
     },
-    captureDesktopPinAttendance: async (identifier, pin, action, requestId) => {
-      captures.push({ identifier, pin, action, requestId });
+    captureDesktopPinAttendance: async (identifier, pin, action, requestId, breakKind) => {
+      captures.push({ identifier, pin, action, requestId, breakKind });
       return { action: action === 'CLOCK_IN' ? 'CLOCKED_IN' : action === 'CLOCK_OUT' ? 'CLOCKED_OUT' : action,
         worker_name: 'Casey', event: { event_id: randomUUID(), captured_at: new ControlledDate().toISOString() } };
     },
@@ -208,7 +208,7 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     async confirmWithoutWaiting() {
       return clickWithoutWaiting(/^(confirm(?: clock (?:in|out))?|clock (?:in|out)(?: now)?|yes(?:,? clock (?:in|out))?)$/i, dialog());
     },
-    async choose(action) { await click(new RegExp(`^${action}$`, 'i')); },
+    async choose(action) { await click(new RegExp(`^${action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')); },
     async confirm() { await click(/^(confirm(?: clock (?:in|out))?|clock (?:in|out)(?: now)?|yes(?:,? clock (?:in|out))?)$/i, dialog()); },
     async cancel() { await click(/^cancel$|^no$|keep/i, dialog()); },
   };
@@ -303,9 +303,10 @@ test('desktop kiosk recent action is scoped to the worker identifier', async () 
 test('desktop kiosk break capture keeps the last clock action for the 60 s prompt', async () => {
   const ui = await kiosk({ desktop: true });
   await ui.enter(); await ui.submit(); ui.advance(10);
-  await ui.choose('Start Break'); await ui.enter(); await ui.submit(); ui.advance(10);
+  await ui.choose('Paid break (10 min)'); await ui.enter(); await ui.submit(); ui.advance(10);
   await ui.choose('End Break'); await ui.enter(); await ui.submit(); ui.advance(10);
   assert.deepEqual(ui.captures.map((row) => row.action), ['CLOCK_IN', 'BREAK_START', 'BREAK_END']);
+  assert.equal(ui.captures[1].breakKind, 'PAID');
   await ui.choose('Clock Out'); await ui.enter(); await ui.submit();
   assert.equal(ui.captures.length, 3, 'Breaks must not erase the recent clock-in');
   assert.match(text(ui.dialog()), /You just clocked in\. Clock out now\?/);

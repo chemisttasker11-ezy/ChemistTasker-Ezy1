@@ -196,7 +196,9 @@ function AttendanceParityContent({
   }
 
   if(screen==='clock') return <ClockScreen status={status} loading={loading} error={error} onReload={load}/>;
-  if(screen==='correction') return <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />;
+  if(screen==='correction') return manager
+    ? <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />
+    : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} />;
   if(screen==='kiosk-status') return <KioskStatus rows={pinPharmacies} devices={kioskDevices} canManageKiosk={canManageKiosk} pharmacyId={pharmacyId} loading={loading} error={error} onReload={load} />;
 
   if(screen==='reviews'){
@@ -345,24 +347,43 @@ function ProvisionalNote({status}:{status:any}) {
 
 function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean;error:string;onReload:()=>Promise<void>}) {
   const [qrToken,setQrToken]=useState('');
+  const [clockOutNote,setClockOutNote]=useState('');
+  const alive=useRef(true);
+  const clockBusy=useRef(false);
+  const sessionRef=useRef(status?.session_id);
+  sessionRef.current=status?.session_id;
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{setClockOutNote('');},[status?.session_id]);
   const [busy,setBusy]=useState(false);
   const [localError,setLocalError]=useState('');
   const [scannerOpen,setScannerOpen]=useState(false);
   const [scanLocked,setScanLocked]=useState(false);
   const [permission,requestPermission]=useCameraPermissions();
   const active=Boolean(status?.has_active_session);
-  const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions)=>{
+  const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions,breakKind?:'PAID'|'UNPAID')=>{
+    if(!alive.current||clockBusy.current) return;
+    if(confirmation?.observed_session_id!=null&&sessionRef.current!=null
+      &&confirmation.observed_session_id!==sessionRef.current){
+      setLocalError('Your attendance changed. Review the current session before clocking out.');return;
+    }
     const token=(scannedToken??qrToken).trim();
+    const clockOptions=kind==='out'?{
+      note:clockOutNote,observed_session_id:status?.session_id,...confirmation,
+    }:confirmation;
+    clockBusy.current=true;
     setBusy(true);setLocalError('');
     try{
       if(kind==='in') await attendance.clockIn(token, confirmation);
-      if(kind==='out') await attendance.clockOut(token, confirmation);
-      if(kind==='break-start') await attendance.breakStart();
+      if(kind==='out') await attendance.clockOut(token, clockOptions);
+      if(kind==='break-start') await attendance.breakStart(breakKind);
       if(kind==='break-end') await attendance.breakEnd();
+      if(!alive.current) return;
+      if(kind==='out') setClockOutNote('');
       setQrToken('');
       setScannerOpen(false);
       await onReload();
     }catch(e: any){
+      if(!alive.current) return;
       // shared-core ApiError carries the server body in `payload`.
       const errData = e?.payload;
       const is409 = e?.status === 409 && errData?.code === 'CONFIRM_OPPOSITE_ACTION';
@@ -376,7 +397,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
             {
               text: 'Confirm',
               onPress: () => {
-                void run(kind, token, { confirm_opposite: true, expected_action: errData.pending_action, observed_session_id: errData.observed_session_id });
+                void run(kind, token, { ...clockOptions, confirm_opposite: true, expected_action: errData.pending_action, observed_session_id: errData.observed_session_id });
               },
             },
           ]
@@ -390,7 +411,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
         setLocalError(errData.error || errData.message || 'Your attendance changed. Review the current status and try again.');
       } else setLocalError(errorMessage(e,'Attendance action failed.'));
     }
-    finally{setBusy(false);setScanLocked(false);}
+    finally{clockBusy.current=false;if(alive.current){setBusy(false);setScanLocked(false);}}
   };
 
   const openScanner=async()=>{
@@ -460,6 +481,9 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
       </View>}
     </Section>
 
+    {active?<Section title="Clock-out note" description="Optional. Your manager can see this explanation with the recorded attendance.">
+      <Field label="Clock-out note (optional)" value={clockOutNote} onChangeText={(value)=>setClockOutNote(value.slice(0,1000))} multiline disabled={busy}/>
+    </Section>:null}
     <Section title="Manual fallback" description="Use the token only when the camera cannot scan the displayed code.">
       <Field label="Kiosk QR token" value={qrToken} onChangeText={setQrToken} placeholder="Paste or enter the QR token"/>
       {!active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('in')}>Clock in with token</Button>:null}
@@ -468,7 +492,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
 
     {active?<Section title="Breaks" description="Break actions use your current attendance session and do not need another scan.">
       <ActionButtons>
-        {!status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start')}>Start break</Button>:null}
+        {!status?.is_on_break?<><Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'PAID')}>Paid break (10 min)</Button><Button mode="outlined" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'UNPAID')}>Unpaid break (30 min)</Button></>:null}
         {status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-end')}>End break</Button>:null}
       </ActionButtons>
     </Section>:null}
@@ -524,7 +548,7 @@ function ReviewDetail({screen,row,timeline,loading,error,onReload}:{screen:Atten
         {row.source_pharmacy_name?<DataRow title="Home pharmacy" subtitle={row.source_pharmacy_name}/>:null}
       </Section>
       <Section title="Session chronology">
-        {events.length?events.map((ev:any,index:number)=><DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')} subtitle={`${dateLabel(ev.effective_timestamp||ev.original_timestamp)}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
+        {events.length?events.map((ev:any,index:number)=><DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')+(ev.event_type==='BREAK_START'?' · '+(ev.break_kind==='PAID'?'Paid':ev.break_kind==='UNPAID'?'Unpaid':'Legacy untyped'):'')} subtitle={`${dateLabel(ev.effective_timestamp||ev.original_timestamp)}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
       </Section>
       {screen==='review-decision'?<>
         <Field label="Manager note / rejection reason" value={reason} multiline onChangeText={setReason}/>
@@ -534,13 +558,23 @@ function ReviewDetail({screen,row,timeline,loading,error,onReload}:{screen:Atten
   </ParityPage>;
 }
 
-function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
+function WorkerCorrectionTimesheets({ rows, loading, error }: { rows: any[]; loading: boolean; error: string }) {
+  const router = useRouter();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  return <ParityPage title="Attendance correction" subtitle="Choose your historical timesheet, then select the exact shift or attendance event for review." loading={loading} error={error}>
+    <InfoNote title="Worker correction request">Your manager receives the selected shift details with your note. Invoice and attendance changes keep their existing review steps.</InfoNote>
+    {!loading && !rows.length ? <InfoNote title="No timesheets available">If this invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</InfoNote> : null}
+    <Section title="Your timesheets">{rows.map(row => <DataRow key={row.id} title={row.pharmacy?.name || 'Pharmacy'}
+      subtitle={`${row.start_date || ''} – ${row.end_date || ''} · ${replaceUnderscore(row.status || '')}`}
+      onPress={() => { if (mounted.current && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0) router.push(`/my-hours/${row.id}` as any); }} />)}</Section>
+  </ParityPage>;
+}
+
+function CorrectionScreen({manager,pharmacyId,params,loading,error}:{
   manager:boolean;pharmacyId:number|null;rows:any[];params:any;loading:boolean;error:string;
 }) {
   const [eventId,setEventId]=useState(String(params.eventId||''));
-  const [timesheetId,setTimesheetId]=useState(String(params.timesheetId||''));
-  const [sessionId,setSessionId]=useState(String(params.sessionId||''));
-  const [kind,setKind]=useState<'CLOCK_IN'|'CLOCK_OUT'>('CLOCK_IN');
   const [timestamp,setTimestamp]=useState('');
   const [reason,setReason]=useState('');
   const [busy,setBusy]=useState(false);
@@ -587,7 +621,6 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
     return()=>{active=false;};
   },[manager,pharmacyId,params.eventId,params.sessionId]);
 
-  const selectedTimesheet=rows.find((row:any)=>String(row.id)===timesheetId);
   const submit=async()=>{
     if(busyRef.current)return;
     if(!reason.trim()){setLocalError('Explain the requested attendance change.');return;}
@@ -604,14 +637,6 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
         const instant=correctionTimestamp(timestamp,context.event.effective_timestamp,context.timeZone);
         await attendance.correct(toNumber(eventId),instant,reason.trim());
         if(mounted.current)setSuccess('Correction appended to the attendance audit history.');
-      }else{
-        if(!selectedTimesheet)throw new Error('Select one of your own timesheets before requesting a correction.');
-        const requested='Missing '+(kind==='CLOCK_IN'?'clock in':'clock out')+
-          ' ('+kind+') on '+timestamp+' pharmacy local time'+
-          (sessionId.trim()?', session '+sessionId.trim():'')+
-          '. Reason: '+reason.trim()+'. This is a request, not a completed attendance event.';
-        await workforce.addTimesheetComment(toNumber(timesheetId),requested,true);
-        if(mounted.current)setSuccess('Request sent to the timesheet reviewer.');
       }
     }catch(e){if(mounted.current)setLocalError(errorMessage(e,'Unable to submit attendance correction.'));}
     finally{busyRef.current=false;if(mounted.current)setBusy(false);}
@@ -625,20 +650,7 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
     {manager?<>
       <InfoNote title="Audited event context">Open an event from the selected pharmacy's session timeline. Freehand event IDs and device-local time are not accepted.</InfoNote>
       {context?<DataRow title={'Event '+eventId} subtitle={'Session '+String(params.sessionId)+' · '+context.timeZone}/>:null}
-    </>:<>
-      <InfoNote title="Worker correction request">Choose your timesheet and describe the missing clock entry. This records a comment for the manager; it does not change recorded attendance.</InfoNote>
-      {rows.length?<Section title="Your timesheets">{rows.map((row:any)=>
-        <DataRow key={row.id} title={row.pharmacy?.name||'Pharmacy'}
-          subtitle={String(row.start_date||'')+' – '+String(row.end_date||'')+' · '+replaceUnderscore(row.status||'')}
-          status={timesheetId===String(row.id)?'Selected':undefined}
-          onPress={()=>setTimesheetId(String(row.id))}/>)}</Section>:null}
-      <Field label="Timesheet ID" value={timesheetId} keyboardType="numeric" onChangeText={setTimesheetId}/>
-      <Field label="Session ID (optional)" value={sessionId} keyboardType="numeric" onChangeText={setSessionId}/>
-      <View style={{flexDirection:'row',gap:8}}>
-        <Chip selected={kind==='CLOCK_IN'} onPress={()=>setKind('CLOCK_IN')}>Missing clock in</Chip>
-        <Chip selected={kind==='CLOCK_OUT'} onPress={()=>setKind('CLOCK_OUT')}>Missing clock out</Chip>
-      </View>
-    </>}
+    </>:null}
     <Field label="Corrected date/time" value={timestamp} onChangeText={setTimestamp}/>
     <Field label="Reason" value={reason} multiline onChangeText={setReason}/>
     <Button mode="contained" loading={busy} disabled={busy||!reason.trim()||(manager&&!context)}

@@ -17,6 +17,7 @@ class UserFeatures:
     member_hubs: Callable
     claim_signup_referral: Callable
     delete_talent_posts: Callable
+    delete_private_shift_evidence: Callable
 
 
 _services: UserFeatures | None = None

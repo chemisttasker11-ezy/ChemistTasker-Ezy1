@@ -43,12 +43,18 @@ test('biometric settings migrate to secure storage, use passcode-only devices, a
 
 test('native login sends no remember_me (the server keeps the long phone session)', async () => {
   let sent;
+  const { API_ENDPOINTS } = load('../../shared-core/src/constants/endpoints.ts', {}, ['API_ENDPOINTS']);
+  const { SESSION_SECURITY_ROUTES } = load('../../shared-core/src/domains/auth/sessionSecurity.ts', {}, ['SESSION_SECURITY_ROUTES']);
+  const wire = load('../../shared-core/src/domains/auth/nativeWire.ts', { API_ENDPOINTS, SESSION_SECURITY_ROUTES },
+    ['NATIVE_IDENTITY_ROUTES', 'createNativeIdentityOperations']);
   const transport = load('../utils/nativeIdentityTransport.ts', {
+    ...wire,
     apiClient: { post: async (...args) => { sent = args; } },
-    NATIVE_IDENTITY_ROUTES: { login: '/login' },
+    SecureStore: { getItemAsync: async () => null },
     Platform: { OS: 'ios' }, browserLoginSession: async () => { throw new Error('not native'); }, resolveApiBaseUrl: () => '',
   }, ['nativeIdentityTransport']);
   await transport.nativeIdentityTransport.login('a@example.test', 'password');
+  assert.equal(sent[0], API_ENDPOINTS.login);
   assert.deepEqual(sent[1], { email: 'a@example.test', password: 'password' });
 });
 
@@ -332,9 +338,18 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
     getItem: async key => disk.getItem(key),
     setItem: async (key, value) => disk.setItem(key, value),
     removeItem: async key => disk.removeItem(key),
+    getAllKeys: async () => Object.keys(disk),
   };
   const { clearConfirmedShiftSnapshot } = load('../features/nextShift/offlineConfirmedShifts.ts', { AsyncStorage },
     ['clearConfirmedShiftSnapshot']);
+  const { clearShiftMarkers } = load('../features/nextShift/offlineShiftMarkers.ts', { AsyncStorage }, ['clearShiftMarkers']);
+  const SecureStore = { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
+    deleteItemAsync: async key => secure.removeItem(key) };
+  const { clearOfflineActions } = load('../features/nextShift/offlineActions.ts', {
+    SecureStore, idempotencyKey: require('node:crypto').randomUUID,
+    submitOfflineAvailabilityChange: async () => { throw Error('must not sync while clearing'); },
+    recordWorkerShiftEvidence: async () => { throw Error('must not sync while clearing'); },
+  }, ['clearOfflineActions']);
   let offline = true;
   const sent = [];
   const { logoutSession } = load(`${core}/domains/auth/api.ts`, {
@@ -345,7 +360,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   }, ['logoutSession']);
   let finishRotation;
   const mobile = load('../utils/authSession.ts', {
-    ...queue, AsyncStorage, clearConfirmedShiftSnapshot, Platform: { OS: 'android' },
+    ...queue, AsyncStorage, clearConfirmedShiftSnapshot, clearShiftMarkers, clearOfflineActions, clearPrivateInvitations: async () => {}, Platform: { OS: 'android' },
     SecureStore: { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
       deleteItemAsync: async key => secure.removeItem(key) },
     secureGet: key => secure.getItem(key), secureSet: (key, value) => secure.setItem(key, value),
@@ -354,9 +369,15 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
     refreshNativeSession: () => new Promise(resolve => { finishRotation = resolve; }),
   }, ['primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken']);
   await AsyncStorage.setItem('ct.offline.confirmed-shifts.v2.7', 'private old shifts');
+  await AsyncStorage.setItem('saved_shift_ids:pharmacist:platform:all:7', '[11]');
+  await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.header', 'private pending draft');
+  await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.0', 'private note');
   mobile.primeInMemorySession({ refresh: 'old-refresh', user: { id: 7 } });
   assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), false);
   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.7'), null);
+  assert.equal(await AsyncStorage.getItem('saved_shift_ids:pharmacist:platform:all:7'), null);
+  assert.equal(await SecureStore.getItemAsync('ct.offline.safe.v1.7.0.header'), null);
+  assert.equal(await SecureStore.getItemAsync('ct.offline.safe.v1.7.0.0'), null);
   assert.deepEqual(JSON.parse(secure.getItem('PENDING_LOGOUTS')), ['old-refresh']);
 
   await AsyncStorage.setItem('ct.offline.confirmed-shifts.v2.9', 'private new shifts');

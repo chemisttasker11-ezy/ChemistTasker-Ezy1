@@ -51,6 +51,7 @@ async function worker({ active = false, saveError = null, status = {} } = {}) {
       }];
     },
     useMemo(fn) { return fn(); },
+    useRef(initial) { const index = cursor++; return state[index] ??= { current: initial }; },
     useEffect(fn, next) {
       const index = cursor++;
       if (!deps[index] || next.some((value, i) => !Object.is(value, deps[index][i]))) {

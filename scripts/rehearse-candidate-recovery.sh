@@ -22,7 +22,7 @@ cp backend/core/test_recovery_fixture.py "$evidence/recovery_fixture.py"
 docker exec "$PG_SERVICE_CONTAINER" pg_dump -U postgres -Fc ct_release_candidate > "$evidence/before-upgrade.dump"
 python backend/manage.py migrate --noinput --settings=core.postgres_test_settings
 python backend/manage.py makemigrations --check --dry-run --settings=core.postgres_test_settings
-python backend/manage.py shell --settings=core.postgres_test_settings -c "from core.test_recovery_fixture import verify_identity, seed_candidate, inventory; verify_identity(); inventory('$evidence/upgraded.json'); seed_candidate(); inventory('$evidence/candidate.json')"
+python backend/manage.py shell --settings=core.postgres_test_settings -c "from core.test_recovery_fixture import verify_identity, seed_candidate, inventory; verify_identity(); inventory('$evidence/upgraded.json', baseline='$evidence/baseline.json'); seed_candidate(); inventory('$evidence/candidate.json')"
 docker exec "$PG_SERVICE_CONTAINER" pg_dump -U postgres -Fc ct_release_candidate > "$evidence/candidate.dump"
 for db in ct_release_candidate_restore ct_release_baseline_restore; do
   docker exec "$PG_SERVICE_CONTAINER" createdb -U postgres "$db"
@@ -33,18 +33,8 @@ python scripts/compare-recovery-inventories.py "$evidence/candidate.json" "$evid
 docker exec -i "$PG_SERVICE_CONTAINER" pg_restore -U postgres -d ct_release_baseline_restore --exit-on-error < "$evidence/before-upgrade.dump"
 (cd "$baseline_dir" && LOCAL_DB_NAME=ct_release_baseline_restore PYTHONPATH="$evidence:$baseline_dir/backend" python backend/manage.py shell --settings=core.postgres_test_settings -c "from recovery_fixture import inventory; inventory('$evidence/restored-baseline.json')")
 python scripts/compare-recovery-inventories.py "$evidence/baseline.json" "$evidence/restored-baseline.json"
-# Compare all pre-existing application rows before adding candidate-only fixtures.
-python - "$evidence" <<'PY'
-import json,sys
-from pathlib import Path
-p=Path(sys.argv[1]); before=json.loads((p/'baseline.json').read_text()); after=json.loads((p/'candidate.json').read_text())
-upgraded=json.loads((p/'upgraded.json').read_text())
-assert before['encrypted_identity'] == upgraded['encrypted_identity'] == after['encrypted_identity']
-# Django migrations and generated content types/permissions legitimately evolve.
-metadata = {'django_migrations', 'django_content_type', 'auth_permission'}
-for table, fingerprint in before['tables'].items():
-    if table not in metadata:
-        assert upgraded['tables'].get(table) == fingerprint, f'Pre-existing rows changed: {table}'
-print('CANDIDATE_RESTORE_AND_BASELINE_ROLLBACK=PASS')
-PY
+# Compare every original application column before candidate-only fixtures. The
+# complete candidate and baseline restore comparisons above remain exact.
+python scripts/compare-recovery-inventories.py --upgrade "$evidence/baseline.json" "$evidence/upgraded.json" "$evidence/candidate.json"
+printf 'CANDIDATE_RESTORE_AND_BASELINE_ROLLBACK=PASS\n'
 printf 'CANDIDATE_RESTORE_AND_BASELINE_ROLLBACK=PASS\n' > "$evidence/result.txt"

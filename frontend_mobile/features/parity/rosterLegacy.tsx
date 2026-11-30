@@ -10,7 +10,7 @@ import {
   rejectWorkerShiftRequestService, type OpenShift, type RosterAssignment,
   type WorkerShiftRequest, type RosterPharmacyMember,
   fetchRosterOwnerMembersService, createShiftAndAssignService,
-  approveLeaveRequestService, rejectLeaveRequestService,
+  rejectLeaveRequestService,
 } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { ContentState, BrandLoader } from '@/components/ui';
@@ -40,6 +40,7 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [visibilityByShift, setVisibilityByShift] = useState<Record<number, string>>({});
+  const [coverRates, setCoverRates] = useState<Record<number, string>>({});
   const busyRef = useRef(false);
   const [members, setMembers] = useState<RosterPharmacyMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -231,12 +232,12 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
         <View key={row.id} style={{ gap: 8 }}>
           <DataRow title={[row.userDetail?.firstName, row.userDetail?.lastName].filter(Boolean).join(' ') || 'Worker'}
             subtitle={String(row.slotDate || '') + ' · ' + String(row.slotDetail?.startTime || '') + '–' + String(row.slotDetail?.endTime || '')}
-            status={row.isPublishedRoster ? 'Published roster' : 'Assignment'} />
-          <Button mode="outlined" textColor={colors.status.red.fg} disabled={busy} onPress={() => confirmDelete(
+            status={row.coverReleasedAt ? 'Original assignment retained for cover' : row.isPublishedRoster ? 'Published roster' : 'Assignment'} />
+          {!row.coverReleasedAt && <Button mode="outlined" textColor={colors.status.red.fg} disabled={busy} onPress={() => confirmDelete(
             'Remove assignment?',
             'Remove this assignment only if it has no protected payroll, booking or invoice history.',
             () => deleteRosterAssignmentService(row.id),
-          )}>Remove assignment</Button>
+          )}>Remove assignment</Button>}
         </View>
       )) : <EmptyState title="No assignments" body="No assignments were returned for the coming four weeks." />}
     </Section>
@@ -267,7 +268,7 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
               subtitle={String(row.slotDate) + ' · ' + replaceUnderscore(row.leaveRequest?.leaveType)} status="Leave pending" />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               <Button mode="contained" contentStyle={{minHeight:touch.min}} disabled={busy}
-                onPress={() => confirmDecision('Approve leave?', () => approveLeaveRequestService(row.leaveRequest!.id), 'Leave approved')}>Approve leave</Button>
+                onPress={() => router.push({ pathname: '/workforce/leave-requests', params: { pharmacy_id: String(pharmacyId) } })}>Review leave</Button>
               <Button mode="outlined" contentStyle={{minHeight:touch.min}} disabled={busy}
                 onPress={() => confirmDecision('Reject leave?', () => rejectLeaveRequestService(row.leaveRequest!.id), 'Leave rejected')}>Reject leave</Button>
             </View>
@@ -279,8 +280,10 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
         ? data.requests.filter((row) => row.status === 'PENDING').map((row) => (
           <View key={row.id} style={{ gap: 8 }}>
             <DataRow title={row.requesterName || replaceUnderscore(row.role)} subtitle={row.slotDate + ' · ' + (row.note || 'No note')} status="Pending" />
+            <Text>Unpublish the roster shift first, then republish after approval. Its original history stays on the same shift.</Text>
+            {row.role === 'PHARMACIST' && <TextInput mode="outlined" label="Outside hourly rate ($)" keyboardType="decimal-pad" disabled={busy} value={coverRates[row.id] || ''} onChangeText={value => setCoverRates(current => ({ ...current, [row.id]: value }))} />}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Button mode="contained" disabled={busy} onPress={() => confirmDecision('Approve request?', () => approveWorkerShiftRequestService(row.id), 'Request approved')}>Approve</Button>
+              <Button mode="contained" disabled={busy || (row.role === 'PHARMACIST' && (!coverRates[row.id] || Number(coverRates[row.id]) <= 0))} onPress={() => confirmDecision('Approve request?', () => approveWorkerShiftRequestService(row.id, row.role === 'PHARMACIST' ? { fixed_rate: coverRates[row.id] } : undefined), 'Cover prepared. Republish the roster change.')}>Approve</Button>
               <Button mode="outlined" disabled={busy} onPress={() => confirmDecision('Reject request?', () => rejectWorkerShiftRequestService(row.id), 'Request rejected')}>Reject</Button>
             </View>
           </View>

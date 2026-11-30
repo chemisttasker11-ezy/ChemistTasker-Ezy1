@@ -46,14 +46,14 @@ test('R past_dates_message: posting helper rejects expired dates as an actual va
   assert.equal(helper.validateSlotEntries([entry('2026-11-06')]),
     'That date has passed. Pick today or later.');
 });
-test('R window_range: posting helper rejects dates beyond the end of March 2027', () => {
+test('R window_range: posting helper rejects dates beyond the approved sixth month', () => {
   const helper = loadHelpers();
-  assert.equal(helper.validateSlotEntries([entry('2027-04-01')]),
-    'That date has passed. Pick today or later.');
+  assert.equal(helper.validateSlotEntries([entry('2027-06-01')]),
+    'Choose a date within the next six months.');
 });
 test('C existing valid date and time controls are unchanged', () => {
   const helper = loadHelpers();
-  assert.equal(helper.validateSlotEntries([entry('2026-11-07'), entry('2027-03-31')]), null);
+  assert.equal(helper.validateSlotEntries([entry('2026-11-07'), entry('2027-05-31')]), null);
   assert.equal(helper.validateSlotEntries([]), 'Select at least one date from the calendar.');
   assert.equal(helper.validateSlotEntries([entry('nope')]), 'Pick a date first.');
 });
@@ -94,7 +94,7 @@ test('posting screen supplies pharmacy date at every window decision', () => {
   for (const device of ['Australia/Sydney', 'America/Los_Angeles']) {
     process.env.TZ = device;
     const instant = new Date('2026-01-31T13:30:00Z');
-    const slot = { ...entry('2026-02-01'), isRecurring: true, recurringDays: [1], recurringEndDate: '2026-06-01' };
+    const slot = { ...entry('2026-02-01'), isRecurring: true, recurringDays: [1], recurringEndDate: '2026-08-01' };
     assert.equal(helper.validateSlotEntries([slot], helper.pharmacyPostingDate('Australia/Sydney', instant)), null);
     assert.notEqual(helper.validateSlotEntries([slot], helper.pharmacyPostingDate('Australia/Perth', instant)), null);
   }

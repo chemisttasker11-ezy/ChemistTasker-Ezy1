@@ -10,8 +10,10 @@ from .models import StripeWebhookEvent
 from .payment_events import handle_charge_refunded, handle_payment_checkout, REFUND_RETRY_PENDING
 from .paid_fulfillment import PAYROLL_CORRECTION_PENDING
 from .stripe_support import stripe
+from .platform_invoices import handle_platform_invoice_paid
 from .subscription_events import (
     handle_invoice_paid,
+    handle_invoice_payment_failed,
     handle_subscription_checkout,
     handle_subscription_deleted,
     handle_subscription_updated,
@@ -33,7 +35,10 @@ def _process_stripe_event(event):
     elif event.type == 'customer.subscription.updated':
         handle_subscription_updated(event)
     elif event.type == 'invoice.paid':
-        handle_invoice_paid(event)
+        if not handle_platform_invoice_paid(event):
+            handle_invoice_paid(event)
+    elif event.type in ('invoice.payment_failed', 'invoice.payment_action_required'):
+        handle_invoice_payment_failed(event)
     elif event.type == 'charge.refunded':
         handle_charge_refunded(event)
     elif event.type == 'customer.subscription.deleted':

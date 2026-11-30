@@ -1,3 +1,4 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
@@ -5,7 +6,7 @@ import { useGuardedNavigation, useUnsavedChangesRegistry } from '../../roles/sha
 import * as Notifications from 'expo-notifications';
 import { BookOpen, Briefcase, CalendarCheck, CalendarDays, Compass, Gift, Heart, LifeBuoy, MessageSquare, ShoppingBag, Sparkles, Star, UserRound } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
-import { resolveChatNotificationRoomId } from '@/utils/notificationNavigation';
+import { resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute, resolveChatNotificationRoomId } from '@/utils/notificationNavigation';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { colors } from '@/constants/tokens';
@@ -78,6 +79,9 @@ export default function ExplorerTabs() {
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data || {};
+      // The root listener verifies private alert destinations across every workspace.
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const roomId = resolveChatNotificationRoomId({
         actionUrl: data.action_url ?? data.actionUrl ?? null,
         payload: data,
@@ -97,24 +101,9 @@ export default function ExplorerTabs() {
       return;
     }
     if (user.role !== 'EXPLORER') {
-      switch (user.role) {
-        case 'OWNER':
-          router.replace('/owner/dashboard' as any);
-          break;
-        case 'PHARMACIST':
-          router.replace('/pharmacist' as any);
-          break;
-        case 'OTHER_STAFF':
-          router.replace('/otherstaff' as any);
-          break;
-        case 'ORGANIZATION':
-          router.replace('/organization/dashboard' as any);
-          break;
-        default:
-          router.replace('/login');
-      }
+      router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, router, pathname]);
 
   const backTarget = useMemo(() => {
     if (!pathname) return null;

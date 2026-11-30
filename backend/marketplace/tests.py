@@ -1,4 +1,5 @@
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.core.cache import cache
 from django.db import close_old_connections, connection
 from queue import Queue
 from threading import Barrier, BrokenBarrierError, Thread
@@ -134,6 +135,27 @@ class MarketplaceTestCase(TestCase):
                 created = client.post("/api/v1/marketplace/listings/", {}, format="json")
                 self.assertEqual(created.status_code == 503, not expected, created.status_code)
 
+    def test_ethical_hold_hides_entry_and_rejects_applications(self):
+        # Owner decision 46: verified ownership cannot bypass the explicit hold.
+        from ethical_marketplace.models import EthicalPharmacyApproval
+        client = APIClient()
+        client.force_authenticate(self.user)
+        with override_settings(ETHICAL_ACCESS_APPLICATIONS_ENABLED=False):
+            options = client.get("/api/v1/marketplace/me/listing-options/")
+            self.assertEqual(options.status_code, 200, options.data)
+            self.assertFalse(options.data["ethical_entry_available"])
+            response = client.post(
+                f"/api/v1/ethical/pharmacies/{self.pharmacy.pk}/approval/",
+                {"business_phone": "0700000000", "business_email": "held@example.test"},
+                format="json",
+            )
+            self.assertEqual(response.status_code, 503, response.data)
+            self.assertEqual(response.data["code"], "APPLICATIONS_DISABLED")
+            self.assertFalse(EthicalPharmacyApproval.objects.filter(pharmacy=self.pharmacy).exists())
+        with override_settings(ETHICAL_ACCESS_APPLICATIONS_ENABLED=True):
+            options = client.get("/api/v1/marketplace/me/listing-options/")
+            self.assertTrue(options.data["ethical_entry_available"])
+
     def test_listing_options_mobile_gate_clears_after_verification(self):
         client = APIClient(); client.force_authenticate(self.user)
         self.user.is_mobile_verified = False
@@ -149,6 +171,10 @@ class MarketplaceTestCase(TestCase):
         self.assertTrue(response.data["can_trade_for_pharmacy"])
 
     def setUp(self):
+        # Database rollback reuses SQLite IDs; throttle history belongs to this
+        # test's user, not an unrelated user with the same ID in a previous case.
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.user = User.objects.create_user(email="owner@example.test", password="secret", role="OWNER", is_active=True, is_otp_verified=True, mobile_number="0400000000", is_mobile_verified=True)
         self.owner = OwnerOnboarding.objects.create(user=self.user, phone_number="0400000000", role="PHARMACIST", verified=True, ahpra_verified=True)
         self.pharmacy = Pharmacy.objects.create(name="Private Pharmacy Name", owner=self.owner, verified=True, suburb="Brisbane", state="QLD")
@@ -161,6 +187,21 @@ class MarketplaceTestCase(TestCase):
         ListingAudiencePolicy.objects.create(listing=listing, allowed_buyer_roles=["OWNER"], current_circle="PLATFORM")
         ListingDeliveryTerms.objects.create(listing=listing, method="POSTAGE", postage_payer="BUYER", postage_organiser="SELLER", quote_required=True)
         return listing
+
+    @override_settings(MARKETPLACE_CONTACT_ENABLED=True)
+    def test_enquiry_limit_remains_twenty_requests_per_hour_within_one_case(self):
+        listing = self.listing()
+        buyer, pharmacy = self.enquiry_buyer()
+        client = APIClient()
+        client.force_authenticate(buyer)
+        path = f"/api/v1/marketplace/listings/{listing.pk}/enquiries/"
+        payload = {"buying_pharmacy": pharmacy.pk, "client_request_id": str(uuid.uuid4())}
+        for request_number in range(20):
+            response = client.post(path, payload, format="json")
+            self.assertEqual(response.status_code, 201 if request_number == 0 else 200, response.data)
+        throttled = client.post(path, payload, format="json")
+        self.assertEqual(throttled.status_code, 429, throttled.data)
+        self.assertGreater(int(throttled["Retry-After"]), 0)
 
     @override_settings(MARKETPLACE_READ_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True)
     def test_private_discovery_and_inactive_categories_are_not_public_or_contactable(self):
@@ -186,6 +227,7 @@ class MarketplaceTestCase(TestCase):
     def test_acceptance_rechecks_current_audience_and_buyer_eligibility(self):
         from marketplace.models import MarketplaceExchange, MarketplaceReservation
         listing = self.listing()
+        ListingDeliveryTerms.objects.filter(listing=listing).update(known_cost="10.00", quote_required=False)
         buyer, pharmacy = self.enquiry_buyer()
         buyer_client = APIClient(); buyer_client.force_authenticate(buyer)
         seller_client = APIClient(); seller_client.force_authenticate(self.user)

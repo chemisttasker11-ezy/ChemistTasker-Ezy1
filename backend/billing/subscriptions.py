@@ -7,6 +7,7 @@ with the caller.
 """
 
 from .models import OwnerSubscription
+from .subscription_grace import current_grace, effective_staff_count, subscription_is_active
 
 
 def subscription_lookup_from_account(account):
@@ -24,13 +25,13 @@ def get_subscription_for_account(account):
     if account['scope'] != 'organization':
         return primary
 
-    if primary and primary.status == 'active':
+    if subscription_is_active(primary):
         return primary
 
     owner_user = account.get('owner_user')
     if owner_user is not None:
         owner_subscription = OwnerSubscription.objects.filter(owner=owner_user).first()
-        if owner_subscription and owner_subscription.status == 'active':
+        if subscription_is_active(owner_subscription):
             return owner_subscription
 
     return primary
@@ -67,10 +68,10 @@ def serialize_subscription(subscription):
             'currentPeriodEnd': None,
         }
 
-    staff_count = max(subscription.staff_count or 5, 5)
-    return {
+    staff_count = effective_staff_count(subscription)
+    result = {
         'exists': True,
-        'active': subscription.status == 'active',
+        'active': subscription_is_active(subscription),
         'status': subscription.status,
         'staffCount': staff_count,
         'extraSeatCount': max(0, staff_count - 5),
@@ -79,3 +80,18 @@ def serialize_subscription(subscription):
         'stripeExtraSeatSubscriptionId': subscription.stripe_extra_seat_subscription_id,
         'currentPeriodEnd': subscription.current_period_end.isoformat() if subscription.current_period_end else None,
     }
+    # Preserve the existing response for unaffected accounts. Clients receive
+    # authoritative deadlines only when there is a renewal to resolve.
+    grace = current_grace(subscription, 'base')
+    seats = current_grace(subscription, 'extra_seats')
+    if grace or seats:
+        result.update({
+            'graceUntil': grace.grace_until.isoformat() if grace else None,
+            'extraSeatGraceUntil': seats.grace_until.isoformat() if seats else None,
+            'paymentOverdue': True,
+            'renewalPayments': [
+                {'component': row.component, 'graceUntil': row.grace_until.isoformat(), 'paymentUrl': row.invoice_url or None}
+                for row in (grace, seats) if row
+            ],
+        })
+    return result

@@ -38,6 +38,100 @@ const react = { __esModule: true, default: null,
 react.default = react;
 const tokens = { colors: { status: { red: {} }, tone: { cyan: {} } }, radius: {}, space: {}, touch: { min: 44 },
   type: new Proxy({}, { get: () => ({ fontSize: 14, lineHeight: 20 }) }) };
+
+// Row085 uses the real public list/detail adapters, mapper, registry and context components.
+// Only the HTTP boundary and platform widgets are inert; no rendering decision is replaced.
+function pharmacyContextFixture(client) {
+  const registry = JSON.parse(fs.readFileSync(path.join(root, 'shared-core/skills_registry.json'), 'utf8'));
+  const skills = load('shared-core/src/skills.ts', {}, true);
+  const profile = load('shared-core/src/domains/organizations/pharmacyProfile.ts', { '../../skills': skills }, true);
+  const context = load('shared-core/src/domains/shifts/context.ts', { '../../skills': skills }, true);
+  const calls = [];
+  const raw = { id: 85, post_anonymously: true, must_have: [], nice_to_have: [], slots: [],
+    pharmacy_detail: { name: 'Anonymous Pharmacy', suburb: 'Carlton', state: 'VIC',
+      services: ['VACCINATION'], software: ['FRED', 'MYPAK'] } };
+  const transport = { getSessionGeneration: () => 1, fetchApi: async (url, options = {}) => {
+    calls.push({ url, options });
+    assert.ok(['/public-shifts/', '/public-shifts/85/', '/public-job-board/'].includes(url));
+    const value = JSON.parse(JSON.stringify(raw));
+    return url === '/public-shifts/85/' ? value : { results: [value], count: 1, next: null };
+  } };
+  const serialization = load('shared-core/src/utils/serialization.ts', { '../transport/application': transport }, true);
+  const mappers = load('shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization }, true);
+  const api = load('shared-core/src/domains/shifts/api.ts', {
+    '../../transport/application': transport, '../../utils/serialization': serialization,
+    '../../constants/endpoints': load('shared-core/src/constants/endpoints.ts', {}, true), './mappers': mappers,
+    ...Object.fromEntries(['offerRequirements', 'postLifecycle', 'bookingNotes'].map(name => [
+      `./${name}`, load(`shared-core/src/domains/shifts/${name}.ts`, { '../../transport/application': transport }, true),
+    ])),
+  }, true);
+  const imports = { react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    '@chemisttasker/shared-core/skills_registry.json': registry,
+    '@chemisttasker/shared-core': { ...skills, ...profile, ...context },
+    '@mui/material': { Chip: 'Chip', Stack: 'Stack', Typography: 'Typography' },
+    'lucide-react': { UsersRound: 'UsersRound' },
+    './SkillGlyph': { ScriptLoadSymbol: 'ScriptLoadSymbol', SkillGlyph: 'SkillGlyph', SkillSymbol: 'SkillSymbol' },
+    'react-native': { View: 'View', Text: 'Text', StyleSheet: { create: value => value } },
+    '@/components/ui': { Pill: 'Pill' },
+    '@/constants/tokens': { ...tokens, font: { inter: { semiBold: 'Inter' } } },
+    '../../../components/SkillIcon': { SkillIcon: 'SkillIcon' },
+  };
+  const Component = load(client === 'web' ? 'frontend_web/shared/PharmacyContext.tsx'
+    : 'frontend_mobile/roles/shared/shifts/PharmacyContextDetails.tsx', imports, true).PharmacyContextDetails;
+  const render = pharmacy => Component({ pharmacy });
+  const labels = tree => nodes(tree).flatMap(node => [node.props?.label,
+    ...(Array.isArray(node.props?.children) ? node.props.children : [node.props?.children])])
+    .filter(value => typeof value === 'string');
+  return { raw, calls, api, mappers, render, labels, skillLabel: code => skills.skillLabel(registry, code) };
+}
+
+for (const client of ['web', 'native']) {
+  test(`row085 ${client}: anonymous public list, detail and public-board payloads render pharmacy software without creating requirements`, async () => {
+    const h = pharmacyContextFixture(client);
+    const list = await h.api.fetchPublicShifts();
+    const detail = await h.api.fetchPublicShiftDetailService(85);
+    const board = await h.api.getPublicJobBoard();
+    const shifts = [list.results[0], detail, h.mappers.mapShift(board.results[0])];
+    assert.deepEqual(h.calls.map(call => call.url), ['/public-shifts/', '/public-shifts/85/', '/public-job-board/']);
+    assert.equal(h.calls[2].options.skipAuth, true, 'the public-board transport keeps its anonymous request contract');
+    for (const shift of shifts) {
+      const before = JSON.stringify(shift);
+      const labels = h.labels(h.render(shift.pharmacyDetail));
+      assert.ok(labels.includes('Pharmacy software'));
+      for (const code of ['FRED', 'MYPAK', 'VACCINATION']) assert.ok(labels.includes(h.skillLabel(code)), code);
+      assert.ok(!labels.some(label => /required|preferred/i.test(label)), 'context does not label software as a shift requirement');
+      assert.equal(shift.postAnonymously, true);
+      assert.deepEqual(JSON.parse(JSON.stringify(shift.mustHave)), []);
+      assert.deepEqual(JSON.parse(JSON.stringify(shift.niceToHave)), []);
+      assert.equal(JSON.stringify(shift), before, 'rendering never modifies transport or requirement data');
+    }
+  });
+
+  test(`row085 ${client}: software-only context uses canonical labels and suppresses unknown or malformed values`, () => {
+    const h = pharmacyContextFixture(client);
+    const labels = h.labels(h.render({ software: ['FRED', 'WinIFRED', 'Secret pharmacy on Private Street',
+      'VACCINATION', { code: 'MYPAK' }, ['MYPAK'], null] }));
+    assert.ok(labels.includes('Pharmacy software'));
+    assert.equal(labels.filter(label => label === h.skillLabel('FRED')).length, 1);
+    assert.ok(!labels.includes(h.skillLabel('VACCINATION')), 'a service cannot be presented as software');
+    assert.ok(!labels.includes(h.skillLabel('MYPAK')), 'nested objects/arrays are not software codes');
+    assert.ok(!labels.join(' ').includes('Secret pharmacy'));
+    for (const software of [undefined, null, [], 'FRED', { code: 'FRED' }, ['unlisted private label']]) {
+      assert.equal(h.render({ software }), null, 'no false context row for absent or invalid software');
+    }
+  });
+
+  test(`row085 ${client}: existing service context remains visible without software or identity fields`, () => {
+    const h = pharmacyContextFixture(client);
+    const labels = h.labels(h.render({ name: 'Do not render identity', streetAddress: 'Do not render address',
+      services: ['VACCINATION'], scriptVolumeWeekday: 'BUSY' }));
+    assert.ok(labels.includes(h.skillLabel('VACCINATION')));
+    assert.ok(labels.some(label => label.startsWith('Weekdays:')));
+    assert.ok(!labels.includes('Pharmacy software'));
+    assert.ok(!labels.join(' ').includes('Do not render'));
+  });
+}
+
 const paper = { Button: 'Button', Checkbox: 'Checkbox', Chip: 'Chip', Surface: 'Surface',
   Text: 'Text', TextInput: { Icon: 'Icon' }, Switch: 'Switch', Menu: 'Menu', Snackbar: 'Snackbar' };
 const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView: 'ScrollView',
@@ -46,6 +140,7 @@ const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView:
 const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () => ({ load: async () => null }) }, react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
   'react-native': native, 'react-native-paper': paper, '@/constants/tokens': tokens,
   'lucide-react-native': {}, './PostShiftScreen.styles': { styles: {} },
+  './PrivatePostingDrafts': { __esModule: true, default: 'PrivatePostingDrafts' },
   './PostShiftScreen.helpers': { formatAuDate: x => x, formatLongSlotDate: x => x } };
 
 test('R window_range: timetable disables boundary arrows and out-of-window cells', () => {
@@ -99,7 +194,7 @@ test('R window_range: mounted posting screen passes the window to its multiple p
   const helpers = load('frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts', { '@chemisttasker/shared-core': core });
   const hooks = { ...react, useMemo: fn => fn(), useState: value => [typeof value === 'function' ? value() : value, () => {}] };
   hooks.default = hooks;
-  const components = Object.fromEntries(['NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep', 'PostShiftProgress', 'PostShiftPayRateStep', 'PostShiftTimetableStep'].map(name => [`./${name}`, { default: name }]));
+  const components = Object.fromEntries(['PostShiftFeePreview', 'NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep', 'PostShiftProgress', 'PostShiftPayRateStep', 'PostShiftTimetableStep'].map(name => [`./${name}`, { default: name }]));
   let intent = null;
   const store = { load: async () => intent, acquire: async payload => intent ??= { key: 'test-key', exactPayload: payload }, settle: async (_key, id) => { intent.resultId = id; }, clear: async () => { intent = null; } };
   const imports = { ...common, ...components, react: hooks,
@@ -124,7 +219,7 @@ test('R window_range: mounted posting screen passes the window to its multiple p
   const picker = nodes(module.exports.default()).find(n => n.type === 'DatePickerModal' && n.props.mode === 'multiple');
   assert.ok(picker);
   assert.equal(picker.props.validRange.startDate.getTime(), new Date('2026-11-07T00:00:00+11:00').getTime());
-  assert.equal(picker.props.validRange.endDate.getTime(), new Date('2027-03-31T23:59:59+11:00').getTime());
+  assert.equal(picker.props.validRange.endDate.getTime(), new Date('2027-05-31T23:59:59+10:00').getTime());
 });
 
 test('R midnight rollover: mounted Post Shift picker must advance its minimum day on rerender', () => {
@@ -157,7 +252,7 @@ test('R midnight rollover: mounted Post Shift picker must advance its minimum da
   };
   hooks.default = hooks;
   const components = Object.fromEntries(
-    ['NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep',
+    ['PostShiftFeePreview', 'NativeShiftBoardPreview', 'PostShiftDetailsStep', 'PostShiftSkillsStep', 'PostShiftVisibilityStep',
       'PostShiftProgress', 'PostShiftPayRateStep', 'PostShiftTimetableStep']
       .map(name => [`./${name}`, { default: name }]));
   let intent = null;
@@ -248,7 +343,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     '@chemisttasker/shared-core': core,
   });
   const components = Object.fromEntries(
-    ['NativeShiftBoardPreview','PostShiftDetailsStep','PostShiftSkillsStep','PostShiftVisibilityStep',
+    ['PostShiftFeePreview','NativeShiftBoardPreview','PostShiftDetailsStep','PostShiftSkillsStep','PostShiftVisibilityStep',
      'PostShiftProgress','PostShiftPayRateStep','PostShiftTimetableStep']
       .map(name => [`./${name}`, { default: name }]));
   const destinations = [], submissions = [], updates = [], backs = [], alerts = [], cleans = [];

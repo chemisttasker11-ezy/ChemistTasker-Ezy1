@@ -38,6 +38,7 @@ const clockTime = (iso: string | null | undefined, timeZone?: string) => {
 };
 
 type TimelineEvent = {
+  manager_entry_reason?: string | null;
   event_id: number;
   event_type: string;
   original_timestamp: string;
@@ -439,6 +440,11 @@ export default function TimesheetAdjustTimesDialog({
                   />
                 </Grid>
               </Grid>
+              {[startEvent, finishEvent].map(event => event?.manager_entry_reason ? (
+                <Alert severity="info" key={event.event_id}>
+                  {event.event_type === 'CLOCK_IN' ? 'Clock-in' : 'Clock-out'} entered by a manager: {event.manager_entry_reason}
+                </Alert>
+              ) : null)}
 
               {/* Reason */}
               <TextField

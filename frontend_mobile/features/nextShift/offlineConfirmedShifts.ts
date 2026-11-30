@@ -4,21 +4,29 @@ import { sanitizeConfirmedShifts, type OfflineShift } from './nextShiftModel';
 
 type Snapshot = { savedAt: string; rows: OfflineShift[] };
 const key = (userId: number | string) => 'ct.offline.confirmed-shifts.v2.' + String(userId).replace(/[^a-zA-Z0-9_-]/g, '_');
-let pendingWrite = Promise.resolve();
+export const CONFIRMED_SHIFT_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+let pendingWrite: Promise<void> = Promise.resolve();
+const clearedAccounts = new Set<string>();
 
-function writeSnapshot(change: () => Promise<void>): Promise<void> {
+function queueSnapshot<T>(change: () => Promise<T>): Promise<T> {
  const result = pendingWrite.then(change);
- pendingWrite = result.catch(() => undefined);
+ pendingWrite = result.then(() => undefined, () => undefined);
  return result;
 }
 
 /** Read-only, minimally scoped display snapshot. Never proof of a live booking. */
 export async function readConfirmedShiftSnapshot(userId: number | string): Promise<Snapshot | null> {
+ return queueSnapshot(async () => {
  try {
+  if (clearedAccounts.has(key(userId))) return null;
   const raw = await AsyncStorage.getItem(key(userId));
   if (!raw) return null;
   const parsed = JSON.parse(raw);
-  if (!parsed || !Array.isArray(parsed.rows) || Number.isNaN(Date.parse(parsed.savedAt))) return null;
+  const age = Date.now() - Date.parse(parsed?.savedAt);
+  if (!parsed || !Array.isArray(parsed.rows) || !Number.isFinite(age) || age < 0 || age >= CONFIRMED_SHIFT_CACHE_TTL_MS) {
+   await AsyncStorage.removeItem(key(userId));
+   return null;
+  }
   const rows: OfflineShift[] = parsed.rows.filter((r: OfflineShift) =>
    Number.isSafeInteger(r?.shiftId) && Number.isSafeInteger(r?.slotId) &&
    typeof r.start==='string' && typeof r.end==='string' && typeof r.pharmacy==='string' &&
@@ -27,14 +35,22 @@ export async function readConfirmedShiftSnapshot(userId: number | string): Promi
   ).slice(0,100);
   return {savedAt:parsed.savedAt,rows};
  } catch {return null;}
+ });
 }
 
 export async function saveConfirmedShiftSnapshot(userId: number | string, shifts: Shift[]): Promise<Snapshot> {
  const snapshot: Snapshot = {savedAt:new Date().toISOString(),rows:sanitizeConfirmedShifts(shifts,userId)};
- await writeSnapshot(() => AsyncStorage.setItem(key(userId),JSON.stringify(snapshot)));
+ await queueSnapshot(async () => {
+  await AsyncStorage.setItem(key(userId),JSON.stringify(snapshot));
+  clearedAccounts.delete(key(userId));
+ });
  return snapshot;
 }
 
 export async function clearConfirmedShiftSnapshot(userId: number | string): Promise<void> {
- await writeSnapshot(() => AsyncStorage.removeItem(key(userId)));
+ await queueSnapshot(async () => {
+  clearedAccounts.add(key(userId));
+  try { await AsyncStorage.removeItem(key(userId)); }
+  catch { await AsyncStorage.setItem(key(userId), JSON.stringify({savedAt:'',rows:[]})); }
+ });
 }

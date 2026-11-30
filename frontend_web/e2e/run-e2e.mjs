@@ -34,7 +34,8 @@ const env = {
 };
 const command = process.argv[2] ?? 'run';
 const args = process.argv.slice(3);
-const authenticated = command === 'run-authenticated';
+const seeded = command === 'run-seeded';
+const authenticated = command === 'run-authenticated' || seeded;
 const runId = authenticated ? randomUUID() : null;
 async function freePort() {
   const server = createServer();
@@ -48,14 +49,29 @@ if (authenticated) {
   env.E2E_AUTH_PASSWORD = randomBytes(24).toString('base64url');
   env.E2E_AUTH_DASHBOARD_PORT = await freePort();
   env.E2E_AUTH_BACKEND_PORT = await freePort();
+  if (seeded) {
+    env.E2E_AUTH_NEXT_PORT = await freePort();
+    env.E2E_SEEDED_CANDIDATES = '1';
+    env.CT_RUN_SEEDED_STACK = '1';
+    env.CT_SEEDED_NEXT_ORIGIN = `http://127.0.0.1:${env.E2E_AUTH_NEXT_PORT}`;
+    env.CT_SEEDED_VITE_ORIGIN = `http://127.0.0.1:${env.E2E_AUTH_DASHBOARD_PORT}`;
+    env.CT_SEEDED_EMAIL = 'owner@browser-acceptance.example.test';
+    env.CT_SEEDED_PASSWORD = env.E2E_AUTH_PASSWORD;
+  }
   const sourceRoot = process.env.E2E_SOURCE_ROOT || resolve(testRoot, '../..');
   if (!existsSync(resolve(sourceRoot, 'backend/core/e2e_acceptance_settings.py'))) {
     console.error('Authenticated tests need the source checkout with backend fixtures. Set E2E_SOURCE_ROOT to it.');
     process.exit(1);
   }
+  env.E2E_SOURCE_ROOT = sourceRoot;
   const image = process.env.E2E_BACKEND_IMAGE || 'chemisttasker-e2e-backend:local';
   env.E2E_BACKEND_IMAGE = image;
-  if (!process.env.E2E_BACKEND_IMAGE) {
+  if (seeded && process.env.E2E_PYTHON_BINARY) {
+    // Explicit local fallback uses the identical guarded settings, migrations,
+    // fresh database and seed. CI still exercises the default Docker backend.
+    const checked = spawnSync(process.env.E2E_PYTHON_BINARY, ['-c', 'import django, daphne'], { stdio: 'inherit' });
+    if (checked.status !== 0) process.exit(checked.status ?? 1);
+  } else if (!process.env.E2E_BACKEND_IMAGE) {
     const built = spawnSync('docker', ['build', '--quiet', '-f', 'backend/Dockerfile.dev', '-t', image, '.'], { cwd: sourceRoot, stdio: 'inherit' });
     if (built.status !== 0) process.exit(built.status ?? 1);
   } else if (spawnSync('docker', ['image', 'inspect', image], { stdio: 'ignore' }).status !== 0) {
@@ -77,15 +93,16 @@ if (command === 'run' || command === 'mcp') {
 
 // Resolve the package's published executable rather than relying on an npm shell shim.
 const { readFileSync } = await import('node:fs');
-const packageName = command === 'install-browser' ? '@e2e-dev/web' : 'e2e';
+const packageName = command === 'install-browser' ? '@e2e-dev/web' : seeded ? '@playwright/test' : 'e2e';
 const packageRoot = resolve(testRoot, 'node_modules', packageName);
 const metadata = JSON.parse(readFileSync(resolve(packageRoot, 'package.json'), 'utf8'));
-const bin = typeof metadata.bin === 'string' ? metadata.bin : metadata.bin[command === 'install-browser' ? 'e2e-web' : 'e2e'];
+const bin = typeof metadata.bin === 'string' ? metadata.bin : metadata.bin[command === 'install-browser' ? 'e2e-web' : seeded ? 'playwright' : 'e2e'];
 if (authenticated) {
-  const result = spawnSync(node, [resolve(packageRoot, bin), 'run', '--config', 'e2e.authenticated.config.ts', ...args], { cwd: testRoot, env, stdio: 'inherit' });
+  const runArgs = seeded ? ['test', '--config', 'playwright.seeded.config.mjs'] : ['run', '--config', 'e2e.authenticated.config.ts'];
+  const result = spawnSync(node, [resolve(packageRoot, bin), ...runArgs, ...args], { cwd: testRoot, env, stdio: 'inherit' });
   // Windows process-tree shutdown does not notify a Docker daemon. Remove only our labelled container.
   const name = `chemisttasker-e2e-${runId}`;
-  const ownership = spawnSync('docker', ['inspect', '--format', '{{index .Config.Labels "chemisttasker.e2e.run"}}', name], { encoding: 'utf8' });
+  const ownership = seeded && process.env.E2E_PYTHON_BINARY ? { status: 1 } : spawnSync('docker', ['inspect', '--format', '{{index .Config.Labels "chemisttasker.e2e.run"}}', name], { encoding: 'utf8' });
   if (ownership.status === 0 && ownership.stdout.trim() === runId) {
     const removed = spawnSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
     if (removed.status !== 0) process.exit(1);

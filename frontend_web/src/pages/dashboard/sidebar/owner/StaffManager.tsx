@@ -1,3 +1,4 @@
+import MembershipRemovalDialog from "../../../../features/workforce/MembershipRemovalDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -36,13 +37,11 @@ import {
 } from "./inviteUtils";
 import {
   createMembershipInviteLinkService,
-  deleteMembershipService,
   bulkInviteMembersService,
 } from "@chemisttasker/shared-core";
 import MembershipApplicationsPanel, { PendingDirectInvitationsPanel } from "./MembershipApplicationsPanel";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { EmptyTeam, InviteLinkDialog, MemberRow, TeamList, TeamListSkeleton, TeamSection, TeamToolbar, actionButtonSx, employmentLabel, formatDate, membershipClassification, membershipPhoto, membershipUserId, roleLabel, roleTone } from "./teamUi";
-import { ConfirmDialog } from "../../../../components/ui/ConfirmDialog";
 
 const EMPLOYMENT_TYPES = ["FULL_TIME", "PART_TIME", "CASUAL"] as const;
 const employmentNeedsJobTitle = (value: string) =>
@@ -205,7 +204,7 @@ export default function StaffManager({
     },
     []
   );
-  const [deleteLoadingId, setDeleteLoadingId] = useState<string | number | null>(null);
+
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkExpiry, setLinkExpiry] = useState("14");
   const [linkValue, setLinkValue] = useState("");
@@ -485,20 +484,6 @@ export default function StaffManager({
     }
   };
 
-  const handleRemoveMembership = async (id: string | number) => {
-    if (!id) return;
-    setDeleteLoadingId(id);
-    try {
-      await deleteMembershipService(String(id), "keep");
-      setToast({ message: "Removed from the team.", severity: "success" });
-      onMembershipsChanged();
-    } catch (error: any) {
-      setToast({ message: error?.response?.data?.detail || "Failed to remove", severity: "error" });
-    } finally {
-      setDeleteLoadingId(null);
-      setConfirmRemove(null);
-    }
-  };
 
   const rowDetails = (item: Staff) => {
     const m = item.membership;
@@ -594,7 +579,6 @@ export default function StaffManager({
                         color="error"
                         startIcon={<UserMinus size={16} />}
                         onClick={() => setConfirmRemove(item)}
-                        disabled={deleteLoadingId === item.id}
                         sx={actionButtonSx}
                       >
                         Remove from pharmacy
@@ -613,20 +597,7 @@ export default function StaffManager({
         title="Invitations sent"
       />
 
-      <ConfirmDialog
-        open={Boolean(confirmRemove)}
-        title={confirmRemove ? `Remove ${confirmRemove.name}?` : "Remove team member?"}
-        body={
-          <>
-            They'll lose access to {pharmacyName || "this pharmacy"}'s roster, chat and hub. Confirmed bookings stay in place. To cancel or reassign any, close this dialog and review the roster first.
-          </>
-        }
-        confirmLabel="Remove and keep bookings"
-        busyLabel="Removing…"
-        busy={Boolean(deleteLoadingId)}
-        onConfirm={() => confirmRemove && handleRemoveMembership(confirmRemove.id)}
-        onClose={() => setConfirmRemove(null)}
-      />
+      {confirmRemove && <MembershipRemovalDialog membershipId={confirmRemove.id} pharmacyId={pharmacyId} name={confirmRemove.name} onClose={() => setConfirmRemove(null)} onRemoved={() => { setConfirmRemove(null); setToast({ message: "Membership removed; reviewed work retained.", severity: "success" }); onMembershipsChanged(); }} />}
 
       <Dialog open={inviteOpen} onClose={() => !inviteSubmitting && setInviteOpen(false)} fullWidth maxWidth="sm" aria-labelledby="invite-staff-title">
         <DialogTitle id="invite-staff-title" sx={{ fontWeight: 600 }}>

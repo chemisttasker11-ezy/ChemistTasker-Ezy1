@@ -1,0 +1,106 @@
+# Decision register
+
+## Current status — 30 November 2026
+
+**A+B acceptance remains incomplete. Package C remains on HOLD. No release is claimed.** Read [AB_COMPLETION_CHECKPOINT_20261130.md](AB_COMPLETION_CHECKPOINT_20261130.md) for the verified implementation source, test evidence, published ancestry and remaining gates. This implementation batch is frozen; its publication records and handover are documentation follow-ups.
+
+The candidate branch was advanced without force from `48cffdb` to **`5b7dea5`**, publishing all **57 commits** through local source/documentation snapshot `c930903`, including the **20 recovered unpublished commits**. Independent public Git fetch confirmed identical file trees and zero content differences. The owner explicitly approved this public publication, the detailed handover and reviewed follow-ups. [PUBLICATION_MAP_20261130.json](PUBLICATION_MAP_20261130.json) maps original to published SHAs and preserves the original commit objects; use the published ancestry for new work.
+
+Real isolated worktrees and subagents, local PostgreSQL, browser and client test lanes now exist. Earlier “no local tests/subagents” and connector-only environment statements are historical. A pass on an older source does not establish a pass on the current candidate.
+
+The complete **379-answer inventory** now identifies every answer, its source/evidence and remaining criterion. Internal obligations include the part-time/full-time upfront-payment workflow, subscriber/day-schedule interaction, and unfinished implementation and acceptance criteria in that inventory. These are distinct from provider, hosted-environment and native-device acceptance gates.
+
+The open financial questions are GM16-Q06 part-time/full-time upfront payment versus accepted-work charging, and GM16-Q09 subscriber discounts alongside revised decision 14's day schedule. Preserve existing charged amounts until those interactions are settled; see M6_PREPOST_FEE_DISCLOSURE_20261130.md.
+
+---
+
+## Historical entries — retained unchanged
+
+All entries below retain their original dates, heads and evidence for provenance. Their “current” or “latest” labels describe those earlier checkpoints; the 30 November notice and linked checkpoint govern current status. Approved business decisions remain authoritative unless explicitly superseded.
+
+
+
+## Package B checkpoint — 29 November 2026
+Current owner instruction supersedes the older hold on beginning B: continue implementation on isolated draft [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280), stacked directly on Package A draft #279 at `15eb9431a761e7afede22b40fcf5bbd4f92403a5`. This is not permission to merge or deploy, skip A regression remediation, or mark a milestone accepted. Latest application/evidence source before this register commit: `9b164e63ea8b227dbb6f5f1af6da2f3ad9342221`. Read PACKAGE_B_COMPLETION.md for the exact remaining work. **Do not start Package C as a completed-B handover.**
+- 5 / open-until-paid: escalation based on remaining open posted occurrences, not interest/acceptance. My call: recheck under shift lock, fail closed for unpublished/dedicated/legacy internal work, preserve partial paid postings. No regional widening.
+- 14: AUD fee schedule unchanged; reject nonpositive/noninteger booked-day count. Existing M1 grouping retained. Reconcile multiple subsequent payments separately.
+- 7/8: no rating until confirmed posted occurrence ends, including overnight; frozen public provenance for M8 classifier. My call: absent legacy evidence does not authorize new reviews. Historical records retained. Follow-up would-work-again outstanding.
+- 23/24/25: anonymous at launch; mask common direct contacts; author-only identity; explicit renewed_at, do not reset on edits. My call: legacy age uses original creation timestamp, legacy duplicates are not purged, explicit renewal and owner guard. No approval claimed for decisions marked my call.
+- 35/36/41/42/43/44/45: chat email privacy slice only. Booking authority/read-only closure and remaining security/moderation still open. No scanner deployment or historical deletion.
+- 52: coverage uses distinct actual overlapping workers, not starting-date bucket; original assignments/payroll preserved. R06 and explicit leave disposition open.
+- M18: external links revalidate canonical confirmed occurrence on live response, fail closed offline/changed account or booking. No new authority definition.
+
+---
+## Historical Package A tracker record (superseded status text retained for provenance)
+
+# Decision register
+Source of truth: OWNER_DECISION_LEDGER.md, revised final plan and original owner answers. This is not a replacement or blanket approval.
+
+| ID / source | Checkpoint handling |
+|---|---|
+| 51 / M14 plan, M14_REMINDER_SLICE | Legacy 12h reminder intentionally retired; keep Celery task registration but no dispatch. 24h/2h reminders are for booked outside occurrences only. Regression maintains real dispatcher consumer contracts. |
+| M14 frozen occurrence / approved booking model | My call — confirm or change: when a modern accepted occurrence list exists, use its exact slot/date time; if no matching valid occurrence, fail closed instead of guessing. Preserve existing legacy fallback when there is no snapshot list. Agreed amendments take precedence. |
+| M2 logout / account security | My call — confirm or change: existing six Vite logout URLs are terminal session-only routes outside dashboard guards. Clear private state immediately, wait for canonical revocation or existing durable retry before redirect. Remove suffix-based guard exemption. No change to API, cookies, lock, offline queue or rollout flags. |
+| 70 / own staff public offers | Preserve manager confirmation and no-fee/no-external-rate semantics; M1 branch stricter attendance backfill exception must not be widened on reconciliation. |
+| Two-factor rollout | Keep enrolment disabled; no owner-local flag enablement. |
+| B62 / M4 | No historical record deletion or destructive migrations without approval and recovery evidence. |
+| M9 ethical market | Preserve release restrictions/disabled entry points. |
+
+Full decision-by-requirement trace is unfinished. No unresolved business policy has been approved or replaced in this session.
+
+
+- Decision 51: roster containers excluded from posted reminders, even for inconsistent legacy engagement data; modern malformed/empty occurrence snapshots fail closed; only absent legacy snapshots retain fallback.
+- Decision 52: approved leave subtracts worker availability for coverage only; retained assignment and payroll preserved. Explicit manager disposition/cover implementation remains outstanding.
+- M1 booking selection: no automatic choice between competing offers; updated mobile regressions preserve explicit selection, exact occurrence IDs, single-flight and conflict recovery.
+
+
+## Blocker remediation checkpoint — 29 November 2026 (supersedes earlier head/status statements)
+**Package A remains in progress.** The cumulative draft [PR #279](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/279) on `grill/orchestra-package-a-candidate` is now the shared integration candidate, latest observed head `15eb9431a761e7afede22b40fcf5bbd4f92403a5`, mergeable against #271 eddd590d. Do not merge/deploy or begin Package B. Original PRs #272–278 remain open.
+- `fa08a7739011dcc313003a21bb3dad95f7514115`: six-parent integration commit (M1 through M14 ancestry plus M2/M3/M4/M9/M10). Reviewed disjoint deltas; only cross-lane overlap core/settings.py, both M4 deletion retry and M14 reminder schedules preserved. M4 migration 0098 follows 0097; no competing lane migration. No protected refs changed.
+- `5d4194c46de757f907e2e3956d20a91342b8a68b`: regenerate source-derived architecture ledger from hosted scanner; zero direct cyclic edges, unchanged 37 combined cyclic edges, unchanged 115 module and 53 delayed edges. No allowlist/threshold changes. Add cumulative branch to existing PostgreSQL triage workflow; targeted onboarding deletion, marketplace, timesheets, reminders and migration drift checks.
+- M14 source #278 `f4943a428aa5f61bd77bfb18277e3ce8c7404c6c`: roster container exclusion even if outside-worker engagement appears in legacy data; malformed/empty modern occurrence snapshots fail closed, absent legacy snapshot alone can use prior fallback. Negative tests added.
+- M10 source #277 `e39bccc61bf76e87926fca9ed5345b2ecd5c9b78`: staffing coverage subtracts approved leave within the exact time window, without mutating the original assignment/payroll; pending and adjacent leave do not reduce coverage. Regression tests added. Explicit manager disposition and cover adaptation still open.
+- `cb51249f544dec94eaf7289280bdc1e22994757c`: integrates those two source commits with actual merge parents, all six changed paths matched their parent blobs before integration; adds roster revision tests to the combined targeted CI workflow.
+- `15eb9431a761e7afede22b40fcf5bbd4f92403a5`: fixes five failing mobile regression expectations in m5-active-shifts.test.cjs for current accepted-offer wording, explicit choice for overlapping accepted occurrences, exact occurrence IDs, rapid-tap card/pills single flight and checkout conflict recovery. No application permission or business logic loosened. Exact-head results pending.
+
+### Verified prior-head evidence
+- M1 #272 head 28a6e658: run 46230479618 job 141244949408, 160 focused and 1058 broad PostgreSQL tests OK; job 141244949562 baseline 1030 broad tests OK (both completed success). Same broad labels; no failures on either head. These are M1 results, not final combined results.
+- M2 #273 29f0f10e: job 141242279371, 3 authenticated smoke tests including logout PASS.
+- Candidate #279 at 5d4194c: run 46231142741 jobs 141247133554 architecture PASS, 141247133514 boundary PASS, 141247133564 shared-core 577/577 (72 files) PASS, 141247133574 kiosk PASS. Run 46231142718 backend finalization PASS; 46231142699 static/mobile lint PASS; 46231142727 security PASS. Login smoke job 141246983107 PASS; authenticated-web cancelled by subsequent head. Manual E2E jobs 141247034277 snapshot capture, 141247034296 Vite-to-Next live, 141247034419 wiring diff evidence PASS; appearance and full browser tests cancelled. Snapshot capture is not visual sign-off.
+- Candidate mobile job 141247414560: 353/358 passed; five outdated booking assertions (status labels, auto-selection, card/pills payload and conflict selector); test corrections in 15eb9431a. Other in-flight jobs on old head cancelled/superseded; do not count as passes.
+- Latest head workflows: 46231540261 Shared Core Consolidation, 46231540236 PostgreSQL triage, 46231540274 serializers, 46231540222 E2E smoke, 46231540358 manual frontend E2E, 46231540237 lint, 46231540241 finalization, 46231540219 security pending/queued at inspection. Full/native/release acceptance skipped intentionally. Refresh exact-head logs; never infer current passes from previous-head evidence.
+
+### Remaining work / constraints
+- Investigate new combined results; resolve actual failures without relaxing gates or rerunning unchanged defects. Confirm final-head migration drift, serializer, targeted and broad PG, full client parity, authenticated workflows. M1 remaining agy findings include no-fee explicit confirmation UX, checkout return truth, pending proposal visibility, browse masking, accessible controls; M4/M9 full feature/release-gating trace; M10 manager disposition/cover; M14 remaining recipient/preferences/deep-link checks. Complete requirement/owner answer trace and external acceptance before declaring any full milestone done.
+- Real GitHub connector commits + hosted CI only. Terminal git DNS failure; no authenticated checkout, gh, Docker, psql or Rust; no local runtime/native verification or subagent execution. No protected integration/main merge, deployments, live data changes, historical deletion, or flag changes. Do not run Full Senior Package until final candidate stage.
+
+## 29 November 2026 — Package B implementation continuation (latest checkpoint)
+
+Source checkpoint [490f177c7593530876111dc0cc42429bbcd65e47](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/490f177c7593530876111dc0cc42429bbcd65e47) on [draft PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280). This supersedes earlier checkpoint statuses, not the approved business decisions. **Engineering implementation is materially advanced but A/B acceptance is not complete. Package C remains on HOLD.** No main merge, deploy, protected ref write, production data mutation or unapproved flag activation.
+
+Implementation choices within the approved rules: null/invalid invitation expiry is not a valid offline save (live use remains server-authorized); confirmed cache is capped at 14 days; inactive/expired chat remains read-only; team/favourite and confirmed posted booking eligibility evaluated on the server. Undated availability uses two calendar months (clamped to last day of short month) and seven-day grace, with legacy created_at baseline, 30-day listing renewal separate, reminder three days before listing expiry and daily canonical delivery. Reminder paths are authenticated and contain no private token/ID. M7 aggregate yes/no counts, distinct repeat occurrence key, chronological eligibility, no fictitious past responses, legacy rating editable while only one eligible occurrence exists. First occurrence removal/recreation behavior requires targeted acceptance. These are engineering choices, not a claim of new owner approval; retain unresolved owner decisions and existing business ledger.
+
+
+## 29 November 2026 — cumulative M15 checkpoint (supersedes earlier M15 status)
+
+Source: [`38a7e6bc9563b89e5ab93c0776501aebfb45b9ca`](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/commit/38a7e6bc9563b89e5ab93c0776501aebfb45b9ca), draft [PR #280](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/280), stacked on unchanged A head `5caa191befb3c66bf08d99a98f4a941d1c735bb2`. The branch was verified at this source head before the documentation update; fast-forward only. **A+B is not accepted; C remains on HOLD.**
+
+GM20-Q06 report/block/mute; GM20-Q10 mute; GM20-Q13 reaction; GM20-Q14 existing-team suspension exception. Implementation choices not additional owner approvals: temporary mute presets 1/8/24 hours and 7 days, indefinite/off; report categories harassment, spam/scam, confidential information/privacy, inappropriate content, other; existing Django admin review and auditable resolution rather than a competing M8 incident/cancellation engine. Blocking hides only blocker's DM history (not deletion), restricts new direct writes both ways, preserves shared teams, and exposes the actor's own list only. Validate exact owner wording and edge cases before acceptance.
+
+
+## 29 November 2026 — next M15 source batch (supersedes earlier implementation-gap descriptions)
+
+Candidate source head: `8e023112fce9ad1ed2ea9dde46f4aa77b95fb881`, draft PR #280 on `grill/orchestra-package-b-candidate`; prior head `bae1b390cfc0f5433506ca4a659802ba0319de08`; Package A remains unchanged. Eight source commits prepared, compared ahead 8 / behind 0. No acceptance, merge, deployment, production migration, flag activation, or Package C start.
+
+Remaining: new-head CI/migration drift/concurrency/security/visual review; genuine scanner and private Azure/legacy storage provider configuration and isolated validation per CHAT_ATTACHMENT_OPERATIONS.md; verify rejected/migrated files, cleanup retries and provider error behavior; full auth and UI journeys including report entry without existing message, read-only Vite reporting, named moderation ownership, cross-account and stale-session cases; Vite/Next/native parity, physical browser launch and session continuity; complete other A+B milestones, full 379-answer trace and release gates. The configured scanner is required for attachment uploads, otherwise they fail closed. No historical data has been changed. Decisions not explicitly specified: bounded scan batch 10 files / 45 MiB / 20 seconds by default, explicit inventory/apply legacy migration, generic tag email without post body, browser sign-in independent of app tokens, default tag email enabled (existing behavior). These require review where appropriate.
+
+
+## 30 November 2026 — proprietor nomination and verified availability continuation
+
+**My engineering decision — confirm or change:** proprietor nomination is an optional pharmacy setup step in this candidate. If supplied, the pharmacy must provide business email/phone, and the nominated identity receives the existing AHPRA decision and a purpose-specific SMS confirmation (self-nomination requires the actor’s existing verified mobile and registration details). Neither a nomination nor its verification grants a role, account, membership, or marketplace approval. Existing authorized pharmacy creation and existing marketplace review requirements remain intact.
+
+The exact unresolved policy conflict is GM-03-Q07 in `OWNER_DECISION_LEDGER.md`: the owner requested discussion, and the ledger says named proprietor/checks/SMS need agreement. The revised `codex-handover/plan/GRILL_FINAL_PLAN_2026-11-26.md` decision 18 describes a mandatory nomination and mandatory pharmacy contacts but is labelled **My call**, while its M3 scope still says **Discuss**. The current instruction authorizes completing a reviewable optional implementation, not converting that proposal into a compulsory production gate. Mandatory enforcement remains an owner decision; no flag has been enabled.
+
+Implementation choices: fresh nomination IDs invalidate old codes and verifier targets; incorrect-code counters commit even on denial; retries are bounded and duplicate sends serialize; old asynchronous requests cannot overwrite newer results; private responses are not cacheable; account/pharmacy changes discard stale client results; native offline actions are disabled; slow requests show feedback. Existing MobileMessage and AHPRA paths are reused. Real provider delivery, verifier operations and physical native acceptance remain external validation gates.
+
+M12: confirmed assignments now exclude conflicting dated talent claims before pagination, using accepted occurrence times and booking-site time zones. Released cover rows remain history and do not block availability. Public/private feed counts agree without returning private booking details. Interpret claimed wall times using the public listing location; do not change stored claims or booking authority. See `M12_CONFIRMED_AVAILABILITY_20261130.md` for the reproduction and scope.

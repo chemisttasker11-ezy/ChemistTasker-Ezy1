@@ -40,7 +40,7 @@ def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is pau
         status__in=[ShiftOffer.Status.ACCEPTED, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT],
     ).select_related('shift__pharmacy', 'slot').order_by('pk'))
     assignments = list(ShiftSlotAssignment.objects.select_for_update(of=('self',))
-                       .filter(from_today, posted_or_public, user=user)
+                       .filter(from_today, posted_or_public, user=user, cover_released_at__isnull=True)
                        .select_related('shift__pharmacy', 'slot', 'source_offer'))
     cancelled, retained, confirmed = {}, {}, {}
     for assignment in assignments:
@@ -98,7 +98,7 @@ def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is pau
     for shift, day in cancelled.values():
         if (shift.pk, day) in retained:
             continue  # The booking still exists; managers must not be told it was cancelled.
-        row = {'id': shift.pk, 'date': day.isoformat(), 'pharmacy': shift.pharmacy.name}
+        row = {'id': shift.pk, 'date': day.isoformat(), 'pharmacy': shift.pharmacy.name, 'pharmacy_id': shift.pharmacy_id}
         rows.append(row)
         confirmation_id = confirmed.get((shift.pk, day))
         if confirmation_id and booking_catalogue_handles_delivery():
@@ -110,7 +110,7 @@ def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is pau
         else:
             transaction.on_commit(lambda shift=shift, row=row: _announce_cancellation(shift, row, reason, user), robust=True)
     return {'cancelled': rows, 'retained': [
-        {'id': shift.pk, 'date': day.isoformat(), 'pharmacy': shift.pharmacy.name}
+        {'id': shift.pk, 'date': day.isoformat(), 'pharmacy': shift.pharmacy.name, 'pharmacy_id': shift.pharmacy_id}
         for shift, day in retained.values()
     ]}
 

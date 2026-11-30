@@ -73,6 +73,17 @@
     "plugins": [
       "expo-router",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow ChemistTasker to record your location when you choose to stamp your arrival for a booked locum shift.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
         "expo-font",
         {
           "fonts": [
@@ -119,6 +130,9 @@
       [
         "expo-build-properties",
         {
+          "android": {
+            "buildReactNativeFromSource": true
+          },
           "ios": {
             "useFrameworks": "static",
             "useModularHeaders": true,

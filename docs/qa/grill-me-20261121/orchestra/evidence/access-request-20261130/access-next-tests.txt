@@ -1,0 +1,14 @@
+✔ authenticated access request deliberately submits once without a CAPTCHA token or permission grant (55.369287ms)
+✔ anonymous contact still requires configured CAPTCHA and a completed challenge (78.952953ms)
+✔ offline, a temporary session check failure and server refusal retain the edited request for retry (19.032975ms)
+✔ a late receipt after unmount does not set success or clear another form draft (17.010361ms)
+✔ Next contact context excludes query secrets and isolates account/path changes while keeping a same-user draft key (11.323545ms)
+✔ Next ineligible hub explains its audience and offers safe review while anonymous visitors still sign in (6.641916ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 866.269839

@@ -112,6 +112,7 @@ function mount() {
   const screen = load('roles/shared/shifts/ShiftsScreen.tsx', imports);
   const notification = load('utils/notificationNavigation.ts', {
     '@/roles/shared/shifts/shiftSurface': core,
+    '@/features/explore/publicHubRoutes': load('features/explore/publicHubRoutes.ts'),
   });
   function render() {
     mounted.length = 0;

@@ -4,6 +4,7 @@ from shifts.access import _user_can_perform_shift_role
 from shifts.models import Shift
 from organizations.serializers import PharmacySerializer
 from organizations.timezone import get_booking_timezone
+from shifts.occurrences import assignment_occurrence
 from .shifts import ShiftSerializer
 from .slots import ShiftSlotSerializer
 from shifts.rate_visibility import project_published_rates
@@ -60,7 +61,7 @@ class MyShiftSerializer(serializers.ModelSerializer):
         # Only the post's pay is redacted; the worker's own agreed line items stay intact.
         user = getattr(self.context.get('request'), 'user', None)
         data = super().to_representation(instance)
-        terms = instance.slot_assignments.filter(user_id=getattr(user, 'pk', None)).order_by(
+        terms = instance.slot_assignments.filter(cover_released_at__isnull=True).filter(user_id=getattr(user, 'pk', None)).order_by(
             'slot_date', 'slot__date', 'pk',
         ).values_list('engagement_terms_snapshot', flat=True).first()
         if terms and terms.get('booking_site'):
@@ -77,7 +78,7 @@ class MyShiftSerializer(serializers.ModelSerializer):
         user = self.context['request'].user
 
         # Show only the slots where the user has assignments
-        slot_ids = obj.slot_assignments.filter(user=user).values_list('slot_id', flat=True)
+        slot_ids = obj.slot_assignments.filter(cover_released_at__isnull=True).filter(user=user).values_list('slot_id', flat=True)
         qs = obj.slots.filter(id__in=slot_ids)
 
         return ShiftSlotSerializer(qs, many=True).data
@@ -86,36 +87,14 @@ class MyShiftSerializer(serializers.ModelSerializer):
         user = getattr(self.context.get('request'), 'user', None)
         if not user or not user.is_authenticated:
             return []
-        assignments = obj.slot_assignments.filter(
+        assignments = obj.slot_assignments.filter(cover_released_at__isnull=True).filter(
             user_id=user.pk, slot__unpublished_at__isnull=True,
         ).select_related('slot', 'source_offer').order_by('slot_date', 'pk')
-        result = []
-        for assignment in assignments:
-            slot = assignment.slot
-            work_date = assignment.slot_date or slot.date
-            start, end = slot.start_time, slot.end_time
-            offer = assignment.source_offer
-            if offer and offer.slot_id == slot.id and (
-                offer.offered_slot_date is None or offer.offered_slot_date == work_date
-            ):
-                start = offer.offered_start_time or start
-                end = offer.offered_end_time or end
-            snapshot = assignment.engagement_terms_snapshot or {}
-            occurrences = snapshot.get('occurrences', []) if isinstance(snapshot, dict) else []
-            for occurrence in occurrences if isinstance(occurrences, list) else []:
-                if not isinstance(occurrence, dict):
-                    continue
-                if str(occurrence.get('slot_id')) != str(slot.pk) or str(occurrence.get('date')) != str(work_date):
-                    continue
-                start = occurrence.get('start_time') or start
-                end = occurrence.get('end_time') or end
-                break
-            result.append({
-                'slot_id': slot.id, 'date': str(work_date),
-                'start_time': str(start), 'end_time': str(end),
-                'timezone': get_booking_timezone(obj.pharmacy, snapshot).key,
-            })
-        return result
+        from shifts.engagement import assignment_allows_arrival_stamp, direct_pharmacy_staff_membership
+        is_staff = direct_pharmacy_staff_membership(user=user, pharmacy=obj.pharmacy) is not None
+        return [{**assignment_occurrence(assignment, obj.pharmacy),
+                 'arrival_stamp_available': assignment_allows_arrival_stamp(assignment, is_direct_staff=is_staff)}
+                for assignment in assignments]
 
     def get_line_items(self, obj):
         user = self.context['request'].user

@@ -25,8 +25,9 @@ type Props = {
   onClose: () => void; clearError: () => void; clearNotice: () => void; clearDocument: () => void;
   copy: (label: string, value: string) => void; openRevision: (invoice: FinanceInvoice, version: number) => void; downloadRevision: (invoice: FinanceInvoice, version: number) => void;
   onPdf: (invoice: FinanceInvoice) => void; onOpenInvoice: (invoice: FinanceInvoice) => void; onReview: (action: ReviewAction) => void;
+  onReminder: (invoice: FinanceInvoice) => void;
 };
-export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument, receivedMode, busy, error, notice, onClose, clearError, clearNotice, clearDocument, copy, openRevision, downloadRevision, onPdf, onOpenInvoice, onReview }: Props) {
+export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument, receivedMode, busy, error, notice, onClose, clearError, clearNotice, clearDocument, copy, openRevision, downloadRevision, onPdf, onOpenInvoice, onReview, onReminder }: Props) {
   const shown = historyDocument || reviewInvoice;
   const reviewKey = reviewInvoice ? receivedKey(reviewInvoice) : null;
   const historicalReview = reviewInvoice?.is_current === false;
@@ -72,6 +73,7 @@ export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument, re
               <Button fullWidth variant="contained" startIcon={<CheckCircle2 size={16} />} disabled={busy || historicalReview || reviewKey === 'approved' || reviewInvoice.status === 'paid'} onClick={() => onReview({ invoice: reviewInvoice, kind: 'approve', note: '' })} sx={{ minHeight: 44 }}>Approve for payment</Button>
             </span></Tooltip>
           </> : <>
+            <Button variant="outlined" disabled={busy || reviewInvoice.status !== 'sent' || Number(reviewInvoice.balance) <= 0 || reviewInvoice.voided} onClick={() => onReminder(reviewInvoice)} sx={{ minHeight: 44 }}>Send reminder</Button>
             <Button variant="outlined" startIcon={<Download size={15} />} disabled={busy} onClick={() => onPdf(reviewInvoice)} sx={{ minHeight: 44 }}>Download PDF</Button>
             {reviewInvoice.kind === 'invoice' && <Button variant="contained" startIcon={<Pencil size={15} />} onClick={() => onOpenInvoice(reviewInvoice)} sx={{ minHeight: 44 }}>Open invoice</Button>}
           </>}

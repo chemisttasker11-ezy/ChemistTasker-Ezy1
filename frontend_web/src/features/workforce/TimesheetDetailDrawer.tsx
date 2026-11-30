@@ -1,3 +1,4 @@
+import PlannedBreakSummary from './PlannedBreakSummary';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   Alert,
@@ -35,6 +36,10 @@ import { type StatusTone } from '../../components/ui/tone';
 import { approveButtonLabel, formatHours, plural, timesheetStatus } from './timesheetDisplay';
 import type { TimesheetCheck, TimesheetDetail } from './types';
 import TimesheetAdjustTimesDialog from './TimesheetAdjustTimesDialog';
+import TimesheetRosteredRecoveryDialog from './TimesheetRosteredRecoveryDialog';
+import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
+import LeavePayTreatment from './LeavePayTreatment';
+import { useAuth } from '../../contexts/AuthContext';
 
 const clock = (value: string | null, timeZone?: string) => {
   if (!value) return '—';
@@ -125,19 +130,27 @@ function CheckCard({ check, onChanged, onFixSource }: { check: TimesheetCheck; o
   );
 }
 
-export default function TimesheetDetailDrawer({
-  timesheetId,
-  open,
-  onClose,
-  onChanged,
-  managerMode = true,
-}: {
+type TimesheetDrawerProps = {
   timesheetId: number | null;
   open: boolean;
   onClose: () => void;
   onChanged?: () => void;
   managerMode?: boolean;
-}) {
+};
+
+export default function TimesheetDetailDrawer(props: TimesheetDrawerProps) {
+  const { user } = useAuth();
+  const accountKey = String(user?.id ?? user?.email ?? '');
+  return <TimesheetDetailContent key={`${accountKey}:${props.timesheetId}:${props.open}`} {...props} />;
+}
+
+function TimesheetDetailContent({
+  timesheetId,
+  open,
+  onClose,
+  onChanged,
+  managerMode = true,
+}: TimesheetDrawerProps) {
   const [data, setData] = useState<TimesheetDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -148,6 +161,7 @@ export default function TimesheetDetailDrawer({
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<any | null>(null);
+  const [recoveringDay, setRecoveringDay] = useState<any | null>(null);
 
   const load = async () => {
     if (!timesheetId) return;
@@ -190,7 +204,9 @@ export default function TimesheetDetailDrawer({
   const totals: Array<[string, number | null]> = data ? [
     ['Worked', data.worked_minutes],
     ['Rostered', data.rostered_minutes],
-    ['Planned breaks', data.planned_break_minutes],
+    ['Planned paid breaks', data.planned_paid_break_minutes ?? 0],
+    ['Planned unpaid breaks', data.planned_unpaid_break_minutes ?? data.planned_break_minutes],
+    ['Recorded paid breaks', data.recorded_paid_break_minutes ?? 0],
     ['Contracted', data.contracted_minutes],
     ['Approved leave', data.approved_leave_minutes],
     ['Reviewed', data.reviewed_minutes],
@@ -275,14 +291,21 @@ export default function TimesheetDetailDrawer({
                         <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>Rostered</Typography>
                         <Typography variant="body2" color="text.secondary">Start</Typography><Typography variant="body2">{clock(day.actual_start, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_start, timeZone)}</Typography>
                         <Typography variant="body2" color="text.secondary">Finish</Typography><Typography variant="body2">{clock(day.actual_end, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_end, timeZone)}</Typography>
-                        <Typography variant="body2" color="text.secondary">Break</Typography><Typography variant="body2">{day.recorded_break_minutes} min</Typography><Typography variant="body2">{day.planned_break_minutes} min</Typography>
+                        <Typography variant="body2" color="text.secondary">Break</Typography><Typography variant="body2">{day.recorded_break_minutes} min</Typography><Typography variant="body2">{day.planned_total_break_minutes ?? day.planned_break_minutes} min</Typography>
                       </Box>
+                      <Typography variant="body2" sx={{ mt: 1 }}>Recorded: {day.recorded_paid_break_minutes ?? 0} min paid (included in worked time) · {day.recorded_unpaid_break_minutes ?? day.recorded_break_minutes} min unpaid.</Typography>
+                      {Boolean(day.recorded_legacy_break_minutes) && <Typography variant="body2" color="text.secondary">{day.recorded_legacy_break_minutes} min has no recorded type; its existing unpaid calculation is retained.</Typography>}
+                      <PlannedBreakSummary value={day.planned_breaks} legacyUnpaidMinutes={day.planned_break_minutes} />
+                      {day.clock_out_note && <Typography variant="body2" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>Clock-out note: {day.clock_out_note}</Typography>}
+                      {([['Start', day.start_variance_minutes], ['Finish', day.finish_variance_minutes]] as const).map(([label, minutes]) =>
+                        typeof minutes === 'number' && Math.abs(minutes) > 15 ?
+                          <Alert key={label} severity="warning" sx={{ mt: 1 }}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Alert> : null)}
                       {managerMode && day.session_id != null && (
                         <Stack direction="row" justifyContent="flex-end" sx={{ mt: 1.5 }}>
                           <Button
                             size="small"
                             variant="outlined"
-                            disabled={loading || data.status === 'APPROVED'}
+                            disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED'}
                             onClick={() => setAdjustingDay(day)}
                             sx={{ minHeight: 36 }}
                           >
@@ -290,11 +313,24 @@ export default function TimesheetDetailDrawer({
                           </Button>
                         </Stack>
                       )}
+                      {managerMode && day.assignment_id && day.rostered_start && day.rostered_end && (
+                        <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
+                          disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
+                          onClick={() => setRecoveringDay(day)}>Use rostered times</Button>
+                      )}
                     </Box>
                   ))}
                 </Stack>
               )}
             </Box>
+
+            {!!data.snapshot?.leave?.length && <Box component="section">
+              <Typography component="h3" sx={sectionTitleSx}>Approved leave</Typography>
+              {data.snapshot.leave.map(row => <Box key={row.id} sx={{ ...boxSx, p: 1.5, mb: 1 }}>
+                <Typography variant="body2">{row.leave_type} · {formatHours(row.minutes)} overlapping rostered time</Typography>
+                <LeavePayTreatment value={row.pay_treatment} />
+              </Box>)}
+            </Box>}
 
             <Box component="section">
               <Typography component="h3" sx={sectionTitleSx}>Checks</Typography>
@@ -305,6 +341,8 @@ export default function TimesheetDetailDrawer({
             </Box>
 
             <Box component="section">
+              <TimesheetCorrectionRequests timesheetId={data.id} revisionNumber={data.revision_number} managerMode={managerMode} />
+              <Divider sx={{ my: 2 }} />
               <Typography component="h3" sx={sectionTitleSx}>Comments</Typography>
               <Stack spacing={1.25}>
                 {data.comments.length === 0 && <Typography variant="body2" color="text.secondary">No comments yet.</Typography>}
@@ -412,11 +450,18 @@ export default function TimesheetDetailDrawer({
           sessionId={adjustingDay.session_id}
           day={adjustingDay}
           timeZone={timeZone}
-          readOnly={!managerMode || data?.status === 'APPROVED'}
+          readOnly={!managerMode || data?.status === 'APPROVED' || data?.period_status === 'LOCKED'}
           onSaved={async () => {
             await load();
             onChanged?.();
           }}
+        />
+      )}
+      {recoveringDay && data && managerMode && (
+        <TimesheetRosteredRecoveryDialog
+          key={`${data.id}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
+          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
+          onSaved={(next) => { setData(next); setRecoveringDay(null); onChanged?.(); }}
         />
       )}
     </Drawer>

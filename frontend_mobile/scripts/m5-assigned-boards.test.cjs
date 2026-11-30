@@ -92,6 +92,8 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': roleIcons, '@/constants/tokens': tokens,
     './BookingChanges': { BookingChanges: 'BookingChanges' },
+    './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
   });
   return {
     render(props) { index = 0; return actual.default(props); },
@@ -133,6 +135,18 @@ function openCard(harness, mode, options) {
   harness.find(tree, x => x.type === 'Card')[0].props.onPress();
   return harness.render(p);
 }
+
+test('confirmed and historical assigned boards expose booking notes beside the agreement for their own post', () => {
+  for (const mode of ['confirmed', 'history']) {
+    const h = boardHarness();
+    assert.equal(h.find(h.render(props(mode)), node => node.type === 'BookingNotes').length, 0);
+    const tree = openDates(h, mode);
+    const controls = h.find(tree, node => node.type === 'BookingNotes');
+    assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, sample.id);
+    assert.equal(Boolean(controls[0].props.readOnly), false);
+    assert.equal(h.find(tree, node => node.type === 'BookingAgreements').length, 1);
+  }
+});
 
 test('R status_pill: exact confirmed and partially booked history summaries before expanding', () => {
   const h = boardHarness();
@@ -245,6 +259,8 @@ function containerHarness(mode, overrides = {}) {
     fetchDeferredPayrollOffersService: async () => [],
     activateShiftOfferPayrollService: async id => calls.activation.push(id),
     viewAssignedShiftProfileService: async args => { calls.profile.push(args); return { id: args.userId }; },
+    getRepeatWorkPrompt: async () => ({ mode: 'initial' }),
+    submitRepeatWorkResponse: async args => { calls.saved.push(args); },
     fetchMyRatingForTargetService: async args => { calls.rating.push(args); return { stars: 4, comment: 'Great' }; },
     createRatingService: async args => { calls.saved.push(args); }, ...overrides,
   };
@@ -261,6 +277,8 @@ function containerHarness(mode, overrides = {}) {
     '@/components/ui': { ContentState: 'ContentState' }, '@/constants/tokens': tokens,
     './OwnerAssignedShiftBoard': { default: 'Board' }, './useShiftSurface': { useShiftSurface: () => state.surface },
     './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
+    '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
+    '@/utils/authSession': { getSessionGeneration: () => 0 },
     './confirmedPayroll': payroll, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
     'expo-router': { useRouter: () => ({ push: x => calls.navigation.push(x) }) },
     '@/utils/chatRoutes': load('utils/chatRoutes.ts', {}),
@@ -460,7 +478,7 @@ function shiftsScreenHarness(who) {
   const calls = {}, mounted = [];
   const count = name => async () => { calls[name] = (calls[name] || 0) + 1; return []; };
   const core = Object.fromEntries(['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts',
-    'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService',
+    'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService', 'getRepeatWorkPrompt', 'submitRepeatWorkResponse',
     'createRatingService', 'viewAssignedShiftProfileService', 'activateShiftOfferPayrollService'].map(name => [name, count(name)]));
   const router = { push() {}, setParams() {} };
   const expo = { useRouter: () => router, usePathname: () => who.pathname,
@@ -490,6 +508,8 @@ function shiftsScreenHarness(who) {
     '@/components/ui': { ContentState: 'ContentState', IconTile: 'IconTile', ScalePressable: 'ScalePressable', tabPanelProps: () => ({}) },
     '@/constants/tokens': screenTokens, './OwnerAssignedShiftBoard': { default: 'Board' },
     './useShiftSurface': surfaceHook, './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
+    '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
+    '@/utils/authSession': { getSessionGeneration: () => 0 },
     './confirmedPayroll': load('roles/shared/shifts/confirmedPayroll.ts', {}),
     '@/context/AuthContext': { useAuth: () => ({ user: { role: who.role, id: 91 } }) },
     '@/context/WorkspaceContext': { useWorkspace: () => workspace },

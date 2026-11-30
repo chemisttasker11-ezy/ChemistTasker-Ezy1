@@ -157,9 +157,9 @@ export default function TalentCard({
               <RoleIcon color={roleColor} />
             </Box>
             <Stack direction="row" spacing={0.5} alignItems="center">
-              <StarIcon fontSize="small" color="warning" />
+              {candidate.ratingCount > 0 && <StarIcon fontSize="small" color="warning" />}
               <Typography variant="caption" fontWeight={700}>
-                {candidate.ratingAverage.toFixed(1)} ({candidate.ratingCount})
+                {candidate.ratingCount > 0 ? `${candidate.ratingAverage.toFixed(1)} (${candidate.ratingCount})` : "No reviews yet"}
               </Typography>
             </Stack>
           </Stack>
@@ -335,6 +335,8 @@ export default function TalentCard({
       <Box sx={{ position: { xs: "static", md: "absolute" }, right: 16, bottom: 16, display: "flex", alignItems: "center", justifyContent: "flex-end", px: { xs: 2, md: 0 }, pb: { xs: 1.5, md: 0 } }}>
         <ReportButton kind="talent" id={candidate.id} />
         <IconButton
+          aria-label={candidate.isLikedByMe ? "Remove saved card" : "Save card privately"}
+          aria-pressed={candidate.isLikedByMe}
           onClick={() => onToggleLike(candidate)}
           color={candidate.isLikedByMe ? "error" : "default"}
           size="small"
@@ -342,7 +344,7 @@ export default function TalentCard({
           {candidate.isLikedByMe ? <FavoriteRoundedIcon /> : <FavoriteBorderOutlinedIcon />}
         </IconButton>
         <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
-          {candidate.likeCount}
+          {candidate.isLikedByMe ? "Saved" : "Save"}
         </Typography>
       </Box>
     </Card>

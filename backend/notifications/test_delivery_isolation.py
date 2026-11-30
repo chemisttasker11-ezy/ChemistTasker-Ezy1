@@ -79,7 +79,22 @@ class NotificationDeliveryIsolationTests(TestCase):
         self.assertEqual(row.user_id, self.users[0].pk)
         self.assertEqual(events.call_count, 2)
         self.assertEqual(events.call_args_list[0].args[2]["notification"]["id"], row.pk)
-        push.assert_called_once_with(["ExponentPushToken[test-0]"], title="Confirmed", body="Body", data={"shift_id": 7})
+        push.assert_called_once_with(["ExponentPushToken[test-0]"], title="Confirmed", body="Body",
+                                     data={"shift_id": 7, "notification_id": row.pk})
+
+    def test_push_uses_the_persisted_inbox_destination_and_preserves_domain_kind(self):
+        path = '/dashboard/organization/overview?billing=1&pharmacy_id=27'
+        with mock.patch('notifications.services._broadcast'), mock.patch('notifications.services._send_expo_push') as push:
+            notify_users([self.users[0].pk], title='Renewal needs payment', action_url=path,
+                         notification_type=Notification.Type.ALERT,
+                         payload={'kind': 'subscription_payment_failed', 'category': 'money', 'important': True,
+                                  'action_url': '/obsolete/payload/path'})
+        row = Notification.objects.get()
+        self.assertEqual(push.call_args.kwargs['data'], {
+            'kind': 'subscription_payment_failed', 'category': 'money', 'important': True,
+            'action_url': row.action_url, 'notification_id': row.pk,
+        })
+        self.assertEqual(row.action_url, path)
 
     def test_commit_delivery_waits_and_rollback_discards_row_and_callbacks(self):
         with mock.patch("notifications.services._broadcast") as events, mock.patch("notifications.services._send_expo_push"):
@@ -115,7 +130,8 @@ class NotificationDatabaseBoundaryTests(SimpleTestCase):
         from types import SimpleNamespace
         from notifications.services import _deliver_notification
         row = SimpleNamespace(pk=1, user_id=1)
-        with mock.patch("notifications.services._serialize_notification", return_value={}), mock.patch(
+        with mock.patch("notifications.services.notification_is_authorized", return_value=True), mock.patch(
+            "notifications.services._serialize_notification", return_value={}), mock.patch(
             "notifications.services._broadcast",
         ), mock.patch("notifications.services.Notification.objects.filter", side_effect=DatabaseError("database offline")), mock.patch(
             "notifications.services._send_expo_push",

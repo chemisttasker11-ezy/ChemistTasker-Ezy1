@@ -89,6 +89,7 @@ _revoke_user_tokens = sign_out_everywhere
 def _anonymize_user(user):
     user = type(user).objects.select_for_update().get(pk=user.pk)
     user_features().delete_talent_posts(user)
+    user_features().delete_private_shift_evidence(user)
     original_email = (user.email or "").strip()
     update_fields = ["is_active", "deleted_at"]
 

@@ -1,4 +1,5 @@
 import type { RosterPeriod } from '../../contracts/attendanceRoster';
+import type { RosterCoverCommand, RosterCoverVacancy } from '../../contracts/workforce';
 import type { PharmacyApi } from '../../contracts/organizations';
 import type { RosterAssignmentApi, OpenShiftApi, RosterPharmacyMemberApi } from '../../types';
 import type { Collection } from '../../contracts/common';
@@ -34,7 +35,8 @@ export const rosterV2 = {
     requestCover: (assignmentId: number | string, reason = '') => operationalRequest(API_ENDPOINTS.rosterV2.workerCoverRequest, { method: 'POST', body: { assignment_id: assignmentId, reason } }),
     approveSwap: (requestId: number | string, targetUserId?: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.managerApproveSwap, { method: 'POST', body: { request_id: requestId, ...(targetUserId ? { target_user_id: targetUserId } : {}) } }),
     approveReplacement: (requestId: number | string, replacementUserId: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.managerApproveReplacement, { method: 'POST', body: { request_id: requestId, replacement_user_id: replacementUserId } }),
-    releaseWorker: (requestId: number | string, escalateToVisibility?: string | null) => operationalRequest(API_ENDPOINTS.rosterV2.managerReleaseWorker, { method: 'POST', body: { request_id: requestId, escalate_to_visibility: escalateToVisibility ?? null } }),
+    releaseWorker: (requestId: number | string, escalateToVisibility?: string | null, fixedRate?: string) => operationalRequest(API_ENDPOINTS.rosterV2.managerReleaseWorker, { method: 'POST', body: { request_id: requestId, escalate_to_visibility: escalateToVisibility ?? null, ...(fixedRate === undefined ? {} : { fixed_rate: fixedRate }) } }),
+    openCover: (body: RosterCoverCommand) => operationalRequest<RosterCoverVacancy>(API_ENDPOINTS.rosterV2.managerOpenCover, { method: 'POST', body }),
     rejectRequest: (requestId: number | string, reason = '') => operationalRequest(API_ENDPOINTS.rosterV2.managerRejectRequest, { method: 'POST', body: { request_id: requestId, reason } }),
     getAudits: (pharmacyId: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.audits, { query: { pharmacy_id: pharmacyId } }),
 };

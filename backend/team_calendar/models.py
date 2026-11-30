@@ -1,6 +1,33 @@
 """Team calendar: pharmacy/organization calendar events and assignable, completable work notes."""
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
+
+
+class CalendarChange(models.Model):
+    """Append-only application history that survives deletion of a calendar item."""
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.SET_NULL, null=True, related_name='+')
+    organization = models.ForeignKey('client_profile.Organization', on_delete=models.SET_NULL, null=True, related_name='+')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    actor_reference = models.PositiveBigIntegerField(null=True)
+    entity_type = models.CharField(max_length=20)
+    entity_id = models.PositiveBigIntegerField()
+    action = models.CharField(max_length=24)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['pharmacy', '-id'], name='calendar_change_pharmacy'),
+                   models.Index(fields=['organization', '-id'], name='calendar_change_org')]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Calendar history cannot be rewritten.')
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('Calendar history cannot be deleted through item editing.')
 
 
 class CalendarEvent(models.Model):

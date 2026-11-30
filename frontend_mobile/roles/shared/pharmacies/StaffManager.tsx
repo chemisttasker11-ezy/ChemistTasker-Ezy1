@@ -1,3 +1,4 @@
+import MembershipRemovalDialog from "@/features/workforce/MembershipRemovalDialog";
 // Staff Manager - Mobile
 // Complete staff management with filters, invite, and remove functionality
 // Exact web parity with all hooks and API calls
@@ -30,7 +31,6 @@ import {
     coerceWorkType,
     requiredUserRoleForMembership,
     createMembershipInviteLinkService,
-    deleteMembershipService,
     bulkInviteMembersService,
 } from '@chemisttasker/shared-core';
 import {
@@ -250,7 +250,7 @@ export default function StaffManager({
 
     // Delete state
     const [confirmRemove, setConfirmRemove] = useState<Staff | null>(null);
-    const [deleteLoadingId, setDeleteLoadingId] = useState<string | number | null>(null);
+
 
     // Toast
     const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
@@ -522,20 +522,6 @@ export default function StaffManager({
     };
 
     // Remove staff
-    const handleRemoveMembership = async (id: string | number) => {
-        if (!id) return;
-        setDeleteLoadingId(id);
-        try {
-            await deleteMembershipService(String(id), 'keep');
-            setToast({ message: 'Staff removed', severity: 'success' });
-            onMembershipsChanged();
-        } catch (error: any) {
-            setToast({ message: error?.response?.data?.detail || 'Failed to remove', severity: 'error' });
-        } finally {
-            setDeleteLoadingId(null);
-            setConfirmRemove(null);
-        }
-    };
 
     const renderStaffItem = useCallback(
         ({ item }: { item: Staff }) => (
@@ -567,7 +553,6 @@ export default function StaffManager({
                         iconColor={surfaceTokens.error}
                         size={20}
                         onPress={() => setConfirmRemove(item)}
-                        disabled={deleteLoadingId === item.id}
                         style={styles.deleteButton}
                     />
                     <View style={styles.cardActions}>
@@ -586,7 +571,7 @@ export default function StaffManager({
                 </Card.Content>
             </Card>
         ),
-        [deleteLoadingId, messagingMemberId, onMessageMember]
+        [messagingMemberId, onMessageMember]
     );
 
     return (
@@ -863,38 +848,7 @@ export default function StaffManager({
                 </Modal>
 
                 {/* Delete Confirmation */}
-                <Modal
-                    visible={!!confirmRemove}
-                    onDismiss={() => !deleteLoadingId && setConfirmRemove(null)}
-                    contentContainerStyle={styles.modal}
-                >
-                    <Text style={styles.modalTitle}>Remove Member</Text>
-                    <Text>
-                        {confirmRemove
-                            ? `Remove ${confirmRemove.name} from this pharmacy? Confirmed bookings stay in place. To cancel or reassign any, review the roster first.`
-                            : "This action can't be undone."}
-                    </Text>
-                    <View style={styles.modalActions}>
-                        <Button
-                            mode="outlined"
-                            onPress={() => setConfirmRemove(null)}
-                            disabled={!!deleteLoadingId}
-                            style={styles.modalActionButton}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            mode="contained"
-                            buttonColor={surfaceTokens.error}
-                            onPress={() => confirmRemove && handleRemoveMembership(confirmRemove.id)}
-                            loading={deleteLoadingId === confirmRemove?.id}
-                            disabled={!!deleteLoadingId}
-                            style={styles.modalActionButton}
-                        >
-                            {deleteLoadingId === confirmRemove?.id ? 'Removing...' : 'Delete'}
-                        </Button>
-                    </View>
-                </Modal>
+                {confirmRemove && <MembershipRemovalDialog membershipId={confirmRemove.id} pharmacyId={pharmacyId} name={confirmRemove.name} onClose={() => setConfirmRemove(null)} onRemoved={() => { setConfirmRemove(null); setToast({ message: "Membership removed; reviewed work retained.", severity: "success" }); onMembershipsChanged(); }} />}
             </Portal>
 
             {/* Snackbar */}

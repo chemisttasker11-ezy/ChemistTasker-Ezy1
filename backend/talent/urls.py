@@ -2,6 +2,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 from talent.views.availability import UserAvailabilityViewSet
+from talent.views.pharmacy_unavailability import PharmacyUnavailabilityViewSet
 from talent.views.explorer import ExplorerPostViewSet
 from talent.views.saved_contacts import SavedProfessionalContactsView, SavedProfessionalContactDetailView
 
@@ -9,6 +10,7 @@ from talent.views.saved_contacts import SavedProfessionalContactsView, SavedProf
 availability_router = DefaultRouter()
 availability_router.include_root_view = False
 availability_router.register(r'user-availability', UserAvailabilityViewSet, basename='user-availability')
+availability_router.register(r'pharmacy-unavailability', PharmacyUnavailabilityViewSet, basename='pharmacy-unavailability')
 
 explorer_router = DefaultRouter()
 explorer_router.include_root_view = False

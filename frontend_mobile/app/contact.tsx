@@ -3,8 +3,9 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Chip, HelperText, Text, TextInput } from 'react-native-paper';
 import Constants from 'expo-constants';
+import { useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
-import { contactSupport } from '@chemisttasker/shared-core';
+import { authDomain, contactSupport } from '@chemisttasker/shared-core';
 import { colors, radius, space, touch } from '@/constants/tokens';
 import { contactTopics, validateContactForm, type ContactForm } from '@/features/support/contactModel';
 import { RootPageHeader } from '@/components/RootPageHeader';
@@ -12,20 +13,25 @@ import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGu
 
 export default function ContactScreen() {
   const { user } = useAuth();
+  const params = useLocalSearchParams<{ request?: string; path?: string }>();
+  const accessRequest = params.request === 'access' ? authDomain.accessRequestContext(params.path) : null;
+  const contextKey = accessRequest ? `access:${accessRequest.path || ''}` : 'contact';
   // A route may remain mounted across sign-out / account switching. Remount its
   // form so another user cannot see the previous account's draft or response.
-  const sessionKey = user?.id != null ? `user:${user.id}` : user?.email ? `email:${user.email}` : 'guest';
+  const sessionKey = user?.id != null ? `user:${user.id}:${contextKey}` : user?.email ? `email:${user.email}:${contextKey}` : `guest:${contextKey}`;
   return (
     <>
       <RootPageHeader title="Contact ChemistTasker" signedOutFallback="/welcome" />
-      <ContactForm key={sessionKey} user={user} />
+      <ContactForm key={sessionKey} user={user} accessRequest={accessRequest} />
     </>
   );
 }
 
-function ContactForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
+function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>['user']; accessRequest: ReturnType<typeof authDomain.accessRequestContext> | null }) {
   const submittingRef = useRef(false);
   const touchedRef = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const appVersion = useMemo(() => {
     const expo = Constants?.expoConfig;
     return typeof expo?.version === 'string' ? expo.version : '';
@@ -36,8 +42,8 @@ function ContactForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
     name: initialName,
     email: initialEmail,
     phone: '',
-    subject: '',
-    message: '',
+    subject: accessRequest?.subject || '',
+    message: accessRequest?.message || '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -84,7 +90,8 @@ function ContactForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
         source: 'mobile',
         app_version: appVersion,
       });
-      setFeedback({ type: 'success', text: 'Your message has been submitted. Our team can reply using your email address.' });
+      if (!mounted.current) return;
+      setFeedback({ type: 'success', text: accessRequest ? 'Your access request has been submitted for review. Your permissions have not changed.' : 'Your message has been submitted. Our team can reply using your email address.' });
       // Keep identity context available for subsequent questions; do not make the user retype it.
       const resetForm: ContactForm = {
         name: form.name,
@@ -97,10 +104,11 @@ function ContactForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
       touchedRef.current = false;
       unsaved.markClean(resetForm);
     } catch (failure: any) {
+      if (!mounted.current) return;
       setFeedback({ type: 'error', text: failure?.message || 'Your message could not be sent. You can retry without losing your text.' });
     } finally {
       submittingRef.current = false;
-      setSubmitting(false);
+      if (mounted.current) setSubmitting(false);
     }
   };
 
@@ -108,8 +116,8 @@ function ContactForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.heading}>
-          <Text variant="headlineSmall" style={styles.title}>Contact ChemistTasker</Text>
-          <Text style={styles.subtitle}>We can help with your pharmacy work, account and app experience. Choose a topic, then describe what you need.</Text>
+          <Text variant="headlineSmall" style={styles.title}>{accessRequest ? 'Request access' : 'Contact ChemistTasker'}</Text>
+          <Text style={styles.subtitle}>{accessRequest ? 'Explain what you need to do. The team will review your request; your permissions do not change when you submit it.' : 'We can help with your pharmacy work, account and app experience. Choose a topic, then describe what you need.'}</Text>
         </View>
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.form}>
           <Text variant="titleMedium" style={styles.sectionTitle}>What can we help with?</Text>
@@ -130,7 +138,7 @@ function ContactForm({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           <TextInput mode="outlined" label="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
         </Card.Content></Card>
         {feedback ? <Text accessibilityRole="alert" style={feedback.type === 'success' ? styles.success : styles.error}>{feedback.text}</Text> : null}
-        <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>Send message</Button>
+        <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>{accessRequest ? 'Submit access request' : 'Send message'}</Button>
         <Text style={styles.note}>Please avoid including passwords or other sensitive authentication information.</Text>
       </ScrollView>
     </SafeAreaView>

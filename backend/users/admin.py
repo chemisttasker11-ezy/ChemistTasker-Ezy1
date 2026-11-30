@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django import forms
 from access_control.admin_roles import validate_admin_user
-from .models import User, OrganizationMembership, ContactMessage
+from .models import User, OrganizationMembership, ContactMessage, LegalAgreement
 
 
 @admin.register(User)
@@ -42,5 +42,24 @@ class ContactMessageAdmin(admin.ModelAdmin):
     search_fields = ('subject', 'email', 'name', 'message')
     list_filter = ('source', 'created_at')
     readonly_fields = ('created_at',)
+
+
+@admin.register(LegalAgreement)
+class LegalAgreementAdmin(admin.ModelAdmin):
+    list_display = ('user', 'document', 'version', 'accepted_at', 'source')
+    search_fields = ('user__email', 'document', 'version')
+    list_filter = ('document', 'version', 'source')
+    readonly_fields = ('user', 'document', 'version', 'accepted_at', 'source',
+                       'content_sha256', 'document_snapshot')
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 

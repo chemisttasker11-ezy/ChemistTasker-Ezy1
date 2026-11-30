@@ -24,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -100,6 +101,10 @@ jobs:
           name: approved-main-appearance-reference
           path: frontend_web/e2e/frontend-appearance.spec.mjs-snapshots
           if-no-files-found: error
+      - name: Apply independently reviewed chat references
+        run: node scripts/apply-reviewed-chat-appearance.mjs
+      - name: Apply independently reviewed next24-hour filter references
+        run: node scripts/apply-reviewed-shift-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         working-directory: frontend_web/e2e
         run: npm test -- frontend-appearance.spec.mjs --workers=2
@@ -141,6 +146,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -178,6 +184,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -233,6 +240,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - name: Compare every recorded API, destination and route against remote main

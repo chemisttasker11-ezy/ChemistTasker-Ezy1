@@ -1,3 +1,6 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import RatingNotificationGate from '@/features/ratings/RatingNotificationGate';
+import { resolveVerifiedAccountNotificationRoute } from '@/utils/notificationNavigation';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
@@ -26,7 +29,6 @@ import { UnsavedChangesRegistryProvider, useGuardedNavigation } from '../roles/s
 import { decideAppUpdate, fetchMobileAppConfig, getInstalledAppVersion } from '../utils/appUpdates';
 import {
   getAssignmentPharmacyId,
-  getRoleHome,
   getSelectedAdminAssignment,
   hasOrganizationAccess,
   readPersonaSelection,
@@ -301,6 +303,9 @@ function AuthGate() {
   const { summary: ahpraSummary, loading: ahpraLoading, refusal: ahpraRefusal, clearRefusal } = useAhpra();
   const ahpraPath = user?.role === 'PHARMACIST' ? '/pharmacist/profile-basic-info' : '/otherstaff/profile-regulatory';
   const onAhpraStep = `/${segments.join('/')}` === ahpraPath;
+  const onAlertInbox = pathname === '/notifications'
+    || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
+    || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
@@ -317,7 +322,7 @@ function AuthGate() {
     }
     if (isLoading || ahpraLoading) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      if (!onAhpraStep && !onInvitePage) router.replace(ahpraPath as any);
+      if (!onAhpraStep && !onInvitePage && !onAlertInbox) router.replace(ahpraPath as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -332,8 +337,8 @@ function AuthGate() {
 
     // `kiosk-link` is intentionally reachable only by an explicit deep link.
     // It is never included in normal startup or navigation menus.
-    const allowAuthenticatedAccess = new Set(['contact', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations']);
-    const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts']);
+    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'ratings', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'team-cover', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations', 'offer-requirements']);
+    const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts', 'offline-changes']);
     const isSharedAuthenticatedRoute = allowAuthenticatedAccess.has(top ?? '') || sharedProductPrefixes.has(top ?? '');
     const isOwnerSetupRoute = top === 'setup' && second === 'owner';
     const expectedTopByRole: Record<string, string> = {
@@ -404,7 +409,7 @@ function AuthGate() {
         if (isSharedAuthenticatedRoute) {
           const normalizedSharedRole = String(user.role || '').toUpperCase();
           if (top === 'next-shifts' && !['PHARMACIST', 'OTHER_STAFF'].includes(normalizedSharedRole)) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           const ownerAccess = normalizedSharedRole === 'OWNER';
@@ -424,12 +429,12 @@ function AuthGate() {
           const isAttendanceReviewRoute = top === 'attendance' && second === 'reviews';
 
           if ((isManagerRoute || isManagerLeaveRoute || isAttendanceReviewRoute || isRosterWorkforceRoute) && !rosterCapability) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
 
           if (isStaffWorkforceRoute && !workforceCapability) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
 
@@ -450,15 +455,15 @@ function AuthGate() {
           const isAdminRosterManagement = second === 'shifts' || second === 'post-shift' || (second != null && /^\d+$/.test(second) && third === 'post-shift');
 
           if (isAdminPharmacyManagement && !canManageStaff) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           if (isAdminRosterManagement && !canManageRoster) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           if (isAdminCommunications && !canManageCommunications) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           return;
@@ -468,7 +473,7 @@ function AuthGate() {
           if (top === 'organization' || isExploreRoute) return;
           if (isPublicShiftRoute(segments)) return;
           if (!['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(normalizedRole)) {
-            router.replace('/organization/dashboard' as any);
+            router.replace(accessDeniedRoute(pathname) as any);
             return;
           }
         }
@@ -498,7 +503,7 @@ function AuthGate() {
           }
 
           if (top !== 'owner') {
-            router.replace((status.nextPath || ownerSetupPaths.dashboard) as any);
+            router.replace(accessDeniedRoute(pathname) as any);
             return;
           }
 
@@ -506,7 +511,7 @@ function AuthGate() {
         }
 
         if (top === 'setup') {
-          router.replace(getRoleHome(user.role) as any);
+          router.replace(accessDeniedRoute(pathname, 'permission') as any);
           return;
         }
 
@@ -516,7 +521,7 @@ function AuthGate() {
 
         const expectedTop = expectedTopByRole[normalizedRole];
         if (expectedTop && top !== expectedTop) {
-          router.replace(getRoleHome(user.role) as any);
+          router.replace(accessDeniedRoute(pathname) as any);
           return;
         }
       }
@@ -542,9 +547,9 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, pathname, localParams, expiredSession]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, pathname, localParams, expiredSession]);
 
-  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage))) {
+  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox))) {
     return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;
@@ -559,6 +564,7 @@ function KioskLinkNotificationGate() {
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data || {};
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const route = String(data.kiosk_link_route || '');
       if (/^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(route) || route === '/attendance-pin?show_setup_code=1') {
         guardedNavigation(() => router.push(route as any));
@@ -598,6 +604,7 @@ export default function RootLayout() {
                   <WorkspaceProvider>
                     <GuardedRootContent>
                       <KioskLinkNotificationGate />
+                      <RatingNotificationGate />
                       <UpdatePrompt />
                       <OfflineBanner />
                       <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />

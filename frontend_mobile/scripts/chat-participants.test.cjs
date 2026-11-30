@@ -15,31 +15,55 @@ function load(relativePath, imports = {}) {
   return exports;
 }
 
-test('mobile searches mapped participant names and email and starts DM by membership', async () => {
-  const serialization = load('../../shared-core/src/utils/serialization.ts');
-  const { mapChatParticipantRecord } = load('../../shared-core/src/domains/chat/mappers.ts', {
-    '../../utils/serialization': serialization,
-  });
-  const participant = mapChatParticipantRecord({
-    id: 7, user_details: { id: 91, first_name: 'Omar', last_name: 'Ali', email: 'contact@example.test' },
-  });
+test('mobile uses live eligible DM discovery, not history or email, and starts by user ID', async () => {
   const calls = [];
   const { searchParticipants, startDirectChat } = load('../roles/shared/chat/hooks.ts', {
     '@chemisttasker/shared-core': {
-      fetchChatParticipants: async () => [participant],
-      startDirectMessageByMembership: async (id) => { calls.push(['membership', id]); return { id: 12 }; },
-      startDirectMessageByUser: async (id) => { calls.push(['user', id]); return { id: 13 }; },
+      searchDirectMessageContacts: async q => {
+        calls.push(['search', q]);
+        return q === 'Nora' ? [{ id: 91, first_name: 'Nora', last_name: 'Ali' }] : [];
+      },
+      startDirectMessageByMembership: async id => { calls.push(['membership', id]); return { id: 12 }; },
+      startDirectMessageByUser: async id => { calls.push(['user', id]); return { id: 13 }; },
     },
   });
-  for (const query of ['omar', 'ALI', 'contact@']) {
-    const matches = await searchParticipants(query);
-    assert.equal(matches.length, 1);
-    assert.equal(matches[0].id, 7);
-    assert.equal(matches[0].membership_id, 7);
-  }
+  const matches = await searchParticipants('Nora');
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].id, 91);
+  assert.equal(matches[0].membership_id, undefined);
   assert.equal((await searchParticipants('unrelated')).length, 0);
-  assert.equal((await startDirectChat({ membershipId: participant.membership_id })).id, 12);
-  assert.deepEqual(calls, [['membership', 7]]);
-  assert.equal((await startDirectChat({ userId: 91 })).id, 13);
-  assert.deepEqual(calls[1], ['user', 91]);
+  assert.equal((await startDirectChat({ userId: matches[0].id })).id, 13);
+  assert.deepEqual(calls, [['search', 'Nora'], ['search', 'unrelated'], ['user', 91]]);
+  // Existing room history and other callers still support membership IDs.
+  assert.equal((await startDirectChat({ membershipId: 7 })).id, 12);
+  assert.deepEqual(calls.at(-1), ['membership', 7]);
+});
+
+test('Expo discovery preserves worker DM access, admin group gating and session fences', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../roles/shared/chat/ChatPage.tsx'), 'utf8');
+  const modal = fs.readFileSync(path.resolve(__dirname, '../roles/shared/chat/NewChatModal.tsx'), 'utf8');
+  const sidebar = fs.readFileSync(path.resolve(__dirname, '../roles/shared/chat/ChatSidebar.tsx'), 'utf8');
+  assert.match(page, /canStartDm=\{accountId != null\}/);
+  assert.match(sidebar, /\{canStartDm \? \(/);
+  assert.match(sidebar, /\{canCreate && \(/);
+  assert.match(modal, /sessionGeneration === getSessionGeneration\(\)/);
+  assert.match(modal, /if \(!current\(\)\) return;/);
+  assert.match(modal, /startDirectChat\(\{ userId: user.id \}\)/);
+  assert.doesNotMatch(modal, /Search by name or email/);
+});
+
+test('Expo chat pin gate uses the canonical OTHER_STAFF role', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../roles/shared/chat/ChatPage.tsx'), 'utf8');
+  assert.match(source, /const canPin = useMemo\([\s\S]*?role === 'OTHER_STAFF'/);
+  assert.doesNotMatch(source, /role === 'OTHERSTAFF'/);
+});
+
+test('Expo reaction picker accepts custom emoji and trusts the acknowledged state instead of toggling twice', () => {
+  const src = fs.readFileSync(path.resolve(__dirname, '../roles/shared/messages/[id].tsx'), 'utf8');
+  assert.match(src, /Choose any emoji/);
+  assert.match(src, /await chatDomain\.setMessageReaction\(messageId, desired\)/);
+  assert.match(src, /chatDomain\.applyReactionSnapshot\(message, snapshot\)/);
+  assert.match(src, /pendingReactions.current.has\(key\)/);
+  assert.match(src, /chatDomain\.applyReactionSnapshot\(m, payload\)/);
+  assert.doesNotMatch(src, /mine\?\.reaction === reaction \? remaining/);
 });

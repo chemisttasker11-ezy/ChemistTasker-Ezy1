@@ -233,6 +233,36 @@ class WorkerPIN(models.Model):
         return f"PIN for {self.membership}"
 
 
+class WorkerShiftEvidence(models.Model):
+    """Private notes and device-reported arrival evidence; never an attendance/payroll event."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    assignment = models.ForeignKey('client_profile.ShiftSlotAssignment', on_delete=models.SET_NULL,
+                                  null=True, related_name='private_worker_evidence')
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    kind = models.CharField(max_length=16, choices=[('note', 'Personal note'), ('location', 'Arrival stamp')])
+    shift_id = models.PositiveBigIntegerField()
+    slot_id = models.PositiveBigIntegerField()
+    work_date = models.DateField()
+    booked_start = models.DateTimeField()
+    booked_end = models.DateTimeField()
+    observed_at = models.DateTimeField(help_text='Device-reported time; not a verified payroll clock-in.')
+    received_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=1000, blank=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=10, decimal_places=6, null=True, blank=True)
+    accuracy_m = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'request_id'], name='attendance_evidence_user_key')]
+        indexes = [models.Index(fields=['user', '-received_at'], name='attendance_evidence_user_date')]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Personal shift evidence cannot be overwritten.')
+        return super().save(*args, **kwargs)
+
+
 class AttendanceSession(models.Model):
     """
     One worked attendance interval.
@@ -329,6 +359,10 @@ class AttendanceEvent(models.Model):
         BREAK_START = "BREAK_START", "Break Start"
         BREAK_END = "BREAK_END", "Break End"
 
+    class BreakKind(models.TextChoices):
+        PAID = "PAID", "Paid break"
+        UNPAID = "UNPAID", "Unpaid break"
+
     class Source(models.TextChoices):
         QR_KIOSK = "QR_KIOSK", "QR Kiosk"
         MOBILE_QR = "MOBILE_QR", "Mobile QR"
@@ -361,6 +395,9 @@ class AttendanceEvent(models.Model):
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     request_id = models.UUIDField(null=True, blank=True, db_index=True)
+    clock_out_note = models.TextField(blank=True, default="", max_length=1000)
+    break_kind = models.CharField(max_length=6, choices=BreakKind.choices, blank=True, default="",
+        help_text="Explicit worker choice on BREAK_START. Blank preserves legacy unpaid calculation.")
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     objects = ImmutableAttendanceQuerySet.as_manager()

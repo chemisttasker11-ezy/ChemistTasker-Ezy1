@@ -10,11 +10,12 @@ from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Case, IntegerField, Value, When
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from notifications.models import AlertPreference, Notification, NotificationPushPreference
+from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
+from notifications.delivery_port import CURRENT_ACCESS_KINDS, authorize_alert_delivery
 from users.models import DeviceToken
 
 USER_GROUP_FMT = "user.{user_id}"
@@ -147,26 +148,33 @@ def push_allowed_for_notification(notification: Notification, now=None) -> bool:
 
 
 def _deliver_notification(notification: Notification) -> None:
+    if not notification_is_authorized(notification):
+        return
     payload = {"notification": _serialize_notification(notification)}
     try:
         _broadcast(notification.user_id, "notification.created", payload)
     except Exception:
         logger.exception("Notification %s WebSocket delivery failed", notification.pk)
     # Read durable state outside the transport catch, including for a PostgreSQL-backed channel layer.
-    unread = Notification.objects.filter(user_id=notification.user_id, read_at__isnull=True).count()
+    unread = authorized_notifications(notification.user_id).filter(read_at__isnull=True).count()
     try:
         _broadcast(notification.user_id, "notification.counter", {"unread": unread})
     except Exception:
         logger.exception("Notification %s counter delivery failed", notification.pk)
-    if push_allowed_for_notification(notification):
+    if push_allowed_for_notification(notification) and notification_is_authorized(notification):
         tokens = list(
             DeviceToken.objects.filter(user_id=notification.user_id, active=True).values_list("token", flat=True)
         )
-        _send_expo_push(tokens, title=notification.title, body=notification.body, data=notification.payload or {})
+        push_data = {**(notification.payload or {}), 'notification_id': notification.pk}
+        if notification.action_url:
+            # Native routing consumes the same durable destination as the inbox.
+            # A domain payload cannot replace the persisted action path.
+            push_data['action_url'] = notification.action_url
+        _send_expo_push(tokens, title=notification.title, body=notification.body, data=push_data)
 
 
 def mark_notifications_read(user, notification_ids: Optional[Sequence[int]] = None) -> int:
-    qs = Notification.objects.filter(user=user, read_at__isnull=True)
+    qs = authorized_notifications(user.pk).filter(read_at__isnull=True)
     if notification_ids:
         qs = qs.filter(id__in=notification_ids)
     notifications = list(qs)
@@ -183,7 +191,7 @@ def mark_notifications_read(user, notification_ids: Optional[Sequence[int]] = No
 
 
 def _broadcast_notification_counter(user_id: int) -> None:
-    unread = Notification.objects.filter(user_id=user_id, read_at__isnull=True).count()
+    unread = authorized_notifications(user_id).filter(read_at__isnull=True).count()
     _broadcast(user_id, "notification.counter", {"unread": unread})
 
 
@@ -193,12 +201,35 @@ def deliver_created_notification(notification: Notification) -> None:
 
 
 
-ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster', 'reminders')
-ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security')
+ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster', 'reminders', 'hub_tags')
+ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security', 'marketplace')
+
+
+def notification_is_authorized(notification):
+    event = AlertEvent.objects.filter(notification_id=notification.pk).first()
+    payload_kind = (notification.payload or {}).get('kind')
+    if payload_kind not in CURRENT_ACCESS_KINDS and (event is None or event.kind not in CURRENT_ACCESS_KINDS):
+        return True
+    if (event is None or event.kind != payload_kind or event.user_id != notification.user_id
+            or event.action_url != notification.action_url):
+        return False
+    try:
+        return authorize_alert_delivery(event)
+    except Exception:
+        logger.exception('Notification %s current recipient check unavailable', notification.pk)
+        return False
+
+
+def authorized_notifications(user_id):
+    """Remove revoked domain receipts before detail, pagination and unread counts."""
+    rows = Notification.objects.filter(user_id=user_id)
+    guarded = rows.filter(Q(payload__kind__in=CURRENT_ACCESS_KINDS) | Q(alert_event__kind__in=CURRENT_ACCESS_KINDS))
+    denied = [row.pk for row in guarded if not notification_is_authorized(row)]
+    return rows.exclude(pk__in=denied)
 
 
 def alert_queryset(user):
-    return (Notification.objects.filter(user=user)
+    return (authorized_notifications(user.pk)
             .exclude(type=Notification.Type.MESSAGE)
             .exclude(payload__has_any_keys=['conversation_id', 'conversationId', 'roomId', 'room_id', 'chat_room_id'])
             .annotate(alert_priority=Case(When(payload__important=True, then=Value(1)), default=Value(0), output_field=IntegerField()))
@@ -209,7 +240,7 @@ def alert_preferences(user):
     existing = {p.category: p for p in AlertPreference.objects.filter(user=user)}
     return {
         'categories': {category: {
-            'app_enabled': existing[category].app_enabled if category in existing else True,
+            'app_enabled': True if category == 'hub_tags' else (existing[category].app_enabled if category in existing else True),
             'email_enabled': existing[category].email_enabled if category in existing else True,
         } for category in ALERT_OPTIONAL_CATEGORIES},
         'mandatory': list(ALERT_MANDATORY_CATEGORIES),
@@ -221,5 +252,13 @@ def set_alert_preference(user, category, values):
         raise ValidationError({'category': 'Select an optional alert category.'})
     if not values or any(type(value) is not bool for value in values.values()):
         raise ValidationError({'detail': 'Provide boolean channel preferences.'})
+    if category == 'hub_tags':
+        if set(values) != {'email_enabled'}:
+            raise ValidationError({'detail': 'Hub tag notifications stay on in-app; only email can be changed.'})
+        values = {**values, 'app_enabled': True}
     AlertPreference.objects.update_or_create(user=user, category=category, defaults=values)
     return alert_preferences(user)
+
+
+def hub_tag_email_enabled(user_id):
+    return not AlertPreference.objects.filter(user_id=user_id, category='hub_tags', email_enabled=False).exists()

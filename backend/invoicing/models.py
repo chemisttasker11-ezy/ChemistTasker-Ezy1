@@ -11,6 +11,7 @@ def manager_visible_state():
         | models.Q(legacy_snapshot=True, version=1, status__in=["sent", "paid"])  # only the migrated revision
         | models.Q(
             deliveries__version=models.F("version"),
+            deliveries__purpose="invoice",
             deliveries__status__in=PUBLISHED_DELIVERY_STATUSES,
         )
         | models.Q(status="sent")
@@ -136,6 +137,26 @@ class Invoice(models.Model):
     def __str__(self):
         client = self.custom_bill_to_name if self.external else self.pharmacy_name_snapshot
         return f"Invoice {self.id} to {client}"
+
+
+class InvoicePaymentStatusChange(models.Model):
+    """A durable identity for each actual legacy sent/paid transition."""
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name='payment_status_changes')
+    invoice_version = models.PositiveIntegerField()
+    actor = models.ForeignKey('users.User', null=True, on_delete=models.SET_NULL,
+                              related_name='invoice_payment_status_changes')
+    previous_status = models.CharField(max_length=10)
+    next_status = models.CharField(max_length=10)
+    source_fingerprint = models.CharField(max_length=64, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-id']
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(previous_status='sent', next_status='paid')
+                       | models.Q(previous_status='paid', next_status='sent')),
+            name='invoice_payment_status_transition',
+        )]
 
 
 class InvoiceLineItem(models.Model):

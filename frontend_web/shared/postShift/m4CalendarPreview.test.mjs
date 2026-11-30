@@ -27,11 +27,12 @@ function execute(file, imports) {
   return module.exports;
 }
 const slotDomain = execute('../../../shared-core/src/domains/shifts/draftSlots.ts', {});
+const postingWindow = execute('../../../shared-core/src/domains/shifts/postingWindow.ts', {});
 const posting = execute('../../../shared-core/src/domains/shifts/postingDraft.ts', {
   './draftSlots': slotDomain, './visibility': { isPrivateShiftBooking: () => false },
   './mappers': { mapShift: value => value },
 });
-const core = { expandShiftDraftSlots: slotDomain.expandShiftDraftSlots,
+const core = { ...postingWindow, expandShiftDraftSlots: slotDomain.expandShiftDraftSlots,
   isValidShiftPostingTimeRange: posting.isValidShiftPostingTimeRange,
   ORG_ROLES: [], getPharmacyHoursForDate: (_pharmacy, _date, fallback) =>
     ({ ...fallback, closed: false, label: '', isPublicHoliday: false, holidayNeedsReview: false,
@@ -396,6 +397,8 @@ function realPostShiftHost(persona) {
     './PostShiftVisibilityStep': display('PostShiftVisibilityStep'),
     './PostShiftPayStep': display('PostShiftPayStep'),
     './PostShiftTimetableStep': display('PostShiftTimetableStep'),
+    './PostShiftFeePreview': display('PostShiftFeePreview'),
+    './PrivatePostingDrafts': display('PrivatePostingDrafts'),
     './helpers': helpers,
   });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },

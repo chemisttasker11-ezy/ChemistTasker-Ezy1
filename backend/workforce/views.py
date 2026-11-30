@@ -52,6 +52,7 @@ from workforce.roster.revisions import serialize_workspace
 from workforce.roster.command_api import RosterPublishRevisionView, RosterValidateRevisionView
 from .tasks import rebuild_timesheet_period_task, rebuild_timesheet_task
 from users.presentation import user_display_name
+from users.models import User
 from .timesheets import (
     add_comment,
     approve_timesheet,
@@ -290,11 +291,17 @@ class EmploymentEngagementListCreateView(APIView):
             effective_from = _parse_required_date(request.data.get("effective_from"), "effective_from")
             effective_to_raw = request.data.get("effective_to")
             effective_to = _parse_required_date(effective_to_raw, "effective_to") if effective_to_raw else None
-            payload = build_employment_engagement_payload(request.data, membership, effective_from=effective_from, effective_to=effective_to)
             supersedes_public_id = request.data.get("supersedes_public_id")
 
             with transaction.atomic():
-                Membership.objects.select_for_update().get(pk=membership.pk)
+                # Serialize dated-term changes with roster publication and
+                # membership removal in the shared worker -> membership order.
+                User.objects.select_for_update(no_key=True).only("pk").get(pk=membership.user_id)
+                membership = Membership.objects.select_for_update(of=("self",)).select_related(
+                    "pharmacy", "user").get(pk=membership.pk)
+                require_manage_workforce_pharmacy(request.user, membership.pharmacy)
+                payload = build_employment_engagement_payload(request.data, membership,
+                    effective_from=effective_from, effective_to=effective_to)
 
                 if supersedes_public_id:
                     try:
@@ -354,13 +361,16 @@ class EmploymentEngagementDetailView(APIView):
 
     def patch(self, request, public_id):
         try:
+            initial = EmploymentEngagement.objects.select_related("membership__pharmacy").get(public_id=public_id)
+            require_manage_workforce_pharmacy(request.user, initial.membership.pharmacy)
             with transaction.atomic():
+                User.objects.select_for_update(no_key=True).only("pk").get(pk=initial.membership.user_id)
+                Membership.objects.select_for_update().only("pk").get(pk=initial.membership_id)
                 # Lock only the engagement row: Postgres refuses FOR UPDATE across nullable joins.
                 row = EmploymentEngagement.objects.select_for_update(of=("self",)).select_related(
                     "membership__pharmacy", "membership__user"
                 ).get(public_id=public_id)
                 require_manage_workforce_pharmacy(request.user, row.membership.pharmacy)
-                Membership.objects.select_for_update().get(pk=row.membership_id)
 
                 started = row.effective_from <= timezone.localdate()
                 if started:
@@ -478,10 +488,20 @@ class MembershipWorkSettingsView(APIView):
         except DjangoValidationError as exc:
             return _validation_response(exc)
 
+    @transaction.atomic
     def post(self, request):
         try:
             membership = Membership.objects.select_related("pharmacy", "user").get(pk=request.data.get("membership_id"))
             require_manage_workforce_pharmacy(request.user, membership.pharmacy)
+            # The roster publication comparison and dated engagement writers use
+            # this worker mutex. Freeze a reviewed agreement before either can
+            # change it, including a part-timer with zero assigned shifts.
+            User.objects.select_for_update(no_key=True).get(pk=membership.user_id)
+            membership = Membership.objects.select_for_update(of=("self",)).select_related(
+                "pharmacy", "user"
+            ).get(pk=membership.pk)
+            actor = User.objects.filter(pk=request.user.pk, is_active=True, deleted_at__isnull=True).first()
+            require_manage_workforce_pharmacy(actor, membership.pharmacy)
             raw_minutes = request.data.get("contracted_weekly_minutes")
             minutes = None if raw_minutes in (None, "") else int(raw_minutes)
             if minutes is not None and (minutes < 0 or minutes > 7 * 24 * 60):
@@ -629,6 +649,7 @@ class WorkforceLeaveDecisionView(APIView):
                 pk,
                 request.data.get("decision"),
                 request.data.get("manager_note") or "",
+                staffing_decisions=request.data.get("staffing_decisions"),
             )
             return Response({"id": row.pk, "status": row.status})
         except DjangoPermissionDenied as exc:

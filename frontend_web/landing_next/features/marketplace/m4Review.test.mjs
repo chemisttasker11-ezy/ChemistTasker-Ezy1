@@ -69,7 +69,7 @@ function nextWizard(options = {}) {
   };
   const api = {
     getListingOptions: async () => access,
-    lookupCatalogue: async () => ({ results: [] }),
+    lookupCatalogue: async query => options.lookup ? options.lookup(query) : ({ results: [] }),
     createListing: async body => {
       calls.push({ method: 'create', body });
       if (options.create) return options.create(body);
@@ -90,7 +90,7 @@ function nextWizard(options = {}) {
     deleteImage: async id => { calls.push({ method: 'delete', id }); },
     actOnListing: async (id, action, version) => {
       calls.push({ method: 'submit', id, action, version });
-      return { publication_status: 'PENDING_REVIEW', version: version + 1 };
+      return { publication_status: 'PUBLISHED', version: version + 1 };
     },
   };
   const modules = {
@@ -151,7 +151,7 @@ function nextWizard(options = {}) {
     input.props.onChange({ target: { value } });
     await flush();
   }
-  async function toFinal(withPhoto = false, pharmacy = false) {
+  async function toFinal(withPhoto = false, pharmacy = false, barcode = '') {
     await click(pharmacy ? 'Pharmacy-owned item' : 'Personal item');
     await click('Free');
     await click('Continue to Category');
@@ -160,6 +160,7 @@ function nextWizard(options = {}) {
     await fill('e.g. AMH 2024 Reference Guide', 'Used pharmacology textbook');
     await fill('Describe condition, edition, markings, or included accessories...',
       'Clean pages, no patient information');
+    if (barcode) {await fill('Scan or enter barcode', barcode); await click('Lookup');}
     if (withPhoto) {
       const upload = (await stable()).find(n => n.type === 'input' && n.props.type === 'file');
       assert.ok(upload);
@@ -177,6 +178,20 @@ function nextWizard(options = {}) {
   function unmount() { for (const slot of slots) slot?.cleanup?.(); }
   return { state, calls, routes, access, api, stable, click, fill, toFinal, unmount };
 }
+
+test('catalogue: approved lookup reference travels through the actual Next listing submission', async () => {
+  const app = nextWizard({lookup: async () => ({results: [{id: 51, name: 'Reviewed textbook', description: 'Reviewed ordinary book', category: {slug: 'textbooks'}}]})});
+  await app.toFinal(false, false, '12345'); await app.click('Save as private draft');
+  const body = app.calls.find(call => call.method === 'create').body;
+  assert.equal(body.catalogue_product, 51); assert.equal(body.title, 'Reviewed textbook'); assert.equal(body.category, 7);
+});
+
+test('catalogue: Next lookup outside the allowed seller categories cannot attach a product', async () => {
+  const app = nextWizard({lookup: async () => ({results: [{id: 52, name: 'Wrong context product', category: {slug: 'pharmacy-fixtures'}}]})});
+  await app.toFinal(false, false, '12345'); await app.click('Save as private draft');
+  const body = app.calls.find(call => call.method === 'create').body;
+  assert.equal(body.catalogue_product, null); assert.equal(body.title, 'Used pharmacology textbook');
+});
 
 test('R: Add another item creates a second listing with a new receipt', async () => {
   const app = nextWizard();
@@ -208,7 +223,7 @@ test('R: changed pharmacy audience is reapplied after an upload failure', async 
     eligible_pharmacies: [{ id: 1, label: 'My pharmacy' }], pharmacy_categories: [category] },
     upload: async () => { if (++attempt === 1) throw Error('Retry'); } });
   await app.toFinal(true, true);
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   await app.click('Back');
   await app.click('Back');
   await app.click('Back');
@@ -218,7 +233,7 @@ test('R: changed pharmacy audience is reapplied after an upload failure', async 
   await app.click('Continue to Delivery');
   await app.click('Review Listing');
   await app.click('Proceed to Submit');
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   const audiences = app.calls.filter(c => c.method === 'audience');
   assert.equal(audiences.length, 2);
   assert.equal(audiences[0].body.maximum_circle, 'PLATFORM');
@@ -234,7 +249,7 @@ test('C: anonymous Next marketplace new route does not create/submit; links back
   assert.ok(nodes.some(n => n.type === 'a' &&
     String(n.props.href).includes(encodeURIComponent('/marketplace/new'))));
   assert.equal(app.calls.length, 0);
-  assert.equal(nodes.some(n => n.type === 'button' && text(n).includes('Submit for review')), false);
+  assert.equal(nodes.some(n => n.type === 'button' && text(n).includes('Publish listing')), false);
 });
 
 test('C: authenticated but blocked viewer has no personal/pharmacy create step', async () => {
@@ -262,15 +277,15 @@ test('C: real Next wizard Save private draft performs only a server create', asy
   assert.ok(nodes.some(n => n.type === 'h1' && text(n).includes('Draft created')));
 });
 
-test('C: real Next Submit for review uses same create payload then explicit server submit', async () => {
+test('C: real Next Publish listing uses same create payload then explicit server submit', async () => {
   const app = nextWizard();
   await app.toFinal();
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   const nodes = await app.stable();
   assert.deepEqual(app.calls.map(c => c.method), ['create', 'submit']);
   assert.equal(app.calls[1].action, 'submit');
   assert.equal(app.calls[1].version, 1);
-  assert.ok(nodes.some(n => n.type === 'h1' && text(n).includes('Listing submitted')));
+  assert.ok(nodes.some(n => n.type === 'h1' && text(n).includes('Listing published')));
 });
 
 function deferred() {
@@ -284,7 +299,7 @@ test('R: Next account switch while create is pending blocks all subsequent write
   const pending = deferred();
   const app = nextWizard({ create: () => pending.promise });
   await app.toFinal();
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   assert.equal(app.calls.filter(x => x.method === 'create').length, 1);
   app.state.id = 202; app.state.role = 'OWNER';
   await app.stable();
@@ -299,7 +314,7 @@ test('R: Next unmount during create prevents all further writes', async () => {
   const pending = deferred();
   const app = nextWizard({ create: () => pending.promise });
   await app.toFinal();
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   app.unmount();
   pending.resolve({ id: 'a1111111-1111-4111-8111-111111111111', version: 1 });
   await spin();
@@ -313,9 +328,9 @@ test('R: Next failed create retains client_request_id on retry', async () => {
     return { id: 'a1111111-1111-4111-8111-111111111111', version: 1 };
   } });
   await app.toFinal();
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   await app.stable();
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   await app.stable();
   const creates = app.calls.filter(x => x.method === 'create');
   assert.equal(creates.length, 2);
@@ -329,12 +344,12 @@ test('R: Next failed submit resumes same listing/version rather than creating an
   app.api.actOnListing = async (id, action, version) => {
     app.calls.push({ method: 'submit', id, action, version });
     if (++attempts === 1) throw Error('Cannot submit yet');
-    return { publication_status: 'PENDING_REVIEW', version: version + 1 };
+    return { publication_status: 'PUBLISHED', version: version + 1 };
   };
   await app.toFinal();
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   await app.stable();
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   await app.stable();
   assert.equal(app.calls.filter(x => x.method === 'create').length, 1);
   assert.equal(app.calls.filter(x => x.method === 'update').length, 1);
@@ -349,14 +364,14 @@ test('R: Next upload failure is visible and no submit/created state is falsely r
     return { id: 88 };
   } });
   await app.toFinal(true);
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   const failed = await app.stable();
   assert.equal(app.calls.filter(c => c.method === 'upload').length, 1);
   assert.equal(app.calls.filter(c => c.method === 'submit').length, 0);
-  assert.equal(failed.some(n => n.type === 'h1' && text(n).includes('Listing submitted')), false);
+  assert.equal(failed.some(n => n.type === 'h1' && text(n).includes('Listing published')), false);
   assert.ok(failed.some(n => typeof n.props?.children === 'string' &&
     String(n.props.children).includes('Image upload unavailable')));
-  await app.click('Submit for review');
+  await app.click('Publish listing');
   await app.stable();
   assert.equal(app.calls.filter(c => c.method === 'create').length, 1);
   assert.equal(app.calls.filter(c => c.method === 'upload').length, 2);
@@ -368,9 +383,9 @@ for (const remove of [true, false]) test(`${remove ? 'R' : 'C'}: Next failed sub
   app.api.actOnListing = async (id, action, version) => {
     app.calls.push({ method: 'submit', id, action, version });
     if (++attempts === 1) throw Error('Submit failed');
-    return { publication_status: 'PENDING_REVIEW', version: version + 1 };
+    return { publication_status: 'PUBLISHED', version: version + 1 };
   };
-  await app.toFinal(true); await app.click('Submit for review');
+  await app.toFinal(true); await app.click('Publish listing');
   for (let i = 0; i < 4; i++) await app.click('Back');
   let nodes = await app.stable();
   assert.equal(nodes.filter(n => n.type === 'img' && String(n.props.alt).startsWith('Upload')).length, 1);
@@ -381,7 +396,7 @@ for (const remove of [true, false]) test(`${remove ? 'R' : 'C'}: Next failed sub
   nodes = await app.stable();
   const visible = nodes.filter(n => n.type === 'img' && String(n.props.alt).startsWith('Upload')).length;
   await app.click('Continue to Audience'); await app.click('Continue to Delivery');
-  await app.click('Review Listing'); await app.click('Proceed to Submit'); await app.click('Submit for review');
+  await app.click('Review Listing'); await app.click('Proceed to Submit'); await app.click('Publish listing');
   assert.equal(app.calls.filter(c => c.method === 'upload').length, 1);
   assert.equal(app.calls.filter(c => c.method === 'upload').length - app.calls.filter(c => c.method === 'delete').length, visible);
   assert.equal(app.calls.filter(c => c.method === 'submit').length, 2);

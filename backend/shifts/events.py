@@ -13,12 +13,22 @@ before_fulfillment = Signal()
 # Sent after a cancelled unpaid offer is committed so billing can release its checkout.
 unpaid_offer_cancelled = Signal()
 
+# Billing must positively confirm that no unresolved provider/ledger ownership
+# can collect for the pending intent. The caller holds its posting lock.
+pending_intent_closure_allowed = Signal()
+
 # Sent inside the model save transaction before settlement-linked assignment inputs change.
 assignment_changing = Signal()
+
+# Workforce owns internal staffing/leave eligibility. Legacy shift transport
+# asks the installed owner before writing a direct staff roster assignment.
+roster_assignment_admission = Signal()
 
 
 # Booking-domain events consumed by optional notification transports.
 booking_alert = Signal()
+# Optional offer conditions persist their notice with the same domain command.
+offer_requirements_alert = Signal()
 
 
 def publish_booking_alert(*, event_key, kind, recipient_ids, action_url=''):

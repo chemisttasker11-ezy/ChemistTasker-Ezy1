@@ -1,3 +1,5 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import { getSessionGeneration } from '@/utils/authSession';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { Tabs, usePathname, useRouter } from 'expo-router';
@@ -11,7 +13,6 @@ import {
   CalendarDays,
   ClipboardCheck,
   Clock,
-  Gift,
   HardHat,
   Landmark,
   LayoutDashboard,
@@ -20,7 +21,6 @@ import {
   Plus,
   ReceiptText,
   Search,
-  ShieldCheck,
   ShoppingBag,
   Store,
   UserCheck,
@@ -29,9 +29,12 @@ import {
   Users,
   Wallet,
 } from 'lucide-react-native';
-import { hasOrganizationAccess } from '@chemisttasker/shared-core';
+import { hasOrganizationAccess, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '../../context/AuthContext';
 import {
+  resolveRatingNotificationRoute,
+  resolveVerifiedAccountNotificationRoute,
+  resolveBillingNotificationRoute,
   resolveCalendarNotificationRoute,
   resolveChatNotificationRoomId,
   resolveShiftNotificationRoute,
@@ -131,29 +134,29 @@ export default function OrganizationLayout() {
       return;
     }
     if (!hasOrganizationAccess(user)) {
-      const role = String(user.role || '').toUpperCase();
-      switch (role) {
-        case 'OWNER':
-          router.replace('/owner/dashboard' as any);
-          break;
-        case 'PHARMACIST':
-          router.replace('/pharmacist/dashboard' as any);
-          break;
-        case 'OTHER_STAFF':
-          router.replace('/otherstaff/dashboard' as any);
-          break;
-        case 'EXPLORER':
-          router.replace('/explorer/dashboard' as any);
-          break;
-        default:
-          router.replace('/login' as any);
-      }
+      router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [isLoading, router, user]);
+  }, [isLoading, router, user, pathname]);
 
+  const organizationRole = getOrganizationMembership(user)?.role;
   useEffect(() => {
+    let active = true;
+    const session = getSessionGeneration();
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
+      // The root listener verifies private alert destinations across every workspace.
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      const billingRoute = resolveBillingNotificationRoute({
+        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role, organizationRole,
+      });
+      if (billingRoute !== undefined) {
+        if (billingRoute) guardedNavigation(() => {
+          if (active && session === getSessionGeneration()) router.push(billingRoute as any);
+        });
+        return;
+      }
       const roomId = resolveChatNotificationRoomId({
         actionUrl: data.action_url ?? data.actionUrl ?? null,
         payload: data,
@@ -194,8 +197,8 @@ export default function OrganizationLayout() {
         guardedNavigation(() => router.push(route as any));
       }
     });
-    return () => sub.remove();
-  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.role]);
+    return () => { active = false; sub.remove(); };
+  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role, organizationRole]);
 
   const { backTarget, isPharmacyDetail } = useMemo(() => {
     if (!pathname) return { backTarget: null, isPharmacyDetail: false };
@@ -269,7 +272,6 @@ export default function OrganizationLayout() {
           { label: 'Invoices', icon: ReceiptText, route: '/organization/invoice' },
           { label: 'Finance & BAS', icon: Landmark, route: '/finance' },
           { label: 'Pills', icon: Pill, route: '/organization/pills' },
-          { label: 'Pill rewards', icon: Gift, route: '/rewards/pills' },
         ],
       },
       {
@@ -279,7 +281,6 @@ export default function OrganizationLayout() {
           { label: 'Talent Hub', icon: Search, route: '/organization/talent-board' },
           { label: 'Marketplace', icon: ShoppingBag, route: '/marketplace' },
           { label: 'Learning materials', icon: BookOpen, route: '/organization/learning' },
-          { label: 'Ethical Marketplace', icon: ShieldCheck, route: '/marketplace/ethical/access' },
         ],
       },
     ],

@@ -134,6 +134,7 @@ def _find_matching_assignment(
     base_qs = ShiftSlotAssignment.objects.filter(
         user=user,
         shift__pharmacy=pharmacy,
+        cover_released_at__isnull=True,
     ).select_related("shift", "slot")
 
     if assignment_id is not None:

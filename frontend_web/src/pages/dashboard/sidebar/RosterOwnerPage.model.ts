@@ -41,7 +41,7 @@ export type AssignmentViewModel = RosterAssignment & {
 export interface ShiftForEdit {
   id: number;
   roleNeeded?: string | null;
-  slots: RosterSlotDetail[];
+  slots: Array<RosterSlotDetail & { plannedBreaksEdited?: boolean }>;
 }
 
 export const ROLES = ['PHARMACIST', 'ASSISTANT', 'INTERN', 'TECHNICIAN', 'STUDENT'];

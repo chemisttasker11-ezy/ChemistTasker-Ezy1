@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -36,6 +36,7 @@ type FilterConfig = {
   timeOfDay: Array<'morning' | 'afternoon' | 'evening'>;
   dateRange: { start: string; end: string };
   onlyUrgent: boolean;
+  next24Hours?: boolean;
   negotiableOnly: boolean;
   flexibleOnly: boolean;
   travelProvided: boolean;
@@ -75,6 +76,8 @@ export default function PublicJobBoardPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const latestResultsRequest = useRef(0);
+  useEffect(() => () => { latestResultsRequest.current += 1; }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorOpen, setErrorOpen] = useState(false);
@@ -180,6 +183,7 @@ export default function PublicJobBoardPage() {
 
   const loadShifts = useCallback(
     async (activeFilters: FilterConfig, activePage: number) => {
+      const requestId = ++latestResultsRequest.current;
       setLoading(true);
       setError(null);
       try {
@@ -197,6 +201,7 @@ export default function PublicJobBoardPage() {
           state: [],
           min_rate: activeFilters.minRate || undefined,
           only_urgent: activeFilters.onlyUrgent || undefined,
+          next_24_hours: activeFilters.next24Hours || undefined,
           negotiable_only: activeFilters.negotiableOnly || undefined,
           flexible_only: activeFilters.flexibleOnly || undefined,
           travel_provided: activeFilters.travelProvided || undefined,
@@ -213,6 +218,7 @@ export default function PublicJobBoardPage() {
           getPublicJobBoard(payload),
           user?.id ? fetchShiftInterests({ userId: user.id }) : Promise.resolve([]),
         ]);
+        if (requestId !== latestResultsRequest.current) return;
         const list = Array.isArray(publicShifts?.results)
           ? publicShifts.results
           : Array.isArray(publicShifts)
@@ -233,10 +239,11 @@ export default function PublicJobBoardPage() {
         setAppliedShiftIds(Array.from(nextShiftIds));
         setAppliedSlotIds(Array.from(nextSlotIds));
       } catch (err) {
+        if (requestId !== latestResultsRequest.current) return;
         console.error('Failed to load public shifts', err);
         showError('Failed to load public shifts.');
       } finally {
-        setLoading(false);
+        if (requestId === latestResultsRequest.current) setLoading(false);
       }
     },
     [searchParams, user?.id]
@@ -359,6 +366,7 @@ export default function PublicJobBoardPage() {
   };
 
   const handleFiltersChange = (nextFilters: FilterConfig) => {
+    setPage(1);
     setFilters(nextFilters);
   };
 

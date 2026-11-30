@@ -1,3 +1,4 @@
+import MembershipRemovalDialog from "../../../../features/workforce/MembershipRemovalDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -20,10 +21,8 @@ import {
 } from "@mui/material";
 import { Link2, MessageCircle, Plus, Send, Star, StarOff, UserPlus } from "lucide-react";
 import { EmptyTeam, InviteLinkDialog, MemberRow, TeamList, TeamListSkeleton, TeamSection, TeamToolbar, actionButtonSx, employmentLabel, formatDate, membershipClassification, membershipPhoto, membershipUserId, roleLabel, roleTone } from "./teamUi";
-import { ConfirmDialog } from "../../../../components/ui/ConfirmDialog";
 import {
   createMembershipInviteLinkService,
-  deleteMembershipService,
   bulkInviteMembersService,
 } from "@chemisttasker/shared-core";
 import {
@@ -167,7 +166,7 @@ export default function LocumManager({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [deleteLoadingId, setDeleteLoadingId] = useState<string | number | null>(null);
+
   const [toast, setToast] = useState<{ message: string; severity: "success" | "error" } | null>(null);
   const handleApplicationsNotification = useCallback(
     (message: string, severity: "success" | "error") => {
@@ -414,20 +413,6 @@ export default function LocumManager({
     }
   };
 
-  const handleRemoveMembership = async (id: string | number) => {
-    if (!id) return;
-    setDeleteLoadingId(id);
-    try {
-      await deleteMembershipService(id, "keep");
-      setToast({ message: "Removed from favourites.", severity: "success" });
-      onMembershipsChanged();
-    } catch (error: any) {
-      setToast({ message: error?.response?.data?.detail || "Failed to remove favourite.", severity: "error" });
-    } finally {
-      setDeleteLoadingId(null);
-      setConfirmRemove(null);
-    }
-  };
 
   const openLinkDialog = () => {
     setLinkExpiry("14");
@@ -553,7 +538,7 @@ export default function LocumManager({
                           Message
                         </Button>
                       ) : null}
-                      <Button color="error" startIcon={<StarOff size={16} />} onClick={() => setConfirmRemove(locum)} disabled={deleteLoadingId === locum.id} sx={actionButtonSx}>
+                      <Button color="error" startIcon={<StarOff size={16} />} onClick={() => setConfirmRemove(locum)} sx={actionButtonSx}>
                         Remove from favourites
                       </Button>
                     </>
@@ -567,16 +552,7 @@ export default function LocumManager({
 
       <PendingDirectInvitationsPanel memberships={memberships} title="Invitations sent" />
 
-      <ConfirmDialog
-        open={Boolean(confirmRemove)}
-        title={confirmRemove ? `Remove ${confirmRemove.name} from favourites?` : "Remove favourite?"}
-        body="They'll stop seeing your shifts first. Confirmed bookings stay in place. To cancel or reassign any, close this dialog and review the confirmed shifts first."
-        confirmLabel="Remove and keep bookings"
-        busyLabel="Removing…"
-        busy={Boolean(deleteLoadingId)}
-        onConfirm={() => confirmRemove && handleRemoveMembership(confirmRemove.id)}
-        onClose={() => setConfirmRemove(null)}
-      />
+      {confirmRemove && <MembershipRemovalDialog membershipId={confirmRemove.id} pharmacyId={pharmacyId} name={confirmRemove.name} onClose={() => setConfirmRemove(null)} onRemoved={() => { setConfirmRemove(null); setToast({ message: "Membership removed; reviewed work retained.", severity: "success" }); onMembershipsChanged(); }} />}
 
       <Dialog open={inviteOpen} onClose={() => !inviteSubmitting && setInviteOpen(false)} fullWidth maxWidth="sm" aria-labelledby="invite-locum-title">
         <DialogTitle id="invite-locum-title" sx={{ fontWeight: 600 }}>

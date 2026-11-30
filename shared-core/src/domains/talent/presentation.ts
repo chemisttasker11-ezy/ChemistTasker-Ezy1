@@ -29,6 +29,8 @@ export interface TalentFilterCandidate {
 export interface TalentFilters {
   search: string; roles: string[]; states: string[]; workTypes: string[]; skills: string[];
   willingToTravel: boolean; placementSeeker: boolean; availabilityStart?: string | null; availabilityEnd?: string | null;
+  savedOnly?: boolean; minHourlyRate?: string | null; maxHourlyRate?: string | null;
+  maxDistanceKm?: string | null; originLatitude?: number | null; originLongitude?: number | null; originLabel?: string;
 }
 export function filterTalentCandidates<T extends TalentFilterCandidate>(registry: SkillsRegistry, candidates: T[], filters: TalentFilters) {
   const canonical = (values: readonly string[]) => [...new Set(values.flatMap(value => {

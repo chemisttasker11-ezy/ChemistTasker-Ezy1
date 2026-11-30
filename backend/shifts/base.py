@@ -5,6 +5,8 @@ import json
 from infrastructure.request_fingerprint import request_fingerprint
 from rest_framework.renderers import JSONRenderer
 from shifts.models import ShiftSubmissionReceipt
+from shifts.private_blocks import filter_shift_opportunities, require_new_work_allowed
+from shifts.booking import lock_booking_workers
 
 log = logging.getLogger(__name__)
 
@@ -119,6 +121,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
     queryset = Shift.objects.all()
     serializer_class = ShiftSerializer
     permission_classes = [permissions.IsAuthenticated]
+    preserve_assignment_history_on_retrieve = False
 
     def _receipt(self, request, operation, payload):
         key = request.headers.get('Idempotency-Key')
@@ -200,6 +203,9 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             except ShiftActionRefused as exc:
                 # Keep the existing refusal/commit boundary for queryset lookup side effects.
                 return Response({'detail': exc.detail}, status=exc.status_code)
+            if not shift.is_roster_container:
+                return Response({'code': 'POST_WITHDRAWAL_REQUIRES_REVIEW',
+                                 'detail': 'Review and withdraw this post; its application history is retained.'}, status=409)
             self.perform_destroy(shift)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -245,9 +251,15 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         self._auto_escalate_shifts(now)
         qs = Shift.objects.all().annotate(interested_users_count=Count('interests'))
         user = self.request.user
+        history_read = self.preserve_assignment_history_on_retrieve and getattr(self, 'action', None) == 'retrieve'
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
-            qs = qs.filter(Q(dedicated_user__isnull=True) | Q(dedicated_user=user))
-        return qs
+            dedicated_scope = Q(dedicated_user__isnull=True) | Q(dedicated_user=user)
+            if history_read:
+                dedicated_scope |= Q(slot_assignments__user=user)
+            qs = qs.filter(dedicated_scope)
+        return filter_shift_opportunities(
+            qs, user, preserve_existing=True, preserve_assignment_history=history_read,
+        )
 
     def _auto_escalate_shifts(self, now):
         auto_escalate_due_shifts(now, tiers_for=self.serializer_class.build_allowed_tiers)
@@ -418,6 +430,10 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             return Response(serializer.data)
 
         with transaction.atomic():
+            # Serialize admission against a pharmacy's private block decision.
+            shift = Shift.objects.select_for_update().get(pk=shift.pk)
+            lock_booking_workers([request.user.pk])
+            require_new_work_allowed(shift, request.user)
             receipt, replay = self._receipt(request, 'shift.counter_offer.create', {'shift_id': shift.pk, 'payload': request.data})
             if receipt:
                 shift = self.get_object()

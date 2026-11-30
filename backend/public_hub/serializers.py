@@ -32,8 +32,14 @@ class ArticleSerializer(serializers.ModelSerializer):
 
 
 class ArticleDetailSerializer(ArticleSerializer):
+    can_post = serializers.SerializerMethodField()
+
+    def get_can_post(self, obj):
+        from onboarding.verification.community import can_publish_community
+        return can_publish_community(self.context['request'].user)
+
     class Meta(ArticleSerializer.Meta):
-        fields = ArticleSerializer.Meta.fields + ['body', 'body_document']
+        fields = ArticleSerializer.Meta.fields + ['body', 'body_document', 'can_post']
 
 
 class CommentSerializer(serializers.ModelSerializer):

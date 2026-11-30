@@ -5,6 +5,7 @@ querysets must therefore not expose destructive roster/shift endpoints merely
 because the user has an active PharmacyAdmin row.
 """
 from datetime import date, time, timedelta
+from uuid import uuid4
 
 from django.test import TestCase
 
@@ -113,6 +114,13 @@ class LegacyRosterAdminCapabilityTests(TestCase):
         self.assertIn(response.status_code, (403, 404), response.data)
         response = client.delete(f"{BASE}roster-owner/{self.assignment.pk}/")
         self.assertIn(response.status_code, (403, 404), response.data)
+        posting_url = f"{BASE}shifts/{self.shift.pk}/posting-state/"
+        self.assertEqual(client.get(posting_url).status_code, 404)
+        response = client.post(posting_url, {
+            "action": "withdraw", "expected_revision": 0, "request_id": str(uuid4()),
+        }, format="json")
+        self.assertEqual(response.status_code, 404, response.data)
+        self.assertFalse(self.shift.posting_transitions.exists())
         self.assertTrue(ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).exists())
         self.assertEqual(Shift.objects.count(), 1)
 
@@ -128,7 +136,35 @@ class LegacyRosterAdminCapabilityTests(TestCase):
                 response = client.patch(f"{BASE}{endpoint}/{shift_id}/", {"description": "allowed"}, format="json")
                 self.assertEqual(response.status_code, 200, response.data)
                 response = client.delete(f"{BASE}{endpoint}/{shift_id}/")
-                self.assertEqual(response.status_code, 204, getattr(response, "data", None))
+                if endpoint == "roster-shifts":
+                    self.assertEqual(response.status_code, 204, getattr(response, "data", None))
+                    self.assertFalse(Shift.objects.filter(pk=shift_id).exists())
+                else:
+                    # This newly created ordinary post has no roster-owned work;
+                    # the setup assignment belongs to self.shift, not this row.
+                    created = Shift.objects.get(pk=shift_id)
+                    self.assertFalse(created.is_roster_container)
+                    self.assertFalse(created.slots.filter(roster_period__isnull=False).exists())
+                    self.assertFalse(created.slot_assignments.exists())
+                    self.assertEqual(response.status_code, 409, response.data)
+                    self.assertEqual(response.data["code"], "POST_WITHDRAWAL_REQUIRES_REVIEW")
+                    posting_url = f"{BASE}shifts/{shift_id}/posting-state/"
+                    review = client.get(posting_url)
+                    self.assertEqual(review.status_code, 200, review.data)
+                    withdrawn = client.post(posting_url, {
+                        "action": "withdraw", "expected_revision": review.data["revision"],
+                        "request_id": str(uuid4()), "reason": "Reviewed by the region roster manager.",
+                    }, format="json")
+                    self.assertEqual(withdrawn.status_code, 200, withdrawn.data)
+                    self.assertEqual((withdrawn.data["shift_id"], withdrawn.data["state"]), (shift_id, "WITHDRAWN"))
+                    created.refresh_from_db()
+                    self.assertIsNotNone(created.withdrawn_at)
+                    self.assertEqual((created.description, created.posting_revision), ("allowed", 1))
+                    transition = created.posting_transitions.get()
+                    grant = OrganizationMembership.objects.get(
+                        organization=self.pharmacy.organization, role="REGION_ADMIN",
+                    )
+                    self.assertEqual((transition.actor_id, transition.action), (grant.user_id, "withdraw"))
         response = client.patch(f"{BASE}roster-owner/{self.assignment.pk}/", {"unit_rate": "95.00"}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
         response = client.delete(f"{BASE}roster-owner/{self.assignment.pk}/")

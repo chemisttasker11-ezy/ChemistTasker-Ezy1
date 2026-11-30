@@ -22,5 +22,5 @@ test('R with new listings switched off every editor step shows the closed notice
   await h.setDraft(1001, {});
   await h.render();
   assert.equal(texts(h.currentNodes()).includes("New listings aren't open yet"), false);
-  assert.ok(h.button('Submit for review'));
+  assert.ok(h.button('Publish listing'));
 });

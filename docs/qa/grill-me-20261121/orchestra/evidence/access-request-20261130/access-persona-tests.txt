@@ -1,0 +1,26 @@
+✔ canonical billing alerts reconstruct only the authorized native destination (3.624593ms)
+✔ recognized billing alerts reject unsafe URLs, ambiguous parameters and unauthorized roles without fallback (1.490167ms)
+✔ actual OWNER inbox tap opens billing and records its read receipt (446.75056ms)
+✔ actual ORG_STAFF inbox tap opens billing and records its read receipt (164.612583ms)
+✔ actual inbox blocks a malformed billing alert from falling through to the pharmacy calendar (117.364174ms)
+✔ actual ORG_STAFF inbox rejects chief and missing organization authority, regardless of notice role (598.614556ms)
+✔ captured inbox callback cannot navigate or mark an old alert after session (115.670112ms)
+✔ captured inbox callback cannot navigate or mark an old alert after account (220.410052ms)
+✔ captured inbox callback cannot navigate or mark an old alert after unmount (171.146806ms)
+✔ actual organization push callback requires ORG_ADMIN membership on the raw ORG_STAFF account (56.637472ms)
+✔ actual owner push callback honors billing allowlist, session and teardown (26.839121ms)
+✔ actual owner delayed unsaved-form confirmation cannot cross a session boundary (24.639315ms)
+✔ actual organization push callback honors billing allowlist, session and teardown (23.084372ms)
+✔ actual organization delayed unsaved-form confirmation cannot cross a session boundary (23.84659ms)
+✔ all 5 roles filesystem route nodes match declared layout titles exactly (24.620717ms)
+✔ transpiled PersonaShell renders complete child routes as reachable Tabs.Screen and 5 visible tabs (1037.850247ms)
+✔ admin role retains stack navigator without Tabs (60.346633ms)
+✔ SDK58 useVisibleTabsWithRedirect permits secondary screens without hidden flag (99.400443ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3954.552396

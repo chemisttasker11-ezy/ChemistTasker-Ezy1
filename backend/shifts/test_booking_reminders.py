@@ -115,6 +115,34 @@ class BookingReminderTests(TestCase):
         self.run_at(self.start - timedelta(hours=2))
         self.assertFalse(AlertEvent.objects.exists())
 
+    def test_malformed_frozen_snapshot_does_not_guess_or_abort_other_bookings(self):
+        from shifts.reminders import reminder_due
+        for snapshot in (
+            [], "invalid", {"booking_site": []},
+            {"agreed_booking_changes": []},
+            {"agreed_booking_changes": {"start_time": "25:00:00"}},
+            {"agreed_booking_changes": {"start_time": None}},
+            {"reminder_schedule": []},
+            {"reminder_schedule": {"version": []}},
+            {"reminder_schedule": {"confirmed_at": None}},
+            {"reminder_schedule": {"confirmed_at": "2026-02-31T00:00:00Z"}},
+        ):
+            with self.subTest(snapshot=snapshot):
+                booking = self.booking()
+                booking.engagement_terms_snapshot = snapshot
+                booking.save(update_fields=["engagement_terms_snapshot"])
+                self.assertIsNone(reminder_due(booking, self.start - timedelta(hours=24)))
+        good = self.booking()
+        invalid_occurrence = self.booking()
+        invalid_occurrence.engagement_terms_snapshot["occurrences"] = [
+            {"slot_id": invalid_occurrence.slot_id, "date": "2026-10-04", "start_time": "25:00:00"},
+        ]
+        invalid_occurrence.save(update_fields=["engagement_terms_snapshot"])
+        self.assertIsNone(reminder_due(invalid_occurrence, self.start - timedelta(hours=24)))
+        self.run_at(self.start - timedelta(hours=24))
+        self.assertEqual(list(AlertEvent.objects.values_list("event_key", flat=True)),
+                         [f"reminder:{good.pk}:initial:24h"])
+
     def test_late_confirmation_and_cancellation_skip_stale_reminders(self):
         late = self.booking(confirmed_at=self.start - timedelta(hours=8))
         cancelled = self.booking()

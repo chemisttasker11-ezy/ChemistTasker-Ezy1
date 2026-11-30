@@ -22,7 +22,7 @@ Invoice = apps.get_model("invoicing", "Invoice")
 
 def reserve_delivery(invoice, recipient):
     """Called with the authorized canonical invoice locked in an atomic block."""
-    previous = Delivery.objects.filter(invoice=invoice, version=invoice.version).first()
+    previous = Delivery.objects.filter(invoice=invoice, version=invoice.version, purpose='invoice').first()
     if previous and previous.status not in RETRYABLE_DELIVERY_STATUSES:
         return previous, False
     published = bool(previous and previous.status == "legacy_failed")
@@ -68,7 +68,7 @@ def legacy_queue_result(delivery_id, *, accepted):
         delivery.save(update_fields=["status"])
     # A fast worker, or a retry of an already published preparation failure,
     # may have established publication before the publisher gets its reply.
-    if delivery.status in PUBLISHED_DELIVERY_STATUSES:
+    if delivery.status in PUBLISHED_DELIVERY_STATUSES and delivery.purpose == 'invoice':
         _publish_version(invoice, delivery.version)
     return delivery.status, published_now
 
@@ -82,7 +82,7 @@ def preparation_failed(delivery_id, *, legacy_worker=False):
     published = legacy_worker or delivery.status == "legacy_queued"
     delivery.status = "legacy_failed" if published else "failed"
     delivery.save(update_fields=["status"])
-    if published:
+    if published and delivery.purpose == 'invoice':
         _publish_version(invoice, delivery.version)
     return published_now
 
@@ -94,13 +94,21 @@ def begin_delivery(delivery_id, *, legacy=False):
         raise RuntimeError("Invoice delivery requires autocommit before its durable claim")
     with transaction.atomic(durable=True):
         invoice, delivery = _locked_attempt(delivery_id)
-        if delivery is None or delivery.status not in LEGACY_READY_STATUSES or invoice.voided_at:
+        if delivery is None or delivery.status not in LEGACY_READY_STATUSES:
+            return False, False
+        if delivery.purpose == 'reminder':
+            from .reminders import reminder_is_current
+            if not reminder_is_current(invoice, delivery):
+                delivery.status = 'cancelled'
+                delivery.save(update_fields=['status'])
+                return False, False
+        elif invoice.voided_at:
             return False, False
         published_now = legacy and delivery.status in ("preparing", "queue_uncertain")
         published = legacy or delivery.status == "legacy_queued"
         delivery.status = "legacy_sending" if published else "sending"
         delivery.save(update_fields=["status"])
-        if published:
+        if published and delivery.purpose == 'invoice':
             _publish_version(invoice, delivery.version)
     return True, published_now
 
@@ -122,5 +130,6 @@ def finish_delivery(delivery_id):
     delivery.status = "sent"
     delivery.sent_at = timezone.now()
     delivery.save(update_fields=["status", "sent_at"])
-    _publish_version(invoice, delivery.version)
+    if delivery.purpose == 'invoice':
+        _publish_version(invoice, delivery.version)
     return True

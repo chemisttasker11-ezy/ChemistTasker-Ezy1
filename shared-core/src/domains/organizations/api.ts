@@ -1,4 +1,4 @@
-import type { PharmacyAdminInvitationApi } from '../../contracts/organizations';
+import type { PharmacyAdminInvitationApi, PharmacyProprietorStatus } from '../../contracts/organizations';
 import type { ChainApi } from '../../types';
 import type { OrganizationApi, PharmacyApi, PharmacyClaimApi, PharmacyAdminApi } from '../../contracts/organizations';
 import type { Collection } from '../../contracts/common';
@@ -59,8 +59,15 @@ export async function fetchChainPharmaciesService(chainId: number | string) {
     const data = await getChainPharmacies(chainId);
     return asList(data).map(mapPharmacySummaryRecord);
 }
-export function getPharmacyById(id: number | string) {
+export function getPharmacyById(id: number | string, signal?: AbortSignal) {
+    if (signal) return fetchApi<PharmacyApi>(`/pharmacies/${id}/`, { signal });
     return fetchApi<PharmacyApi>(`/pharmacies/${id}/`);
+}
+export function confirmPharmacyProprietor(id: number | string, nominationId: number,
+    operation: 'send_sms' | 'confirm_sms' | 'recheck_ahpra', code?: string, signal?: AbortSignal) {
+    return fetchApi<PharmacyProprietorStatus>(`/pharmacies/${id}/proprietor-confirmation/`, {
+        method: 'POST', body: JSON.stringify({ nomination_id: nominationId, operation, ...(code ? { code } : {}) }), signal,
+    });
 }
 export function getPharmacyBookingImpact(id: number | string) {
     return fetchApi<{ bookings: { shift_id: number; date: string }[] }>(`/pharmacies/${id}/booking-impact/`);

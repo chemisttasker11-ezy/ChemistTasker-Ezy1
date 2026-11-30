@@ -32,6 +32,9 @@ function mobileSession(os = 'ios') {
       if (name === 'expo-secure-store') return { getItemAsync: async (key: string) => secure.get(key) ?? null, setItemAsync: async (key: string, value: string) => { secure.set(key, value); }, deleteItemAsync: async (key: string) => { secure.delete(key); } };
       if (name === '@chemisttasker/shared-core') return { createLogoutQueue, isSessionRejection, logoutSession: logout, refreshNativeSession: refresh, browserRefreshSession: refresh, browserSessionIsSignedOut: () => false, markBrowserSessionSignedOut: () => {}, browserLogoutQueue: { retry: async () => {}, signOut: async () => true } };
       if (name === '../features/nextShift/offlineConfirmedShifts') return { clearConfirmedShiftSnapshot: async () => {} };
+      if (name === '../features/nextShift/offlineShiftMarkers') return { clearShiftMarkers: async () => {} };
+      if (name === '../features/nextShift/offlineActions') return { clearOfflineActions: async () => {} };
+      if (name === '../features/share/privateInviteStorage') return { clearPrivateInvitations: async () => {} };
       if (name === './browserAuth') return { getBrowserCsrfToken: async () => 'csrf' };
       if (name === './secureStorage') return { secureGet: storage.getItem, secureSet: storage.setItem, secureRemove: storage.removeItem };
       throw new Error(name);

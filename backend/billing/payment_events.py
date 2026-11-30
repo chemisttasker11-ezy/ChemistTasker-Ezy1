@@ -10,8 +10,9 @@ from .fulfillment import _finalize_pending_offers_for_shift
 from .paid_fulfillment import finalize_paid_selection, PAYROLL_CORRECTION_PENDING
 from .models import ShiftPayment
 from .stripe_support import _stripe_object_value, stripe
-from shifts.events import publish_booking_alert
 from .checkout_reservations import BOOKING_POLICY, bind_paid_checkout
+from .platform_invoices import record_checkout_invoice
+from .money_alerts import record_payment_notice, record_refund_notice
 from .utils import user_can_pay_shift_charge_for_pharmacy
 
 
@@ -46,6 +47,17 @@ def request_booking_refund(payment):
 
 
 def handle_payment_checkout(session, metadata, *, completed_at=None):
+    result = _handle_payment_checkout(session, metadata, completed_at=completed_at)
+    # The webhook transaction commits the financial fact and its durable notice
+    # together. Retry also recovers a receipt from an earlier supported handler.
+    if session.get('payment_intent'):
+        payment = ShiftPayment.objects.filter(stripe_payment_intent_id=session.payment_intent).first()
+        if payment:
+            record_payment_notice(payment)
+    return result
+
+
+def _handle_payment_checkout(session, metadata, *, completed_at=None):
     shift_id = metadata.get('shift_id')
     payment_type = metadata.get('type')
     if shift_id and payment_type in ('fulfillment', 'cancellation'):
@@ -74,6 +86,8 @@ def handle_payment_checkout(session, metadata, *, completed_at=None):
                 'paid_at': timezone.now(),
             },
         )
+        if not created:
+            record_checkout_invoice(payment, session)
         if (not created and payment.reconciliation_required and metadata.get('booking_policy') == BOOKING_POLICY
                 and payment.reconciliation_reason in AUTOMATIC_REFUND_REASONS):
             return request_booking_refund(payment)
@@ -103,6 +117,8 @@ def handle_payment_checkout(session, metadata, *, completed_at=None):
                          "reason": binding_error}, deliver_on_commit=True,
             )
             return
+
+        record_checkout_invoice(payment, session)
 
         if shift_obj is None:
             payment.reconciliation_required = True
@@ -218,11 +234,4 @@ def handle_charge_refunded(event):
         if payment.status == 'refunded':
             payment.reconciliation_required = False
         payment.save(update_fields=['refunded_amount_aud', 'status', 'reconciliation_required'])
-        if payment.status == 'refunded' and payment.reconciliation_reason in AUTOMATIC_REFUND_REASONS:
-            from shifts.emails import active_shift_url_for_user
-            from shifts.events import local_path
-            publish_booking_alert(
-                event_key=f'payment:{payment.pk}:refunded', kind='duplicate_payment_refund',
-                recipient_ids=[payment.owner_id],
-                action_url=local_path(active_shift_url_for_user(payment.owner, payment.shift)) if payment.shift else '/',
-            )
+        record_refund_notice(payment)

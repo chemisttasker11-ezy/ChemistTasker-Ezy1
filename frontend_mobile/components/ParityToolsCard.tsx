@@ -14,7 +14,6 @@ export const managerTools: PlatformTool[] = [
   { title: 'Attendance', subtitle: 'Clocking, exceptions and manager review', icon: 'clock-check-outline', route: '/attendance' },
   { title: 'Finance', subtitle: 'Customers, expenses, BAS and invoices', icon: 'cash-multiple', route: '/finance' },
   { title: 'Marketplace', subtitle: 'Assets, tools, books and workwear', icon: 'storefront-outline', route: '/marketplace' },
-  { title: 'Ethical Marketplace', subtitle: 'Private verified medicine exchange', icon: 'shield-check-outline', route: '/marketplace/ethical/access' },
   { title: 'Pill rewards', subtitle: 'Balance, activity and referrals', icon: 'pill', route: '/rewards/pills' },
 ];
 
@@ -22,7 +21,6 @@ const workerTools: PlatformTool[] = [
   { title: 'Attendance', subtitle: 'Clock, breaks and attendance corrections', icon: 'clock-check-outline', route: '/attendance' },
   { title: 'Finance', subtitle: 'Invoices, expenses and finance records', icon: 'cash-multiple', route: '/finance' },
   { title: 'Marketplace', subtitle: 'Browse and exchange pharmacy goods', icon: 'storefront-outline', route: '/marketplace' },
-  { title: 'Ethical Marketplace', subtitle: 'Access approved private pharmacy exchange', icon: 'shield-check-outline', route: '/marketplace/ethical/access' },
   { title: 'My ratings', subtitle: 'Relationship rating summary and history', icon: 'star-outline', route: '/profile/ratings' },
   { title: 'Pill rewards', subtitle: 'Balance, activity and referrals', icon: 'pill', route: '/rewards/pills' },
 ];

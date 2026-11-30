@@ -9,6 +9,7 @@ function key(scope:string){return `${KEY_PREFIX}:${scope}`;}
 
 export type MarketplaceMobileDraft = {
   seller_context:'PERSONAL'|'PHARMACY'; pharmacy:number|null; category:number|null; category_name:string;
+  catalogue_product?:number|null;
   mode:'SELL'|'FREE'|'SWAP'; title:string; description:string; condition:string; quantity:number; unit:string;
   amount:string; desired_swap:string; suburb:string; state:string; postcode:string; private_pickup_details:string;
   allowed_buyer_roles:string[]; delivery_method:'PICKUP'|'POSTAGE'|'BOTH'; postage_payer:'BUYER'|'SELLER'|'';
@@ -28,7 +29,7 @@ export type MarketplacePendingIntent = {
   id?:string; body?:any; version?:number; uri?:string; file?:string; name?:string;
 };
 export const emptyMarketplaceDraft=():MarketplaceMobileDraft=>({
-  seller_context:'PERSONAL',pharmacy:null,category:null,category_name:'',mode:'SELL',title:'',description:'',condition:'GOOD',
+  seller_context:'PERSONAL',pharmacy:null,category:null,category_name:'',catalogue_product:null,mode:'SELL',title:'',description:'',condition:'GOOD',
   quantity:1,unit:'item',amount:'',desired_swap:'',suburb:'',state:'QLD',postcode:'',private_pickup_details:'',
   allowed_buyer_roles:[],delivery_method:'PICKUP',postage_payer:'',postage_organiser:'',known_cost:'',quote_required:false,current_circle:'OWNED_CHAIN',maximum_circle:'PLATFORM',image_uris:[],
   created_listing_id:null,created_listing_version:null,uploaded_image_uris:[],uploaded_image_ids:{},create_request_id:idempotencyKey('marketplace-listing'),settled_intent:null,terminal_intent:null

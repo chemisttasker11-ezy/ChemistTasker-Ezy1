@@ -14,6 +14,9 @@ import { fetchApi } from '../../transport/application';
 import { asList, buildQuery, camelCaseKeysDeep, fetchAllPages, toPaginatedList } from '../../utils/serialization';
 import { mapOwnerShiftSummary, mapShift, mapShiftCounterOffer, mapShiftInterest, mapShiftMemberStatus, mapShiftShareLink } from './mappers';
 import type { ShiftOfferAcceptancePayload } from '../../types';
+export { offerRequirements } from './offerRequirements';
+export { postLifecycle } from './postLifecycle';
+export { bookingNotes } from './bookingNotes';
 export function calculateShiftRates(payload: unknown) {
     return fetchApi<Array<{
         date?: string;
@@ -250,7 +253,7 @@ export function createOwnerShift(data: unknown, key?: string) {
 export function updateOwnerShift(id: number | string, data: unknown) {
     return fetchApi<ShiftApi>(`/shifts/${id}/`, { method: 'PATCH', body: JSON.stringify(data) });
 }
-export function getPublicJobBoard(params?: {
+export function getPublicJobBoard(params?: Record<string, unknown> & {
     organization?: number | string;
 }) {
     const query = buildQuery(params);
@@ -276,6 +279,7 @@ export const toShiftListParams = (filters?: Record<string, unknown>) => ({
     state: filters?.state,
     min_rate: filters?.minRate,
     only_urgent: filters?.onlyUrgent,
+    next_24_hours: filters?.next24Hours,
     negotiable_only: filters?.negotiableOnly,
     flexible_only: filters?.flexibleOnly,
     travel_provided: filters?.travelProvided,
@@ -355,8 +359,8 @@ export async function fetchPosterShiftDetailService(shiftId: number | string) {
     return mapShift(data);
 }
 export async function fetchShiftInterests(filters?: Record<string, unknown>) {
-    const data = await getShiftInterests(toInterestParams(filters));
-    return asList(data).map(mapShiftInterest);
+    const rows = await fetchAllPages(page => getShiftInterests({ ...toInterestParams(filters), page }));
+    return rows.map(mapShiftInterest);
 }
 export async function fetchShiftRejections(filters?: Record<string, unknown>) {
     const data = await getShiftRejections(toInterestParams(filters));

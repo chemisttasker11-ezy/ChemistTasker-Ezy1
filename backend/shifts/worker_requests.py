@@ -245,14 +245,14 @@ class WorkerShiftRequestViewSet(viewsets.ModelViewSet):
                     req,
                     manager=request.user,
                     escalate_to_visibility="LOCUM_CASUAL",
+                    fixed_rate=request.data.get('fixed_rate'),
                 )
             except DjangoValidationError as e:
                 # the rule's own messages, not the Python repr of the error (str(e) is "['...']")
                 return Response({"detail": "; ".join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
-            # Preserve backward-compatible status
-            req.status = "AUTO_PUBLISHED"
-            req.save(update_fields=["status"])
+            # The roster publication workflow controls when this prepared
+            # same-slot vacancy becomes visible to candidates.
         else:
             with transaction.atomic():
                 # Lock and recheck: concurrent approvals must not publish this request twice.
@@ -260,6 +260,12 @@ class WorkerShiftRequestViewSet(viewsets.ModelViewSet):
                 if req.status != "PENDING":
                     return Response({"detail": f"Already {req.status.lower()}."}, status=status.HTTP_400_BAD_REQUEST)
 
+                self._assert_decider_permissions(req)
+                from workforce.roster.request_timing import request_window, require_open_request
+                try:
+                    require_open_request(request_window(req))
+                except DjangoValidationError as exc:
+                    raise ValidationError(exc.message_dict)
                 validate_posting_window(pharmacy, [{'date': req.slot_date}])
 
                 # Request was for an unassigned shift; create open community shift
@@ -291,7 +297,8 @@ class WorkerShiftRequestViewSet(viewsets.ModelViewSet):
                 req.resolved_by = request.user
                 req.save(update_fields=["status", "resolved_at", "resolved_by"])
 
-        approval_status_message = "approved and a new community shift has been published"
+        approval_status_message = ("approved; the original assignment is retained while the manager publishes cover"
+                                   if req.shift_id else "approved and a new community shift has been published")
 
         # Email the worker with their own, role-correct dashboard/roster link
         # This notification is sent for both auto-published and manually approved requests.

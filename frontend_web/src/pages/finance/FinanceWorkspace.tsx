@@ -29,6 +29,7 @@ import InvoiceComposer from './InvoiceComposer';
 
 import { receivedKey, receivedOrder, receivedTabs, statusKey, statusTabs, type ReceivedKey, type StatusKey } from './invoiceFilters';
 import InvoiceReviewDialog from './InvoiceReviewDialog';
+import InvoiceReminderDialog from './InvoiceReminderDialog';
 import InvoiceReviewDrawer, { type ReviewAction } from './InvoiceReviewDrawer';
 import { Empty, InvoiceRow, ReceivedInvoiceRow, rowTitle, rowMeta, amountSx } from './InvoiceRows';
 import { useFinanceData } from './useFinanceData';
@@ -61,6 +62,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
   const [editor, setEditor] = useState<Editor | null>(null);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; invoice: FinanceInvoice } | null>(null);
   const [historyInvoice, setHistoryInvoice] = useState<FinanceInvoice | null>(null);
+  const [reminderInvoice, setReminderInvoice] = useState<FinanceInvoice | null>(null);
   const [historyDocument, setHistoryDocument] = useState<FinanceInvoice | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [reviewAction, setReviewAction] = useState<ReviewAction | null>(null);
@@ -345,6 +347,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
           <MenuItem disabled={disabled} onClick={onClick} sx={{ minHeight: 44 }}><ListItemIcon sx={{ color: 'var(--ct-text-secondary)' }}>{icon}</ListItemIcon><ListItemText primary={label} secondary={hint} /></MenuItem>;
         return [
           item(<History size={17} />, 'History', () => openHistory(invoice)),
+          item(<Mail size={17} />, 'Send payment reminder', () => { setMenu(null); setReminderInvoice(invoice); }, invoice.status !== 'sent' || Number(invoice.balance) <= 0 || invoice.voided),
           item(<Download size={17} />, 'Download PDF', () => { setMenu(null); void run(async () => download(await finance.pdf(invoice.id), `${invoice.number}.pdf`)); }),
           item(<Mail size={17} />, 'Email to customer', () => ask({ title: `Email ${invoice.number} to ${invoice.payload.customer?.name || 'the customer'}?`, body: `The saved PDF (revision ${invoice.version}) goes to ${invoice.payload.customer?.email || 'the customer, but no invoice email is saved for them'}. If you change it later, you can send the new revision.`, confirmLabel: 'Send email', busyLabel: 'Sending…', action: async () => { const result = await finance.send(invoice.id, invoice.version); await refreshAfterMutation(result.detail); } })),
           item(<Copy size={17} />, 'Duplicate', () => { const key = crypto.randomUUID(); ask({ title: `Duplicate ${invoice.number}?`, body: 'Creates a new draft with the same customer and lines. Shift links, payments and email history are not copied.', confirmLabel: 'Duplicate', busyLabel: 'Duplicating…', action: async () => { const result = await finance.duplicate(invoice.id, key); await refreshAfterMutation(); setLink({ invoice: result.id }); } }); }, !isInvoice),
@@ -362,10 +365,12 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
     <InvoiceReviewDrawer reviewInvoice={historyInvoice} historyDocument={historyDocument} receivedMode={receivedMode} busy={busy} error={error} notice={notice}
       onClose={closeHistory} clearError={() => setError('')} clearNotice={() => setNotice('')} clearDocument={() => setHistoryDocument(null)}
       copy={copy} openRevision={openRevision} downloadRevision={downloadRevision} onReview={setReviewAction}
+      onReminder={setReminderInvoice}
       onPdf={value => void run(async () => download(await finance.pdf(value.id), `${value.number}.pdf`))}
       onOpenInvoice={value => { closeHistory(); viewInvoice(value); }} />
 
     {editor?.kind === 'customer' && <CustomerEditor initial={editor.value} onClose={() => setEditor(null)} onSaved={refreshAfterSave} />}
+    {reminderInvoice && <InvoiceReminderDialog key={`${reminderInvoice.id}:${reminderInvoice.version}`} invoice={reminderInvoice} onClose={() => setReminderInvoice(null)} onSent={setNotice} />}
     {editor?.kind === 'item' && <ItemEditor initial={editor.value} onClose={() => setEditor(null)} onSaved={refreshAfterSave} />}
     {editor?.kind === 'expense' && <ExpenseEditor initial={editor.value} onClose={() => setEditor(null)} onSaved={refreshAfterSave} />}
     {editor?.kind === 'payment' && <PaymentEditor invoice={editor.value} markPaid={editor.markPaid} onClose={() => setEditor(null)} onSaved={refreshAfterSave} />}

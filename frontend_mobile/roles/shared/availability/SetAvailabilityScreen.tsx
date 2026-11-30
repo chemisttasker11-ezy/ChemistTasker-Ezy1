@@ -32,6 +32,8 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import { Autocomplete as WebAutocomplete, Circle, GoogleMap, Marker, useJsApiLoader } from '@react-google-maps/api';
 import GooglePlacesInput from '../pharmacies/GooglePlacesInput';
+import AvailabilityReviewPanel from './AvailabilityReviewPanel';
+import AvailabilityDatesOffPanel from './AvailabilityDatesOffPanel';
 import AvailabilityRadiusMap from './AvailabilityRadiusMap';
 import {
   type AvailabilityEntry,
@@ -52,6 +54,9 @@ import {
 } from './availabilityModel';
 import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
 import { BrandLoader, ConfirmDialog } from '@/components/ui';
+import { useOfflineActions } from '@/features/nextShift/useOfflineActions';
+import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
+import { PartialOfflineAvailabilityError, saveAvailabilityDraftForSync, saveAvailabilityDeleteForSync } from './offlineAvailability';
 
 export function formatSlotEnAuDate(iso: string): string {
   if (!iso) return '';
@@ -244,10 +249,15 @@ function AvailabilityWebLocationField({
 
 export function SetAvailabilityInner() {
   const { user } = useAuth();
+  const offlineQueue = useOfflineActions();
+  const isOffline = Boolean(offlineQueue.scope && offlineQueue.offline);
+  const offlineSaving = useRef(false);
   const accountKey = `${user?.id ?? 'anon'}:${user?.role ?? 'norole'}`;
   const [controller] = useState(() => new AvailabilityController(accountKey));
 
   const [availabilityEntries, setAvailabilityEntries] = useState<AvailabilityEntry[]>([]);
+  const regularEntries = availabilityEntries.filter(entry => !entry.isUnavailable);
+  const [editingEntry, setEditingEntry] = useState<AvailabilityEntry | null>(null);
   const [currentEntry, setCurrentEntry] = useState<AvailabilityDraft>(createEmptyEntry());
   const [notifyNewShifts, setNotifyNewShifts] = useState(false);
   const notificationEditedRef = useRef(false);
@@ -321,6 +331,7 @@ export function SetAvailabilityInner() {
     title: 'Discard changes?',
     message: 'You have unsaved changes. If you leave now, your edits will be discarded.',
     onDiscard: () => {
+      setEditingEntry(null);
       setRawLocationForm(baselineLocationRef.current);
       controller.clearLocationDirty();
       const cleanEntry = createEmptyEntry();
@@ -471,6 +482,14 @@ export function SetAvailabilityInner() {
 
   const [availabilityLoadError, setAvailabilityLoadError] = useState(false);
   const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
+  const queuedCount = useRef(offlineQueue.drafts.length);
+  useEffect(() => {
+    const reduced = queuedCount.current > offlineQueue.drafts.length;
+    queuedCount.current = offlineQueue.drafts.length;
+    if (!reduced || !offlineQueue.online) return;
+    const timer = setTimeout(() => setAvailabilityReloadKey(value => value + 1), 300);
+    return () => clearTimeout(timer);
+  }, [offlineQueue.drafts.length, offlineQueue.online]);
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const availabilityAccountRef = useRef(user?.id);
 
@@ -614,6 +633,34 @@ export function SetAvailabilityInner() {
 
   const handleAddEntry = async () => {
     if (controller.isBusy) return;
+    if (isOffline || editingEntry) {
+      const scope = offlineQueue.scope;
+      if (!scope || offlineSaving.current) return;
+      offlineSaving.current = true;
+      setLoading(true);
+      try {
+        await saveAvailabilityDraftForSync({ scope, draft: currentEntry, selectedDates, notify: notifyNewShifts, editing: editingEntry });
+        if (!scope.isCurrent()) return;
+        const cleanEntry = createEmptyEntry();
+        setEditingEntry(null); setCurrentEntry(cleanEntry); setSelectedDates([]);
+        const cleanSlot = { currentEntry: cleanEntry, selectedDates: [], notifyNewShifts };
+        baselineSlotDraftRef.current = cleanSlot;
+        notificationEditedRef.current = false;
+        markCleanRef.current({ slotDraft: cleanSlot, location: baselineLocationRef.current });
+        showSnackbar('Saved on this phone. Review Saved changes for sync status.', 'success');
+      } catch (cause: any) {
+        if (!scope.isCurrent()) return;
+        if (cause instanceof PartialOfflineAvailabilityError && cause.savedDates.length && !editingEntry) {
+          const remaining = (selectedDates.length ? selectedDates : [currentEntry.date]).filter(date => !cause.savedDates.includes(date));
+          setSelectedDates(remaining); setCurrentEntry(previous => ({ ...previous, date: remaining[0] || '' }));
+        }
+        showSnackbar(cause?.message || 'This draft could not be saved.', 'error');
+      } finally {
+        offlineSaving.current = false;
+        if (scope.isCurrent()) setLoading(false);
+      }
+      return;
+    }
     setLoading(true);
     await controller.addSlots({
       draft: currentEntry,
@@ -719,6 +766,11 @@ export function SetAvailabilityInner() {
     const generation = controller.currentGeneration;
     setDeleting(true);
     try {
+      if (isOffline && offlineQueue.scope) {
+        await saveAvailabilityDeleteForSync(offlineQueue.scope, target.slot);
+        if (offlineQueue.scope.isCurrent()) showSnackbar('Deletion saved on this phone. The current slot remains until sync succeeds.', 'success');
+        return;
+      }
       await controller.deleteSlot({
         id: target.id,
         deleteService: deleteUserAvailabilityService as any,
@@ -734,6 +786,8 @@ export function SetAvailabilityInner() {
           setAvailabilityReloadKey((v) => v + 1);
         },
       });
+    } catch (cause: any) {
+      if (offlineQueue.scope?.isCurrent()) showSnackbar(cause?.message || 'This deletion could not be saved.', 'error');
     } finally {
       confirmingRef.current = false;
       if (controller.currentGeneration === generation && controller.currentAccountKey === accountKey) {
@@ -793,6 +847,8 @@ export function SetAvailabilityInner() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
+        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+        <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
         {availabilityLoading ? <BrandLoader size={24} accessibilityLabel="Loading your saved availability…" /> : null}
         {availabilityLoadError ? (
           <Surface style={styles.card} elevation={0}>
@@ -995,9 +1051,14 @@ export function SetAvailabilityInner() {
 
           <TextInput mode="outlined" label="Notes" multiline numberOfLines={3} value={currentEntry.notes || ''} editable={!loading} onChangeText={(v) => setCurrentEntry((p) => ({ ...p, notes: v }))} style={styles.input} outlineStyle={styles.inputOutline} />
 
-          <Button mode="contained" onPress={handleAddEntry} disabled={isBusy || availabilityLoading || availabilityLoadError} loading={loading} style={styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
-            Add Time Slot
+          <Button mode="contained" onPress={handleAddEntry} disabled={isBusy || (!isOffline && !editingEntry && (availabilityLoading || availabilityLoadError))} loading={loading} style={styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
+            {editingEntry ? 'Save slot changes' : isOffline ? 'Save time slot for sync' : 'Add Time Slot'}
           </Button>
+          {editingEntry ? <Button disabled={loading} onPress={() => unsaved.confirmDiscard(() => {
+            if (!offlineQueue.scope?.isCurrent()) return;
+            setEditingEntry(null); setCurrentEntry(createEmptyEntry()); setSelectedDates([]);
+          })}>Cancel slot edit</Button> : null}
+          {isOffline ? <Text>Drafts saved here sync when you reconnect. Current availability changes only after the server accepts them.</Text> : null}
         </Surface>
 
         <Surface style={styles.notifyCard} elevation={1}>
@@ -1027,10 +1088,10 @@ export function SetAvailabilityInner() {
           <BrandLoader size={24} accessibilityLabel="Loading saved time slots…" />
         ) : availabilityLoadError ? (
           <Text style={styles.empty}>Unable to show saved time slots until the request succeeds.</Text>
-        ) : availabilityEntries.length === 0 ? (
+        ) : regularEntries.length === 0 ? (
           <Text style={styles.empty}>No time slots added yet.</Text>
         ) : (
-          availabilityEntries.map((item) => (
+          regularEntries.map((item) => (
             <Surface key={item.id} style={styles.slotItem} elevation={1}>
               <View style={styles.flex}>
                 <Text style={styles.slotTitle}>{`${item.date} - ${item.isAllDay ? 'All Day' : `${item.startTime}-${item.endTime}`}`}</Text>
@@ -1040,6 +1101,12 @@ export function SetAvailabilityInner() {
                 {item.notifyNewShifts ? <Text style={[styles.slotMeta, styles.slotMetaSuccess]}>Notifications on for matching public shifts</Text> : null}
                 {item.notes ? <Text style={styles.slotMeta}>{item.notes}</Text> : null}
               </View>
+              {offlineQueue.scope ? <Button disabled={isBusy || !item.updatedAt || Boolean(pendingDeleteTarget)} onPress={() => unsaved.confirmDiscard(() => {
+                if (!offlineQueue.scope?.isCurrent()) return;
+                setEditingEntry(item); setCurrentEntry({ ...item }); setSelectedDates([item.date]);
+                setNotifyNewShifts(Boolean(item.notifyNewShifts));
+                showSnackbar('Edit this slot using the time and date fields above.', 'success');
+              })}>Edit</Button> : null}
               <Button
                 testID={`availability-slot-delete-${item.id}`}
                 textColor="#DC2626"
@@ -1052,6 +1119,7 @@ export function SetAvailabilityInner() {
             </Surface>
           ))
         )}
+        <OfflineActionsPanel />
 
         <Surface style={styles.card} elevation={2}>
           <Pressable

@@ -2,6 +2,7 @@
 from django.urls import path
 from attendance.cover_terms import WorkerAcceptCoverTermsView, WorkerCoverTermsView
 from attendance.kiosk_review import ManagerPendingKioskReviewView, ManagerDecideKioskReviewView
+from attendance.shift_evidence import WorkerShiftEvidenceView
 from attendance.views import (
     KioskNoticeCodeView,
     KioskActivateView,
@@ -49,6 +50,7 @@ urlpatterns = [
     path('attendance/kiosk/active-staff/', KioskActiveStaffView.as_view(), name='attendance-kiosk-active-staff'),
     path('attendance/kiosk/break/', KioskStaffBreakActionView.as_view(), name='attendance-kiosk-break'),
     path('attendance/worker/status/', WorkerAttendanceStatusView.as_view(), name='attendance-worker-status'),
+    path('attendance/worker/shift-evidence/', WorkerShiftEvidenceView.as_view(), name='attendance-worker-shift-evidence'),
     path('attendance/worker/clock-in/', WorkerClockInView.as_view(), name='attendance-worker-clock-in'),
     path('attendance/worker/break-start/', WorkerBreakStartView.as_view(), name='attendance-worker-break-start'),
     path('attendance/worker/break-end/', WorkerBreakEndView.as_view(), name='attendance-worker-break-end'),

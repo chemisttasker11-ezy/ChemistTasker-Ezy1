@@ -14,18 +14,21 @@ from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from .checkout_context import _shift_checkout_return_urls
 from .fulfillment import _finalize_pending_offers_for_shift, _normalize_offer_ids, _normalize_slot_ids
 from .stripe_support import stripe
-from .subscriptions import get_subscription_for_account as _get_subscription_for_account
+from .models import OwnerSubscription
+from .subscriptions import get_subscription_for_account as _get_subscription_for_account, subscription_lookup_from_account
 from .utils import BILLING_STATE_FREE_TRIAL, BILLING_STATE_PRE_LIVE, user_can_pay_shift_charge_for_pharmacy
 from .checkout_reservations import prepare_checkout, open_checkout, validate_full_booking_selection
 from .posted_trial import claim_free_confirmation, posted_confirmation_method
+from .subscription_grace import subscription_is_active
 from .release_guards import assert_can_create_shift_charge
+from .checkout_prices import fulfillment_amount_cents, fulfillment_line_items
 from rest_framework.exceptions import APIException, ValidationError
 
 
 logger = logging.getLogger(__name__)
 
 
-def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data):
+def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data, *, preview_only=False):
     platform = data.get('platform', 'web')
 
     candidate_id = data.get('candidate_id')
@@ -77,6 +80,25 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
     modern = any(modern_flags)
     if modern and not all(modern_flags):
         raise ValidationError({'detail': 'Confirm legacy reserved work separately from new posted bookings.'})
+    if preview_only:
+        if not selected_offers:
+            raise ValidationError({'detail': 'Select accepted offers to review their booking fee.'})
+        from shifts.booking import ensure_worker_booking_available, validate_posted_booking_credentials
+        from .checkout_reservations import assert_occurrences_open, CheckoutConflict
+
+        validate_full_booking_selection(selected_offers, occurrence_ids)
+        if any(offer.pay_by_at and offer.pay_by_at <= timezone.now() for offer in selected_offers):
+            raise CheckoutConflict('The payment deadline has passed. Refresh the shift.')
+        if modern:
+            for offer in selected_offers:
+                validate_posted_booking_credentials(offer)
+                ensure_worker_booking_available(offer)
+                assert_occurrences_open(shift, offer)
+        free = bool(method or (not modern and billing_state in (BILLING_STATE_PRE_LIVE, BILLING_STATE_FREE_TRIAL)))
+        lines = [] if free else fulfillment_line_items(shift, selected_offers,
+            is_subscriber=subscription_is_active(_get_subscription_for_account(account)))
+        return Response({'free': free, 'confirmation_method': method, 'currency': 'AUD',
+            'amount_cents': fulfillment_amount_cents(lines)})
     if modern and method and confirmation_method is None:
         raise ValidationError({
             'code': 'explicit_booking_confirmation_required',
@@ -138,33 +160,8 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
 
     assert_can_create_shift_charge("fulfillment")
 
-    # Price Logic
-    # We could also use `shared-core` logic if we had a node backend,
-    # but since this is Django, we map it internally here for the Stripe Price IDs.
-
-    is_subscriber = False
-    sub = _get_subscription_for_account(account)
-    if sub and sub.status == 'active':
-        is_subscriber = True
-
-    # Determine base price based on shift type
-    # PT/FT standard: price_1T52ilBQXaySV5uksvQy2RTk ($80)
-    # PT/FT subscriber: price_1T52imBQXaySV5ukuwLH3ikI ($40)
-    # Locum standard: price_1T52jFBQXaySV5ukezd5JmzS ($30)
-    # Locum subscriber: price_1T52jFBQXaySV5ukkXOKPHSV ($15)
-
-    is_locum = shift.employment_type == 'LOCUM'
-
-    if is_locum:
-        price_id = (
-            'price_1T52jFBQXaySV5ukkXOKPHSV'
-            if is_subscriber else 'price_1T52jFBQXaySV5ukezd5JmzS'
-        )
-    else:
-        price_id = (
-            'price_1T52imBQXaySV5ukuwLH3ikI'
-            if is_subscriber else 'price_1T52ilBQXaySV5uksvQy2RTk'
-        )
+    line_items = fulfillment_line_items(shift, selected_offers,
+        is_subscriber=subscription_is_active(_get_subscription_for_account(account)))
 
     success_url, cancel_url = _shift_checkout_return_urls(
         shift,
@@ -176,13 +173,11 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
     try:
         session_kwargs = {
             'payment_method_types': ['card'],
-            'line_items': [{
-                'price': price_id,
-                'quantity': len(offer_ids),
-            }],
+            'line_items': line_items,
             'mode': 'payment',
             'booking_occurrences': occurrence_ids,
-            'price_locum_days': is_locum and not is_subscriber and not shift.is_roster_container,
+            'canonical_fee': True,
+            'quoted_amount_cents': data.get('quoted_amount_cents'),
             'success_url': success_url,
             'cancel_url': cancel_url,
             'metadata': {
@@ -199,11 +194,16 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
                 'offer_ids': ','.join(str(value) for value in offer_ids),
             }
         }
-        if sub and sub.stripe_customer_id:
-            session_kwargs['customer'] = sub.stripe_customer_id
+        # An owner's plan can supply the established organization discount, but
+        # its private customer/payment methods are not the organization account.
+        payer_subscription = OwnerSubscription.objects.filter(**subscription_lookup_from_account(account)).first()
+        if payer_subscription and payer_subscription.stripe_customer_id:
+            session_kwargs['customer'] = payer_subscription.stripe_customer_id
         else:
             billing_contact = account.get('billing_contact') or user
             session_kwargs['customer_email'] = getattr(billing_contact, 'email', None) or user.email
+        billing_contact = account.get('billing_contact') or user
+        session_kwargs['payment_intent_data'] = {'receipt_email': getattr(billing_contact, 'email', None) or user.email}
         attempt = prepare_checkout(
             shift_id=shift.pk, actor=user, offer_ids=offer_ids, parameters=session_kwargs,
         )
@@ -219,7 +219,7 @@ def charge_penalty(user, shift, shift_id, account, sub, data):
     platform = data.get('platform', 'web')
 
     # Calculate expected wage
-    assignments = ShiftSlotAssignment.objects.filter(shift=shift)
+    assignments = ShiftSlotAssignment.objects.filter(shift=shift, cover_released_at__isnull=True)
     total_wage = Decimal('0')
 
     now = timezone.now()

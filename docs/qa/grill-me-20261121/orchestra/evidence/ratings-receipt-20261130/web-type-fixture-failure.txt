@@ -1,0 +1,1 @@
+frontend_web/src/features/ratings/ReceivedRatingsPage.tsx(16,99): error TS2339: Property 'pharmacies' does not exist on type 'User'.

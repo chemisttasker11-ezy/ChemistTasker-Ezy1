@@ -1,20 +1,16 @@
 """Hub posts with their comments and reactions."""
-import logging
-
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from users.task_dispatch import async_task
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from notifications.services import notify_users
+from pharmacy_hub.tag_alerts import emit_tag_alerts
 from pharmacy_hub.models import (
     PharmacyHubComment,
     PharmacyHubCommentReaction,
@@ -22,13 +18,12 @@ from pharmacy_hub.models import (
     PharmacyHubReaction,
 )
 from pharmacy_hub.serializers import HubCommentSerializer, HubPostSerializer, HubReactionSerializer
-from pharmacy_hub.access import HubScopeResolver
-from pharmacy_hub.notifications import _build_hub_post_action_params, _build_hub_post_action_url, _get_user_display_name, _notify_hub_post_owner
+from pharmacy_hub.access import HubScopeResolver, assert_hub_poster
+from pharmacy_hub.notifications import _get_user_display_name, _notify_hub_post_owner
 from pharmacy_hub.scoping import HubAttachmentMixin, HubScopedViewSetMixin
 
 
 User = get_user_model()
-logger = logging.getLogger(__name__)
 
 
 def _identity_reactions_for_update(queryset, user):
@@ -98,92 +93,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
         return context
 
     def _notify_tagged_members(self, post, memberships):
-        if not memberships:
-            return
-        author_user = getattr(getattr(post, "author_membership", None), "user", None)
-        if not author_user:
-            author_user = getattr(post, "author_user", None)
-        author_name = ""
-        if author_user:
-            author_name = author_user.get_full_name().strip() or author_user.email or ""
-        if not author_name:
-            author_name = "A teammate"
-        if post.community_group_id and post.community_group:
-            context_label = post.community_group.name
-        elif post.pharmacy_id and post.pharmacy:
-            context_label = post.pharmacy.name
-        elif post.organization_id and post.organization:
-            context_label = post.organization.name
-        else:
-            context_label = "Pharmacy Hub"
-        title = f"{author_name} mentioned you in {context_label}"
-        body_preview = (post.body or "").strip()
-        body = body_preview[:280]
-        hub_path = _build_hub_post_action_url(post)
-        notification_payload = {
-            "post_id": post.id,
-            **_build_hub_post_action_params(post),
-        }
-        user_payloads = []
-        for membership in memberships:
-            user = getattr(membership, "user", None)
-            if not user or not user.is_active:
-                continue
-            if author_user and user.id == author_user.id:
-                continue
-            user_payloads.append(
-                {
-                    "user_id": user.id,
-                    "email": user.email,
-                    "name": user.get_full_name().strip() or user.email or "",
-                }
-            )
-        user_ids = {payload["user_id"] for payload in user_payloads if payload.get("user_id")}
-        if user_ids:
-            notify_users(
-                user_ids,
-                title=title,
-                body=body,
-                action_url=hub_path,
-                payload=notification_payload,
-            )
-        email_targets = {}
-        for payload in user_payloads:
-            email = payload.get("email")
-            if not email:
-                continue
-            if email in email_targets:
-                continue
-            email_targets[email] = payload.get("name") or ""
-        if email_targets:
-            frontend_base = getattr(settings, "FRONTEND_BASE_URL", "").rstrip("/")
-            hub_url = (
-                f"{frontend_base}{hub_path}" if frontend_base else hub_path
-            )
-            for email, recipient_name in email_targets.items():
-                context = {
-                    "recipient_name": recipient_name or "there",
-                    "author_name": author_name,
-                    "context_label": context_label,
-                    "post_body": body_preview,
-                    "hub_url": hub_url,
-                    "action_url": hub_path,
-                }
-                try:
-                    async_task(
-                        "users.tasks.send_async_email",
-                        subject=title,
-                        recipient_list=[email],
-                        template_name="emails/hub_post_tagged.html",
-                        context=context,
-                        text_template="emails/hub_post_tagged.txt",
-                        suppress_auto_notification=True,
-                    )
-                except Exception as exc:
-                    logger.warning(
-                        "Failed to enqueue hub mention email (%s).",
-                        type(exc).__name__,
-                    )
+        emit_tag_alerts(post, memberships)
 
     def list(self, request, *args, **kwargs):
         self.scope_context = self._resolve_scope_from_params(request.query_params)
@@ -210,6 +120,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
     def create(self, request, *args, **kwargs):
         data = self._normalize_params(request.data)
         self.scope_context = self._resolve_scope_from_params(data)
+        assert_hub_poster(request.user, self.scope_context)
         attachments = self._validate_attachments(
             request.FILES.getlist("attachments")
         )
@@ -251,11 +162,9 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
                 last_edited_by=None,
             )
             self._add_attachments(post, attachments)
-
-        self._notify_tagged_members(
-            post,
-            getattr(serializer, "_newly_tagged_members", []),
-        )
+            self._notify_tagged_members(
+                post, getattr(serializer, "_newly_tagged_members", []),
+            )
         output = self.get_serializer(post)
         return Response(output.data, status=status.HTTP_201_CREATED)
 
@@ -266,6 +175,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
             raise PermissionDenied("Use the publishing workspace to revise or archive editorial content.")
         resolver = HubScopeResolver(self.request.user)
         scope = resolver.from_post(instance)
+        assert_hub_poster(self.request.user, scope)
         self._prepare_serializer_context(scope)
         membership = scope.get("request_membership")
         is_author = False
@@ -295,10 +205,7 @@ class HubPostViewSet(HubAttachmentMixin, HubScopedViewSetMixin, viewsets.ModelVi
             post = serializer.save(**extra)
             self._remove_attachments(post, self.request)
             self._add_attachments(post, attachments)
-
-        new_mentions = getattr(serializer, "_newly_tagged_members", [])
-        if new_mentions:
-            self._notify_tagged_members(post, new_mentions)
+            self._notify_tagged_members(post, getattr(serializer, "_newly_tagged_members", []))
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -417,6 +324,7 @@ class HubCommentViewSet(
 
     def create(self, request, *args, **kwargs):
         post = self._get_post()
+        assert_hub_poster(request.user, self.scope_context)
         if not post.allow_comments:
             raise ValidationError({"detail": "Comments are disabled for this post."})
         resolver = getattr(self, "resolver", HubScopeResolver(request.user))
@@ -449,6 +357,7 @@ class HubCommentViewSet(
 
     def perform_update(self, serializer):
         comment = self.get_object()
+        assert_hub_poster(self.request.user, self.scope_context)
         membership = self.scope_context.get("request_membership")
         can_manage = self.scope_context.get("has_admin_permissions")
         is_author = (

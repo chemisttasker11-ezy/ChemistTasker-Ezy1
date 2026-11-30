@@ -28,6 +28,7 @@ class RosterSlotEditInput(StrictInputSerializer):
     start_time = serializers.TimeField(required=False)
     end_time = serializers.TimeField(required=False)
     planned_break_minutes = serializers.IntegerField(required=False, min_value=0, max_value=1440)
+    planned_breaks = serializers.JSONField(required=False)
     rate = serializers.DecimalField(required=False, allow_null=True, max_digits=7, decimal_places=2, min_value=0)
 
 

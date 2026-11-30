@@ -13,6 +13,8 @@ class B01CheckoutPricing(TestCase):
     }
 
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         self.owner, self.pharmacy = make_owner_with_pharmacy("PR201 B01")
         self.other_owner, _other_pharmacy = make_owner_with_pharmacy("PR201 other account")
         self.worker = make_verified_pharmacist()

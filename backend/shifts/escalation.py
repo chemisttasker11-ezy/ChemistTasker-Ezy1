@@ -2,7 +2,7 @@
 
 FULL_PART_TIME -> LOCUM_CASUAL -> [OWNER_CHAIN if the pharmacy is in one of its owner's chains] ->
 [ORG_CHAIN if the pharmacy belongs to an organization] -> PLATFORM. A shift escalates manually (owner action, roster)
-or automatically when an escalate_to_* timestamp is due and nobody has expressed interest yet.
+or automatically when an escalate_to_* timestamp is due and work remains unconfirmed.
 """
 import uuid
 
@@ -14,7 +14,7 @@ from rest_framework.exceptions import ValidationError
 from organizations.chains import active_owner_chains_for_pharmacy
 from shifts.access import ShiftActionRefused
 from shifts.limits import enforce_public_shift_daily_limit
-from shifts.models import Shift
+from shifts.models import Shift, ShiftOffer
 
 COMMUNITY_LEVELS = ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN']
 
@@ -87,86 +87,118 @@ def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True, 
     return target_visibility
 
 
+def _has_open_posted_work(shift, now):
+    """Do not use interest or provisional offer state as proof that work is booked."""
+    from shifts.engagement import open_posted_occurrences
+    from shifts.pricing import expand_shift_slots
+
+    if getattr(shift, 'withdrawn_at', None) is not None or shift.is_roster_container or shift.dedicated_user_id:
+        return False
+    linked_cover = shift.slot_assignments.filter(cover_released_at__isnull=False).exists()
+    if shift.slots.filter(unpublished_at__isnull=False).exists():
+        return False
+    if not linked_cover and shift.slots.filter(roster_period__isnull=False).exists():
+        return False
+    # Posted confirmations also appear in the roster (is_rostered=True).
+    # An unlinked roster assignment, not a confirmed posted occurrence,
+    # is the legacy internal-roster signal.
+    if shift.slot_assignments.filter(is_rostered=True, source_offer__isnull=True, cover_released_at__isnull=True).exists():
+        return False
+    rows = expand_shift_slots(shift)
+    if not rows:
+        # Permanent role advertisements may have no dated slots.
+        return (
+            shift.employment_type in ('FULL_TIME', 'PART_TIME')
+            and not shift.slots.exists()
+            and not shift.offers.filter(status=ShiftOffer.Status.ACCEPTED).exists()
+        )
+    return bool(open_posted_occurrences(shift, rows, now=now))
+
+
 def auto_escalate_due_shifts(now, tiers_for=allowed_tiers):
-    """Escalate every shift whose next escalate_to_* time is due and that has no interest yet. A PLATFORM step is
-    skipped while the pharmacy is at its daily public-shift limit."""
+    """Decision 5: widen the audience until all future work is confirmed."""
     date_filter = Q()
     for field in ESCALATION_FIELD_MAP.values():
         date_filter |= Q(**{f'{field}__lte': now})
 
-    if not date_filter:
-        return
-
     candidates = Shift.objects.filter(
-        interests__isnull=True
-    ).filter(date_filter).select_related('pharmacy', 'pharmacy__owner', 'created_by')
+        is_roster_container=False, dedicated_user__isnull=True,
+    ).exclude(visibility=PUBLIC_LEVEL).filter(date_filter)
 
-    for shift in candidates:
-        tiers = tiers_for(shift.pharmacy)
-        if not tiers:
-            continue
-
-        current_index = resolve_current_index(shift, tiers)
-        target_index = current_index
-
-        for idx in range(current_index + 1, len(tiers)):
-            tier = tiers[idx]
-            field = ESCALATION_FIELD_MAP.get(tier)
-            if not field:
+    for shift_id in candidates.values_list('pk', flat=True).iterator():
+        with transaction.atomic():
+            # The booking finalizer also locks the Shift before assigning occurrences.
+            shift = candidates.select_for_update(of=('self',)).filter(pk=shift_id).first()
+            if shift is None or not _has_open_posted_work(shift, now):
                 continue
-            ts = getattr(shift, field)
-            if ts and ts <= now:
-                target_index = idx
-
-        if target_index > current_index:
-            target_visibility = tiers[target_index]
-            if target_visibility == PUBLIC_LEVEL:
-                try:
-                    enforce_public_shift_daily_limit(shift.pharmacy)
-                except ValidationError:
+            tiers = tiers_for(shift.pharmacy)
+            if not tiers:
+                continue
+            current_index = resolve_current_index(shift, tiers)
+            target_index = current_index
+            for idx in range(current_index + 1, len(tiers)):
+                tier = tiers[idx]
+                field = ESCALATION_FIELD_MAP.get(tier)
+                ts = getattr(shift, field, None) if field else None
+                if not ts or ts > now:
                     continue
-            # Expiry may have cleared this timer while the candidate was being evaluated.
-            field = ESCALATION_FIELD_MAP[target_visibility]
-            with transaction.atomic():
-                current = candidates.select_for_update(of=('self',)).filter(
-                    pk=shift.pk, visibility=shift.visibility, **{f'{field}__lte': now},
-                ).first()
-                if current is not None:
-                    apply_escalation(current, tiers, target_index, stamp_missing=False)
+                if tier == PUBLIC_LEVEL:
+                    if shift.public_hidden_at or not shift.pharmacy.abn_verified:
+                        continue
+                    try:
+                        enforce_public_shift_daily_limit(shift.pharmacy)
+                    except ValidationError:
+                        continue
+                target_index = idx
+            if target_index > current_index:
+                apply_escalation(shift, tiers, target_index, stamp_missing=False)
 
 
 def escalate_shift(shift, *, allowed_tiers, target_visibility=None):
-    """A manager widening a shift's visibility: to `target_visibility`, or one tier up. Going public counts against
-    the pharmacy's daily public-shift limit. Returns the new visibility."""
-    current_index = resolve_current_index(shift, allowed_tiers)
+    """Manager escalation uses the same confirmed-occurrence and privacy guard."""
+    with transaction.atomic():
+        shift = Shift.objects.select_for_update(of=('self',)).get(
+            pk=shift.pk, pharmacy_id=shift.pharmacy_id,
+        )
+        current_index = resolve_current_index(shift, allowed_tiers)
 
-    if target_visibility:
-        if target_visibility == PUBLIC_LEVEL:
-            validate_visibility(shift.pharmacy, target_visibility, allowed_tiers)
-        if target_visibility not in allowed_tiers:
-            raise ShiftActionRefused(f"Invalid target_visibility. Must be one of {allowed_tiers}.")
-        target_index = allowed_tiers.index(target_visibility)
-    else:
-        target_index = current_index + 1
+        if target_visibility:
+            if target_visibility == PUBLIC_LEVEL:
+                validate_visibility(shift.pharmacy, target_visibility, allowed_tiers)
+            if target_visibility not in allowed_tiers:
+                raise ShiftActionRefused(f"Invalid target_visibility. Must be one of {allowed_tiers}.")
+            target_index = allowed_tiers.index(target_visibility)
+        else:
+            target_index = current_index + 1
 
-    if target_index <= current_index:
-        raise ShiftActionRefused('Shift is already at or above that visibility level.')
-    if target_index >= len(allowed_tiers):
-        raise ShiftActionRefused('Already at the highest escalation level.')
+        if target_index <= current_index:
+            raise ShiftActionRefused('Shift is already at or above that visibility level.')
+        if target_index >= len(allowed_tiers):
+            raise ShiftActionRefused('Already at the highest escalation level.')
+        if not _has_open_posted_work(shift, timezone.now()):
+            raise ShiftActionRefused('Only open posted work can be escalated.')
 
-    next_visibility = allowed_tiers[target_index]
-    if next_visibility == PUBLIC_LEVEL:
-        enforce_public_shift_daily_limit(shift.pharmacy)
+        next_visibility = allowed_tiers[target_index]
+        if next_visibility == PUBLIC_LEVEL:
+            validate_visibility(shift.pharmacy, next_visibility, allowed_tiers)
+            if shift.public_hidden_at:
+                raise ShiftActionRefused('A moderated shift cannot be escalated to the public board.')
+            enforce_public_shift_daily_limit(shift.pharmacy)
 
-    return apply_escalation(shift, allowed_tiers, target_index)
+        return apply_escalation(shift, allowed_tiers, target_index)
 
 
 def issue_share_token(shift):
     """A fresh public share token for a platform-visible shift (the previous link stops working)."""
-    # Only platform-visible shifts can be shared.
-    if shift.visibility != 'PLATFORM':
-        raise ShiftActionRefused('You must escalate this shift to platform level before it can be shared.')
+    with transaction.atomic():
+        # Sharing and withdrawal serialize on the same post; a captured instance
+        # from before withdrawal must not mint a new public opportunity link.
+        shift = Shift.objects.select_for_update(of=('self',)).get(pk=shift.pk)
+        if shift.withdrawn_at is not None:
+            raise ShiftActionRefused('Reopen this post before generating a share link.', 409)
+        if shift.visibility != 'PLATFORM':
+            raise ShiftActionRefused('You must escalate this shift to platform level before it can be shared.')
 
-    shift.share_token = uuid.uuid4()
-    shift.save(update_fields=['share_token'])
-    return shift.share_token
+        shift.share_token = uuid.uuid4()
+        shift.save(update_fields=['share_token'])
+        return shift.share_token

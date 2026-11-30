@@ -1,3 +1,4 @@
+import PlannedBreakSummary from '../../features/workforce/PlannedBreakSummary';
 import type { MouseEvent } from 'react';
 import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -78,6 +79,7 @@ export default function RosterStackedDayView({ weekStart, days, isPublished, pha
                           <Typography sx={{ color: '#445474', fontSize: 12.5 }}>
                             {item.role.replaceAll('_', ' ')} · {item.start_time.slice(0, 5)} – {item.end_time.slice(0, 5)}
                           </Typography>
+                          <PlannedBreakSummary value={item.planned_breaks} legacyUnpaidMinutes={item.planned_break_minutes} />
                         </Box>
                         {editable ? (
                           <Button size="small" onClick={(event) => onEdit(event, {

@@ -1,0 +1,339 @@
+{
+  "terms-of-service": {
+    "current": "2025-06-15.1",
+    "versions": {
+      "2025-06-15.1": {
+        "title": "Terms of Service",
+        "effective_date": "2025-06-15",
+        "sections": [
+          {
+            "heading": "1. Acceptance of Terms",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "By registering an account or using ChemistTasker (“the Service”), you acknowledge that you have read, understood, and agree to be bound by these Terms of Service, our Privacy Policy, and all applicable Australian laws and regulations. If you do not agree to these terms, please do not register or use this platform."
+              }
+            ]
+          },
+          {
+            "heading": "2. Service Description",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "ChemistTasker is an Australian-based digital platform connecting healthcare professionals and pharmacies for workforce management, shift scheduling, and secure clinical collaboration. The Service is intended solely for qualified professionals and organisations operating in accordance with all applicable regulations."
+              }
+            ]
+          },
+          {
+            "heading": "3. Eligibility & Account Responsibility",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "You must be a legally eligible healthcare professional or authorised staff to create an account and use this Service. You are solely responsible for maintaining the confidentiality of your login credentials and for all activities conducted through your account. Please notify ChemistTasker immediately of any unauthorised access or security concerns."
+              }
+            ]
+          },
+          {
+            "heading": "4. Professional Standards",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "All users are expected to adhere to Australian professional standards, including (but not limited to) those set by AHPRA, the Pharmacy Board of Australia, and relevant State and Federal laws. Any use of this platform to misrepresent qualifications, falsify documentation, or breach professional ethics is strictly prohibited."
+              }
+            ]
+          },
+          {
+            "heading": "5. Data Privacy and Protection",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "Your personal information is strictly protected and handled for the sole purpose of confirming your identity as a valid healthcare professional, facilitating workforce management, and enabling secure platform features. We will never misuse, sell, or provide your data to any third party. All data is managed anonymously wherever possible and in accordance with the Australian Privacy Principles and all relevant legislation. We are committed to the highest standards of privacy, and your data will never be used for unauthorised purposes."
+              }
+            ]
+          },
+          {
+            "heading": "6. User Conduct & Acceptable Use",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "You agree to use ChemistTasker only for lawful, professional purposes. You must not:"
+              },
+              {
+                "kind": "list-item",
+                "text": "Submit false or misleading information"
+              },
+              {
+                "kind": "list-item",
+                "text": "Attempt to access, tamper with, or disrupt any part of the platform or its data"
+              },
+              {
+                "kind": "list-item",
+                "text": "Impersonate other individuals or entities"
+              },
+              {
+                "kind": "list-item",
+                "text": "Violate any law, regulation, or code of conduct applicable to healthcare professionals"
+              }
+            ]
+          },
+          {
+            "heading": "7. Intellectual Property",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "All content, trademarks, and intellectual property on ChemistTasker are owned or licensed by CHEMISTTASKER PTY LTD. You may not copy, modify, distribute, or use any part of the Service without express written permission."
+              }
+            ]
+          },
+          {
+            "heading": "8. Limitation of Liability",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "ChemistTasker is provided on an “as is” and “as available” basis. To the maximum extent permitted by law, CHEMISTTASKER PTY LTD is not liable for any direct, indirect, incidental, or consequential damages arising from your use of the platform, including but not limited to loss of data, lost profits, or professional liability."
+              }
+            ]
+          },
+          {
+            "heading": "9. Changes to Terms",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "ChemistTasker may modify these Terms of Service at any time. Updates will be posted on this page, and continued use of the Service constitutes acceptance of any changes."
+              }
+            ]
+          },
+          {
+            "heading": "10. Contact Information",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "For questions, concerns, or support regarding these Terms or your data privacy, please contact us at: info@chemisttasker.com"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "privacy-policy": {
+    "current": "2026-01-15.1",
+    "versions": {
+      "2026-01-15.1": {
+        "title": "Privacy Policy",
+        "effective_date": "2026-01-15",
+        "sections": [
+          {
+            "heading": "1. Scope",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "This Privacy Policy explains how CHEMISTTASKER PTY LTD (\"ChemistTasker\", \"we\", \"us\") collects, uses, and shares information about users of the ChemistTasker mobile app and website, including both authenticated and non-authenticated use."
+              }
+            ]
+          },
+          {
+            "heading": "2. Information We Collect",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "We collect information needed to operate the app and website, support pharmacy management workflows, and secure the platform. Depending on how you interact with ChemistTasker, we may collect:"
+              },
+              {
+                "kind": "list-item",
+                "text": "Account and profile data such as name, email, phone number, role, organization, professional details, and verification information when you register or sign in."
+              },
+              {
+                "kind": "list-item",
+                "text": "Work and shift data such as availability, rosters, shift applications, assignments, confirmations, and related communications."
+              },
+              {
+                "kind": "list-item",
+                "text": "Verification and compliance documents (web and mobile), such as government IDs, AHPRA or other credentials, resumes, certificates, and profile photos, where required for onboarding or compliance."
+              },
+              {
+                "kind": "list-item",
+                "text": "Payment and invoicing data (if applicable): ChemistTasker does not currently take in-app payments. Billing and invoicing information may be processed via our web/admin workflows if enabled in the future. If payment processing is introduced, card details will be handled by our payment processors and we will receive only tokens, billing details, and transaction status — not full card numbers."
+              },
+              {
+                "kind": "list-item",
+                "text": "Device and usage data, such as device identifiers, IP address, browser type, app version, pages or screens viewed, timestamps, and referring URLs."
+              },
+              {
+                "kind": "list-item",
+                "text": "Push notification tokens used to deliver alerts about shifts, messages, and platform updates."
+              },
+              {
+                "kind": "list-item",
+                "text": "Address-based location data you enter or select (including Google Places autocomplete), such as street address, suburb, state, and postcode. If we introduce device GPS in the future, we will ask for explicit permission."
+              },
+              {
+                "kind": "list-item",
+                "text": "Cookies or similar technologies used for analytics, performance, and preferences on the website."
+              }
+            ]
+          },
+          {
+            "heading": "3. Legal Bases (where required)",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "We process personal information based on one or more of the following legal bases: consent (for optional features like precise location), legitimate interests (to operate and secure the website and app), and to take steps at your request or perform a contract (such as onboarding, shift scheduling, or invoicing)."
+              }
+            ]
+          },
+          {
+            "heading": "4. How We Use Information",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "We use information to:"
+              },
+              {
+                "kind": "list-item",
+                "text": "Provide and maintain the ChemistTasker app and website, including public pages and authenticated features."
+              },
+              {
+                "kind": "list-item",
+                "text": "Create and manage accounts, verify identities where needed, and enable shift and workforce management workflows."
+              },
+              {
+                "kind": "list-item",
+                "text": "Support billing and invoicing workflows where applicable (if enabled)."
+              },
+              {
+                "kind": "list-item",
+                "text": "Send service notifications and operational messages."
+              },
+              {
+                "kind": "list-item",
+                "text": "Improve performance, diagnose issues, prevent abuse, and secure our systems."
+              },
+              {
+                "kind": "list-item",
+                "text": "Meet legal, regulatory, and professional obligations relevant to pharmacy operations."
+              }
+            ]
+          },
+          {
+            "heading": "5. Sharing and Disclosure",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "We do not sell your personal information. We may share information with trusted service providers that help us operate our website and pharmacy management services, such as:"
+              },
+              {
+                "kind": "list-item",
+                "text": "Hosting and infrastructure providers."
+              },
+              {
+                "kind": "list-item",
+                "text": "Push notification delivery providers (including Expo push services and FCM/APNs where applicable)."
+              },
+              {
+                "kind": "list-item",
+                "text": "Payment processors for handling billing and transaction processing."
+              },
+              {
+                "kind": "list-item",
+                "text": "Storage providers for user-submitted files (such as Azure Blob Storage)."
+              },
+              {
+                "kind": "list-item",
+                "text": "Customer support, communications, and security tooling vendors."
+              },
+              {
+                "kind": "paragraph",
+                "text": "We may also disclose information if required by law, to protect rights and safety, or in connection with a business transaction such as a merger or asset sale."
+              }
+            ]
+          },
+          {
+            "heading": "6. Data Retention",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "We retain personal information only as long as needed for the purposes described above, unless a longer retention period is required by law or for legitimate business needs."
+              }
+            ]
+          },
+          {
+            "heading": "7. Security",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "We implement technical and organizational safeguards to protect information against unauthorized access, loss, misuse, or alteration. No method of transmission or storage is completely secure, so we cannot guarantee absolute security."
+              }
+            ]
+          },
+          {
+            "heading": "8. Your Rights and Choices",
+            "blocks": [
+              {
+                "kind": "list-item",
+                "text": "Cookies: You can adjust your browser settings to refuse or delete cookies. Some site features may not function properly without them."
+              },
+              {
+                "kind": "list-item",
+                "text": "Location: You can disable location services in your device or browser settings."
+              },
+              {
+                "kind": "list-item",
+                "text": "Communications: You can opt out of marketing communications at any time by using the unsubscribe link or contacting us."
+              },
+              {
+                "kind": "list-item",
+                "text": "Access, correction, and deletion: You can request access, correction, or deletion of your personal information by contacting us at the email address below. We may need to verify your identity and retain certain records for legal or regulatory reasons. You may also request account deletion from within the app (if available) or by emailing us."
+              }
+            ]
+          },
+          {
+            "heading": "9. International Transfers",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "ChemistTasker is based in Australia. Your information may be processed in Australia or in other countries where our service providers operate. We take steps to ensure your data is handled in line with applicable privacy laws."
+              }
+            ]
+          },
+          {
+            "heading": "10. Children's Privacy",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "ChemistTasker is not directed to children under 16. We do not knowingly collect personal information from children. If you believe a child has provided us with personal data, please contact us so we can take appropriate action."
+              }
+            ]
+          },
+          {
+            "heading": "11. Third-Party Links",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "Our app or website may include links to third-party sites or services. We are not responsible for the privacy practices of those third parties. Please review their policies before providing any information."
+              }
+            ]
+          },
+          {
+            "heading": "12. Changes to This Policy",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "We may update this Privacy Policy from time to time. Changes will be posted on this page with a revised effective date."
+              }
+            ]
+          },
+          {
+            "heading": "13. Contact Us",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "For privacy questions or requests, contact us at: info@chemisttasker.com.au"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

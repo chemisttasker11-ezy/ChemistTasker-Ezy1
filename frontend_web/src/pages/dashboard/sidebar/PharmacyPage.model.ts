@@ -1,4 +1,5 @@
 import type { MembershipDTO, PharmacyDTO as OwnerPharmacyDTO } from './owner/types';
+import type { PharmacyProprietorStatus } from '@chemisttasker/shared-core';
 
 export type PharmacyApi = {
   id: string | number;
@@ -6,6 +7,8 @@ export type PharmacyApi = {
   owner: number;
   name: string;
   email: string | null;
+  phone?: string;
+  proprietor?: PharmacyProprietorStatus | null;
   claimed?: boolean | null;
   claim_status?: string | null;
   organization?: { id: number; name?: string | null } | number | null;
@@ -85,6 +88,8 @@ export const normalizePharmacy = (raw: any): Pharmacy => ({
   owner: raw.owner ?? raw.ownerId ?? 0,
   name: raw.name ?? '',
   email: raw.email ?? null,
+  phone: raw.phone ?? '',
+  proprietor: raw.proprietor ?? null,
   claimed: raw.claimed ?? false,
   claim_status: raw.claim_status ?? raw.claimStatus ?? null,
   organization: raw.organization ?? null,

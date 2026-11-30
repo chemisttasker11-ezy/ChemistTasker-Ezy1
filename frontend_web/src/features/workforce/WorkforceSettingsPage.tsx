@@ -42,7 +42,7 @@ export default function WorkforceSettingsPage() {
   const initialPharmacy = Number(new URLSearchParams(window.location.search).get('pharmacy_id') || '') || null;
   const [pharmacies, setPharmacies] = useState<Array<{ id: number; name: string }>>([]);
   const [pharmacyId, setPharmacyId] = useState<number | null>(initialPharmacy);
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(new URLSearchParams(window.location.search).get('tab') === 'employment' ? 2 : 0);
   const [coverage, setCoverage] = useState<any[]>([]);
   const [staff, setStaff] = useState<WorkforceWorkSettings[]>([]);
   const [payrollConfig, setPayrollConfig] = useState<WorkforcePayrollConfiguration | null>(null);
@@ -184,14 +184,15 @@ export default function WorkforceSettingsPage() {
               <Alert severity="info">Contracted hours are displayed for comparison in timesheets. Leave blank when unknown rather than inventing a value.</Alert>
               {staff.map((row) => <Paper key={row.membership_id} variant="outlined" sx={{ p: 1.5 }}><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}><Box flex={1}><Typography fontWeight={800}>{row.worker_name}</Typography><Typography variant="body2" color="text.secondary">{row.role} · {row.employment_type}</Typography></Box><TextField size="small" label="Contracted h/week" defaultValue={row.contracted_weekly_minutes == null ? '' : (row.contracted_weekly_minutes / 60).toFixed(2)} onBlur={(e) => saveHours(row.membership_id, e.target.value)} sx={{ width: 190 }} /></Stack></Paper>)}
             </Stack>}
-            {tab === 2 && pharmacyId && (
-              payrollConfig?.use_chemisttasker_payroll ? (
+            {tab === 2 && pharmacyId && canManageStaff && (
+              <Stack spacing={1.5}>
+                {!payrollConfig?.use_chemisttasker_payroll && (
+                  <Alert severity="info">
+                    Dated employment terms are optional in timesheet-only mode. When recorded, their dates must cover new rostered work. Renew expiring terms here; existing assignments keep their agreed pay.
+                  </Alert>
+                )}
                 <EmploymentEngagementsPanel pharmacyId={pharmacyId} staff={staff} />
-              ) : (
-                <Alert severity="info">
-                  ChemistTasker Payroll is currently disabled for this pharmacy, so employment pay rates and Award classifications are optional and are not required to roster staff. Enable payroll above when you are ready to move payroll calculations into ChemistTasker.
-                </Alert>
-              )
+              </Stack>
             )}
             {tab === 3 && pharmacyId && canManageKiosk && (
               <Stack spacing={1.5}>
