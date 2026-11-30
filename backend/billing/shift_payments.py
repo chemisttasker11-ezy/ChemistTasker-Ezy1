@@ -129,6 +129,7 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
                 slot_ids=slot_ids,
                 offer_ids=offer_ids,
                 return_offers=True,
+                confirming_actor=user,
             )
             from shifts.emails import send_shift_payment_finalized_notifications
             has_pending_payment = ShiftOffer.objects.filter(

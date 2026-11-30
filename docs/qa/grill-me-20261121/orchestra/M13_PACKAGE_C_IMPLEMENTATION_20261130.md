@@ -158,3 +158,49 @@ Invoice import; that import is corrected to its canonical invoicing owner. All
 logs are retained. `m13-account-intents-migrations.log` reports no model drift.
 The next run tests this committed checkpoint; no hosted or release acceptance is
 implied by these local cohorts.
+
+### Exact-head closure verification and independent review follow-up
+
+`a8dd79c829c2f37dc9a35349ead64ad9cb593c6d` passed the full selected 290-test
+PostgreSQL cohort in 318.292s. `m13-account-intents-exact-head.log` records
+`SOURCE_END unchanged=True; exit=0`; PostgreSQL16 retained fsync and synchronous
+commit. This supersedes the failed-run assertions above without deleting them.
+
+Independent review challenged reusing an old declined offer after canceling
+deletion and possible unrelated-provider blocking. Canonical `offer_shift` only
+reuses PENDING offers; a declined offer is immutable history and reinvitation
+creates a new intent. Added actual DELETE account → cancel deletion → owner
+accept_user invitation → second DELETE account regression, proving both request
+generations retain their separate receipts and complete cleanup. Added an
+interest-only cleanup with another worker's unknown mapped provider attempt,
+proving their offer and reservation remain untouched and do not block this
+interest. No global uniqueness failure was reproduced, so the new migration is
+unchanged. Unmapped historical payment ownership still conservatively requires
+canonical billing reconciliation because the worker cannot be inferred.
+
+### Legacy fee-free acting-account correction
+
+A second independent review identified that legacy PRE_LIVE/FREE_TRIAL
+confirmations checked the owner/worker but missed the acting delegate's lifecycle
+state. `m13-legacy-free-actor-before-fix.log` reproduces a paused manager receiving
+200 and creating one assignment, with source unchanged. The canonical batch
+finalizer now optionally receives the confirming actor, includes that account
+with the entire selected owner/worker lock set and rechecks both current account
+participation and payer authority before finalization. The fee-free caller uses
+this contract; settled historical provider events retain their existing ledger
+reconciliation path. New actual API tests cover paused delegate denial/resume
+success, and PostgreSQL wait-time pause/revocation before booking.
+
+The initial two-test review follow-up failed before tests started because the
+disposable runner's 10-second PostgreSQL readiness window expired during durable
+fsync recovery. Root increased startup readiness to 45 seconds and graceful
+shutdown to 60 seconds, retaining fsync/synchronous_commit and original logs. This
+was infrastructure failure, not a test pass.
+
+`m13-account-intents-review-corrections.log` records all 102 selected tests
+passing in 48.047 seconds against a8dd79c8 plus this recorded source delta, with
+`SOURCE_END unchanged=True; exit=0`. It includes the 29 canonical intent,
+lifecycle and concurrency cases together with the affected legacy fulfillment,
+checkout and posting-policy regressions. This is local PostgreSQL evidence;
+the correction still requires the independent integration review and hosted
+candidate gates.

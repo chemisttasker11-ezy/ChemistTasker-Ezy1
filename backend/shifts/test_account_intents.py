@@ -102,6 +102,50 @@ class AccountIntentContracts(AccountIntentFixture, TestCase):
             self.assertNotIn(self.worker.email, notice.body)
             self.assertNotIn(self.pharmacy.name, notice.body)
 
+    def test_cancel_deletion_and_real_reinvite_can_close_a_later_generation(self):
+        first = client_for(self.worker).delete('/api/v1/account/',
+            {'reason': 'First request', 'pause_offered': True}, format='json')
+        self.assertEqual(first.status_code, 202, first.data)
+        self.assertFalse(first.data['cleanup_pending'])
+        first_request = AccountLifecycle.objects.get(user=self.worker).request_id
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, 'DECLINED')
+        change_account_state(self.worker, 'cancel_deletion')
+        response = client_for(self.owner).post(f'/api/v1/shifts/{self.shift.pk}/accept_user/',
+            {'user_id': self.worker.pk}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        new_offer = ShiftOffer.objects.get(pk=response.data['offer_id'])
+        self.assertNotEqual(new_offer.pk, self.offer.pk, 'Canonical reinvitation creates a new intent.')
+        second = client_for(self.worker).delete('/api/v1/account/',
+            {'reason': 'Later request', 'pause_offered': True}, format='json')
+        self.assertEqual(second.status_code, 202, second.data)
+        self.assertFalse(second.data['cleanup_pending'])
+        current = AccountLifecycle.objects.get(user=self.worker)
+        self.assertNotEqual(current.request_id, first_request)
+        new_offer.refresh_from_db(); self.offer.refresh_from_db()
+        self.assertEqual((self.offer.status, new_offer.status), ('DECLINED', 'DECLINED'))
+        receipts = ShiftAccountIntentClosure.objects.filter(intent_kind='OFFER')
+        self.assertEqual(set(receipts.values_list('request_id', flat=True)), {first_request, current.request_id})
+        self.assertEqual(set(receipts.values_list('intent_reference', flat=True)), {self.offer.pk, new_offer.pk})
+        self.assertTrue(close_account_intents(self.worker, current.request_id))
+        self.assertEqual(receipts.count(), 2)
+
+    def test_interest_only_closure_does_not_claim_another_workers_mapped_checkout(self):
+        self.offer.delete()
+        interest = ShiftInterest.objects.create(shift=self.shift, user=self.worker)
+        other = make_user('PHARMACIST')
+        other_offer = ShiftOffer.objects.create(shift=self.shift, user=other, status='ACCEPTED_AWAITING_PAYMENT')
+        attempt = FulfillmentCheckout.objects.create(shift=self.shift, original_shift_id=self.shift.pk,
+            actor=self.owner, offer_ids=[other_offer.pk], parameters={}, parameter_hash='unrelated',
+            expected_amount_cents=1500, state='unknown')
+        reserve = FulfillmentReservation.objects.create(checkout=attempt, occurrence_key=f'{self.shift.pk}:whole')
+        lifecycle = self.pending()
+        self.assertTrue(close_account_intents(self.worker, lifecycle.request_id))
+        self.assertFalse(ShiftInterest.objects.filter(pk=interest.pk).exists())
+        other_offer.refresh_from_db(); attempt.refresh_from_db(); reserve.refresh_from_db()
+        self.assertEqual((other_offer.status, attempt.state, reserve.active), ('ACCEPTED_AWAITING_PAYMENT', 'unknown', True))
+        self.assertEqual(ShiftAccountIntentClosure.objects.get().intent_kind, 'INTEREST')
+
     def test_current_pharmacy_owner_closes_pending_candidates_but_former_creator_does_not(self):
         lifecycle = self.pending(self.owner)
         other = make_user('PHARMACIST')
@@ -360,6 +404,32 @@ class AccountAdmissionContracts(AccountIntentFixture, TestCase):
         response = client_for(manager).post('/api/v1/shifts/', payload, format='json')
         self.assertEqual(response.status_code, 201, response.data)
 
+    def test_legacy_free_confirmation_refuses_paused_delegate_before_assignments(self):
+        from shifts.occurrences import uses_posted_booking_policy
+        manager = make_user('PHARMACIST')
+        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, is_active=True,
+            admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
+        self.offer.status = ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
+        self.offer.engagement_terms_snapshot = {}
+        self.offer.save(update_fields=['status', 'engagement_terms_snapshot'])
+        self.assertFalse(uses_posted_booking_policy(self.offer))
+        change_account_state(manager, 'pause')
+        with patch('billing.views.get_billing_state_for_account', return_value='PRE_LIVE'):
+            response = client_for(manager).post(f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/',
+                {'offer_ids': [self.offer.pk]}, format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(str(response.data['code']), 'account_participation_paused')
+        self.assertFalse(ShiftSlotAssignment.objects.exists())
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, 'ACCEPTED_AWAITING_PAYMENT')
+        change_account_state(manager, 'resume')
+        with patch('billing.views.get_billing_state_for_account', return_value='PRE_LIVE'):
+            allowed = client_for(manager).post(f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/',
+                {'offer_ids': [self.offer.pk]}, format='json')
+        self.assertEqual(allowed.status_code, 200, allowed.data)
+        self.assertTrue(allowed.data['free'])
+        self.assertEqual(ShiftSlotAssignment.objects.count(), 1)
+
     def test_revoked_actor_cannot_reuse_a_previously_authorized_offer_instance(self):
         manager = make_user('PHARMACIST')
         grant = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, is_active=True,
@@ -449,6 +519,41 @@ class AccountIntentPostgresContracts(AccountIntentFixture, TransactionTestCase):
                 future.result(timeout=30)
         self.offer.refresh_from_db()
         self.assertEqual(self.offer.updated_at, previous_updated)
+
+    def test_legacy_free_confirmation_rechecks_delegate_pause_or_revocation_after_lock_wait(self):
+        manager = make_user('PHARMACIST')
+        grant = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, is_active=True,
+            admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
+        self.offer.status = ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
+        self.offer.engagement_terms_snapshot = {}
+        self.offer.save(update_fields=['status', 'engagement_terms_snapshot'])
+        for change in ('pause', 'revoke'):
+            with self.subTest(change=change):
+                change_account_state(manager, 'resume')
+                reached = Event()
+                real_lock = booking.lock_booking_workers
+                def waiting(ids):
+                    self.assertIn(manager.pk, ids, 'Acting delegate joins the complete ordered account lock.')
+                    reached.set()
+                    return real_lock(ids)
+                def confirm():
+                    return client_for(manager).post(f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/',
+                        {'offer_ids': [self.offer.pk]}, format='json')
+                with patch('billing.views.get_billing_state_for_account', return_value='PRE_LIVE'), \
+                        patch.object(booking, 'lock_booking_workers', waiting), ThreadPoolExecutor(max_workers=1) as pool:
+                    with transaction.atomic():
+                        User.objects.select_for_update().get(pk=manager.pk)
+                        future = pool.submit(self.thread_call, confirm)
+                        self.assertTrue(reached.wait(timeout=10))
+                        if change == 'pause':
+                            AccountLifecycle.objects.update_or_create(user=manager, defaults={'state': 'PAUSED'})
+                        else:
+                            PharmacyAdmin.objects.filter(pk=grant.pk).update(is_active=False)
+                    result = future.result(timeout=30)
+                self.assertEqual(result.status_code, 400, result.data)
+                self.assertFalse(ShiftSlotAssignment.objects.exists())
+                self.offer.refresh_from_db()
+                self.assertEqual(self.offer.status, 'ACCEPTED_AWAITING_PAYMENT')
 
     def test_finalization_waiting_on_worker_observes_committed_deletion_request(self):
         self.accept()
