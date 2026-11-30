@@ -106,8 +106,16 @@ jobs:
       - name: Apply independently reviewed next24-hour filter references
         run: node scripts/apply-reviewed-shift-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
+        id: appearance_compare
         working-directory: frontend_web/e2e
-        run: npm test -- frontend-appearance.spec.mjs --workers=2
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/appearance-diagnostic.json
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report
+        run: npm test -- frontend-appearance.spec.mjs --workers=2 --reporter=line,html,json
+      - name: Emit bounded failed appearance PNGs for independent review
+        if: ${{ failure() && steps.appearance_compare.outcome == 'failure' }}
+        run: node scripts/emit-failed-appearance-images.mjs
       - name: Generate candidate Expo artwork and flag unapproved rasterisation differences
         shell: pwsh
         run: |
