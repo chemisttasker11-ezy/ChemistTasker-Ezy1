@@ -9,6 +9,23 @@ const recommendation = 'Would you re-employ or recommend this candidate? (requir
 const error = (status, payload) => Object.assign(new Error('private diagnostic that must not be shown'), { status, payload });
 async function open(options) { const h = harness(options); await h.settle(); await h.resolve(0, context()); return h; }
 
+test('a late decline uses the canonical already-submitted state instead of claiming it was declined', async () => {
+  const h = await open({ mode: 'decline' }); await h.click('Decline to provide a reference'); await h.click('Confirm decline');
+  await h.resolve(1, context({ state: 'SUBMITTED' }));
+  assert.match(h.text, /Reference submitted/); assert.match(h.text, /already been answered/);
+  assert.doesNotMatch(h.text, /Reference declined|Your response has been recorded|candidate will be notified/);
+  assert.equal(h.calls.length, 2); h.engine.unmount();
+});
+
+test('an incomplete or OPEN acknowledgement preserves the exact unresolved response', async () => {
+  for (const acknowledgement of [{}, context(), context({ state: 'UNKNOWN' })]) {
+    const h = await open(); await h.choose(recommendation, 'yes'); await h.click('Review response'); await h.click('Send reference');
+    await h.resolve(1, acknowledgement); assert.match(h.text, /could not be confirmed/); assert.doesNotMatch(h.text, /Your response has been recorded/);
+    await h.click('Retry same response'); assert.equal(h.calls[2].request.body, h.calls[1].request.body);
+    await h.resolve(2, context({ state: 'SUBMITTED' })); assert.match(h.text, /Your response has been recorded/); h.engine.unmount();
+  }
+});
+
 test('emailed capability opens anonymously and loads canonical context without native credentials or URL hints', async () => {
   const h = await open({ user: null, token: signed });
   assert.equal(h.calls[0].path, `/onboarding/submit-reference/${encodeURIComponent(signed)}/`);
@@ -69,7 +86,7 @@ test('questionnaire validates and explicitly confirms the exact nineteen canonic
   assert.equal(body.would_rehire, 'with reservations'); assert.equal(body.conduct_concerns, true);
   assert.equal(body.role_and_responsibilities, 'Synthetic role_and_responsibilities');
   assert.equal(call.request.credentials, 'omit'); assert.equal(call.request.method, 'POST');
-  await h.resolve(1, {}); assert.match(h.text, /Your response has been recorded/); assert.equal(h.nodes.some(node => node.type === 'TextInput'), false); h.engine.unmount();
+  await h.resolve(1, context({ state: 'SUBMITTED' })); assert.match(h.text, /Your response has been recorded/); assert.equal(h.nodes.some(node => node.type === 'TextInput'), false); h.engine.unmount();
 });
 
 test('decline route never mutates on mount and requires explicit review and confirmation', async () => {
@@ -78,7 +95,7 @@ test('decline route never mutates on mount and requires explicit review and conf
   await h.click('Keep reviewing'); assert.equal(h.calls.length, 1);
   await h.click('Decline to provide a reference'); await h.click('Confirm decline');
   assert.equal(h.calls[1].path, `/onboarding/referee-reject/${uuid}/`); assert.equal(h.calls[1].request.skipAuth, false);
-  assert.equal(h.calls[1].request.body, undefined); await h.resolve(1, {}); assert.match(h.text, /Reference declined/); h.engine.unmount();
+  assert.equal(h.calls[1].request.body, undefined); await h.resolve(1, context({ state: 'DECLINED' })); assert.match(h.text, /Reference declined/); h.engine.unmount();
 });
 
 test('an uncertain acknowledgement retains the draft and replays the identical response without parallel submissions', async () => {
@@ -88,7 +105,7 @@ test('an uncertain acknowledgement retains the draft and replays the identical r
   assert.match(h.text, /could not be confirmed/); assert.equal(h.nodes.find(node => node.type === 'TextInput' && node.props.label === 'Professionalism and work ethic').props.value, 'Retained confidential explanation');
   assert.equal(h.nodes.filter(node => node.type === 'TextInput').every(node => node.props.disabled), true);
   await h.click('Retry same response'); assert.equal(h.calls[2].request.body, h.calls[1].request.body);
-  await h.resolve(2, {}); assert.match(h.text, /Your response has been recorded/); assert.doesNotMatch(h.text, /Retained confidential explanation/); h.engine.unmount();
+  await h.resolve(2, context({ state: 'SUBMITTED' })); assert.match(h.text, /Your response has been recorded/); assert.doesNotMatch(h.text, /Retained confidential explanation/); h.engine.unmount();
 });
 
 test('an uncertain response can be reconciled by the current server state without submitting twice', async () => {
@@ -108,16 +125,16 @@ test('an OPEN refresh after a lost acknowledgement cannot replace the original n
   assert.equal(h.nodes.find(node => node.type === 'TextInput' && node.props.label === 'Your position').props.value, 'Original position');
   assert.equal(h.nodes.some(node => node.type === 'Button' && /Keep reviewing|Decline to provide/.test(String(node.props.children))), false);
   await h.click('Retry same response'); assert.equal(h.calls[3].request.body, original);
-  await h.resolve(3, {}); assert.match(h.text, /Your response has been recorded/); h.engine.unmount();
+  await h.resolve(3, context({ state: 'SUBMITTED' })); assert.match(h.text, /Your response has been recorded/); h.engine.unmount();
 });
 
 test('refocus during an unacknowledged write preserves that write even when the original reply arrives late', async () => {
   const h = await open(); await h.choose(recommendation, 'no'); await h.click('Review response'); await h.click('Send reference');
   const original = h.calls[1].request.body;
   await h.refocus(); await h.resolve(2, context()); assert.equal(h.nodes.filter(node => node.type === 'TextInput').every(node => node.props.disabled), true);
-  await h.resolve(1, {}); assert.doesNotMatch(h.text, /Your response has been recorded/);
+  await h.resolve(1, context({ state: 'SUBMITTED' })); assert.doesNotMatch(h.text, /Your response has been recorded/);
   await h.click('Retry same response'); assert.equal(h.calls[3].request.body, original);
-  await h.resolve(3, {}); assert.match(h.text, /Your response has been recorded/); h.engine.unmount();
+  await h.resolve(3, context({ state: 'SUBMITTED' })); assert.match(h.text, /Your response has been recorded/); h.engine.unmount();
 });
 
 test('an uncertain decline stays the same action after OPEN refresh and cannot navigate into a competing questionnaire', async () => {
@@ -127,7 +144,7 @@ test('an uncertain decline stays the same action after OPEN refresh and cannot n
   await h.click('Refresh request status'); await h.resolve(2, context());
   assert.equal(h.button('Open questionnaire instead').props.disabled, true); openQuestionnaire(); await h.settle(); assert.equal(h.navigations.length, 0);
   await h.click('Retry same response'); assert.equal(h.calls[3].path, h.calls[1].path); assert.equal(h.calls[3].request.body, undefined);
-  await h.resolve(3, {}); assert.match(h.text, /Reference declined/); h.engine.unmount();
+  await h.resolve(3, context({ state: 'DECLINED' })); assert.match(h.text, /Reference declined/); h.engine.unmount();
 });
 
 test('offline, slow-loading and reconnected states retain a manually entered draft without an automatic send', async () => {
@@ -164,7 +181,7 @@ test('a contended or changed terminal request remains explicitly unresolved unti
 test('logout fences captured submit handlers and clears a submitted-but-unacknowledged private draft', async () => {
   const h = await open({ token: uuid }); await h.input('Professionalism and work ethic', 'Private old account notes'); await h.choose(recommendation, 'yes'); await h.click('Review response');
   const send = h.button('Send reference').props.onPress; await h.click('Send reference');
-  h.scope.user = null; h.scope.generation++; await h.settle(); send(); await h.resolve(1, {});
+  h.scope.user = null; h.scope.generation++; await h.settle(); send(); await h.resolve(1, context({ state: 'SUBMITTED' }));
   assert.equal(h.calls.length, 2); assert.doesNotMatch(h.text, /Private old account notes|Your response has been recorded/);
   assert.match(h.text, /Sign in with the account/); h.engine.unmount();
 });

@@ -30,3 +30,9 @@ The new browser harness replaces UI rendering, network and session ports; it run
 Next initially resolved an old installed shared-core copy and correctly failed to find the new exports. Rebinding it to this exact built shared-core source made the same typecheck pass; no declaration or test bypass was added.
 
 Full integrated backend/email/notification/browser/native acceptance remains the integration lead's cumulative gate. This patch does not claim physical-device, live email delivery or hosted browser execution.
+# Canonical mutation acknowledgement follow-up
+
+Independent integration review found that a late decline can receive HTTP 200 with canonical state `SUBMITTED` when the reference was completed elsewhere. Both browser and native forms previously inferred `DECLINED` from the button pressed. The shared browser and native mutation operations now validate the returned canonical context and require a terminal state. Each form renders that returned state; a late decline which returns `SUBMITTED` says the request was already answered. Missing, malformed or `OPEN` acknowledgements retain the exact unresolved response for manual status recovery or identical replay.
+
+Six new actual wrapper/screen tests failed against the prior implementation (late-decline and incomplete-acknowledgement scenarios on Vite, Next and native). The corrected cohort passes 52/52: 28 browser wrapper tests and 24 native screen tests. The 17 shared referee transport tests and shared, Vite, Next and Expo TypeScript checks pass. Existing success fixtures now carry the canonical context returned by the integrated backend, rather than an empty object.
+

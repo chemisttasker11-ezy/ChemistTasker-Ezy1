@@ -104,10 +104,11 @@ export function RefereeRequestContent({ token, mode, baseUrl, generation, naviga
     }
     const id = start();
     try {
-      if (attempt.kind === 'decline') await browserRejectReferee(transport(id), token);
-      else await browserSubmitReferee(transport(id), token, attempt.payload!);
+      const result = attempt.kind === 'decline' ? await browserRejectReferee(transport(id), token)
+        : await browserSubmitReferee(transport(id), token, attempt.payload!);
       if (!current() || request.current !== id) return;
-      setRecordedNow(true); terminal(attempt.kind === 'decline' ? 'DECLINED' : 'SUBMITTED');
+      setRecordedNow(result.state === (attempt.kind === 'decline' ? 'DECLINED' : 'SUBMITTED'));
+      setContext(result); terminal(result.state);
     } catch (failure) {
       if (!current() || request.current !== id) return;
       if (!denied(failure)) {

@@ -51,3 +51,11 @@ export function parseRefereeRequestContext(value: unknown): RefereeRequestContex
   return { state: row.state!, candidate_name: row.candidate_name!,
     position_applied_for: row.position_applied_for!, referee_name: row.referee_name! };
 }
+
+export function parseRefereeMutationContext(value: unknown): RefereeRequestContext {
+  const context = parseRefereeRequestContext(value);
+  if (context.state === 'OPEN') {
+    throw new ApiError('The reference response could not be confirmed. Please refresh its status.', 502, null);
+  }
+  return context;
+}

@@ -61,7 +61,7 @@ describe('OD17 referee transport and finite context', () => {
   });
 
   it('uses the same canonical submission and explicit rejection for public and account requests', async () => {
-    const { calls } = native({ submitted: true });
+    const { calls } = native({ ...context, state: 'SUBMITTED' });
     await submitRefereeResponse(signed, { would_rehire: 'with reservations', additional_comments: 'Own response' });
     await refereeRejectByToken(id);
     await refereeRejectByToken(signed);
@@ -88,7 +88,7 @@ describe('OD17 referee transport and finite context', () => {
     const seen: { path: string; init?: RequestInit }[] = [];
     const options = { baseUrl: base, fetchImpl: (async (url, init) => {
       seen.push({ path: String(url), init });
-      return json(String(url).endsWith('/users/csrf/') ? { csrfToken: 'safe-csrf' } : context);
+      return json(String(url).endsWith('/users/csrf/') ? { csrfToken: 'safe-csrf' } : { ...context, state: init?.method === 'POST' ? 'SUBMITTED' : 'OPEN' });
     }) as typeof fetch };
     await browserGetRefereeRequest(options, signed);
     await browserGetRefereeRequest(options, id);

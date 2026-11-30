@@ -15,7 +15,7 @@ import type { Collection } from '../../contracts/common';
 import { SESSION_SECURITY_ROUTES } from './sessionSecurity';
 import type { CompleteTwoFactorLogin, EmailCodeSent, LoginCredentials, LoginSession } from './sessionSecurity';
 import { logoutSession } from './api';
-import { parseRefereeRequestContext, refereePathToken, refereeUsesAccount } from '../onboarding/referees';
+import { parseRefereeRequestContext, parseRefereeMutationContext, refereePathToken, refereeUsesAccount } from '../onboarding/referees';
 import { browserSessionIsSignedOut, createBrowserLogoutQueue, withBrowserSessionLock } from './browserSession';
 
 export type BrowserIdentityTransport = { baseUrl: string; fetchImpl?: typeof fetch };
@@ -130,10 +130,10 @@ export async function browserSubmitReferee(
 ) {
   const account = refereeUsesAccount(invitationToken);
   const csrf = account ? await browserCsrfToken(options) : undefined;
-  return client(options, account ? 'include' : 'omit').post(
+  return parseRefereeMutationContext(await client(options, account ? 'include' : 'omit').post(
     API_ENDPOINTS.submitRefereeResponse(refereePathToken(invitationToken)), payload as object,
     { ...publicRequest, ...(csrf ? { headers: { ...browserLabel, 'X-CSRFToken': csrf } } : {}) },
-  );
+  ));
 }
 export async function browserGetRefereeRequest(options: BrowserIdentityTransport, invitationToken: string) {
   const account = refereeUsesAccount(invitationToken);
@@ -144,13 +144,13 @@ export async function browserGetRefereeRequest(options: BrowserIdentityTransport
 }
 export async function browserRejectReferee(
   options: BrowserIdentityTransport, invitationToken: string,
-): Promise<{ message?: string }> {
+) {
   const account = refereeUsesAccount(invitationToken);
   const csrf = account ? await browserCsrfToken(options) : undefined;
-  return client(options, account ? 'include' : 'omit').post(
+  return parseRefereeMutationContext(await client(options, account ? 'include' : 'omit').post(
     API_ENDPOINTS.refereeRejectByToken(refereePathToken(invitationToken)), undefined,
     { ...publicRequest, ...(csrf ? { headers: { ...browserLabel, 'X-CSRFToken': csrf } } : {}) },
-  );
+  ));
 }
 export async function browserMagicMembershipInfo<T>(
   options: BrowserIdentityTransport, invitationToken: string,

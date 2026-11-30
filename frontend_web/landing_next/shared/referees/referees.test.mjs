@@ -5,6 +5,23 @@ const recommendation = 'Would you re-employ or recommend this candidate? (requir
 async function open(platform, options) { const h = harness(platform, options); await h.settle(); await h.resolve(0, context()); return h; }
 const posts = h => h.calls.filter(row => row.request.method === 'POST');
 for (const platform of ['vite', 'next']) {
+  test(`${platform}: a late decline acknowledges an already-submitted reference without claiming it was declined`, async () => {
+    const h = await open(platform, { mode: 'decline' });
+    await h.click('Decline to provide a reference'); await h.click('Confirm decline');
+    await h.resolve(1, context({ state: 'SUBMITTED' }));
+    assert.match(h.text, /Reference submitted/); assert.match(h.text, /already been answered/);
+    assert.doesNotMatch(h.text, /Reference declined|Your response has been recorded|candidate will be notified/);
+    assert.equal(posts(h).length, 1); h.engine.unmount();
+  });
+  test(`${platform}: an incomplete or OPEN acknowledgement preserves the exact unresolved response`, async () => {
+    for (const acknowledgement of [{}, context(), context({ state: 'UNKNOWN' })]) {
+      const h = await open(platform); await h.choose(recommendation, 'yes'); await h.click('Review response'); await h.click('Send reference');
+      await h.resolve(1, acknowledgement); assert.match(h.text, /could not be confirmed/);
+      assert.doesNotMatch(h.text, /Your response has been recorded/);
+      await h.click('Retry same response'); assert.equal(h.calls[2].request.body, h.calls[1].request.body);
+      await h.resolve(2, context({ state: 'SUBMITTED' })); assert.match(h.text, /Your response has been recorded/); h.engine.unmount();
+    }
+  });
   test(`${platform}: actual public wrapper loads canonical context and ignores forged URL identity`, async () => {
     const h = await open(platform, { user: null });
     assert.equal(h.calls[0].path, `https://synthetic.example.test/api/v1/onboarding/submit-reference/${encodeURIComponent(signed)}/`);
@@ -35,7 +52,7 @@ for (const platform of ['vite', 'next']) {
     await h.resolve(1, { csrfToken: 'synthetic-csrf' }); assert.equal(posts(h).length, 1);
     assert.equal(h.calls[2].path, `https://synthetic.example.test/api/v1/onboarding/referee-reject/${uuid}/`);
     assert.equal(new Headers(h.calls[2].request.headers).get('X-CSRFToken'), 'synthetic-csrf');
-    await h.resolve(2, {}); assert.match(h.text, /Reference declined/); h.engine.unmount();
+    await h.resolve(2, context({ state: 'DECLINED' })); assert.match(h.text, /Reference declined/); h.engine.unmount();
   });
   test(`${platform}: review validates and confirms all nineteen canonical response fields exactly once`, async () => {
     const h = await open(platform); await h.click('Review response'); assert.match(h.text, /Choose whether/); assert.equal(posts(h).length, 0);
@@ -47,7 +64,7 @@ for (const platform of ['vite', 'next']) {
     assert.equal(posts(h).length, 1); const body = JSON.parse(posts(h)[0].request.body);
     assert.deepEqual(Object.keys(body).sort(), Object.keys(h.shared.emptyRefereeDraft()).sort()); assert.equal(Object.keys(body).length, 19);
     assert.equal(body.conduct_concerns, true); assert.equal(body.would_rehire, 'with reservations'); assert.equal(posts(h)[0].request.credentials, 'omit');
-    await h.resolve(1, {}); assert.match(h.text, /Your response has been recorded/); assert.equal(h.nodes.some(node => node.type === 'TextField'), false); h.engine.unmount();
+    await h.resolve(1, context({ state: 'SUBMITTED' })); assert.match(h.text, /Your response has been recorded/); assert.equal(h.nodes.some(node => node.type === 'TextField'), false); h.engine.unmount();
   });
   test(`${platform}: uncertain response and OPEN read freeze exact payload until replay or terminal read`, async () => {
     const h = await open(platform); await h.input('Your position', 'Original confidential draft'); await h.choose(recommendation, 'yes');
