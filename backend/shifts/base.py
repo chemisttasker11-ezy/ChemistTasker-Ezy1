@@ -169,6 +169,13 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
 
     @staticmethod
     def _check_counter_offer_membership(user, shift):
+        # GM-24-Q22 has no dedicated or historical-membership exception.
+        if shift.visibility in COMMUNITY_LEVELS and user.role == 'EXPLORER':
+            raise NotFound()
+        # GM-24-Q23: a prior audience or request key cannot authorize a worker
+        # after the current posting has been dedicated to somebody else.
+        if shift.dedicated_user_id is not None and shift.dedicated_user_id != user.pk:
+            raise NotFound()
         if shift.visibility in COMMUNITY_LEVELS and shift.dedicated_user_id != user.pk:
             from shifts.selectors import community_membership_q
             if not Shift.objects.filter(community_membership_q(user), pk=shift.pk).exists():
