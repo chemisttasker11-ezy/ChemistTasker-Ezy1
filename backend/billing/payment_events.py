@@ -196,6 +196,7 @@ def _handle_payment_checkout(session, metadata, *, completed_at=None):
 
 
 def handle_charge_refunded(event):
+    from shifts.models import Shift
     charge = event.data.object
     payment_intent_id = charge.get('payment_intent')
     if not payment_intent_id:
@@ -211,6 +212,11 @@ def handle_charge_refunded(event):
         return
     if refunded_cents < 0:
         return
+    # Confirmation takes Shift before Payment. Serialize refunds in the same
+    # order so a remaining-window credit cannot race a provider reversal.
+    shift_ids = list(ShiftPayment.objects.filter(stripe_payment_intent_id=payment_intent_id,
+        payment_method='card').exclude(shift_id=None).values_list('shift_id', flat=True))
+    list(Shift.objects.select_for_update().filter(pk__in=shift_ids).order_by('pk'))
     payments = list(ShiftPayment.objects.select_for_update().filter(
         stripe_payment_intent_id=payment_intent_id, payment_method='card'
     ))
@@ -234,4 +240,6 @@ def handle_charge_refunded(event):
         if payment.status == 'refunded':
             payment.reconciliation_required = False
         payment.save(update_fields=['refunded_amount_aud', 'status', 'reconciliation_required'])
+        from billing.cancellation_eligibility import record_cancellation_reversal
+        record_cancellation_reversal(payment)
         record_refund_notice(payment)

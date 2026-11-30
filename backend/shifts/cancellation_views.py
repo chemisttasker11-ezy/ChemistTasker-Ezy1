@@ -2,6 +2,7 @@
 from django.db.models import Q
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
@@ -17,6 +18,7 @@ from shifts.cancellation_port import cancellation_services
 
 
 def case_projection(case, actor):
+    from shifts.cancellation_replacements import remaining_work_context, replacement_projection
     from shifts.cancellation_referrals import referral_link, _replacement_fills_all_occurrences
     from shifts.escalation import allowed_tiers, COMMUNITY_LEVELS, PUBLIC_LEVEL
     from shifts.emails import active_shift_url_for_user
@@ -35,6 +37,7 @@ def case_projection(case, actor):
         if remedy_eligible else []
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
+    remaining = remaining_work_context(case, now=now)
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
             'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
             'worker_name': (case.worker.get_full_name().strip() or 'Booked worker') if case.worker_id else 'Former worker',
@@ -55,6 +58,9 @@ def case_projection(case, actor):
             'can_decline_replacement': pharmacy_actor and actor.pk != case.worker_id and case.replacement_worker_id is not None
                 and case.kind == 'cancel' and case.initiator == 'worker' and case.incident_state != 'waived',
             'repost_audiences': audiences,
+            'remaining_work': remaining,
+            'can_prepare_remaining': pharmacy_actor and remaining is not None and remaining['reason'] is None,
+            'replacement_occurrences': replacement_projection(case),
             'can_respond': case.kind == 'no_show' and case.state == 'response_due' and actor.pk == case.worker_id
                            and case.response_due_at is not None and now <= case.response_due_at,
             'can_dispute': case.state in ('cancelled', 'disputed', 'response_due'),
@@ -164,16 +170,43 @@ class CancellationCreateView(PrivateCancellationView):
         return Response(case_projection(case, request.user), status=201)
 
 
+class RemainingStartField(serializers.DateTimeField):
+    def to_internal_value(self, data):
+        # DRF normally interprets a naive timestamp in the server timezone.
+        # The pharmacy-local picker must explicitly identify its instant.
+        try:
+            parsed = parse_datetime(data) if isinstance(data, str) else None
+        except ValueError:
+            parsed = None
+        if parsed is None or parsed.tzinfo is None:
+            raise serializers.ValidationError('Specify the pharmacy-local start with its timezone offset.')
+        return super().to_internal_value(data)
+
+
 class CaseActionInput(serializers.Serializer):
     action = serializers.ChoiceField(choices=['agree', 'decline', 'response', 'dispute', 'appeal', 'refund', 'repost', 'invoice', 'release_no_show',
                                              'waive_replacement', 'decline_replacement',
-                                             'approve_worker', 'decline_worker', 'withdraw_worker'])
+                                             'approve_worker', 'decline_worker', 'withdraw_worker', 'prepare_remaining'])
     request_key = serializers.UUIDField()
     message = serializers.CharField(max_length=4000, required=False, default='', allow_blank=True)
     evidence = serializers.CharField(max_length=12000, required=False, default='', allow_blank=True)
     target_visibility = serializers.ChoiceField(choices=['LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN', 'PLATFORM'], required=False)
     notify_matches = serializers.BooleanField(default=False)
     attested = serializers.BooleanField(default=False)
+    remaining_start_at = RemainingStartField(required=False)
+    remaining_unpaid_break_minutes = serializers.IntegerField(min_value=0, max_value=1439, required=False)
+
+    def validate(self, values):
+        remaining_fields = {'remaining_start_at', 'remaining_unpaid_break_minutes'}
+        present = remaining_fields.intersection(values)
+        if values['action'] == 'prepare_remaining':
+            if present != remaining_fields:
+                raise serializers.ValidationError('Choose the remaining start and unpaid break explicitly.')
+            if values['message'] or values['evidence'] or values.get('target_visibility') or values['notify_matches']:
+                raise serializers.ValidationError('Prepare remaining work before choosing its repost audience.')
+        elif present:
+            raise serializers.ValidationError('Remaining-work fields apply only to preparation.')
+        return values
 
 
 class CancellationCaseView(PrivateCancellationView):
@@ -188,7 +221,13 @@ class CancellationCaseView(PrivateCancellationView):
         data.is_valid(raise_exception=True)
         values = data.validated_data
         action = values['action']
-        if action in ('agree', 'decline'):
+        if action == 'prepare_remaining':
+            from shifts.cancellation_replacements import prepare_remaining_work
+            case = prepare_remaining_work(request.user, case_id=case_id,
+                remaining_start_at=values['remaining_start_at'],
+                remaining_unpaid_break_minutes=values['remaining_unpaid_break_minutes'],
+                attested=values['attested'], request_key=values['request_key'])
+        elif action in ('agree', 'decline'):
             case = service.respond_to_mutual(request.user, case_id=case_id, agree=action == 'agree',
                                              request_key=values['request_key'])
         elif action in ('approve_worker', 'decline_worker', 'withdraw_worker'):

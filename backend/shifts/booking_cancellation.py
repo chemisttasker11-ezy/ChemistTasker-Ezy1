@@ -200,12 +200,15 @@ def cancellation_preview(actor, *, shift_id, assignment_ids, party=None, kind='c
 
 def audit_state(case):
     """Minimal permanent decision history, excluding reasons and private proof."""
+    from shifts.cancellation_replacements import replacement_projection
     return {**{field: str(getattr(case, field)) if getattr(case, field) is not None else None
             for field in ('state', 'fee_amount', 'fee_state', 'incident_state', 'platform_remedy',
                           'invoice_id', 'replacement_worker_id', 'cancelled_at', 'response_due_at',
                           'appeal_until', 'support_due_at', 'resolved_at')},
             **{field: case.snapshot[field] for field in ('requested_at', 'approval_mode', 'manager_approved_at',
-                'manager_approval_attested', 'request_escalated_at', 'request_start_reached_at') if field in case.snapshot}}
+                'manager_approval_attested', 'request_escalated_at', 'request_start_reached_at',
+                'platform_refund') if field in case.snapshot},
+            'replacement_occurrences': replacement_projection(case)}
 
 
 def _action(case, actor, kind, summary, *, key=None, evidence='', before=None):
@@ -679,6 +682,8 @@ def choose_platform_remedy(actor, *, case_id, remedy, request_key, target_visibi
         validate_visibility(case.pharmacy, target, allowed_tiers(case.pharmacy))
         if target == PUBLIC_LEVEL and case.shift.public_hidden_at is not None:
             raise ValidationError({'remedy': 'A moderated posting cannot be reposted to the public board.'})
+        from shifts.cancellation_replacements import publish_remaining_work
+        publish_remaining_work(case)
     cancellation_services().request_platform_remedy(case, actor=actor, remedy=remedy)
     if remedy == 'repost':
         from shifts.escalation import _has_open_posted_work, allowed_tiers, escalate_shift

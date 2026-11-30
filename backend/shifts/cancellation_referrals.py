@@ -89,12 +89,14 @@ def consent_to_referral(actor, *, token, request_key, consent):
 
 
 def _replacement_fills_all_occurrences(case):
+    from shifts.cancellation_replacements import replacement_target
     if not case.replacement_worker_id:
         return False
     rows = ShiftSlotAssignment.objects.filter(shift_id=case.shift_id, user_id=case.replacement_worker_id,
         cover_released_at__isnull=True).select_related('slot', 'shift__pharmacy', 'source_offer')
     confirmed = [row for row in rows if cancellable_posted_assignment(row)]
-    for occurrence in case.snapshot['occurrences']:
+    for original in case.occurrences.all():
+        occurrence = replacement_target(case, original)
         if not any(row.slot_id == occurrence['slot_id'] and str(row.slot_date or row.slot.date) == occurrence['date']
             and datetime.fromisoformat(occurrence_time_facts(row)['start_at']) <= datetime.fromisoformat(occurrence['start_at'])
             and datetime.fromisoformat(occurrence_time_facts(row)['end_at']) >= datetime.fromisoformat(occurrence['end_at'])

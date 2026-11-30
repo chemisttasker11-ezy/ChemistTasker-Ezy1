@@ -47,6 +47,7 @@ def _work_dates(offers):
 
 def _replacement_credits(shift, offers):
     from shifts.cancellation_models import CancellationOccurrence
+    from billing.cancellation_eligibility import credit_matches_replacement
     wanted = {(row['slot'].pk, row['date']) for offer in offers for row in booking_occurrences(offer)}
     if not wanted:
         return [], wanted
@@ -58,7 +59,7 @@ def _replacement_credits(shift, offers):
             case__platform_remedy__in=('refund_pending', 'refund_submitted', 'refund_confirmed',
                                       'refund_review', 'repost_review', 'pills_returned', 'pills_review', 'repost_pills'),
         ).values('original_assignment_id'))
-        if (credit.slot_id, credit.work_date) in wanted
+        if (credit.slot_id, credit.work_date) in wanted and credit_matches_replacement(credit, offers)
     ]
     return credits, wanted
 

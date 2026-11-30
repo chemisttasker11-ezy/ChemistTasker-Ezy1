@@ -250,7 +250,7 @@ def _user_can_travel_to_shift(pref_row, shift):
     distance = haversine_km(float(user_lat), float(user_lon), float(pharm_lat), float(pharm_lon))
     return distance <= float(radius_km)
 
-def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_only=False):
+def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_only=False, occurrence_ids=None):
     """Return open shifts that genuinely fit this worker's declared availability and travel preferences.
 
     This reuses the same availability/location rules used by new-shift notifications so dashboard recommendations
@@ -272,7 +272,6 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
     if not pref_row:
         return []
 
-    today = timezone.localdate()
     matches = []
     candidates = (
         shifts_qs.select_related("pharmacy")
@@ -291,7 +290,10 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
         slot_entries = [
             entry
             for entry in entries
-            if entry.get("date") and entry["date"] >= today
+            # open_posted_occurrences already compares the actual future
+            # instant in the pharmacy timezone. The app's date may differ.
+            if entry.get("date")
+            and (occurrence_ids is None or f"{entry['slot'].pk}:{entry['date']}" in occurrence_ids)
         ]
         if not slot_entries:
             continue
@@ -465,10 +467,6 @@ def announce_availability_matches(shift):
     if not slot_entries:
         return
 
-    today = timezone.localdate()
-    slot_entries = [entry for entry in slot_entries if entry.get("date") and entry["date"] >= today]
-    if not slot_entries:
-        return
     slot_entries = sorted(
         slot_entries,
         key=lambda entry: (entry.get("date") or date.max, entry.get("start_time") or time.min),

@@ -22,22 +22,7 @@ from shifts.cancellation_models import BookingCancellation
 from shifts.models import Shift, ShiftSlotAssignment, SuspensionRepostCredit
 
 
-def _complete_cancelled_payment(case):
-    occurrences = list(case.occurrences.all())
-    ids = {row.original_assignment_id for row in occurrences}
-    offers = {row.snapshot.get('source_offer_id') for row in occurrences}
-    attempts = list(FulfillmentCheckout.objects.filter(original_shift_id=case.snapshot['shift_id'],
-                    state=FulfillmentCheckout.State.COMPLETE, payment__isnull=False).select_related('payment'))
-    matches = [attempt for attempt in attempts if set(attempt.offer_ids) & offers]
-    if len(matches) != 1:
-        return None
-    attempt = matches[0]
-    booked_ids = set(ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids).values_list('pk', flat=True))
-    if not booked_ids or booked_ids != ids:
-        return None
-    if attempt.payment.status not in ('paid', 'refunded') or attempt.payment.refunded_amount_aud not in (0, attempt.payment.amount_aud):
-        return None
-    return attempt.payment
+from billing.cancellation_eligibility import complete_cancelled_payment as _complete_cancelled_payment, unreversed_remaining_payment
 
 
 def request_platform_remedy(case, *, actor, remedy):
@@ -66,8 +51,17 @@ def request_platform_remedy(case, *, actor, remedy):
             return case.platform_remedy
         raise ValidationError({'remedy': 'A remedy has already been requested. Ask support before changing it.'})
     if remedy == 'repost':
+        from shifts.cancellation_replacements import replacement_mapping, replacement_target
+        mapping = replacement_mapping(case)
+        if mapping and not unreversed_remaining_payment(case):
+            case.platform_remedy = 'repost_review'
+            case.state = 'disputed'
+            due = timezone.now() + timedelta(days=5)
+            case.support_due_at = min(case.support_due_at, due) if case.support_due_at else due
+            case.save(update_fields=['platform_remedy', 'state', 'support_due_at', 'updated_at'])
+            return case.platform_remedy
         for item in case.occurrences.all():
-            facts = item.snapshot
+            facts = replacement_target(case, item)
             SuspensionRepostCredit.objects.get_or_create(cancelled_assignment_id=item.original_assignment_id,
                 defaults={'pharmacy_id': case.pharmacy_id, 'shift_id': case.shift_id,
                           'slot_id': facts['slot_id'], 'work_date': facts['date']})
@@ -103,16 +97,21 @@ def retry_cancellation_refund(case_id):
     preliminary = BookingCancellation.objects.get(pk=case_id)
     if preliminary.shift_id:
         Shift.objects.select_for_update().get(pk=preliminary.shift_id)
+    # Provider reversal also takes Payment before Case. This matters when
+    # historical rows no longer have a live Shift to serialize both paths.
+    payment = _complete_cancelled_payment(preliminary)
+    locked_payment_id = payment.pk if payment else None
+    if payment:
+        ShiftPayment.objects.select_for_update().get(pk=payment.pk)
     case = BookingCancellation.objects.select_for_update().get(pk=case_id)
     if case.platform_remedy not in ('refund_pending', 'refund_submitted'):
         return case.platform_remedy
     if case.kind == 'no_show' and case.state != 'resolved':
         return 'awaiting_review'
     payment = _complete_cancelled_payment(case)
-    if payment is None:
+    if payment is None or payment.pk != locked_payment_id:
         case.platform_remedy = 'refund_review'
     else:
-        payment = ShiftPayment.objects.select_for_update().get(pk=payment.pk)
         if payment.status == 'refunded':
             case.platform_remedy = 'refund_confirmed'
         elif request_booking_refund(payment) != REFUND_RETRY_PENDING:
@@ -132,6 +131,7 @@ def settle_due_repost(case_id, *, now=None):
     from shifts.booking_cancellation import _action, audit_state
     from shifts.cancellation_models import CancellationOccurrence
     from shifts.cancellation_policy import cancellable_posted_assignment, occurrence_time_facts
+    from shifts.cancellation_replacements import replacement_mapping, replacement_target, replacement_slot_matches
     now = now or timezone.now()
     preliminary = BookingCancellation.objects.get(pk=case_id)
     if preliminary.shift_id:
@@ -143,12 +143,25 @@ def settle_due_repost(case_id, *, now=None):
     if any(datetime.fromisoformat(row.snapshot['end_at']) > now for row in occurrences):
         return case.platform_remedy
     before = audit_state(case)
+    mapping = replacement_mapping(case)
     completed, unresolved = 0, False
+    if mapping and (not unreversed_remaining_payment(case) or not replacement_slot_matches(mapping)):
+        unresolved = True
     for row in occurrences:
+        target = replacement_target(case, row)
         candidates = ShiftSlotAssignment.objects.filter(shift_id=case.shift_id,
-            slot_id=row.snapshot['slot_id'], slot_date=row.snapshot['date'],
+            slot_id=target['slot_id'], slot_date=target['date'],
             cover_released_at__isnull=True).exclude(pk=row.original_assignment_id).select_related('source_offer', 'slot', 'shift__pharmacy')
-        matches = [candidate for candidate in candidates if cancellable_posted_assignment(candidate)]
+        matches = [candidate for candidate in candidates if cancellable_posted_assignment(candidate)
+            and datetime.fromisoformat(occurrence_time_facts(candidate)['start_at']) <= datetime.fromisoformat(target['start_at'])
+            and datetime.fromisoformat(occurrence_time_facts(candidate)['end_at']) >= datetime.fromisoformat(target['end_at'])]
+        if mapping and matches:
+            # used_at identifies the single benefit, not every later booking
+            # on this slot. A replacement chain needs allocation review.
+            if (ShiftSlotAssignment.objects.filter(slot_id=mapping.slot_id).count() != 1
+                    or not SuspensionRepostCredit.objects.filter(
+                        cancelled_assignment_id=row.original_assignment_id, used_at__isnull=False).exists()):
+                unresolved = True
         if any(CancellationOccurrence.objects.filter(original_assignment_id=candidate.pk, active=True,
                 case__cancelled_at__isnull=True).exists() for candidate in matches):
             unresolved = True

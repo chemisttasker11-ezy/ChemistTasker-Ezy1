@@ -117,3 +117,34 @@ class CancellationAction(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValidationError('Cancellation action history is permanent.')
+
+
+class CancellationReplacementOccurrence(models.Model):
+    """One immutable remaining window, separate from the original accepted work.
+
+    Neither a retry nor another manager can create a competing window. The
+    protected source and destination prevent removal of this financial link.
+    """
+    case = models.OneToOneField(BookingCancellation, on_delete=models.PROTECT,
+                               related_name='replacement_occurrence')
+    original_occurrence = models.OneToOneField(CancellationOccurrence, on_delete=models.PROTECT,
+                                              related_name='replacement')
+    slot = models.OneToOneField('client_profile.ShiftSlot', on_delete=models.PROTECT,
+                               related_name='cancellation_replacement')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    original_actor_id = models.PositiveBigIntegerField()
+    request_key = models.UUIDField()
+    snapshot = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    objects = CancellationActionQuerySet.as_manager()
+
+    class Meta:
+        app_label = 'shifts'
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('The prepared replacement window cannot be rewritten.')
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError('The prepared replacement window is permanent.')

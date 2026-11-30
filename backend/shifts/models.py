@@ -1023,4 +1023,5 @@ class SuspensionRepostCredit(models.Model):
 
 # New cancellation records belong to the installed shifts app. Existing models
 # retain their historic client_profile identity and database tables.
-from shifts.cancellation_models import BookingCancellation, CancellationAction, CancellationOccurrence  # noqa: E402,F401
+from shifts.cancellation_models import (BookingCancellation, CancellationAction, CancellationOccurrence,
+                                      CancellationReplacementOccurrence)  # noqa: E402,F401

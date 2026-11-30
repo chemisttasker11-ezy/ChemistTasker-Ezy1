@@ -1,5 +1,6 @@
 """Durable cancellation support reminders and explicitly requested match alerts."""
 import hashlib
+import json
 from datetime import datetime, timedelta, timezone as utc
 from uuid import NAMESPACE_URL, uuid5
 
@@ -114,23 +115,40 @@ def emit_pending_worker_request_notices(*, now=None):
     return count
 
 
+def replacement_match_scope(case):
+    from shifts.cancellation_replacements import replacement_projection, replacement_target
+    prepared = replacement_projection(case)
+    suffix = ':' + hashlib.sha256(json.dumps(prepared, sort_keys=True).encode()).hexdigest()[:16] if prepared else ''
+    return f'cancellation-match:{case.pk}{suffix}', {
+        f"{target['slot_id']}:{target['date']}" for row in case.occurrences.all()
+        for target in [replacement_target(case, row)]}
+
+
 def authorize_match_alert(event):
     from shifts.announcements import find_availability_matched_shifts
     from shifts.emails import build_shift_email_context
     from shifts.events import local_path
     try:
-        prefix, case_id = event.event_key.split(':')
+        prefix, case_id, *_ = event.event_key.split(':')
         if prefix != 'cancellation-match':
             return False
         case = BookingCancellation.objects.select_related('shift').filter(pk=case_id,
-            platform_remedy__in=('repost_credit', 'repost_pills', 'no_show_repost')).first()
+            platform_remedy__in=('repost_credit', 'repost_pills', 'no_show_repost', 'repost_review')).first()
     except (ValueError, TypeError, ModelValidationError):
         return False
     if (not case or not case.shift_id or not event.user.is_active or event.user_id == case.worker_id
             or case.shift.visibility != 'PLATFORM' or case.shift.public_hidden_at is not None):
         return False
+    key, occurrences = replacement_match_scope(case)
+    if event.event_key != key:
+        return False
+    if case.platform_remedy == 'repost_review':
+        from shifts.cancellation_replacements import replacement_mapping, replacement_slot_matches
+        mapping = replacement_mapping(case)
+        if not mapping or not replacement_slot_matches(mapping) or mapping.slot.unpublished_at is not None:
+            return False
     return bool(find_availability_matched_shifts(event.user, Shift.objects.filter(pk=case.shift_id),
-                limit=1, notification_only=True)) and event.action_url == local_path(
+                limit=1, notification_only=True, occurrence_ids=occurrences)) and event.action_url == local_path(
                 build_shift_email_context(case.shift, user=event.user)['shift_link'])
 
 
@@ -144,9 +162,11 @@ def emit_replacement_matches(case):
     ids = UserAvailability.objects.filter(notify_new_shifts=True, user__is_active=True).exclude(
         user_id__in=[case.worker_id, case.shift.created_by_id]).values_list('user_id', flat=True).distinct()
     count = 0
+    key, occurrences = replacement_match_scope(case)
     for worker in get_user_model().objects.filter(pk__in=ids).iterator():
-        if find_availability_matched_shifts(worker, Shift.objects.filter(pk=case.shift_id), limit=1, notification_only=True):
-            emit_alert(event_key=f'cancellation-match:{case.pk}', kind='urgent_replacement_match', recipient_ids=[worker.pk],
+        if find_availability_matched_shifts(worker, Shift.objects.filter(pk=case.shift_id), limit=1,
+                                           notification_only=True, occurrence_ids=occurrences):
+            emit_alert(event_key=key, kind='urgent_replacement_match', recipient_ids=[worker.pk],
                        action_url=local_path(build_shift_email_context(case.shift, user=worker)['shift_link']))
             count += 1
     return count
