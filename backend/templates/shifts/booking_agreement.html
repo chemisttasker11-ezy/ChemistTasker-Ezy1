@@ -47,7 +47,7 @@
     {% for row in snapshot.occurrences %}<tr>
       <td>{{ row.date }}</td><td>{{ row.start_time }}<br>to {{ row.end_time }}</td>
       <td>{% if row.agreed_rate %}${{ row.agreed_rate }}{% else %}Refer to accepted employment terms{% endif %}{% if row.award_review_required %}<br>Payroll review required{% endif %}</td>
-      <td>{% if row.break_minutes != None %}{{ row.break_minutes }} minutes{% else %}Not separately recorded{% endif %}{% if row.notes %}<br>{{ row.notes }}{% endif %}</td>
+      <td>{% if row.unpaid_break_minutes != None %}{{ row.unpaid_break_minutes }} unpaid minutes{% elif row.break_minutes != None %}{{ row.break_minutes }} unpaid minutes{% else %}Not separately recorded{% endif %}{% if row.notes %}<br>{{ row.notes }}{% endif %}</td>
     </tr>{% if row.award_review_reason %}<tr><td colspan="4">{{ row.award_review_reason }}</td></tr>{% endif %}{% endfor %}
   </tbody></table>
   {% if snapshot.amendments %}

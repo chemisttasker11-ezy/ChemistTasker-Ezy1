@@ -370,6 +370,9 @@ def offer_occurrence_terms(shift, offer=None):
             "date": str(offer.offered_slot_date or offer.slot.date),
             "start_time": str(offer.offered_start_time or offer.slot.start_time),
             "end_time": str(offer.offered_end_time or offer.slot.end_time),
+            # The scalar is unpaid minutes only; paid scheduled breaks must
+            # never reduce the base agreed pay or be reconstructed later.
+            "unpaid_break_minutes": int(offer.slot.planned_break_minutes or 0),
             "agreed_rate": str(
                 offer.offered_rate
                 if offer.offered_rate is not None
@@ -391,6 +394,7 @@ def offer_occurrence_terms(shift, offer=None):
         "date": str(row['date']),
         "start_time": str(row['start_time']),
         "end_time": str(row['end_time']),
+        "unpaid_break_minutes": int(row['slot'].planned_break_minutes or 0),
         "agreed_rate": _money(row['slot'].rate if row['slot'].rate is not None else shift.fixed_rate),
     } for row in rows]
 

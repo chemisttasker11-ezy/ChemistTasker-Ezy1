@@ -96,7 +96,10 @@ def occurrence_financial_facts(assignment, now, *, fee_applies=True):
         raise ValidationError({'detail': 'The agreed rate needs support review before cancellation can be priced.'})
     # Accepted break minutes are the only deduction. Never invent a break from a
     # current roster template after a booking has been confirmed.
-    break_minutes = amendments.get('unpaid_break_minutes', occurrence.get('unpaid_break_minutes', 0))
+    # Accepted amendments use break_minutes. Explicit zero overrides the
+    # original break; old snapshots without a break keep their recorded basis.
+    break_minutes = amendments.get('break_minutes',
+        amendments.get('unpaid_break_minutes', occurrence.get('unpaid_break_minutes', 0)))
     try:
         break_seconds = Decimal(str(break_minutes)) * 60
         seconds = Decimal(str((end_at.replace(tzinfo=None) - start_at.replace(tzinfo=None)).total_seconds()))
