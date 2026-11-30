@@ -327,6 +327,7 @@ class OfferRequirementTests(RequirementFixture, TestCase):
             deliver_alert_email(current.pk)
         smtp.assert_called_once()
         self.assertIn('professional indemnity', smtp.call_args.args[1])
+        self.assertIn(f'/dashboard/offer-requirements/{self.offer.pk}', smtp.call_args.args[1])
         AlertPreference.objects.create(user=self.worker, category='offers', app_enabled=False, email_enabled=False)
         self.assertEqual(self.request([ID], version=2).status_code, 201)
         event = self.notice()
