@@ -342,7 +342,7 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
         super().setUp()
         self.publish()
 
-    def assert_revocation_serializes_with_claim(self, revoke, expected_status, *, pharmacy_write=False, booking_scope=False):
+    def assert_revocation_serializes_with_claim(self, revoke, expected_status, *, booking_scope=False):
         """Pause after actual authorization of a received-invoice mutation.
 
         A worker cannot issue a monetary penalty. These races therefore use the
@@ -350,7 +350,6 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
         """
         from shifts import booking_cancellation
         from users.models import User
-        from organizations.models import Pharmacy
         from shifts.models import Shift
         checked, finish_policy, attempted = Event(), Event(), Event()
         original = booking_cancellation.cancellation_invoice_policy
@@ -364,9 +363,8 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
         def invoke(action, *, observe=False):
             close_old_connections()
             def gate(execute, sql, params, many, context):
-                if (pharmacy_write and f'UPDATE "{Pharmacy._meta.db_table}"' in sql) or (
-                        booking_scope and f'FROM "{Shift._meta.db_table}"' in sql and 'FOR UPDATE' in sql) or (
-                        not pharmacy_write and not booking_scope
+                if (booking_scope and f'FROM "{Shift._meta.db_table}"' in sql and 'FOR UPDATE' in sql) or (
+                        not booking_scope
                         and f'FROM "{User._meta.db_table}"' in sql and 'FOR NO KEY UPDATE' in sql):
                     attempted.set()
                 return execute(sql, params, many, context)
@@ -465,8 +463,10 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
         from organizations.models import PharmacyClaim
         actor, organization, _member, _other = self.organization_authority()
         claim = PharmacyClaim.objects.create(pharmacy=self.pharmacy, organization=organization, requested_by=actor)
+        # Claim decisions now acquire the booking scope before the pharmacy
+        # mutation, so the held financial action blocks at this earlier lock.
         self.assert_revocation_serializes_with_claim(lambda: client_for(self.owner).patch(
-            f'/api/v1/pharmacy-claims/{claim.pk}/', {'status': 'REJECTED'}, format='json'), 200, pharmacy_write=True)
+            f'/api/v1/pharmacy-claims/{claim.pk}/', {'status': 'REJECTED'}, format='json'), 200, booking_scope=True)
 
     def test_pharmacy_claim_transfer_waits_until_the_authorized_financial_action_commits(self):
         from organizations.models import Organization, PharmacyClaim
@@ -474,7 +474,7 @@ class CancellationAuthorityMutationTests(CancellationInvoiceFixture, Transaction
         destination = Organization.objects.create(name='New pharmacy organization', slug=f'new-{uuid4().hex}')
         claim = PharmacyClaim.objects.create(pharmacy=self.pharmacy, organization=destination, requested_by=actor)
         self.assert_revocation_serializes_with_claim(lambda: client_for(self.owner).patch(
-            f'/api/v1/pharmacy-claims/{claim.pk}/', {'status': 'ACCEPTED'}, format='json'), 200, pharmacy_write=True)
+            f'/api/v1/pharmacy-claims/{claim.pk}/', {'status': 'ACCEPTED'}, format='json'), 200, booking_scope=True)
 
     def test_recipient_action_rechecks_manager_authority_after_waiting_for_invoice_lock(self):
         entered = Event()
