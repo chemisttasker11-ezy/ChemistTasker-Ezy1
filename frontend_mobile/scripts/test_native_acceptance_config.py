@@ -177,20 +177,29 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
             self.assertIn(f'- assertVisible: {assertion}', invoice)
 
 
-    def test_ios_waits_for_and_dismisses_password_prompts_after_sign_in(self):
+    def test_ios_settles_device_authentication_enrollment_before_workspace(self):
+        """The passcode-capable iOS fixture settles app enrollment before workspace input."""
         workflow = WORKFLOW.read_text(encoding="utf-8")
         ios = workflow.split("\n  ios-native:\n", 1)[1]
+        title = re.escape("^Use device authentication for this account[?]$")
         self.assertRegex(
             ios,
             r'- tapOn: "Welcome back"\s*\n\s*- tapOn: "Sign in"\s*\n'
             r'\s*- extendedWaitUntil:\s*\n'
-            r'\s*visible: "Switch workspace\. Current: Pharmacist\|Not Now\|Not now"\s*\n'
+            rf'\s*visible: "{title}"\s*\n'
             r'\s*timeout: 30000\s*\n'
-            r'\s*- tapOn:\s*\n\s*text: "Not Now"\s*\n\s*optional: true\s*\n'
-            r'\s*- tapOn:\s*\n\s*text: "Not now"\s*\n\s*optional: true\s*\n'
+            r'\s*- tapOn: "\^Not now\$"\s*\n'
             r'\s*- extendedWaitUntil:\s*\n'
-            r'\s*visible: "Switch workspace\. Current: Pharmacist"\s*\n\s*timeout: 30000',
+            rf'\s*notVisible: "{title}"\s*\n'
+            r'\s*timeout: 30000\s*\n'
+            r'\s*- extendedWaitUntil:\s*\n'
+            r'\s*visible: "Switch workspace\. Current: Pharmacist"\s*\n\s*timeout: 30000\s*\n'
+            r'\s*- tapOn: "Switch workspace\. Current: Pharmacist"',
         )
+        # Guest AutoFillPasswords=0 is checked before the build. The app alert is
+        # a separate choice and must not be bypassed by a background header.
+        self.assertNotIn('Switch workspace. Current: Pharmacist|Not Now|Not now', ios)
+        self.assertNotIn('text: "Not Now"', ios)
 
     def test_both_native_flows_open_the_real_admin_persona_picker(self):
         """After signing in as a pharmacist, admin is a persona option, not the landing screen."""

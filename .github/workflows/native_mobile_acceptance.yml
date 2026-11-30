@@ -985,14 +985,12 @@ jobs:
           - tapOn: "Welcome back"
           - tapOn: "Sign in"
           - extendedWaitUntil:
-              visible: "Switch workspace. Current: Pharmacist|Not Now|Not now"
+              visible: "^Use device authentication for this account[?]$"
               timeout: 30000
-          - tapOn:
-              text: "Not Now"
-              optional: true
-          - tapOn:
-              text: "Not now"
-              optional: true
+          - tapOn: "^Not now$"
+          - extendedWaitUntil:
+              notVisible: "^Use device authentication for this account[?]$"
+              timeout: 30000
           - extendedWaitUntil:
               visible: "Switch workspace. Current: Pharmacist"
               timeout: 30000
