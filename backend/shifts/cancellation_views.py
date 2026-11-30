@@ -30,6 +30,7 @@ def case_projection(case, actor):
                  if tier in levels and levels.index(tier) > levels.index(case.shift.visibility)] \
         if pharmacy_actor and case.pharmacy_id and case.shift_id else []
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
+    pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
             'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
             'worker_name': (case.worker.get_full_name().strip() or 'Booked worker') if case.worker_id else 'Former worker',
@@ -56,6 +57,9 @@ def case_projection(case, actor):
             'can_appeal': case.state != 'awaiting_agreement' and case.appeal_until is not None and now <= case.appeal_until,
             'can_release_no_show': pharmacy_actor and case.kind == 'no_show' and case.cancelled_at is None
                                    and case.state in ('response_due', 'disputed'),
+            'can_review_worker_request': pending_worker_request and pharmacy_actor and actor.pk != case.worker_id,
+            'can_withdraw_worker_request': pending_worker_request and actor.pk == case.worker_id,
+            'approval_requires_attestation': pending_worker_request and service.worker_request_requires_attestation(case, now=now),
             'can_request_remedy': remedy_eligible and case.platform_remedy in ('choice_required', 'pills_returned', 'no_show_pending'),
             'available_remedies': (['refund', 'repost'] if case.platform_remedy == 'choice_required' else
                                   ['repost'] if case.platform_remedy in ('pills_returned', 'no_show_pending') else []) if remedy_eligible else [],
@@ -160,7 +164,8 @@ class CancellationCreateView(PrivateCancellationView):
 
 class CaseActionInput(serializers.Serializer):
     action = serializers.ChoiceField(choices=['agree', 'decline', 'response', 'dispute', 'appeal', 'refund', 'repost', 'invoice', 'release_no_show',
-                                             'waive_replacement', 'decline_replacement'])
+                                             'waive_replacement', 'decline_replacement',
+                                             'approve_worker', 'decline_worker', 'withdraw_worker'])
     request_key = serializers.UUIDField()
     message = serializers.CharField(max_length=4000, required=False, default='', allow_blank=True)
     evidence = serializers.CharField(max_length=12000, required=False, default='', allow_blank=True)
@@ -184,6 +189,11 @@ class CancellationCaseView(PrivateCancellationView):
         if action in ('agree', 'decline'):
             case = service.respond_to_mutual(request.user, case_id=case_id, agree=action == 'agree',
                                              request_key=values['request_key'])
+        elif action in ('approve_worker', 'decline_worker', 'withdraw_worker'):
+            if values['evidence']:
+                raise serializers.ValidationError({'evidence': 'Private proof is submitted only with a dispute or appeal.'})
+            case = service.review_worker_cancellation(request.user, case_id=case_id, decision=action.removesuffix('_worker'),
+                message=values['message'], request_key=values['request_key'], attested=values['attested'])
         elif action == 'release_no_show':
             case = service.release_no_show_for_cover(request.user, case_id=case_id,
                 request_key=values['request_key'], attested=values['attested'])

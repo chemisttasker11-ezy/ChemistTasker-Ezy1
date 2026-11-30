@@ -13,7 +13,8 @@ from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment, ShiftOffer
 from shifts.cancellation_models import BookingCancellation, CancellationAction
 from shifts.cancellation_policy import fee_percent
 from shifts.booking_cancellation import (cancellation_preview, request_cancellation, respond_to_mutual,
-    submit_case_response, resolve_cancellation_case, choose_platform_remedy, account_booking_obligations)
+    submit_case_response, resolve_cancellation_case, choose_platform_remedy, account_booking_obligations,
+    review_worker_cancellation)
 from ratings.reliability import reliability_summary, calendar_months
 
 
@@ -44,12 +45,19 @@ class CancellationFixture:
             user=self.worker, source_offer=offer, unit_rate='60.00', engagement_kind='INDEPENDENT_CONTRACTOR',
             settlement_channel='INVOICE', engagement_terms_snapshot=terms, engagement_terms_accepted_at=self.now)
 
-    def cancel(self, actor=None, assignment=None, kind='cancel', now=None, key=None):
+    def cancel(self, actor=None, assignment=None, kind='cancel', now=None, key=None, approve=True):
         actor, assignment, now = actor or self.worker, assignment or self.assignment, now or self.now
         preview = cancellation_preview(actor, shift_id=self.shift.pk, assignment_ids=[assignment.pk], kind=kind, now=now)
-        return request_cancellation(actor, shift_id=self.shift.pk, assignment_ids=[assignment.pk],
+        case = request_cancellation(actor, shift_id=self.shift.pk, assignment_ids=[assignment.pk],
             preview_token=preview['preview_token'], reason='Unable to attend', kind=kind,
             request_key=key or uuid4(), now=now)
+        # Tests of completed cancellation consequences explicitly take both
+        # canonical steps. Pending-request tests pass approve=False or use HTTP.
+        if approve and case.state == 'awaiting_approval':
+            case = review_worker_cancellation(self.owner, case_id=case.pk, decision='approve',
+                message='Synthetic manager approves release of the unperformed work', attested=True,
+                request_key=uuid4(), now=now)
+        return case
 
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
@@ -78,10 +86,12 @@ class CancellationTests(CancellationFixture, TestCase):
         self.assertEqual(case.snapshot['pharmacy_owner_user_id'], self.owner.pk)
         self.assertEqual(case.incident_state, 'pending')
         self.assertEqual(case.snapshot['super_amount'], '0.00')
-        self.assertEqual(case.actions.get().before, {'state': 'confirmed'})
-        self.assertEqual(case.actions.get().after['incident_state'], 'pending')
+        self.assertEqual(case.actions.get(kind='requested').before, {'state': 'confirmed'})
+        approved = case.actions.get(kind='worker_request_approved')
+        self.assertEqual(approved.before['state'], 'awaiting_approval')
+        self.assertEqual(approved.after['incident_state'], 'pending')
         with self.assertRaisesMessage(Exception, 'cannot be rewritten'):
-            action = case.actions.get()
+            action = approved
             action.summary = 'rewrite'
             action.save()
         self.assertEqual(account_booking_obligations(self.worker), [])
@@ -359,6 +369,8 @@ class CancellationTests(CancellationFixture, TestCase):
             reason='Dates no longer available', preview_token=preview['preview_token'], now=self.now)
         self.assertTrue(case.public_origin)
         self.assertEqual(case.incident_state, 'none')
+        case = review_worker_cancellation(self.owner, case_id=case.pk, decision='approve', message='Approved',
+            request_key=uuid4(), now=self.now)
         case = resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold', summary='Reviewed',
                                          request_key=uuid4(), now=self.now)
         self.assertEqual(case.incident_state, 'none')

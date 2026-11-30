@@ -7,7 +7,7 @@ live. No charge, invoice, bank or provider operation happens in this service.
 """
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as utc
 from decimal import Decimal
 from uuid import UUID
 
@@ -118,6 +118,12 @@ def _qualifying_late_public_occurrence(case):
                for row in case.snapshot['occurrences'])
 
 
+def worker_request_requires_attestation(case, *, now=None):
+    """Approval after any selected start explicitly concerns unperformed work."""
+    now = now or timezone.now()
+    return any(datetime.fromisoformat(row['start_at']) <= now for row in case.snapshot['occurrences'])
+
+
 def _assignments(shift, ids, *, lock=False):
     qs = ShiftSlotAssignment.objects.filter(shift=shift, pk__in=ids).select_related('slot', 'shift__pharmacy', 'source_offer')
     if lock:
@@ -148,6 +154,12 @@ def _preview(actor, shift, rows, *, party=None, kind='cancel', now=None):
                 'worker_id': rows[0].user_id, 'party': acting_party, 'kind': kind, 'occurrences': facts,
                 'fee_amount': str(sum((Decimal(row['fee_amount']) for row in facts), Decimal('0.00'))),
                 'super_amount': '0.00', 'fee_recipient': 'worker' if fee_applies else 'none'}
+    approval_required = acting_party == 'worker' and kind == 'cancel'
+    snapshot['manager_approval_required'] = approval_required
+    if approval_required:
+        # GM15-05: exactly seven elapsed days still has the normal notice.
+        notice = min(datetime.fromisoformat(row['start_at']).astimezone(utc.utc) for row in facts) - now.astimezone(utc.utc)
+        snapshot['approval_mode'] = 'standard' if notice >= timedelta(days=7) else 'urgent'
     # A changed acceptance/version must be reviewed even if price and times match.
     token = _hash({'actor': actor.pk, 'preview': snapshot,
                    'terms': [row.engagement_terms_snapshot for row in rows]})
@@ -163,10 +175,12 @@ def cancellation_preview(actor, *, shift_id, assignment_ids, party=None, kind='c
 
 def audit_state(case):
     """Minimal permanent decision history, excluding reasons and private proof."""
-    return {field: str(getattr(case, field)) if getattr(case, field) is not None else None
+    return {**{field: str(getattr(case, field)) if getattr(case, field) is not None else None
             for field in ('state', 'fee_amount', 'fee_state', 'incident_state', 'platform_remedy',
                           'invoice_id', 'replacement_worker_id', 'cancelled_at', 'response_due_at',
-                          'appeal_until', 'support_due_at', 'resolved_at')}
+                          'appeal_until', 'support_due_at', 'resolved_at')},
+            **{field: case.snapshot[field] for field in ('requested_at', 'approval_mode', 'manager_approved_at',
+                'manager_approval_attested', 'request_escalated_at', 'request_start_reached_at') if field in case.snapshot}}
 
 
 def _action(case, actor, kind, summary, *, key=None, evidence='', before=None):
@@ -260,23 +274,29 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
             datetime.fromisoformat(row['start_at']) > now for row in preview['occurrences'])):
         raise ValidationError({'kind': 'The pharmacy may report a no-show only after the booked start.'})
     preview.pop('preview_token')
+    # Capture only after validating the preview. A clock timestamp must never
+    # make a reviewed preview change every second or be supplied by the client.
+    preview['requested_at'] = now.isoformat()
     preview['pharmacy_owner_user_id'] = getattr(getattr(shift.pharmacy, 'owner', None), 'user_id', None)
     case = BookingCancellation.objects.create(
         shift=shift, pharmacy=shift.pharmacy, worker_id=rows[0].user_id,
         requested_by=actor, original_actor_id=actor.pk, request_key=key, request_fingerprint=fingerprint,
         initiator=acting_party, kind=kind, reason=reason, snapshot=preview, fee_amount=Decimal(preview['fee_amount']),
         public_origin=any(cancellation_services().qualifies_public_reliability(row.engagement_terms_snapshot) for row in rows),
-        state='awaiting_agreement' if kind == 'mutual' else 'response_due' if kind == 'no_show' else 'cancelled',
+        state='awaiting_agreement' if kind == 'mutual' else 'response_due' if kind == 'no_show'
+              else 'awaiting_approval' if preview['manager_approval_required'] else 'cancelled',
         response_due_at=now + timedelta(hours=48) if kind == 'no_show' else None,
         support_due_at=now + timedelta(days=5) if kind == 'no_show' else None,
     )
     CancellationOccurrence.objects.bulk_create([CancellationOccurrence(
         case=case, assignment=row, original_assignment_id=row.pk, snapshot=facts,
     ) for row, facts in zip(rows, preview['occurrences'])])
-    if kind == 'cancel':
+    if kind == 'cancel' and not preview['manager_approval_required']:
         _release(case, rows, now=now)
     _action(case, actor, 'requested', 'A no-show was reported. The worker has 48 hours to respond.'
             if kind == 'no_show' else 'A mutual cancellation was proposed.' if kind == 'mutual'
+            else f'A worker cancellation request was recorded for {preview["approval_mode"]} manager review. The booking remains confirmed until pharmacy approval.'
+            if preview['manager_approval_required']
             else 'The confirmed booking was cancelled.', key=key, before={'state': 'confirmed'})
     return case
 
@@ -347,6 +367,69 @@ def _repeat_action(case, actor, key, kind, text, evidence=''):
     if action and (action.kind != kind or action.summary != text or action.private_evidence != evidence):
         raise ValidationError({'request_key': 'This action key was already used for another response.'})
     return action
+
+
+@transaction.atomic
+def review_worker_cancellation(actor, *, case_id, decision, message, request_key, attested=False, now=None):
+    """R04D/D04: a request never releases confirmed work on a deadline.
+
+    GM15-07 preserves the earlier request if the manager answers after start.
+    Approval then requires explicit absence attestation, not clock-in inference.
+    It remains a cancellation subject to the existing review/appeal contract.
+    """
+    now = now or timezone.now()
+    message = str(message or '').strip()
+    if decision not in ('approve', 'decline', 'withdraw') or not message or len(message) > 4000 or type(attested) is not bool:
+        raise ValidationError({'message': 'Choose a valid decision and give a shareable reason of 1–4000 characters.'})
+    if attested and decision != 'approve':
+        raise ValidationError({'attested': 'The unperformed-work attestation applies only to approval.'})
+    case = lock_cancellation_case(case_id, actor)
+    actor = type(actor).objects.get(pk=actor.pk)
+    if not case_access(actor, case):
+        raise NotFound()
+    if decision == 'withdraw':
+        if actor.pk != case.worker_id:
+            raise PermissionDenied('Only the booked worker may withdraw their undecided request.')
+    else:
+        if actor.pk == case.worker_id or not case.shift_id:
+            raise PermissionDenied('A pharmacy manager other than the booked worker must decide.')
+        actor_party(actor, case.shift, case.worker_id, party='pharmacy')
+    action_kind = {'approve': 'worker_request_approved', 'decline': 'worker_request_declined',
+                   'withdraw': 'worker_request_withdrawn'}[decision]
+    summary = {'approve': 'The pharmacy approved the worker cancellation request.',
+               'decline': 'The pharmacy declined the worker cancellation request. The booking remains confirmed.',
+               'withdraw': 'The worker withdrew the cancellation request. The booking remains confirmed.'}[decision]
+    if attested:
+        summary += ' The manager confirmed that the selected work has not been performed.'
+    summary += f' Reason: {message}'
+    if _repeat_action(case, actor, request_key, action_kind, summary):
+        return case
+    if case.kind != 'cancel' or case.initiator != 'worker' or case.state != 'awaiting_approval' or case.cancelled_at:
+        raise ValidationError({'detail': 'This case is no longer awaiting a worker-request decision.'})
+    before = audit_state(case)
+    if decision == 'approve':
+        if worker_request_requires_attestation(case, now=now) and not attested:
+            raise ValidationError({'attested': 'Confirm that the worker has not performed the selected work being released.'})
+        rows = _assignments(case.shift, list(case.occurrences.values_list('original_assignment_id', flat=True)), lock=True)
+        facts_by_id = {row['assignment_id']: row for row in case.snapshot['occurrences']}
+        for row in rows:
+            facts = facts_by_id[row.pk]
+            accepted_at = row.engagement_terms_accepted_at.isoformat() if row.engagement_terms_accepted_at else None
+            if (row.cover_released_at or row.user_id != case.worker_id or not cancellable_posted_assignment(row)
+                    or row.source_offer_id != facts.get('source_offer_id')
+                    or accepted_at != facts.get('terms_accepted_at')
+                    or _hash(row.engagement_terms_snapshot) != facts['terms_fingerprint']):
+                raise ValidationError({'detail': 'The booked work changed. Decline this request and review the current booking.'})
+        case.snapshot['manager_approved_at'] = now.isoformat()
+        case.snapshot['manager_approval_attested'] = attested
+        _release(case, rows, now=now)
+    else:
+        case.state = 'withdrawn' if decision == 'withdraw' else 'declined'
+        case.support_due_at = None
+        case.occurrences.update(active=False)
+        case.save(update_fields=['state', 'support_due_at', 'updated_at'])
+    _action(case, actor, action_kind, summary, key=request_key, before=before)
+    return case
 
 
 @transaction.atomic
@@ -428,8 +511,8 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
     action_kind = f'resolution_{outcome}'
     if _repeat_action(case, actor, request_key, action_kind, summary):
         return case
-    if case.state in ('awaiting_agreement', 'declined'):
-        raise ValidationError({'detail': 'An undecided mutual cancellation cannot be resolved as a unilateral cancellation.'})
+    if case.state in ('awaiting_agreement', 'awaiting_approval', 'declined', 'withdrawn'):
+        raise ValidationError({'detail': 'An undecided or closed request cannot be resolved as a unilateral cancellation.'})
     if case.kind == 'no_show' and outcome != 'reject_no_show' and now < case.response_due_at:
         raise ValidationError({'detail': 'The worker must receive the full 48-hour no-show response window.'})
     if outcome == 'waive' and not case.actions.exclude(private_evidence='').exists():

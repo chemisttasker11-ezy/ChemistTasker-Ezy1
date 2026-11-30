@@ -1485,7 +1485,7 @@
         },
         {
           "path": "ratings/reliability.py",
-          "line": 9,
+          "line": 11,
           "import": "shifts.cancellation_models",
           "kind": "module"
         }
@@ -1563,7 +1563,7 @@
         },
         {
           "path": "shifts/cancellation_notifications.py",
-          "line": 83,
+          "line": 127,
           "import": "talent.models",
           "kind": "delayed"
         }
