@@ -11,6 +11,7 @@ from shifts.booking import lock_booking_participants
 log = logging.getLogger(__name__)
 
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework import permissions, status, viewsets
 from organizations.models import (
@@ -123,6 +124,14 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     preserve_assignment_history_on_retrieve = False
 
+    @staticmethod
+    def _refresh_authenticated_actor(request):
+        """Recheck persisted identity before admitting new work or a replay."""
+        current = get_user_model().objects.filter(pk=request.user.pk).first()
+        if current is None or not current.is_active or current.deleted_at is not None:
+            raise PermissionDenied()
+        request.user = current
+
     def _receipt(self, request, operation, payload):
         key = request.headers.get('Idempotency-Key')
         if not key:
@@ -130,9 +139,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         if len(key) > 255:
             raise ValidationError({'detail': 'Idempotency key is too long.'})
         # The unique receipt serializes retries without locking the actor before a shift or profile.
-        request.user = type(request.user).objects.get(pk=request.user.pk)
-        if not request.user.is_active:
-            raise PermissionDenied()
+        self._refresh_authenticated_actor(request)
         if operation == 'shift.counter_offer.create':
             self._check_counter_offer_membership(request.user, Shift.objects.get(pk=payload['shift_id']))
         fingerprint = request_fingerprint(payload)
@@ -433,7 +440,12 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             # Serialize admission against a pharmacy's private block decision.
             shift = Shift.objects.select_for_update().get(pk=shift.pk)
             lock_booking_participants(shift, [request.user.pk])
+            self._refresh_authenticated_actor(request)
             require_new_work_allowed(shift, request.user)
+            self._check_counter_offer_membership(request.user, shift)
+            if not _user_can_perform_shift_role(request.user, shift.role_needed):
+                raise PermissionDenied('Your current role does not cover this shift.')
+            require_public_ahpra(request.user, shift, schedule_recheck=False)
             receipt, replay = self._receipt(request, 'shift.counter_offer.create', {'shift_id': shift.pk, 'payload': request.data})
             if receipt:
                 shift = self.get_object()
