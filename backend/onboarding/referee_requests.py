@@ -81,11 +81,6 @@ def issue_request(profile, index):
     fingerprint = contact_fingerprint(profile, index)
     now = timezone.now()
     current = RefereeRequest.objects.select_for_update().filter(candidate=user, referee_index=index, state='OPEN').first()
-    if current and current.contact_fingerprint == fingerprint and current.expires_at > now:
-        return current
-    if current:
-        current.state = RefereeRequest.State.REVOKED
-        current.save(update_fields=['state'])
     # The profile API already owns its candidate User. Never wait for another
     # identity in reverse order: a concurrent erasure/completion may own it.
     try:
@@ -98,6 +93,12 @@ def issue_request(profile, index):
         raise ValidationError({'detail': 'The referee account is being updated. Try sending again.'}) from error
     if referee is not None and not current_account_can_participate(referee.pk):
         raise ValidationError({'detail': 'This referee account cannot receive a new request.'})
+    if (current and current.contact_fingerprint == fingerprint and current.expires_at > now
+            and current.referee_id == getattr(referee, 'pk', None)):
+        return current
+    if current:
+        current.state = RefereeRequest.State.REVOKED
+        current.save(update_fields=['state'])
     row = RefereeRequest.objects.create(candidate=user, referee=referee, referee_index=index,
         recipient_email=email, contact_fingerprint=fingerprint, expires_at=now + timedelta(days=14))
     transaction.on_commit(lambda row=row: _notify(row), robust=True)

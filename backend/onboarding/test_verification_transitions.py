@@ -248,7 +248,7 @@ class NewcomerTransitionTests(TestCase):
 
         user, profile, post = newcomer(age=30, referee1_name='Dr Lee', referee1_email='lee@example.test')
         from onboarding.referee_delivery import deliver_current_referee_message
-        with self.captureOnCommitCallbacks(execute=True), mock.patch('onboarding.emails.async_task') as send, mock.patch('onboarding.verification.reminders.schedule_referee_reminder'):
+        with mock.patch('onboarding.emails.async_task') as send, mock.patch('onboarding.verification.reminders.schedule_referee_reminder'), self.captureOnCommitCallbacks(execute=True):
             send_referee_emails(profile)
         with mock.patch('onboarding.referee_delivery.send_email_now') as smtp:
             deliver_current_referee_message(send.call_args.args[1])

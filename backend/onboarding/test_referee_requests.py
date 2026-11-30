@@ -103,7 +103,7 @@ class RefereeRequestTests(TestCase):
     def test_actual_signed_email_policy_blocks_replaced_or_erased_recipients(self):
         from onboarding.emails import send_referee_emails
         from onboarding.referee_delivery import deliver_current_referee_message
-        with self.captureOnCommitCallbacks(execute=True), patch('onboarding.emails.async_task') as send, patch('onboarding.verification.reminders.schedule_referee_reminder'):
+        with patch('onboarding.emails.async_task') as send, patch('onboarding.verification.reminders.schedule_referee_reminder'), self.captureOnCommitCallbacks(execute=True):
             send_referee_emails(self.profile)
         self.assertEqual(send.call_args.args, ('onboarding.tasks.deliver_referee_message', str(self.request.pk)))
         self.assertEqual(send.call_args.kwargs, {'reminder': False})
@@ -124,7 +124,7 @@ class RefereeRequestTests(TestCase):
 
     def test_decline_notifies_only_current_candidate_once(self):
         from onboarding.referee_delivery import deliver_current_referee_message
-        with self.captureOnCommitCallbacks(execute=True), patch('onboarding.tasks.deliver_referee_message.delay') as queue, patch('notifications.alerts.deliver_created_notification'), patch('onboarding.referee_requests.cancel_referee_reminder'):
+        with patch('onboarding.tasks.deliver_referee_message.delay') as queue, patch('notifications.alerts.deliver_created_notification'), patch('onboarding.referee_requests.cancel_referee_reminder'), self.captureOnCommitCallbacks(execute=True):
             first = client_for().post(self.url(reject=True), {}, format='json')
             again = client_for().post(self.url(reject=True), {}, format='json')
         self.assertEqual((first.status_code, again.status_code), (200, 200))
@@ -140,6 +140,21 @@ class RefereeRequestTests(TestCase):
         with patch('onboarding.referee_delivery.send_email_now') as smtp:
             deliver_current_referee_message(str(self.request.pk), declined=True)
         smtp.assert_not_called()
+
+    def test_resend_rechecks_existing_recipient_and_reissues_changed_binding(self):
+        from rest_framework.exceptions import ValidationError
+        self.referee.is_active = False
+        self.referee.save(update_fields=['is_active'])
+        with self.assertRaises(ValidationError):
+            issue_request(self.profile, 1)
+        self.referee.is_active = True
+        self.referee.email = 'moved-recipient@example.test'
+        self.referee.save(update_fields=['is_active', 'email'])
+        replacement = issue_request(self.profile, 1)
+        self.assertNotEqual(replacement.pk, self.request.pk)
+        self.assertIsNone(replacement.referee_id)
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.state, 'REVOKED')
 
     def test_different_nominee_after_negative_reference_receives_fresh_request(self):
         from onboarding.services.referees import apply_referees_tab
