@@ -136,3 +136,39 @@ test('current permission loss removes case contents and invalid pharmacy filters
   }
   expect(requests).toHaveLength(2);
 });
+
+test('worker cancellation records a manager request and permits reasoned withdrawal without claiming release', async ({ page }) => {
+  const requests = [];
+  const work = occurrence({ party: 'worker', parties: ['worker'], fee_percent: 0, fee_amount: '0.00', can_report_no_show: false });
+  const terms = preview({ party: 'worker', occurrences: [work], fee_amount: '0.00', fee_recipient: 'none',
+    manager_approval_required: true, approval_mode: 'urgent' });
+  const pending = record({ initiator: 'worker', state: 'awaiting_approval', fee_amount: '0.00', fee_state: 'waived',
+    snapshot: { ...terms, requested_at: '2026-12-09T11:00:00Z' }, cancelled_at: null,
+    can_dispute: false, can_review_worker_request: false, can_withdraw_worker_request: true });
+  await installApiFixture(page, roleUsers.pharmacist, async (route, { path, method }) => {
+    if (path.endsWith('/booking-cancellations/') && method === 'GET') return json(route, board({ bookings: [work] }));
+    if (path.endsWith('/shifts/501/cancellation-preview/')) return json(route, terms);
+    if (path.endsWith('/shifts/501/cancellations/')) {
+      requests.push(route.request().postDataJSON()); return json(route, pending);
+    }
+    if (path.endsWith(`/booking-cancellations/${caseId}/`)) {
+      requests.push(route.request().postDataJSON());
+      return json(route, { ...pending, state: 'withdrawn', can_withdraw_worker_request: false,
+        actions: [...pending.actions, { id: 2, kind: 'withdraw_worker', summary: 'Request withdrawn; booking retained.', before: {}, after: {}, created_at: '2026-12-09T12:00:00Z' }] });
+    }
+  });
+  await page.goto('/dashboard/booking-cancellations');
+  await page.getByRole('checkbox', { name: /Australia\/Sydney/ }).check();
+  await page.getByRole('textbox', { name: 'Reason shared with the other party and support' }).fill('Please review this request');
+  await page.getByRole('button', { name: 'Review current fee preview', exact: true }).click();
+  await expect(page.getByText(/Waiting does not automatically cancel/)).toBeVisible();
+  await page.getByRole('button', { name: 'Send reviewed cancellation request', exact: true }).click();
+  await expect(page.getByText(/Your cancellation request is recorded/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve worker cancellation', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Withdraw cancellation request', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Confirm this action', exact: true })).toBeDisabled();
+  await page.getByRole('textbox', { name: 'Message for the other party and support', exact: true }).fill('I can perform the booking');
+  await page.getByRole('button', { name: 'Confirm this action', exact: true }).click();
+  await expect(page.getByText('Request withdrawn; booking retained.', { exact: true })).toBeVisible();
+  expect(requests[1]).toMatchObject({ action: 'withdraw_worker', message: 'I can perform the booking' });
+});
