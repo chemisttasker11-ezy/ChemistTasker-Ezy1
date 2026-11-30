@@ -49,3 +49,5 @@ The 17 new tests include the real acceptance/confirmation API and outer rollback
 `workforce-clashing-migrations-01.log`: migration drift check passed. `workforce-clashing-holidays-01.log`: offline holiday reconciliation passed with existing pending declarations. `git diff --check` passed. No source rate/calendar/golden was changed, and no live provider or deployment was exercised.
 
 The initial test run found two new harness mistakes (the notification push helper name and mock lifetime around on-commit execution). Both were corrected; no production workaround or test assertion relaxation was used. Pending provider-owned intents intentionally remain until existing reconciliation confirms they can safely close.
+
+Follow-up review replaced a 404 assertion against an invalid mark-read URL with both real collection `mark-read/` routes. The current test proves both inbox lists/counts hide the revoked receipt, both read operations return `marked: 0`, and its durable `read_at` stays null. `workforce-clashing-read-01.log`: PostgreSQL 16, **1 passed**, production unchanged, source delta `4908e34294149cb0ce8aad31c55845b65a6257d1ae7bd7a4d8b6edf4bf1f42f7` on `ee7d57f7`.

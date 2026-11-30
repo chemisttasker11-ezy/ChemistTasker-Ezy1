@@ -48,3 +48,5 @@ shifts.test_pricing_contract
 `workforce-deadline-shared-02.log`, `workforce-deadline-web-types-01.log`, and `workforce-deadline-mobile-types-01.log`: shared build and full Vite/Expo type checks passed with `NODE_PATH` unset. `workforce-deadline-holidays-01.log`: offline holiday reconciliation passed with pending declarations unchanged. `git diff --check` passed.
 
 Exploratory Vite failures were incomplete fixtures (missing assignment details and a CommonJS default import), repaired in the new harness. An intermediate PostgreSQL run identified the existing race harness's second barrier wait after permission revalidation; the final unchanged-source run above passes that full suite. No production workaround or weakened assertion was used.
+
+The application-specific Vite compiler command `env -u NODE_PATH npx tsc --noEmit -p tsconfig.app.json` also passed on the resulting branch (`workforce-deadline-web-types-02.log`), explicitly checking the referenced application project.

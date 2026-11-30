@@ -235,7 +235,15 @@ class ClashingIntentContracts(ClashFixture, TestCase):
         grant.is_active = False
         grant.save(update_fields=['is_active'])
         self.assertEqual(client_for(manager).get(url).status_code, 404)
-        self.assertEqual(client_for(manager).post(f'/api/v1/alerts/{event.notification_id}/mark_read/').status_code, 404)
+        for route in ('alerts', 'notifications'):
+            listed = client_for(manager).get(f'/api/v1/{route}/')
+            self.assertEqual(listed.status_code, 200, listed.data)
+            self.assertEqual(listed.data['count'], 0)
+            marked = client_for(manager).post(f'/api/v1/{route}/mark-read/', {'ids': [event.notification_id]}, format='json')
+            self.assertEqual(marked.status_code, 200, marked.data)
+            self.assertEqual(marked.data['marked'], 0)
+        event.notification.refresh_from_db()
+        self.assertIsNone(event.notification.read_at)
         with patch('notifications.alerts.send_mail') as smtp, patch('notifications.services._broadcast') as broadcast, \
                 patch('notifications.services._send_expo_push') as push:
             deliver_alert_email(event.pk)
