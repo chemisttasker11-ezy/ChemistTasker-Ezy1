@@ -396,7 +396,7 @@ def get_effective_session_timeline(session: AttendanceSession) -> List[dict]:
     to the immutable raw events, returning both original and effective timestamps.
     """
     events = (
-        session.events.prefetch_related("corrections")
+        session.events.select_related("manager_creation_audit").prefetch_related("corrections")
         .order_by("occurred_at", "id")
     )
 
@@ -404,11 +404,15 @@ def get_effective_session_timeline(session: AttendanceSession) -> List[dict]:
     for ev in events:
         latest_corr = ev.corrections.order_by("-corrected_at", "-id").first()
         effective_time = latest_corr.corrected_timestamp if latest_corr else ev.occurred_at
+        creation_audit = getattr(ev, "manager_creation_audit", None)
 
         timeline.append({
             "event_id": ev.id,
             "event_type": ev.event_type,
             "clock_out_note": ev.clock_out_note,
+            "source": ev.source,
+            "manager_entry_reason": creation_audit.reason if creation_audit else None,
+            "manager_entry_by_id": creation_audit.created_by_id if creation_audit else None,
             "original_timestamp": ev.occurred_at,
             "effective_timestamp": effective_time,
             "is_corrected": latest_corr is not None,

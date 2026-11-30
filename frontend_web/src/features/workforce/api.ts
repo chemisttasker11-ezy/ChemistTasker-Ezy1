@@ -13,6 +13,7 @@ export const correctTimesheetPeriod = (periodId: number, reason: string) => work
 export const listTimesheets = (periodId: number, filters?: { status?: string; search?: string }) => workforce.listTimesheets(periodId, filters);
 export const fetchTimesheetDetail = (timesheetId: number) => workforce.getTimesheet(timesheetId);
 export const recalculateTimesheet = (timesheetId: number) => workforce.recalculateTimesheet(timesheetId);
+export const useRosteredTimes = workforce.useRosteredTimes;
 export const approveTimesheet = (timesheetId: number, revisionNumber: number, reason = '') => workforce.approveTimesheet(timesheetId, revisionNumber, reason);
 export const reopenTimesheet = (timesheetId: number, reason: string) => workforce.reopenTimesheet(timesheetId, reason);
 export const submitMyTimesheet = (timesheetId: number, revisionNumber: number) => workforce.submitTimesheet(timesheetId, revisionNumber);

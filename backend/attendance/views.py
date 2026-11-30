@@ -258,6 +258,11 @@ class ManagerSessionTimelineView(APIView):
     """
     permission_classes = [permissions.IsAuthenticated]
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
     def get(self, request, session_id):
         session = get_object_or_404(AttendanceSession, pk=session_id)
         if not is_authorized_attendance_manager(request.user, session.pharmacy):

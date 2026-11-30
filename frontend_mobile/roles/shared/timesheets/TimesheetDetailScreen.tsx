@@ -9,6 +9,7 @@ import { ContentState } from '@/components/ui/ContentState';
 import { useAuth } from '@/context/AuthContext';
 import { canApproveTimesheet, formatPharmacyClock, formatTimesheetMinutes, isSourceCorrectionRequired } from './timesheetDetailPolicy';
 import TimesheetAdjustTimesSheet from './TimesheetAdjustTimesSheet';
+import TimesheetRosteredRecoverySheet from './TimesheetRosteredRecoverySheet';
 
 export default function TimesheetDetailScreen({ managerMode }: { managerMode: boolean }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -35,6 +36,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<WorkforceTimesheetDay | null>(null);
+  const [recoveringDay, setRecoveringDay] = useState<WorkforceTimesheetDay | null>(null);
   const managerAllowed = Boolean(managerMode && data?.pharmacy?.id && hasCapability('MANAGE_ROSTER', data.pharmacy.id));
   const periodLocked = data?.period_status === 'LOCKED';
   const managerCanChange = managerAllowed && !periodLocked;
@@ -55,7 +57,8 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
     setMissingPunchAt('');
     setMissingPunchReason('');
     setAdjustingDay(null);
-  }, [accountKey]);
+    setRecoveringDay(null);
+  }, [accountKey, timesheetId]);
 
   const load = useCallback(async () => {
     const request = ++generation.current;
@@ -194,9 +197,16 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
                 typeof minutes === 'number' && Math.abs(minutes) > 15 ? <Text key={label} style={styles.warningText}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Text> : null)}
               {managerCanChange && data.status !== 'APPROVED' && day.session_id != null ?
                 <Button mode="outlined" disabled={busy !== ''} onPress={() => setAdjustingDay(day)}>Adjust times</Button> : null}
+              {managerCanChange && data.status !== 'APPROVED' && day.assignment_id && day.rostered_start && day.rostered_end ?
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecoveringDay(day)}>Use rostered times</Button> : null}
             </View>)}
         </Card.Content></Card>
 
+        {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
+          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
+          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
+          onSaved={(next) => { if (currentAccountRef.current !== accountKey) return; setData(next); setRecoveringDay(null); setSuccess('Rostered clock times recorded with an attendance audit. Review any remaining checks.'); }}
+        /> : null}
         {managerCanChange && data.status !== 'APPROVED' && adjustingDay?.session_id != null ?
           <TimesheetAdjustTimesSheet
             timesheetId={timesheetId} sessionId={adjustingDay.session_id}

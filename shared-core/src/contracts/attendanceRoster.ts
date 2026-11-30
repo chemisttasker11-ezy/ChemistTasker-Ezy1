@@ -70,6 +70,9 @@ export interface PendingAttendance {
 }
 
 export interface AttendanceTimelineEvent {
+  source?: string;
+  manager_entry_reason?: string | null;
+  manager_entry_by_id?: number | null;
   event_id: number;
   event_type: string;
   original_timestamp: string;

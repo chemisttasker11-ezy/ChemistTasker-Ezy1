@@ -114,5 +114,6 @@ class ClockOutNoteContracts(TestCase):
             force_authenticate(request, user=actor)
             response = ManagerSessionTimelineView.as_view()(request, session_id=self.session.pk)
             self.assertEqual(response.status_code, expected)
+            self.assertEqual(response["Cache-Control"], "private, no-store")
             if expected == 200:
                 self.assertEqual(response.data["timeline"][-1]["clock_out_note"], "Closing stock count")

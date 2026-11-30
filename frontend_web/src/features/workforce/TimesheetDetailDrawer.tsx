@@ -35,6 +35,8 @@ import { type StatusTone } from '../../components/ui/tone';
 import { approveButtonLabel, formatHours, plural, timesheetStatus } from './timesheetDisplay';
 import type { TimesheetCheck, TimesheetDetail } from './types';
 import TimesheetAdjustTimesDialog from './TimesheetAdjustTimesDialog';
+import TimesheetRosteredRecoveryDialog from './TimesheetRosteredRecoveryDialog';
+import { useAuth } from '../../contexts/AuthContext';
 
 const clock = (value: string | null, timeZone?: string) => {
   if (!value) return '—';
@@ -125,19 +127,27 @@ function CheckCard({ check, onChanged, onFixSource }: { check: TimesheetCheck; o
   );
 }
 
-export default function TimesheetDetailDrawer({
-  timesheetId,
-  open,
-  onClose,
-  onChanged,
-  managerMode = true,
-}: {
+type TimesheetDrawerProps = {
   timesheetId: number | null;
   open: boolean;
   onClose: () => void;
   onChanged?: () => void;
   managerMode?: boolean;
-}) {
+};
+
+export default function TimesheetDetailDrawer(props: TimesheetDrawerProps) {
+  const { user } = useAuth();
+  const accountKey = String(user?.id ?? user?.email ?? '');
+  return <TimesheetDetailContent key={`${accountKey}:${props.timesheetId}:${props.open}`} {...props} />;
+}
+
+function TimesheetDetailContent({
+  timesheetId,
+  open,
+  onClose,
+  onChanged,
+  managerMode = true,
+}: TimesheetDrawerProps) {
   const [data, setData] = useState<TimesheetDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -148,6 +158,7 @@ export default function TimesheetDetailDrawer({
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<any | null>(null);
+  const [recoveringDay, setRecoveringDay] = useState<any | null>(null);
 
   const load = async () => {
     if (!timesheetId) return;
@@ -286,13 +297,18 @@ export default function TimesheetDetailDrawer({
                           <Button
                             size="small"
                             variant="outlined"
-                            disabled={loading || data.status === 'APPROVED'}
+                            disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED'}
                             onClick={() => setAdjustingDay(day)}
                             sx={{ minHeight: 36 }}
                           >
                             Adjust times
                           </Button>
                         </Stack>
+                      )}
+                      {managerMode && day.assignment_id && day.rostered_start && day.rostered_end && (
+                        <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
+                          disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
+                          onClick={() => setRecoveringDay(day)}>Use rostered times</Button>
                       )}
                     </Box>
                   ))}
@@ -416,11 +432,18 @@ export default function TimesheetDetailDrawer({
           sessionId={adjustingDay.session_id}
           day={adjustingDay}
           timeZone={timeZone}
-          readOnly={!managerMode || data?.status === 'APPROVED'}
+          readOnly={!managerMode || data?.status === 'APPROVED' || data?.period_status === 'LOCKED'}
           onSaved={async () => {
             await load();
             onChanged?.();
           }}
+        />
+      )}
+      {recoveringDay && data && managerMode && (
+        <TimesheetRosteredRecoveryDialog
+          key={`${data.id}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
+          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
+          onSaved={(next) => { setData(next); setRecoveringDay(null); onChanged?.(); }}
         />
       )}
     </Drawer>
