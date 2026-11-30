@@ -699,6 +699,11 @@ jobs:
           cat /tmp/native-backend.log
           exit 1
 
+      - name: Verify iOS calendar permission phase contracts
+        shell: bash
+        # PyYAML is locked in the backend requirements installed above.
+        run: python -m unittest discover -s frontend_mobile/scripts -p test_ios_native_acceptance.py -v
+
       - name: Validate native-smoke authority contract
         shell: bash
         run: |
@@ -1091,7 +1096,9 @@ jobs:
               timeout: 30000
           - runFlow: /tmp/package-c-acceptance.yaml
           YAML
-          maestro --device "$SIM_UDID" test /tmp/native-acceptance.yaml
+          # Preserve every common/C UI command while applying the two calendar
+          # transitions through Apple's supported simulator privacy command.
+          python frontend_mobile/scripts/run_ios_native_acceptance.py "$SIM_UDID" /tmp/native-acceptance.yaml /tmp/package-c-acceptance.yaml /tmp/ios-native-acceptance
           python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
           maestro --device "$SIM_UDID" test /tmp/invoice-acceptance.yaml
 
@@ -1133,6 +1140,9 @@ jobs:
             /tmp/ios-ccache-restore.txt
             /tmp/ios-ccache-environment.txt
             /tmp/ios-ccache-stats.txt
+            /tmp/ios-native-acceptance/manifest.json
+            /tmp/ios-native-acceptance/transitions.jsonl
+            /tmp/ios-native-acceptance/simctl-privacy-help.txt
             /tmp/native-share-acceptance.xcresult
             /tmp/native-share-build.log
             /tmp/native-share-test.log

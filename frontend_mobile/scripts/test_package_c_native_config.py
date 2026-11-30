@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/native_mobile_acceptance.yml'
 FLOW = ROOT / 'frontend_mobile/.maestro/package-c-acceptance.yaml'
 FIXTURE = ROOT / 'backend/testing/package_c_native_fixture.py'
+IOS_PHASE_RUN = ('python frontend_mobile/scripts/run_ios_native_acceptance.py "$SIM_UDID" '
+                 '/tmp/native-acceptance.yaml /tmp/package-c-acceptance.yaml /tmp/ios-native-acceptance')
 
 
 def constants():
@@ -27,8 +29,10 @@ def require_workflow_boundary(workflow):
     for body, device in ((android, 'ANDROID_SERIAL'), (ios, 'SIM_UDID')):
         assert body.count('seed_package_c_native(user, Pharmacy.objects.order_by(\'pk\').first())') == 1
         assert body.count('- runFlow: /tmp/package-c-acceptance.yaml') == 1
+        journey = (IOS_PHASE_RUN if device == 'SIM_UDID'
+                   else f'maestro --device "${device}" test /tmp/native-acceptance.yaml')
         expected = [
-            f'maestro --device "${device}" test /tmp/native-acceptance.yaml',
+            journey,
             'from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()',
             f'maestro --device "${device}" test /tmp/invoice-acceptance.yaml',
             'from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()',
@@ -38,6 +42,13 @@ def require_workflow_boundary(workflow):
         assert positions == sorted(positions), 'C money verification must precede the unchanged invoice journey.'
         assert '/tmp/package-c-native-baseline.json' in body
     assert ios.index('test /tmp/invoice-acceptance.yaml') < ios.index('xcodebuild test-without-building')
+    assert 'maestro --device "$SIM_UDID" test /tmp/native-acceptance.yaml' not in ios
+    assert 'run_ios_native_acceptance.py' not in android
+    phase_tests = 'run: python -m unittest discover -s frontend_mobile/scripts -p test_ios_native_acceptance.py -v'
+    assert ios.count(phase_tests) == 1
+    assert ios.index('python -m pip install -r backend/requirements.txt') < ios.index(phase_tests) < ios.index(IOS_PHASE_RUN)
+    for receipt in ('manifest.json', 'transitions.jsonl', 'simctl-privacy-help.txt'):
+        assert f'/tmp/ios-native-acceptance/{receipt}' in ios
 
 
 def require_ios_password_enrollment(flow):
@@ -185,19 +196,33 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
                     require_account_and_calendar_flow(changed)
 
     def test_missing_server_verifier_is_rejected(self):
-        workflow = WORKFLOW.read_text().replace(
-            'from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()', '', 1)
-        with self.assertRaises(AssertionError):
-            require_workflow_boundary(workflow)
+        workflow = WORKFLOW.read_text()
+        verifier = 'from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()'
+        for changed in (workflow.replace(verifier, '', 1), ''.join(workflow.rsplit(verifier, 1))):
+            with self.assertRaises(AssertionError):
+                require_workflow_boundary(changed)
 
     def test_invoice_before_financial_fingerprint_comparison_is_rejected(self):
         workflow = WORKFLOW.read_text()
-        invoice = '          maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml\n'
-        workflow = workflow.replace(invoice, '', 1).replace(
-            '          python backend/manage.py shell -c "from testing.package_c_native_fixture',
-            invoice + '          python backend/manage.py shell -c "from testing.package_c_native_fixture', 1)
-        with self.assertRaises(AssertionError):
-            require_workflow_boundary(workflow)
+        android, ios = workflow.split('\n  ios-native:\n', 1)
+        for index, (body, device) in enumerate(((android, 'ANDROID_SERIAL'), (ios, 'SIM_UDID'))):
+            invoice = f'          maestro --device "${device}" test /tmp/invoice-acceptance.yaml\n'
+            changed = body.replace(invoice, '', 1).replace(
+                '          python backend/manage.py shell -c "from testing.package_c_native_fixture',
+                invoice + '          python backend/manage.py shell -c "from testing.package_c_native_fixture', 1)
+            parts = [android, ios]
+            parts[index] = changed
+            with self.subTest(device=device), self.assertRaises(AssertionError):
+                require_workflow_boundary('\n  ios-native:\n'.join(parts))
+
+    def test_ios_cannot_bypass_checked_phases_or_lose_runtime_receipts(self):
+        workflow = WORKFLOW.read_text()
+        variants = [workflow.replace(IOS_PHASE_RUN, 'maestro --device "$SIM_UDID" test /tmp/native-acceptance.yaml')]
+        variants.extend(workflow.replace(f'/tmp/ios-native-acceptance/{receipt}', '')
+                        for receipt in ('manifest.json', 'transitions.jsonl', 'simctl-privacy-help.txt'))
+        for changed in variants:
+            with self.assertRaises(AssertionError):
+                require_workflow_boundary(changed)
 
     def test_missing_exact_uuid_return_assertion_is_rejected(self):
         flow = FLOW.read_text().replace(f'id: "referee-questionnaire-{constants()["REQUEST_ID"]}"', 'id: "generic-reference-screen"')
