@@ -21,6 +21,17 @@ are integrated. Original unavailable worktree objects were reconstructed from
 the recovery record with new source/tests; their bytes or older results are not
 claimed as recovered.
 
+The other session's original `7f3e51f831a9878863aa236188245710a259792a`
+anonymous-pharmacy context correction is also merged with its ancestry intact.
+Original owner row 085 already permits canonical service/software context while
+identity and the existing paid/trial reveal boundary remain protected. Independent
+source review found no conflict with C's current pharmacy validation or claim
+controls. Its actual joined PostgreSQL cohort passed **43/43, zero skips** on
+local merge `f6c59048c`; this is functional/privacy evidence, not device or visual
+acceptance. The original correction note retains the earlier negative controls
+and source-specific evidence. This existing authorization is no longer treated
+as an unresolved new owner decision.
+
 ## Observed integration and security corrections
 
 The failed 2,005-test frozen baseline remains accurately recorded as 2,001
@@ -62,6 +73,8 @@ journey. The iOS system-share XCTest still immediately follows invoices.
 The fixture passed seven controls on PostgreSQL and seven on SQLite. The changed
 screens received inert test IDs only; signed bearer tokens are excluded. Local
 component/controller, existing native/iOS and new flow-structure controls passed.
+The joined native-fixture, finance-privacy and populated-recovery run passed
+**22/22 on PostgreSQL, zero skips**, before the disjoint anonymous-context merge.
 These checks do not establish installed-device success. Full calendar export,
 import, recurrence/removal, complete questionnaire submission and the remaining
 native matrix remain separately identified in `PACKAGE_C_NATIVE_FLOW_20261201.md`.
