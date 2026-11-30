@@ -7,6 +7,7 @@ live. No charge, invoice, bank or provider operation happens in this service.
 """
 import hashlib
 import json
+from copy import copy
 from datetime import datetime, timedelta, timezone as utc
 from decimal import Decimal
 from uuid import UUID
@@ -47,13 +48,20 @@ def request_uuid(value):
         raise ValidationError({'request_key': 'A valid request key is required.'})
 
 
+def pharmacy_party_can_act(actor, pharmacy):
+    """Explorer history is readable as a worker, never as a pharmacy admin."""
+    return bool(actor.is_active and not getattr(actor, 'deleted_at', None) and actor.role != 'EXPLORER'
+                and pharmacy and user_can_manage_pharmacy(actor, pharmacy))
+
+
 def actor_party(actor, shift, worker_id, *, party=None):
     if not actor.is_active or getattr(actor, 'deleted_at', None):
         raise PermissionDenied()
     allowed = []
     if actor.pk == worker_id:
         allowed.append('worker')
-    if user_can_manage_pharmacy(actor, shift.pharmacy):
+    # R04D cannot be bypassed by choosing a second role on one's own work.
+    if actor.pk != worker_id and pharmacy_party_can_act(actor, shift.pharmacy):
         allowed.append('pharmacy')
     if party is not None:
         if party not in allowed:
@@ -68,7 +76,13 @@ def actor_party(actor, shift, worker_id, *, party=None):
 
 def case_access(actor, case):
     return bool(actor.is_active and not getattr(actor, 'deleted_at', None) and (case.worker_id == actor.pk or
-        (case.pharmacy_id and user_can_manage_pharmacy(actor, case.pharmacy))))
+        (case.pharmacy_id and pharmacy_party_can_act(actor, case.pharmacy))))
+
+
+def approved_pharmacy_cancellation_pay(case):
+    """Only the other party's pharmacy cancellation can create worker pay."""
+    return (case.initiator == 'pharmacy' and case.kind == 'cancel' and case.snapshot.get('fee_recipient') == 'worker'
+            and str(case.original_actor_id) != str(case.snapshot.get('worker_id') or case.worker_id))
 
 
 def cancellation_invoice_policy(invoice_id, *, actor=None):
@@ -84,7 +98,7 @@ def cancellation_invoice_policy(invoice_id, *, actor=None):
         (case.snapshot['fee_recipient'] == 'worker' and current.pk == case.worker_id)))
     # NOPEN predates this implementation. Retain any pre-correction invoice's
     # financial history, but never treat a stored worker fine as approved money.
-    collectible = case.initiator == 'pharmacy' and case.kind == 'cancel' and case.snapshot['fee_recipient'] == 'worker'
+    collectible = approved_pharmacy_cancellation_pay(case)
     return {'accessible': accessible, 'receivable': collectible and pharmacy_actor,
             'collectible': collectible, 'fee_state': case.fee_state,
             'state': case.state, 'fee_amount': case.fee_amount}
@@ -148,6 +162,17 @@ def _preview(actor, shift, rows, *, party=None, kind='cancel', now=None):
     if kind == 'no_show' and (acting_party != 'pharmacy' or any(
             datetime.fromisoformat(row['start_at']) > now for row in facts)):
         raise ValidationError({'kind': 'The pharmacy may report a no-show only after the booked start.'})
+    if kind == 'no_show':
+        pending = list(BookingCancellation.objects.filter(initiator='worker', kind='cancel', state='awaiting_approval',
+            occurrences__original_assignment_id__in=[row.pk for row in rows], occurrences__active=True)
+            .order_by('pk').values_list('pk', flat=True).distinct())
+        if pending:
+            # GM15-07: an earlier recorded request must not be bypassed by
+            # reporting these same still-confirmed occurrences as a no-show.
+            raise ValidationError({'detail': 'A worker cancellation request already exists. Open that request for '
+                'manager and support review. Any reported non-attendance is reviewed as late cancellation, not a separate no-show.',
+                'existing_cases': [{'case_id': str(case_id), 'case_url': f'/dashboard/booking-cancellations/{case_id}'}
+                                   for case_id in pending]})
     if kind != 'no_show' and any(datetime.fromisoformat(row['end_at']) <= now for row in facts):
         raise ValidationError({'detail': 'Completed work cannot be cancelled. Ask support to review the recorded history.'})
     snapshot = {'policy_version': POLICY_VERSION, 'shift_id': shift.pk, 'pharmacy_id': shift.pharmacy_id,
@@ -369,6 +394,44 @@ def _repeat_action(case, actor, key, kind, text, evidence=''):
     return action
 
 
+def require_independent_support_reviewer(actor, case=None):
+    """Platform case permission does not let a participant decide their case."""
+    if not actor.is_active or getattr(actor, 'deleted_at', None) or actor.role == 'EXPLORER' or not actor.is_staff \
+            or not actor.has_perm('shifts.change_bookingcancellation'):
+        raise PermissionDenied('Support case permission is required.')
+    if case is None:
+        return
+    # Preserve the canonical pharmacy business roles but remove its global
+    # superuser bypass for this affiliation check. An unrelated platform
+    # reviewer must not be mistaken for every pharmacy's business manager.
+    business_actor = copy(actor)
+    business_actor.is_superuser = False
+    party_ids = {case.worker_id, case.snapshot.get('worker_id'), case.original_actor_id, case.snapshot.get('pharmacy_owner_user_id')}
+    if actor.pk in party_ids or (case.pharmacy_id and user_can_manage_pharmacy(business_actor, case.pharmacy)):
+        raise PermissionDenied('An independent support reviewer must handle a booking party’s case.')
+
+
+@transaction.atomic
+def respond_to_pending_worker_request(actor, *, case_id, summary, request_key):
+    """A support reply answers the deadline without approving or releasing work."""
+    require_independent_support_reviewer(actor)
+    summary = str(summary or '').strip()
+    if not summary or len(summary) > 4000:
+        raise ValidationError({'summary': 'Give a shareable support response of 1–4000 characters.'})
+    case = lock_cancellation_case(case_id, actor)
+    actor = type(actor).objects.get(pk=actor.pk)
+    require_independent_support_reviewer(actor, case)
+    if _repeat_action(case, actor, request_key, 'support_request_response', summary):
+        return case
+    if case.kind != 'cancel' or case.initiator != 'worker' or case.state != 'awaiting_approval':
+        raise ValidationError({'detail': 'Only an unanswered worker request can receive this support response.'})
+    before = audit_state(case)
+    case.support_due_at = None
+    case.save(update_fields=['support_due_at', 'updated_at'])
+    _action(case, actor, 'support_request_response', summary, key=request_key, before=before)
+    return case
+
+
 @transaction.atomic
 def review_worker_cancellation(actor, *, case_id, decision, message, request_key, attested=False, now=None):
     """R04D/D04: a request never releases confirmed work on a deadline.
@@ -499,15 +562,13 @@ def submit_case_response(actor, *, case_id, kind, message, request_key, evidence
 def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, now=None):
     """Support's permanent reviewed decision; no implicit ban or provider charge."""
     now = now or timezone.now()
-    if not actor.is_active or not actor.is_staff or not actor.has_perm('shifts.change_bookingcancellation'):
-        raise PermissionDenied('Support case permission is required.')
+    require_independent_support_reviewer(actor)
     summary = str(summary or '').strip()
     if not summary or len(summary) > 4000 or outcome not in ('uphold', 'waive', 'reject_no_show'):
         raise ValidationError({'summary': 'Provide the reviewed outcome and a shareable explanation.'})
     case = lock_cancellation_case(case_id, actor)
     actor = type(actor).objects.get(pk=actor.pk)
-    if not actor.is_active or not actor.is_staff or not actor.has_perm('shifts.change_bookingcancellation'):
-        raise PermissionDenied('Support case permission is required.')
+    require_independent_support_reviewer(actor, case)
     action_kind = f'resolution_{outcome}'
     if _repeat_action(case, actor, request_key, action_kind, summary):
         return case
@@ -547,8 +608,10 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
         # A support outcome never silently rewrites an issued or paid invoice.
         # Its issuer reviews the existing M6 document/payment revision history.
         case.fee_state = 'review'
-    if case.fee_amount > 0 and case.snapshot.get('fee_recipient') != 'worker':
-        case.fee_state = 'review'  # NOPEN: historical worker monetary records are never approved by an incident verdict.
+    if case.fee_amount > 0 and not approved_pharmacy_cancellation_pay(case):
+        # NOPEN/R04D: an incident verdict cannot authorize a historical worker
+        # fine or a worker's self-initiated pharmacy-side cancellation payment.
+        case.fee_state = 'review'
     case.appeal_until = now + timedelta(days=14)
     case.support_due_at = (case.support_due_at or now + timedelta(days=5)) \
         if case.platform_remedy.endswith('_review') or case.fee_state == 'review' else None
@@ -596,6 +659,8 @@ def choose_platform_remedy(actor, *, case_id, remedy, request_key, target_visibi
     actor = type(actor).objects.get(pk=actor.pk)
     if not case_access(actor, case):
         raise NotFound()
+    if actor.pk == case.worker_id:
+        raise PermissionDenied('The other pharmacy party must choose its platform remedy.')
     if type(notify_matches) is not bool or (remedy != 'repost' and (target_visibility or notify_matches)):
         raise ValidationError({'remedy': 'Audience and match alerts apply only to a replacement posting.'})
     summary = f'The pharmacy requested {remedy} of the platform booking fee.'
@@ -604,6 +669,16 @@ def choose_platform_remedy(actor, *, case_id, remedy, request_key, target_visibi
     if _repeat_action(case, actor, request_key, f'remedy_{remedy}', summary):
         return case
     before = audit_state(case)
+    if remedy == 'repost':
+        from shifts.escalation import allowed_tiers, validate_visibility, PUBLIC_LEVEL
+        if not case.shift_id or not case.pharmacy_id:
+            raise ValidationError({'remedy': 'This historical posting is unavailable. Ask support to review its financial record.'})
+        target = target_visibility or case.shift.visibility
+        # A same-tier repost still needs current publication eligibility.
+        # Only checking a wider escalation would bypass revoked ABN/moderation.
+        validate_visibility(case.pharmacy, target, allowed_tiers(case.pharmacy))
+        if target == PUBLIC_LEVEL and case.shift.public_hidden_at is not None:
+            raise ValidationError({'remedy': 'A moderated posting cannot be reposted to the public board.'})
     cancellation_services().request_platform_remedy(case, actor=actor, remedy=remedy)
     if remedy == 'repost':
         from shifts.escalation import _has_open_posted_work, allowed_tiers, escalate_shift
@@ -645,8 +720,7 @@ def redact_case_evidence(actor, *, case_id, reason, request_key):
     """
     case = lock_cancellation_case(case_id, actor)
     actor = type(actor).objects.get(pk=actor.pk)
-    if not actor.is_active or not actor.is_staff or not actor.has_perm('shifts.change_bookingcancellation'):
-        raise PermissionDenied('Support case permission is required.')
+    require_independent_support_reviewer(actor, case)
     reason = str(reason or '').strip()
     if not reason or len(reason) > 1000:
         raise ValidationError({'reason': 'Record the approved retention reason.'})

@@ -1563,7 +1563,7 @@
         },
         {
           "path": "shifts/cancellation_notifications.py",
-          "line": 127,
+          "line": 141,
           "import": "talent.models",
           "kind": "delayed"
         }

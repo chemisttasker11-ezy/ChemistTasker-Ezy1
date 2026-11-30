@@ -204,6 +204,33 @@ class CancellationInvoiceAccessTests(CancellationInvoiceFixture, TestCase):
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
 class ApprovedCancellationInvoiceAccessTests(CancellationInvoiceFixture, TestCase):
+    def test_legacy_self_initiated_pharmacy_cancellation_is_readable_but_never_collectible(self):
+        from shifts.booking_cancellation import resolve_cancellation_case
+        original = deepcopy(self.invoice.revisions.get().payload)
+        # Synthetic historical row from the old dual-role creation bypass. New
+        # case commands cannot create this counterparty authorization.
+        self.case.original_actor_id, self.case.requested_by = self.worker.pk, self.worker
+        self.case.save(update_fields=['original_actor_id', 'requested_by', 'updated_at'])
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        projection = self.client.get(f'/api/v1/booking-cancellations/{self.case.pk}/').data
+        self.assertEqual(projection['fee_state'], 'review')
+        self.assertFalse(projection['can_invoice'])
+        for action, payload in (('send', {'version': 1, 'confirmed': True}), ('mark-paid', {'version': 1})):
+            with self.subTest(action=action), patch('django.core.mail.EmailMessage.send') as smtp:
+                result = self.client.post(self.url + action + '/', payload, format='json')
+                self.assertEqual(result.status_code, 400, result.data)
+                smtp.assert_not_called()
+        self.assertEqual(self.client.patch(self.url, self.payload(notes='Cannot legitimize self approval'), format='json').status_code, 400)
+        with self.assertRaisesMessage(Exception, 'cannot authorize'):
+            prepare_cancellation_invoice(self.worker, case_id=self.case.pk, request_key=uuid4())
+        reviewed = resolve_cancellation_case(self.support, case_id=self.case.pk, outcome='uphold',
+            summary='Incident review cannot approve the original self-initiated money', request_key=uuid4())
+        self.assertEqual(reviewed.fee_state, 'review')
+        delivery = self.reserve()
+        self.assertEqual(begin_delivery(delivery.pk), (False, False))
+        self.assertEqual(self.invoice.revisions.get().payload, original)
+        self.assertFalse(self.invoice.payments.exists())
+
     def test_edit_preserves_agreed_net_fee_original_customer_and_no_super(self):
         other = self.client.post('/api/v1/finance/customers/', {'name': 'Unrelated customer'}, format='json').data
         for changes in ({'customer_id': other['id']}, {'super_mode': 'summary', 'super_confirmed': True},

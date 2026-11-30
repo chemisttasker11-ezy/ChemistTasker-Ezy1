@@ -22,7 +22,10 @@ class CancellationFixture:
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Cancellation pharmacy')
         self.pharmacy.timezone = 'Australia/Brisbane'
-        self.pharmacy.save(update_fields=['timezone'])
+        # These fixtures represent a confirmed public posting, which canonical
+        # M1 publication permits only for a verified pharmacy.
+        self.pharmacy.abn_verified = True
+        self.pharmacy.save(update_fields=['timezone', 'abn_verified'])
         self.worker = make_user('PHARMACIST')
         self.other_owner, self.other_pharmacy = make_owner_with_pharmacy('Unrelated pharmacy')
         self.support = make_user('OWNER', is_staff=True, is_superuser=True)

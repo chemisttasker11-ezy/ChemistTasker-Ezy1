@@ -18,6 +18,8 @@ def prepare_cancellation_invoice(case, *, actor):
     worker_receives = recipient == 'worker'
     if not worker_receives or case.initiator != 'pharmacy' or case.kind != 'cancel':
         raise ValidationError({'invoice': 'Workers do not owe monetary cancellation penalties. Any earlier record requires support review.'})
+    if str(case.original_actor_id) == str(case.snapshot.get('worker_id') or case.worker_id):
+        raise ValidationError({'invoice': 'A worker cannot authorize pharmacy cancellation pay for their own booking. Ask independent support to review this record.'})
     if actor.pk != case.worker_id:
         raise PermissionDenied('Only the cancellation fee beneficiary may prepare this invoice.')
     if case.invoice_id:

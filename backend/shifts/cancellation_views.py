@@ -22,13 +22,17 @@ def case_projection(case, actor):
     from shifts.emails import active_shift_url_for_user
     from shifts.events import local_path
     now = timezone.now()
-    pharmacy_actor = bool(case.pharmacy_id and user_can_manage_pharmacy(actor, case.pharmacy))
+    pharmacy_actor = bool(actor.pk != case.worker_id and case.pharmacy_id and service.pharmacy_party_can_act(actor, case.pharmacy))
     beneficiary = actor.pk == case.worker_id if case.snapshot['fee_recipient'] == 'worker' else pharmacy_actor
     remedy_eligible = pharmacy_actor and case.kind != 'mutual' and (case.initiator == 'worker' or case.kind == 'no_show')
     levels = [*COMMUNITY_LEVELS, PUBLIC_LEVEL]
     audiences = [tier for tier in allowed_tiers(case.pharmacy)
-                 if tier in levels and levels.index(tier) > levels.index(case.shift.visibility)] \
+                 if tier in levels and levels.index(tier) >= levels.index(case.shift.visibility)
+                 and not (tier == PUBLIC_LEVEL and case.shift.public_hidden_at is not None)] \
         if pharmacy_actor and case.pharmacy_id and case.shift_id else []
+    remedies = (['refund'] if case.platform_remedy == 'choice_required' else []) \
+        + (['repost'] if audiences and case.platform_remedy in ('choice_required', 'pills_returned', 'no_show_pending') else []) \
+        if remedy_eligible else []
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
@@ -37,7 +41,7 @@ def case_projection(case, actor):
             'kind': case.kind, 'state': case.state, 'reason': case.reason,
             'initiator': case.initiator, 'snapshot': case.snapshot,
             'fee_amount': str(case.fee_amount), 'fee_state': 'review'
-                if case.fee_amount > 0 and case.snapshot.get('fee_recipient') != 'worker' else case.fee_state,
+                if case.fee_amount > 0 and not service.approved_pharmacy_cancellation_pay(case) else case.fee_state,
             'incident_state': case.incident_state, 'platform_remedy': case.platform_remedy,
             'cancelled_at': case.cancelled_at, 'created_at': case.created_at,
             'response_due_at': case.response_due_at, 'appeal_until': case.appeal_until,
@@ -60,11 +64,9 @@ def case_projection(case, actor):
             'can_review_worker_request': pending_worker_request and pharmacy_actor and actor.pk != case.worker_id,
             'can_withdraw_worker_request': pending_worker_request and actor.pk == case.worker_id,
             'approval_requires_attestation': pending_worker_request and service.worker_request_requires_attestation(case, now=now),
-            'can_request_remedy': remedy_eligible and case.platform_remedy in ('choice_required', 'pills_returned', 'no_show_pending'),
-            'available_remedies': (['refund', 'repost'] if case.platform_remedy == 'choice_required' else
-                                  ['repost'] if case.platform_remedy in ('pills_returned', 'no_show_pending') else []) if remedy_eligible else [],
-            'can_invoice': beneficiary and case.initiator == 'pharmacy' and case.kind == 'cancel'
-                           and case.snapshot['fee_recipient'] == 'worker' and case.cancelled_at is not None and case.fee_amount > 0
+            'can_request_remedy': bool(remedies), 'available_remedies': remedies,
+            'can_invoice': beneficiary and service.approved_pharmacy_cancellation_pay(case)
+                           and case.cancelled_at is not None and case.fee_amount > 0
                            and case.fee_state == 'assessed' and case.state != 'disputed' and case.invoice_id is None,
             'invoice_id': case.invoice_id if workspace else None, 'invoice_workspace': workspace,
             'can_agree': case.kind == 'mutual' and case.state == 'awaiting_agreement'
@@ -80,7 +82,7 @@ def controlled_pharmacy_ids(actor):
     candidates = Pharmacy.objects.filter(Q(owner__user=actor)
         | Q(admin_assignments__user=actor, admin_assignments__is_active=True)
         | Q(organization__memberships__user=actor)).distinct()
-    return [row.pk for row in candidates if user_can_manage_pharmacy(actor, row)]
+    return [row.pk for row in candidates if service.pharmacy_party_can_act(actor, row)]
 
 
 class PrivateCancellationView(APIView):
@@ -119,7 +121,7 @@ class BookingCancellationsView(PrivateCancellationView):
                 facts = occurrence_financial_facts(row, now, fee_applies=row.user_id != actor.pk)
                 from datetime import datetime
                 ended = datetime.fromisoformat(facts['end_at']) <= now
-                pharmacy_actor = row.shift.pharmacy_id in pharmacies
+                pharmacy_actor = row.user_id != actor.pk and row.shift.pharmacy_id in pharmacies
                 if ended and not pharmacy_actor:
                     continue
             except (ValueError, TypeError, serializers.ValidationError):

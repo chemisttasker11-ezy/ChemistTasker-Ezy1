@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 
 from notifications.alerts import emit_alert
 from shifts.cancellation_models import BookingCancellation
@@ -36,23 +37,33 @@ def authorize_support_alert(event):
     except (ValueError, TypeError, ModelValidationError):
         return False
     return bool(case and case.state not in ('declined', 'withdrawn') and due_key(case) == event.event_key
-                and event.action_url == support_url(case))
+                and event.action_url == support_url(case) and _independent_reviewer(actor, case))
+
+
+def _independent_reviewer(actor, case):
+    from shifts.booking_cancellation import require_independent_support_reviewer
+    try:
+        require_independent_support_reviewer(actor, case)
+    except PermissionDenied:
+        return False
+    return True
 
 
 def emit_due_support_reminders(*, now=None):
     now = now or timezone.now()
-    reviewers = list(get_user_model().objects.filter(is_active=True, is_staff=True).filter(
+    reviewers = list(get_user_model().objects.filter(is_active=True, is_staff=True, deleted_at__isnull=True).exclude(role='EXPLORER').filter(
         Q(is_superuser=True)
         | Q(user_permissions__content_type__app_label='shifts', user_permissions__codename='change_bookingcancellation')
         | Q(groups__permissions__content_type__app_label='shifts', groups__permissions__codename='change_bookingcancellation')
-    ).values_list('pk', flat=True).distinct())
+    ).distinct())
     count = 0
     ids = BookingCancellation.objects.filter(support_due_at__lte=now).exclude(state__in=('declined', 'withdrawn')).values_list('pk', flat=True)
     for case_id in ids.iterator():
         with transaction.atomic():
             case = BookingCancellation.objects.select_for_update().filter(pk=case_id, support_due_at__lte=now).exclude(state__in=('declined', 'withdrawn')).first()
             if case:
-                emit_alert(event_key=due_key(case), kind='booking_cancellation_support_due', recipient_ids=reviewers,
+                emit_alert(event_key=due_key(case), kind='booking_cancellation_support_due',
+                           recipient_ids=[reviewer.pk for reviewer in reviewers if _independent_reviewer(reviewer, case)],
                            action_url=support_url(case))
                 count += 1
     return count
@@ -92,7 +103,10 @@ def emit_pending_worker_request_notices(*, now=None):
             before = audit_state(case)
             case.snapshot[field] = now.isoformat()
             if stage == 'start_reached':
-                due = now + timedelta(days=5)
+                # Recover against the actual event time. A scheduler outage
+                # must not grant a new five-day window whenever it restarts.
+                requested = datetime.fromisoformat(case.snapshot.get('requested_at') or case.created_at.isoformat())
+                due = max(start, requested) + timedelta(days=5)
                 case.support_due_at = min(case.support_due_at, due) if case.support_due_at else due
             case.save(update_fields=['snapshot', 'support_due_at', 'updated_at'])
             _action(case, None, f'worker_request_{stage}', summary, key=key, before=before)

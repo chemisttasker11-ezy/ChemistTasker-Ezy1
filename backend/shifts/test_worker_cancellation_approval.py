@@ -19,7 +19,7 @@ from organizations.models import PharmacyAdmin
 from ratings.reliability import calendar_months, reliability_summary
 from shifts.booking_cancellation import (account_booking_obligations, authorize_cancellation_alert,
     cancellation_preview, request_cancellation, review_worker_cancellation, resolve_cancellation_case,
-    choose_platform_remedy, prepare_cancellation_invoice, submit_case_response)
+    choose_platform_remedy, prepare_cancellation_invoice, submit_case_response, respond_to_pending_worker_request)
 from shifts.cancellation_models import BookingCancellation, CancellationAction
 from shifts.cancellation_notifications import emit_pending_worker_request_notices
 from shifts.cancellation_views import case_projection
@@ -137,6 +137,43 @@ class WorkerCancellationApprovalTests(WorkerRequestFixture, TestCase):
         self.assertFalse(case_projection(case, self.worker)['can_review_worker_request'])
         self.assert_confirmed()
 
+    def test_dual_role_worker_cannot_self_release_by_choosing_the_pharmacy_party(self):
+        PharmacyAdmin.objects.create(user=self.worker, pharmacy=self.pharmacy,
+            admin_level=PharmacyAdmin.AdminLevel.MANAGER, is_active=True)
+        client = client_for(self.worker)
+        entry = next(row for row in client.get('/api/v1/booking-cancellations/').data['bookings']
+                     if row['assignment_id'] == self.assignment.pk)
+        self.assertEqual(entry['parties'], ['worker'])
+        self.assertFalse(entry['can_report_no_show'])
+        selection = {'assignment_ids': [self.assignment.pk], 'party': 'pharmacy', 'kind': 'cancel'}
+        result = client.post(f'/api/v1/shifts/{self.shift.pk}/cancellation-preview/', selection, format='json')
+        self.assertEqual(result.status_code, 403, result.data)
+        # A stored pre-correction preview used to offer both roles. A valid old
+        # preview is no authority to execute the now-forbidden self-release.
+        with patch('shifts.booking_cancellation.actor_party', return_value='pharmacy'):
+            legacy_preview = cancellation_preview(self.worker, shift_id=self.shift.pk, **selection, now=self.now)
+        result = client.post(f'/api/v1/shifts/{self.shift.pk}/cancellations/', {**selection,
+            'preview_token': legacy_preview['preview_token'], 'reason': 'Self-declared pharmacy cancellation',
+            'request_key': str(uuid4())}, format='json')
+        self.assertEqual(result.status_code, 403, result.data)
+        self.assertFalse(BookingCancellation.objects.exists())
+        self.assert_confirmed()
+        case = self.request()
+        self.assertEqual(case.state, 'awaiting_approval')
+        self.decide(case)
+        with self.assertRaises(PermissionDenied):
+            choose_platform_remedy(self.worker, case_id=case.pk, remedy='repost', request_key=uuid4())
+
+    def test_dual_role_worker_cannot_report_their_own_booking_as_pharmacy_no_show(self):
+        PharmacyAdmin.objects.create(user=self.worker, pharmacy=self.pharmacy,
+            admin_level=PharmacyAdmin.AdminLevel.MANAGER, is_active=True)
+        with patch('django.utils.timezone.now', return_value=self.now + timedelta(days=1)):
+            result = client_for(self.worker).post(f'/api/v1/shifts/{self.shift.pk}/cancellation-preview/',
+                {'assignment_ids': [self.assignment.pk], 'party': 'pharmacy', 'kind': 'no_show'}, format='json')
+        self.assertEqual(result.status_code, 403, result.data)
+        self.assertFalse(BookingCancellation.objects.exists())
+        self.assert_confirmed()
+
     def test_unrelated_revoked_or_inactive_manager_cannot_decide_or_replay(self):
         case = self.request()
         manager = make_user('PHARMACY_MANAGER')
@@ -197,6 +234,28 @@ class WorkerCancellationApprovalTests(WorkerRequestFixture, TestCase):
         self.assertTrue(approved.snapshot['manager_approval_attested'])
         self.assertEqual(approved.snapshot['requested_at'], self.now.isoformat())
         self.assertIn('has not been performed', case.actions.get(kind='worker_request_approved').summary)
+
+    def test_no_show_preview_and_report_routes_link_the_existing_worker_request_after_start(self):
+        case = self.request()
+        start = datetime.fromisoformat(case.snapshot['occurrences'][0]['start_at'])
+        client = client_for(self.owner)
+        selection = {'assignment_ids': [self.assignment.pk], 'party': 'pharmacy', 'kind': 'no_show'}
+        with patch('django.utils.timezone.now', return_value=start):
+            preview = client.post(f'/api/v1/shifts/{self.shift.pk}/cancellation-preview/', selection, format='json')
+            report = client.post(f'/api/v1/shifts/{self.shift.pk}/cancellations/', {**selection,
+                'preview_token': 'a-stale-preview-cannot-bypass-the-recorded-request',
+                'reason': 'Absent after the start', 'request_key': str(uuid4())}, format='json')
+        for result in (preview, report):
+            with self.subTest(route=result):
+                self.assertEqual(result.status_code, 400, result.data)
+                self.assertIn('late cancellation', str(result.data['detail']))
+                self.assertEqual(result.data['existing_cases'], [{'case_id': str(case.pk),
+                    'case_url': f'/dashboard/booking-cancellations/{case.pk}'}])
+        self.assertEqual(BookingCancellation.objects.count(), 1)
+        self.assertEqual(case.actions.count(), 1)
+        case.refresh_from_db()
+        self.assertEqual((case.state, case.kind, case.incident_state), ('awaiting_approval', 'cancel', 'none'))
+        self.assert_confirmed()
 
     def test_acceptance_changes_require_new_review_and_never_release_stale_occurrences(self):
         case = self.request()
@@ -311,6 +370,187 @@ class WorkerCancellationApprovalTests(WorkerRequestFixture, TestCase):
         self.assertNotIn('manager_approved_at', case.snapshot)
         self.assertEqual(case.actions.count(), 1)
         self.assert_confirmed()
+
+    def test_scheduler_recovery_does_not_extend_the_actual_support_response_deadline(self):
+        case = self.request()
+        start = datetime.fromisoformat(case.snapshot['occurrences'][0]['start_at'])
+        recovered = start + timedelta(days=9)
+        self.assertEqual(emit_pending_worker_request_notices(now=recovered), 1)
+        case.refresh_from_db()
+        self.assertEqual(case.support_due_at, start + timedelta(days=5))
+        self.assertLess(case.support_due_at, recovered)
+        self.assertEqual(case.state, 'awaiting_approval')
+        self.assert_confirmed()
+
+    def test_support_response_answers_deadline_and_notifies_both_parties_without_approving(self):
+        from shifts.cancellation_notifications import emit_due_support_reminders
+        case = self.request()
+        start = datetime.fromisoformat(case.snapshot['occurrences'][0]['start_at'])
+        emit_pending_worker_request_notices(now=start)
+        case.refresh_from_db()
+        before = (case.state, case.fee_amount, case.incident_state, case.platform_remedy, case.snapshot)
+        key = uuid4()
+        values = {'case_id': case.pk, 'summary': 'We contacted the pharmacy. The manager must still decide.', 'request_key': key}
+        result = respond_to_pending_worker_request(self.support, **values)
+        respond_to_pending_worker_request(self.support, **values)
+        self.assertIsNone(result.support_due_at)
+        self.assertEqual((result.state, result.fee_amount, result.incident_state, result.platform_remedy, result.snapshot), before)
+        self.assertEqual(emit_due_support_reminders(now=start + timedelta(days=6)), 0)
+        action = case.actions.get(kind='support_request_response')
+        self.assertIsNotNone(action.before['support_due_at'])
+        self.assertIsNone(action.after['support_due_at'])
+        self.assertSetEqual(set(AlertEvent.objects.filter(event_key=f'cancellation:{case.pk}:action:{action.pk}')
+            .values_list('user_id', flat=True)), {self.worker.pk, self.owner.pk})
+        with self.assertRaises(ValidationError):
+            respond_to_pending_worker_request(self.support, **{**values, 'summary': 'Changed text'})
+        self.assert_confirmed()
+
+    def test_support_response_requires_current_permission_and_rolls_back_failed_delivery_receipt(self):
+        case = self.request()
+        values = {'case_id': case.pk, 'summary': 'Support response', 'request_key': uuid4()}
+        with self.assertRaises(PermissionDenied):
+            respond_to_pending_worker_request(self.worker, **values)
+        with patch('notifications.alerts.emit_alert', side_effect=RuntimeError('Synthetic receipt failure')):
+            with self.assertRaises(RuntimeError):
+                respond_to_pending_worker_request(self.support, **values)
+        self.assertFalse(case.actions.filter(kind='support_request_response').exists())
+        type(self.support).objects.filter(pk=self.support.pk).update(is_staff=False, is_superuser=False)
+        with self.assertRaises(PermissionDenied):
+            respond_to_pending_worker_request(self.support, **values)
+        self.assert_confirmed()
+
+    def test_support_enabled_participants_and_managers_cannot_arbitrate_their_own_case(self):
+        case = self.cancel()
+        manager = make_user('PHARMACY_MANAGER', is_staff=True, is_superuser=True)
+        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy,
+            admin_level=PharmacyAdmin.AdminLevel.MANAGER, is_active=True)
+        for actor in (self.worker, self.owner):
+            type(actor).objects.filter(pk=actor.pk).update(is_staff=True, is_superuser=True)
+            actor.refresh_from_db()
+        for actor in (self.worker, self.owner, manager):
+            with self.subTest(actor=actor.pk), self.assertRaises(PermissionDenied):
+                resolve_cancellation_case(actor, case_id=case.pk, outcome='uphold', summary='My own decision',
+                    request_key=uuid4(), now=self.now)
+        result = resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold', summary='Independent reviewed decision',
+            request_key=uuid4(), now=self.now)
+        self.assertEqual(result.state, 'resolved')
+
+    def test_support_reminders_require_current_independent_reviewer_and_never_legacy_explorer_admin(self):
+        from shifts.cancellation_notifications import authorize_support_alert, emit_due_support_reminders
+        case = self.cancel()
+        type(self.worker).objects.filter(pk=self.worker.pk).update(is_staff=True, is_superuser=True)
+        make_user('EXPLORER', is_staff=True, is_superuser=True)
+        due = self.now + timedelta(days=5)
+        with patch('django.utils.timezone.now', return_value=due):
+            emit_due_support_reminders(now=due)
+            event = AlertEvent.objects.select_related('user').get(kind='booking_cancellation_support_due')
+            self.assertEqual(event.user_id, self.support.pk)
+            self.assertTrue(authorize_support_alert(event))
+            PharmacyAdmin.objects.create(user=self.support, pharmacy=self.pharmacy,
+                admin_level=PharmacyAdmin.AdminLevel.MANAGER, is_active=True)
+            self.assertFalse(authorize_support_alert(event))
+
+    def test_frozen_original_owner_is_recused_after_ownership_transfer(self):
+        case = self.cancel()
+        type(self.owner).objects.filter(pk=self.owner.pk).update(is_staff=True, is_superuser=True)
+        self.owner.refresh_from_db()
+        self.pharmacy.owner = self.other_pharmacy.owner
+        self.pharmacy.save(update_fields=['owner'])
+        with self.assertRaises(PermissionDenied):
+            resolve_cancellation_case(self.owner, case_id=case.pk, outcome='uphold', summary='Former owner decision',
+                request_key=uuid4(), now=self.now)
+
+    def test_legacy_explorer_admin_has_no_pharmacy_or_support_authority_without_row_mutation(self):
+        case = self.request()
+        manager = make_user('PHARMACY_MANAGER', is_staff=True, is_superuser=True)
+        legacy = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy,
+            admin_level=PharmacyAdmin.AdminLevel.MANAGER, is_active=True)
+        type(manager).objects.filter(pk=manager.pk).update(role='EXPLORER')
+        manager.refresh_from_db()
+        client = client_for(manager)
+        board = client.get('/api/v1/booking-cancellations/')
+        self.assertEqual(board.status_code, 200)
+        self.assertEqual((board.data['cases'], board.data['bookings']), ([], []))
+        self.assertEqual(client.get(f'/api/v1/booking-cancellations/{case.pk}/').status_code, 404)
+        preview = client.post(f'/api/v1/shifts/{self.shift.pk}/cancellation-preview/',
+            {'assignment_ids': [self.assignment.pk], 'party': 'pharmacy', 'kind': 'cancel'}, format='json')
+        self.assertEqual(preview.status_code, 403)
+        with self.assertRaises(NotFound):
+            self.decide(case, actor=manager)
+        with self.assertRaises(PermissionDenied):
+            respond_to_pending_worker_request(manager, case_id=case.pk, summary='Explorer cannot administer', request_key=uuid4())
+        legacy.refresh_from_db()
+        self.assertTrue(legacy.is_active)
+        self.assertEqual(legacy.admin_level, PharmacyAdmin.AdminLevel.MANAGER)
+        self.assert_confirmed()
+
+    def test_explorer_keeps_access_to_their_own_historical_worker_case(self):
+        case = self.cancel()
+        type(self.worker).objects.filter(pk=self.worker.pk).update(role='EXPLORER')
+        self.worker.refresh_from_db()
+        result = client_for(self.worker).get(f'/api/v1/booking-cancellations/{case.pk}/')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertTrue(result.data['can_dispute'])
+        self.assertFalse(result.data['can_review_worker_request'])
+        self.assertFalse(result.data['can_request_remedy'])
+
+    def test_public_repost_includes_current_audience_and_uses_existing_remedy_route(self):
+        from billing.models import ShiftPayment, FulfillmentCheckout
+        payment = ShiftPayment.objects.create(owner=self.owner, shift=self.shift, payment_type='fulfillment',
+            payment_method='card', status='paid', amount_aud='45.00', stripe_payment_intent_id='pi_repost_synthetic')
+        FulfillmentCheckout.objects.create(shift=self.shift, original_shift_id=self.shift.pk, actor=self.owner,
+            offer_ids=[self.assignment.source_offer_id], parameter_hash='synthetic-current-audience',
+            expected_amount_cents=4500, state='complete', payment=payment)
+        case = self.cancel()
+        projection = case_projection(case, self.owner)
+        self.assertEqual(projection['repost_audiences'], ['PLATFORM'])
+        result = client_for(self.owner).post(f'/api/v1/booking-cancellations/{case.pk}/',
+            {'action': 'repost', 'target_visibility': 'PLATFORM', 'notify_matches': False,
+             'request_key': str(uuid4())}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.shift.refresh_from_db()
+        self.assertTrue(self.shift.is_urgent)
+        self.assertEqual(self.shift.visibility, 'PLATFORM')
+        self.assertEqual(Shift.objects.count(), 1)
+
+    def test_current_public_repost_enforces_revoked_verification_and_moderation_on_the_server(self):
+        from shifts.models import SuspensionRepostCredit
+        case = self.cancel()
+        self.pharmacy.abn_verified = False
+        self.pharmacy.save(update_fields=['abn_verified'])
+        client = client_for(self.owner)
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        for values in ({}, {'target_visibility': 'PLATFORM'}):
+            result = client.post(url, {'action': 'repost', 'request_key': str(uuid4()), **values}, format='json')
+            self.assertEqual(result.status_code, 400, result.data)
+            self.assertIn('ABN', str(result.data))
+        self.pharmacy.abn_verified = True
+        self.pharmacy.save(update_fields=['abn_verified'])
+        self.shift.public_hidden_at = self.now
+        self.shift.save(update_fields=['public_hidden_at'])
+        result = client.post(url, {'action': 'repost', 'target_visibility': 'PLATFORM', 'request_key': str(uuid4())}, format='json')
+        self.assertEqual(result.status_code, 400, result.data)
+        self.assertIn('moderated', str(result.data))
+        current = client.get(url).data
+        self.assertEqual(current['repost_audiences'], [])
+        self.assertNotIn('repost', current['available_remedies'])
+        self.assertFalse(SuspensionRepostCredit.objects.exists())
+        case.refresh_from_db()
+        self.assertEqual(case.platform_remedy, 'choice_required')
+        self.assertEqual(case.actions.count(), 2)
+
+    def test_deleted_historical_posting_cannot_be_reposted_or_raise_a_server_error(self):
+        case = self.cancel()
+        case.shift = None  # Mirrors its nullable historical relation after an authorized deletion.
+        case.save(update_fields=['shift', 'updated_at'])
+        client = client_for(self.owner)
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        projection = client.get(url)
+        self.assertEqual(projection.status_code, 200, projection.data)
+        self.assertNotIn('repost', projection.data['available_remedies'])
+        result = client.post(url, {'action': 'repost', 'request_key': str(uuid4())}, format='json')
+        self.assertEqual(result.status_code, 400, result.data)
+        self.assertIn('historical', str(result.data))
 
 
 @skipUnless(connection.vendor == 'postgresql', 'Real PostgreSQL manager decision contention')
