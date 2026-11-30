@@ -75,6 +75,8 @@ def require_account_and_calendar_flow(flow):
     no_calendar_error = '- assertNotVisible:\n    id: "personal-calendar-screen-error"'
     assert no_calendar_error in flow[denied:granted], 'Permission denial must not hide a device-module failure.'
     assert no_calendar_error in flow[granted:invited], 'Granted permission alone does not prove calendars were enumerated.'
+    observed_healthy = no_calendar_error + '\n- assertVisible:\n    id: "personal-calendar-screen"'
+    assert flow.count(observed_healthy) == 3, 'The native platform must positively expose each settled screen marker.'
     assert 'text: "Calendars to import"' in flow[granted:invited]
     assert '- launchApp' not in flow[denied:granted], 'Default grants would undo the permission denial.'
     assert not re.search(r'- tapOn:\s*\n\s+id: "personal-calendar-save"', flow), 'This journey must not create calendar consent.'
@@ -124,6 +126,11 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
 
     def test_calendar_module_error_cannot_be_ignored_after_permission_is_granted(self):
         flow = FLOW.read_text().replace('- assertNotVisible:\n    id: "personal-calendar-screen-error"\n', '')
+        with self.assertRaises(AssertionError):
+            require_account_and_calendar_flow(flow)
+
+    def test_native_container_marker_cannot_be_assumed_without_positive_observation(self):
+        flow = FLOW.read_text().replace('- assertVisible:\n    id: "personal-calendar-screen"\n', '')
         with self.assertRaises(AssertionError):
             require_account_and_calendar_flow(flow)
 

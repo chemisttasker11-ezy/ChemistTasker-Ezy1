@@ -97,12 +97,14 @@ prove successful native enumeration. The follow-up adds an inert observation
 ID to the existing full-viewport container when the screen has an error, plus
 an ID on its existing error text. After each load-settled control wait, Maestro
 requires the error-state container to be absent. This remains observable when
-the error text itself has scrolled out of view. No screen behavior, layout,
+the error text itself has scrolled out of view. Each such assertion is paired
+with a positive observation of the healthy container ID, so a platform that
+omits the native marker cannot pass merely through its absence. No screen behavior, layout,
 permission logic or consent action changes.
 
 The focused actual-screen cohort passes **11/11**, including the native calendar
 projection error after permission is already granted and both healthy/error
-container observations. The strengthened structural cohort passes **8/8**;
-removing the no-error observations is rejected. Both have zero skips. These
+container observations. The final strengthened structural cohort passes **9/9**;
+removing either the no-error or positive-marker observations is rejected. Both have zero skips. These
 focused follow-up results are separate from the earlier overlapping 74-test
 component checkpoint, and neither is hosted device proof.
