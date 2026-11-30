@@ -155,6 +155,11 @@ test('archived document body follows a query-only version change without remount
   assert.match(JSON.stringify(render(null)), /Current wording/);
 });
 
+const InformationVisibility = load('frontend_web/shared/InformationVisibility.tsx', {
+  'react/jsx-runtime': { jsx, jsxs: jsx },
+  '@mui/material': new Proxy({}, { get: (_, key) => key }),
+});
+
 for (const next of [false, true]) for (const name of ['TermsOfServicePage', 'PrivacyPolicyPage']) {
   test(`${next ? 'Next' : 'Vite'} ${name} passes the router's current archived version`, () => {
     let query = new URLSearchParams('version=old');
@@ -169,10 +174,15 @@ for (const next of [false, true]) for (const name of ['TermsOfServicePage', 'Pri
       '../components/PublicLogoTopBar': { __esModule: true, default: 'Logo' },
       '../utils/seo': {},
       '@chemisttasker/shared-ui/LegalDocumentBody': { __esModule: true, default: 'Body' },
+      '@chemisttasker/shared-ui/InformationVisibility': { __esModule: true, default: InformationVisibility },
     });
     const render = () => { const tree = page(); return next ? tree.props.children.type() : tree; };
     assert.equal(nodes(render(), 'Body')[0].requestedVersion, 'old');
     query = new URLSearchParams('version=current');
     assert.equal(nodes(render(), 'Body')[0].requestedVersion, 'current');
+    if (name === 'PrivacyPolicyPage') {
+      assert.equal(nodes(render(), InformationVisibility).length, 1);
+      assert.match(JSON.stringify(InformationVisibility()), /Who can see your information/);
+    }
   });
 }
