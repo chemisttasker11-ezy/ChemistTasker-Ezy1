@@ -62,8 +62,11 @@ class WorkerOrganizationBehaviorTests(TestCase):
                 self.assertEqual(get_frontend_dashboard_url(user),'https://frontend.example.test/dashboard/admin-invitations')
 
     def test_explorer_legacy_admin_grant_keeps_explorer_home_without_manager_scope(self):
-        user=make_user('EXPLORER')
+        user=make_user('PHARMACY_MANAGER')
         PharmacyAdmin.objects.create(user=user,pharmacy=self.first,is_active=True)
+        # Build synthetic historical state; new Explorer grants remain forbidden.
+        type(user).objects.filter(pk=user.pk).update(role='EXPLORER')
+        user.refresh_from_db()
         self.assertIsNone(organization_reads().manager_dashboard_pharmacy_id(user))
         self.assertEqual(get_frontend_dashboard_url(user),'https://frontend.example.test/dashboard/explorer/')
 
