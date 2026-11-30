@@ -299,6 +299,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'onboarding.tasks.retry_gov_id_deletions',
         'schedule': crontab(minute='*/15'),
     },
+    'recover-marketplace-notifications': {
+        'task': 'marketplace.tasks.recover_marketplace_notifications',
+        'schedule': 60.0,
+        'options': {'queue': 'notifications'},
+    },
     'deliver-pending-alert-emails': {
         'task': 'notifications.tasks.deliver_pending_alert_emails',
         'schedule': 60.0,

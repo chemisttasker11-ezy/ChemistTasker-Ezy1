@@ -201,6 +201,7 @@ class TaskIdentityContractTests(SimpleTestCase):
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
             "expire-shift-payment-reservations": ("billing.tasks.expire_payment_reservations", {}),
             "deliver-pending-alert-emails": ("notifications.tasks.deliver_pending_alert_emails", {"queue": "notifications"}),
+            "recover-marketplace-notifications": ("marketplace.tasks.recover_marketplace_notifications", {"queue": "notifications"}),
             "retry-subscription-cancellations": ("billing.tasks.retry_subscription_cancellations", {}),
             "expire-subscription-renewal-grace": ("billing.tasks.expire_subscription_grace", {}),
             "invoice-four-day-reminders": ("worker_finance.tasks.send_due_invoice_reminders", {"queue": "email"}),
@@ -225,6 +226,7 @@ class TaskIdentityContractTests(SimpleTestCase):
         self.assertIn("shifts.tasks.send_due_booking_reminders", celery_app().tasks)
         self.assertNotIn("shift-reminders-hourly", beat)
         for key, seconds in {
+            "recover-marketplace-notifications": 60.0,
             "retry-subscription-cancellations": 300.0,
             "expire-subscription-renewal-grace": 3600.0,
             "invoice-four-day-reminders": 3600.0,

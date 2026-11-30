@@ -130,7 +130,8 @@ class NotificationDatabaseBoundaryTests(SimpleTestCase):
         from types import SimpleNamespace
         from notifications.services import _deliver_notification
         row = SimpleNamespace(pk=1, user_id=1)
-        with mock.patch("notifications.services._serialize_notification", return_value={}), mock.patch(
+        with mock.patch("notifications.services.notification_is_authorized", return_value=True), mock.patch(
+            "notifications.services._serialize_notification", return_value={}), mock.patch(
             "notifications.services._broadcast",
         ), mock.patch("notifications.services.Notification.objects.filter", side_effect=DatabaseError("database offline")), mock.patch(
             "notifications.services._send_expo_push",

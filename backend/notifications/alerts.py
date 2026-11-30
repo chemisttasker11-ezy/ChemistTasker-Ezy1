@@ -48,6 +48,9 @@ CATALOGUE = {
     'rating_received': ('ratings', False, 'A new rating was received'),
     'rating_updated': ('ratings', False, 'A rating was updated'),
     'repeat_feedback_received': ('ratings', False, 'New repeat-work feedback was received'),
+    'marketplace_update': ('marketplace', True, 'Your marketplace has an update'),
+    'marketplace_terms_changed': ('marketplace', True, 'The marketplace terms have changed'),
+    'marketplace_moderation': ('marketplace', True, 'A marketplace review has an update'),
 }
 
 SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
@@ -160,6 +163,10 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
+        if event.kind in ('marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation'):
+            # The domain authorizer has just matched this exact finite path to
+            # the persisted receipt and current recipient, including terms.
+            body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
         if (event.kind in SUBSCRIPTION_KINDS or event.kind in ('talent_renewal_due', 'talent_availability_confirmation_due', 'hub_tag')) and (
             path.startswith('/dashboard/') and not path.startswith('//') and '\\' not in path
             and not any(char.isspace() for char in path)

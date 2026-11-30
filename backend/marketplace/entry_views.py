@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 
 from .listing_policy import listing_options_for
 from .models import MarketplaceListing
+from .services import can_read_listing
 
 
 def private(response):
@@ -30,6 +31,8 @@ class MyListingDashboard(APIView):
         )
         payload = []
         for row in rows:
+            if not can_read_listing(request.user, row):
+                continue
             audience = getattr(row, "audience", None)
             delivery = getattr(row, "delivery", None)
             payload.append({

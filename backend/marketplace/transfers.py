@@ -12,6 +12,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 from organizations.access import user_can_manage_pharmacy
 from marketplace.models import MarketplaceAuditEvent, MarketplaceInternalTransfer, MarketplaceListing, MarketplaceRequestReceipt
 from marketplace.services import assert_listing_manager, request_receipt
+from marketplace.notification_port import record_marketplace_update
 
 
 class TransferConflict(APIException):
@@ -142,4 +143,7 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
     if key:
         MarketplaceRequestReceipt.objects.create(actor=actor, action=receipt_action,
             client_request_id=key, payload_hash=digest, outcome=outcome)
+    event_type = {'authorise': 'transfer_authorised', 'decline': 'transfer_declined',
+                  'dispatch': 'transfer_dispatched', 'receive': 'transfer_received', 'cancel': 'transfer_cancelled'}[action]
+    record_marketplace_update(event_type=event_type, target_type='transfer', target_id=row.pk, version=row.version)
     return outcome

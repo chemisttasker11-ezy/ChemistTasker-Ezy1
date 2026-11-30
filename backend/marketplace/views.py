@@ -27,8 +27,9 @@ from .models import (ListingEscalationStep, MarketplaceAuditEvent, MarketplaceCa
 from .policy import CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pharmacy
 from .listing_policy import can_list_category
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
-from .services import accept_exchange, assert_listing_manager, buyer_can_contact, request_receipt, public_listing_queryset
+from .services import accept_exchange, assert_listing_manager, buyer_can_contact, can_read_exchange, can_read_listing, request_receipt, public_listing_queryset
 from .transfers import scoped_transfers, transfer_payload, transition_transfer
+from .notification_port import record_marketplace_update
 
 
 @contextmanager
@@ -162,6 +163,7 @@ class Listings(APIView):
         serializer.is_valid(raise_exception=True)
         listing = serializer.save(creator=request.user, pharmacy=pharmacy, slug=data["slug"])
         MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=pharmacy, action="LISTING_CREATED", target_type="listing", target_id=str(listing.id))
+        record_marketplace_update(event_type='listing_created', target_type='listing', target_id=listing.pk, version=listing.version)
         outcome = dict(ListingWriteSerializer(listing).data)
         if request_id:
             MarketplaceRequestReceipt.objects.create(
@@ -203,6 +205,8 @@ class ListingDetail(APIView):
         MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=listing.pharmacy,
             action="LISTING_PRICE_CHANGED" if listing.publication_status == "PUBLISHED" else "LISTING_UPDATED",
             target_type="listing", target_id=str(listing.pk), safe_changes={"version": listing.version})
+        record_marketplace_update(event_type='listing_price_changed' if listing.publication_status == 'PUBLISHED' else 'listing_updated',
+                                  target_type='listing', target_id=listing.pk, version=listing.version)
         return Response(serializer.data)
 
 
@@ -250,7 +254,7 @@ class MyListings(APIView):
     permission_classes = (IsAuthenticated,)
     def get(self, request):
         rows = MarketplaceListing.objects.filter(creator=request.user).select_related("category", "audience", "delivery")
-        return Response(ListingWriteSerializer(rows, many=True).data)
+        return Response(ListingWriteSerializer([row for row in rows if can_read_listing(request.user, row)], many=True).data)
 
 
 class ListingAction(APIView):
@@ -282,6 +286,8 @@ class ListingAction(APIView):
         listing.version += 1
         listing.save()
         MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=listing.pharmacy, action=f"LISTING_{action.upper()}", target_type="listing", target_id=str(listing.id))
+        record_marketplace_update(event_type='listing_published' if action == 'submit' else 'listing_withdrawn',
+                                  target_type='listing', target_id=listing.pk, version=listing.version)
         return Response({"publication_status": listing.publication_status, "availability_status": listing.availability_status, "version": listing.version})
 
 
@@ -303,6 +309,7 @@ class ListingAudience(APIView):
             raise ValidationError({"maximum_circle": "The current circle cannot exceed the confirmed maximum."})
         if listing.seller_context != "PHARMACY":
             raise ValidationError({"current_circle": "Pharmacy circles apply only to pharmacy-owned listings."})
+        previous_circle = listing.audience.current_circle
         listing.audience.current_circle = circle
         listing.audience.maximum_circle = maximum
         if listing.pharmacy:
@@ -315,6 +322,9 @@ class ListingAudience(APIView):
             if step.get("target_circle") not in valid or order[step["target_circle"]] > order[maximum]:
                 raise ValidationError({"schedule": "A scheduled circle exceeds the confirmed maximum."})
             ListingEscalationStep.objects.create(listing=listing, target_circle=step["target_circle"], due_at=step["due_at"], schedule_version=listing.version)
+        record_marketplace_update(event_type='audience_expanded' if order.get(previous_circle, 0) < order[circle] else 'audience_changed',
+                                  target_type='listing', target_id=listing.pk, version=listing.version,
+                                  previous_circle=previous_circle)
         return Response({"current_circle": circle, "maximum_circle": listing.audience.maximum_circle, "version": listing.version})
 
 
@@ -358,6 +368,7 @@ class ListingImages(APIView):
             if row.derivative and row.derivative._committed:
                 row.derivative.storage.delete(row.derivative.name)
             raise
+        record_marketplace_update(event_type='image_added', target_type='listing', target_id=listing.pk, version=f'image:{row.pk}')
         return Response({"id": row.pk, "moderation_status": row.moderation_status}, status=201)
 
 
@@ -366,7 +377,7 @@ class ImageDetail(APIView):
     def get(self, request, pk):
         image = get_object_or_404(MarketplaceImage.objects.select_related("listing"), pk=pk)
         public = image.moderation_status == "APPROVED" and public_listing_queryset().filter(pk=image.listing_id).exists()
-        owner = request.user.is_authenticated and image.listing.creator_id == request.user.id
+        owner = request.user.is_authenticated and can_read_listing(request.user, image.listing)
         if not public and not owner:
             raise Http404
         if not image.derivative:
@@ -386,6 +397,7 @@ class ImageDetail(APIView):
         assert_listing_manager(user, listing)
         image = get_object_or_404(MarketplaceImage, pk=pk, listing=listing)
         image.delete()
+        record_marketplace_update(event_type='image_removed', target_type='listing', target_id=listing.pk, version=f'image:{pk}')
         return Response(status=204)
 
 
@@ -421,12 +433,21 @@ class Enquiries(APIView):
         from .models import MarketplaceRequestReceipt
         outcome = {"id": str(exchange.id), "state": exchange.state, "version": exchange.version}
         MarketplaceRequestReceipt.objects.create(actor=request.user, action="ENQUIRY_CREATE", client_request_id=request_id, payload_hash=payload_hash, outcome=outcome)
+        record_marketplace_update(event_type='exchange_created', target_type='exchange', target_id=exchange.pk, version=exchange.version)
         return Response(outcome, status=201)
 
 
-def participant_exchange(user, pk):
-    exchange = get_object_or_404(MarketplaceExchange.objects.select_related("listing", "listing__creator", "listing__pharmacy").prefetch_related("messages"), pk=pk)
-    if user.id not in (exchange.buyer_id, exchange.listing.creator_id):
+def participant_exchange(user, pk, *, for_update=False):
+    rows = MarketplaceExchange.objects.select_related('listing__creator', 'listing__pharmacy__owner', 'buying_pharmacy__owner')
+    if for_update:
+        # Same actor -> listing -> exchange order as enquiry/accept/price changes.
+        user.__class__.objects.select_for_update().get(pk=user.pk)
+        user.refresh_from_db()
+        reference = get_object_or_404(MarketplaceExchange.objects.only('listing_id'), pk=pk)
+        get_object_or_404(MarketplaceListing.objects.select_for_update(), pk=reference.listing_id)
+        rows = rows.select_for_update(of=('self',))
+    exchange = get_object_or_404(rows.prefetch_related('messages'), pk=pk)
+    if not can_read_exchange(user, exchange):
         raise Http404
     return exchange
 
@@ -436,7 +457,7 @@ class Exchanges(APIView):
     def get(self, request):
         from django.db.models import Q
         rows = MarketplaceExchange.objects.filter(Q(buyer=request.user) | Q(listing__creator=request.user)).select_related("listing")
-        return Response(ExchangeSerializer(rows, many=True, context={"request": request}).data)
+        return Response(ExchangeSerializer([row for row in rows if can_read_exchange(request.user, row)], many=True, context={"request": request}).data)
 
 
 class ExchangeDetail(APIView):
@@ -450,18 +471,21 @@ class ExchangeMessages(APIView):
     throttle_scope = "marketplace_message"
     def get(self, request, pk):
         return Response(MessageSerializer(participant_exchange(request.user, pk).messages.all(), many=True).data)
+    @transaction.atomic
     def post(self, request, pk):
-        exchange = participant_exchange(request.user, pk)
+        exchange = participant_exchange(request.user, pk, for_update=True)
         serializer = MessageSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         message = serializer.save(exchange=exchange, author=request.user)
+        record_marketplace_update(event_type='exchange_message', target_type='exchange', target_id=exchange.pk, version=f'message:{message.pk}')
         return Response(MessageSerializer(message).data, status=201)
 
 
 class ExchangeAction(APIView):
     permission_classes = (IsAuthenticated,)
+    @transaction.atomic
     def post(self, request, pk, action):
-        exchange = participant_exchange(request.user, pk)
+        exchange = participant_exchange(request.user, pk, for_update=True)
         expected = request.data.get("expected_version")
         if action == "accept":
             if not settings.MARKETPLACE_NEW_COMMITMENTS_ENABLED:
@@ -498,6 +522,10 @@ class ExchangeAction(APIView):
             raise Http404
         exchange.version += 1
         exchange.save()
+        event_type = {'decline': 'exchange_declined', 'cancel': 'exchange_cancelled',
+                      'propose-terms': 'exchange_terms_proposed',
+                      'confirm-completion': 'exchange_completed' if exchange.state == 'COMPLETED' else 'exchange_confirmation'}[action]
+        record_marketplace_update(event_type=event_type, target_type='exchange', target_id=exchange.pk, version=exchange.version)
         return Response({"state": exchange.state, "version": exchange.version})
 
 
@@ -514,8 +542,10 @@ class Saved(APIView):
 class Reports(APIView):
     permission_classes = (AllowAny,)
     throttle_scope = "marketplace_report"
+    @transaction.atomic
     def post(self, request):
         row = MarketplaceReport.objects.create(reporter=request.user if request.user.is_authenticated else None, listing=get_object_or_404(public_listings(), pk=request.data.get("listing")), reason=str(request.data.get("reason", ""))[:2000])
+        record_marketplace_update(event_type='report_created', target_type='report', target_id=row.pk, version='created')
         return Response({"reference": row.public_reference}, status=201)
 
 
@@ -545,6 +575,7 @@ class InternalTransfers(APIView):
         MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=listing.pharmacy,
             action='TRANSFER_PROPOSED', target_type='internal_transfer', target_id=str(row.pk),
             safe_changes={'state': row.state, 'version': row.version})
+        record_marketplace_update(event_type='transfer_proposed', target_type='transfer', target_id=row.pk, version=row.version)
         return Response({"id": row.id, "state": row.state, "version": row.version}, status=201)
 
 

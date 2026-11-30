@@ -8,6 +8,29 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import MarketplaceAuditEvent, MarketplaceExchange, MarketplaceListing, MarketplaceRequestReceipt, MarketplaceReservation
 from .policy import evaluate_marketplace_access, owns_pharmacy
+from .notification_port import record_marketplace_update
+
+
+def can_read_listing(user, listing):
+    """Read a seller's private workspace using their current ownership."""
+    return bool(user.is_active and not user.deleted_at and user.pk == listing.creator_id
+                and (not listing.pharmacy_id or owns_pharmacy(user, listing.pharmacy)))
+
+
+def can_read_exchange(user, exchange):
+    """Existing private exchange access follows current party ownership and grants."""
+    if not user.is_active or user.deleted_at or user.pk not in (exchange.buyer_id, exchange.listing.creator_id):
+        return False
+    participants = exchange.participants.all()
+    participant = participants.filter(user_id=user.pk).first()
+    if participant is not None:
+        if participant.blocked_at or 'READ' not in participant.permissions:
+            return False
+    elif participants.exists():
+        return False
+    # Legacy exchanges without participant rows retain their actual two parties.
+    pharmacy = exchange.buying_pharmacy if user.pk == exchange.buyer_id else exchange.listing.pharmacy
+    return not pharmacy or owns_pharmacy(user, pharmacy)
 
 
 def assert_listing_manager(user, listing):
@@ -113,4 +136,6 @@ def accept_exchange(exchange_id, user, expected_version, request_id, payload):
     outcome = {"id": str(exchange.id), "state": exchange.state, "version": exchange.version}
     MarketplaceRequestReceipt.objects.create(actor=user, action="EXCHANGE_ACCEPT", client_request_id=request_id, payload_hash=payload_hash, outcome=outcome)
     MarketplaceAuditEvent.objects.create(actor=user, action="EXCHANGE_ACCEPTED", target_type="exchange", target_id=str(exchange.id), safe_changes={"state": exchange.state})
+    record_marketplace_update(event_type='exchange_accepted', target_type='exchange',
+                              target_id=exchange.pk, version=exchange.version)
     return outcome
