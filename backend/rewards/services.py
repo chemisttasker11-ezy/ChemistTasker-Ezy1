@@ -7,7 +7,7 @@ from django.db.models import Sum
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 
-from shifts.booking import lock_booking_offers, lock_booking_workers
+from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 from shifts.finalize import finalize_shift_offer
 from shifts.models import Shift, ShiftOffer
 from rewards.models import PillLedgerEntry, PillReferralCode, PillReferralEvent, PillRewardRule
@@ -335,7 +335,8 @@ def lock_pending_pill_offers(shift):
 
 def finalize_offers_with_pills(*, user, shift, offers):
     """Debit and fulfill under the caller's shift, profile and offer locks."""
-    lock_booking_workers({user.pk, *(offer.user_id for offer in offers)})
+    lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in offers)})
+    require_booking_accounts_active(shift, user)
     entries = []
     for offer in offers:
         entries.append(spend_pills_for_shift_post(user=user, shift=shift, offer=offer))

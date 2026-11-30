@@ -20,7 +20,7 @@ from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staf
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.payment_deadlines import posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
-from shifts.booking import lock_booking_workers
+from shifts.booking import lock_booking_participants, require_current_booking_manager
 from shifts.private_blocks import require_new_work_allowed
 
 OFFER_EXPIRY_HOURS = 48
@@ -72,7 +72,7 @@ def lock_public_shift_for_manager(*, actor, shift_id):
 
 
 @transaction.atomic
-def offer_shift(*, shift, candidate, slot_id, slot_date=None):
+def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
     """Offer the shift (or one slot) to a candidate, who must confirm before any assignment exists. A pending offer
     is refreshed instead of duplicated; an expired one is closed first. Returns the response body."""
     from onboarding.verification.state import GROUP_BOOKING_TIERS
@@ -82,7 +82,9 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None):
     if original_visibility in GROUP_BOOKING_TIERS and shift.visibility not in GROUP_BOOKING_TIERS:
         raise ShiftActionRefused('The shift audience changed. Refresh before sending this offer.', 409)
     credentials = lock_shift_offer_credentials(candidate, shift, manager=True)
-    lock_booking_workers([candidate.pk])
+    lock_booking_participants(shift, [candidate.pk, getattr(actor, 'pk', None)])
+    if actor is not None:
+        require_current_booking_manager(shift, actor)
     require_new_work_allowed(shift, candidate)
     if not _user_can_perform_shift_role(candidate, shift.role_needed):
         raise ShiftActionRefused('The candidate role does not cover this shift.')
@@ -363,7 +365,7 @@ def offer_dedicated_shift(shift, dedicated_user):
     """A shift posted for one worker: offer them the whole shift (single-user or slotless) or each slot, and after
     commit send one offer e-mail with its notification."""
     shift = Shift.objects.select_for_update().get(pk=shift.pk)
-    lock_booking_workers([dedicated_user.pk])
+    lock_booking_participants(shift, [dedicated_user.pk])
     require_new_work_allowed(shift, dedicated_user)
     offers = []
     now = timezone.now()

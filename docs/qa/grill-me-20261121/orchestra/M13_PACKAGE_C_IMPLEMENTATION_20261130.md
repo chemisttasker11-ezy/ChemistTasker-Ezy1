@@ -117,3 +117,44 @@ Evidence (local, synthetic actor/provider data; no browser/simulator/physical-de
 Next M13 integration slice is the root-assigned canonical pending-intent closure and new-participation guards, based on immutable cumulative C `188a0f0c`. Referee native forms/notifications, public role-filter parity and the legacy Explorer-admin remediation procedure remain explicit follow-ups; no M13 completion is claimed.
 
 Hosted breadth regression follow-up: the Explorer canonical-route expectation now includes Community, alongside Confirmed/History. The fixture deliberately returns forbidden sentinel content if an Explorer requests Community data; each Explorer breadth journey asserts no such request, heading, link or content. This test still requires hosted/browser execution. The real API legacy-membership regression passed in 0.158s (`m13-explorer-community-api-final.log`): list is empty, detail is 404, claim is 403, and no offer or assignment is created. Earlier attempts (incorrect class label and a too-specific expected claim404) are retained; the actual role-level claim403 is the stronger earlier refusal, with the data and mutation assertions preserved. The final 51-test client cohort also passes after user-facing wording cleanup (`m13-handoff-components-final.log`).
+
+## Canonical pending-intent closure and new participation admission
+
+Owner decision 59 / GM26-Q40 requires closing outstanding interests and offers
+after the account deletion request. `shifts.account_intents.close_account_intents`
+now owns that operation. It runs outside the lifecycle User lock, takes the
+canonical Shift → profiles/offers → ordered User locks, then verifies the exact
+pending request UUID. It closes worker or current pharmacy-owner pending intents,
+preserves every confirmed assignment and its interest history, and uses the
+existing M1 billing ownership/release signals. Unknown or still-owned provider
+checkout state returns retryable cleanup pending, retaining the durable 30-day
+request. No provider operation or alternate cancellation engine was introduced.
+
+Append-only `shifts.ShiftAccountIntentClosure` records minimal references and state
+transitions. Migration `shifts.0003_account_intent_closure` depends on the existing
+cancellation history guard and has both ORM and PostgreSQL immutability checks.
+Canonical M14 `account_intent_closed` notices re-authorize the current worker or
+pharmacy manager from that receipt. Root integration owns composition bindings.
+New interest, offer, counter-offer, posting, checkout, reward/free confirmation
+and finalization paths include the current posting owner and worker in the same
+ordered User lock and reject paused/pending accounts before new work or payment.
+Delegated actor authority is re-read after its lock. Confirmed historical replay
+and obligation handling remain usable.
+
+Evidence before the immutable checkpoint: `m13-account-intents-first.log` records
+21 tests with a synthetic tax-config fixture error, retained and corrected.
+`m13-account-intents-regression-first.log` records 289 tests in 237.725s with five
+failed assertions, source 43ddf886 plus delta56783c7c unchanged. Two assertions
+expected the retired Stripe penalty engine; the actual 409 canonical M8 response
+complies with PR184 NOPEN / GM16-Q14 / GM17-Q05. The updated regression checks
+409, its canonical case link, no provider call, no invoice/payment writes and
+unchanged assignment for day and overnight bookings. Three admin assertions used
+the retired free-text reconciliation request instead of the current mandatory
+reason/explicit provider confirmation. The fixture now exercises real OTP, CSRF
+and reason/confirmation gates, permanent domain history and transaction rollback.
+`m13-account-intents-correction.log` records 35 tests with one test-only incorrect
+Invoice import; that import is corrected to its canonical invoicing owner. All
+25 new lifecycle/intent/concurrency cases passed in that run. Original failure
+logs are retained. `m13-account-intents-migrations.log` reports no model drift.
+The next run tests this committed checkpoint; no hosted or release acceptance is
+implied by these local cohorts.

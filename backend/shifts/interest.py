@@ -16,7 +16,7 @@ from shifts.emails import build_offer_shift_details, build_shift_email_context, 
 from shifts.engagement import direct_pharmacy_staff_membership
 from shifts.escalation import PUBLIC_LEVEL
 from shifts.models import Shift, ShiftInterest, ShiftRejection, ShiftSlot
-from shifts.booking import lock_booking_workers
+from shifts.booking import lock_booking_participants
 from shifts.private_blocks import require_new_work_allowed
 from shifts.notifications import notify_shift_managers
 
@@ -91,7 +91,7 @@ def express_interest(*, shift, user, slot_ids=None, slot_id=None):
         raise ShiftActionRefused('Your role does not cover this shift.')
     require_public_ahpra(user, shift)
     shift = Shift.objects.select_for_update().get(pk=shift.pk)
-    lock_booking_workers([user.pk])
+    lock_booking_participants(shift, [user.pk])
     require_new_work_allowed(shift, user)
 
     # 2) Interest logic

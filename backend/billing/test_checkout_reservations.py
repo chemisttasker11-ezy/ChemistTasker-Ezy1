@@ -594,17 +594,24 @@ class CheckoutReconciliationAdminTests(TestCase):
         self.checkout.side_effect = None
         return self.attempt()
 
-    def run_action(self, user, attempt, reason='Checked Stripe dashboard: no session'):
+    def run_action(self, user, attempt, reason='PROVIDER_RECONCILIATION', confirmed=True):
         from django.test import Client
         from django_otp import DEVICE_ID_SESSION_KEY
         from django_otp.plugins.otp_totp.models import TOTPDevice
-        admin = Client()
-        admin.force_login(user)
+        # Exercise the current OTP/CSRF gate and explicit provider confirmation,
+        # rather than submitting the obsolete free-text action contract.
+        admin = Client(enforce_csrf_checks=True)
+        admin.force_login(user, backend='django.contrib.auth.backends.ModelBackend')
         session = admin.session
-        session[DEVICE_ID_SESSION_KEY] = TOTPDevice.objects.create(user=user, confirmed=True).persistent_id
+        session[DEVICE_ID_SESSION_KEY] = TOTPDevice.objects.create(user=user, confirmed=True, name='Administration').persistent_id
         session.save()
-        return admin.post(reverse('otpadmin:billing_fulfillmentcheckout_changelist'), {
-            'action': 'mark_expired_after_reconciliation', '_selected_action': [str(attempt.pk)], 'reason': reason,
+        url = reverse('otpadmin:billing_fulfillmentcheckout_changelist')
+        page = admin.get(url)
+        self.assertEqual(page.status_code, 200)
+        return admin.post(url, {
+            'action': 'mark_expired_after_reconciliation', '_selected_action': [str(attempt.pk)],
+            'history_reason': reason, 'confirmed_no_provider_payment': 'on' if confirmed else '',
+            'select_across': '0', 'index': '0', 'csrfmiddlewaretoken': admin.cookies['csrftoken'].value,
         })
 
     def test_superuser_expires_stuck_attempt_with_reason_and_work_is_payable_again(self):
@@ -615,7 +622,11 @@ class CheckoutReconciliationAdminTests(TestCase):
         attempt.refresh_from_db()
         self.assertEqual(attempt.state, FulfillmentCheckout.State.EXPIRED)
         self.assertFalse(FulfillmentReservation.objects.filter(active=True).exists())
-        self.assertIn('no session', LogEntry.objects.get(object_id=str(attempt.pk)).change_message)
+        self.assertIn('confirmed provider reconciliation', LogEntry.objects.get(object_id=str(attempt.pk)).change_message)
+        from support.models import DomainAction
+        action = DomainAction.objects.get(operation='checkout_reconciled_expired', target_reference=str(attempt.pk))
+        self.assertEqual(action.reason_code, 'PROVIDER_RECONCILIATION')
+        self.assertTrue(action.after['provider_confirmed'])
         self.checkout.return_value = fixtures._StripeObject(id='cs_new', url='https://checkout.example.test/new')
         self.assertEqual(self.charge().status_code, 200)
 
@@ -625,9 +636,9 @@ class CheckoutReconciliationAdminTests(TestCase):
         staff = make_user(is_staff=True)  # Can view checkouts, but the action is superuser-only.
         staff.user_permissions.add(*Permission.objects.filter(codename='view_fulfillmentcheckout'))
         attempt = self.stuck_attempt(age=timedelta(hours=47))
-        cases = [('within the late provider window', 47, {}, superuser, 'checked'), ('no reason', 49, {}, superuser, ''),
-                 ('not a superuser', 49, {}, staff, 'checked'),
-                 ('has a provider session', 49, {'stripe_session_id': 'cs_known'}, superuser, 'checked')]
+        cases = [('within the late provider window', 47, {}, superuser, 'PROVIDER_RECONCILIATION'), ('no reason', 49, {}, superuser, ''),
+                 ('not a superuser', 49, {}, staff, 'PROVIDER_RECONCILIATION'),
+                 ('has a provider session', 49, {'stripe_session_id': 'cs_known'}, superuser, 'PROVIDER_RECONCILIATION')]
         for label, hours, fields, user, reason in cases:
             with self.subTest(label):
                 FulfillmentCheckout.objects.update(created_at=timezone.now() - timedelta(hours=hours), **fields)
@@ -635,6 +646,15 @@ class CheckoutReconciliationAdminTests(TestCase):
                 attempt.refresh_from_db()
                 self.assertNotEqual(attempt.state, FulfillmentCheckout.State.EXPIRED)
                 self.assertTrue(FulfillmentReservation.objects.filter(active=True).exists())
+
+    def test_no_provider_confirmation_leaves_checkout_and_history_unchanged(self):
+        from support.models import DomainAction
+        attempt = self.stuck_attempt()
+        self.assertEqual(self.run_action(make_user(is_staff=True, is_superuser=True), attempt, confirmed=False).status_code, 302)
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.state, FulfillmentCheckout.State.UNKNOWN)
+        self.assertTrue(FulfillmentReservation.objects.filter(active=True).exists())
+        self.assertFalse(DomainAction.objects.filter(operation='checkout_reconciled_expired').exists())
 
     def test_audit_failure_rolls_back_the_release(self):
         attempt = self.stuck_attempt()

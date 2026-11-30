@@ -6,7 +6,7 @@ from infrastructure.request_fingerprint import request_fingerprint
 from rest_framework.renderers import JSONRenderer
 from shifts.models import ShiftSubmissionReceipt
 from shifts.private_blocks import filter_shift_opportunities, require_new_work_allowed
-from shifts.booking import lock_booking_workers
+from shifts.booking import lock_booking_participants
 
 log = logging.getLogger(__name__)
 
@@ -356,7 +356,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         if isinstance(slot_id, str) and slot_id.isdigit():
             slot_id = int(slot_id)
 
-        body = offer_shift(shift=shift, candidate=candidate, slot_id=slot_id)
+        body = offer_shift(shift=shift, candidate=candidate, slot_id=slot_id, actor=request.user)
         return Response(body, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='counter-offers-batch')
@@ -432,7 +432,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             # Serialize admission against a pharmacy's private block decision.
             shift = Shift.objects.select_for_update().get(pk=shift.pk)
-            lock_booking_workers([request.user.pk])
+            lock_booking_participants(shift, [request.user.pk])
             require_new_work_allowed(shift, request.user)
             receipt, replay = self._receipt(request, 'shift.counter_offer.create', {'shift_id': shift.pk, 'payload': request.data})
             if receipt:

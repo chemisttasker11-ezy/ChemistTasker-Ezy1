@@ -24,5 +24,5 @@ def offer_to_talent_reference(*, actor, reference, shift_id, slot_id=None, slot_
     candidate = post.author_user or (post.explorer_profile and post.explorer_profile.user)
     if not candidate or not candidate.is_active or candidate.pk == actor.pk:
         raise NotFound('This talent listing is unavailable.')
-    result = services.offer_shift(shift=shift, candidate=candidate, slot_id=slot_id, slot_date=slot_date)
+    result = services.offer_shift(shift=shift, candidate=candidate, slot_id=slot_id, slot_date=slot_date, actor=actor)
     return {'offer_id': result['offer_id'], 'detail': 'Offer sent to the candidate.'}

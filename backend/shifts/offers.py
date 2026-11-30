@@ -16,7 +16,7 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Avg, Q
 from django.utils import timezone
 from shifts.pricing import expand_shift_slots
-from shifts.booking import ensure_worker_booking_available, lock_booking_workers, lock_offer_for_acceptance
+from shifts.booking import ensure_worker_booking_available, lock_booking_participants, lock_offer_for_acceptance
 from shifts.finalize import finalize_shift_offer
 from shifts.events import payroll_activated, publish_booking_alert
 from shifts.payment_deadlines import offer_payment_deadline, posted_offer_deadline
@@ -169,7 +169,7 @@ class ShiftSavedViewSet(viewsets.ModelViewSet):
         shift = get_object_or_404(
             Shift.objects.select_for_update(), pk=serializer.validated_data['shift'].pk,
         )
-        lock_booking_workers([self.request.user.pk])
+        lock_booking_participants(shift, [self.request.user.pk])
         require_new_work_allowed(shift, self.request.user)
         serializer.save(user=self.request.user, shift=shift)
 
@@ -374,7 +374,7 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         if offer.status != ShiftOffer.Status.PENDING:
             return Response({'detail': 'Offer is not pending.'}, status=status.HTTP_400_BAD_REQUEST)
         shift = offer.shift
-        lock_booking_workers([offer.user_id])
+        lock_booking_participants(shift, [offer.user_id])
         require_new_work_allowed(shift, request.user)
         credentials = check_shift_offer_credentials(request.user, shift)
         list(ShiftSlot.objects.select_for_update().filter(shift=shift).order_by('pk'))

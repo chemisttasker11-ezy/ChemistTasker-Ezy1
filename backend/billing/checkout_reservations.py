@@ -12,7 +12,8 @@ from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
 from shifts.assignment import check_shift_offer_credentials
-from shifts.booking import ensure_worker_booking_available, lock_booking_offers, lock_booking_workers, validate_posted_booking_credentials
+from shifts.booking import (ensure_worker_booking_available, lock_booking_offers, lock_booking_participants,
+                            require_booking_accounts_active, validate_posted_booking_credentials)
 from shifts.engagement import shift_engagement_terms_version
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers, resolve_current_index
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
@@ -98,7 +99,11 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         locked = lock_booking_offers(shift, offer_ids=offer_ids)
         offers = [offer for offer in locked if offer.pk in offer_ids
                   and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT]
-        lock_booking_workers({offer.user_id for offer in offers})
+        lock_booking_participants(shift, {actor.pk, *(offer.user_id for offer in offers)})
+        actor = type(actor).objects.get(pk=actor.pk)
+        require_booking_accounts_active(shift, actor)
+        if not user_can_pay_shift_charge_for_pharmacy(actor, shift.pharmacy):
+            raise ValidationError('You no longer have permission to confirm this booking.')
         if len(offers) != len(offer_ids):
             raise ValidationError("The selected offers changed. Refresh before checkout.")
         now = timezone.now()
@@ -116,6 +121,9 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         requested = set()
         work_dates = {}  # One booking per worker on this post (owner decision 14).
         for offer in offers:
+            # Historical checkout selections also represent unconfirmed work.
+            # Do not knowingly create a charge that finalization must refuse.
+            require_booking_accounts_active(shift, offer.user)
             if posted:
                 check_shift_offer_credentials(offer.user, shift, manager=True, schedule_recheck=False)
                 validate_posted_booking_credentials(offer)
