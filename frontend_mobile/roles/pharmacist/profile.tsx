@@ -1,14 +1,15 @@
+import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { openWebPage } from '@/features/explore/webLinks';
-import { Card, Text, Button, Divider, Avatar, IconButton, List, Surface, Switch, Portal, Dialog, TextInput } from 'react-native-paper';
+import { Card, Text, Button, Divider, Avatar, IconButton, List, Surface, Switch } from 'react-native-paper';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
-import { deleteAccount, updateOnboardingForm } from '@chemisttasker/shared-core';
+import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { ProfileVerificationCard } from '../shared/skills/ProfileVerificationCard';
 
 export default function PharmacistProfileScreen() {
@@ -16,9 +17,6 @@ export default function PharmacistProfileScreen() {
   const router = useRouter();
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleteText, setDeleteText] = useState('');
-  const [deleting, setDeleting] = useState(false);
   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
 
@@ -197,24 +195,6 @@ export default function PharmacistProfileScreen() {
     },
   ];
 
-  const canDelete = deleteText.trim().toUpperCase() === 'DELETE';
-
-  const handleDeleteAccount = async () => {
-    if (!canDelete || deleting) return;
-    setDeleting(true);
-    try {
-      await deleteAccount();
-      await logout();
-      setDeleteDialogOpen(false);
-      setDeleteText('');
-      Alert.alert('Account deletion requested/completed.');
-      router.replace('/login' as any);
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to delete account.');
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -311,65 +291,11 @@ export default function PharmacistProfileScreen() {
           </Surface>
         </View>
 
-        <Text variant="bodySmall" style={styles.deleteDescription}>
-          Deleting your account is permanent. You will be signed out immediately, and verification
-          documents are removed within 7 days.
-        </Text>
-        <Button
-          mode="outlined"
-          textColor="#DC2626"
-          style={styles.logoutButton}
-          contentStyle={{ height: 48 }}
-          icon="delete"
-          onPress={() => setDeleteDialogOpen(true)}
-        >
-          Delete My Account
-        </Button>
+        <AccountLifecyclePanel />
         <Text variant="bodySmall" style={styles.versionText}>
           Version {appVersion || 'N/A'}
         </Text>
-        <Portal>
-          <Dialog
-            visible={deleteDialogOpen}
-            onDismiss={() => {
-              if (deleting) return;
-              setDeleteDialogOpen(false);
-              setDeleteText('');
-            }}
-          >
-            <Dialog.Title>Delete account</Dialog.Title>
-            <Dialog.Content>
-              <Text variant="bodySmall" style={{ marginBottom: 12 }}>
-                This action cannot be undone. Type DELETE to confirm.
-              </Text>
-              <TextInput
-                label="Type DELETE to confirm"
-                value={deleteText}
-                onChangeText={setDeleteText}
-                autoCapitalize="characters"
-                disabled={deleting}
-              />
-            </Dialog.Content>
-            <Dialog.Actions>
-              <Button
-                onPress={() => {
-                  if (deleting) return;
-                  setDeleteDialogOpen(false);
-                  setDeleteText('');
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                textColor="#DC2626"
-                onPress={handleDeleteAccount}
-                disabled={!canDelete || deleting}
-              >
-                {deleting ? 'Deleting...' : 'Confirm Delete'}
-              </Button>
-            </Dialog.Actions>
-          </Dialog>
-        </Portal>
+
       </ScrollView>
     </SafeAreaView>
   );

@@ -77,6 +77,8 @@ class RefereeSubmitResponseView(generics.CreateAPIView):
 
         with transaction.atomic():
             onboarding = OnboardingModel.objects.select_for_update().get(pk=pk)
+            from users.lifecycle_policy import require_current_account_participation
+            require_current_account_participation(onboarding.user)
 
             try:
                 response = serializer.save(
@@ -192,6 +194,8 @@ class RefereeRejectView(APIView):
         with transaction.atomic():
             # Reload with a lock to avoid race / double sends
             row = Model.objects.select_for_update().get(pk=instance.pk)
+            from users.lifecycle_policy import require_current_account_participation
+            require_current_account_participation(row.user)
             was_rejected = bool(getattr(row, rejected_field))
 
             # If already rejected, do nothing (idempotent)
@@ -247,7 +251,21 @@ class RefereeRejectView(APIView):
 
 
 # === New Onboarding ===
-class OwnerOnboardingV2MeView(generics.RetrieveUpdateAPIView):
+class CurrentAccountProfileWriteMixin:
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        # A request authenticated just before final erasure must not restore
+        # personal data afterwards. Pause/pending still permit profile changes
+        # needed for existing obligations; this is not a new-work permission.
+        from users.models import User
+        request.user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not request.user.is_active or request.user.deleted_at:
+            raise PermissionDenied('This account is closed.')
+        self.check_permissions(request)
+        return super().update(request, *args, **kwargs)
+
+
+class OwnerOnboardingV2MeView(CurrentAccountProfileWriteMixin, generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated, IsOwner, IsOTPVerified]
     serializer_class = OwnerOnboardingV2Serializer
     parser_classes = (MultiPartParser, FormParser, JSONParser)
@@ -265,7 +283,7 @@ class OwnerOnboardingV2MeView(generics.RetrieveUpdateAPIView):
         return obj
 
 
-class PharmacistOnboardingV2MeView(generics.RetrieveUpdateAPIView):
+class PharmacistOnboardingV2MeView(CurrentAccountProfileWriteMixin, generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated, IsPharmacist, IsOTPVerified]
     serializer_class = PharmacistOnboardingV2Serializer
     parser_classes = (MultiPartParser, FormParser, JSONParser)
@@ -275,7 +293,7 @@ class PharmacistOnboardingV2MeView(generics.RetrieveUpdateAPIView):
         return obj
 
 
-class OtherStaffOnboardingV2MeView(generics.RetrieveUpdateAPIView):
+class OtherStaffOnboardingV2MeView(CurrentAccountProfileWriteMixin, generics.RetrieveUpdateAPIView):
     """
     V2 tabbed flow for OtherStaff.
     Mirrors PharmacistOnboardingV2MeView but for OTHER_STAFF role.
@@ -289,7 +307,7 @@ class OtherStaffOnboardingV2MeView(generics.RetrieveUpdateAPIView):
         return obj
 
 
-class ExplorerOnboardingV2MeView(generics.RetrieveUpdateAPIView):
+class ExplorerOnboardingV2MeView(CurrentAccountProfileWriteMixin, generics.RetrieveUpdateAPIView):
     permission_classes = [permissions.IsAuthenticated, IsExplorer, IsOTPVerified]
     serializer_class = ExplorerOnboardingV2Serializer
     parser_classes = (MultiPartParser, FormParser, JSONParser)

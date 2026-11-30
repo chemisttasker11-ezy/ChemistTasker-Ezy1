@@ -1,3 +1,4 @@
+import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
 import { createFriendPillReferralService } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '@/utils/authSession';
 import { fetchPillBalanceService } from '@chemisttasker/shared-core';
@@ -8,21 +9,18 @@ import {
   Avatar,
   Button,
   Card,
-  Dialog,
   Divider,
   IconButton,
   List,
-  Portal,
   Surface,
   Switch,
   Text,
-  TextInput,
 } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { deleteAccount, getOrganizationMembership } from '@chemisttasker/shared-core';
+import { getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
 import apiClient from '@/utils/apiClient';
@@ -49,9 +47,6 @@ export default function OrganizationProfileScreen() {
   const { user, logout } = useAuth();
   const can = orgCapabilities(user);
   const canManageBilling = getOrganizationMembership(user)?.role === 'ORG_ADMIN';
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleteText, setDeleteText] = useState('');
-  const [deleting, setDeleting] = useState(false);
   const [referralLoading, setReferralLoading] = useState(false);
   const referralLifetime = useRef(0);
   useEffect(() => () => { referralLifetime.current += 1; }, []);
@@ -273,82 +268,14 @@ export default function OrganizationProfileScreen() {
         </View>
 
         <View style={styles.logoutContainer}>
-          <Text variant="bodySmall" style={styles.deleteDescription}>
-            Deleting your account is permanent. You will be signed out immediately, and verification
-            documents are removed within 7 days.
-          </Text>
-          <Button
-            mode="outlined"
-            textColor="#EF4444"
-            style={styles.logoutButton}
-            icon="delete"
-            onPress={() => setDeleteDialogOpen(true)}
-          >
-            Delete My Account
-          </Button>
+          <AccountLifecyclePanel />
           <Text variant="bodySmall" style={styles.versionText}>
             Version {appVersion || 'N/A'}
           </Text>
         </View>
       </ScrollView>
 
-      <Portal>
-        <Dialog
-          visible={deleteDialogOpen}
-          onDismiss={() => {
-            if (deleting) return;
-            setDeleteDialogOpen(false);
-            setDeleteText('');
-          }}
-        >
-          <Dialog.Title>Delete account</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodySmall" style={{ marginBottom: 12 }}>
-              This action cannot be undone. Type DELETE to confirm.
-            </Text>
-            <TextInput
-              label="Type DELETE to confirm"
-              value={deleteText}
-              onChangeText={setDeleteText}
-              autoCapitalize="characters"
-              disabled={deleting}
-            />
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button
-              onPress={() => {
-                if (deleting) return;
-                setDeleteDialogOpen(false);
-                setDeleteText('');
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              textColor="#DC2626"
-              onPress={async () => {
-                if (deleteText.trim().toUpperCase() !== 'DELETE' || deleting) return;
-                setDeleting(true);
-                try {
-                  await deleteAccount();
-                  await logout();
-                  setDeleteDialogOpen(false);
-                  setDeleteText('');
-                  Alert.alert('Account deletion requested/completed.');
-                  router.replace('/login' as any);
-                } catch (err: any) {
-                  Alert.alert('Error', err?.message || 'Failed to delete account.');
-                } finally {
-                  setDeleting(false);
-                }
-              }}
-              disabled={deleteText.trim().toUpperCase() !== 'DELETE' || deleting}
-            >
-              {deleting ? 'Deleting...' : 'Confirm Delete'}
-            </Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+
     </SafeAreaView>
   );
 }

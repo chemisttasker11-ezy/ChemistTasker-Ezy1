@@ -787,3 +787,9 @@ def final_evaluation(model_name, object_pk, retry_count=0, is_reminder=False):
 def retry_gov_id_deletions():
     from onboarding.services.gov_id import retry_due_gov_id_deletions
     return retry_due_gov_id_deletions()
+
+
+@shared_task
+def retry_profile_file_erasures():
+    from onboarding.services.account_erasure import retry_profile_file_erasures as retry
+    return retry()

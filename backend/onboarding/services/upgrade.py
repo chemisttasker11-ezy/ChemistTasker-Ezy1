@@ -50,6 +50,8 @@ def upgrade_newcomer(user_id, role, staff_role=None):
 
     with transaction.atomic():
         user = User.objects.select_for_update().get(pk=user_id)
+        from users.lifecycle_policy import require_current_account_participation
+        require_current_account_participation(user)
         if user.role != 'EXPLORER':
             raise ValidationError({'role': 'Only a New to pharmacy account can be upgraded.'})
         newcomer = ExplorerOnboarding.objects.filter(user=user).first()

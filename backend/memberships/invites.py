@@ -110,6 +110,9 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
     A failure after a write (e.g. a new user account) rolls this invite's atomic block back, so nothing of a
     failed invite is committed; unexpected errors are logged and reported with a stable message.
     """
+    from users.lifecycle_policy import current_account_can_participate
+    if not current_account_can_participate(getattr(inviter, 'pk', None)):
+        return None, 'Resume your account before inviting someone to a new connection.'
     try:
         email_raw = (data.get('email') or data.get('user_email') or '').strip().lower()
         email = clean_email(email_raw)
@@ -174,6 +177,8 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
                 transaction.set_rollback(True)
                 return None, 'Failed to create the user account for this invitation.'
         else:
+            if not current_account_can_participate(user.pk):
+                return None, 'This account is not accepting new connections.'
             refusal = membership_role_refusal(user, role)
             if refusal and not is_explorer_staff_invite(user, role, employment_type):
                 return None, f"{user.email}: {refusal}"

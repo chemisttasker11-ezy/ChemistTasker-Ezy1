@@ -73,6 +73,14 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         from ratings.models import Rating
 
         qs = super().get_queryset()
+        own_list = self.action == 'list' and self.request.user.is_authenticated and self.request.query_params.get('mine') == 'true'
+        if self.action not in ('update', 'partial_update', 'destroy') and not own_list:
+            # Pausing preserves the author's post for a later resume, but removes
+            # it from current discovery. Both modern and legacy ownership apply.
+            closed_states = ('PAUSED', 'DELETION_PENDING', 'DELETED')
+            qs = qs.exclude(author_user__account_lifecycle__state__in=closed_states).exclude(
+                explorer_profile__user__account_lifecycle__state__in=closed_states,
+            )
         if self.action == "public_feed":
             # Narrow QR lookup BEFORE the visibility walk; the public rule still applies.
             public_reference = self.request.query_params.get('reference_code')
@@ -285,6 +293,8 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
     def _require_public_staff_access(self):
         """An owner invitation grants internal membership, not public Talent access."""
         user = self.request.user
+        from users.lifecycle_policy import require_current_account_participation
+        require_current_account_participation(user)
         if user.role == "EXPLORER":
             profile = ExplorerOnboarding.objects.filter(user=user).first()
             if not user.is_active or not profile or not profile.verified:

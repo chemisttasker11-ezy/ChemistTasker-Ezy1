@@ -15,6 +15,9 @@ from rest_framework.test import APIClient
 from client_profile.characterization_support import make_user
 from onboarding.models import PharmacistOnboarding
 from users.account_deletion import _delete_verification_docs_for_user
+from users.lifecycle import finalize_account_deletion
+from users.models import AccountLifecycle
+from users.test_lifecycle_support import LifecycleTestBindings
 
 
 STORAGES = {
@@ -24,7 +27,7 @@ STORAGES = {
 
 
 @override_settings(STORAGES=STORAGES)
-class AccountDeletionFailureBoundaryTests(TestCase):
+class AccountDeletionFailureBoundaryTests(LifecycleTestBindings, TestCase):
     def test_verification_file_cleanup_waits_for_database_commit(self):
         user = make_user("PHARMACIST")
         onboarding = PharmacistOnboarding.objects.create(
@@ -58,12 +61,14 @@ class AccountDeletionFailureBoundaryTests(TestCase):
         client.force_authenticate(user)
 
         with mock.patch(
-            "users.api_account.async_task",
+            "users.lifecycle.async_task",
             side_effect=ConnectionError("queue unavailable"),
-        ):
-            response = client.delete("/api/v1/account/")
+        ), self.captureOnCommitCallbacks(execute=True):
+            response = client.delete("/api/v1/account/", {'reason': 'Leaving', 'pause_offered': True}, format='json')
+            self.assertEqual(response.status_code, 202, response.data)
+            lifecycle = AccountLifecycle.objects.get(user=user)
+            self.assertTrue(finalize_account_deletion(user.pk, now=lifecycle.deletion_due_at))
 
-        self.assertEqual((response.status_code, response.data), (200, {"success": True}))
         user.refresh_from_db()
         self.assertFalse(user.is_active)
         self.assertIsNotNone(user.deleted_at)
