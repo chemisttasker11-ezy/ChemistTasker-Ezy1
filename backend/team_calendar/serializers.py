@@ -6,10 +6,29 @@ from django.utils import timezone
 
 from memberships.models import Membership
 from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee
+from team_calendar.scope import request_calendar_scope
+from django.utils.dateparse import parse_date
 
 
 MEMBERSHIP_ROLE_LABELS = dict(Membership.ROLE_CHOICES)
 MEMBERSHIP_EMPLOYMENT_TYPE_LABELS = dict(Membership.EMPLOYMENT_TYPE_CHOICES)
+
+
+def valid_recurrence(value):
+    if not value:
+        return None
+    if not isinstance(value, dict) or set(value) - {'freq', 'interval', 'until_date', 'byweekday'}:
+        raise serializers.ValidationError('Use a daily, weekly or monthly recurrence.')
+    if value.get('freq') not in ('DAILY', 'WEEKLY', 'MONTHLY'):
+        raise serializers.ValidationError('Choose a daily, weekly or monthly frequency.')
+    if type(value.get('interval', 1)) is not int or not 1 <= value.get('interval', 1) <= 120:
+        raise serializers.ValidationError('The recurrence interval must be between 1 and 120.')
+    if value.get('until_date'):
+        serializers.DateField().run_validation(value['until_date'])
+    if 'byweekday' in value and (not isinstance(value['byweekday'], list) or
+                                any(type(day) is not int or not 0 <= day <= 6 for day in value['byweekday'])):
+        raise serializers.ValidationError('Choose valid weekdays from 0 to 6.')
+    return value
 
 
 def format_membership_display_name(membership):
@@ -54,7 +73,23 @@ class WorkNoteSerializer(serializers.ModelSerializer):
         help_text="List of membership IDs to assign this note to"
     )
     created_by_name = serializers.SerializerMethodField()
+
+    def validate_recurrence(self, value):
+        return valid_recurrence(value)
     
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        if request is not None:
+            raw = request.query_params.get('occurrence_date')
+            occurrence = parse_date(raw) if raw else None
+            return request_calendar_scope(request).project(
+                instance, data, occurrence,
+                parse_date(request.query_params['date_from']) if request.query_params.get('date_from') else None,
+                parse_date(request.query_params['date_to']) if request.query_params.get('date_to') else None,
+            )
+        return data
+
     class Meta:
         model = WorkNote
         fields = [
@@ -138,7 +173,23 @@ class CalendarEventSerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     source_display = serializers.CharField(source='get_source_display', read_only=True)
     is_read_only = serializers.SerializerMethodField()
+
+    def validate_recurrence(self, value):
+        return valid_recurrence(value)
     
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        if request is not None:
+            raw = request.query_params.get('occurrence_date')
+            occurrence = parse_date(raw) if raw else None
+            return request_calendar_scope(request).project(
+                instance, data, occurrence,
+                parse_date(request.query_params['date_from']) if request.query_params.get('date_from') else None,
+                parse_date(request.query_params['date_to']) if request.query_params.get('date_to') else None,
+            )
+        return data
+
     class Meta:
         model = CalendarEvent
         fields = [
@@ -148,7 +199,7 @@ class CalendarEventSerializer(serializers.ModelSerializer):
             'is_read_only',
             'created_by', 'created_by_name', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at', 'source_membership']
+        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at', 'source_membership', 'source']
     
     def get_created_by_name(self, obj):
         if obj.created_by:

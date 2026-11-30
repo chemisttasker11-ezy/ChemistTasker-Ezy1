@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from celery import shared_task
 from django.apps import apps
 from django.db.models import Q
+from django.db import transaction
 from django.utils import timezone
 
 from notifications.services import notify_users
@@ -21,6 +22,7 @@ from organizations.models import Pharmacy
 from shifts.models import ShiftSlotAssignment
 from notifications.models import Notification
 from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee
+from team_calendar.audit import record_change, snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,7 @@ logger = logging.getLogger(__name__)
 # Birthday Event Generation
 # ============================================================
 
+@transaction.atomic
 def generate_birthday_events_for_pharmacy(pharmacy_id: int, target_date: date | None = None) -> int:
     """
     Generate birthday events for all active staff at a pharmacy.
@@ -73,6 +76,7 @@ def generate_birthday_events_for_pharmacy(pharmacy_id: int, target_date: date | 
         )
 
         if created:
+            record_change(event, actor=None, action='generate_birthday', after=snapshot(event))
             created_count += 1
             logger.info(f"Created birthday event for membership {membership.id} on {birthday_this_year}")
 
