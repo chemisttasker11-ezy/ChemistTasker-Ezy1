@@ -14,6 +14,7 @@ from django.db.models import Q
 from organizations.timezone import get_location_timezone, get_pharmacy_timezone
 from shifts.models import ShiftSlotAssignment
 from shifts.occurrences import assignment_occurrence
+from talent.personal_calendar import busy_intervals_for_workers
 
 
 def _interval(day, start, end, zone):
@@ -101,6 +102,10 @@ def _available_claim_ids(claims, days):
     )
     busy = defaultdict(list)
     invalid_workers = set()
+    lower = min(first for _, _, intervals in claims for first, _ in intervals)
+    upper = max(last for _, _, intervals in claims for _, last in intervals)
+    for worker_id, first, last in busy_intervals_for_workers({worker for _, worker, _ in claims}, lower, upper):
+        busy[worker_id].append((first, last))
     for assignment in assignments:
         try:
             row = assignment_occurrence(assignment)
