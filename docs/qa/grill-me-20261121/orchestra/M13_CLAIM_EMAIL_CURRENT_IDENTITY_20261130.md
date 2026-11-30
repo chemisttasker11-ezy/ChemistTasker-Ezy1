@@ -83,3 +83,9 @@ Strict source checks pass with zero direct cyclic edges and 36 combined cyclic
 edges, unchanged; there are 133 module edges and 65 delayed edges. No migration,
 production data change, live email or new ownership/consent policy is introduced.
 Cumulative integration testing must include the root call-site replacements.
+# Cumulative call-site integration
+
+The request and response producers now queue only claim/recipient identifiers through the current-identity worker. The response keeps its durable-only inbox behavior; source and recipient eligibility are rechecked before SMTP. Both legacy prepared templates remain guarded. The independent creation test now asserts the exact ID-only job and the absence of a raw prepared-mail job; its actual SMTP recipient/content assertions remain in the delivery suite.
+
+The combined source passed all 90 real PostgreSQL tests with zero skips in 55.162 seconds: claim creation, response/history, delivery/erasure contention, existing pharmacy-access, manager bootstrap, Explorer refusal and support-history suites. `claim-complete-integration.log` records this joined checkpoint. Transport was mocked at the SMTP boundary; no real message was sent.
+

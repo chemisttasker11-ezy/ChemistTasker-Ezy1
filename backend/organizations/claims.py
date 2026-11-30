@@ -7,6 +7,7 @@ from onboarding.models import OwnerOnboarding
 from notifications.models import Notification
 from notifications.services import notify_users
 from organizations.claim_history import record_claim_foundation_change
+from organizations.claim_delivery import queue_claim_email
 from organizations.foundation_facts import foundation_snapshot
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -157,23 +158,7 @@ def _send_owner_claim_email(claim):
     if not owner_user or not owner_user.email:
         return
 
-    action_url = _build_owner_claims_url(owner_user)
-    subject = f"{claim.organization.name} wants to claim {claim.pharmacy.name}"
-    context = {
-        "owner_name": owner_user.get_full_name() or owner_user.email,
-        "pharmacy_name": claim.pharmacy.name,
-        "organization_name": claim.organization.name,
-        "message": claim.message or "",
-        "action_url": action_url,
-    }
-    email_kwargs = {
-        "subject": subject,
-        "recipient_list": [owner_user.email],
-        "template_name": "emails/pharmacy_claim_request.html",
-        "text_template": "emails/pharmacy_claim_request.txt",
-        "context": context,
-    }
-    async_task("users.tasks.send_async_email", **email_kwargs)
+    queue_claim_email(claim.pk, owner_user.pk)
 
 
 def _send_pharmacy_created_email(pharmacy, created_by_user, organization=None):
@@ -206,7 +191,6 @@ def _notify_org_of_claim_response(claim):
         organization_id=claim.organization_id,
         role__in=ORG_WIDE_ADMIN_ROLES,
     ).select_related("user")
-    recipients = []
     action_url = _build_org_claims_url()
     title = f"{claim.pharmacy.name} claim {claim.get_status_display()}"
     body = (
@@ -215,10 +199,8 @@ def _notify_org_of_claim_response(claim):
     )
     for membership in admins:
         user = membership.user
-        if not user:
+        if not can_use_admin_authority(user):
             continue
-        if user.email:
-            recipients.append(user.email)
         notify_users(
             [user.pk],
             notification_type=Notification.Type.ALERT,
@@ -232,26 +214,7 @@ def _notify_org_of_claim_response(claim):
                 "status": claim.status,
             },
         )
-    if not recipients:
-        return
-    owner_user = getattr(getattr(claim.pharmacy, "owner", None), "user", None)
-    owner_display = owner_user.get_full_name() or owner_user.email if owner_user else "The owner"
-    context = {
-        "organization_name": claim.organization.name,
-        "pharmacy_name": claim.pharmacy.name,
-        "status_display": claim.get_status_display(),
-        "response_message": claim.response_message or "",
-        "owner_name": owner_display,
-        "action_url": action_url,
-    }
-    email_kwargs = {
-        "subject": f"{claim.pharmacy.name} claim {claim.get_status_display()}",
-        "recipient_list": sorted(set(recipients)),
-        "template_name": "emails/pharmacy_claim_response.html",
-        "text_template": "emails/pharmacy_claim_response.txt",
-        "context": context,
-    }
-    async_task("users.tasks.send_async_email", **email_kwargs)
+        queue_claim_email(claim.pk, user.pk, response=True)
 
 
 class OwnerOnboardingClaim(APIView):

@@ -30,6 +30,9 @@ class ClaimCreationPostgresTests(TransactionTestCase):
         self.transport = patch('organizations.claims.async_task')
         self.delivery = self.transport.start()
         self.addCleanup(self.transport.stop)
+        self.claim_transport = patch('organizations.claim_delivery.async_task')
+        self.claim_delivery = self.claim_transport.start()
+        self.addCleanup(self.claim_transport.stop)
 
     def create_claim(self):
         return client_for(self.actor).post('/api/v1/owner-onboarding/claim/', {
@@ -89,6 +92,7 @@ class ClaimCreationPostgresTests(TransactionTestCase):
         self.assertFalse(PharmacyClaim.objects.filter(pharmacy=self.pharmacy).exists())
         self.assertFalse(Notification.objects.filter(payload__pharmacy_id=self.pharmacy.pk).exists())
         self.delivery.assert_not_called()
+        self.claim_delivery.assert_not_called()
 
     def test_actual_grant_revocation_invalidates_a_cached_claim_request(self):
         def revoke():
@@ -144,8 +148,9 @@ class ClaimCreationPostgresTests(TransactionTestCase):
                          (self.organization.pk, self.actor.pk, 'PENDING'))
         notice = Notification.objects.get(payload__pharmacy_id=self.pharmacy.pk)
         self.assertEqual(notice.user_id, self.owner.pk)
-        self.delivery.assert_called_once()
-        self.assertEqual(self.delivery.call_args.kwargs['recipient_list'], [self.owner.email])
+        self.delivery.assert_not_called()
+        self.claim_delivery.assert_called_once_with('organizations.tasks.deliver_claim_email',
+            claim.pk, self.owner.pk, response=False)
 
     def bootstrap_email(self, email):
         return client_for(self.actor).post('/api/v1/owner-onboarding/claim/', {
