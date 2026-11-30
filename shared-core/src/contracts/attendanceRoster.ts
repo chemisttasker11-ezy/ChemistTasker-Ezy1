@@ -20,6 +20,7 @@ export interface AttendanceClockResult {
   ended_at?: string | null;
   is_provisional?: boolean;
   status: 'CLOCKED_IN' | 'CLOCKED_OUT';
+  clock_out_note?: string;
 }
 
 export interface AttendanceClockOptions {
@@ -27,6 +28,8 @@ export interface AttendanceClockOptions {
   expected_action?: "CLOCK_IN" | "CLOCK_OUT";
   observed_session_id?: number;
   request_id?: string;
+  /** Optional clock-out explanation, frozen with the observed session's event. */
+  note?: string;
 }
 
 export interface AttendanceConfirmRequiredResponse {
@@ -74,6 +77,7 @@ export interface AttendanceTimelineEvent {
   is_corrected: boolean;
   correction_id: number | null;
   correction_reason: string | null;
+  clock_out_note?: string;
 }
 
 export interface AttendanceTimeline {

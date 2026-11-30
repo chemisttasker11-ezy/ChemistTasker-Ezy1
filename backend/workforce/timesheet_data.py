@@ -336,6 +336,7 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
             "break_minutes": session_break_minutes,
             "is_provisional": session.is_provisional,
             "timeline": timeline,
+            "clock_out_note": clock_outs[-1]["clock_out_note"] if clock_outs else "",
         })
 
     return session_rows, all_segments, checks

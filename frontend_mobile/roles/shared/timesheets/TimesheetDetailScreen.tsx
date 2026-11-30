@@ -189,6 +189,9 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
               <View style={styles.compare}><Text style={styles.small}>Start</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_start, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_start, timeZone)}</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Finish</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_end, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_end, timeZone)}</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Break</Text><Text style={styles.value}>{day.recorded_break_minutes} min</Text><Text style={styles.value}>{day.planned_break_minutes} min</Text></View>
+              {day.clock_out_note ? <Text style={styles.value}>Clock-out note: {day.clock_out_note}</Text> : null}
+              {([['Start', day.start_variance_minutes], ['Finish', day.finish_variance_minutes]] as const).map(([label, minutes]) =>
+                typeof minutes === 'number' && Math.abs(minutes) > 15 ? <Text key={label} style={styles.warningText}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Text> : null)}
               {managerCanChange && data.status !== 'APPROVED' && day.session_id != null ?
                 <Button mode="outlined" disabled={busy !== ''} onPress={() => setAdjustingDay(day)}>Adjust times</Button> : null}
             </View>)}

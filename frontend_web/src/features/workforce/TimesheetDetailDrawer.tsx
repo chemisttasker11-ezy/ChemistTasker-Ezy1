@@ -277,6 +277,10 @@ export default function TimesheetDetailDrawer({
                         <Typography variant="body2" color="text.secondary">Finish</Typography><Typography variant="body2">{clock(day.actual_end, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_end, timeZone)}</Typography>
                         <Typography variant="body2" color="text.secondary">Break</Typography><Typography variant="body2">{day.recorded_break_minutes} min</Typography><Typography variant="body2">{day.planned_break_minutes} min</Typography>
                       </Box>
+                      {day.clock_out_note && <Typography variant="body2" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>Clock-out note: {day.clock_out_note}</Typography>}
+                      {([['Start', day.start_variance_minutes], ['Finish', day.finish_variance_minutes]] as const).map(([label, minutes]) =>
+                        typeof minutes === 'number' && Math.abs(minutes) > 15 ?
+                          <Alert key={label} severity="warning" sx={{ mt: 1 }}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Alert> : null)}
                       {managerMode && day.session_id != null && (
                         <Stack direction="row" justifyContent="flex-end" sx={{ mt: 1.5 }}>
                           <Button

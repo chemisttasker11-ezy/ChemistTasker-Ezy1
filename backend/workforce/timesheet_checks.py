@@ -81,6 +81,7 @@ def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assign
         day_rows.append({
             "date": str(session["date"]),
             "session_id": session["session_id"],
+            "clock_out_note": session.get("clock_out_note", ""),
             "assignment_id": roster["assignment_id"] if roster else None,
             "actual_start": _serialize_dt(session["actual_start"]),
             "actual_end": _serialize_dt(session["actual_end"]),
@@ -89,6 +90,14 @@ def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assign
             "rostered_start": _serialize_dt(roster["start"]) if roster else None,
             "rostered_end": _serialize_dt(roster["end"]) if roster else None,
             "planned_break_minutes": roster["planned_break_minutes"] if roster else 0,
+            "start_variance_minutes": (
+                (session["actual_start"] - roster["start"]).total_seconds() / 60
+                if roster else None
+            ),
+            "finish_variance_minutes": (
+                (session["actual_end"] - roster["end"]).total_seconds() / 60
+                if roster and session["actual_end"] else None
+            ),
         })
 
     for roster in roster_rows:

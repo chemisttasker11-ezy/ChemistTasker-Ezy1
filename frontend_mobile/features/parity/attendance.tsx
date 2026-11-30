@@ -345,6 +345,13 @@ function ProvisionalNote({status}:{status:any}) {
 
 function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean;error:string;onReload:()=>Promise<void>}) {
   const [qrToken,setQrToken]=useState('');
+  const [clockOutNote,setClockOutNote]=useState('');
+  const alive=useRef(true);
+  const clockBusy=useRef(false);
+  const sessionRef=useRef(status?.session_id);
+  sessionRef.current=status?.session_id;
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{setClockOutNote('');},[status?.session_id]);
   const [busy,setBusy]=useState(false);
   const [localError,setLocalError]=useState('');
   const [scannerOpen,setScannerOpen]=useState(false);
@@ -352,17 +359,29 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
   const [permission,requestPermission]=useCameraPermissions();
   const active=Boolean(status?.has_active_session);
   const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions)=>{
+    if(!alive.current||clockBusy.current) return;
+    if(confirmation?.observed_session_id!=null&&sessionRef.current!=null
+      &&confirmation.observed_session_id!==sessionRef.current){
+      setLocalError('Your attendance changed. Review the current session before clocking out.');return;
+    }
     const token=(scannedToken??qrToken).trim();
+    const clockOptions=kind==='out'?{
+      note:clockOutNote,observed_session_id:status?.session_id,...confirmation,
+    }:confirmation;
+    clockBusy.current=true;
     setBusy(true);setLocalError('');
     try{
       if(kind==='in') await attendance.clockIn(token, confirmation);
-      if(kind==='out') await attendance.clockOut(token, confirmation);
+      if(kind==='out') await attendance.clockOut(token, clockOptions);
       if(kind==='break-start') await attendance.breakStart();
       if(kind==='break-end') await attendance.breakEnd();
+      if(!alive.current) return;
+      if(kind==='out') setClockOutNote('');
       setQrToken('');
       setScannerOpen(false);
       await onReload();
     }catch(e: any){
+      if(!alive.current) return;
       // shared-core ApiError carries the server body in `payload`.
       const errData = e?.payload;
       const is409 = e?.status === 409 && errData?.code === 'CONFIRM_OPPOSITE_ACTION';
@@ -376,7 +395,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
             {
               text: 'Confirm',
               onPress: () => {
-                void run(kind, token, { confirm_opposite: true, expected_action: errData.pending_action, observed_session_id: errData.observed_session_id });
+                void run(kind, token, { ...clockOptions, confirm_opposite: true, expected_action: errData.pending_action, observed_session_id: errData.observed_session_id });
               },
             },
           ]
@@ -390,7 +409,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
         setLocalError(errData.error || errData.message || 'Your attendance changed. Review the current status and try again.');
       } else setLocalError(errorMessage(e,'Attendance action failed.'));
     }
-    finally{setBusy(false);setScanLocked(false);}
+    finally{clockBusy.current=false;if(alive.current){setBusy(false);setScanLocked(false);}}
   };
 
   const openScanner=async()=>{
@@ -460,6 +479,9 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
       </View>}
     </Section>
 
+    {active?<Section title="Clock-out note" description="Optional. Your manager can see this explanation with the recorded attendance.">
+      <Field label="Clock-out note (optional)" value={clockOutNote} onChangeText={(value)=>setClockOutNote(value.slice(0,1000))} multiline disabled={busy}/>
+    </Section>:null}
     <Section title="Manual fallback" description="Use the token only when the camera cannot scan the displayed code.">
       <Field label="Kiosk QR token" value={qrToken} onChangeText={setQrToken} placeholder="Paste or enter the QR token"/>
       {!active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('in')}>Clock in with token</Button>:null}

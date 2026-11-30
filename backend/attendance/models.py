@@ -391,6 +391,7 @@ class AttendanceEvent(models.Model):
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     request_id = models.UUIDField(null=True, blank=True, db_index=True)
+    clock_out_note = models.TextField(blank=True, default="", max_length=1000)
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     objects = ImmutableAttendanceQuerySet.as_manager()

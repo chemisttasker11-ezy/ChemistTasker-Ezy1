@@ -167,6 +167,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
                         "event_type": ev["event_type"],
                         "effective_timestamp": _serialize_dt(ev["effective_timestamp"]),
                         "correction_id": ev["correction_id"],
+                        **({"clock_out_note": ev["clock_out_note"]} if ev["clock_out_note"] else {}),
                     } for ev in row["timeline"]
                 ],
             } for row in session_rows

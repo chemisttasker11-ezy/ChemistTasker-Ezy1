@@ -70,6 +70,10 @@ class StaleConfirmation(Exception):
     """The confirmed session is no longer the worker's open session (e.g. verified sync changed it)."""
 
 
+class ClockOutNoteConflict(Exception):
+    """A completed clock-out cannot be replayed with different explanatory evidence."""
+
+
 def _lock_online_worker(user):
     """Serialize a worker's online clock actions; always the first lock, before any session.
 
@@ -344,6 +348,7 @@ def clock_out(
     request_id=None,
     confirm_opposite: bool = False,
     expected_session_id=None,
+    note=None,
 ) -> Tuple[AttendanceSession, AttendanceEvent]:
     """
     Clock out a worker from their active attendance session.
@@ -351,10 +356,27 @@ def clock_out(
     Returns (AttendanceSession, AttendanceEvent).
     """
     now = occurred_at or timezone.now()
+    if note is not None and (not isinstance(note, str) or len(note) > 1000):
+        raise ValidationError("The clock-out note must be text of at most 1000 characters.")
+    note = note.strip() if note is not None else None
+    if note and expected_session_id is None:
+        raise ValidationError("Refresh attendance before adding a clock-out note.")
 
     with transaction.atomic():
         if not verified_kiosk_event:
             _lock_online_worker(user)
+        # A session-bound retry is safe even after a lost response, time passing,
+        # or a later shift starting. It must never close that later session.
+        if expected_session_id is not None and note is not None:
+            completed = AttendanceEvent.objects.select_related("session", "session__pharmacy").filter(
+                session_id=expected_session_id, session__user=user,
+                session__ended_at__isnull=False,
+                event_type=AttendanceEvent.EventType.CLOCK_OUT,
+            ).first()
+            if completed is not None:
+                if note is not None and completed.clock_out_note != note:
+                    raise ClockOutNoteConflict()
+                return completed.session, completed
         session = (
             AttendanceSession.objects.select_for_update(of=("self",))
             .select_related("pharmacy")
@@ -380,6 +402,8 @@ def clock_out(
                 last_event = recent_closed.events.filter(
                     event_type=AttendanceEvent.EventType.CLOCK_OUT
                 ).first()
+                if note is not None and last_event and last_event.clock_out_note != note:
+                    raise ClockOutNoteConflict()
                 return recent_closed, last_event
 
             raise ValidationError("No active open attendance session found for worker.")
@@ -455,6 +479,7 @@ def clock_out(
             qr_session=qr_session,
             ip_address=ip_address,
             request_id=request_id,
+            clock_out_note=note or "",
         )
 
         # Close session

@@ -408,6 +408,7 @@ def get_effective_session_timeline(session: AttendanceSession) -> List[dict]:
         timeline.append({
             "event_id": ev.id,
             "event_type": ev.event_type,
+            "clock_out_note": ev.clock_out_note,
             "original_timestamp": ev.occurred_at,
             "effective_timestamp": effective_time,
             "is_corrected": latest_corr is not None,

@@ -59,6 +59,7 @@ export const attendance = {
         if (opts.request_id !== undefined) body.request_id = opts.request_id;
         if (opts.expected_action !== undefined) body.expected_action = opts.expected_action;
         if (opts.observed_session_id !== undefined) body.observed_session_id = opts.observed_session_id;
+        if (opts.note !== undefined) body.note = opts.note;
         return operationalRequest<AttendanceClockResult>(API_ENDPOINTS.attendance.workerClockOut, { method: 'POST', body });
     },
     getPinPharmacies: () => operationalRequest<{

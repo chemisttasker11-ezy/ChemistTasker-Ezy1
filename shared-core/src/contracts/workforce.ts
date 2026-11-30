@@ -135,6 +135,9 @@ export interface WorkforceTimesheetDay {
   rostered_end: string | null;
   planned_break_minutes: number;
   employment_engagement_public_id: string | null;
+  clock_out_note?: string;
+  start_variance_minutes?: number | null;
+  finish_variance_minutes?: number | null;
 }
 
 export interface WorkforceTimesheetDetail extends WorkforceTimesheetRow {
