@@ -9,7 +9,7 @@ from talent.models import UserAvailability
 from client_profile.characterization_support import BASE, client_for, make_user
 
 URL = BASE + "user-availability/"
-FIELDS = {"id", "date", "start_time", "end_time", "is_all_day", "is_recurring", "recurring_days",
+FIELDS = {"id", "date", "start_time", "end_time", "is_all_day", "is_unavailable", "is_recurring", "recurring_days",
           "recurring_end_date", "notify_new_shifts", "notes", "updated_at"}
 
 
@@ -30,6 +30,7 @@ class AvailabilityTests(TestCase):
         self.assertEqual(set(res.json()), FIELDS)
         row = UserAvailability.objects.get()
         self.assertEqual(row.user, self.user)
+        self.assertFalse(res.data['is_unavailable'])
         # This is the canonical version required by offline update/delete replay.
         version = parse_datetime(res.json()["updated_at"])
         self.assertIsNotNone(version)

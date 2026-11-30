@@ -1,4 +1,5 @@
 """Serializer for users' availability slots."""
+from datetime import time
 from django.utils import timezone
 from rest_framework import serializers
 from talent.models import UserAvailability
@@ -10,7 +11,7 @@ class UserAvailabilitySerializer(serializers.ModelSerializer):
         model = UserAvailability
         fields = [
             'id', 'date', 'start_time', 'end_time',
-            'is_all_day', 'is_recurring', 'recurring_days',
+            'is_all_day', 'is_unavailable', 'is_recurring', 'recurring_days',
             'recurring_end_date', 'notify_new_shifts', 'notes', 'updated_at'
         ]
         read_only_fields = ['id', 'updated_at']
@@ -22,8 +23,15 @@ class UserAvailabilitySerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        if attrs.get('is_unavailable', getattr(self.instance, 'is_unavailable', False)):
+            if attrs.get('is_recurring', getattr(self.instance, 'is_recurring', False)):
+                raise serializers.ValidationError({'is_recurring': 'Dates off are individual whole dates, not repeating hours.'})
+            if attrs.get('notify_new_shifts', False):
+                raise serializers.ValidationError({'notify_new_shifts': 'A date off cannot request matching shift alerts.'})
+            attrs.update(is_all_day=True, is_recurring=False, recurring_days=[], recurring_end_date=None,
+                         notify_new_shifts=False, start_time=time.min, end_time=time(23, 59))
         scheduling_fields = (
-            'date', 'start_time', 'end_time', 'is_all_day',
+            'date', 'start_time', 'end_time', 'is_all_day', 'is_unavailable',
             'is_recurring', 'recurring_days', 'recurring_end_date',
         )
         supplied_days = attrs.get('recurring_days')
@@ -62,3 +70,21 @@ class UserAvailabilitySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'recurring_end_date': 'Recurring end date must be on or after start date.'})
 
         return attrs
+
+
+    def _validate_date_off_owner(self, user, data):
+        if data.get('is_unavailable', getattr(self.instance, 'is_unavailable', False)):
+            duplicates = UserAvailability.objects.filter(user=user, is_unavailable=True,
+                date=data.get('date', getattr(self.instance, 'date', None)))
+            if self.instance is not None:
+                duplicates = duplicates.exclude(pk=self.instance.pk)
+            if duplicates.exists():
+                raise serializers.ValidationError({'date': 'This date is already saved as a day off.'})
+
+    def create(self, validated_data):
+        self._validate_date_off_owner(validated_data['user'], validated_data)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        self._validate_date_off_owner(instance.user, validated_data)
+        return super().update(instance, validated_data)

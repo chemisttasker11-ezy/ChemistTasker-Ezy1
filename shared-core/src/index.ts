@@ -118,4 +118,5 @@ export * from './domains/calendar/operations';
 export * from './domains/calendar/presentation';
 
 export * from './domains/talent/availabilityReview';
+export * from './domains/talent/availabilityDatesOff';
 export * from './domains/ratings/completionReviews';

@@ -7,7 +7,7 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from client_profile.characterization_support import make_owner_with_pharmacy, make_user
+from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
 from notifications.alerts import deliver_alert_email, emit_alert
 from notifications.models import AlertEvent
@@ -92,6 +92,38 @@ class QueuedOpportunityDeliveryTests(TestCase):
         shift, _job = self.queued('availability')
         self.book_worker_elsewhere()
         self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [])
+
+    def save_date_off(self):
+        from talent.test_availability_dates_off import date_off
+        response = client_for(self.worker).post('/api/v1/user-availability/', date_off(self.day), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.data['id']
+
+    def test_date_off_overrides_dashboard_matches_and_actual_email_producer_until_removed(self):
+        shift, _job = self.queued('availability')
+        saved = self.save_date_off()
+        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [])
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            announce_availability_matches(shift)
+        queue.assert_not_called()
+        self.assertEqual(client_for(self.worker).delete(f'/api/v1/user-availability/{saved}/').status_code, 204)
+        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            announce_availability_matches(shift)
+        self.assertEqual(queue.call_count, 1)
+
+    def test_date_off_saved_after_queue_prevents_stale_availability_email(self):
+        _shift, job = self.queued('availability')
+        self.save_date_off()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_one_date_off_preserves_a_separate_matching_occurrence(self):
+        shift, job = self.queued('availability', extra_day=True)
+        self.save_date_off()
+        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_availability_announcements_exclude_confirmed_worker_conflicts(self):
         shift, _job = self.queued('availability')

@@ -31,7 +31,7 @@ class ReviewInput(serializers.Serializer):
 
 def availability_snapshot(user):
     rows = list(UserAvailability.objects.filter(user=user).order_by('pk').values(
-        'id', 'date', 'start_time', 'end_time', 'is_all_day', 'is_recurring',
+        'id', 'date', 'start_time', 'end_time', 'is_all_day', 'is_unavailable', 'is_recurring',
         'recurring_days', 'recurring_end_date', 'notify_new_shifts', 'notes', 'updated_at',
     ))
     fingerprint = hashlib.sha256(json.dumps(rows, sort_keys=True, default=str,

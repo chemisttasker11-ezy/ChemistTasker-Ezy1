@@ -33,6 +33,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { Autocomplete as WebAutocomplete, Circle, GoogleMap, Marker, useJsApiLoader } from '@react-google-maps/api';
 import GooglePlacesInput from '../pharmacies/GooglePlacesInput';
 import AvailabilityReviewPanel from './AvailabilityReviewPanel';
+import AvailabilityDatesOffPanel from './AvailabilityDatesOffPanel';
 import AvailabilityRadiusMap from './AvailabilityRadiusMap';
 import {
   type AvailabilityEntry,
@@ -255,6 +256,7 @@ export function SetAvailabilityInner() {
   const [controller] = useState(() => new AvailabilityController(accountKey));
 
   const [availabilityEntries, setAvailabilityEntries] = useState<AvailabilityEntry[]>([]);
+  const regularEntries = availabilityEntries.filter(entry => !entry.isUnavailable);
   const [editingEntry, setEditingEntry] = useState<AvailabilityEntry | null>(null);
   const [currentEntry, setCurrentEntry] = useState<AvailabilityDraft>(createEmptyEntry());
   const [notifyNewShifts, setNotifyNewShifts] = useState(false);
@@ -846,6 +848,7 @@ export function SetAvailabilityInner() {
         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
         <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+        <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
         {availabilityLoading ? <BrandLoader size={24} accessibilityLabel="Loading your saved availability…" /> : null}
         {availabilityLoadError ? (
           <Surface style={styles.card} elevation={0}>
@@ -1085,10 +1088,10 @@ export function SetAvailabilityInner() {
           <BrandLoader size={24} accessibilityLabel="Loading saved time slots…" />
         ) : availabilityLoadError ? (
           <Text style={styles.empty}>Unable to show saved time slots until the request succeeds.</Text>
-        ) : availabilityEntries.length === 0 ? (
+        ) : regularEntries.length === 0 ? (
           <Text style={styles.empty}>No time slots added yet.</Text>
         ) : (
-          availabilityEntries.map((item) => (
+          regularEntries.map((item) => (
             <Surface key={item.id} style={styles.slotItem} elevation={1}>
               <View style={styles.flex}>
                 <Text style={styles.slotTitle}>{`${item.date} - ${item.isAllDay ? 'All Day' : `${item.startTime}-${item.endTime}`}`}</Text>

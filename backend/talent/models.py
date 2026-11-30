@@ -209,6 +209,7 @@ class UserAvailability(models.Model):
     start_time = models.TimeField()
     end_time = models.TimeField()
     is_all_day = models.BooleanField(default=False)
+    is_unavailable = models.BooleanField(default=False, help_text='A whole date off overrides saved regular availability.')
     is_recurring = models.BooleanField(default=False)
     recurring_days = models.JSONField(default=list, blank=True)  # list of ints [0=Sun..6=Sat]
     recurring_end_date = models.DateField(null=True, blank=True)
@@ -221,11 +222,19 @@ class UserAvailability(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('user', 'date'), condition=models.Q(is_unavailable=True), name='talent_unique_user_date_off'),
+            models.CheckConstraint(condition=(models.Q(is_unavailable=False) | models.Q(is_all_day=True,
+                is_recurring=False, notify_new_shifts=False, recurring_days=[], recurring_end_date__isnull=True)),
+                name='talent_date_off_is_whole_date'),
+        ]
         indexes = [
             models.Index(fields=['user']),
         ]
 
     def __str__(self):
+        if self.is_unavailable:
+            return f"{self.user.username} unavailable on {self.date}"
         times = "All Day" if self.is_all_day else f"{self.start_time}-{self.end_time}"
         return f"{self.user.username} available {times} on {self.date}"
 

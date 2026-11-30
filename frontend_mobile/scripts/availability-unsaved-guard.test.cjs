@@ -251,6 +251,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
     '../pharmacies/GooglePlacesInput': () => null,
     './AvailabilityRadiusMap': () => null,
     './AvailabilityReviewPanel': () => null,
+    './AvailabilityDatesOffPanel': () => null,
     './availabilityModel': availabilityModel,
     '@/features/nextShift/useOfflineActions': { useOfflineActions: () => ({ scope: offlineScope, drafts: [], online: !offline, offline }) },
     '@/features/nextShift/OfflineActionsPanel': () => null,
@@ -323,6 +324,22 @@ test('availability unsaved guard: initial readonly load produces no spurious dir
   assert.ok(guard, 'Guard must be registered');
   assert.equal(guard.options.saving, false, 'Initial load must not set saving/busy flag');
   assert.equal(guard.options.title, 'Discard changes?');
+});
+
+test('dates off override calendar availability and stay out of positive-slot edits and dedup', async () => {
+  const harness = createTestHarness();
+  const positive = { id: 1, date: '2030-01-02', startTime: '00:00', endTime: '23:59', isAllDay: true,
+    isRecurring: false, recurringDays: [], notifyNewShifts: false, notes: '' };
+  const off = { ...positive, id: 8, isUnavailable: true };
+  const next = { ...positive, id: 2, date: '2030-01-03' };
+  harness.setFetchAvailability(async () => [positive, off, next]);
+  harness.render(); await harness.runEffects(); const tree = harness.render();
+  assert.equal(harness.find(tree, node => node.props?.testID === 'availability-slot-delete-8'), null);
+  assert.ok(harness.find(tree, node => node.props?.testID === 'availability-slot-delete-1'));
+  const dates = harness.availabilityModel.computeMonthAvailabilityDates([positive, off, next], new Date(2030, 0, 1));
+  assert.equal(dates.has('2030-01-02'), false);
+  assert.equal(dates.has('2030-01-03'), true);
+  assert.equal(harness.availabilityModel.unsavedAvailabilityPayloads([positive], [off]).length, 1);
 });
 
 test('availability unsaved guard: draft Keep editing/Discard callback restores clean baseline without network', async () => {

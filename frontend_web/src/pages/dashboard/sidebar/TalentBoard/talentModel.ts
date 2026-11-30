@@ -1,3 +1,4 @@
+import { availabilityPitchSnapshot } from '@chemisttasker/shared-core';
 import { ENGAGEMENT_LABELS } from "./constants";
 import skillsRegistry from "../../../../../../shared-core/skills_registry.json";
 import { skillId, skillLabel, newcomerTypeLabel } from "@chemisttasker/shared-core";
@@ -28,33 +29,7 @@ const toIsoDate = (date: Date) =>
 
 const todayIso = () => toIsoDate(new Date());
 
-const expandAvailabilityEntryDates = (entry: any) => {
-  const startDate = String(entry?.date || "");
-  if (!isIsoDate(startDate)) return [];
-  const isRecurring = Boolean(entry?.isRecurring ?? entry?.is_recurring);
-  const recurringDays = entry?.recurringDays ?? entry?.recurring_days ?? [];
-  const recurringEndDate = String(entry?.recurringEndDate ?? entry?.recurring_end_date ?? "");
-  if (!isRecurring || !Array.isArray(recurringDays) || !recurringDays.length || !isIsoDate(recurringEndDate)) {
-    return [startDate];
-  }
-  const dates: string[] = [];
-  const end = new Date(`${recurringEndDate}T00:00:00`);
-  for (let cursor = new Date(`${startDate}T00:00:00`), count = 0; cursor <= end && count < 366; cursor.setDate(cursor.getDate() + 1), count += 1) {
-    if (recurringDays.includes(cursor.getDay())) dates.push(toIsoDate(cursor));
-  }
-  return dates;
-};
-
-const mapAvailabilityToPitchSlots = (entries: any[]) =>
-  entries.flatMap((entry) =>
-    expandAvailabilityEntryDates(entry).map((date) => ({
-      date,
-      startTime: entry?.startTime || entry?.start_time || "09:00",
-      endTime: entry?.endTime || entry?.end_time || "17:00",
-      isAllDay: Boolean(entry?.isAllDay ?? entry?.is_all_day),
-      notes: entry?.notes || "",
-    }))
-  ).filter((slot) => slot.date >= todayIso());
+const mapAvailabilityToPitchSlots = availabilityPitchSnapshot;
 
 const allWorkTypes = Object.values(ENGAGEMENT_LABELS);
 

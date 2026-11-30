@@ -7,6 +7,7 @@ import logging
 from datetime import date, datetime, time
 from decimal import Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 
 from users.task_dispatch import async_task
@@ -22,6 +23,7 @@ from shifts.engagement import open_posted_occurrences
 from shifts.talent_availability import unbooked_shift_occurrences
 from shifts.travel import haversine_km
 from talent.models import UserAvailability
+from talent.availability_rules import positive_slot_matches, saved_availability_allows
 
 logger = logging.getLogger(__name__)
 
@@ -194,28 +196,8 @@ def _build_shift_email_slot_meta(shift, slot_entries, *, user=None):
     }
 
 def _availability_matches_slot(availability, slot_date, slot_start, slot_end):
-    if not slot_date or not slot_start or not slot_end:
-        return False
-    if availability.is_recurring:
-        if availability.date and slot_date < availability.date:
-            return False
-        if availability.recurring_end_date and slot_date > availability.recurring_end_date:
-            return False
-        mapped_days = [int(day) for day in (availability.recurring_days or [])]
-        if not mapped_days:
-            return False
-        adjusted_weekday = (slot_date.weekday() + 1) % 7
-        if adjusted_weekday not in mapped_days:
-            return False
-    else:
-        if slot_date != availability.date:
-            return False
+    return positive_slot_matches(availability, slot_date, slot_start, slot_end)
 
-    if availability.is_all_day:
-        return True
-    if availability.start_time is None or availability.end_time is None:
-        return False
-    return availability.start_time <= slot_end and availability.end_time >= slot_start
 
 def _load_user_travel_prefs(user_ids_by_role):
     prefs = {}
@@ -278,7 +260,7 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
     shifts_qs = filter_shift_opportunities(shifts_qs, user)
     availability_query = UserAvailability.objects.filter(user=user)
     if notification_only:
-        availability_query = availability_query.filter(notify_new_shifts=True)
+        availability_query = availability_query.filter(Q(notify_new_shifts=True) | Q(is_unavailable=True))
     availabilities = list(availability_query.select_related("user"))
     if not availabilities:
         return []
@@ -316,8 +298,8 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
         matched_entries = [
             entry
             for entry in slot_entries
-            if any(_availability_matches_slot(availability, entry.get("date"),
-                       entry.get("start_time"), entry.get("end_time")) for availability in availabilities)
+            if saved_availability_allows(availabilities, entry.get("date"),
+                       entry.get("start_time"), entry.get("end_time"))
         ]
         if unbooked_shift_occurrences(user, shift, matched_entries):
             matches.append(shift)
@@ -487,7 +469,7 @@ def announce_availability_matches(shift):
         slot_entries = slot_entries[:max_entries]
 
     user_availabilities = (
-        UserAvailability.objects.filter(notify_new_shifts=True, user__is_active=True)
+        UserAvailability.objects.filter(Q(notify_new_shifts=True) | Q(is_unavailable=True), user__is_active=True)
         .select_related("user")
     )
     from shifts.private_blocks import blocked_workers_for_shift
@@ -538,8 +520,8 @@ def announce_availability_matches(shift):
 
         matched_entries = [
             entry for entry in slot_entries
-            if any(_availability_matches_slot(availability, entry.get("date"),
-                       entry.get("start_time"), entry.get("end_time")) for availability in availabilities)
+            if saved_availability_allows(availabilities, entry.get("date"),
+                       entry.get("start_time"), entry.get("end_time"))
         ]
         if not unbooked_shift_occurrences(user, shift, matched_entries):
             continue

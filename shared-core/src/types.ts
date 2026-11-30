@@ -1625,6 +1625,7 @@ export interface UserAvailabilityApi {
     start_time: string;
     end_time: string;
     is_all_day: boolean;
+    is_unavailable?: boolean;
     is_recurring: boolean;
     recurring_days: number[];
     recurring_end_date?: string | null;
@@ -1640,6 +1641,7 @@ export interface UserAvailabilityPayload {
     start_time: string;
     end_time: string;
     is_all_day: boolean;
+    is_unavailable?: boolean;
     is_recurring: boolean;
     recurring_days: number[];
     recurring_end_date?: string | null;
