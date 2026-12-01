@@ -32,7 +32,7 @@ afterEach(()=>vi.unstubAllGlobals());
 
 describe('source-backed wire/domain contracts after extraction',()=>{
   it('retains existing runtime exports and explicitly owns the two checkout recovery operations',()=>{
-    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts", "./talent/personalCalendar.ts"],{eager:true});
+    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts", "./talent/personalCalendar.ts", "./memberships/profileQr.ts"],{eager:true});
     const retiredExports = ['createOnboarding', 'getShiftApplications',
       'acceptShiftApplication', 'rejectShiftApplication', 'fetchShiftApplicationsService',
       'acceptShiftApplicationService', 'rejectShiftApplicationService', 'refereeReject'];
@@ -75,6 +75,14 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       confirmPharmacyProprietor: 'domains/organizations/api.ts',
       respondToMyMembership: 'domains/memberships/api.ts',
       getMembershipRemovalImpact: 'domains/memberships/api.ts',
+      // Two-way permanent QR networking uses the memberships owner and canonical decisions.
+      getProfileQr: 'domains/memberships/profileQr.ts',
+      createProfileQr: 'domains/memberships/profileQr.ts',
+      updateProfileQr: 'domains/memberships/profileQr.ts',
+      rotateProfileQr: 'domains/memberships/profileQr.ts',
+      resolveProfileQr: 'domains/memberships/profileQr.ts',
+      inviteProfileQr: 'domains/memberships/profileQr.ts',
+      applyProfileQr: 'domains/memberships/profileQr.ts',
       submitOfflineAvailabilityChange: 'domains/talent/api.ts',
       payShiftWithPills: 'domains/rewards/api.ts',
       browserCsrfToken: 'domains/auth/browserOperations.ts',

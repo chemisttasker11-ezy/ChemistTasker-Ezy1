@@ -17,6 +17,7 @@ function mobileSession(os = 'ios') {
   const fetch = vi.fn();
   const logout = vi.fn(async (_options: any) => ({}));
   const stopCalendar = vi.fn(async (_accountId: number) => undefined);
+  const stopProfileQr = vi.fn(async () => undefined);
   const calendarDeviceId = 'fe25e4cf-3a56-4ec2-9b76-fd7781c7a175';
   const secure = new Map<string, string>();
   const refresh = async () => {
@@ -40,12 +41,13 @@ function mobileSession(os = 'ios') {
       if (name === '../features/personalCalendar/storage') return {
         calendarDeviceId: async () => calendarDeviceId, stopCalendarSession: stopCalendar,
       };
+      if (name === '../features/profileQr/pending') return { stopProfileQrSession: stopProfileQr };
       if (name === './browserAuth') return { getBrowserCsrfToken: async () => 'csrf' };
       if (name === './secureStorage') return { secureGet: storage.getItem, secureSet: storage.setItem, secureRemove: storage.removeItem };
       throw new Error(name);
     },
   });
-  return { session: exports, stored, secure, fetch, storage, logout, stopCalendar, calendarDeviceId };
+  return { session: exports, stored, secure, fetch, storage, logout, stopCalendar, stopProfileQr, calendarDeviceId };
 }
 
 function mobileProvider(os = 'ios') {
@@ -140,6 +142,13 @@ const alice = { id: 1, role: 'PHARMACIST', username: 'alice' };
 const bob = { id: 2, role: 'OWNER', username: 'bob' };
 
 describe('mobile session lifecycle', () => {
+  it('fences pending profile QR recovery synchronously when the session is invalidated', () => {
+    const { session, stopProfileQr } = mobileSession();
+    const before = session.getSessionGeneration();
+    expect(session.invalidateSessionGeneration()).toBe(before + 1);
+    expect(stopProfileQr).toHaveBeenCalledOnce();
+  });
+
   it.each([
     NATIVE_IDENTITY_ROUTES.completeTwoFactor,
     NATIVE_IDENTITY_ROUTES.sendTwoFactorCode,
@@ -217,6 +226,7 @@ describe('mobile session lifecycle', () => {
     expect(env.logout).toHaveBeenCalledWith(expect.objectContaining({ deviceToken: 'expo-current', refreshToken: 'alice-refresh',
       calendarDeviceId: env.calendarDeviceId }));
     expect(env.stopCalendar).toHaveBeenCalledWith(alice.id);
+    expect(env.stopProfileQr).toHaveBeenCalled();
     expect(env.render().user).toBeNull();
     expect(await env.session.readStoredSession()).toBeNull();
   });
