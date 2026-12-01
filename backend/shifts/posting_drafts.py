@@ -16,7 +16,7 @@ from organizations.models import Pharmacy
 from shifts.models import ShiftPostingDraft
 
 
-STRING_FIELDS = set('roleNeeded employmentType description visibility rateType ownerBonus paymentPreference rateWeekday rateSaturday rateSunday ratePublicHoliday rateEarlyMorning rateLateNight ftptPayMode minHourly maxHourly minAnnual maxAnnual superPercent'.split())
+STRING_FIELDS = set('roleNeeded employmentType description vacancyCount visibility escalationRegion rateType ownerBonus paymentPreference rateWeekday rateSaturday rateSunday ratePublicHoliday rateEarlyMorning rateLateNight ftptPayMode minHourly maxHourly minAnnual maxAnnual superPercent'.split())
 BOOL_FIELDS = set('singleUserOnly flexibleTiming postAnonymously hasTravel hasAccommodation isUrgent notifyPharmacyStaff notifyFavoriteStaff notifyChainMembers locumSuperIncluded'.split())
 LIST_FIELDS = set('workloadTags supportOnShift mustHave niceToHave slots slotRateRows'.split())
 FIELDS = STRING_FIELDS | BOOL_FIELDS | LIST_FIELDS | {'escalationDates', 'dedicatedUserId'}
@@ -57,7 +57,7 @@ def validate_payload(value):
             if not isinstance(row, dict) or not isinstance(row.get('rate'), str) or type(row.get('dirty', False)) is not bool:
                 raise ValueError
         dates = value.get('escalationDates', {})
-        if set(dates) - {'LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN', 'PLATFORM'} or not all(item is None or isinstance(item, str) for item in dates.values()):
+        if set(dates) - {'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'} or not all(item is None or isinstance(item, str) for item in dates.values()):
             raise ValueError
     except (ValueError, TypeError):
         raise ValidationError({'payload': 'The saved form contains invalid dates, rates or requirements.'})

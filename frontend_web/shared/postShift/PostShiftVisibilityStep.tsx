@@ -1,5 +1,5 @@
 import { type Dispatch, type SetStateAction } from 'react';
-import { Box, ButtonBase, Chip, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, ButtonBase, Chip, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import dayjs from 'dayjs';
 import { type ShiftEscalationPlan } from '@chemisttasker/shared-core';
 import { Check } from 'lucide-react';
@@ -29,6 +29,8 @@ type Props = {
   setNotifyChainMembers: Setter<boolean>;
   escalationDates: Record<string, string>;
   setEscalationDates: Setter<Record<string, string>>;
+  regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
+  proprietorMessage?: string | null;
 };
 
 /** Plain names for the audience levels, widest last. */
@@ -36,6 +38,7 @@ const AUDIENCE: Record<string, { label: string; hint: string }> = {
   FULL_PART_TIME: { label: 'Your pharmacy team', hint: 'Full-time and part-time staff at this pharmacy.' },
   LOCUM_CASUAL: { label: 'Your favourite staff', hint: 'Locums and casuals you have marked as favourites.' },
   OWNER_CHAIN: { label: 'Your other pharmacies', hint: 'Staff across the pharmacies you own.' },
+  REGION: { label: 'Your selected region', hint: 'Current staff in the selected organization region, plus earlier audiences.' },
   ORG_CHAIN: { label: 'Your organisation', hint: 'Everyone in your organisation.' },
   PLATFORM: { label: 'Everyone on ChemistTasker', hint: 'All matching people on the platform.' },
 };
@@ -63,13 +66,14 @@ export default function PostShiftVisibilityStep({
   escalationPlan, setEscalationPlan,
   showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, setNotifyPharmacyStaff,
   notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates,
+  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage,
 }: Props) {
   const startIdx = allowedVis.indexOf(visibility);
   const later = !isEmbedded && startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
   const notify = [
     showNotifyPharmacyStaff && { key: 'staff', label: 'Your pharmacy team', checked: notifyPharmacyStaff, set: setNotifyPharmacyStaff },
     showNotifyFavoriteStaff && { key: 'fav', label: 'Your favourite staff', checked: notifyFavoriteStaff, set: setNotifyFavoriteStaff },
-    showNotifyChainMembers && { key: 'chain', label: 'Your chain members', checked: notifyChainMembers, set: setNotifyChainMembers },
+    showNotifyChainMembers && { key: 'chain', label: visibility === 'REGION' ? 'Your owner group and selected regional staff' : 'Your chain members', checked: notifyChainMembers, set: setNotifyChainMembers },
   ].filter(Boolean) as { key: string; label: string; checked: boolean; set: Setter<boolean> }[];
 
   const { mode, everyHours: autoHours } = escalationPlan;
@@ -86,6 +90,12 @@ export default function PostShiftVisibilityStep({
 
   return (
     <Stack spacing={2.5}>
+      {!isEmbedded && proprietorMessage && <Alert severity="warning">{proprietorMessage}</Alert>}
+      {!isEmbedded && regionalChoices.length > 0 && <TextField select label="Organization region" value={escalationRegion}
+        onChange={event => setEscalationRegion?.(event.target.value)} helperText="Choose the current region for regional publication or a later regional escalation. Current assignments are checked again when it goes live.">
+        <MenuItem value="">Choose a region</MenuItem>
+        {regionalChoices.map(region => <MenuItem key={region} value={region}>{region}</MenuItem>)}
+      </TextField>}
       {isEmbedded ? (
         <StepSection title="Private booking" hint="Only the person you are booking sees this shift." >
           <Typography variant="body2" color="text.secondary">They get a request and can accept or decline it.</Typography>

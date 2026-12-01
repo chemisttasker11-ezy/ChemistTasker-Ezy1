@@ -6,8 +6,9 @@ from django.utils import timezone
 from memberships.models import Membership
 from .leave_balance_models import LeaveBalanceImport, LeaveBalanceScope
 from .leave_balance_ledger import aware_time, lock_accounts, post_entry
+from .leave_balance_authorization import require_write_authority
 from .leave_balance_policy import (LeaveBalanceConflict, decimal_text, fingerprint,
-                                  quantity, required_text, require_write_authority)
+                                  quantity, required_text)
 
 
 def normalized_import(rows, *, source_reference, cutover_policy):

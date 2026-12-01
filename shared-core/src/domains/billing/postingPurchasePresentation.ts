@@ -11,7 +11,10 @@ export function postingPurchaseValue(value:unknown):string {
 }
 export const postingPurchaseAmount=(policy:PostingPurchasePolicy)=>new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'}).format(policy.amount_cents/100)+' AUD';
 export const postingPurchaseTerms=(policy:PostingPurchasePolicy)=>[
-  ['Price',postingPurchaseAmount(policy)],['Charging unit',policy.charging_unit],['Included entitlement',postingPurchaseValue(policy.entitlement)],
+  ['Price',postingPurchaseAmount(policy)],['Charging unit',policy.charging_unit],['Included entitlement',
+    policy.version==='recruitment-20261201-v1'
+      ?`${policy.entitlement.vacancy_count} permanent ${policy.entitlement.vacancy_count===1?'vacancy':'vacancies'} · 30 days of advertising from first publication · no additional successful-hire platform fee`
+      :postingPurchaseValue(policy.entitlement)],
   ['Later fees',policy.later_fee_terms],['Publication',policy.publication_terms],['Refunds and resolution',policy.refund_resolution_terms],
   ['Posting lifecycle',policy.lifecycle_terms],['Subscriptions and trials',policy.subscriber_trial_terms],
 ];
@@ -30,6 +33,12 @@ function snapshotValue(key:string,value:unknown):string {
 }
 export const postingPurchaseSnapshot=(payload:Record<string,unknown>)=>Object.entries(payload).map(([key,value])=>[title(key),snapshotValue(key,value)]);
 export function postingPurchaseMessage(purchase:PostingPurchaseStatus):string {
+  if(purchase.payment_state==='refunded')return 'The payment provider confirmed the publication-failure refund. This advertisement was not published.';
+  if(purchase.publication_refund)return purchase.publication_refund.state==='review'
+    ?'The retained refund needs billing review. No new refund or advertisement will be created here.'
+    :'A publication-failure refund instruction is retained. Check or resume that instruction; do not make another payment.';
+  if(purchase.recruitment?.advertisement_expired)return 'The 30-day advertisement has ended. Existing candidates and hiring history remain available; a new advertisement needs its own purchase.';
+  if(purchase.reconciliation_reason==='PUBLICATION_REVIEW_REQUIRED')return 'Payment is confirmed, but a system failure prevented publication. Retry publication or ask an authorized billing administrator to review a publication-failure refund.';
   if(purchase.payment_state==='reconciliation'||purchase.publication_state==='reconciliation')return 'This purchase needs review. Check its status or contact support before making another payment.';
   if(purchase.payment_state==='paid'&&purchase.publication_state==='published')return 'Payment confirmed. Your posting is published.';
   if(purchase.payment_state==='paid')return 'Payment confirmed. Publication is pending. Check the status before taking further action.';

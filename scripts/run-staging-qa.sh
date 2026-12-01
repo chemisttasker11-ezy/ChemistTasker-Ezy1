@@ -122,6 +122,9 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/profile-qr*.test.cjs \
       scripts/legacy-interests-routing.test.cjs \
       scripts/membership-review-scope.test.cjs \
+      scripts/standalone-leave-administration.test.cjs \
+      scripts/leave-pending-web.test.cjs \
+      scripts/leave-pending-native.test.cjs \
       scripts/leave-pay-treatment.test.cjs \
       scripts/leave-balance-presentation.test.cjs \
       scripts/posting-purchase-clients.test.cjs \
@@ -261,15 +264,17 @@ common_env=(
 backend_run() {
   # Architecture contracts read the checked-in review ledgers beside /app.
   docker run --rm -v "$ROOT_DIR/docs:/docs:ro" \
-    -v "$ROOT_DIR/frontend_mobile/.maestro/native-engine-acceptance.yaml:/frontend_mobile/.maestro/native-engine-acceptance.yaml:ro" \
+    -v "$ROOT_DIR/frontend_mobile/.maestro:/frontend_mobile/.maestro:ro" \
     "${common_env[@]}" "$backend_image" "$@"
 }
 
 backend_run python manage.py check --settings=core.contract_test_settings
 backend_run python manage.py makemigrations --check --dry-run --settings=core.contract_test_settings
-backend_run python manage.py test users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_posting_purchases billing.test_posting_purchase_lifecycle billing.test_posting_purchase_recovery billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings
+backend_run python manage.py test billing.test_locum_subscription_pricing billing.test_recruitment_policy billing.test_recruitment_access billing.test_recruitment_fulfillment billing.test_recruitment_replay_review users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_posting_purchases billing.test_posting_purchase_lifecycle billing.test_posting_purchase_recovery billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings
 backend_run python manage.py test shifts.test_dependency_boundary core.test_task_dispatch_registration core.test_task_contracts --settings=core.contract_test_settings
 backend_run python manage.py test chat.test_api.ChatAttachmentTests core.test_client_profile_api_composition core.test_serializer_values_boundary core.test_encrypted_field_boundary core.test_runtime_ownership_cleanup core.test_serializer_runtime_boundary users.test_cross_client_authority_contract users.test_worker_organization_boundary --settings=core.contract_test_settings
+# organizations discovers both public-posting policy modules; its concurrency
+# companion requires the actual PostgreSQL row-lock cohort below.
 backend_run python manage.py test organizations memberships client_profile.test_admin_invitations client_profile.test_characterization_chains client_profile.test_characterization_claims --settings=core.contract_test_settings
 # Explicitly execute the follow-up contract modules; users.tests alone does not
 # discover users/test_current_user_newcomer_contract.py or shifts listing contracts.
@@ -277,8 +282,10 @@ backend_run python manage.py test users.test_current_user_newcomer_contract shif
 backend_run python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings
 backend_run python manage.py test public_hub.tests --settings=public_hub.test_settings
 backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_native_engine_fixture --settings=core.contract_test_settings
-backend_run python manage.py test shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings
+backend_run python manage.py test shifts.test_locum_commercial_rates shifts.test_recruitment_terms shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings
 backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
+# workforce.tests discovers leave administration, standalone authority, accrual
+# jobs and receipt identity; real PostgreSQL companions remain mandatory below.
 backend_run python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings
 backend_run python manage.py test worker_finance.tests --settings=worker_finance.tests.settings
 
@@ -301,6 +308,7 @@ docker run --rm \
 docker run --rm \
   --network host \
   -v "$ROOT_DIR/scripts:/scripts:ro" \
+  -v "$ROOT_DIR/frontend_mobile/.maestro:/frontend_mobile/.maestro:ro" \
   "${common_env[@]}" \
   -e USE_PROD_DB=False \
   -e LOCAL_DB_NAME=chemisttasker_ci \
@@ -310,6 +318,25 @@ docker run --rm \
   -e LOCAL_DB_PORT=5432 \
   "$backend_image" \
   python manage.py test \
+    billing.test_locum_subscription_pricing \
+    billing.test_locum_pricing_postgres \
+    billing.test_recruitment_policy \
+    billing.test_recruitment_postgres \
+    billing.test_recruitment_access \
+    billing.test_recruitment_fulfillment billing.test_recruitment_replay_review \
+    shifts.test_locum_commercial_rates \
+    shifts.test_recruitment_terms \
+    organizations.test_publication_policy \
+    organizations.test_publication_policy_postgres \
+    workforce.tests.test_leave_administration \
+    workforce.tests.test_leave_administration_postgres \
+    workforce.tests.test_standalone_leave \
+    workforce.tests.test_standalone_leave_postgres \
+    workforce.tests.test_leave_accrual_jobs \
+    workforce.tests.test_leave_receipt_identity \
+    workforce.tests.test_leave_corrections \
+    workforce.tests.test_leave_corrections_postgres \
+    workforce.tests.test_leave_dated_hours \
     billing.test_posting_purchases \
     billing.test_posting_purchase_lifecycle \
     billing.test_posting_purchase_recovery \

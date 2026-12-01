@@ -78,9 +78,14 @@ class PostingPurchaseLifecycleTests(PostingPurchaseFixtures, TestCase):
         now = timezone.now()
         Shift.objects.filter(pk=shift.pk).update(escalate_to_platform=now - timedelta(minutes=1))
         other = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
-            role_needed='ASSISTANT', employment_type='PART_TIME', visibility='FULL_PART_TIME',
+            # The unrelated control is locum work. A new internal FT/PT post
+            # now deliberately requires a purchase before external escalation.
+            role_needed='ASSISTANT', employment_type='LOCUM', visibility='FULL_PART_TIME',
             min_hourly_rate='31.00', max_hourly_rate='37.00',
             escalate_to_platform=now - timedelta(minutes=1))
+        from shifts.models import ShiftSlot
+        ShiftSlot.objects.create(shift=other, date=timezone.localdate() + timedelta(days=7),
+                                 start_time='09:00', end_time='17:00', rate='40.00')
         auto_escalate_due_shifts(now)
         shift.refresh_from_db()
         other.refresh_from_db()

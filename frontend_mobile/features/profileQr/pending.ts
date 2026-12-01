@@ -1,14 +1,13 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { ProfileQrApplicationInput, ProfileQrKind, ProfileQrRequest } from '@chemisttasker/shared-core';
-import { resolveApiBaseUrl } from '../../utils/apiUrl';
+import { readNativePendingScope, NativePendingSessionScopeError, type NativePendingSessionScope as Scope } from '../../utils/pendingSessionScope';
 
 export type PendingProfileQr = {
   kind: ProfileQrKind;
   request: ProfileQrRequest & { application?: ProfileQrApplicationInput };
 };
 
-type Scope = { environment: string; accountId: number; sessionId: string };
 type Stored = Scope & { version: 1; pending: PendingProfileQr };
 const storageKey = 'ct.profile-qr.pending.v1';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -40,25 +39,11 @@ function guard(isCurrent: () => boolean, capturedEpoch: number) {
 
 /** Local partitioning only: the API still authenticates and authorizes every retry. */
 async function sessionScope(accountId: number, isCurrent: () => boolean, capturedEpoch: number): Promise<Scope> {
-  guard(isCurrent, capturedEpoch);
-  const environment = resolveApiBaseUrl();
-  if (Platform.OS === 'web' || !integer(accountId) || !environment) throw storageError();
-  const refresh = await SecureStore.getItemAsync('REFRESH_KEY');
-  guard(isCurrent, capturedEpoch);
   try {
-    const encoded = refresh?.split('.')[1];
-    if (!encoded) throw ended();
-    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = base64 + '='.repeat((4 - base64.length % 4) % 4);
-    const buffer = (globalThis as any).Buffer;
-    const decoded = typeof globalThis.atob === 'function' ? globalThis.atob(padded) : buffer?.from(padded, 'base64').toString('utf8');
-    const claims = JSON.parse(decoded);
-    if (String(claims.user_id) !== String(accountId) || typeof claims.sid !== 'string'
-      || !/^[a-f0-9-]{32,36}$/i.test(claims.sid)) throw ended();
-    // `sid` survives native refresh rotation, but changes for a new login.
-    // No access/refresh credential is copied into the saved request.
-    return { environment, accountId, sessionId: claims.sid };
-  } catch {
+    return await readNativePendingScope(accountId, () => guard(isCurrent, capturedEpoch));
+  } catch (error) {
+    if (!(error instanceof NativePendingSessionScopeError)) throw error;
+    if (error.reason === 'unavailable') throw storageError();
     throw new ProfileQrStorageError('Sign in again to save and recover a connection request securely.');
   }
 }

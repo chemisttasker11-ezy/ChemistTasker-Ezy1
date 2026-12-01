@@ -3,7 +3,7 @@ import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, HelperText, Surface, Text, TextInput } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
+import { LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT, LOCUM_BOOKING_HISTORY_TEXT, createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { getSessionGeneration } from '@/utils/authSession';
 import SubscriptionCancellationDialog from './SubscriptionCancellationDialog';
@@ -264,6 +264,14 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
             </Card.Content>
           </Card>
         )}
+        <Card style={styles.card}>
+          <Card.Content>
+            <Text variant="titleMedium" style={styles.sectionTitle}>Locum booking fees</Text>
+            <Text variant="bodySmall" style={styles.sectionCopy}>{LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT}</Text>
+            <Text variant="bodySmall" style={styles.sectionCopy}>{LOCUM_BOOKING_HISTORY_TEXT}</Text>
+            <Text variant="bodySmall" style={styles.sectionCopy}>Permanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.</Text>
+          </Card.Content>
+        </Card>
       </ScrollView>
       {cancellationScope && <SubscriptionCancellationDialog key={`${pharmacyId ?? 'owner'}:${cancellationScope}`} scope={cancellationScope} pharmacyId={pharmacyId}
         onClose={() => setCancellationScope(null)} onComplete={message => { Alert.alert('Subscription', message); void loadSubscription(); }} />}

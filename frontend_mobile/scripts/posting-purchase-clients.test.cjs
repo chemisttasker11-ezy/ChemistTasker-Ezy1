@@ -28,7 +28,7 @@ function harness(platform,options={}) {
   const env={userId:9,pharmacyId:7,generation:1,applicable:true,enabled:true,params:{},formSignature:commandModule.postingPurchaseDraftSignature(payload),...options.env};
   const windowEvents=new Map(),appEvents=new Map();
   const storage={getItem:async key=>data.get(key)??null,setItem:async(key,value)=>{data.set(key,value);},removeItem:async key=>{data.delete(key);}};
-  const api={capability:async()=>({enabled:true}),list:async()=>({results:[],next_before:null}),quote:async()=>{},create:async()=>{},
+  const api={capability:async()=>({enabled:true}),eligibility:async()=>({pharmacy_id:7,enabled:true,purchase_required:true,reason:'external_advertising'}),recoverPublication:async()=>receipt(),prepareRefund:async()=>receipt(),submitRefund:async()=>receipt(),list:async()=>({results:[],next_before:null}),quote:async()=>{},create:async()=>{},
     request:async()=>receipt(),get:async value=>{events.push(['get',value,env.userId]);return options.get?options.get(value,env):receipt();},
     resume:async(...args)=>{events.push(['resume',...args,env.userId]);return options.resume?options.resume(args,env):receipt({attempt:{id:id(3),state:'open',expires_at:null,checkout_url:'https://checkout.stripe.com/c/synthetic'}});},
     expire:async()=>{},replace:async()=>{},...options.api};
@@ -48,8 +48,8 @@ function harness(platform,options={}) {
     'expo-router':{useFocusEffect:engine.useFocusEffect},'@/features/parity/utils':{idempotencyKey:randomUUID},
   },globals).usePostingPurchase;
   const Panel=load(platform==='web'?'../frontend_web/shared/postShift/PostingPurchasePanel.tsx':'roles/shared/shifts/PostingPurchasePanel.tsx',{
-    ...common,'@mui/material':names('Alert Box Button Checkbox FormControlLabel Paper Stack Typography'),
-    'react-native':{View:'View',Alert:{alert(){}}},'react-native-paper':{...names('Button HelperText Surface Text'),Checkbox:{Item:'Checkbox.Item'}},
+    ...common,'@mui/material':names('Alert Box Button Checkbox FormControlLabel Paper Stack TextField Typography'),
+    'react-native':{View:'View',Alert:{alert(){}}},'react-native-paper':{...names('Button HelperText Surface Text TextInput'),Checkbox:{Item:'Checkbox.Item'}},
   },globals).default;
   let current;
   function Page(){

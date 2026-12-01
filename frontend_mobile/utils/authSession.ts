@@ -12,6 +12,7 @@ import { clearPrivateInvitations } from '../features/share/privateInviteStorage'
 import { clearOfflineActions } from '../features/nextShift/offlineActions';
 import { calendarDeviceId, stopCalendarSession } from '../features/personalCalendar/storage';
 import { stopProfileQrSession } from '../features/profileQr/pending';
+import { stopLeavePendingSession } from '../features/workforce/leavePending';
 
 type StoredUserSession = {
   access?: string | null;
@@ -83,6 +84,7 @@ export function invalidateSessionGeneration(): number {
   refreshPromise = null;
   // The store fences synchronously; its ordered cleanup cannot erase a newer request.
   void stopProfileQrSession().catch(() => undefined);
+  void stopLeavePendingSession().catch(() => undefined);
   return ++sessionGeneration;
 }
 

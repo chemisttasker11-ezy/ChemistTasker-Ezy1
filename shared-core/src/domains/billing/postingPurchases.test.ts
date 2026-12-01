@@ -37,7 +37,7 @@ function harness() {
   const store=createPostingPurchaseRecoveryStore({scope,storage,lock});
   let saved:PrivatePostingDraft|null=null;
   const drafts={save:vi.fn(async(body:any)=>{saved={id:body.id,pharmacy_id:1,revision:body.expected_revision+1,payload:clone(body.payload),created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z'};return saved;}),get:vi.fn(async()=>clone(saved!))};
-  const api={capability:vi.fn(async()=>({enabled:true})),quote:vi.fn(async()=>clone(quote)),create:vi.fn(async()=>{events.push('create');expect((await store.load()).pending?.kind).toBe('create');return receipt();}),
+  const api={capability:vi.fn(async()=>({enabled:true})),eligibility:vi.fn(async()=>({pharmacy_id:1,enabled:true,purchase_required:true,reason:'external_advertising' as const})),recoverPublication:vi.fn(async()=>receipt()),prepareRefund:vi.fn(async()=>receipt()),submitRefund:vi.fn(async()=>receipt()),quote:vi.fn(async()=>clone(quote)),create:vi.fn(async()=>{events.push('create');expect((await store.load()).pending?.kind).toBe('create');return receipt();}),
     get:vi.fn(async()=>{events.push('get');return receipt();}),request:vi.fn(async()=>receipt()),resolve:vi.fn<any>(async()=>{throw {status:409};}),list:vi.fn(async()=>({results:[],next_before:null})),
     resume:vi.fn(async()=>{events.push('resume');return receipt({attempt:{id:id(3),state:'open',expires_at:null,checkout_url:'https://checkout.stripe.com/c/pay/synthetic'}});}),
     expire:vi.fn(async()=>receipt({attempt:{id:id(3),state:'expired',expires_at:null}})),replace:vi.fn(async()=>receipt({attempt:{id:id(4),state:'prepared',expires_at:null}}))};

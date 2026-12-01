@@ -132,8 +132,11 @@ def validate_posting_payload(actor, pharmacy, value):
     request = SimpleNamespace(user=actor, method='POST', data=data)
     serializer = ShiftSerializer(data=data, context={'request': request})
     writable = {name for name, field in serializer.fields.items() if not field.read_only}
-    if set(data) - (writable | {'slots', 'fixed_rate', 'rate_type'}):
+    if set(data) - (writable | {'slots', 'fixed_rate', 'rate_type', 'vacancy_count'}):
         raise ValidationError({'posting_payload': 'Use supported posting fields only.'})
+    if 'vacancy_count' in data:
+        from .recruitment_policy import vacancy_count
+        vacancy_count(data['vacancy_count'])
     serializer.is_valid(raise_exception=True)
     require_booking_accounts_active(Shift(pharmacy=pharmacy), actor)
     raw_slots = data.get('slots')
@@ -160,4 +163,9 @@ def validate_posting_payload(actor, pharmacy, value):
     result = {name: field.to_representation(attrs[field.source]) for name, field in serializer.fields.items()
               if not field.read_only and field.source in attrs}
     result['slots'] = json.loads(json.dumps(slots, cls=DjangoJSONEncoder))
+    # Purchase metadata stays in its immutable billing snapshot. It is not a
+    # writable Shift quantity and cannot manufacture another staffing record.
+    # Absent legacy metadata stays absent so old frozen payload hashes survive.
+    if 'vacancy_count' in data:
+        result['vacancy_count'] = data['vacancy_count']
     return json.loads(json.dumps(result, cls=DjangoJSONEncoder)), serializer

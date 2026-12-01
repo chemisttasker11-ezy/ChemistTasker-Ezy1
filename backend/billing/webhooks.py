@@ -49,6 +49,9 @@ def _process_stripe_event(event):
             handle_charge_refunded(event)
     elif event.type == 'customer.subscription.deleted':
         handle_subscription_deleted(event)
+    elif event.type in ('refund.created', 'refund.updated', 'refund.failed'):
+        from .recruitment_refunds import reconcile_publication_refund
+        reconcile_publication_refund(event.data.object)
 
 
 

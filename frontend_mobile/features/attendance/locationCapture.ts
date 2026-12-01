@@ -1,7 +1,7 @@
 import type * as Location from 'expo-location';
 
 export type LocationPolicy = { max_accuracy_m: number; max_age_seconds: number };
-type LocationProvider = Pick<typeof Location, 'requestForegroundPermissionsAsync' | 'getCurrentPositionAsync' | 'Accuracy'>;
+type LocationProvider = Pick<typeof Location, 'getForegroundPermissionsAsync' | 'requestForegroundPermissionsAsync' | 'getCurrentPositionAsync' | 'Accuracy'>;
 
 export class LocationCaptureError extends Error {
   constructor(public readonly code: string, message: string) { super(message); }
@@ -21,8 +21,15 @@ export async function captureForegroundLocation(
     throw new LocationCaptureError('MODULE_UNAVAILABLE', 'Update the installed app to use location attendance. Kiosk clocking is still available.');
   });
   guard();
-  const permission = await location.requestForegroundPermissionsAsync();
+  let permission = await location.getForegroundPermissionsAsync();
   guard();
+  // Android can briefly leave the foreground to service even an already-granted
+  // permission request. Read the current grant first; preserve the background
+  // cancellation guard whenever an actual permission request is needed.
+  if (!permission.granted) {
+    permission = await location.requestForegroundPermissionsAsync();
+    guard();
+  }
   if (!permission.granted) throw new LocationCaptureError('PERMISSION_DENIED',
     'Location permission was not granted. You can allow it in device settings or use the pharmacy kiosk.');
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -39,6 +39,7 @@ export * from './visibility';
 export * from './workProfile';
 export * from './draftSlots';
 export * from './postingDraft';
+export * from './commercialRates';
 export * from './audience';
 export * from './postingWindow';
 export * from './descriptionTemplates';

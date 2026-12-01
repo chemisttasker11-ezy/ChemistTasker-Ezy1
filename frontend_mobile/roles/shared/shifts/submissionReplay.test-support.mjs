@@ -124,6 +124,7 @@ function runtime(w, h) {
     vm.runInNewContext(js, { exports, console, Date: FixedDate, JSON, Promise, Error, Set, Map, URL, URLSearchParams,
       AbortController, __DEV__: false, setTimeout, clearTimeout, require(name) {
         if (file.endsWith('pendingPitch.ts') && name === './api') return {};
+        if (file.endsWith('regionalEscalation.ts') && name === '../../transport/application') return {};
         if (name === 'react') return { ...h.react, default: h.react };
         if (name === '@chemisttasker/shared-core') return shared;
         if (name === '@react-native-async-storage/async-storage') return { __esModule: true, default: w.storage };
@@ -158,6 +159,7 @@ function runtime(w, h) {
     return exports;
   }
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/talent/pendingPitch.ts')));
+  Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/organizations/regionalEscalation.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingWindow.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingDraft.ts')));
   shared.expandShiftDraftSlots = slots => slots;

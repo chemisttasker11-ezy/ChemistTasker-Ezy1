@@ -130,6 +130,7 @@ class Shift(models.Model):
             ('FULL_PART_TIME', 'Full/Part Time Pharmacy Members'),
             ('LOCUM_CASUAL',   'Locum/Casual Pharmacy Members'),
             ('OWNER_CHAIN',    'Owner Chain'),
+            ('REGION',         'Organization Region'),
             ('ORG_CHAIN',      'Organization Chain'),
             ('PLATFORM',       'Platform (Public)'),
         ],
@@ -143,6 +144,8 @@ class Shift(models.Model):
 
     escalate_to_locum_casual = models.DateTimeField(null=True, blank=True)
     escalate_to_owner_chain = models.DateTimeField(null=True, blank=True)
+    escalation_region = models.CharField(max_length=255, blank=True, default='')
+    escalate_to_region = models.DateTimeField(null=True, blank=True)
     escalate_to_org_chain = models.DateTimeField(null=True, blank=True)
     escalate_to_platform = models.DateTimeField(null=True, blank=True)
     escalation_level = models.IntegerField(default=3)

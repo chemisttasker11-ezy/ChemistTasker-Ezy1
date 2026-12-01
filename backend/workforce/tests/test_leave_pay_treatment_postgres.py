@@ -15,6 +15,7 @@ from users.models import User
 from workforce.leave_service import create_leave, record_staffing_decisions
 from workforce.models import EmploymentEngagement, RosterActionAudit, WorkforceLeaveRequest
 from workforce.tests.test_leave_pay_treatment import LeaveTreatmentFixture
+from workforce.tests.leave_classification_support import classification_balance_token, prepare_classification_balance
 
 
 @skipUnless(connection.vendor == 'postgresql', 'Requires actual separate-connection PostgreSQL row locks.')
@@ -24,6 +25,7 @@ class LeaveTreatmentPostgresContracts(LeaveTreatmentFixture, TransactionTestCase
         # One parent-owned patch spans all joined workers; per-worker patches
         # can restore another worker's mock when they exit out of order.
         self.enterContext(patch('workforce.leave_service.async_task'))
+        prepare_classification_balance(self)
 
     def in_connection(self, action):
         close_old_connections()
@@ -34,9 +36,10 @@ class LeaveTreatmentPostgresContracts(LeaveTreatmentFixture, TransactionTestCase
 
     def post(self, leave, actor=None):
         return client_for(actor or self.owner).post(f'/api/v1/workforce/leave/{leave.pk}/decision/',
-            {'decision': 'APPROVED', 'staffing_decisions': []}, format='json')
+            {'decision': 'APPROVED', 'staffing_decisions': [], 'balance_token': self.tokens.get(leave.pk)}, format='json')
 
     def waiting_approval(self, leave, mutate, actor=None):
+        self.tokens = {leave.pk: classification_balance_token(self, leave)}
         issued, ready, pid = Event(), Event(), []
         def contender():
             with connection.cursor() as cursor:
@@ -70,6 +73,11 @@ class LeaveTreatmentPostgresContracts(LeaveTreatmentFixture, TransactionTestCase
     def test_approval_waits_for_current_employment_terms_before_freezing_classification(self):
         leave = self.leave()
         result = self.waiting_approval(leave, lambda: EmploymentEngagement.objects.filter(pk=self.terms.pk).update(employment_type='CASUAL'))
+        self.assertEqual(result.status_code, 409, result.data)
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, 'PENDING')
+        self.tokens[leave.pk] = classification_balance_token(self, leave)
+        result = self.post(leave)
         self.assertEqual(result.status_code, 200, result.data)
         leave.refresh_from_db()
         self.assertEqual(leave.pay_treatment_snapshot['classification'], 'UNPAID')
@@ -96,6 +104,7 @@ class LeaveTreatmentPostgresContracts(LeaveTreatmentFixture, TransactionTestCase
             'start_at': self.start.isoformat(), 'end_at': self.end.isoformat()})
         PharmacyAdmin.objects.create(user=self.worker, pharmacy=self.pharmacy,
             admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER, is_active=True)
+        self.tokens = {first.pk: classification_balance_token(self, first), second.pk: None}
         barrier = Barrier(2)
         def synchronized(*args):
             barrier.wait(timeout=10)

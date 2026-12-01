@@ -1,3 +1,4 @@
+import { LOCUM_STANDARD_BOOKING_FEE_TEXT, LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT, LOCUM_BOOKING_HISTORY_TEXT } from '@chemisttasker/shared-core';
 import React, { useEffect } from 'react';
 import {
   Box,
@@ -106,9 +107,9 @@ export default function PricingPage() {
 
                   <Divider sx={{ my: 3 }} />
                   <Stack spacing={1.6} sx={{ flex: 1 }}>
-                    <FeatureRow><strong>$30</strong>&nbsp;per locum shift fulfillment</FeatureRow>
-                    <FeatureRow><strong>$80</strong>&nbsp;per part/full-time job fulfillment</FeatureRow>
-                    <FeatureRow>No fulfillment fee when the shift goes unfilled</FeatureRow>
+                    <FeatureRow>{LOCUM_STANDARD_BOOKING_FEE_TEXT}</FeatureRow>
+                    <FeatureRow><strong>AUD80 upfront</strong> per advertised part-time or full-time vacancy. Includes 30 days from first publication and no later successful-hire platform fee.</FeatureRow>
+                    <FeatureRow>Internal staff-only recruitment is free. An unsuccessful external recruitment search is not automatically refundable.</FeatureRow>
                   </Stack>
 
                   <Button
@@ -148,9 +149,10 @@ export default function PricingPage() {
                   <Stack spacing={1.6} sx={{ flex: 1 }}>
                     <FeatureRow>Connect up to <strong>5 internal staff</strong> per pharmacy</FeatureRow>
                     <FeatureRow><strong>$5</strong>&nbsp;per additional staff member</FeatureRow>
-                    <FeatureRow emphasis>50% off public shift fulfillment fees</FeatureRow>
+                    <FeatureRow emphasis>{LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT}</FeatureRow>
+                    <FeatureRow><strong>AUD40 upfront</strong> per advertised permanent vacancy, with 30 days of advertising and no later successful-hire platform fee.</FeatureRow>
                     <Typography sx={{ pl: 4, color: 'text.secondary', fontSize: 13, fontWeight: 700 }}>
-                      $15 locum / $40 part-full time
+                      {LOCUM_BOOKING_HISTORY_TEXT}
                     </Typography>
                   </Stack>
 

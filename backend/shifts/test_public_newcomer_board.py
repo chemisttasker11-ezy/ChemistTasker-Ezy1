@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+from organizations.proprietor_test_support import verified_publication_proprietor
 from onboarding.models import ExplorerOnboarding
 from shifts.models import Shift, ShiftInterest, ShiftSlot
 
@@ -13,6 +14,7 @@ from shifts.models import Shift, ShiftInterest, ShiftSlot
 class PublicNewcomerBoardTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy("Public newcomer board")
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.explorer = make_user("EXPLORER")
         ExplorerOnboarding.objects.create(user=self.explorer, verified=True)
         self.newcomer = self.shift("EXPLORER")

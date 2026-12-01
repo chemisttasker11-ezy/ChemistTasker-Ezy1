@@ -52,12 +52,15 @@ def preview_posting_fee(*, user, pharmacy, data):
     if not is_billing_active():
         basis, amount = 'waived', 0
         lines.append('No ChemistTasker platform fee currently applies.')
-    elif employment_type == 'LOCUM' and not subscriber and not (existing and existing.is_roster_container):
-        basis, amount = 'per_worker_days', locum_booking_fee_cents(len(dates))
-        first = locum_booking_fee_cents(1)
-        extra = locum_booking_fee_cents(2) - first
+    elif employment_type == 'LOCUM' and not (existing and existing.is_roster_container):
+        basis, amount = 'per_worker_days', locum_booking_fee_cents(len(dates), is_subscriber=subscriber)
+        first = locum_booking_fee_cents(1, is_subscriber=subscriber)
+        extra = locum_booking_fee_cents(2, is_subscriber=subscriber) - first
         lines.append(f'One worker across all {len(dates)} selected days: {_money(amount)}.')
-        lines.append(f'Each worker on this post is a separate booking: {_money(first)} for the first day and {_money(extra)} for each additional day booked.')
+        lines.append(f'Each worker on this post is a separate booking: {_money(first)} for the first day and {_money(extra)} for each additional unique day booked.')
+        if subscriber:
+            lines.append('Subscriber pricing is 50% of the standard per-worker booked-day schedule.')
+        lines.append('Split offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate; earlier purchases are unchanged.')
     else:
         basis = 'per_accepted_offer'
         amount = FULFILLMENT_PRICES[fulfillment_fixed_price_id(employment_type, is_subscriber=subscriber)]

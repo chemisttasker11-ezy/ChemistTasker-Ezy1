@@ -8,12 +8,14 @@ from django.test import TestCase
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
 from organizations.models import Pharmacy
+from organizations.proprietor_test_support import verified_publication_proprietor
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 
 
 class Next24HoursTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Rolling starts')
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.timezone = 'Australia/Sydney'
         self.pharmacy.save(update_fields=['timezone'])
         self.worker = make_user('PHARMACIST')
@@ -64,6 +66,7 @@ class Next24HoursTests(TestCase):
     def test_same_wall_time_has_different_result_in_different_pharmacy_zones(self):
         self.now = datetime(2026, 11, 29, 13, 30, tzinfo=timezone.utc)  # Monday 00:30 Sydney.
         perth = Pharmacy.objects.create(name='West', owner=self.pharmacy.owner, timezone='Australia/Perth')
+        verified_publication_proprietor(perth, self.owner)
         sydney_0015 = datetime(2026, 11, 30, 0, 15, tzinfo=ZoneInfo('Australia/Sydney'))
         perth_0015 = datetime(2026, 11, 30, 0, 15, tzinfo=ZoneInfo('Australia/Perth'))
         past, _ = self.shift_at(sydney_0015)

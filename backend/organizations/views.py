@@ -71,6 +71,19 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         if self.action not in ('list', 'retrieve') and not can_use_admin_authority(request.user):
             self.permission_denied(request)
 
+    @action(detail=True, methods=['get', 'post'], url_path='regional-escalation')
+    def regional_escalation(self, request, pk=None):
+        from organizations.regional_escalation import organization_policy, set_organization_policy
+        organization = self.get_object()
+        if request.method == 'POST':
+            payload = set_organization_policy(organization.pk, request.user,
+                enabled=request.data.get('enabled'), expected_revision=request.data.get('expected_revision'))
+        else:
+            payload = organization_policy(organization, request.user)
+        response = Response(payload)
+        add_never_cache_headers(response)
+        return response
+
     @transaction.atomic
     def perform_create(self, serializer):
         self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)

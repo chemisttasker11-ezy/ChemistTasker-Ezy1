@@ -83,6 +83,7 @@ export function useWorkerShell(persona: 'pharmacist' | 'otherstaff') {
           { label: 'Attendance PIN', icon: KeyRound, route: '/attendance-pin' },
           { label: 'My hours', icon: Clock, route: '/my-hours' },
           { label: 'My leave', icon: CalendarOff, route: '/my-leave' },
+          { label: 'Leave balances', icon: CalendarCheck, route: '/workforce/leave-balances' },
           { label: 'Calendar', icon: CalendarDays, route: `${p}/calendar` },
         ],
       },

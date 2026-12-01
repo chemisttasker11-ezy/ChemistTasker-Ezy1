@@ -167,6 +167,8 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
         effective_start = offer_slot.proposed_start_time or getattr(slot, 'start_time', None)
         effective_end = offer_slot.proposed_end_time or getattr(slot, 'end_time', None)
         effective_rate = offer_slot.proposed_rate if offer_slot.proposed_rate is not None else getattr(slot, 'rate', None)
+        from shifts.commercial_rates import validate_commercial_rate
+        validate_commercial_rate(effective_rate, shift=shift, field='offered_rate')
 
         if existing_offer:
             existing_offer.offered_slot_date = effective_date

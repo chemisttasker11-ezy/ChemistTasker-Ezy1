@@ -9,7 +9,8 @@ export function showPublishedShiftRates(shift: { publishedRatesVisible?: boolean
 export function canNotifyShiftChainMembers(allowedTiers: readonly string[], visibility: string): boolean {
   const chainIndex = allowedTiers.indexOf('OWNER_CHAIN');
   const audienceIndex = allowedTiers.indexOf(visibility);
-  return chainIndex >= 0 && audienceIndex >= chainIndex;
+  return (chainIndex >= 0 && audienceIndex >= chainIndex)
+    || (visibility === 'REGION' && allowedTiers.includes('REGION'));
 }
 
 export type ShiftEscalationMode = 'auto' | 'custom' | 'off';

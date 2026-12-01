@@ -28,9 +28,13 @@ function fixture(existing) {
     },
     deleteItemAsync: async key => { operations.push(['delete', key]); if (state.deleteError) throw Error('Keychain busy'); disk.delete(key); },
   };
+  const scope = load('utils/pendingSessionScope.ts', {
+    'expo-secure-store': secure, 'react-native': { Platform: { get OS() { return state.platform; } } },
+    './apiUrl': { resolveApiBaseUrl: () => state.environment },
+  }, { Buffer });
   const pending = load('features/profileQr/pending.ts', {
     'expo-secure-store': secure, 'react-native': { Platform: { get OS() { return state.platform; } } },
-    '../../utils/apiUrl': { resolveApiBaseUrl: () => state.environment },
+    '../../utils/pendingSessionScope': scope,
   }, { Buffer });
   return { disk, state, secure, operations, pending, current: () => state.current };
 }

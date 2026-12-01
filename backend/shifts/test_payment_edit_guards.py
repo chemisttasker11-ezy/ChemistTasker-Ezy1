@@ -37,9 +37,12 @@ class Claim3BookedShiftPharmacyMove(_ShiftMixin, TestCase):
     def setUp(self):
         from onboarding.models import OwnerOnboarding
         from organizations.models import Pharmacy
+        from organizations.proprietor_test_support import verified_publication_proprietor
         self.make_shift()
         self.other = Pharmacy.objects.create(name="Repro204 B", abn="51824753556",
                                              owner=OwnerOnboarding.objects.get(user=self.owner))
+        verified_publication_proprietor(self.pharmacy, self.owner)
+        verified_publication_proprietor(self.other, self.owner)
         self.booked = self.offer(self.day)
 
     def book(self):

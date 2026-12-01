@@ -653,6 +653,7 @@ jobs:
         run: |
           python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_ios_bootstrap_browser.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_ios_maestro_driver.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_invoice_transition.py -v
 
       - name: Verify native acceptance selector and toolchain contracts
@@ -1035,6 +1036,36 @@ jobs:
           "$HOME/.maestro/bin/maestro" --version | tee /tmp/maestro-version-ios.txt
           test "$(tail -n 1 /tmp/maestro-version-ios.txt)" = "$MAESTRO_VERSION"
 
+      - name: Rebuild pinned iOS driver with inactive Safari guard
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          python frontend_mobile/scripts/prepare_ios_maestro_driver.py "$HOME/.maestro/lib" /tmp/ios-maestro-driver 2>&1 | tee /tmp/ios-maestro-driver-build.log
+
+      - name: Verify visible and closed Safari with the installed driver
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby frontend_mobile/scripts/prepare-ios-safari-control.rb /tmp/ios-safari-control
+          xcodebuild build -project /tmp/ios-safari-control/MaestroSafariControl.xcodeproj -scheme MaestroSafariControl -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/ios-safari-control-derived CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/ios-safari-control-build.log
+          xcrun simctl install "$SIM_UDID" /tmp/ios-safari-control-derived/Build/Products/Debug-iphonesimulator/MaestroSafariControl.app
+          mkdir /tmp/ios-safari-control-web
+          cp frontend_mobile/scripts/ios-safari-driver-control.html /tmp/ios-safari-control-web/safari.html
+          python -m http.server 8769 --bind 127.0.0.1 --directory /tmp/ios-safari-control-web > /tmp/ios-safari-control-http.log 2>&1 &
+          SAFARI_CONTROL_HTTP_PID=$!
+          trap 'kill "$SAFARI_CONTROL_HTTP_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8769/safari.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8769/safari.html >/dev/null
+          export MAESTRO_CLI_NO_ANALYTICS=1
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
+          maestro --device "$SIM_UDID" test frontend_mobile/.maestro/ios-safari-driver-control.yaml 2>&1 | tee /tmp/ios-safari-control-maestro.log
+          xcrun simctl uninstall "$SIM_UDID" com.chemisttasker.maestro-safari-control
+
       - name: Run iOS restart, persona, deep-link and camera smoke
         shell: bash
         run: |
@@ -1241,6 +1272,11 @@ jobs:
             /tmp/native-profile-qr-http.jsonl
             /tmp/native-npm-install-*.log
             /tmp/maestro-version-ios.txt
+            /tmp/ios-maestro-driver/receipt.json
+            /tmp/ios-maestro-driver-build.log
+            /tmp/ios-safari-control-build.log
+            /tmp/ios-safari-control-http.log
+            /tmp/ios-safari-control-maestro.log
             /tmp/ios-maestro-bootstrap-*.log
             /tmp/ios-maestro-consent-finish-*.log
             /tmp/ios-bootstrap-browser.jsonl

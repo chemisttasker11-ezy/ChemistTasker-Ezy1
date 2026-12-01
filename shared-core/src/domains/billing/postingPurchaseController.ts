@@ -154,12 +154,19 @@ export function createPostingPurchaseController(options:{
       await step(()=>persist(current,previous=>({...previous,purchaseId:purchase.id})));
       publish({purchase});
     });},
-    async allowLegacy():Promise<boolean> {
+    async allowLegacy(payload?:Record<string,unknown>):Promise<boolean> {
       const result=await run(async(_current,step)=>{
         record=await step(()=>store.load());showRecord();
         if(record.pending||record.purchaseId||options.getReturn().kind!=='none') throw new Error('Recover the existing posting purchase before submitting another post.');
         publish({capability:'checking'});
-        try{const capability=await step(()=>api.capability());publish({capability:capability.enabled?'enabled':'disabled'});return capability.enabled===false;}
+        try{
+          const capability=await step(()=>api.capability());publish({capability:capability.enabled?'enabled':'disabled'});
+          if(!capability.enabled)return true;
+          if(!payload)return false;
+          const eligibility=await step(()=>api.eligibility(scope.pharmacyId,payload));
+          if(!eligibility.purchase_required)publish({notice:'Internal staff recruitment is free. The server will recheck the exact audience when you post.'});
+          return !eligibility.purchase_required;
+        }
         catch(cause){publish({capability:'unavailable'});throw cause;}
       });
       return result===true;
@@ -174,6 +181,11 @@ export function createPostingPurchaseController(options:{
       try{capability=await step(()=>api.capability());publish({capability:capability.enabled?'enabled':'disabled'});}
       catch(cause){publish({capability:'unavailable'});throw cause;}
       if(!capability.enabled)return;
+      const eligibility=await step(()=>api.eligibility(scope.pharmacyId,payload));
+      if(!eligibility.purchase_required){
+        publish({notice:'Internal staff recruitment is free. Use the posting action to submit the exact staff-only advertisement.'});
+        return;
+      }
       const privatePayload=capturePrivatePostingDraft(draft);
       const previous=saved ?? record.savedDraft ?? null;
       const body=record.draftWrite ?? {id:previous?.id??options.newKey(),pharmacy_id:scope.pharmacyId,
@@ -290,11 +302,37 @@ export function createPostingPurchaseController(options:{
       }));
       publish({purchase:scoped(result)});
     });},
+    recoverPublication(expected:PostingPurchaseSelection){return run(async(_current,step)=>{
+      const displayed=selected(expected);
+      if(state.hasPendingRequest)throw new Error('Resolve the saved request first.');
+      const fresh=scoped(await step(()=>api.get(displayed.id)));publish({purchase:fresh});
+      if(!same(postingPurchaseSelection(fresh),expected)||fresh.shift_id||fresh.publication_refund)
+        throw new Error('The posting or refund state changed. Review the current purchase.');
+      publish({purchase:scoped(await step(()=>api.recoverPublication(fresh.id,expected.policyHash)))});
+    });},
+    prepareRefund(expected:PostingPurchaseSelection,reason:string){return run(async(_current,step)=>{
+      const displayed=selected(expected);
+      if(state.hasPendingRequest)throw new Error('Resolve the saved request first.');
+      const fresh=scoped(await step(()=>api.get(displayed.id)));publish({purchase:fresh});
+      if(!same(postingPurchaseSelection(fresh),expected)||fresh.shift_id||fresh.reconciliation_reason!=='PUBLICATION_REVIEW_REQUIRED')
+        throw new Error('Only an unresolved paid system publication failure can be reviewed for this refund.');
+      publish({purchase:scoped(await step(()=>api.prepareRefund(fresh.id,{request_key:options.newKey(),
+        reviewed_policy_hash:expected.policyHash,reason:reason.trim()})))});
+    });},
+    submitRefund(expected:PostingPurchaseSelection,refundId:string){return run(async(_current,step)=>{
+      const displayed=selected(expected);
+      if(state.hasPendingRequest)throw new Error('Resolve the saved request first.');
+      const fresh=scoped(await step(()=>api.get(displayed.id)));publish({purchase:fresh});
+      if(!same(postingPurchaseSelection(fresh),expected)||fresh.publication_refund?.id!==refundId||fresh.shift_id)
+        throw new Error('The retained refund changed. Review its current details.');
+      publish({purchase:scoped(await step(()=>api.submitRefund(fresh.id,refundId)))});
+    });},
     startAnother(expected:PostingPurchaseSelection){return run(async(current,step)=>{
       const displayed=selected(expected);
       if(state.hasPendingRequest)throw new Error('Resolve the saved request before starting another post.');
       const fresh=scoped(await step(()=>api.get(displayed.id)));publish({purchase:fresh});
       if(!((fresh.payment_state==='paid'&&fresh.publication_state==='published')
+          ||(fresh.payment_state==='refunded'&&fresh.publication_refund?.state==='succeeded')
           ||(fresh.payment_state==='unpaid'&&fresh.publication_state==='pending'&&fresh.attempt?.state==='expired')))throw new Error('Finish or verify expiry of this purchase before starting another post.');
       await step(()=>persist(current,previous=>{
         if(previous.pending||previous.purchaseId!==fresh.id)throw new Error('The saved purchase changed. Refresh it.');

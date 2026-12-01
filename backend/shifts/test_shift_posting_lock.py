@@ -18,6 +18,8 @@ class ShiftPostingLockTests(TestCase):
         self.worker = users.objects.create(username="posting_worker", email="posting-worker@example.invalid", role="PHARMACIST")
         profile = OwnerOnboarding.objects.create(user=self.owner)
         self.pharmacy = Pharmacy.objects.create(name="Posting lock", owner=profile)
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.shift = Shift.objects.create(
             pharmacy=self.pharmacy, created_by=self.owner, role_needed="PHARMACIST", description="Original",
         )

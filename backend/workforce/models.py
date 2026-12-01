@@ -832,3 +832,8 @@ from .cover_models import RosterCoverVacancy  # noqa: E402,F401
 from .leave_balance_models import (  # noqa: E402,F401
     LeaveBalanceScope, LeaveBalancePolicy, LeaveBalanceAccount, LeaveBalanceEntry, LeaveBalanceImport,
 )
+from .leave_administration_models import LeaveAdministratorGrant  # noqa: E402,F401
+from .leave_accrual_run_models import LeaveAccrualRun  # noqa: E402,F401
+
+from .leave_entitlement_models import (LeaveEmploymentCertification, LeaveSourceRevision,
+    LeaveServiceException, LeaveAdvanceAgreement, LeaveApprovalCorrection, LeaveDatedHoursCertification)

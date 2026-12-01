@@ -24,6 +24,7 @@ function harness() {
   const core = load('../../shared-core/src/domains/shifts/postingWindow.ts', {}, Clock);
   const posting = load('../../shared-core/src/domains/shifts/postingDraft.ts', {
     './draftSlots': {}, './visibility': {}, './mappers': {},
+    './commercialRates': load('../../shared-core/src/domains/shifts/commercialRates.ts', {}),
   });
   const react = {
     useState(initial) { const id = cursor++; if (!(id in state)) state[id] = typeof initial === 'function' ? initial() : initial;

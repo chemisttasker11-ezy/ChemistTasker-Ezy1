@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 
 from .models import PostingPurchase, ShiftPayment
 from .posting_purchase_policy import policy_fingerprint, authorize_policy_operation
@@ -22,6 +23,9 @@ def require_paid_posting_purchase(*, purchase_id, actor, pharmacy, posting_paylo
         return
     if purchase_id is None:
         if getattr(settings, 'BILLING_POSTING_PURCHASE_ENABLED', False) is True:
+            from .recruitment_policy import internal_recruitment_payload
+            if internal_recruitment_payload(posting_payload, pharmacy=pharmacy):
+                return
             raise PostingPurchaseConflict('Review the upfront posting purchase before publishing this vacancy.',
                                           'POSTING_PURCHASE_REQUIRED')
         return
@@ -69,8 +73,12 @@ def publish_paid_purchase(purchase_id):
             purchase.original_published_shift_id = shift.pk
             purchase.publication_state = purchase.Publication.PUBLISHED
             purchase.reconciliation_reason = ''
+            from .recruitment_policy import approved_purchase, publication_window
+            if approved_purchase(purchase):
+                purchase.published_at = timezone.now()
+                purchase.advertising_expires_at = publication_window(purchase, purchase.published_at)
             purchase.save(update_fields=['published_shift', 'original_published_shift_id', 'publication_state',
-                                        'reconciliation_reason', 'updated_at'])
+                                        'reconciliation_reason', 'published_at', 'advertising_expires_at', 'updated_at'])
             # The payment remains a posting fee; linking the result does not
             # fulfill an offer, reserve a worker, consume a trial or write payroll.
             ShiftPayment.objects.filter(pk=purchase.payment_id, shift__isnull=True).update(shift=shift)

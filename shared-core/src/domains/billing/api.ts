@@ -139,7 +139,8 @@ export async function previewShiftFulfillment(shiftId: number | string, payload:
     if (result.currency !== 'AUD' || typeof result.free !== 'boolean'
             || !Number.isSafeInteger(result.amount_cents) || result.amount_cents < 0
             || (result.free ? result.amount_cents !== 0 : result.amount_cents === 0)
-            || (result.confirmation_method != null && !['trial', 'own_staff', 'pre_live', 'suspension_repost'].includes(result.confirmation_method))) {
+            || (result.confirmation_method != null && !['trial', 'own_staff', 'pre_live', 'suspension_repost', 'covered_days', 'posting_purchase', 'internal_recruitment'].includes(result.confirmation_method))
+            || (!result.free && result.confirmation_method != null)) {
         throw new Error('The booking fee could not be verified. Refresh and review the booking again.');
     }
     return { free: result.free, currency: 'AUD', amountCents: result.amount_cents,

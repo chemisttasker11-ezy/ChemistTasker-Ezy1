@@ -67,6 +67,10 @@ def expire_competing_offers(shift, offers):
         booked = {(slot_id, day or slot_date) for slot_id, day, slot_date in
                   shift.slot_assignments.filter(cover_released_at__isnull=True).values_list('slot_id', 'slot_date', 'slot__date')}
         expanded = expand_shift_slots(shift)
+        if not expanded and shift.employment_type in ('FULL_TIME', 'PART_TIME'):
+            from billing.recruitment_entitlements import has_unfilled_recruitment_vacancy
+            if has_unfilled_recruitment_vacancy(shift):
+                return  # Keep the remaining paid vacancies and candidate choices open.
         for competitor in shift.offers.filter(status__in=[
             ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
         ]).exclude(pk__in=selected_ids):
@@ -146,7 +150,9 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         if offer.shift_id != shift.pk or offer.user_id != worker_id:
             raise ValidationError({'detail': 'The selected offer changed. Refresh before fulfillment.'})
         if not shift.single_user_only and not offer.slot_id:
-            raise ValidationError({"detail": "Offer is missing slot selection."})
+            from billing.recruitment_policy import is_slotless_recruitment
+            if not is_slotless_recruitment(shift):
+                raise ValidationError({"detail": "Offer is missing slot selection."})
 
         lock_booking_participants(shift, [offer.user_id])
         list(ShiftSlot.objects.select_for_update().filter(shift=shift).order_by('pk'))
@@ -159,10 +165,15 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         if (accepted_pairs and accepted_pairs != matched_pairs) or (shift.slots.exists() and not matched_pairs):
             raise ValidationError({'detail': 'The accepted shift occurrences are no longer available.'})
 
-        if not shift.is_roster_container and not occurrences and shift.offers.filter(
-            status=ShiftOffer.Status.ACCEPTED,
-        ).exclude(pk=offer.pk).exists():
-            raise ValidationError({'code': 'booking_selection_unavailable', 'detail': 'This shift is already booked.'})
+        if not shift.is_roster_container and not occurrences:
+            recruitment_capacity = None
+            if shift.employment_type in ('FULL_TIME', 'PART_TIME'):
+                from billing.recruitment_entitlements import require_slotless_recruitment_capacity
+                recruitment_capacity = require_slotless_recruitment_capacity(shift, offer)
+            if recruitment_capacity is None and shift.offers.filter(
+                status=ShiftOffer.Status.ACCEPTED,
+            ).exclude(pk=offer.pk).exists():
+                raise ValidationError({'code': 'booking_selection_unavailable', 'detail': 'This shift is already booked.'})
 
         new_occurrences = []
         for entry in occurrences:
@@ -225,6 +236,10 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
                     'code': 'booking_rate_unavailable',
                     'detail': 'The booking rate could not be determined. Review the shift or employment rates.',
                 })
+
+            if not staff_defaults:
+                from shifts.commercial_rates import validate_commercial_rate
+                validate_commercial_rate(rate, shift=shift, required=True, reason=reason)
 
             try:
                 assn = ShiftSlotAssignment.objects.create(

@@ -8,10 +8,12 @@ from organizations.timezone import get_pharmacy_timezone
 
 from .models import EmploymentEngagement
 from .leave_balance_models import LeaveBalanceEntry
+from .leave_balance_budget import require_funded_obligations
 from .leave_balance_ledger import (aware_time, balance, lock_account, post_entry,
                                   require_initialized, require_member_eligibility)
+from .leave_balance_authorization import require_write_authority
 from .leave_balance_policy import (LeaveBalanceConflict, calculate, decimal_text,
-                                  quantity, required_text, require_write_authority)
+                                  quantity, required_text)
 
 
 def employment_evidence(member, policy, engagement_id, start, end):
@@ -48,6 +50,8 @@ def post_accrual(actor, account_id, *, source_key, source_version, policy_versio
     scope.pharmacy.refresh_from_db()
     actor, authority = require_write_authority(actor, scope.pharmacy, 'POST_ACCRUAL')
     require_initialized(account)
+    if scope.current_policy.inputs['approval_basis'] == 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE':
+        raise ValidationError('This account uses certified ordinary-time accrual and explicit source cutovers; arbitrary basis quantities cannot credit it.')
     start, end = aware_time(period_start, 'Period start'), aware_time(period_end, 'Period end')
     if end <= start or end > timezone.now() or start < account.opening_as_of:
         raise ValidationError('Accrual requires a completed source period after the certified cutover.')
@@ -110,11 +114,14 @@ def post_adjustment(actor, account_id, *, source_key, source_version, expected_r
     if not old:
         if account.revision != expected_revision:
             raise LeaveBalanceConflict('The account changed. Review the correction again.')
-        if quantity(balance(account)['available'], signed=True) + amount < 0:
+        if scope.current_policy.inputs['approval_basis'] != 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE' and quantity(balance(account)['available'], signed=True) + amount < 0:
             raise LeaveBalanceConflict('The correction would consume an existing approved commitment.')
     entry, _ = post_entry(account, old.policy if old else scope.current_policy, actor, authority,
         kind='ADJUSTMENT', amount=amount, source_type='ADJUSTMENT', source_key=source_key,
-        source_version=source_version, evidence=evidence, effective_at=at)
+        source_version=source_version, evidence=evidence, effective_at=at,
+        allow_projected=scope.current_policy.inputs['approval_basis'] == 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE')
+    if not old and scope.current_policy.inputs['approval_basis'] == 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE':
+        require_funded_obligations(account)
     return entry
 
 
@@ -130,6 +137,8 @@ def reverse_entry(actor, entry_id, *, source_key, source_version, reason, source
     scope.pharmacy.refresh_from_db()
     operation = 'REVERSE_APPROVED_COMMITMENT' if original.kind == 'COMMITMENT' else 'CORRECT_BALANCE'
     actor, authority = require_write_authority(actor, scope.pharmacy, operation)
+    if original.kind in {'COMMITMENT', 'TAKEN'} and scope.current_policy.inputs['approval_basis'] == 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE':
+        raise LeaveBalanceConflict('An approved or taken leave fact cannot be released independently of its canonical leave decision. Use the reviewed leave reconciliation workflow.')
     evidence = {'reason': required_text(reason, 'Reversal reason', 1000),
                 'source_reference': required_text(source_reference, 'Reversal authority source', 500)}
     old = account.entries.filter(source_type='REVERSAL', source_key=source_key, source_version=source_version).first()
@@ -139,12 +148,14 @@ def reverse_entry(actor, entry_id, *, source_key, source_version, reason, source
         require_initialized(account)
         if original.kind == 'OPENING' and account.entries.exclude(pk=original.pk).exists():
             raise LeaveBalanceConflict('An opening with later history requires an explicit certified adjustment, not a cutover reset.')
-        if quantity(balance(account)['available'], signed=True) - original.quantity < 0:
+        if scope.current_policy.inputs['approval_basis'] != 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE' and quantity(balance(account)['available'], signed=True) - original.quantity < 0:
             raise LeaveBalanceConflict('This reversal would consume an existing approved commitment.')
     entry, created = post_entry(account, original.policy, actor, authority, kind='REVERSAL',
         amount=-original.quantity, source_type='REVERSAL', source_key=source_key,
         source_version=source_version, evidence=evidence, effective_at=original.effective_at,
-        reverses=original)
+        reverses=original, allow_projected=scope.current_policy.inputs['approval_basis'] == 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE')
+    if created and original.kind != 'OPENING' and scope.current_policy.inputs['approval_basis'] == 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE':
+        require_funded_obligations(account)
     if created and original.kind == 'OPENING':
         account.initialized_at = None
         account.opening_as_of = None

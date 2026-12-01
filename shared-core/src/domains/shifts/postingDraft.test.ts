@@ -21,6 +21,18 @@ const draft = (): ShiftPostingDraft => ({
 const purchaseContracts = JSON.parse(readFileSync(new URL('../../../../backend/testing/fixtures/posting_purchase_payload_contract.json', import.meta.url), 'utf8')) as {
   cases: { name: string; draft: ShiftPostingDraft; legacy_payload: Record<string, unknown>; purchase_payload: Record<string, unknown> }[];
 };
+describe('optional organization regional audience', () => {
+  it('retains the selected region and exact scheduled instant in posting and purchase payloads', () => {
+    const input = { ...draft(), visibility: 'REGION', escalationRegion: 'north', escalationDates: { REGION: '2026-10-19T03:45:00Z' } };
+    for (const build of [buildShiftPostingPayload, buildPostingPurchasePayload]) {
+      expect(build(input)).toMatchObject({ visibility: 'REGION', escalation_region: 'north', escalate_to_region: '2026-10-19T03:45:00Z' });
+    }
+  });
+  it('removes regional reach from a dedicated booking even when retained form values request it', () => {
+    const input = { ...draft(), dedicatedUserId: 81, visibility: 'REGION', escalationRegion: 'north', escalationDates: { REGION: '2026-10-19T03:45:00Z' } };
+    expect(buildShiftPostingPayload(input)).toMatchObject({ visibility: 'LOCUM_CASUAL', escalation_region: '', escalate_to_region: null });
+  });
+});
 describe('posting purchase payload boundary', () => {
   it.each(purchaseContracts.cases)('binds the real $name builder to the strict backend quote/prepare fixture', ({ draft: input, legacy_payload, purchase_payload }) => {
     const before = JSON.stringify(input);

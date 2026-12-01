@@ -11,6 +11,7 @@ from client_profile.characterization_support import client_for, make_owner_with_
 from memberships.models import Membership
 from onboarding.models import PharmacistOnboarding
 from organizations.models import Chain, PharmacyAdmin
+from organizations.proprietor_test_support import verified_publication_proprietor
 from shifts.announcements import _build_shift_email_slot_meta
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 from shifts.rate_visibility import published_rates_visible
@@ -22,6 +23,7 @@ from workforce.models import EmploymentEngagement
 class PublishedRateVisibilityTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy()
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.state = 'QLD'
         self.pharmacy.rate_weekday = Decimal('65')
         self.pharmacy.default_fixed_rate = Decimal('65')

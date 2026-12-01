@@ -108,28 +108,29 @@
     "braces": "3.0.3",
     "node-forge": "1.4.3",
     "follow-redirects": "1.16.2",
+    "cross-spawn": "7.1.2",
     "fast-uri": "3.1.9",
     "undici": "6.29.1",
     "qs": "6.16.1",
     "@expo/cli": {
-      "glob": "14.0.2",
-      "minimatch": "11.0.1"
+      "glob": "14.0.6",
+      "minimatch": "11.0.5"
     },
     "@expo/config": {
-      "glob": "14.0.2"
+      "glob": "14.0.6"
     },
     "@expo/config-plugins": {
-      "glob": "14.0.2"
+      "glob": "14.0.6"
     },
     "@expo/fingerprint": {
-      "glob": "14.0.2",
-      "minimatch": "11.0.1"
+      "glob": "14.0.6",
+      "minimatch": "11.0.5"
     },
     "@expo/metro-config": {
-      "glob": "14.0.2"
+      "glob": "14.0.6"
     },
     "expo-updates": {
-      "glob": "14.0.2"
+      "glob": "14.0.6"
     },
     "deepmerge": "4.3.1"
   },

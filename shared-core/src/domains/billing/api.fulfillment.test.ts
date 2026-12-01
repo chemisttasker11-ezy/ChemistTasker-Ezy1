@@ -74,6 +74,27 @@ describe('shift fulfillment payment contract', () => {
         }
     });
 
+    it.each(['covered_days', 'posting_purchase', 'internal_recruitment'] as const)('uses the server-selected %s confirmation without payment', async method => {
+        const bodies: unknown[] = [];
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner-token',
+            fetchImpl: vi.fn(async (_url, init) => {
+                bodies.push(JSON.parse(String(init?.body)));
+                return new Response(JSON.stringify({ free: true, currency: 'AUD', amount_cents: 0, confirmation_method: method }),
+                    { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        const quote = await previewShiftFulfillment(81, { offerIds: [9] });
+        expect(quote).toEqual({ free: true, currency: 'AUD', amountCents: 0, confirmationMethod: method });
+        await chargeShiftFulfillment(81, { offerIds: [9], quotedAmountCents: 0, confirmationMethod: quote.confirmationMethod! });
+        expect(bodies[1]).toEqual({ offer_ids: [9], quoted_amount_cents: 0, confirmation_method: method });
+    });
+
+    it('refuses a paid quote that claims a fee-free confirmation method', async () => {
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner-token',
+            fetchImpl: vi.fn(async () => new Response(JSON.stringify({ free: false, currency: 'AUD',
+                amount_cents: 1500, confirmation_method: 'covered_days' }), { headers: { 'content-type': 'application/json' } })) as typeof fetch });
+        await expect(previewShiftFulfillment(81, { offerIds: [9] })).rejects.toThrow('could not be verified');
+    });
+
     it('preserves the checkout conflict identity and uses explicit authorized recovery routes', async () => {
         const calls: Array<{ path: string; method: string }> = [];
         const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

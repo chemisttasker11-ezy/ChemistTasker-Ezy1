@@ -25,6 +25,7 @@ import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
 import apiClient from '@/utils/apiClient';
 import OrganizationBillingScreen from './billing';
+import RegionalEscalationPolicy from '../shared/pharmacies/RegionalEscalationPolicy';
 
 const webBaseUrl = 'https://www.chemisttasker.com.au';
 
@@ -136,6 +137,8 @@ export default function OrganizationProfileScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView style={styles.scrollView}>
+        {getOrganizationMembership(user)?.organization_id && ['ORG_ADMIN', 'CHIEF_ADMIN'].includes(getOrganizationMembership(user)?.role || '') &&
+          <RegionalEscalationPolicy key={`${user?.id}:${getOrganizationMembership(user)?.organization_id}`} organizationId={Number(getOrganizationMembership(user)?.organization_id)} />}
         <Card style={styles.heroCard} mode="contained">
           <LinearGradient
             colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}

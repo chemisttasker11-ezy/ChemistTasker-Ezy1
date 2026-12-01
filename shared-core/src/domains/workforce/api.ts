@@ -7,7 +7,9 @@ import type { RosterPublicationResult, RosterPublishCommand } from '../rosterPub
 import { downloadPayrollCsv } from './payrollExport';
 import type { WorkforceLeaveBalanceAccount } from '../../contracts/workforce';
 import type { WorkforceCorrectionWorkspace, WorkforceCorrectionRequest, WorkforceCorrectionWrite } from '../../contracts/workforce';
+import { leaveAdministration } from './leaveAdministrationApi';
 export const workforce = {
+    ...leaveAdministration,
     downloadPayrollCsv,
     getRosterWorkspace: (pharmacyId: number | string, weekStart: string) => operationalRequest<WorkforceRosterWorkspace>(API_ENDPOINTS.workforce.rosterWorkspace, { query: { pharmacy_id: pharmacyId, week_start: weekStart } }),
     validateRoster: (periodId: number | string, expectedRevision: number) => operationalRequest<RosterValidationResult>(API_ENDPOINTS.workforce.rosterValidate, { method: 'POST', body: { period_id: periodId, expected_revision: expectedRevision } }),

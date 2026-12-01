@@ -11,10 +11,12 @@ const fix = () => ({ coords: { latitude: -27.9, longitude: 153.3, accuracy: 10 }
 function harness() {
   const hooks = createHookScheduler();
   hooks.focus();
-  const state = { user: { id: 7, role: 'PHARMACIST' }, generation: 0, params: { assignment_id: '8' }, prompts: 0, fixes: 0,
+  const state = { user: { id: 7, role: 'PHARMACIST' }, generation: 0, params: { assignment_id: '8' }, prompts: 0, permissionReads: 0, fixes: 0,
     calls: [], permission: true, readFix: async () => fix(), error: null,
     status: { enabled: true, code: null, detail: '', policy, assignments: [assignment], active_session: null, history: [] } };
-  const location = { Accuracy: { High: 4 }, requestForegroundPermissionsAsync: async () => { state.prompts++; return { granted: state.permission }; },
+  const location = { Accuracy: { High: 4 },
+    getForegroundPermissionsAsync: async () => { state.permissionReads++; return { granted: state.permission }; },
+    requestForegroundPermissionsAsync: async () => { state.prompts++; return { granted: state.permission }; },
     getCurrentPositionAsync: async options => { state.fixes++; assert.deepEqual(plain(options), { accuracy: 4 }); return state.readFix(); } };
   const capture = load('features/attendance/locationCapture.ts', { 'expo-location': location });
   const attendance = {
@@ -38,7 +40,7 @@ function harness() {
   const settle = async () => { await new Promise(setImmediate); return hooks.settle(screen); };
   const button = async label => { const row = (await settle()).find(node => node.type === 'Button' && text(node) === label); assert.ok(row, label); return row; };
   const press = async label => { const row = await button(label); assert.notEqual(row.props.disabled, true, label); row.props.onPress(); return settle(); };
-  return { state, attendance, native, capture, hooks, settle, button, press };
+  return { state, attendance, native, capture, location, hooks, settle, button, press };
 }
 
 test('GPS screen loads own booking/history without location permission or an attendance write', async () => {
@@ -50,7 +52,7 @@ test('GPS screen loads own booking/history without location permission or an att
 test('actual clock action uses a fresh foreground fix and signed challenge in canonical request', async () => {
   const h = harness(); const tree = await h.press('Clock in with location');
   const request = h.state.calls.find(row => row[0] === 'clock')[1];
-  assert.equal(h.state.prompts, 1); assert.equal(h.state.fixes, 1);
+  assert.equal(h.state.prompts, 0); assert.equal(h.state.permissionReads, 1); assert.equal(h.state.fixes, 1);
   assert.equal(request.assignment_id, 8); assert.equal(request.action, 'CLOCK_IN'); assert.equal(request.challenge, 'signed-test-challenge');
   assert.equal(request.observed_session_id, 9); assert.equal(request.latitude, -27.9); assert.equal(request.pharmacy_id, undefined);
   assert.match(text(tree), /Clock-in recorded/); h.hooks.unmount();
@@ -65,12 +67,45 @@ test('uncertain network failure retries exact request without taking another fix
 test('rapid taps only send one attendance mutation', async () => {
   const h = harness(), wait = deferred(); h.state.readFix = () => wait.promise;
   const button = await h.button('Clock in with location'); button.props.onPress(); button.props.onPress();
-  await h.settle(); assert.equal(h.state.prompts, 1); wait.resolve(fix()); await h.settle();
+  await h.settle(); assert.equal(h.state.prompts, 0); assert.equal(h.state.permissionReads, 1); wait.resolve(fix()); await h.settle();
   assert.equal(h.state.calls.filter(row => row[0] === 'clock').length, 1); h.hooks.unmount();
 });
 test('permission denial does not request a fix or mutate attendance', async () => {
   const h = harness(); h.state.permission = false; const tree = await h.press('Clock in with location');
-  assert.match(text(tree), /permission was not granted/); assert.equal(h.state.fixes, 0); assert.equal(h.state.calls.length, 1); h.hooks.unmount();
+  assert.match(text(tree), /permission was not granted/); assert.equal(h.state.prompts, 1); assert.equal(h.state.fixes, 0); assert.equal(h.state.calls.length, 1); h.hooks.unmount();
+});
+test('an already granted Android permission does not launch its background Activity before mocked-fix refusal', async () => {
+  const h = harness();
+  h.location.requestForegroundPermissionsAsync = async () => {
+    h.state.prompts++;
+    h.native.AppState.currentState = 'background'; h.state.appListener('background');
+    h.native.AppState.currentState = 'active'; h.state.appListener('active');
+    return { granted: true };
+  };
+  h.state.readFix = async () => ({ ...fix(), mocked: true });
+  const tree = await h.press('Clock in with location');
+  assert.equal(h.state.prompts, 0); assert.match(text(tree), /simulated location/);
+  assert.equal(h.state.fixes, 1); assert.equal(h.state.calls.filter(row => row[0] !== 'status').length, 0); h.hooks.unmount();
+});
+test('a real Android permission background transition still requires a new explicit foreground tap', async () => {
+  const h = harness(); h.state.permission = false;
+  h.location.requestForegroundPermissionsAsync = async () => {
+    h.state.prompts++; h.state.permission = true;
+    h.native.AppState.currentState = 'background'; h.state.appListener('background');
+    h.native.AppState.currentState = 'active'; h.state.appListener('active');
+    return { granted: true };
+  };
+  const first = await h.press('Clock in with location');
+  assert.match(text(first), /screen changed/); assert.equal(h.state.fixes, 0);
+  assert.equal(h.state.calls.filter(row => row[0] !== 'status').length, 0);
+  await h.press('Clock in with location'); assert.equal(h.state.prompts, 1); assert.equal(h.state.permissionReads, 2);
+  assert.equal(h.state.calls.filter(row => row[0] === 'clock').length, 1); h.hooks.unmount();
+});
+test('changing account during the asynchronous permission read cannot request a permission or fix', async () => {
+  const h = harness(), wait = deferred(); h.location.getForegroundPermissionsAsync = () => wait.promise;
+  await h.press('Clock in with location'); h.state.generation++; wait.resolve({ granted: false }); await h.settle();
+  assert.equal(h.state.prompts, 0); assert.equal(h.state.fixes, 0);
+  assert.equal(h.state.calls.filter(row => row[0] !== 'status').length, 0); h.hooks.unmount();
 });
 for (const [label, mutate, expected] of [
   ['poor accuracy', value => { value.coords.accuracy = 300; }, /not accurate enough/],

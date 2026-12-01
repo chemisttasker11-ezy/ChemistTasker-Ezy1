@@ -10,6 +10,7 @@ from client_profile.characterization_support import client_for, make_assignment,
 from memberships.models import Membership
 from onboarding.models import AhpraCheck, PharmacistOnboarding
 from onboarding.test_ahpra_desktop import TEST_CACHES, check_fixture, profile_fixture
+from organizations.proprietor_test_support import verified_publication_proprietor
 from onboarding.verification.state import (
     ahpra_frozen, ahpra_state, apply_state_transition, member_suspension_note, require_public_ahpra,
 )
@@ -27,6 +28,7 @@ class AhpraApplicationGateTests(TestCase):
         self.check = check_fixture(self.profile, status='done', outcome='not_found',
                                    completed_at=timezone.now())
         owner, pharmacy = make_owner_with_pharmacy()
+        verified_publication_proprietor(pharmacy, owner)
         self.shift, self.slot, assignment = make_assignment(
             pharmacy, owner, self.user, timezone.localdate() + timedelta(days=5))
         self.shift.role_needed = 'PHARMACIST'

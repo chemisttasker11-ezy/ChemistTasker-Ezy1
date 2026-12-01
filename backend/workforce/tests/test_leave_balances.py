@@ -129,7 +129,9 @@ class LeaveBalanceQuantityContracts(SimpleTestCase):
 
 class LeaveBalanceContracts(LeaveBalanceFixture, TestCase):
     def test_missing_inputs_never_invent_policy_or_import_authority(self):
-        with override_settings(LEAVE_BALANCE_AUTHORITY_ADAPTER=None):
+        # An explicit disabled adapter still fails closed. None now selects the
+        # owner-approved standalone authority without enabling any policy.
+        with override_settings(LEAVE_BALANCE_AUTHORITY_ADAPTER=''):
             with self.assertRaises(LeaveBalanceConflict):
                 self.open_account()
         with override_settings(LEAVE_BALANCE_TEST_ACTORS=[]):

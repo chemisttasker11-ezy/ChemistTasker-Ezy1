@@ -131,10 +131,10 @@ class CheckoutReservationTests(TestCase):
         self.assertEqual(self.charge(competitor).status_code, 409)
         self.checkout.assert_called_once()
 
-    def test_disjoint_occurrence_allows_independent_checkout(self):
+    def test_disjoint_occurrence_for_different_worker_allows_independent_checkout(self):
         self.assertEqual(self.charge().status_code, 200)
         slot = ShiftSlot.objects.create(shift=self.shift, date=self.slot.date, start_time=time(18), end_time=time(21))
-        other = ShiftOffer.objects.create(shift=self.shift, slot=slot, user=self.worker,
+        other = ShiftOffer.objects.create(shift=self.shift, slot=slot, user=make_verified_pharmacist(),
                                          status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         self.checkout.return_value = fixtures._StripeObject(id='cs_other', url='https://checkout.example.test/other')
         self.assertEqual(self.charge(other).status_code, 200)
@@ -450,7 +450,9 @@ class CheckoutReservationTests(TestCase):
         self.slot.recurring_end_date = self.slot.date + timedelta(days=2)
         self.slot.save()
         self.assertEqual(self.charge().status_code, 200)
-        self.pay()
+        self.assertEqual(self.attempt().expected_amount_cents, 7000)  # $30 first day + $20 for each of two more.
+        self.assertEqual(self.attempt().parameters['line_items'][0]['price_data']['currency'], 'aud')
+        self.pay(amount=7000)
         cancelled, kept = self.slot.date, self.slot.date + timedelta(days=1)
         self.assertTrue(ShiftSlotAssignment.objects.filter(source_offer=self.offer, slot_date=kept).exists())
         ShiftSlotAssignment.objects.filter(source_offer=self.offer, slot_date=cancelled).delete()

@@ -116,6 +116,7 @@ class LeaveBalanceEntry(ImmutableBalanceFact):
         OPENING = 'OPENING'
         ACCRUAL = 'ACCRUAL'
         COMMITMENT = 'COMMITMENT'
+        TAKEN = 'TAKEN'
         ADJUSTMENT = 'ADJUSTMENT'
         REVERSAL = 'REVERSAL'
 
@@ -140,6 +141,8 @@ class LeaveBalanceEntry(ImmutableBalanceFact):
             models.UniqueConstraint(fields=['account', 'source_type', 'source_key', 'source_version'], name='wf_lb_event_unique'),
             models.UniqueConstraint(fields=['leave'], condition=Q(kind='COMMITMENT'), name='wf_lb_leave_commit_unique'),
             models.CheckConstraint(condition=~Q(kind='COMMITMENT') | Q(quantity__lte=0), name='wf_lb_commit_nonpositive'),
+            models.CheckConstraint(condition=~Q(kind='TAKEN') | Q(quantity__lte=0), name='wf_lb_taken_nonpositive'),
+            models.UniqueConstraint(fields=['leave'], condition=Q(kind='TAKEN'), name='wf_lb_leave_taken_unique'),
             models.CheckConstraint(condition=~Q(kind__in=['OPENING', 'ACCRUAL']) | Q(quantity__gte=0), name='wf_lb_credit_nonnegative'),
             models.CheckConstraint(condition=(Q(kind='REVERSAL', reverses__isnull=False) | (~Q(kind='REVERSAL') & Q(reverses__isnull=True))), name='wf_lb_reversal_link'),
         ]
@@ -151,7 +154,7 @@ class LeaveBalanceEntry(ImmutableBalanceFact):
             raise ValidationError('A reversal cannot cross accounts.')
         if self.reverses_id and (self.reverses.kind == 'REVERSAL' or self.quantity != -self.reverses.quantity):
             raise ValidationError('A reversal must exactly compensate one original fact.')
-        if self.kind == 'COMMITMENT' and self.leave_id is None:
+        if self.kind in {'COMMITMENT', 'TAKEN'} and self.leave_id is None:
             raise ValidationError('An approved commitment must identify its leave request.')
         if self.leave_id and (self.leave.membership_id != self.account.membership_id
                              or self.leave.pharmacy_id != self.account.scope.pharmacy_id):

@@ -23,6 +23,7 @@ from billing.payment_events import handle_charge_refunded
 from billing.posted_trial import _replacement_credits
 from client_profile.characterization_support import client_for, make_user
 from onboarding.models import PharmacistOnboarding
+from organizations.proprietor_test_support import verified_publication_proprietor
 from shifts.booking_cancellation import choose_platform_remedy
 from shifts.cancellation_models import BookingCancellation, CancellationReplacementOccurrence
 from shifts.cancellation_replacements import prepare_remaining_work, replacement_mapping, remaining_work_context
@@ -36,6 +37,7 @@ from shifts.test_booking_cancellation import CancellationFixture
 class RemainingFixture(CancellationFixture):
     def setUp(self):
         super().setUp()
+        verified_publication_proprietor(self.pharmacy, self.owner)
         for target in ('notifications.alerts.queue_alert_email', 'notifications.alerts.deliver_created_notification'):
             mocker = patch(target)
             mocker.start()

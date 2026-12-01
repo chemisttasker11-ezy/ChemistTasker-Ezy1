@@ -88,4 +88,7 @@ def finalize_paid_selection(shift, payment, attempt, metadata, *, created, payme
                 deliver_on_commit=True)
     pending = (attempt is not None and payment.reconciliation_required
                and payment.reconciliation_reason == 'locked_payroll_period')
+    if not payment.reconciliation_required and (count or (correcting and _selection_is_fulfilled(shift, attempt))):
+        from .locum_fees import record_paid_locum_coverage
+        record_paid_locum_coverage(attempt)
     return count, finalized, pending

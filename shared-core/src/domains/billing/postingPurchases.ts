@@ -30,13 +30,23 @@ export interface PostingPurchaseAttempt {
   /** Present only on the response to an explicit resume command. Never persisted by clients. */
   checkout_url?: string;
 }
+export interface RecruitmentEntitlement {
+  vacancy_count:number; filled_vacancies:number; published_at:string|null;
+  advertising_expires_at:string|null; advertisement_expired:boolean;
+}
+export interface PublicationFailureRefund {
+  id:string; state:'prepared'|'unknown'|'submitted'|'succeeded'|'review';
+  amount_cents:number; reason:string; created_at:string;
+}
 export interface PostingPurchaseStatus {
   id: string; pharmacy_id: number; draft_id: string; draft_revision: number; payload_hash: string;
   billing_account: PostingPurchaseAccount; policy: PostingPurchasePolicy; policy_hash: string;
-  amount_cents: number; currency: 'aud'; payment_state: 'unpaid' | 'paid' | 'reconciliation';
+  amount_cents: number; currency: 'aud'; payment_state: 'unpaid' | 'paid' | 'reconciliation' | 'refunded';
   publication_state: 'pending' | 'published' | 'reconciliation'; shift_id: number | null;
   reconciliation_reason: string | null; attempt: PostingPurchaseAttempt | null;
   posting_payload: Record<string, unknown>;
+  recruitment?:RecruitmentEntitlement;
+  publication_refund?:PublicationFailureRefund|null;
 }
 export type PostingPurchaseListItem = Omit<PostingPurchaseStatus, 'posting_payload'>;
 export interface PostingPurchasePage { results: PostingPurchaseListItem[]; next_before: string | null; }
@@ -94,7 +104,7 @@ function status(value: unknown, detail: false, allowCheckout?: boolean): Posting
 function status(value: unknown, detail: boolean, allowCheckout = false): PostingPurchaseStatus | PostingPurchaseListItem {
   if (!object(value) || !isPostingPurchaseId(value.id) || !isPostingPurchaseId(value.draft_id)
       || !positive(value.draft_revision) || !digest(value.payload_hash) || !digest(value.policy_hash)
-      || !['unpaid','paid','reconciliation'].includes(value.payment_state)
+      || !['unpaid','paid','reconciliation','refunded'].includes(value.payment_state)
       || !['pending','published','reconciliation'].includes(value.publication_state)
       || !(value.shift_id === null || positive(value.shift_id))
       || !(value.reconciliation_reason === null || typeof value.reconciliation_reason === 'string')
@@ -117,6 +127,27 @@ function status(value: unknown, detail: boolean, allowCheckout = false): Posting
     draft_revision:value.draft_revision, payload_hash:value.payload_hash, billing_account:account(value.billing_account), policy:terms,
     policy_hash:value.policy_hash, amount_cents:value.amount_cents, currency:'aud', payment_state:value.payment_state,
     publication_state:value.publication_state, shift_id:value.shift_id, reconciliation_reason:value.reconciliation_reason, attempt };
+  if (value.recruitment !== undefined) {
+    const row=value.recruitment;
+    if (!object(row)||!positive(row.vacancy_count)||row.vacancy_count>1000
+        ||row.vacancy_count!==terms.entitlement.vacancy_count||!Number.isSafeInteger(row.filled_vacancies)
+        ||row.filled_vacancies<0||row.filled_vacancies>row.vacancy_count||typeof row.advertisement_expired!=='boolean'
+        ||!((row.published_at===null&&row.advertising_expires_at===null)
+          ||(date(row.published_at)&&date(row.advertising_expires_at)&&Date.parse(row.advertising_expires_at)>Date.parse(row.published_at)))) return invalid();
+    if (value.publication_state==='published'&&!row.published_at) return invalid();
+    result.recruitment={vacancy_count:row.vacancy_count,filled_vacancies:row.filled_vacancies,
+      published_at:row.published_at,advertising_expires_at:row.advertising_expires_at,advertisement_expired:row.advertisement_expired};
+  } else if (terms.version==='recruitment-20261201-v1') return invalid();
+  if (value.publication_refund !== undefined) {
+    const row=value.publication_refund;
+    if (row===null) result.publication_refund=null;
+    else {
+      if (!object(row)||!isPostingPurchaseId(row.id)||!['prepared','unknown','submitted','succeeded','review'].includes(row.state)
+          ||row.amount_cents!==terms.amount_cents||!text(row.reason)||row.reason.length>1000||!date(row.created_at)) return invalid();
+      result.publication_refund={id:row.id,state:row.state,amount_cents:row.amount_cents,reason:row.reason,created_at:row.created_at};
+    }
+  }
+  if (value.payment_state==='refunded'&&result.publication_refund?.state!=='succeeded') return invalid();
   if (detail) return { ...result, posting_payload:value.posting_payload };
   if (Object.prototype.hasOwnProperty.call(value,'posting_payload')) return invalid();
   return result;
@@ -131,6 +162,33 @@ export function createPostingPurchaseApi(client: Pick<ApiClient,'request'>) {
       const value = await client.request<unknown>(root+'capability/');
       if (!object(value) || typeof value.enabled !== 'boolean') return invalid();
       return { enabled:value.enabled };
+    },
+    async eligibility(pharmacyId:number, postingPayload:Record<string,unknown>):Promise<{enabled:boolean;purchase_required:boolean;reason:string}> {
+      requirePharmacy(pharmacyId);
+      const value=await client.request<unknown>(root+'eligibility/',{method:'POST',body:{pharmacy_id:pharmacyId,posting_payload:postingPayload}});
+      if(!object(value)||value.pharmacy_id!==pharmacyId||typeof value.enabled!=='boolean'
+        ||typeof value.purchase_required!=='boolean'||!['internal_staff','external_advertising','feature_disabled'].includes(value.reason)
+        ||(value.purchase_required&&(!value.enabled||value.reason!=='external_advertising'))) return invalid();
+      return {enabled:value.enabled,purchase_required:value.purchase_required,reason:value.reason};
+    },
+    async recoverPublication(id:string, policyHash:string):Promise<PostingPurchaseStatus> {
+      if(!digest(policyHash))return invalid();
+      const result=status(await client.request(detail(id)+'recover-publication/',{method:'POST',body:{reviewed_policy_hash:policyHash}}),true);
+      if(result.id!==id||result.policy_hash!==policyHash)return invalid();
+      return result;
+    },
+    async prepareRefund(id:string, body:{request_key:string;reviewed_policy_hash:string;reason:string}):Promise<PostingPurchaseStatus> {
+      requirePostingPurchaseId(body.request_key);
+      if(!digest(body.reviewed_policy_hash)||!text(body.reason)||body.reason.trim().length<10||body.reason.length>1000)return invalid();
+      const result=status(await client.request(detail(id)+'refund/',{method:'POST',body}),true);
+      if(result.id!==id||result.policy_hash!==body.reviewed_policy_hash||!result.publication_refund)return invalid();
+      return result;
+    },
+    async submitRefund(id:string, refundId:string):Promise<PostingPurchaseStatus> {
+      requirePostingPurchaseId(refundId);
+      const result=status(await client.request(detail(id)+'refund/submit/',{method:'POST',body:{refund_id:refundId}}),true);
+      if(result.id!==id||result.publication_refund?.id!==refundId)return invalid();
+      return result;
     },
     async quote(body: PostingPurchaseDraft): Promise<PostingPurchaseQuote> {
       requirePharmacy(body.pharmacy_id); requirePostingPurchaseId(body.draft_id);

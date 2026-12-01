@@ -13,6 +13,7 @@ import { dashboardGreetingName } from "../../../utils/displayName";
 import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import OwnerBillingPage from "../sidebar/owner/OwnerBillingPage";
 import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
+import RegionalEscalationPolicy from '../../../features/pharmacies/RegionalEscalationPolicy';
 
 export default function OrganizationOverviewPage() {
   const { user } = useAuth();
@@ -171,6 +172,7 @@ export default function OrganizationOverviewPage() {
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {orgId && ['ORG_ADMIN', 'CHIEF_ADMIN'].includes(orgMembership?.role || '') && <RegionalEscalationPolicy key={`${user?.id}:${orgId}`} organizationId={Number(orgId)} />}
       {canManageBilling && <Button variant="outlined" onClick={() => navigate('/dashboard/organization/overview?billing=1')}>
         Billing &amp; subscription
       </Button>}

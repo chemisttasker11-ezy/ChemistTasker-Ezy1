@@ -1,4 +1,5 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
+import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
 import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
@@ -213,6 +214,8 @@ export default function PostShiftScreen() {
     const [dedicatedUserId, setDedicatedUserId] = useState<number | null>(null);
     const isPrivateBooking = isPrivateShiftBooking(dedicatedUserId ?? params.dedicated_user);
     const [escalationPlan, setEscalationPlan] = useState<ShiftEscalationPlan>({ mode: 'off', everyHours: 24 });
+    const [escalationRegion, setEscalationRegion] = useState('');
+    const [vacancyCount, setVacancyCount] = useState('1');
 
     const isLocumLike = useMemo(
         () => employmentType === 'LOCUM' || employmentType === 'CASUAL',
@@ -257,8 +260,10 @@ export default function PostShiftScreen() {
         setNiceToHave([]);
         setHideName(false);
         setSingleUserOnly(false);
+        setVacancyCount('1');
         setHasTravel(false); setHasAccommodation(false); setIsUrgent(false); setFlexibleTiming(false);
         setInitialAudience('');
+        setEscalationRegion('');
         setRateType('FLEXIBLE');
         manualRateEdits.current = { pharmacyId: '', fields: new Set() };
         setOwnerBonus('');
@@ -339,6 +344,7 @@ export default function PostShiftScreen() {
         const hasChain = Boolean(p.has_chain ?? p.hasChain);
         const claimed = Boolean(p.claimed || p.organization_id || p.organizationId);
         if (hasChain) tiers.push('OWNER_CHAIN');
+        if (regionalEscalationChoices(p).length) tiers.push('REGION');
         if (claimed) tiers.push('ORG_CHAIN');
         tiers.push('PLATFORM');
         return tiers;
@@ -347,6 +353,9 @@ export default function PostShiftScreen() {
         () => pharmacies.find((x) => x.id === pharmacyId),
         [pharmacyId, pharmacies]
     );
+    const regionalChoices = regionalEscalationChoices(selectedPharmacy);
+    const regionalChoiceKey = regionalChoices.join('|');
+    useEffect(() => { setEscalationRegion(current => regionalChoices.includes(current) ? current : ''); }, [pharmacyId, regionalChoiceKey]);
     const pharmacyToday = () => pharmacyPostingDate(selectedPharmacy?.timezone, new Date(), selectedPharmacy?.state, selectedPharmacy?.postcode);
     const postingWindow = shiftPostingDateWindow(pharmacyToday());
     const getDefaultTimesForDate = useCallback(
@@ -410,8 +419,8 @@ export default function PostShiftScreen() {
     }, [selectedPharmacy, roleNeeded, editingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Match the web Post Shift audience and one-time notification policy.
-    const showNotifyPharmacyStaff = !isPrivateBooking && !editingId && ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN', 'PLATFORM'].includes(initialAudience);
-    const showNotifyFavoriteStaff = !isPrivateBooking && !editingId && ['LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN', 'PLATFORM'].includes(initialAudience);
+    const showNotifyPharmacyStaff = !isPrivateBooking && !editingId && ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(initialAudience);
+    const showNotifyFavoriteStaff = !isPrivateBooking && !editingId && ['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(initialAudience);
     const showNotifyChainMembers = !isPrivateBooking && !editingId && canNotifyShiftChainMembers(allowedVis, initialAudience);
     const escalationTierKey = allowedVis.join(',');
     useEffect(() => {
@@ -506,9 +515,11 @@ export default function PostShiftScreen() {
                 : {
                     locum_casual: data.escalate_to_locum_casual ?? data.escalateToLocumCasual,
                     owner_chain: data.escalate_to_owner_chain ?? data.escalateToOwnerChain,
+                    region: data.escalate_to_region ?? data.escalateToRegion,
                     org_chain: data.escalate_to_org_chain ?? data.escalateToOrgChain,
                     platform: data.escalate_to_platform ?? data.escalateToPlatform,
                 };
+        setEscalationRegion(data.escalation_region ?? data.escalationRegion ?? '');
         setEscalationDates(escalations);
         setEscalationPlan({ mode: Object.values(escalations).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
         setDedicatedUserId(typeof data.dedicatedUser === 'number' ? data.dedicatedUser : typeof data.dedicated_user === 'number' ? data.dedicated_user : null);
@@ -1247,7 +1258,7 @@ export default function PostShiftScreen() {
     const draftSnapshot = {
         pharmacyId, roleNeeded, employmentType, workloadTags, supportOnShift, mustHave, niceToHave, hasTravel, hasAccommodation,
         isUrgent, flexibleTiming, singleUserOnly, hideName, initialAudience, rateType, ownerBonus, slots, selectedDates,
-        selectedDateTimes, slotStart, slotEnd, slotRecurring, slotRecurringDays, slotRecurringEnd, escalationDates, escalationPlan,
+        selectedDateTimes, slotStart, slotEnd, slotRecurring, slotRecurringDays, slotRecurringEnd, escalationRegion, escalationDates, escalationPlan, vacancyCount,
         description, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, paymentPreference, locumSuperIncluded,
         superPercent, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode,
         minHourly, maxHourly, minAnnual, maxAnnual, dedicatedUserId,
@@ -1283,7 +1294,7 @@ export default function PostShiftScreen() {
         setter(next);
     };
 
-    const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility: initialAudience, editingShiftId: editingId, postAnonymously: hideName, escalationDates: { LOCUM_CASUAL: escalationDates.locum_casual, OWNER_CHAIN: escalationDates.owner_chain, ORG_CHAIN: escalationDates.org_chain, PLATFORM: escalationDates.platform }, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
+    const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, vacancyCount, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility: initialAudience, escalationRegion, editingShiftId: editingId, postAnonymously: hideName, escalationDates: { LOCUM_CASUAL: escalationDates.locum_casual, OWNER_CHAIN: escalationDates.owner_chain, REGION: escalationDates.region, ORG_CHAIN: escalationDates.org_chain, PLATFORM: escalationDates.platform }, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
     const purchaseDraftRef=React.useRef<PrivatePostingDraft|null>(null);
     const purchaseDraftScope=`${user?.id}:${surface.scopeKey}:${pharmacyId}`;
     const purchaseDraftScopeRef=React.useRef(purchaseDraftScope);
@@ -1333,7 +1344,7 @@ export default function PostShiftScreen() {
         latestTemplateAppliedKeyRef.current = `${pharmacyId}:${row.payload.roleNeeded}`;
         previousRateOccurrences.current = expandShiftDraftSlots(row.payload.slots || []);
         restorePrivatePostingDraft(row.payload, {
-            roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription,
+            roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
             workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
             dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
             paymentPreference: setPaymentPreference, locumSuperIncluded: setLocumSuperIncluded,
@@ -1344,10 +1355,10 @@ export default function PostShiftScreen() {
             slotRateRows: rows => setSlotRateRows(rows.map((item: { rate: string; dirty?: boolean }) => ({ rate: item.rate, dirty: Boolean(item.dirty), status: 'idle' as const }))),
             notifyPharmacyStaff: setNotifyPharmacyStaff, notifyFavoriteStaff: setNotifyFavoriteStaff, notifyChainMembers: setNotifyChainMembers,
             hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
-            flexibleTiming: setFlexibleTiming, visibility: setInitialAudience, postAnonymously: setHideName,
+            flexibleTiming: setFlexibleTiming, visibility: setInitialAudience, escalationRegion: setEscalationRegion, postAnonymously: setHideName,
         });
         const dates = row.payload.escalationDates || {};
-        setEscalationDates({ locum_casual: dates.LOCUM_CASUAL || '', owner_chain: dates.OWNER_CHAIN || '', org_chain: dates.ORG_CHAIN || '', platform: dates.PLATFORM || '' });
+        setEscalationDates({ locum_casual: dates.LOCUM_CASUAL || '', owner_chain: dates.OWNER_CHAIN || '', region: dates.REGION || '', org_chain: dates.ORG_CHAIN || '', platform: dates.PLATFORM || '' });
         setEscalationPlan({ mode: Object.values(dates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
         setActiveStep('details');
     };
@@ -1445,7 +1456,7 @@ export default function PostShiftScreen() {
             const payload = buildShiftPostingPayload(draft);
             if(isNewFtpt&&!pending&&!recoveredShiftRef.current){
                 const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before continuing.');return;}
-                const legacy=await controller.allowLegacy();
+                const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
                 if(!stillCurrent()||!controller.canAct())return;
                 if(!legacy){
                     if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,buildPostingPurchasePayload(draft),formSignature,purchaseDraftRef.current);
@@ -1587,6 +1598,8 @@ export default function PostShiftScreen() {
                         hideName={hideName}
                         setHideName={edited(setHideName)}
                         allowedVis={allowedVis}
+                        regionalChoices={regionalChoices} escalationRegion={escalationRegion} setEscalationRegion={edited(setEscalationRegion)}
+                        proprietorMessage={pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, initialAudience)}
                         initialAudience={initialAudience}
                         setInitialAudience={edited(setInitialAudience)}
                         notifyPharmacyStaff={notifyPharmacyStaff}
@@ -1648,6 +1661,7 @@ export default function PostShiftScreen() {
             case 'payrate':
                 return (
                     <PostShiftPayRateStep
+                        employmentType={employmentType}
                         isLocumLike={isLocumLike}
                         roleNeeded={roleNeeded}
                         ftptPayMode={ftptPayMode}
@@ -1781,7 +1795,7 @@ export default function PostShiftScreen() {
                 {!editingId && pharmacyId && <PrivatePostingDrafts key={`${user?.id}:${surface.scopeKey}:${pharmacyId}`}
                     pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={loading || hydrating || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery} />}
                 {purchaseRecovery.visible&&<PostingPurchasePanel controller={purchaseRecovery.controller} view={purchaseRecovery.view}
-                    formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} disabled={loading||hydrating}/>}
+                    formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} vacancyCount={vacancyCount} onVacancyCountChange={edited(setVacancyCount)} disabled={loading||hydrating}/>}
                 <PostShiftProgress steps={stepOrder} active={activeStep}
                     onSelect={(step) => { if (editingId || stepOrder.indexOf(step) < stepOrder.indexOf(activeStep)) setActiveStep(step); }} />
 

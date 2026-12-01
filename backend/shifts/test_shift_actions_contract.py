@@ -84,6 +84,8 @@ def notifications_for(user, kind=None):
 class ShiftActionFixture(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy("Action Pharmacy")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.abn_verified = True
         self.pharmacy.save(update_fields=["abn_verified"])
         self.owner_client = client_for(self.owner)
@@ -1470,12 +1472,34 @@ class BookingSafetyTests(ShiftActionFixture):
     def test_finalization_accepts_intentional_timesheet_only_zero(self):
         from shifts.finalize import finalize_shift_offer
 
+        offer = self.offer(
+            self.shift(is_roster_container=True, visibility='FULL_PART_TIME'),
+            self.worker(employment_type='FULL_TIME'),
+            status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
+            engagement_kind='STAFF_EMPLOYMENT', settlement_channel='TIMESHEET_ONLY',
+        )
+        reason = {'source': 'StaffEmployment', 'settlement_channel': 'TIMESHEET_ONLY'}
+        with mock.patch('shifts.finalize.get_locked_rate_for_slot', return_value=(Decimal('0'), reason)) as pricing:
+            finalize_shift_offer(offer)
+        self.assertEqual(pricing.call_args.kwargs['staff_terms']['settlement_channel'], 'TIMESHEET_ONLY')
+        assignment = offer.slot_assignments.get()
+        self.assertEqual((assignment.unit_rate, assignment.rate_reason), (Decimal('0'), reason))
+        self.assertEqual((assignment.engagement_kind, assignment.settlement_channel),
+                         ('STAFF_EMPLOYMENT', 'TIMESHEET_ONLY'))
+
+    def test_finalization_does_not_treat_a_pricing_reason_as_staff_authority(self):
+        from rest_framework.exceptions import ValidationError
+        from shifts.finalize import finalize_shift_offer
+
         offer = self.offer(self.shift(), self.worker(), status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         reason = {'source': 'StaffEmployment', 'settlement_channel': 'TIMESHEET_ONLY'}
         with mock.patch('shifts.finalize.get_locked_rate_for_slot', return_value=(Decimal('0'), reason)):
-            finalize_shift_offer(offer)
-        assignment = offer.slot_assignments.get()
-        self.assertEqual((assignment.unit_rate, assignment.rate_reason), (Decimal('0'), reason))
+            with self.assertRaises(ValidationError) as refusal:
+                finalize_shift_offer(offer)
+        self.assertIn('50.00', str(refusal.exception.detail['agreed_rate']))
+        self.assertFalse(offer.slot_assignments.exists())
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
 
     def test_bl12_touching_edges_are_allowed(self):
         worker = self.worker()

@@ -190,7 +190,7 @@ class CaseActionInput(serializers.Serializer):
     request_key = serializers.UUIDField()
     message = serializers.CharField(max_length=4000, required=False, default='', allow_blank=True)
     evidence = serializers.CharField(max_length=12000, required=False, default='', allow_blank=True)
-    target_visibility = serializers.ChoiceField(choices=['LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN', 'PLATFORM'], required=False)
+    target_visibility = serializers.ChoiceField(choices=['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'], required=False)
     notify_matches = serializers.BooleanField(default=False)
     attested = serializers.BooleanField(default=False)
     remaining_start_at = RemainingStartField(required=False)

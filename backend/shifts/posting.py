@@ -39,7 +39,8 @@ def protect_direct_booking(values, *, instance=None):
     if target:
         values['visibility'] = 'LOCUM_CASUAL'
         values['post_anonymously'] = False
-        for field in ('escalate_to_locum_casual', 'escalate_to_owner_chain', 'escalate_to_org_chain', 'escalate_to_platform'):
+        values['escalation_region'] = ''
+        for field in ('escalate_to_locum_casual', 'escalate_to_owner_chain', 'escalate_to_region', 'escalate_to_org_chain', 'escalate_to_platform'):
             values[field] = None
 
 
@@ -65,11 +66,23 @@ def normalize_slots_payload(slots_data):
     return normalized
 
 
-def validate_posted_rates(rate_type, fixed_rate, employment_type, slots_data):
+def validate_posted_rates(rate_type, fixed_rate, employment_type, slots_data, *, role_needed=None, rate_request_data=None):
     if rate_type == 'FIXED' and (fixed_rate is None or (employment_type == 'LOCUM' and Decimal(str(fixed_rate)) <= 0)):
         raise serializers.ValidationError({'fixed_rate': 'A valid fixed rate is required.'})
     if employment_type == 'LOCUM' and any(slot.get('rate') is not None and Decimal(str(slot['rate'])) <= 0 for slot in slots_data):
         raise serializers.ValidationError({'slots': 'A slot rate must be greater than zero.'})
+    from shifts.commercial_rates import validate_commercial_rate
+    validate_commercial_rate(fixed_rate, role_needed=role_needed, employment_type=employment_type,
+                             field='fixed_rate')
+    for slot in slots_data:
+        validate_commercial_rate(slot.get('rate'), role_needed=role_needed,
+                                 employment_type=employment_type, field='slots')
+    for period in ('weekday', 'saturday', 'sunday', 'public_holiday', 'early_morning', 'late_night'):
+        field = 'rate_' + period
+        camel = 'rate' + ''.join(part.title() for part in period.split('_'))
+        for key in (field, camel):
+            validate_commercial_rate((rate_request_data or {}).get(key), role_needed=role_needed,
+                                     employment_type=employment_type, field=field)
 
 
 def validate_posting_window(pharmacy, slots_data):
@@ -122,7 +135,8 @@ def post_shift(
         slot_rate = next((slot.get('rate') for slot in slots_data if slot.get('rate') is not None), None)
         validated_data['fixed_rate'] = default_fixed or weekday_rate or slot_rate
 
-    validate_posted_rates(rate_type, validated_data.get('fixed_rate'), employment_type, slots_data)
+    validate_posted_rates(rate_type, validated_data.get('fixed_rate'), employment_type, slots_data,
+                          role_needed=validated_data.get('role_needed'), rate_request_data=rate_request_data)
 
     # Default flexible timing for FT/PT if not provided
     if employment_type in ['FULL_TIME', 'PART_TIME'] and 'flexible_timing' not in validated_data:
@@ -149,6 +163,16 @@ def post_shift(
     validated_data['created_by']       = created_by
 
     with transaction.atomic():
+        from organizations.publication_scope import current_publication_pharmacy
+        from organizations.regional_escalation import lock_region_authorities, validate_region_selection
+        pharmacy = current_publication_pharmacy(pharmacy)
+        validated_data['pharmacy'] = pharmacy
+        allowed_tiers = pharmacy_allowed_tiers(pharmacy)
+        validate_visibility(pharmacy, chosen, allowed_tiers)
+        if chosen == 'REGION' or validated_data.get('escalate_to_region'):
+            lock_region_authorities(pharmacy)
+        validate_region_selection(pharmacy, validated_data)
+        validated_data['escalation_level'] = allowed_tiers.index(chosen)
         from billing.posting_purchase_publication import require_paid_posting_purchase
         require_paid_posting_purchase(purchase_id=posting_purchase_id, actor=created_by,
             pharmacy=pharmacy, posting_payload=request_data, employment_type=employment_type)
@@ -158,6 +182,8 @@ def post_shift(
             lock_booking_profiles([dedicated_user])
         lock_booking_participants(shift, [created_by.pk, getattr(dedicated_user, 'pk', None)])
         require_current_booking_manager(shift, created_by)
+        from organizations.proprietor_publication import require_public_pharmacist_verification
+        require_public_pharmacist_verification(shift.pharmacy, shift.role_needed, shift.visibility)
         for slot in slots_data:
             ShiftSlot.objects.create(shift=shift, **slot)
         # Announcements cannot undo a committed shift or suppress the next independent callback.
@@ -267,10 +293,36 @@ def revise_shift(
             validated_data.get('fixed_rate', instance.fixed_rate),
             validated_data.get('employment_type', instance.employment_type),
             slots_data if slots_data is not None else instance.slots.values('rate'),
+            role_needed=(validated_data.get('role_needed', instance.role_needed)
+                if slots_data is not None or any(key in validated_data for key in
+                    ('rate_type', 'fixed_rate', 'employment_type', 'role_needed')) else None),
+            rate_request_data=rate_request_data,
         )
         new_vis = validated_data.get('visibility', instance.visibility)
+        from organizations.publication_scope import current_publication_pharmacy
+        from organizations.regional_escalation import lock_region_authorities, validate_region_selection
+        current_pharmacy = current_publication_pharmacy(target or instance.pharmacy)
+        instance.pharmacy = current_publication_pharmacy(instance.pharmacy) if moving else current_pharmacy
+        target_scope = Shift(pharmacy=current_pharmacy)
+        if actor is not None:
+            from shifts.booking import booking_owner_account_id
+            lock_booking_participants(instance, [actor.pk, booking_owner_account_id(target_scope)])
+            require_current_booking_manager(instance, actor)
+            if moving:
+                require_current_booking_manager(target_scope, actor)
+        validate_region_selection(current_pharmacy, validated_data, instance=instance)
+        if new_vis == 'REGION' or validated_data.get('escalate_to_region'):
+            lock_region_authorities(current_pharmacy)
+            validate_region_selection(current_pharmacy, validated_data, instance=instance)
+        from organizations.proprietor_publication import is_advertised_shift, require_public_pharmacist_verification
+        from shifts.escalation import _has_open_posted_work
+        if is_advertised_shift(instance) and (slots_payload is not None or _has_open_posted_work(instance, timezone.now())):
+            require_public_pharmacist_verification(
+                current_pharmacy,
+                validated_data.get('role_needed', instance.role_needed), new_vis,
+            )
         if moving or new_vis != instance.visibility:
-            pharmacy = target if moving else instance.pharmacy
+            pharmacy = current_pharmacy
             allowed_tiers = pharmacy_allowed_tiers(pharmacy)
             validate_visibility(pharmacy, new_vis, allowed_tiers)
             target_index = allowed_tiers.index(new_vis)
@@ -278,6 +330,9 @@ def revise_shift(
             if new_vis == 'PLATFORM' and not validated_data.get('escalate_to_platform') and not instance.escalate_to_platform:
                 validated_data['escalate_to_platform'] = timezone.now()
             ensure_escalation_stamps(instance, allowed_tiers, target_index)
+
+        if target is not None:
+            validated_data['pharmacy'] = current_pharmacy
 
         # Apply other fields
         for attr, val in validated_data.items():

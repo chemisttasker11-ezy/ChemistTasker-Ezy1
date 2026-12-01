@@ -15,6 +15,8 @@ from shifts.shared_access import shared_shift_visible_to_user
 class SharedShiftAudienceTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Private pharmacy')
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.worker = make_user('PHARMACIST')
         self.shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
             role_needed='PHARMACIST', employment_type='LOCUM', visibility='FULL_PART_TIME', fixed_rate=80)

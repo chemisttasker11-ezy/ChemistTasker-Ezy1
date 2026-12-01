@@ -27,10 +27,14 @@ function execute(file, imports, globals = {}) {
   return module.exports;
 }
 const slotDomain = execute('../../../shared-core/src/domains/shifts/draftSlots.ts', {});
+const publicationPolicy = execute('../../../shared-core/src/domains/organizations/regionalEscalation.ts', {
+  '../../transport/application': {},
+});
 const postingWindow = execute('../../../shared-core/src/domains/shifts/postingWindow.ts', {});
 const posting = execute('../../../shared-core/src/domains/shifts/postingDraft.ts', {
   './draftSlots': slotDomain, './visibility': { isPrivateShiftBooking: () => false },
   './mappers': { mapShift: value => value },
+  './commercialRates': execute('../../../shared-core/src/domains/shifts/commercialRates.ts', {}),
 });
 const core = { ...postingWindow, expandShiftDraftSlots: slotDomain.expandShiftDraftSlots,
   isValidShiftPostingTimeRange: posting.isValidShiftPostingTimeRange,
@@ -364,7 +368,7 @@ function realPostShiftHost(persona, options = {}) {
   const display = name => ({ __esModule: true, default: name });
   const uiComponents = Object.fromEntries('Container Alert Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
   const shared = {
-    ...core, ...posting,
+    ...core, ...posting, ...publicationPolicy,
     postingPurchaseDraftSignature: value => JSON.stringify(value),
     buildShiftPostingPayload: posting.buildShiftPostingPayload,
     buildShiftPostingPreview: posting.buildShiftPostingPreview,
@@ -375,7 +379,7 @@ function realPostShiftHost(persona, options = {}) {
     pharmacySoftwareDefaults: () => [], mergeSoftwareDefaults: current => current,
     canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
     automaticShiftEscalationDates: () => ({}),
-    fetchPharmaciesService: async () => [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
+    fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
     createOwnerShiftService: async payload => { submitted.push(payload); return { id: 900 }; },
     updateOwnerShiftService: async (_id, payload) => { submitted.push(payload); return { id: 900 }; },
   };
@@ -458,6 +462,33 @@ function realPostShiftHost(persona, options = {}) {
     changeCallback(fn) { callback=fn; },
     changeContext(value) { search=value; } };
 }
+
+test('real web PostShiftForm preserves an explicitly selected current region in its publication payload', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: [{ id: 4, name: 'Regional pharmacy', software: [], claimed: true,
+    regionalEscalation: { enabled: true, revision: 1, regions: ['north', 'south'] } }] });
+  let elements = await host.settle();
+  const details = elements.find(node => node.type === 'PostShiftDetailsStep').props;
+  details.setRoleNeeded('PHARMACIST'); details.setPharmacyId(4);
+  elements = await host.settle();
+  let shell = elements.find(node => node.type === 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'visibility'));
+  elements = await host.settle();
+  const visibility = elements.find(node => node.type === 'PostShiftVisibilityStep').props;
+  assert.deepEqual(Array.from(visibility.regionalChoices), ['north', 'south']);
+  assert.equal(visibility.escalationRegion, '');
+  assert.ok(visibility.allowedVis.indexOf('REGION') < visibility.allowedVis.indexOf('ORG_CHAIN'));
+  visibility.setVisibility('REGION'); visibility.setEscalationRegion('south');
+  elements = await host.settle();
+  shell = elements.find(node => node.type === 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'timetable'));
+  elements = await host.settle();
+  elements.find(node => node.type === 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(2, 'day').format('YYYY-MM-DD'))]);
+  elements = await host.settle();
+  await elements.find(node => node.type === 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.equal(host.submitted[0].visibility, 'REGION');
+  assert.equal(host.submitted[0].escalation_region, 'south');
+});
 
 for (const persona of ['owner', 'admin']) for (const action of ['explicit review', 'enabled submit fallback']) {
   test(`real ${persona} PostShiftForm ${action} sends the purchase projection and its matching signature`, async () => {

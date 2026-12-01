@@ -18,6 +18,7 @@ function mobileSession(os = 'ios') {
   const logout = vi.fn(async (_options: any) => ({}));
   const stopCalendar = vi.fn(async (_accountId: number) => undefined);
   const stopProfileQr = vi.fn(async () => undefined);
+  const stopLeavePending = vi.fn(async () => undefined);
   const calendarDeviceId = 'fe25e4cf-3a56-4ec2-9b76-fd7781c7a175';
   const secure = new Map<string, string>();
   const refresh = async () => {
@@ -42,12 +43,13 @@ function mobileSession(os = 'ios') {
         calendarDeviceId: async () => calendarDeviceId, stopCalendarSession: stopCalendar,
       };
       if (name === '../features/profileQr/pending') return { stopProfileQrSession: stopProfileQr };
+      if (name === '../features/workforce/leavePending') return { stopLeavePendingSession: stopLeavePending };
       if (name === './browserAuth') return { getBrowserCsrfToken: async () => 'csrf' };
       if (name === './secureStorage') return { secureGet: storage.getItem, secureSet: storage.setItem, secureRemove: storage.removeItem };
       throw new Error(name);
     },
   });
-  return { session: exports, stored, secure, fetch, storage, logout, stopCalendar, stopProfileQr, calendarDeviceId };
+  return { session: exports, stored, secure, fetch, storage, logout, stopCalendar, stopProfileQr, stopLeavePending, calendarDeviceId };
 }
 
 function mobileProvider(os = 'ios') {
@@ -142,11 +144,12 @@ const alice = { id: 1, role: 'PHARMACIST', username: 'alice' };
 const bob = { id: 2, role: 'OWNER', username: 'bob' };
 
 describe('mobile session lifecycle', () => {
-  it('fences pending profile QR recovery synchronously when the session is invalidated', () => {
-    const { session, stopProfileQr } = mobileSession();
+  it('fences pending profile QR and leave recovery synchronously when the session is invalidated', () => {
+    const { session, stopProfileQr, stopLeavePending } = mobileSession();
     const before = session.getSessionGeneration();
     expect(session.invalidateSessionGeneration()).toBe(before + 1);
     expect(stopProfileQr).toHaveBeenCalledOnce();
+    expect(stopLeavePending).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -227,6 +230,7 @@ describe('mobile session lifecycle', () => {
       calendarDeviceId: env.calendarDeviceId }));
     expect(env.stopCalendar).toHaveBeenCalledWith(alice.id);
     expect(env.stopProfileQr).toHaveBeenCalled();
+    expect(env.stopLeavePending).toHaveBeenCalled();
     expect(env.render().user).toBeNull();
     expect(await env.session.readStoredSession()).toBeNull();
   });

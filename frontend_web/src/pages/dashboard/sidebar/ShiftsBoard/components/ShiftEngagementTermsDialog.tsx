@@ -60,6 +60,7 @@ export default function ShiftEngagementTermsDialog({
   const blocked = terms.some((item) => item.blocked);
   const requiresAcceptance = terms.some((item) => item.acceptanceRequired);
   const contractor = terms.some((item) => item.engagementKind === 'INDEPENDENT_CONTRACTOR');
+  const recruitment = terms.some((item) => Boolean(item.recruitmentTerms));
   const occurrences = terms.flatMap((item) => item.occurrences ?? []);
 
   const canConfirm =
@@ -70,7 +71,7 @@ export default function ShiftEngagementTermsDialog({
 
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Review shift engagement terms</DialogTitle>
+      <DialogTitle>{recruitment ? 'Review vacancy offer' : 'Review shift engagement terms'}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           {error && <Alert severity="error">{error}</Alert>}
@@ -91,7 +92,7 @@ export default function ShiftEngagementTermsDialog({
             <>
               <Stack direction="row" gap={1} flexWrap="wrap">
                 {primary.paymentPreference && <Chip label={`Payment: ${primary.paymentPreference}`} />}
-                {primary.settlementChannel && <Chip label={`Settlement: ${primary.settlementChannel}`} />}
+                {primary.settlementChannel && !recruitment && <Chip label={`Settlement: ${primary.settlementChannel}`} />}
                 {primary.awardClassification && <Chip label={`Award: ${primary.awardClassification}`} />}
                 {primary.payBasis && <Chip label={`Basis: ${primary.payBasis}`} />}
                 <Chip
@@ -101,7 +102,7 @@ export default function ShiftEngagementTermsDialog({
               </Stack>
 
               {primary.facilitatorNotice && <Alert severity="info">{primary.facilitatorNotice}</Alert>}
-              {primary.relationshipNotice && <Alert severity={contractor ? 'warning' : 'info'}>{primary.relationshipNotice}</Alert>}
+              {primary.relationshipNotice && !recruitment && <Alert severity={contractor ? 'warning' : 'info'}>{primary.relationshipNotice}</Alert>}
               {primary.payrollSetupStatus === 'DEFERRED' && (
                 <Alert
                   severity="warning"
@@ -128,7 +129,8 @@ export default function ShiftEngagementTermsDialog({
               )}
 
               <Box>
-                <Typography fontWeight={800} gutterBottom>Agreed shift details</Typography>
+                <Typography fontWeight={800} gutterBottom>{recruitment ? 'Vacancy details' : 'Agreed shift details'}</Typography>
+                {recruitment && primary.relationshipNotice && <Alert severity="info">{primary.relationshipNotice}</Alert>}
                 <Stack spacing={0.75}>
                   {occurrences.map((item, index) => (
                     <Box key={`${item.slotId ?? 'shift'}-${item.date}-${index}`}>
@@ -167,7 +169,8 @@ export default function ShiftEngagementTermsDialog({
               {requiresAcceptance && (
                 <FormControlLabel
                   control={<Checkbox checked={accepted} onChange={(_, value) => setAccepted(value)} />}
-                  label="I have reviewed and accept the shift engagement terms, dates and agreed rates above."
+                  label={recruitment ? 'I have reviewed and accept these vacancy terms and advertised pay.'
+                    : 'I have reviewed and accept the shift engagement terms, dates and agreed rates above.'}
                 />
               )}
 
@@ -196,7 +199,7 @@ export default function ShiftEngagementTermsDialog({
             independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
           })}
         >
-          {loading ? 'Confirming…' : 'Accept & confirm shift'}
+          {loading ? 'Confirming…' : recruitment ? 'Accept & confirm vacancy' : 'Accept & confirm shift'}
         </Button>
       </DialogActions>
     </Dialog>

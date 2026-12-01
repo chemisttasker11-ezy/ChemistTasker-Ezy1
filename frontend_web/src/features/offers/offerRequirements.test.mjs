@@ -275,6 +275,31 @@ test('closed Vite requirement controls do not register an unsaved form blocker',
 });
 
 for (const platform of ['web', 'mobile']) {
+  test(`${platform}: permanent vacancy terms show employment and advertised pay before explicit consent`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview = {
+      acceptanceRequired: true, engagementKind: 'SHIFT_EMPLOYMENT', employmentType: 'PART_TIME',
+      payBasis: 'ANNUAL', recruitmentTerms: { version: 1, currency: 'AUD', laterHireFeeCents: 0 },
+      relationshipNotice: 'Part-time employment vacancy. Advertised annual salary: AUD90000.00–AUD110000.00/year. No additional successful-hire platform fee applies to this purchased vacancy. Employment and payroll setup are separate.',
+      occurrences: [],
+    };
+    await h.mount();
+    assert.match(h.display(), /Vacancy details/);
+    assert.match(h.display(), /Part-time employment vacancy/);
+    assert.match(h.display(), /AUD90000.00–AUD110000.00\/year/);
+    assert.match(h.display(), /No additional successful-hire platform fee/);
+    assert.match(h.display(), /reviewed and accept.*vacancy.*advertised pay/);
+    assert.doesNotMatch(h.display(), /casual employee|independent-services arrangement/);
+    assert.equal(h.button('Accept & confirm').disabled, true);
+    const control = h.render().find(node => platform === 'web' ? node.type === 'Checkbox'
+      : node.type === 'ScalePressable' && node.props.accessibilityRole === 'checkbox');
+    if (platform === 'web') control.props.onChange({}, true); else control.props.onPress();
+    await h.settle(); await h.press('Accept & confirm');
+    assert.equal(h.state.accepted.length, 1);
+    assert.equal(h.state.accepted[0].engagementTermsAccepted, true);
+    assert.equal(h.state.accepted[0].independentContractorStatusConfirmed, undefined);
+    h.unmount();
+  });
   test(`${platform}: accepted terms disclose each frozen unpaid break including explicit zero`, async () => {
     const h = app(platform, { terms: true });
     h.state.offers[1].engagementTermsPreview.occurrences = [

@@ -465,15 +465,19 @@ def calculate_shift_rates(shift, slot_date, start_time, end_time):
     sees the same effective hourly rate that the backend will later lock in.
     """
     rate_preference = getattr(shift, 'rate_preference', None) or {}
+    from shifts.commercial_rates import validate_commercial_rate
+    from rest_framework.exceptions import ValidationError as ApiValidationError
     try:
-        return _price_shift_segments(
+        rate, reason = _price_shift_segments(
             slot_date,
             start_time,
             end_time,
             shift,
             rate_preference=rate_preference,
         )
-    except (KeyError, ValidationError, PricingDataError, InvalidOperation, ValueError) as exc:
+        validate_commercial_rate(rate, shift=shift, required=True, reason=reason)
+        return rate, reason
+    except (KeyError, ValidationError, ApiValidationError, PricingDataError, InvalidOperation, ValueError) as exc:
         return DECIMAL_ZERO, {'error': str(exc)}
 
 

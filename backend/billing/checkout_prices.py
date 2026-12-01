@@ -1,4 +1,4 @@
-"""Existing published fulfillment fee contract, in Australian cents per offer."""
+"""Canonical platform booking amounts in integer Australian cents."""
 FULFILLMENT_PRICES = {
     'price_1T52jFBQXaySV5ukezd5JmzS': 3000,
     'price_1T52jFBQXaySV5ukkXOKPHSV': 1500,
@@ -7,22 +7,7 @@ FULFILLMENT_PRICES = {
 }
 
 
-def locum_booking_fee_cents(day_count):
-    """Approved fee per worker on one post, in integer Australian cents."""
-    if type(day_count) is not int or day_count < 1:
-        raise ValueError('A locum booking must include at least one booked day.')
-    return 3000 + 2000 * (day_count - 1)
-
-
-def locum_fulfillment_line_item(day_count):
-    return {
-        'price_data': {
-            'currency': 'aud',
-            'unit_amount': locum_booking_fee_cents(day_count),
-            'product_data': {'name': 'Locum shift booking'},
-        },
-        'quantity': 1,
-    }
+from .locum_fee_policy import locum_booking_fee_cents, locum_fulfillment_line_item
 
 
 def fulfillment_fixed_price_id(employment_type, *, is_subscriber):
@@ -36,25 +21,24 @@ def fulfillment_fixed_price_id(employment_type, *, is_subscriber):
 def fulfillment_line_items(shift, offers, *, is_subscriber):
     """One fee computation for the review and the locked checkout preparation.
 
-    Keep the existing subscriber prices until an owner decision defines their
-    interaction with the newer per-worker day schedule.
+    Locum workers aggregate unique dates on one post. Existing permanent and
+    historical slotless fee paths keep their separate authority.
     """
-    from shifts.occurrences import accepted_occurrences, uses_posted_booking_policy
-    from shifts.pricing import expand_shift_slots
+    from .locum_fees import quote_locum_fee
     from .posting_purchase_operations import require_posting_operation
     require_posting_operation(shift, 'booking_confirmation')
 
-    is_locum = shift.employment_type == 'LOCUM'
-    if is_locum and not is_subscriber and not shift.is_roster_container and all(
-            uses_posted_booking_policy(offer) for offer in offers):
-        dates = {}
-        for offer in offers:
-            dates.setdefault(offer.user_id, set()).update(
-                row['date'] for row in accepted_occurrences(offer, expand_shift_slots(shift)))
-        if any(dates.values()):
-            return [locum_fulfillment_line_item(len(days)) for _, days in sorted(dates.items()) if days]
+    quote = quote_locum_fee(shift, offers, is_subscriber=is_subscriber)
+    if quote is not None:
+        return locum_quote_line_items(quote)
     price_id = fulfillment_fixed_price_id(shift.employment_type, is_subscriber=is_subscriber)
     return [{'price': price_id, 'quantity': len(offers)}]
+
+
+def locum_quote_line_items(quote):
+    return [{'price_data': {'currency': 'aud', 'unit_amount': row['gross_cents'],
+             'product_data': {'name': 'Locum shift booking'}}, 'quantity': 1}
+            for row in quote['workers'] if row['gross_cents'] > 0]
 
 
 def fulfillment_amount_cents(lines):

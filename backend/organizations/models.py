@@ -44,6 +44,8 @@ class Organization(models.Model):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True, db_index=True)
     about = models.TextField(blank=True, null=True)
+    regional_escalation_enabled = models.BooleanField(default=False)
+    regional_escalation_revision = models.PositiveIntegerField(default=0, editable=False)
     cover_image = models.ImageField(
         upload_to=organization_cover_upload_path, blank=True, null=True
     )

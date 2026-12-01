@@ -1,9 +1,7 @@
-"""Required server-side commercial inputs for the approved FT/PT direction.
+"""Explicit, versioned commercial policy for the canonical posting engine.
 
-There is deliberately no production resolver or fallback to accepted-offer fees.
-The prepared engine can be exercised with an explicit synthetic resolver. A real
-resolver and its versioned terms must be reviewed after the outstanding owner
-inputs are supplied, before collection can be enabled.
+The approved 1 December 2026 resolver is configured separately from rollout and
+live collection. Historical custom/synthetic policies retain their own adapter.
 """
 from copy import deepcopy
 import hashlib
@@ -77,7 +75,7 @@ def resolve_posting_purchase_policy(*, actor, pharmacy, posting_payload, billing
         resolver = import_string(configured)
         value = resolver(actor=actor, pharmacy=pharmacy, posting_payload=deepcopy(posting_payload),
                          billing_account=billing_account)
-    except PostingPurchaseUnavailable:
+    except APIException:
         raise
     except Exception as exc:
         raise PostingPurchaseUnavailable() from exc
@@ -93,8 +91,7 @@ def authorize_policy_operation(policy, operation, *, actor=None, pharmacy=None,
 
     A disclosure/price resolver alone cannot enable commercial behavior. The
     separately configured server adapter must decide each operation using the
-    frozen version, purchase and actual proposed change. There is no production
-    adapter or permissive fallback in this prepared engine.
+    frozen version, purchase and actual proposed change.
     """
     configured = getattr(settings, 'BILLING_POSTING_PURCHASE_OPERATION_RESOLVER', '')
     if not isinstance(configured, str) or not configured:
@@ -103,6 +100,8 @@ def authorize_policy_operation(policy, operation, *, actor=None, pharmacy=None,
         resolver = import_string(configured)
         decision = resolver(policy=deepcopy(policy), operation=operation, actor=actor, pharmacy=pharmacy,
             posting_payload=deepcopy(posting_payload), purchase=purchase, shift=shift, changes=deepcopy(changes))
+    except PostingPurchaseConflict:
+        raise
     except Exception as exc:
         raise PostingPurchaseUnavailable() from exc
     if (not isinstance(decision, dict) or decision.get('operation') != operation
@@ -115,7 +114,11 @@ def authorize_policy_operation(policy, operation, *, actor=None, pharmacy=None,
         # These are explicit choices, never inferred from a price or prose.
         # Credit/replacement modes need their approved allocation implementation;
         # an unknown mode must never fall through to the old additive charge.
-        if (decision.get('fee_mode') != 'existing_accepted_offer_fees'
-                or decision.get('benefit_mode') != 'existing_booking_benefits'):
+        known_modes = {
+            ('existing_accepted_offer_fees', 'existing_booking_benefits', None),
+            ('purchased_vacancy', 'no_booking_benefits', 'posting_purchase'),
+        }
+        if (decision.get('fee_mode'), decision.get('benefit_mode'),
+                decision.get('confirmation_method')) not in known_modes:
             raise PostingPurchaseUnavailable()
     return decision

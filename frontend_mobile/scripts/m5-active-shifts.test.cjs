@@ -834,6 +834,30 @@ test('M1 no-fee booking requires a separate confirmation, cancel is inert, and r
   assert.equal(h.calls.reload, 1);
 });
 
+for (const method of ['covered_days', 'posting_purchase', 'internal_recruitment']) {
+  test(`approved ${method} uses explicit native confirmation with the exact accepted selection and no card navigation`, async () => {
+    const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20', method)] });
+    const h = mountedActive({ shifts: [shift], checkout: () => ({ free: true }) });
+    h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
+    const action = () => touchableWith(h.render(), /Confirm accepted dates/)[0];
+    const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Confirm booking');
+    action().props.onPress();
+    assert.equal(h.calls.checkout.length, 0);
+    dialog().props.onClose();
+    assert.equal(h.calls.checkout.length, 0, 'cancel is inert');
+    action().props.onPress();
+    const confirm = dialog().props.onConfirm;
+    confirm(); confirm();
+    assert.equal(h.calls.checkout.length, 1);
+    assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81],
+      occurrenceIds: { 81: ['34:2026-11-20'] }, confirmationMethod: method, mixed: false, platform: 'mobile' }]);
+    h.finishCheckout();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(dialog().props.open, false);
+    assert.equal(h.calls.reload, 1);
+  });
+}
+
 test('M6 a changed server fee opens another review without automatically charging again', async () => {
   const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20')] });
   let actions, cents = 5000, attempts = 0;

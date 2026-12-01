@@ -77,6 +77,7 @@ const TeamCoverPage = React.lazy(() => import('./features/workforce/TeamCoverPag
 const OfferRequirementsPage = React.lazy(() => import('./features/offers/OfferRequirements'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
 const ManagerLeavePage = React.lazy(() => import('./features/workforce/ManagerLeavePage'));
+const LeaveAdministrationPage = React.lazy(() => import('./features/workforce/LeaveAdministrationPage'));
 const WorkforceSettingsPage = React.lazy(() => import('./features/workforce/WorkforceSettingsPage'));
 
 
@@ -262,6 +263,10 @@ const router = createBrowserRouter([
                 <TimesheetsPage />
               </ProtectedRoute>
             ),
+          },
+          {
+            path: 'dashboard/workforce/leave-balances',
+            element: <ProtectedRoute><LeaveAdministrationPage /></ProtectedRoute>,
           },
           {
             path: 'dashboard/workforce/leave',

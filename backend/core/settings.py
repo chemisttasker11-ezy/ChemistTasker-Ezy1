@@ -279,6 +279,10 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'completed-standalone-leave-service': {
+        'task': 'workforce.tasks.post_due_standalone_leave_accruals',
+        'schedule': 3600.0,
+    },
     'recover-paid-posting-purchases': {
         'task': 'billing.tasks.recover_paid_posting_purchases',
         'schedule': 300.0,
@@ -800,8 +804,9 @@ BILLING_PLATFORM_INVOICE_CONFIG = env.json("BILLING_PLATFORM_INVOICE_CONFIG", de
 BILLING_LIVE_SHIFT_PENALTY_ENABLED = env.bool("BILLING_LIVE_SHIFT_PENALTY_ENABLED", default=False)
 BILLING_POSTING_PURCHASE_ENABLED = env.bool("BILLING_POSTING_PURCHASE_ENABLED", default=False)
 BILLING_LIVE_POSTING_PURCHASE_ENABLED = env.bool("BILLING_LIVE_POSTING_PURCHASE_ENABLED", default=False)
-BILLING_POSTING_PURCHASE_POLICY_RESOLVER = env("BILLING_POSTING_PURCHASE_POLICY_RESOLVER", default="")
-BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = env("BILLING_POSTING_PURCHASE_OPERATION_RESOLVER", default="")
+BILLING_LIVE_POSTING_REFUND_ENABLED = env.bool("BILLING_LIVE_POSTING_REFUND_ENABLED", default=False)
+BILLING_POSTING_PURCHASE_POLICY_RESOLVER = env("BILLING_POSTING_PURCHASE_POLICY_RESOLVER", default="billing.recruitment_policy.approved_recruitment_policy")
+BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = env("BILLING_POSTING_PURCHASE_OPERATION_RESOLVER", default="billing.recruitment_policy.approved_recruitment_operation")
 STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='')
 
 # Billing Honeymoon & Free Trial

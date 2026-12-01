@@ -33,6 +33,7 @@ function harness(platform, role, read) {
     '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'internal', selectedPharmacyId: null }) },
     '../../../utils/displayName': { dashboardGreetingName: () => 'Admin' },
     '../../../components/dashboard/DashboardOverviewTemplate': { default: 'Dashboard', __esModule: true },
+    '../../../features/pharmacies/RegionalEscalationPolicy': { default: 'RegionalEscalationPolicy', __esModule: true },
     '../sidebar/owner/OwnerBillingPage': { default: 'BillingScreen', __esModule: true },
     '../owner/subscription-seats': { default: 'BillingScreen', __esModule: true },
     '@/utils/authSession': { getSessionGeneration: () => generation },

@@ -27,7 +27,7 @@ OFFER_EXPIRY_HOURS = 48
 
 
 def _worker_in_shift_group(worker, shift):
-    if shift.visibility not in ('OWNER_CHAIN', 'ORG_CHAIN'):
+    if shift.visibility not in ('OWNER_CHAIN', 'REGION', 'ORG_CHAIN'):
         return False
     pharmacy = shift.pharmacy
     staff = Membership.objects.filter(
@@ -36,6 +36,9 @@ def _worker_in_shift_group(worker, shift):
     )
     if shift.visibility == 'OWNER_CHAIN':
         return staff.filter(pharmacy__chains__in=active_owner_chains_for_pharmacy(pharmacy)).exists()
+    if shift.visibility == 'REGION':
+        from organizations.regional_escalation import regional_member_q
+        return Shift.objects.filter(regional_member_q(staff.values('pharmacy_id')), pk=shift.pk).exists()
     return pharmacy.organization_id is not None and staff.filter(
         pharmacy__organization_id=pharmacy.organization_id,
     ).exists()
@@ -86,10 +89,12 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
     if actor is not None:
         require_current_booking_manager(shift, actor)
     require_new_work_allowed(shift, candidate)
+    from billing.recruitment_policy import is_slotless_recruitment
+    multi_slot = not shift.single_user_only and not is_slotless_recruitment(shift)
     if not _user_can_perform_shift_role(candidate, shift.role_needed):
         raise ShiftActionRefused('The candidate role does not cover this shift.')
     # For multi-slot shifts, auto-pick when possible (prefer unassigned)
-    if not shift.single_user_only and slot_id is None:
+    if multi_slot and slot_id is None:
         slots_qs = shift.slots.all()
         if slots_qs.count() == 1:
             slot_id = slots_qs.first().id
@@ -104,11 +109,11 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
                 slot_id = unassigned_ids[0]
 
     # For multi-slot shifts, prefer an explicit slot_id; if still None after auto-pick, raise.
-    if not shift.single_user_only and slot_id is None:
+    if multi_slot and slot_id is None:
         raise ShiftActionRefused('slot_id is required for multi-slot shifts.')
 
     slot_obj = None
-    if not shift.single_user_only and slot_id is not None:
+    if multi_slot and slot_id is not None:
         slot_obj = get_object_or_404(shift.slots, pk=slot_id)
         if slot_date is not None:
             from shifts.pricing import expand_shift_slots
@@ -149,6 +154,11 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
     offered_start_time = slot_obj.start_time if slot_obj else None
     offered_end_time = slot_obj.end_time if slot_obj else None
     offered_rate = slot_obj.rate if slot_obj else (shift.fixed_rate or shift.max_hourly_rate or shift.min_hourly_rate)
+    from shifts.commercial_rates import validate_commercial_rate
+    validate_commercial_rate(offered_rate, shift=shift, field='offered_rate')
+    if shift.single_user_only and offered_rate is None:
+        for posted_slot in shift.slots.all():
+            validate_commercial_rate(posted_slot.rate, shift=shift, field='offered_rate')
 
     notify_worker_credentials(shift, candidate, credentials)
     credential_response = {'worker_credentials': credentials} if credentials is not None else {}
@@ -367,6 +377,10 @@ def offer_dedicated_shift(shift, dedicated_user):
     shift = Shift.objects.select_for_update().get(pk=shift.pk)
     lock_booking_participants(shift, [dedicated_user.pk])
     require_new_work_allowed(shift, dedicated_user)
+    from shifts.commercial_rates import validate_commercial_rate
+    validate_commercial_rate(shift.fixed_rate, shift=shift, field='offered_rate')
+    for posted_slot in shift.slots.all():
+        validate_commercial_rate(posted_slot.rate, shift=shift, field='offered_rate')
     offers = []
     now = timezone.now()
     if shift.single_user_only or not shift.slots.exists():

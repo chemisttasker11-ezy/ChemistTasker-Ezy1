@@ -193,14 +193,14 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             qs = qs.filter(status=status_param)
 
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
-            allowed = filter_shift_opportunities(Shift.objects.all(), user)
+            allowed = filter_shift_opportunities(Shift.objects.all(), user, preserve_existing=True)
             return qs.filter(user=user).filter(Q(shift__in=allowed) | ~Q(status=ShiftOffer.Status.PENDING))
 
         managed = managed_pharmacies_for(user)
         # Owners who also work as pharmacists can receive offers outside their
         # managed pharmacies. That participant access must not confer manager
         # authority, and a later role change must not erase accepted history.
-        allowed = filter_shift_opportunities(Shift.objects.all(), user)
+        allowed = filter_shift_opportunities(Shift.objects.all(), user, preserve_existing=True)
         own_history = Q(user=user) & ~Q(status=ShiftOffer.Status.PENDING)
         own_pending = Q(
             user=user, user__role='OWNER',
@@ -390,6 +390,10 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         if not _user_can_perform_shift_role(offer.user, shift.role_needed):
             return Response({'detail': 'Your role does not cover this shift.'}, status=status.HTTP_400_BAD_REQUEST)
         slot_obj = offer.slot
+        from billing.recruitment_entitlements import is_purchased_slotless_recruitment, has_unfilled_recruitment_vacancy
+        purchased_recruitment = is_purchased_slotless_recruitment(shift)
+        if purchased_recruitment and not has_unfilled_recruitment_vacancy(shift):
+            return Response({'detail': 'All purchased vacancies have been filled.'}, status=status.HTTP_409_CONFLICT)
         if not shift.is_roster_container:
             locked = slot_obj is not None and slot_locked_for_shift_offer(
                 shift=shift, slot=slot_obj, slot_date=offer.offered_slot_date,
@@ -406,7 +410,8 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                           or pending.exclude(user=offer.user).exists() or pending.filter(slot__isnull=True).exists())
         if locked:
             return Response({'detail': 'This shift occurrence is already locked or awaiting payment.'}, status=status.HTTP_400_BAD_REQUEST)
-        if not shift.single_user_only and slot_obj is None:
+        from billing.recruitment_policy import is_slotless_recruitment
+        if not shift.single_user_only and slot_obj is None and not is_slotless_recruitment(shift):
             return Response({'detail': 'Offer is missing slot selection.'}, status=status.HTTP_400_BAD_REQUEST)
 
         from shifts.engagement import (
@@ -496,7 +501,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                         slot=slot_obj,
                         status__in=[ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT],
                     ).filter(offered_slot_date=offer.offered_slot_date).exclude(id=offer.id).update(status=ShiftOffer.Status.EXPIRED, updated_at=timezone.now())
-                elif shift.single_user_only:
+                elif (shift.single_user_only or purchased_recruitment) and not (
+                    purchased_recruitment and has_unfilled_recruitment_vacancy(shift)
+                ):
                     ShiftOffer.objects.filter(
                         shift=shift,
                         slot__isnull=True,
@@ -709,6 +716,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             snapshot = offer.engagement_terms_snapshot or {}
+            if snapshot.get('recruitment_terms'):
+                return Response({'detail': 'Complete the permanent employment setup separately before using employee payroll.'},
+                                status=status.HTTP_400_BAD_REQUEST)
             if snapshot.get("award_payroll_review_required"):
                 return Response(
                     {

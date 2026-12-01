@@ -321,10 +321,14 @@ def _posted_shift_recipients(
 ):
     if getattr(shift, 'dedicated_user_id', None):
         return [], set()  # Direct offers notify through offer_dedicated_shift.
+    from organizations.proprietor_publication import public_advertising_q
+    if not Shift.objects.filter(public_advertising_q(), pk=shift.pk).exists():
+        return [], set()
     visibility_rules = {
         'FULL_PART_TIME': {'notify_pharmacy_staff'},
         'LOCUM_CASUAL': {'notify_pharmacy_staff', 'notify_favorite_staff'},
         'OWNER_CHAIN': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
+        'REGION': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
         'ORG_CHAIN': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
         'PLATFORM': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
     }
@@ -334,6 +338,7 @@ def _posted_shift_recipients(
             'FULL_PART_TIME': {'notify_pharmacy_staff'},
             'LOCUM_CASUAL': {'notify_favorite_staff'},
             'OWNER_CHAIN': {'notify_chain_members'},
+            'REGION': {'notify_chain_members'},
             'ORG_CHAIN': {'notify_chain_members'},
             'PLATFORM': set(),
         }
@@ -385,6 +390,10 @@ def _posted_shift_recipients(
                 staff_types | favorite_types,
             )
             for user in users:
+                recipient_map[user.id] = user
+        if shift.visibility == 'REGION':
+            from organizations.regional_escalation import region_pharmacy_ids
+            for user in _collect_membership_users(shift, region_pharmacy_ids(shift), staff_types):
                 recipient_map[user.id] = user
 
     if not recipient_map:

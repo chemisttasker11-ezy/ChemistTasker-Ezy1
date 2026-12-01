@@ -2,12 +2,12 @@ import { operationalRequest } from '../../transport/operational';
 import type { ShiftPostingDraft } from './postingDraft';
 
 export const PRIVATE_POSTING_FIELDS = [
-  'roleNeeded', 'employmentType', 'description', 'workloadTags', 'supportOnShift', 'mustHave', 'niceToHave',
+  'roleNeeded', 'employmentType', 'description', 'vacancyCount', 'workloadTags', 'supportOnShift', 'mustHave', 'niceToHave',
   'dedicatedUserId', 'singleUserOnly', 'rateType', 'ownerBonus', 'paymentPreference', 'locumSuperIncluded',
   'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight',
   'ftptPayMode', 'minHourly', 'maxHourly', 'minAnnual', 'maxAnnual', 'superPercent', 'slots', 'slotRateRows',
   'notifyPharmacyStaff', 'notifyFavoriteStaff', 'notifyChainMembers', 'hasTravel', 'hasAccommodation', 'isUrgent',
-  'flexibleTiming', 'visibility', 'escalationDates', 'postAnonymously',
+  'flexibleTiming', 'visibility', 'escalationRegion', 'escalationDates', 'postAnonymously',
 ] as const satisfies readonly (keyof ShiftPostingDraft)[];
 export type PrivatePostingPayload = Pick<ShiftPostingDraft, typeof PRIVATE_POSTING_FIELDS[number]>;
 export interface PrivatePostingDraft {

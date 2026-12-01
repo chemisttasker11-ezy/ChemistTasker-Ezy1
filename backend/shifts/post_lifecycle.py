@@ -56,6 +56,9 @@ def _payment_clear(shift, offer_ids):
 def _unconfirmed(shift):
     if shift.is_roster_container or shift.slots.filter(roster_period__isnull=False).exists():
         raise PostingConflict('Use the roster workflow for a roster-linked shift.')
+    from billing.recruitment_entitlements import is_purchased_slotless_recruitment
+    if is_purchased_slotless_recruitment(shift) and not shift.slot_assignments.exists():
+        return  # Withdraw advertising while retaining each already completed hire.
     if shift.slot_assignments.exists() or shift.offers.filter(status=ShiftOffer.Status.ACCEPTED).exists():
         raise PostingConflict('Confirmed work cannot be withdrawn or reopened through this action.')
 
@@ -129,6 +132,10 @@ def change_post(*, shift_id, actor, action, expected_revision, request_id, reaso
             raise PostingConflict('This request identity already belongs to a different decision.')
         return post_state(shift)
     _payment_clear(shift, list(shift.offers.values_list("pk", flat=True)))
+    # A permanent advertisement may have remaining purchased vacancies after a
+    # hire. This operation closes only outstanding candidate decisions.
+    offers = [offer for offer in offers if offer.status in (
+        ShiftOffer.Status.PENDING, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)]
     snapshot = source_snapshot(shift)
     if action == 'reopen':
         from billing.posting_purchase_operations import require_posting_operation
@@ -137,6 +144,10 @@ def change_post(*, shift_id, actor, action, expected_revision, request_id, reaso
         from shifts.limits import enforce_public_shift_daily_limit
 
         validate_visibility(shift.pharmacy, shift.visibility, allowed_tiers(shift.pharmacy))
+        from organizations.proprietor_publication import require_public_pharmacist_verification
+        require_public_pharmacist_verification(shift.pharmacy, shift.role_needed, shift.visibility)
+        from organizations.regional_escalation import require_current_region
+        require_current_region(shift, shift.visibility)
         if shift.slots.filter(unpublished_at__isnull=False).exists():
             raise PostingConflict('Unpublished work must be reviewed in its publishing workflow.')
         if shift.public_hidden_at and shift.visibility == 'PLATFORM':
@@ -153,7 +164,8 @@ def change_post(*, shift_id, actor, action, expected_revision, request_id, reaso
         workers = list(last.affected_workers.filter(is_active=True)) if last else []
         interests = []
     else:
-        interests = list(shift.interests.order_by('pk'))
+        confirmed_workers = shift.offers.filter(status=ShiftOffer.Status.ACCEPTED).values_list('user_id', flat=True)
+        interests = list(shift.interests.exclude(user_id__in=confirmed_workers).order_by('pk'))
         ids = {row.user_id for row in interests} | {row.user_id for row in offers}
         ids.update(shift.counter_offers.filter(status='PENDING').values_list('user_id', flat=True))
         workers = list(get_user_model().objects.filter(pk__in=ids, is_active=True, deleted_at__isnull=True))
@@ -167,7 +179,9 @@ def change_post(*, shift_id, actor, action, expected_revision, request_id, reaso
         closed_offer_ids=[offer.pk for offer in offers] if action == 'withdraw' else [])
     if action == 'withdraw':
         shift.interests.filter(pk__in=row.closed_interest_ids).delete()
-        shift.interested_users.clear()
+        retained_users = list(shift.interested_users.filter(pk__in=shift.offers.filter(
+            status=ShiftOffer.Status.ACCEPTED).values_list('user_id', flat=True)))
+        shift.interested_users.set(retained_users)
         shift.offers.filter(pk__in=row.closed_offer_ids).update(status=ShiftOffer.Status.DECLINED, updated_at=timezone.now())
         shift.counter_offers.filter(status='PENDING').update(status='REJECTED')
         # Payment ownership was proven clear; the aggregate follows current offers.

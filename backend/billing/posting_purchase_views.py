@@ -142,3 +142,65 @@ def replace_attempt(request, purchase_id):
 def capability(request):
     from django.conf import settings
     return Response({'enabled': getattr(settings, 'BILLING_POSTING_PURCHASE_ENABLED', False) is True})
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def eligibility(request):
+    """Authoritative free/internal classification for both posting clients."""
+    from django.conf import settings
+    from .posting_purchase_validation import validate_posting_payload
+    from .recruitment_policy import internal_recruitment_payload
+    if not isinstance(request.data, dict) or set(request.data) != {'pharmacy_id', 'posting_payload'}:
+        raise ValidationError({'detail': 'Send the selected pharmacy and exact posting details.'})
+    actor, pharmacy, _ = current_scope(request.user, request.data['pharmacy_id'])
+    payload, _ = validate_posting_payload(actor, pharmacy, request.data['posting_payload'])
+    enabled = getattr(settings, 'BILLING_POSTING_PURCHASE_ENABLED', False) is True
+    internal = internal_recruitment_payload(payload, pharmacy=pharmacy)
+    return Response({'pharmacy_id': pharmacy.pk, 'enabled': enabled,
+                     'purchase_required': enabled and not internal,
+                     'reason': 'internal_staff' if internal else 'external_advertising' if enabled else 'feature_disabled'})
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def recover_publication(request, purchase_id):
+    from .posting_purchase_policy import authorize_policy_operation
+    from .posting_purchase_publication import publish_paid_purchase
+    from .posting_purchase_errors import PostingPurchaseConflict
+    purchase = _purchase(request.user, purchase_id)
+    if request.data != {'reviewed_policy_hash': purchase.policy_hash}:
+        raise ValidationError({'detail': 'Review the retained purchase terms before retrying publication.'})
+    if not purchase.payment_id or purchase.original_published_shift_id is not None:
+        return Response(purchase_status(purchase))
+    if purchase.reconciliation_reason not in ('', 'PUBLICATION_REVIEW_REQUIRED'):
+        raise PostingPurchaseConflict('Resolve the retained payment or refund before publication.')
+    authorize_policy_operation(purchase.policy, 'publish', actor=request.user, pharmacy=purchase.pharmacy,
+                                posting_payload=purchase.posting_payload, purchase=purchase)
+    publish_paid_purchase(purchase.pk)
+    return Response(purchase_status(_purchase(request.user, purchase_id)))
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def prepare_refund(request, purchase_id):
+    from .recruitment_refunds import prepare_publication_refund
+    _purchase(request.user, purchase_id)
+    prepare_publication_refund(actor=request.user, purchase_id=purchase_id, data=request.data)
+    return Response(purchase_status(_purchase(request.user, purchase_id)))
+
+
+@never_cache
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def submit_refund(request, purchase_id):
+    from .recruitment_refunds import submit_publication_refund
+    _purchase(request.user, purchase_id)
+    if not isinstance(request.data, dict) or set(request.data) != {'refund_id'}:
+        raise ValidationError({'detail': 'Select the retained publication refund instruction.'})
+    submit_publication_refund(actor=request.user, purchase_id=purchase_id,
+                              refund_id=uuid_value(request.data['refund_id'], 'refund_id'))
+    return Response(purchase_status(_purchase(request.user, purchase_id)))

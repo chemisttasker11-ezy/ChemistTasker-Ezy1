@@ -40,9 +40,13 @@ function harness({ kind = 'worker', initial = undefined } = {}) {
     useWindowDimensions: () => ({ width: 390 }), Linking: { openSettings: async () => calls.push(['settings']) } };
   const parity = Object.fromEntries(['ActionButtons', 'DataRow', 'Field', 'InfoNote', 'ParityPage', 'Section'].map(name => [name, name]));
   const storage = new Map([['REFRESH_KEY', `dummy.${Buffer.from(JSON.stringify({ user_id: 7, sid: 'a'.repeat(32) })).toString('base64url')}.dummy`]]);
+  const secure = { getItemAsync: async key => storage.get(key) ?? null, setItemAsync: async (key, value) => { storage.set(key, value); }, deleteItemAsync: async key => { storage.delete(key); }, WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only' };
+  const scope = load('utils/pendingSessionScope.ts', {
+    'expo-secure-store': secure, 'react-native': native,
+    './apiUrl': { resolveApiBaseUrl: () => 'https://api.synthetic.test/api/v1' },
+  }, { Buffer });
   const pending = load('features/profileQr/pending.ts', {
-    'expo-secure-store': { getItemAsync: async key => storage.get(key) ?? null, setItemAsync: async (key, value) => { storage.set(key, value); }, deleteItemAsync: async key => { storage.delete(key); }, WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only' },
-    'react-native': native, '../../utils/apiUrl': { resolveApiBaseUrl: () => 'https://api.synthetic.test/api/v1' },
+    'expo-secure-store': secure, 'react-native': native, '../../utils/pendingSessionScope': scope,
   }, { Buffer });
   const modules = { react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'react-native-paper': paper,
     '@chemisttasker/shared-core': api, '@/utils/authSession': { getSessionGeneration: () => state.generation },

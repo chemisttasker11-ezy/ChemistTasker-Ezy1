@@ -14,7 +14,7 @@ from rest_framework.exceptions import APIException, ValidationError
 from shifts.assignment import check_shift_offer_credentials
 from shifts.booking import (ensure_worker_booking_available, lock_booking_offers, lock_booking_participants,
                             require_booking_accounts_active, validate_posted_booking_credentials)
-from shifts.engagement import shift_engagement_terms_version
+from shifts.engagement import shift_engagement_terms_version, validate_accepted_shift_commercial_rates
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers, resolve_current_index
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import notify_shift_users, shift_manager_recipients
@@ -24,7 +24,7 @@ from shifts.occurrences import accepted_occurrence_pairs, accepted_occurrences, 
 from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
-from .checkout_prices import fulfillment_amount_cents, fulfillment_line_items, locum_fulfillment_line_item
+from .checkout_prices import fulfillment_amount_cents, fulfillment_line_items, locum_fulfillment_line_item, locum_quote_line_items
 from .platform_invoices import add_invoice_parameters, verified_invoice_configuration, verify_saved_invoice_configuration
 from .utils import user_can_pay_shift_charge_for_pharmacy
 
@@ -90,7 +90,13 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         raise ValidationError({'quoted_amount_cents': 'Review the booking fee before continuing.'})
     invoice_config = verified_invoice_configuration(parameters.get('line_items', []), customer_id=parameters.get('customer'))
     parameters.setdefault('metadata', {})['platform_invoice_config_hash'] = invoice_config['fingerprint']
-    fingerprint = sha256(json.dumps(parameters, sort_keys=True, default=str).encode()).hexdigest()
+    intent_parameters = {key: value for key, value in parameters.items()
+                         if not (canonical_fee and key == 'line_items')}
+    if canonical_fee:
+        # A retry identifies the reviewed selection and caller intent, not a
+        # freshly recomputed price after a subscription renewal or cancellation.
+        intent_parameters['quoted_amount_cents'] = quoted_amount
+    fingerprint = sha256(json.dumps(intent_parameters, sort_keys=True, default=str).encode()).hexdigest()
     with transaction.atomic(durable=True):
         shift = Shift.objects.select_for_update().get(pk=shift_id)
         from .posting_purchase_operations import require_posting_operation
@@ -106,7 +112,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         if not user_can_pay_shift_charge_for_pharmacy(actor, shift.pharmacy):
             raise ValidationError('You no longer have permission to confirm this booking.')
         # Existing participant authority locks precede purchase/payment locks.
-        require_posting_operation(shift, 'booking_confirmation', actor=actor, locked=True)
+        require_posting_operation(shift, 'booking_confirmation', actor=actor,
+                                  changes={'offer_ids': sorted(offer_ids)}, locked=True)
         if len(offers) != len(offer_ids):
             raise ValidationError("The selected offers changed. Refresh before checkout.")
         now = timezone.now()
@@ -127,6 +134,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             # Historical checkout selections also represent unconfirmed work.
             # Do not knowingly create a charge that finalization must refuse.
             require_booking_accounts_active(shift, offer.user)
+            validate_accepted_shift_commercial_rates(offer)
             if posted:
                 check_shift_offer_credentials(offer.user, shift, manager=True, schedule_recheck=False)
                 validate_posted_booking_credentials(offer)
@@ -138,18 +146,49 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             requested |= keys
             work_dates.setdefault(offer.user_id, set()).update(
                 row['date'] for row in accepted_occurrences(offer, expand_shift_slots(shift)))
+        selection_hash = selection_fingerprint(offers, freeze_terms=posted)
+        active = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk)
+                      .exclude(state=FulfillmentCheckout.State.EXPIRED).order_by('created_at'))
+        if canonical_fee and shift.employment_type == 'LOCUM':
+            worker_ids = {offer.user_id for offer in offers}
+            for attempt in active:
+                old_hash = attempt.parameters.get('metadata', {}).get('fulfillment_selection_hash')
+                if (attempt.offer_ids == sorted(offer_ids) and attempt.parameter_hash == fingerprint
+                        and old_hash == selection_hash and attempt.state != FulfillmentCheckout.State.COMPLETE):
+                    return attempt
+                if attempt.state == FulfillmentCheckout.State.COMPLETE:
+                    continue
+                pending_workers = {row['worker_id'] for row in
+                    (attempt.parameters.get('locum_fee_snapshot') or {}).get('workers', [])}
+                pending_workers.update(ShiftOffer.objects.filter(pk__in=attempt.offer_ids).values_list('user_id', flat=True))
+                if worker_ids & pending_workers:
+                    raise CheckoutConflict({'code': 'locum_worker_checkout_in_progress',
+                        'detail': 'This worker has a pending checkout on this post. Complete or expire it before selecting more dates.',
+                        'checkout_id': str(attempt.pk)})
         if canonical_fee:
             from .subscriptions import get_subscription_for_account
             from .subscription_grace import subscription_is_active
             from .utils import resolve_billing_account
 
             subscription = get_subscription_for_account(resolve_billing_account(shift.pharmacy, acting_user=actor))
-            parameters['line_items'] = fulfillment_line_items(shift, offers, is_subscriber=subscription_is_active(subscription))
+            from .locum_fees import quote_locum_fee
+            fee_as_of = timezone.now()
+            eligible = subscription_is_active(subscription, now=fee_as_of)
+            quote = quote_locum_fee(shift, offers, is_subscriber=eligible,
+                                   subscription=subscription, as_of=fee_as_of)
+            if quote is not None:
+                parameters['locum_fee_snapshot'] = quote
+                parameters['line_items'] = locum_quote_line_items(quote)
+            else:
+                parameters['line_items'] = fulfillment_line_items(shift, offers, is_subscriber=eligible)
         elif posted and price_locum_days and any(work_dates.values()):
             parameters['line_items'] = [
                 locum_fulfillment_line_item(len(days)) for _, days in sorted(work_dates.items()) if days
             ]
         amount_cents = fulfillment_amount_cents(parameters['line_items'])
+        if canonical_fee and amount_cents == 0:
+            raise ValidationError({'code': 'explicit_booking_confirmation_required',
+                'detail': 'Review and explicitly confirm these already covered days. No payment is required.'})
         if quoted_amount is not None and amount_cents != quoted_amount:
             raise CheckoutConflict({
                 'code': 'booking_fee_changed',
@@ -158,9 +197,6 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         add_invoice_parameters(parameters, invoice_config,
             customer_name=shift.pharmacy.organization.name if shift.pharmacy.organization_id else shift.pharmacy.name,
             customer_abn=getattr(shift.pharmacy, 'abn', ''))
-        selection_hash = selection_fingerprint(offers, freeze_terms=posted)
-        active = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk)
-                      .exclude(state=FulfillmentCheckout.State.EXPIRED).order_by("created_at"))
         for attempt in active:
             keys = set(attempt.reservations.filter(active=True).values_list("occurrence_key", flat=True))
             if attempt.state == FulfillmentCheckout.State.COMPLETE and not keys and not set(offer_ids) & set(attempt.offer_ids):
@@ -261,8 +297,10 @@ def open_checkout(attempt):
 
 
 def _create_provider_session(attempt):
+    provider_parameters = {key: value for key, value in attempt.parameters.items()
+                           if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at')}
     return stripe.checkout.Session.create(
-        **attempt.parameters, idempotency_key=f"shift-fulfillment:{attempt.pk}",
+        **provider_parameters, idempotency_key=f"shift-fulfillment:{attempt.pk}",
     )
 
 
@@ -466,9 +504,17 @@ def assert_occurrences_open(shift, offer):
         f'{shift.pk}:{row.slot_id}:{row.slot_date or row.slot.date}'
         for row in shift.slot_assignments.filter(cover_released_at__isnull=True).select_related('slot')
     }
-    if wanted & booked or (f'{shift.pk}:whole' in wanted and shift.offers.filter(
+    whole_booked = f'{shift.pk}:whole' in wanted and shift.offers.filter(
         status=ShiftOffer.Status.ACCEPTED,
-    ).exists()):
+    ).exists()
+    if whole_booked:
+        from .recruitment_policy import is_purchased_slotless_recruitment
+        from .recruitment_vacancies import has_unfilled_recruitment_vacancy
+        # A permanent advertisement consumes purchased vacancies, not one dated
+        # whole-shift occurrence. Ordinary whole/slot bookings keep their lock.
+        whole_booked = not (is_purchased_slotless_recruitment(shift)
+                            and has_unfilled_recruitment_vacancy(shift))
+    if wanted & booked or whole_booked:
         raise ValidationError({'code': 'booking_selection_unavailable', 'detail': 'The selection is already booked.'})
 
 

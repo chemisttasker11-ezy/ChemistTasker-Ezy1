@@ -55,6 +55,10 @@ export default function ShiftEngagementTermsDialog({
   const blocked = terms.some((item) => item.blocked);
   const requiresAcceptance = terms.some((item) => item.acceptanceRequired);
   const contractor = terms.some((item) => item.engagementKind === 'INDEPENDENT_CONTRACTOR');
+  const recruitment = terms.some((item) => Boolean(item.recruitmentTerms));
+  const acceptanceLabel = recruitment
+    ? 'I have reviewed and accept these vacancy terms and advertised pay.'
+    : 'I have reviewed and accept these shift engagement terms, dates and agreed rates.';
   const occurrences = terms.flatMap((item) => item.occurrences ?? []);
   const isReloading = loading || status === 'reloading';
   const isFresh = !status || status === 'fresh';
@@ -72,7 +76,7 @@ export default function ShiftEngagementTermsDialog({
       open={visible}
       onClose={loading ? () => {} : onDismiss}
       dismissable={!loading}
-      title="Review shift engagement terms"
+      title={recruitment ? 'Review vacancy offer' : 'Review shift engagement terms'}
       footer={
         <View style={styles.footerRow}>
           <Button label="Cancel" variant="outlined" onPress={onDismiss} disabled={loading} style={styles.actionBtn} />
@@ -120,13 +124,13 @@ export default function ShiftEngagementTermsDialog({
               <>
                 <View style={styles.chips}>
                   {primary.paymentPreference ? <Pill label={`Payment: ${primary.paymentPreference}`} outlined /> : null}
-                  {primary.settlementChannel ? <Pill label={`Settlement: ${primary.settlementChannel}`} outlined /> : null}
+                  {primary.settlementChannel && !recruitment ? <Pill label={`Settlement: ${primary.settlementChannel}`} outlined /> : null}
                   {primary.awardClassification ? <Pill label={`Award: ${primary.awardClassification}`} tone="violet" /> : null}
                   {primary.payBasis ? <Pill label={`Basis: ${primary.payBasis}`} outlined /> : null}
                 </View>
 
                 {primary.facilitatorNotice ? <Text style={styles.notice}>{primary.facilitatorNotice}</Text> : null}
-                {primary.relationshipNotice ? <Text style={styles.notice}>{primary.relationshipNotice}</Text> : null}
+                {primary.relationshipNotice && !recruitment ? <Text style={styles.notice}>{primary.relationshipNotice}</Text> : null}
                 {primary.payrollSetupStatus === 'DEFERRED' ? (
                   <View style={styles.callout}>
                     <Text style={styles.warning}>
@@ -148,7 +152,8 @@ export default function ShiftEngagementTermsDialog({
                   </Text>
                 ) : null}
 
-                <Text style={styles.heading}>Agreed shift details</Text>
+                <Text style={styles.heading}>{recruitment ? 'Vacancy details' : 'Agreed shift details'}</Text>
+                {recruitment && primary.relationshipNotice ? <Text style={styles.notice}>{primary.relationshipNotice}</Text> : null}
                 {occurrences.map((item, index) => (
                   <View key={`${item.slotId ?? 'shift'}-${item.date}-${index}`}>
                     <Text style={styles.row}>
@@ -185,11 +190,11 @@ export default function ShiftEngagementTermsDialog({
                     onPress={() => setAccepted((value) => !value)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: accepted }}
-                    accessibilityLabel="I have reviewed and accept these shift engagement terms, dates and agreed rates."
+                    accessibilityLabel={acceptanceLabel}
                     style={styles.checkboxRow}
                   >
                     {accepted ? <SquareCheck size={22} color={colors.accentStrong} strokeWidth={2} /> : <Square size={22} color={colors.textSecondary} strokeWidth={2} />}
-                    <Text style={styles.checkboxLabel}>I have reviewed and accept these shift engagement terms, dates and agreed rates.</Text>
+                    <Text style={styles.checkboxLabel}>{acceptanceLabel}</Text>
                   </ScalePressable>
                 ) : null}
 

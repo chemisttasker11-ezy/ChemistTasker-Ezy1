@@ -38,13 +38,27 @@ def require_posting_operation(shift, operation, *, actor=None, changes=None, loc
         rows = rows.select_for_update()
     purchase = rows.first()
     if purchase is None:
+        if (getattr(settings, 'BILLING_POSTING_PURCHASE_ENABLED', False) is True
+                and shift.employment_type in ('FULL_TIME', 'PART_TIME')):
+            from .recruitment_policy import internal_recruitment_shift
+            internal = internal_recruitment_shift(shift, changes=changes)
+            if operation == 'booking_confirmation' and internal:
+                return {'allowed': True, 'operation': operation, 'fee_mode': 'internal_recruitment',
+                        'benefit_mode': 'no_booking_benefits', 'confirmation_method': 'internal_recruitment'}
+            if operation == 'audience' and not internal:
+                raise PostingPurchaseConflict('Review an upfront recruitment purchase before external advertising.',
+                                              'POSTING_PURCHASE_REQUIRED')
         return None
     if not same_account(account_identity(resolve_billing_account(shift.pharmacy, acting_user=actor)),
                         purchase_account_identity(purchase)):
         raise PostingPurchaseConflict('This posting belongs to a different billing account and needs review.')
     require_one_eligible_payment(purchase, locked=locked)
-    return authorize_policy_operation(purchase.policy, operation, actor=actor, pharmacy=shift.pharmacy,
+    decision = authorize_policy_operation(purchase.policy, operation, actor=actor, pharmacy=shift.pharmacy,
         posting_payload=purchase.posting_payload, purchase=purchase, shift=shift, changes=changes)
+    if decision.get('fee_mode') == 'purchased_vacancy' and changes is not None:
+        from .recruitment_vacancies import validate_purchased_vacancies
+        validate_purchased_vacancies(purchase, shift, changes.get('offer_ids'), locked=locked)
+    return decision
 
 
 def require_posting_edit(shift, values, *, actor=None, slots_payload=None):
@@ -58,5 +72,12 @@ def require_posting_edit(shift, values, *, actor=None, slots_payload=None):
                if getattr(shift, key, None) != value}
     if slots_payload is not None:
         changes['slots'] = slots_payload
+    if (getattr(settings, 'BILLING_POSTING_PURCHASE_ENABLED', False) is True
+            and result_type in ('FULL_TIME', 'PART_TIME')
+            and not PostingPurchase.objects.filter(original_published_shift_id=shift.pk).exists()):
+        from .recruitment_policy import internal_recruitment_shift
+        if internal_recruitment_shift(shift) and not internal_recruitment_shift(shift, changes=values):
+            raise PostingPurchaseConflict('Use an upfront recruitment purchase before changing this internal post to external advertising.',
+                                          'POSTING_PURCHASE_REQUIRED')
     if changes:
         require_posting_operation(shift, 'edit', actor=actor, changes=changes, locked=True)

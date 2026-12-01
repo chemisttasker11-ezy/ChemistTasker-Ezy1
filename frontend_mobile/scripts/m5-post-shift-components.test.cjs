@@ -32,6 +32,9 @@ function nodes(node, result = []) {
   }
   return result;
 }
+const publicationPolicy = load('shared-core/src/domains/organizations/regionalEscalation.ts', {
+  '../../transport/application': {},
+}, true);
 const react = { __esModule: true, default: null,
   useState: value => [value, () => {}], useEffect: () => {},
   useCallback: fn => fn, useRef: value => ({ current: value }) };
@@ -146,6 +149,7 @@ const signatureVisibility = load('shared-core/src/domains/shifts/visibility.ts',
 }, true);
 const { buildShiftPostingPayload, buildPostingPurchasePayload } = load('shared-core/src/domains/shifts/postingDraft.ts', {
   './draftSlots': signatureSlots, './visibility': signatureVisibility, './mappers': { mapShift: row => row },
+  './commercialRates': load('shared-core/src/domains/shifts/commercialRates.ts', {}, true),
 }, true);
 // This legacy wizard suite models the explicit server capability enabled:false.
 // Its synchronous form-state fixtures do not model purchase storage/focus effects.
@@ -209,7 +213,7 @@ test('R window_range: mounted posting screen passes the window to its multiple p
     static now() { return new Date('2026-11-07T12:00:00+11:00').getTime(); }
   }
   const policy = load('shared-core/src/domains/shifts/postingWindow.ts', {}, true);
-  const core = { ...policy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
+  const core = { ...policy, ...publicationPolicy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
     getPharmacyHoursForDate: () => null, pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
     canNotifyShiftChainMembers: () => false };
@@ -251,7 +255,7 @@ test('R midnight rollover: mounted Post Shift picker must advance its minimum da
     static now() { return new Date(now).getTime(); }
   }
   const policy = load('shared-core/src/domains/shifts/postingWindow.ts', {}, true);
-  const core = { ...policy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
+  const core = { ...policy, ...publicationPolicy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
     getPharmacyHoursForDate: () => null, pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
     canNotifyShiftChainMembers: () => false };
@@ -356,9 +360,10 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     './draftSlots': draftSlots,
     './visibility': visibility,
     './mappers': { mapShift: row => row },
+    './commercialRates': load('shared-core/src/domains/shifts/commercialRates.ts', {}, true),
   });
   const window = load('shared-core/src/domains/shifts/postingWindow.ts', {});
-  const core = { ...posting, ...window, ...draftSlots, ...visibility,
+  const core = { ...posting, ...window, ...draftSlots, ...visibility, ...publicationPolicy,
     postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     getPharmacyHoursForDate: (_pharmacy, _date, fallback) => opts.effects ? { ...fallback, closed: false } : null,
     pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
@@ -829,6 +834,30 @@ test('C header and progress: the Who sees it step shows the web visibility title
     'Your favourite staff', 'Locums and casuals you have marked as favourites.',
     'Still not filled? Open it up later', 'The audience widens one group at a time, and only while nobody has shown interest.',
   ]) assert.ok(shown.includes(copy), 'visibility step shows ' + copy);
+});
+
+test('real native PostShiftScreen binds explicit regional selection and removes a stale choice after reassignment', async () => {
+  const pharmacy = { ...pharmacyA, regionalEscalation: { enabled: true, revision: 1, regions: ['north', 'south'] },
+    allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL', 'REGION', 'ORG_CHAIN', 'PLATFORM'] };
+  const screen = mountPostShift(Date, { effects: true, pharmacies: [pharmacy] });
+  screen.render(); await screen.flush(); screen.slots[45] = 'visibility';
+  let visibility = stepNode(screen.render(), 'PostShiftVisibilityStep').props;
+  assert.deepEqual(Array.from(visibility.regionalChoices), ['north', 'south']);
+  assert.equal(visibility.escalationRegion, '');
+  visibility.setInitialAudience('REGION'); visibility.setEscalationRegion('south');
+  visibility = stepNode(screen.render(), 'PostShiftVisibilityStep').props;
+  assert.equal(visibility.escalationRegion, 'south');
+  screen.slots[19] = [{ date: isoDayFromNow(3), startTime: '09:00', endTime: '17:00', isRecurring: false }];
+  screen.slots[45] = 'review';
+  await postButton(screen.render()).props.onPress();
+  assert.equal(screen.submissions.length, 1);
+  assert.equal(screen.submissions[0].visibility, 'REGION');
+  assert.equal(screen.submissions[0].escalation_region, 'south');
+  screen.slots[1] = [{ ...pharmacy, regionalEscalation: { enabled: true, revision: 2, regions: ['north'] } }];
+  screen.slots[45] = 'visibility';
+  visibility = stepNode(screen.render(), 'PostShiftVisibilityStep').props;
+  assert.deepEqual(Array.from(visibility.regionalChoices), ['north']);
+  assert.equal(visibility.escalationRegion, '', 'a removed selection is not silently redirected to the sole remaining region');
 });
 
 // UI-only setters (menus, pickers, calendar paging) are deliberately unwrapped and never mark the form dirty.

@@ -306,7 +306,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'No escalation tiers available for this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
 
         visibility = escalate_shift(
-            shift, allowed_tiers=allowed_tiers, target_visibility=request.data.get('target_visibility'),
+            shift, allowed_tiers=allowed_tiers, target_visibility=request.data.get('target_visibility'), actor=request.user,
         )
         return Response({'detail': f'Shift escalated to {visibility}.'}, status=status.HTTP_200_OK)
 

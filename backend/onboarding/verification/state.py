@@ -15,7 +15,7 @@ from onboarding.verification.ahpra import ahpra_name_match, registration_type_no
 from onboarding.verification.ahpra_numbers import full_registration_number
 
 ADVERSE_STATUSES = {'suspended', 'cancelled', 'surrendered'}
-GROUP_BOOKING_TIERS = ('OWNER_CHAIN', 'ORG_CHAIN')
+GROUP_BOOKING_TIERS = ('OWNER_CHAIN', 'REGION', 'ORG_CHAIN')
 CANCELLING_STATES = {'suspended', 'type_not_accepted'}
 LAPSE_STATES = {'not_found', 'rejected'}
 # Lookups with no real register record: they never change anyone's AHPRA state.

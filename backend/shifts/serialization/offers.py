@@ -119,6 +119,8 @@ class ShiftCounterOfferSerializer(serializers.ModelSerializer):
             proposed_start = entry.get('proposed_start_time')
             proposed_end = entry.get('proposed_end_time')
             proposed_rate = entry.get('proposed_rate')
+            from shifts.commercial_rates import validate_commercial_rate
+            validate_commercial_rate(proposed_rate, shift=shift, field='slots')
             if slot_id is None:
                 # slotless case already validated above
                 continue

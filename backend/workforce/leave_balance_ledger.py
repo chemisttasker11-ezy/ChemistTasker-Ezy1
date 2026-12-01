@@ -1,9 +1,10 @@
 """Canonical locks, immutable receipts and exact balance projections."""
-from datetime import date
+from datetime import date, timezone as datetime_timezone
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
+from django.db.models import Q, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -12,8 +13,9 @@ from organizations.models import Pharmacy
 from organizations.identity_reads import lock_admin_foundations
 from users.authority_lock import lock_authority_users
 from .leave_balance_models import LeaveBalanceAccount, LeaveBalanceEntry, LeaveBalancePolicy, LeaveBalanceScope
+from .leave_balance_authorization import require_write_authority
 from .leave_balance_policy import (LeaveBalanceConflict, decimal_text, fingerprint, quantity,
-                                  required_text, require_write_authority, validate_policy)
+                                  required_text, validate_policy)
 
 
 def aware_time(value, label):
@@ -23,7 +25,7 @@ def aware_time(value, label):
         raise ValidationError(f'{label} must be an ISO datetime with an offset.') from exc
     if result is None or timezone.is_naive(result):
         raise ValidationError(f'{label} must be an ISO datetime with an offset.')
-    return result
+    return result.astimezone(datetime_timezone.utc)
 
 
 def policy_date(value, label):
@@ -154,8 +156,8 @@ def configure_policy(actor, pharmacy, account_code, *, expected_version, effecti
     return policy
 
 
-def balance(account, *, history=False):
-    entries = list(account.entries.select_related('reverses', 'policy').order_by('id'))
+def balance(account, *, history=False, history_before=None, history_limit=100):
+    entries = account.entries.select_related('reverses', 'policy')
     result = {'account_id': account.pk, 'membership_id': account.membership_id,
               'pharmacy_id': account.scope.pharmacy_id, 'account_code': account.scope.account_code,
               'unit': account.unit, 'revision': account.revision,
@@ -164,16 +166,23 @@ def balance(account, *, history=False):
               'opening_as_of': account.opening_as_of.isoformat() if account.opening_as_of else None,
               'posted': None, 'approved_commitments': None, 'available': None}
     if account.initialized_at:
-        committed = -sum((e.quantity for e in entries if e.kind == 'COMMITMENT'
-            or (e.kind == 'REVERSAL' and e.reverses.kind == 'COMMITMENT')), Decimal('0'))
-        total = sum((e.quantity for e in entries), Decimal('0'))
+        totals = entries.aggregate(total=Sum('quantity'), reserved=Sum('quantity', filter=(
+            Q(kind='COMMITMENT') | Q(kind='REVERSAL', reverses__kind='COMMITMENT'))))
+        committed = -(totals['reserved'] or Decimal('0'))
+        total = totals['total'] or Decimal('0')
         result.update(posted=decimal_text(total + committed), approved_commitments=decimal_text(committed), available=decimal_text(total))
     if history:
+        if history_before is not None:
+            entries = entries.filter(pk__lt=history_before)
+        page = list(entries.order_by('-id')[:history_limit + 1])
+        result['history_has_more'] = len(page) > history_limit
+        page = page[:history_limit]
+        result['history_before'] = page[-1].pk if result['history_has_more'] else None
         result['history'] = [{'id': e.pk, 'kind': e.kind, 'quantity': decimal_text(e.quantity),
             'policy_version': e.policy.version, 'source_type': e.source_type,
             'source_key': e.source_key, 'source_version': e.source_version,
             'effective_at': e.effective_at.isoformat(), 'recorded_at': e.created_at.isoformat(),
-            'reverses_id': e.reverses_id, 'leave_id': e.leave_id} for e in entries]
+            'reverses_id': e.reverses_id, 'leave_id': e.leave_id} for e in reversed(page)]
     return result
 
 
@@ -196,7 +205,7 @@ def require_member_eligibility(member, policy):
 
 
 def post_entry(account, policy, actor, authority, *, kind, amount, source_type, source_key,
-               source_version, evidence, effective_at, reverses=None, leave=None):
+               source_version, evidence, effective_at, reverses=None, leave=None, allow_projected=False):
     """Internal: caller owns the worker, membership, scope and account locks."""
     amount = quantity(amount, signed=True)
     source_type = required_text(source_type, 'Source type', 32)
@@ -216,7 +225,7 @@ def post_entry(account, policy, actor, authority, *, kind, amount, source_type, 
     if account.initialized_at:
         current = balance(account)
         total = quantity(quantity(current['available'], signed=True) + amount, signed=True)
-        if total < 0:
+        if total < 0 and not (allow_projected and policy.inputs['approval_basis'] == 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE'):
             raise LeaveBalanceConflict('This posting would consume unavailable entitlement.')
         commitment = kind == 'COMMITMENT' or (kind == 'REVERSAL' and reverses.kind == 'COMMITMENT')
         if commitment:

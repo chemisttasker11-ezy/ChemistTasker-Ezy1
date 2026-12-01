@@ -86,6 +86,12 @@ def _read_quote(token):
 
 
 def _line_items(policy):
+    from .recruitment_policy import RECRUITMENT_POLICY_VERSION
+    if policy['version'] == RECRUITMENT_POLICY_VERSION:
+        terms = policy['entitlement']
+        return [{'price_data': {'currency': policy['currency'], 'unit_amount': terms['unit_amount_cents'],
+            'product_data': {'name': 'ChemistTasker permanent recruitment vacancy — 30 days'}},
+            'quantity': terms['vacancy_count']}]
     return [{'price_data': {'currency': policy['currency'], 'unit_amount': policy['amount_cents'],
         'product_data': {'name': 'ChemistTasker full-time/part-time posting'}}, 'quantity': 1}]
 
@@ -212,6 +218,7 @@ def prepare_purchase(*, actor, data):
                     or attempt.parameters['metadata']['surface'] != data['surface']):
                 raise PostingPurchaseConflict('Recover the existing purchase before changing checkout platform.')
         else:
+            from .recruitment_policy import RECRUITMENT_POLICY_VERSION
             purchase = PostingPurchase.objects.create(requested_by=actor, original_actor_id=actor.pk,
                 pharmacy=pharmacy, original_pharmacy_id=pharmacy.pk,
                 billing_scope=account['scope'], billing_owner_id_snapshot=expected['account']['owner_id'],
@@ -220,7 +227,9 @@ def prepare_purchase(*, actor, data):
                 draft_id=draft.pk, draft_revision=draft.revision, posting_payload=payload,
                 payload_hash=expected['payload_hash'], policy=policy, policy_hash=expected['policy_hash'],
                 policy_version=policy['version'], quote_hash=policy_fingerprint(claims), quote_expires_at=expires,
-                amount_cents=policy['amount_cents'], currency=policy['currency'])
+                amount_cents=policy['amount_cents'], currency=policy['currency'],
+                advertised_vacancies=(policy['entitlement']['vacancy_count']
+                    if policy['version'] == RECRUITMENT_POLICY_VERSION else None))
             attempt = _new_attempt(purchase, actor, pharmacy, account, data['platform'], data['surface'], invoice_config)
         PostingPurchaseRequest.objects.create(original_actor_id=actor.pk, request_key=request_key,
             fingerprint=fingerprint, purchase=purchase, attempt=attempt)
@@ -295,6 +304,19 @@ def purchase_status(purchase, *, attempt=None, checkout_url=None):
         'payment_state': payment_state, 'publication_state': purchase.publication_state,
         'shift_id': purchase.published_shift_id, 'reconciliation_reason': purchase.reconciliation_reason or None,
         'attempt': None}
+    if purchase.advertised_vacancies is not None:
+        from .recruitment_policy import advertising_is_current
+        result['recruitment'] = {
+            'vacancy_count': purchase.advertised_vacancies,
+            'filled_vacancies': purchase.vacancy_claims.count(),
+            'published_at': purchase.published_at.isoformat() if purchase.published_at else None,
+            'advertising_expires_at': purchase.advertising_expires_at.isoformat() if purchase.advertising_expires_at else None,
+            'advertisement_expired': bool(purchase.published_at and not advertising_is_current(purchase)),
+        }
+        from .recruitment_refunds import publication_refund_projection
+        result['publication_refund'] = publication_refund_projection(purchase)
+        if result['publication_refund'] and result['publication_refund']['state'] == 'succeeded':
+            result['payment_state'] = 'refunded'
     if attempt:
         result['attempt'] = {'id': str(attempt.pk), 'state': attempt.state,
             'expires_at': attempt.provider_expires_at.isoformat() if attempt.provider_expires_at else None}

@@ -642,8 +642,10 @@ class PostedBookingPolicyTests(TestCase):
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=False)
     def test_talent_reference_creates_offer_without_revealing_author_to_manager(self):
+        from organizations.proprietor_test_support import verified_publication_proprietor
         from talent.models import ExplorerPost
 
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.shift.visibility = 'PLATFORM'
         self.shift.save(update_fields=['visibility'])
         candidate = make_verified_pharmacist()

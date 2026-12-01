@@ -182,7 +182,7 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
             "offer_ids",
         )
         from billing.checkout_reservations import validate_full_booking_selection
-        from billing.posted_trial import posted_confirmation_method
+        from billing.confirmation_options import fulfillment_confirmation_option
 
         try:
             with transaction.atomic():
@@ -223,7 +223,14 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
                 if len(selected_occurrences) != len(set(selected_occurrences)):
                     raise DRFValidationError({"detail": "Select only one candidate per slot."})
                 validate_full_booking_selection(selected, request.data.get('occurrence_ids'))
-                if posted_confirmation_method(shift, selected) in ('own_staff', 'mixed', 'trial', 'pre_live', 'suspension_repost'):
+                method = fulfillment_confirmation_option(shift, selected, actor=request.user, locked=True)['method']
+                if method == 'covered_days':
+                    from shifts.occurrences import uses_posted_booking_policy
+                    # Historical Pill selections retain their established
+                    # per-offer ledger repair/replay contract. New posted dates
+                    # already covered by the day schedule require no tender.
+                    method = method if any(uses_posted_booking_policy(offer) for offer in selected) else None
+                if method:
                     raise DRFValidationError({'detail': 'Confirm fee-waived bookings without spending Pills.'})
                 ledger_entries = finalize_offers_with_pills(user=request.user, shift=shift, offers=selected)
                 expire_competing_offers(shift, selected)

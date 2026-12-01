@@ -3,9 +3,7 @@ from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_EVEN, ROUN
 import hashlib
 import json
 
-from django.conf import settings
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.utils.module_loading import import_string
+from django.core.exceptions import ValidationError
 
 
 PRECISION = Decimal('0.000001')
@@ -75,8 +73,8 @@ def validate_policy(payload):
         result[name] = sorted(values)
     if not isinstance(result['require_active_membership'], bool):
         raise ValidationError('Membership eligibility must explicitly state its active-status requirement.')
-    if result['approval_basis'] != 'POSTED_AS_OF_APPROVAL':
-        raise ValidationError('This adapter requires an explicit posted-at-approval policy; future projection needs its own authoritative adapter.')
+    if result['approval_basis'] not in {'POSTED_AS_OF_APPROVAL', 'ELIGIBLE_PROJECTED_AT_LEAVE_DATE'}:
+        raise ValidationError('Select an explicit supported approval basis.')
     if not isinstance(result['rounding'], str) or result['rounding'] not in ROUNDING:
         raise ValidationError('An explicit supported rounding method is required.')
     for name in ('charge_factor', 'accrual_numerator', 'accrual_denominator'):
@@ -95,24 +93,3 @@ def calculate(policy, basis, *, accrual=False):
         else:
             amount = basis * quantity(policy['charge_factor'])
         return quantity(amount.quantize(PRECISION, rounding=ROUNDING[policy['rounding']]))
-
-
-def configured_adapter(setting):
-    path = getattr(settings, setting, None)
-    if not isinstance(path, str) or not path:
-        raise LeaveBalanceConflict('The authoritative leave balance source is not configured.', 'LEAVE_BALANCE_SOURCE_REQUIRED')
-    return import_string(path)
-
-
-def require_write_authority(actor, pharmacy, operation):
-    """No manager, owner or staff role implicitly acquires import/payroll authority."""
-    from users.models import User
-    from users.lifecycle_policy import current_account_can_participate
-    actor = User.objects.filter(pk=getattr(actor, 'pk', None), is_active=True, deleted_at__isnull=True).first()
-    if actor is None or not current_account_can_participate(actor.pk):
-        raise PermissionDenied('A current active account is required.')
-    adapter = configured_adapter('LEAVE_BALANCE_AUTHORITY_ADAPTER')
-    result = adapter(actor=actor, pharmacy=pharmacy, operation=operation)
-    if not isinstance(result, dict) or result.get('allowed') is not True:
-        raise PermissionDenied('No configured authority permits this leave balance operation.')
-    return actor, required_text(result.get('authority_reference'), 'Authority reference', 500)

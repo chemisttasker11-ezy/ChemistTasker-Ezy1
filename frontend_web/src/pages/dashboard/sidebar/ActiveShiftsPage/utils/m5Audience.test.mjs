@@ -87,6 +87,41 @@ test('M1 Vite no-fee booking requires explicit confirmation, keeps exact dates, 
   engine.unmount();
 });
 
+for (const method of ['covered_days', 'posting_purchase', 'internal_recruitment']) {
+  test(`approved ${method} keeps Vite explicit confirmation and the exact selection without a provider redirect`, async () => {
+    const { createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+    const engine = createHookScheduler();
+    const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+    const calls = [], location = { href: '' };
+    let actions, reloads = 0;
+    const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+      react: engine.react,
+      '@chemisttasker/shared-core': { postedBookingSelection,
+        chargeShiftFulfillment: async (...args) => { calls.push(args); return { free: true }; } },
+    }, { window: { location } });
+    const reload = async () => { reloads++; };
+    function Host() { actions = useShiftPaymentActions(reload, () => {}, 'owner:1'); return jsx('div', {}); }
+    const shift = { id: 5, paymentOptions: [{ offerId: 12, confirmationMethod: method,
+      occurrences: [{ occurrenceId: '4:2026-12-09' }] }] };
+    await engine.settle(Host);
+    await actions.handlePayWithStripe(shift, [12]);
+    await engine.settle(Host);
+    assert.equal(calls.length, 0);
+    actions.cancelBookingConfirmation();
+    await engine.settle(Host);
+    assert.equal(calls.length, 0, 'cancel is inert');
+    await actions.handlePayWithStripe(shift, [12]);
+    await engine.settle(Host);
+    await Promise.all([actions.confirmBooking(), actions.confirmBooking()]);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), [5, { offerIds: [12],
+      occurrenceIds: { 12: ['4:2026-12-09'] }, confirmationMethod: method, mixed: false }]);
+    assert.equal(location.href, '');
+    assert.equal(reloads, 1);
+    engine.unmount();
+  });
+}
+
 test('M6 Vite reviews the server fee before charging, then requires confirmation again after a price change', async () => {
   const { createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
   const engine = createHookScheduler();

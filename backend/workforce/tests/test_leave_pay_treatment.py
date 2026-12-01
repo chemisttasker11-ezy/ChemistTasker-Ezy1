@@ -8,6 +8,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.test import TestCase
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
@@ -15,6 +16,7 @@ from memberships.models import Membership
 from organizations.models import PharmacyAdmin
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 from workforce.leave_pay_treatment import leave_pay_treatment
+from workforce.tests.leave_classification_support import classification_balance_token, prepare_classification_balance
 from workforce.leave_service import create_leave, decide_leave, serialize_leave
 from workforce.leave_staffing import staffing_preview
 from workforce.models import EmploymentEngagement, RosterActionAudit, RosterPeriod, Timesheet, TimesheetPeriod, WorkforceLeaveRequest
@@ -50,7 +52,8 @@ class LeaveTreatmentFixture:
     def approve(self, leave, actor=None):
         choices = [{key: row[key] for key in ('assignment_id', 'start_at', 'end_at')} | {'action': 'KEEP'}
                    for row in staffing_preview(leave)]
-        return decide_leave(actor or self.owner, leave.pk, 'APPROVED', staffing_decisions=choices)
+        return decide_leave(actor or self.owner, leave.pk, 'APPROVED', staffing_decisions=choices,
+                            balance_token=classification_balance_token(self, leave))
 
     def assignment(self, **changes):
         self.roster = RosterPeriod.objects.create(pharmacy=self.pharmacy, week_start=self.day, created_by=self.owner)
@@ -77,7 +80,8 @@ class LeaveTreatmentContracts(LeaveTreatmentFixture, TestCase):
                     self.assertEqual(treatment['classification'], expected)
                     self.assertEqual(treatment['intervals'][0]['employment_evidence'][0]['employment_type'], employee_type)
                     self.assertIn('does not add payable time', treatment['explanation'])
-                    row.delete()
+                    self.start += timedelta(days=1)
+                    self.end += timedelta(days=1)
         self.terms.refresh_from_db()
         self.assertEqual(self.terms.rate_weekday, original_rate)
 
@@ -88,7 +92,11 @@ class LeaveTreatmentContracts(LeaveTreatmentFixture, TestCase):
         self.assertEqual(serialize_leave(old)['pay_treatment']['reason'], 'HISTORICAL_NOT_RECORDED')
         old.delete()
         duplicate = self.engagement('CASUAL', self.terms.effective_from + timedelta(days=1))
-        row = self.approve(self.leave())
+        annual = self.leave()
+        with self.assertRaises(ValidationError):
+            self.approve(annual)
+        annual.delete()
+        row = self.approve(self.leave('COMPASSIONATE'))
         self.assertEqual(row.pay_treatment_snapshot['classification'], 'UNKNOWN')
         row.delete()
         duplicate.delete()
@@ -102,11 +110,14 @@ class LeaveTreatmentContracts(LeaveTreatmentFixture, TestCase):
         self.engagement('CASUAL', self.day + timedelta(days=1))
         self.start = datetime.combine(self.day, time(22), self.zone)
         self.end = self.start + timedelta(hours=4)
+        # Isolate the two original scenarios without deleting append-only facts.
+        scenario = transaction.savepoint()
         row = self.approve(self.leave())
         self.assertEqual(row.pay_treatment_snapshot['classification'], 'MIXED')
         self.assertEqual([item['classification'] for item in row.pay_treatment_snapshot['intervals']], ['PAID', 'UNPAID'])
         self.assertEqual(row.pay_treatment_snapshot['intervals'][0]['end_at'], datetime.combine(self.day + timedelta(days=1), time.min, self.zone).isoformat())
-        row.delete()
+        transaction.savepoint_rollback(scenario)
+        self._classification_balance_ready = False
         self.end = datetime.combine(self.day + timedelta(days=1), time.min, self.zone)
         self.assertEqual(self.approve(self.leave()).pay_treatment_snapshot['classification'], 'PAID')
 
@@ -141,7 +152,11 @@ class LeaveTreatmentContracts(LeaveTreatmentFixture, TestCase):
         assignment = self.assignment(settlement_channel='INVOICE', payment_preference_snapshot='ABN',
             engagement_kind='INDEPENDENT_CONTRACTOR')
         for slot_linked in (False, True):
-            row = self.approve(self.leave(**({'slot_assignment_id': assignment.pk} if slot_linked else {})))
+            annual = self.leave(**({'slot_assignment_id': assignment.pk} if slot_linked else {}))
+            with self.assertRaises(ValidationError):
+                self.approve(annual)
+            annual.delete()
+            row = self.approve(self.leave('COMPASSIONATE', **({'slot_assignment_id': assignment.pk} if slot_linked else {})))
             self.assertEqual(row.pay_treatment_snapshot['classification'], 'UNKNOWN')
             self.assertEqual(row.pay_treatment_snapshot['intervals'][0]['reason'], 'NON_EMPLOYEE_ASSIGNMENT')
             row.delete()
@@ -179,7 +194,7 @@ class LeaveTreatmentContracts(LeaveTreatmentFixture, TestCase):
         admin = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, is_active=True,
             admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
         url = f'/api/v1/workforce/leave/{row.pk}/decision/'
-        body = {'decision': 'APPROVED', 'staffing_decisions': []}
+        body = {'decision': 'APPROVED', 'staffing_decisions': [], 'balance_token': classification_balance_token(self, row)}
         for actor in (self.worker, foreign):
             self.assertEqual(client_for(actor).post(url, body, format='json').status_code, 403)
         self.assertEqual(client_for(manager).post(url, body, format='json').status_code, 200)
