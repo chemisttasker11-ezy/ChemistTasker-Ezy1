@@ -1,14 +1,16 @@
-"""Seven behavior cases passed before moving the worker-side organisation queries."""
+"""Worker organisation scope and current-authority navigation regressions."""
 import ast
 from pathlib import Path
 from unittest import mock
 
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from client_profile.characterization_support import make_user
 from organizations.models import Organization, Pharmacy, PharmacyAdmin
 from users.models import OrganizationMembership
 from users.org_roles import membership_visible_pharmacies
 from users.navigation import get_frontend_dashboard_url
+from users.organization_port import organization_reads
 
 @override_settings(FRONTEND_BASE_URL='https://frontend.example.test')
 class WorkerOrganizationBehaviorTests(TestCase):
@@ -51,10 +53,22 @@ class WorkerOrganizationBehaviorTests(TestCase):
         PharmacyAdmin.objects.create(user=user,pharmacy=self.outside,is_active=True)
         self.assertEqual(get_frontend_dashboard_url(user),f'https://frontend.example.test/dashboard/admin/{self.second.pk}')
 
-    def test_navigation_does_not_adopt_the_stricter_actor_authorization_selector(self):
-        user=make_user('PHARMACY_MANAGER',is_active=False)
+    def test_inactive_or_deleted_manager_cannot_navigate_through_a_legacy_admin_grant(self):
+        for flags in ({'is_active': False}, {'deleted_at': timezone.now()}):
+            with self.subTest(flags=flags):
+                user=make_user('PHARMACY_MANAGER',**flags)
+                PharmacyAdmin.objects.create(user=user,pharmacy=self.first,is_active=True)
+                self.assertIsNone(organization_reads().manager_dashboard_pharmacy_id(user))
+                self.assertEqual(get_frontend_dashboard_url(user),'https://frontend.example.test/dashboard/admin-invitations')
+
+    def test_explorer_legacy_admin_grant_keeps_explorer_home_without_manager_scope(self):
+        user=make_user('PHARMACY_MANAGER')
         PharmacyAdmin.objects.create(user=user,pharmacy=self.first,is_active=True)
-        self.assertEqual(get_frontend_dashboard_url(user),f'https://frontend.example.test/dashboard/admin/{self.first.pk}')
+        # Build synthetic historical state; new Explorer grants remain forbidden.
+        type(user).objects.filter(pk=user.pk).update(role='EXPLORER')
+        user.refresh_from_db()
+        self.assertIsNone(organization_reads().manager_dashboard_pharmacy_id(user))
+        self.assertEqual(get_frontend_dashboard_url(user),'https://frontend.example.test/dashboard/explorer/')
 
     def test_manager_without_assignment_keeps_invitation_fallback(self):
         self.assertEqual(get_frontend_dashboard_url(make_user('PHARMACY_MANAGER')),'https://frontend.example.test/dashboard/admin-invitations')

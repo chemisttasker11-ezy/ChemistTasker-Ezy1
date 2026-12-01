@@ -18,7 +18,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import OperationalError
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from core.test_backend_ownership_boundaries import runtime_files
@@ -312,7 +312,7 @@ class EngagementPreviewErrorSurfaceTests(SimpleTestCase):
         self.assertEqual(preview, {"blocked": True, "error": {"agreed_rate": ["The final agreed hourly rate must be recorded."]}})
 
 
-class VerificationNoteErrorSurfaceTests(SimpleTestCase):
+class VerificationNoteErrorSurfaceTests(TestCase):
     def test_ahpra_provider_exception_is_redacted_in_logs(self):
         from onboarding.verification import ahpra as tasks  # owner of the AHPRA lookup
 
@@ -329,21 +329,43 @@ class VerificationNoteErrorSurfaceTests(SimpleTestCase):
         self.assertNotIn("SECRET-KEY", log_text)
         self.assertNotIn("api_key=", log_text)
 
+    @override_settings(AHPRA_SOURCE="scrapingbee", SCRAPINGBEE_API_KEY="synthetic-test-key")
     def test_ahpra_lookup_error_is_not_stored_in_the_user_visible_note(self):
         from onboarding import tasks  # owner of the verify_ahpra_task implementation
+        from onboarding.models import PharmacistOnboarding
 
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        user = make_user("PHARMACIST", first_name="Ann", last_name="Lee")
+        target = PharmacistOnboarding.objects.create(
+            user=user,
+            ahpra_number="PHA0001234567",
+            ahpra_verified=False,
+            ahpra_verification_note="Previous lookup failed.",
+            ahpra_registration_status="Previous result",
+        )
         failure = Exception("HTTPSConnectionPool: Max retries exceeded with url: /api/v1/?api_key=SECRET-KEY&url=x")
-        with mock.patch.object(tasks, "fetch_instance_with_retries", return_value=target), \
-                mock.patch.object(tasks, "ahpra_lookup", side_effect=failure), \
-                mock.patch.object(tasks, "_update_ahpra_fields") as update, \
+        states_at_lookup = []
+
+        def failing_lookup(*_args, **_kwargs):
+            # Observe the real locked clear before the synthetic provider fails.
+            states_at_lookup.append(PharmacistOnboarding.objects.values_list(
+                "ahpra_verified", "ahpra_verification_note", "ahpra_registration_status",
+            ).get(pk=target.pk))
+            raise failure
+
+        with mock.patch.object(tasks, "ahpra_lookup", side_effect=failing_lookup) as lookup, \
                 self.assertLogs("onboarding.tasks", level="ERROR") as logs:
-            tasks.verify_ahpra_task("PharmacistOnboarding", 1, "1234567", "Ann", "Lee", "ann@example.com")
-        update.assert_called_once()
-        note = update.call_args.args[3]
-        self.assertEqual(note, "AHPRA lookup failed. Please try again later.")
+            tasks.verify_ahpra_task.run(
+                "PharmacistOnboarding", target.pk, target.ahpra_number,
+                user.first_name, user.last_name, user.email,
+            )
+        lookup.assert_called_once_with("PHA0001234567", mock.ANY, api_key="synthetic-test-key")
+        self.assertEqual(states_at_lookup, [(False, "", None)])
+        target.refresh_from_db()
+        self.assertFalse(target.ahpra_verified)
+        self.assertEqual(target.ahpra_verification_note, "AHPRA lookup failed. Please try again later.")
+        self.assertIsNone(target.ahpra_registration_status)
         log_text = " ".join(logs.output)
-        self.assertIn("AHPRA lookup failed for pk=1", log_text)
+        self.assertIn(f"AHPRA lookup failed for pk={target.pk}", log_text)
         self.assertIn("error_type=Exception", log_text)
         self.assertNotIn("SECRET-KEY", log_text)
         self.assertNotIn("https://example.invalid/?api_key=SECRET-KEY", log_text)

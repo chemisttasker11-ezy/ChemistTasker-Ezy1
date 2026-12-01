@@ -32,12 +32,16 @@ afterEach(()=>vi.unstubAllGlobals());
 
 describe('source-backed wire/domain contracts after extraction',()=>{
   it('retains existing runtime exports and explicitly owns the two checkout recovery operations',()=>{
-    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts"],{eager:true});
+    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts", "./talent/personalCalendar.ts", "./memberships/profileQr.ts"],{eager:true});
     const retiredExports = ['createOnboarding', 'getShiftApplications',
       'acceptShiftApplication', 'rejectShiftApplication', 'fetchShiftApplicationsService',
       'acceptShiftApplicationService', 'rejectShiftApplicationService', 'refereeReject'];
     const checkoutRecoveryExports = ['resumeFulfillmentCheckout', 'expireFulfillmentCheckout'] as const;
     const newUtilityExports = {
+      // M13 / GM26-Q40 / decision 59: read and transition the canonical
+      // pause/deletion lifecycle. Keep exact owner resolution for each export.
+      getAccountLifecycle: 'domains/auth/api.ts',
+      updateAccountLifecycle: 'domains/auth/api.ts',
       getNotificationPushPreferences: 'domains/notifications/api.ts',
       updateNotificationPushPreferences: 'domains/notifications/api.ts',
       listSavedProfessionalContacts: 'domains/talent/api.ts',
@@ -62,6 +66,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       listWorkerShiftEvidence: 'domains/attendance/api.ts',
       skipMobileOverseas: 'domains/auth/api.ts',
       recheckAhpra: 'domains/onboarding/api.ts',
+      getRefereeRequest: 'domains/onboarding/api.ts',
       getActiveShiftsPage: 'domains/shifts/api.ts',
       getConfirmedShiftsPage: 'domains/shifts/api.ts',
       fetchAllActiveShifts: 'domains/shifts/api.ts',
@@ -70,6 +75,14 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       confirmPharmacyProprietor: 'domains/organizations/api.ts',
       respondToMyMembership: 'domains/memberships/api.ts',
       getMembershipRemovalImpact: 'domains/memberships/api.ts',
+      // Two-way permanent QR networking uses the memberships owner and canonical decisions.
+      getProfileQr: 'domains/memberships/profileQr.ts',
+      createProfileQr: 'domains/memberships/profileQr.ts',
+      updateProfileQr: 'domains/memberships/profileQr.ts',
+      rotateProfileQr: 'domains/memberships/profileQr.ts',
+      resolveProfileQr: 'domains/memberships/profileQr.ts',
+      inviteProfileQr: 'domains/memberships/profileQr.ts',
+      applyProfileQr: 'domains/memberships/profileQr.ts',
       submitOfflineAvailabilityChange: 'domains/talent/api.ts',
       payShiftWithPills: 'domains/rewards/api.ts',
       browserCsrfToken: 'domains/auth/browserOperations.ts',
@@ -87,6 +100,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       browserCorrectRegistrationEmail: 'domains/auth/browserOperations.ts',
       browserRequestPasswordReset: 'domains/auth/browserOperations.ts',
       browserSubmitReferee: 'domains/auth/browserOperations.ts',
+      browserGetRefereeRequest: 'domains/auth/browserOperations.ts',
       browserRejectReferee: 'domains/auth/browserOperations.ts',
       browserMagicMembershipInfo: 'domains/auth/browserOperations.ts',
       browserSubmitMagicMembership: 'domains/auth/browserOperations.ts',
@@ -126,6 +140,8 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       bookingNotes: 'domains/shifts/api.ts',
       offerRequirements: 'domains/shifts/api.ts',
       postLifecycle: 'domains/shifts/api.ts',
+      // Owner decision 54: own work export and explicit private busy-time import.
+      personalCalendar: 'domains/talent/personalCalendar.ts',
       browserLogoutQueue: 'domains/auth/browserOperations.ts',
       SESSION_ENDED_MESSAGE: 'domains/auth/logoutQueue.ts',
       LOGOUT_QUEUED_MESSAGE: 'domains/auth/logoutQueue.ts',

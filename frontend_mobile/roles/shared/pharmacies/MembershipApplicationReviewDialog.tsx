@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import {
     Button,
@@ -19,6 +19,8 @@ import {
     type MembershipApplication,
 } from '@chemisttasker/shared-core';
 import { surfaceTokens } from './types';
+import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 
 type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'CASUAL' | 'LOCUM' | 'SHIFT_HERO';
 type PayBasis = 'AWARD' | 'ABOVE_AWARD';
@@ -65,7 +67,7 @@ const ROLE_OPTIONS = [
     { value: 'STUDENT', label: 'Pharmacy Student' },
 ];
 
-const CLASSIFICATIONS: Record<string, Array<{ value: string; label: string }>> = {
+const CLASSIFICATIONS: Record<string, { value: string; label: string }[]> = {
     PHARMACIST: [
         { value: 'PHARMACIST', label: 'Pharmacist' },
         { value: 'EXPERIENCED_PHARMACIST', label: 'Experienced Pharmacist' },
@@ -120,7 +122,18 @@ const firstError = (error: any, fallback: string) => {
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-export default function MembershipApplicationReviewDialog({
+export default function MembershipApplicationReviewDialog(props: Props) {
+    const { user } = useAuth();
+    const generation = getSessionGeneration();
+    const scope = JSON.stringify([user?.id, user?.role, user?.memberships, user?.admin_assignments,
+        generation, props.visible, props.application?.id, props.application?.pharmacy, props.application?.category]);
+    const liveScope = useRef(scope); liveScope.current = scope;
+    const isCurrent = useCallback(() => liveScope.current === scope && getSessionGeneration() === generation, [scope, generation]);
+    if (!user?.id || !props.visible || !props.application) return null;
+    return <ScopedApplicationReview key={scope} {...props} isCurrent={isCurrent} />;
+}
+
+function ScopedApplicationReview({
     visible,
     application,
     allowedEmploymentTypes,
@@ -129,7 +142,8 @@ export default function MembershipApplicationReviewDialog({
     onUpdated,
     onApproved,
     onNotification,
-}: Props) {
+    isCurrent,
+}: Props & { isCurrent: () => boolean }) {
     const [localApp, setLocalApp] = useState<MembershipApplication | null>(application);
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
@@ -140,7 +154,7 @@ export default function MembershipApplicationReviewDialog({
     const [effectiveFrom, setEffectiveFrom] = useState(todayIso());
     const [effectiveTo, setEffectiveTo] = useState('');
     const [payBasis, setPayBasis] = useState<PayBasis>('AWARD');
-    const [preview, setPreview] = useState<any>(null);
+    const [previewResult, setPreview] = useState<{ key: string; value: any } | null>(null);
     const [previewError, setPreviewError] = useState('');
     const [rateWeekday, setRateWeekday] = useState('');
     const [rateSaturday, setRateSaturday] = useState('');
@@ -151,6 +165,9 @@ export default function MembershipApplicationReviewDialog({
     const [roleMenu, setRoleMenu] = useState(false);
     const [classificationMenu, setClassificationMenu] = useState(false);
     const [employmentMenu, setEmploymentMenu] = useState(false);
+    const alive = useRef(true), savingRef = useRef(false);
+    const current = useCallback(() => alive.current && isCurrent(), [isCurrent]);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
     useEffect(() => {
         if (!visible || !application) return;
@@ -201,6 +218,8 @@ export default function MembershipApplicationReviewDialog({
     const classificationOptions = CLASSIFICATIONS[role] || [];
     const roleLabel = ROLE_OPTIONS.find((item) => item.value === role)?.label || role;
     const classificationLabel = classificationOptions.find((item) => item.value === classification)?.label || classification;
+    const previewKey = JSON.stringify([localApp?.id, employmentType, classification, effectiveFrom, payBasis]);
+    const preview = previewResult?.key === previewKey ? previewResult.value : null;
 
     useEffect(() => {
         if (!visible || !localApp || !isStaff || !payrollEnabled || !classification || !effectiveFrom) {
@@ -208,6 +227,7 @@ export default function MembershipApplicationReviewDialog({
             return;
         }
         let cancelled = false;
+        setPreview(null);
         setPreviewError('');
         previewMembershipApplicationAwardService(localApp.id, {
             employment_type: employmentType,
@@ -215,8 +235,8 @@ export default function MembershipApplicationReviewDialog({
             effective_from: effectiveFrom,
         })
             .then((result: any) => {
-                if (cancelled) return;
-                setPreview(result);
+                if (cancelled || !current()) return;
+                setPreview({ key: previewKey, value: result });
                 if (payBasis === 'ABOVE_AWARD') {
                     setRateWeekday((value) => value || String(result.rateWeekday || ''));
                     setRateSaturday((value) => value || String(result.rateSaturday || ''));
@@ -225,19 +245,19 @@ export default function MembershipApplicationReviewDialog({
                 }
             })
             .catch((error: any) => {
-                if (!cancelled) setPreviewError(firstError(error, 'Unable to resolve Award rates.'));
+                if (!cancelled && current()) setPreviewError(firstError(error, 'Unable to resolve Award rates.'));
             });
         return () => {
             cancelled = true;
         };
-    }, [visible, localApp, isStaff, payrollEnabled, classification, effectiveFrom, employmentType, payBasis]);
+    }, [visible, localApp, isStaff, payrollEnabled, classification, effectiveFrom, employmentType, payBasis, previewKey, current]);
 
     const updateDay = (weekday: number, patch: Partial<PartTimeDay>) => {
         setDays((current) => current.map((day) => day.weekday === weekday ? { ...day, ...patch } : day));
     };
 
     const saveReview = async () => {
-        if (!localApp) return null;
+        if (!localApp || !current()) return null;
         const payload = {
             role,
             first_name: firstName.trim(),
@@ -249,29 +269,38 @@ export default function MembershipApplicationReviewDialog({
             student_year: role === 'STUDENT' ? classification || null : null,
         };
         const updated = await reviewMembershipApplicationService(localApp.id, payload);
+        if (!current()) return null;
+        if (String(updated.id) !== String(localApp.id) || String(updated.pharmacy) !== String(localApp.pharmacy)) {
+            throw new Error('The application response changed. Refresh the pharmacy before continuing.');
+        }
         setLocalApp(updated);
         onUpdated(updated);
         return updated;
     };
 
     const saveOnly = async () => {
+        if (!current() || savingRef.current || !localApp) return;
+        savingRef.current = true;
         setSaving(true);
         try {
-            await saveReview();
+            const updated = await saveReview();
+            if (!updated || !current()) return;
             onNotification?.('Application review changes saved.', 'success');
         } catch (error: any) {
-            onNotification?.(firstError(error, 'Unable to save application review.'), 'error');
+            if (current()) onNotification?.(firstError(error, 'Unable to save application review.'), 'error');
         } finally {
-            setSaving(false);
+            savingRef.current = false;
+            if (current()) setSaving(false);
         }
     };
 
     const approve = async () => {
-        if (!localApp) return;
+        if (!localApp || !current() || savingRef.current || !canApprove) return;
+        savingRef.current = true;
         setSaving(true);
         try {
             const updated = await saveReview();
-            if (!updated) return;
+            if (!updated || !current()) return;
             const payload: any = { employment_type: employmentType };
             if (isStaff && payrollEnabled) {
                 const terms: any = {
@@ -304,13 +333,15 @@ export default function MembershipApplicationReviewDialog({
                 payload.employment_engagement = terms;
             }
             await approveMembershipApplicationService(updated.id, payload);
+            if (!current()) return;
             onNotification?.('Application approved and final terms sent.', 'success');
             onApproved();
             onDismiss();
         } catch (error: any) {
-            onNotification?.(firstError(error, 'Unable to approve application.'), 'error');
+            if (current()) onNotification?.(firstError(error, 'Unable to approve application.'), 'error');
         } finally {
-            setSaving(false);
+            savingRef.current = false;
+            if (current()) setSaving(false);
         }
     };
 
@@ -477,7 +508,7 @@ export default function MembershipApplicationReviewDialog({
 
                         {isStaff && !payrollEnabled ? (
                             <Text style={styles.success}>
-                                ChemistTasker Payroll is disabled. No Award classification or rates are required; roster, attendance and timesheets continue for the pharmacy's own payroll.
+                                ChemistTasker Payroll is disabled. No Award classification or rates are required; roster, attendance and timesheets continue for the pharmacy&apos;s own payroll.
                             </Text>
                         ) : null}
 

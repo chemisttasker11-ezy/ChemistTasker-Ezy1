@@ -261,7 +261,8 @@ export function getPublicJobBoard(params?: Record<string, unknown> & {
 }
 export function getViewSharedShift(params: Record<string, string>) {
     const query = new URLSearchParams(params).toString();
-    return fetchApi(`/view-shared-shift/?${query}`, { skipAuth: true });
+    // Public links work anonymously; a current session proves limited audiences.
+    return fetchApi(`/view-shared-shift/?${query}`);
 }
 const toInterestParams = (filters?: Record<string, unknown>) => ({
     shift: filters?.shiftId,

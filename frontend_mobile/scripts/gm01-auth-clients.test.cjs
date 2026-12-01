@@ -359,7 +359,13 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
     },
   }, ['logoutSession']);
   let finishRotation;
+  const calendarStops = [];
+  let profileQrStops = 0;
+  let leaveStops = 0;
   const mobile = load('../utils/authSession.ts', {
+    stopProfileQrSession: async () => { profileQrStops++; },
+    stopLeavePendingSession: async () => { leaveStops++; },
+    stopCalendarSession: async userId => { calendarStops.push(userId); }, calendarDeviceId: async () => null,
     ...queue, AsyncStorage, clearConfirmedShiftSnapshot, clearShiftMarkers, clearOfflineActions, clearPrivateInvitations: async () => {}, Platform: { OS: 'android' },
     SecureStore: { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
       deleteItemAsync: async key => secure.removeItem(key) },
@@ -375,6 +381,9 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   mobile.primeInMemorySession({ refresh: 'old-refresh', user: { id: 7 } });
   assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), false);
   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.7'), null);
+  assert.deepEqual(calendarStops, [7]);
+  assert.equal(profileQrStops, 1, 'logout invalidates saved QR requests synchronously');
+  assert.equal(leaveStops, 1, 'logout invalidates saved leave requests synchronously');
   assert.equal(await AsyncStorage.getItem('saved_shift_ids:pharmacist:platform:all:7'), null);
   assert.equal(await SecureStore.getItemAsync('ct.offline.safe.v1.7.0.header'), null);
   assert.equal(await SecureStore.getItemAsync('ct.offline.safe.v1.7.0.0'), null);
@@ -395,6 +404,9 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   await Promise.all([mobile.expireAuthSession(), mobile.expireAuthSession()]);
   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.9'), null);
   assert.equal(messages, 1);
+  assert.deepEqual(calendarStops, [7, 9]);
+  assert.equal(profileQrStops, 2, 'session expiry invalidates saved QR requests');
+  assert.equal(leaveStops, 2, 'session expiry invalidates saved leave requests');
 
   mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
   const refresh = mobile.refreshAccessToken('https://example.test');

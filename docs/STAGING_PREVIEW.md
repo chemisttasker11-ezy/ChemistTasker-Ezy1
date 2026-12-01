@@ -66,6 +66,69 @@ STAGING_PUBLIC_URL=https://staging.chemisttasker.com.au
 STAGING_ALLOWED_HOSTS=staging.chemisttasker.com.au
 ```
 
+## Private attachments and optional location attendance
+
+The deployment's four `--env-file` arguments supply values for the explicit
+Compose environment mapping. A key in an ignored env file does not reach a
+container unless that mapping includes it. Keep each key in one file:
+
+| File | Settings | Unconfigured behavior |
+| --- | --- | --- |
+| `staging.integrations.env` | `CHAT_CLAMD_HOST`, `CHAT_CLAMD_PORT`, `CHAT_CLAMD_UNIX_SOCKET` | No scanner endpoint; attachment uploads fail closed. The existing port default is `3310`. |
+| `staging.integrations.env` | `CHAT_PRIVATE_AZURE_CONTAINER` | Empty by default. When Azure storage is selected, private attachments require a separate container with anonymous access disabled. |
+| `staging.runtime.env` | `CHAT_SCAN_TIMEOUT_SECONDS` | The existing scanner deadline defaults to `20` seconds. |
+| `staging.runtime.env` | `ATTENDANCE_LOCATION_ENABLED` | Defaults to `False`. |
+| `staging.runtime.env` | `ATTENDANCE_LOCATION_RADIUS_M`, `ATTENDANCE_LOCATION_MAX_ACCURACY_M`, `ATTENDANCE_LOCATION_MAX_AGE_SECONDS`, `ATTENDANCE_LOCATION_CHALLENGE_MAX_AGE_SECONDS` | Omitted until explicitly selected; no operational numeric values are supplied by this deployment. |
+
+Omit unconfigured GPS numeric keys entirely. Empty assignments such as
+`ATTENDANCE_LOCATION_RADIUS_M=` do not configure a numeric limit: the pinned
+settings parser also treats these as `None`. The Compose mapping deliberately
+leaves unresolved numeric keys unset so the application keeps its defaults.
+Malformed nonempty numeric values fail settings parsing. Enabling location
+attendance without all four finite positive limits still fails closed through
+the existing attendance policy. Actual use also needs valid pharmacy
+coordinates and a current eligible booking; configuring these values does not
+establish device or location acceptance.
+
+Use a trusted private-network ClamAV endpoint reachable from the application
+container. The scanner protocol is unauthenticated and must not be exposed
+publicly. A Unix socket path is passed through when configured, but this
+composition does not mount a host socket; that transport requires its own
+reviewed private mount. Preserve the scanner limits, signature-update and
+negative-case acceptance requirements in
+[Chat attachment operations](qa/grill-me-20261121/orchestra/CHAT_ATTACHMENT_OPERATIONS.md).
+
+For filesystem storage, Compose fixes `CHAT_PRIVATE_MEDIA_ROOT` to
+`/app/private_chat_files`. The `staging_private_chat_data` named volume is shared
+only by `web` and `celery_worker`, which owns deferred attachment deletion.
+The image creates that directory with mode `0700` and `appuser` ownership before
+switching to its non-root user. The gateway, frontend, migration runner and
+scheduler do not mount it. It is separate from `/app/media` and has no public
+Nginx route. A private Azure container uses the existing Azure credentials;
+the application rejects a missing, public or shared public-media container.
+
+Before adopting the volume on an existing filesystem deployment, inventory and
+preserve any private objects in the current container's writable layer. A new
+empty volume does not migrate those objects; replacing that container first
+can make them unavailable. Reconcile the private object inventory with the
+database and preserve ownership before the separately approved release.
+Normal container recreation retains the named volume, but PostgreSQL dumps
+do not back up file bytes. Private-volume or Azure backup and restore evidence
+must cover those bytes separately. Run attachment inventory/reconciliation
+commands against the `web` service so they see the private volume; review
+their dry-run output before any apply operation.
+
+The focused configuration check uses synthetic env files and the actual Compose
+parser without starting containers or contacting providers:
+
+```bash
+python scripts/test_staging_runtime_configuration.py
+```
+
+It verifies configuration propagation and Django settings parsing. Deployed
+scanner connectivity, private storage permissions and persistence across
+container replacement remain runtime acceptance checks.
+
 ## Release prerequisites and SSH safety
 
 Before the first backend deploy, follow [Redis role maintenance](ops/REDIS_ROLE_ISOLATION.md).

@@ -35,13 +35,16 @@ class PostingFeePreviewTests(TestCase):
         self.checkout.assert_not_called(); self.invoice_account_read.assert_not_called()
         self.assertIn('no-store', result['Cache-Control'])
 
-    def test_existing_subscriber_price_is_disclosed_per_offer_without_assumed_bulk_discount(self):
+    def test_approved_subscriber_half_schedule_is_disclosed_per_worker_days(self):
         OwnerSubscription.objects.create(owner=self.owner, status='active', stripe_subscription_id='sub_posting_quote')
         result = self.preview()
-        self.assertEqual(result.data['price_basis'], 'per_accepted_offer')
-        self.assertEqual(result.data['amount_cents'], 1500)
-        self.assertIn('subscriber', result.data['lines'][0])
-        self.assertIn('one offer may cover', result.data['lines'][1])
+        # Owner approval 2026-12-01 replaces the previously deferred per-offer
+        # subscriber basis with exactly half the standard unique-day schedule.
+        self.assertEqual(result.data['price_basis'], 'per_worker_days')
+        self.assertEqual(result.data['amount_cents'], 2500)
+        self.assertIn('AUD $25.00', result.data['lines'][0])
+        self.assertIn('50%', result.data['lines'][2])
+        self.assertIn('Split offers', result.data['lines'][3])
 
     def test_fixed_job_fees_reuse_current_prices_without_changing_payment_timing(self):
         for employment_type in ('FULL_TIME', 'PART_TIME', 'CASUAL'):

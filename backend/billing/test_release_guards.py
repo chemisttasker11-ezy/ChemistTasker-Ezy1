@@ -149,7 +149,7 @@ class PenaltyReleaseContracts(TestCase):
             "billing.stripe_support.stripe.checkout.Session.create",
         ) as create:
             response=client_for(self.owner).post(self.url,{},format="json")
-        self.assertEqual(response.status_code,503,response.data)
+        self.assertEqual(response.status_code,409,response.data)
         create.assert_not_called()
         self.assertFalse(ShiftPayment.objects.exists())
 
@@ -161,6 +161,6 @@ class PenaltyReleaseContracts(TestCase):
             "billing.stripe_support.stripe.checkout.Session.create"
         ) as create:
             response = client_for(self.owner).post(self.url, {}, format="json")
-        self.assertEqual(response.status_code, 503, response.data)
+        self.assertEqual(response.status_code, 409, response.data)
         create.assert_not_called()
         self.assertFalse(ShiftPayment.objects.exists())

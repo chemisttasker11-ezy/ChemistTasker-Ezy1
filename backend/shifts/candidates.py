@@ -273,6 +273,11 @@ def member_status(*, shift, requested_visibility, slot_id, slot_date, request):
             )
         else:
             memberships_qs = Membership.objects.none()
+    elif requested_visibility == 'REGION':
+        from organizations.regional_escalation import region_pharmacy_ids
+        memberships_qs = memberships_qs.filter(pharmacy_id__in=region_pharmacy_ids(shift),
+            status=Membership.Status.ACCEPTED, employment_type__in=['FULL_TIME', 'PART_TIME', 'CASUAL'],
+            user__is_active=True, user__deleted_at__isnull=True).exclude(user__role='EXPLORER')
     elif requested_visibility == 'ORG_CHAIN':
         if shift.pharmacy.organization_id:
             memberships_qs = memberships_qs.filter(
@@ -284,8 +289,13 @@ def member_status(*, shift, requested_visibility, slot_id, slot_date, request):
         memberships_qs = Membership.objects.none()
 
     data = []
+    regional_users = set()
     for membership in memberships_qs.distinct():
         user = membership.user
+        if requested_visibility == 'REGION':
+            if user.pk in regional_users:
+                continue
+            regional_users.add(user.pk)
         member_interaction_status = 'no_response'
 
         display_name = membership.invited_name if membership.invited_name else user.get_full_name()

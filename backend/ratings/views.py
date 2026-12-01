@@ -216,6 +216,9 @@ class RatingViewSet(viewsets.GenericViewSet):
             would_work_again_yes=Count('id', filter=Q(would_work_again=True)),
             would_work_again_no=Count('id', filter=Q(would_work_again=False)),
         ))
+        if target_type == 'worker':
+            from ratings.reliability import public_reliability_summary
+            summary['reliability'] = public_reliability_summary(target_id)
         ordered = rows.select_related('rater_user', 'ratee_user', 'ratee_pharmacy').order_by('-updated_at', '-pk')
         page = self.paginate_queryset(ordered)
         if page is not None:
@@ -263,6 +266,8 @@ class RatingViewSet(viewsets.GenericViewSet):
         if not ttype or not tid:
             return Response({"detail": "Provide target_type and target_id."}, status=400)
 
+        tid = serializers.IntegerField(min_value=1).run_validation(tid)
+
         if ttype == "worker":
             qs = Rating.objects.filter(direction=Rating.Direction.OWNER_TO_WORKER, ratee_user_id=tid)
         elif ttype == "pharmacy":
@@ -280,6 +285,9 @@ class RatingViewSet(viewsets.GenericViewSet):
             "count": int(agg["count"] or 0),
             **repeats,
         }
+        if ttype == 'worker':
+            from ratings.reliability import public_reliability_summary
+            data['reliability'] = public_reliability_summary(tid)
         return Response(RatingSummarySerializer(data).data)
 
     # ---------- my rating ----------

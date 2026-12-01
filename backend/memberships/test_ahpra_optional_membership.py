@@ -84,6 +84,8 @@ class AhpraOptionalMembershipTests(MembershipFixture):
         profile.refresh_from_db()
         self.assertFalse(profile.verified)
         _, other_pharmacy = make_owner_with_pharmacy('Another pharmacy')  # reached as an outside worker (BL-01)
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(other_pharmacy)
         public = self.internal_shift(visibility='PLATFORM')
         public.pharmacy = other_pharmacy
         public.save(update_fields=['pharmacy'])

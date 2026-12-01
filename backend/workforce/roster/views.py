@@ -422,6 +422,7 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
         return Response(payload)
 
     @action(detail=False, methods=['post'], url_path='create-open-shift')
+    @transaction.atomic
     def create_open_shift(self, request):
         """
         Allows an owner/admin to create an unassigned community shift for others to claim.
@@ -482,12 +483,25 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
             else:
                 start_visibility = 'LOCUM_CASUAL'
 
+        from organizations.publication_scope import current_publication_pharmacy
+        from organizations.proprietor_publication import require_public_pharmacist_verification
+        from users.authority_lock import lock_authority_users, current_authority_actor
+        pharmacy = current_publication_pharmacy(pharmacy)
+        requesting_user = current_authority_actor(lock_authority_users([requesting_user.pk]), requesting_user)
+        if not managed_pharmacies_for(requesting_user).filter(pk=pharmacy.pk).exists():
+            return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
+        validate_visibility(pharmacy, start_visibility, self.serializer_class.build_allowed_tiers(pharmacy))
+        require_public_pharmacist_verification(pharmacy, role_needed, start_visibility)
+        from organizations.regional_escalation import validate_region_selection
+        region_data = {'visibility': start_visibility, 'escalation_region': request.data.get('escalation_region', '')}
+        validate_region_selection(pharmacy, region_data)
         new_shift = Shift.objects.create(
             pharmacy=pharmacy,
             role_needed=role_needed,
             # Open shifts should be treated as locum/casual so they don't require pay bands
             employment_type='LOCUM',
             visibility=start_visibility,
+            escalation_region=region_data.get('escalation_region', ''),
             single_user_only=True,
             created_by=requesting_user,
             description=description,
@@ -560,7 +574,7 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
                              'cover_vacancy': serialize_vacancy(vacancy)}, status=status.HTTP_200_OK)
         if shift.roster_cover_vacancies.exists():
             from shifts.escalation import escalate_shift
-            visibility = escalate_shift(shift, allowed_tiers=allowed_tiers, target_visibility=next_visibility)
+            visibility = escalate_shift(shift, allowed_tiers=allowed_tiers, target_visibility=next_visibility, actor=request.user)
             return Response({'detail': f'Shift escalated to {visibility}.'}, status=status.HTTP_200_OK)
         if next_visibility == PUBLIC_LEVEL:
             enforce_public_shift_daily_limit(shift.pharmacy)
@@ -568,7 +582,17 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
         try:
             with transaction.atomic():
                 # An initially empty shift must still be empty under the booking lock.
-                Shift.objects.select_for_update(of=("self",)).get(pk=shift.pk)
+                shift = Shift.objects.select_for_update(of=("self",)).get(pk=shift.pk)
+                from organizations.publication_scope import current_publication_pharmacy
+                from shifts.booking import lock_booking_participants, require_current_booking_manager
+                shift.pharmacy = current_publication_pharmacy(shift.pharmacy)
+                lock_booking_participants(shift, [request.user.pk])
+                require_current_booking_manager(shift, request.user)
+                allowed_tiers = self.serializer_class.build_allowed_tiers(shift.pharmacy)
+                validate_visibility(shift.pharmacy, next_visibility, allowed_tiers)
+                target_index = allowed_tiers.index(next_visibility)
+                if target_index <= resolve_current_index(shift, allowed_tiers):
+                    raise DjangoValidationError('The audience changed. Refresh before escalating.')
                 list(ShiftSlot.objects.select_for_update(of=("self",)).filter(shift=shift).order_by("pk"))
                 removed = list(shift.slot_assignments.select_related('user', 'slot', 'shift__pharmacy'))
                 if removed:

@@ -7,6 +7,7 @@ implementation moves to its owning app. Known defects are pinned as they are (``
 by a dedicated behaviour-fix commit.
 """
 import inspect
+from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 from types import SimpleNamespace
@@ -92,7 +93,15 @@ def impl(task_name, name):
 
 
 def patch_impl(task_name, **names):
-    """Patch module-level names in the module that defines the task implementation."""
+    """Patch the task implementation's collaborators with the supplied fixture.
+
+    Pure provider/log fixtures have no database row. Their existing fetch stub
+    also supplies the new row-lock boundary; real PostgreSQL tests exercise its
+    account-state and contention guarantees in onboarding.test_account_erasure_fences.
+    """
+    if 'fetch_instance_with_retries' in names and 'locked_verification_profile' not in names:
+        fetch = names['fetch_instance_with_retries']
+        names['locked_verification_profile'] = lambda model, pk: nullcontext(fetch(model, pk))
     return mock.patch.dict(task(task_name).run.__globals__, names)
 
 
@@ -199,6 +208,11 @@ class TaskIdentityContractTests(SimpleTestCase):
             "optional-availability-review-reminders": ("talent.tasks.send_due_availability_reviews", {"queue": "notifications"}),
             "completed-shift-manager-reviews": ("ratings.tasks.send_due_completion_reviews", {"queue": "notifications"}),
             "unfilled-shift-reminders-every-five-minutes": ("shifts.tasks.send_due_unfilled_reminders", {"queue": "notifications"}),
+            "cancellation-support-deadlines-every-five-minutes": ("shifts.tasks.send_due_cancellation_support_reminders", {"queue": "notifications"}),
+            "retry-booking-cancellation-refunds": ("billing.tasks.retry_booking_cancellation_refunds", {}),
+            "settle-booking-cancellation-reposts": ("billing.tasks.settle_booking_cancellation_reposts", {}),
+            "recover-paid-posting-purchases": ("billing.tasks.recover_paid_posting_purchases", {}),
+            "completed-standalone-leave-service": ("workforce.tasks.post_due_standalone_leave_accruals", {}),
             "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
@@ -227,6 +241,10 @@ class TaskIdentityContractTests(SimpleTestCase):
         self.assertIn("workforce.tasks.send_due_employment_expiry_reminders", celery_app().tasks)
         self.assertIn("workforce.tasks.send_award_update_notices", celery_app().tasks)
         self.assertEqual(beat['award-source-update-notices-hourly']['schedule'], 3600.0)
+        self.assertEqual(beat['recover-paid-posting-purchases']['schedule'], 300.0)
+        self.assertIn('billing.tasks.recover_paid_posting_purchases', celery_app().tasks)
+        self.assertEqual(beat['completed-standalone-leave-service']['schedule'], 3600.0)
+        self.assertIn('workforce.tasks.post_due_standalone_leave_accruals', celery_app().tasks)
         self.assertIn("talent.tasks.send_due_talent_reminders", celery_app().tasks)
         self.assertEqual(beat["retry-recorded-gov-id-deletions"]["schedule"], crontab(minute="*/15"))
         self.assertIn("onboarding.tasks.retry_gov_id_deletions", celery_app().tasks)
@@ -423,6 +441,8 @@ class ReminderMarkerContractTests(SimpleTestCase):
             save=mock.Mock(),
         )
         with mock.patch.object(emails, "async_task") as sent, \
+                mock.patch("django.db.transaction.on_commit", side_effect=lambda callback: callback()), \
+                mock.patch("onboarding.referee_requests.issue_request", return_value=SimpleNamespace(pk="11111111-1111-4111-8111-111111111111")), \
                 mock.patch("onboarding.verification.reminders.schedule_referee_reminder",
                            side_effect=ConnectionError("broker down")), \
                 self.assertLogs("onboarding.emails", level="ERROR") as logs:
@@ -499,6 +519,7 @@ class FinalEvaluationContractTests(SimpleTestCase):
         with mock.patch("django.apps.apps", fake_apps), \
                 patch_impl(
                     self.TASK,
+                    profile_accepts_verification=lambda profile: True,  # this fixture represents a current account
                     _marker_get=lambda key: marker,
                     _marker_set=lambda key, timeout, **kw: calls.set.append((key, timeout)),
                     _marker_delete=lambda key: calls.delete.append(key),
@@ -953,10 +974,10 @@ class VerificationConfigurationTests(SimpleTestCase):
         with self.assertRaises(ImproperlyConfigured):
             ahpra_lookup("PHA0001234567", "/tmp/unused.html")
 
-    @override_settings(SCRAPINGBEE_API_KEY="")
+    @override_settings(AHPRA_SOURCE="scrapingbee", SCRAPINGBEE_API_KEY="")
     def test_missing_scrapingbee_key_keeps_the_sanitized_note(self):
         name = "client_profile.tasks.verify_ahpra_task"
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         with patch_impl(
             name,
             fetch_instance_with_retries=lambda model, pk: target,
@@ -964,6 +985,7 @@ class VerificationConfigurationTests(SimpleTestCase):
         ), self.assertLogs(task(name).run.__module__, level="ERROR") as logs:
             task(name).run("PharmacistOnboarding", 1, "1234567", "Ann", "Lee", "ann@example.com")
             update = task(name).run.__globals__["_update_ahpra_fields"]
+        update.assert_called_once()
         self.assertEqual(update.call_args.args[3], "AHPRA lookup failed. Please try again later.")
         self.assertIn("error_type=ImproperlyConfigured", " ".join(logs.output))
 
@@ -979,10 +1001,11 @@ class VerificationArtifactTests(TestCase):
         '</div></div></div>'
     )
 
+    @override_settings(AHPRA_SOURCE="scrapingbee")
     def run_ahpra(self, lookup):
         import os
 
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         update = mock.Mock()
         seen = []
 
@@ -1234,28 +1257,37 @@ class VerificationLogPrivacyTests(SimpleTestCase):
         self.assert_clean(logs)
         self.assertEqual(target.certificate_verification_note, "Could not obtain the uploaded file for OCR.")
 
+    @override_settings(AHPRA_SOURCE="scrapingbee")
     def test_ahpra_verification_logs_hold_no_names_or_numbers(self):
         name = "client_profile.tasks.verify_ahpra_task"
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         parsed = {"practitioner_name": "Someone Else", "registration_type": "General",
                   "registration_status": "Registered", "expiry_date": "30/11/2099"}
+        lookup = mock.Mock(side_effect=lambda number, path, api_key=None: path)
+        parse = mock.Mock(return_value=parsed)
+        update = mock.Mock()
         with patch_impl(
             name,
             fetch_instance_with_retries=lambda model, pk: target,
-            ahpra_lookup=lambda number, path, api_key=None: path,
-            parse_ahpra_html=lambda path: parsed,
-            _update_ahpra_fields=mock.Mock(),
+            ahpra_lookup=lookup,
+            parse_ahpra_html=parse,
+            _update_ahpra_fields=update,
         ), self.assertLogs("onboarding", level="DEBUG") as logs:
             task(name).run("PharmacistOnboarding", 5, "1234567", "Ann", "Lee", "a@x.test")
+        lookup.assert_called_once()
+        parse.assert_called_once_with(lookup.call_args.args[1])
+        update.assert_called_once()
         self.assert_clean(logs)
 
     def test_ahpra_result_save_does_not_log_the_note(self):
-        update = impl("client_profile.tasks.verify_ahpra_task", "_update_ahpra_fields")
+        # This assertion covers log content only. The transaction and fresh
+        # account guard have independent real PostgreSQL regression tests.
+        update = inspect.unwrap(impl("client_profile.tasks.verify_ahpra_task", "_update_ahpra_fields"))
         target = SimpleNamespace(save=mock.Mock())
         model = mock.Mock()
+        model.objects.select_for_update.return_value.get.return_value = target
         with mock.patch.dict(update.__globals__, {
             "apps": SimpleNamespace(get_model=lambda label, name: model),
-            "fetch_instance_with_retries": lambda m, pk: target,
         }), self.assertLogs("onboarding", level="DEBUG") as logs:
             update("PharmacistOnboarding", 5, False, "AHPRA name mismatch: 'Ann Lee' vs 'Someone Else'")
         self.assert_clean(logs)

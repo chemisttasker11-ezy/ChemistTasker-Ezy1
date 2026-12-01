@@ -49,7 +49,8 @@ def validate_marketplace_review(pharmacy, data):
         "pharmacy approval number": (data.get("marketplace_approval_number") or "").strip(),
         "business phone": (data.get("marketplace_business_phone") or "").strip(),
         "business email": data.get("email", pharmacy.email),
-        "pharmacy address": pharmacy.street_address and pharmacy.suburb and pharmacy.state and pharmacy.postcode,
+        "pharmacy address": all(data.get(field, getattr(pharmacy, field))
+                                for field in ("street_address", "suburb", "state", "postcode")),
     }
     missing = [label for label, found in required.items() if not found]
     if missing:

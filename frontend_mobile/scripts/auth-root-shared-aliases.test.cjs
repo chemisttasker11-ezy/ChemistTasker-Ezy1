@@ -13,6 +13,10 @@ try {
 
 const layoutPath = path.resolve(__dirname, '../app/_layout.tsx');
 const layoutSource = fs.readFileSync(layoutPath, 'utf8');
+const realReturnRoutes = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../utils/authReturnRoute.ts'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: realReturnRoutes, URLSearchParams });
 
 function extractAuthGateBundle(overrideCodeModifier) {
   const sf = ts.createSourceFile('app/_layout.tsx', layoutSource, ts.ScriptTarget.Latest, true);
@@ -59,6 +63,7 @@ function runAuthGateInVM(transpiledCode, {
   ahpra = { summary: { state: 'active', frozen: false }, loading: false, refusal: null, clearRefusal: () => {} },
   hasCapability = () => false,
   selectedPharmacyId = null,
+  expiredSession = null,
   sanitize = (url) => (url && typeof url === 'string' && url.startsWith('/') ? url : null),
 } = {}) {
   const routerCalls = [];
@@ -104,7 +109,7 @@ function runAuthGateInVM(transpiledCode, {
     updateSessionReturnRoute: () => {},
     accessDeniedRoute: (page, reason = 'workspace') => ({ pathname: '/access-denied', params: { page, reason } }),
     useSegments: () => route.segments || [],
-    useAuth: () => ({ user, isLoading: false, hasCapability }),
+    useAuth: () => ({ user, isLoading: false, hasCapability, expiredSession }),
     useWorkspace: () => ({ selectedPharmacyId }),
     useAhpra: () => ahpra,
     useEffect: (fn) => { registeredEffect = fn; },
@@ -114,6 +119,7 @@ function runAuthGateInVM(transpiledCode, {
     ownerSetupPaths: { dashboard: '/owner/dashboard' },
     getOwnerSetupStatus: async () => ({ nextPath: null, isComplete: true }),
     sanitizeReturnTo: sanitize,
+    refereeEntry: realReturnRoutes.refereeEntry,
     evaluateRouteDecision: () => ({ type: 'allow' }),
     isPublicShiftRoute: () => false,
     getAssignmentPharmacyId: () => null,
@@ -315,5 +321,78 @@ test('frozen workers can read their own alert inbox but cannot reopen work or an
       assert.deepEqual(result.routerCalls, [], path);
       assert.equal(runner.tree, null, 'own inbox remains mounted');
     } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], path);
+  }
+});
+
+test('actual root gate allows calendar and cancellation maintenance without granting new-work authority', async () => {
+  const code = extractAuthGateBundle();
+  for (const role of ['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'PHARMACY_MANAGER', 'ORG_ADMIN', 'EXPLORER']) {
+    for (const pathname of ['/personal-calendar', '/booking-cancellations', '/booking-cancellations/826ec7d7-c83f-4d48-a048-ac820087e226', '/booking-cancellations/referral']) {
+      const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') },
+        user: { role, is_mobile_verified: true }, hasCapability: () => false });
+      const result = await runner.flush();
+      assert.deepEqual(result.routerCalls, [], `${role}: ${pathname}`);
+    }
+  }
+  for (const pathname of ['/personal-calendar', '/booking-cancellations', '/booking-cancellations/referral', '/pharmacist/shifts', '/manager/roster']) {
+    const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') },
+      user: { role: 'PHARMACIST', is_mobile_verified: true },
+      ahpra: { summary: { state: 'suspended', frozen: true }, loading: false, refusal: null, clearRefusal() {} } });
+    const result = await runner.flush();
+    if (pathname === '/personal-calendar' || pathname === '/booking-cancellations') {
+      assert.deepEqual(result.routerCalls, [], pathname); assert.equal(runner.tree, null);
+    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], pathname);
+  }
+});
+
+test('personal calendar is reachable through the real role gate, including permission withdrawal for frozen accounts', async () => {
+  const code = extractAuthGateBundle();
+  for (const role of ['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'PHARMACY_MANAGER', 'ORG_ADMIN']) {
+    for (const frozen of [false, true]) {
+      const runner = runAuthGateInVM(code, {
+        route: { pathname: '/personal-calendar', segments: ['personal-calendar'] },
+        user: { role, is_mobile_verified: true },
+        ahpra: { summary: { state: frozen ? 'suspended' : 'active', frozen }, loading: false, refusal: null, clearRefusal() {} },
+      });
+      assert.deepEqual((await runner.flush()).routerCalls, [], `${role}: frozen=${frozen}`);
+      assert.equal(runner.tree, null);
+    }
+  }
+});
+
+test('real root gate permits signed email references anonymously, including an expired prior app session', async () => {
+  const token = 'referee-v2:826ec7d7-c83f-4d48-a048-ac820087e226:1vTest:synthetic_signature';
+  for (const prefix of ['referee/questionnaire', 'onboarding/referee-reject']) {
+    for (const expiredSession of [null, { returnTo: '/my-roster' }]) {
+      const pathname = `/${prefix}/${encodeURIComponent(token)}`;
+      const runner = runAuthGateInVM(extractAuthGateBundle(), { user: null, expiredSession,
+        route: { pathname, segments: [...prefix.split('/'), '[token]'], params: { token } },
+        sanitize: realReturnRoutes.sanitizeReturnTo });
+      assert.deepEqual((await runner.flush()).routerCalls, []); assert.equal(runner.tree, null);
+    }
+  }
+});
+
+test('real root gate preserves account-request return and allows recipients without unrelated work permissions', async () => {
+  const token = '826ec7d7-c83f-4d48-a048-ac820087e226', pathname = `/referee/questionnaire/${token}`;
+  const route = { pathname, segments: ['referee', 'questionnaire', '[token]'], params: { token } };
+  const guest = runAuthGateInVM(extractAuthGateBundle(), { user: null, route, sanitize: realReturnRoutes.sanitizeReturnTo });
+  assert.deepEqual((await guest.flush()).routerCalls, [{ action: 'replace', target: { pathname: '/login', params: { returnTo: pathname } } }]);
+  for (const role of ['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'ORG_ADMIN', 'PHARMACY_MANAGER']) {
+    for (const loading of [false, true]) {
+      const runner = runAuthGateInVM(extractAuthGateBundle(), { route,
+        user: { id: 29, role, is_mobile_verified: false },
+        ahpra: { summary: { state: 'suspended', frozen: true }, loading, refusal: null, clearRefusal() {} } });
+      assert.deepEqual((await runner.flush()).routerCalls, [], `${role}, loading=${loading}`); assert.equal(runner.tree, null);
+    }
+  }
+});
+
+test('referee exception does not open unrelated or escaped onboarding routes', async () => {
+  for (const pathname of ['/referee/admin/29', '/onboarding/admin/29', '/referee/questionnaire/bad%2fprivate']) {
+    const runner = runAuthGateInVM(extractAuthGateBundle(), {
+      route: { pathname, segments: pathname.slice(1).split('/'), params: {} },
+      user: { id: 29, role: 'PHARMACIST', is_mobile_verified: false } });
+    assert.equal((await runner.flush()).routerCalls[0]?.target, '/mobile-verify');
   }
 });

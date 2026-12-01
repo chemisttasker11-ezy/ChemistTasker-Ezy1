@@ -8,10 +8,11 @@ export const PRIMARY_TEXT = '#312E81';
 
 export type StepKey = 'details' | 'skills' | 'visibility' | 'timetable' | 'payrate' | 'review';
 export type RateType = 'FLEXIBLE' | 'FIXED' | 'PHARMACIST_PROVIDED';
-export type VisibilityTier = 'FULL_PART_TIME' | 'LOCUM_CASUAL' | 'OWNER_CHAIN' | 'ORG_CHAIN' | 'PLATFORM';
+export type VisibilityTier = 'FULL_PART_TIME' | 'LOCUM_CASUAL' | 'OWNER_CHAIN' | 'REGION' | 'ORG_CHAIN' | 'PLATFORM';
 export type VisibilityDates = {
     locum_casual?: string;
     owner_chain?: string;
+    region?: string;
     org_chain?: string;
     platform?: string;
 };
@@ -20,6 +21,7 @@ export const VISIBILITY_LABELS: Record<VisibilityTier, string> = {
     FULL_PART_TIME: 'Pharmacy Members',
     LOCUM_CASUAL: 'Favourite Staff',
     OWNER_CHAIN: 'Owner Chain',
+    REGION: 'Organization Region',
     ORG_CHAIN: 'Organization',
     PLATFORM: 'Platform (Public)',
 };
@@ -46,6 +48,7 @@ export const VISIBILITY_META: Record<
         tint: '#FFF7ED',
         border: '#FED7AA',
     },
+    REGION: { eyebrow: 'Regional team', description: 'Share with staff in the selected current organization region.', tint: '#F0FDFA', border: '#99F6E4' },
     ORG_CHAIN: {
         eyebrow: 'Organization reach',
         description: 'Escalate to the wider organization to improve fill speed.',

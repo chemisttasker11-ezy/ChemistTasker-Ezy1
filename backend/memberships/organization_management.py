@@ -26,9 +26,11 @@ from memberships.serializers import (
 )
 from notifications.models import Notification
 from organizations.access import pharmacies_user_admins
+from organizations.identity_reads import lock_admin_foundations
 from organizations.models import Pharmacy, PharmacyAdmin
 from users.models import OrganizationMembership, User
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
+from users.authority_lock import lock_authority_users, current_authority_actor
 
 
 def pending_admin_invitations(self, request):
@@ -56,6 +58,7 @@ def pending_admin_invitations(self, request):
 
 def accept_admin_invitation(self, request, pk=None):
     with transaction.atomic():
+        request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
         assignment = get_object_or_404(
             PharmacyAdmin.objects.select_for_update(of=('self',)),
             pk=pk, user=request.user, is_active=False,
@@ -84,6 +87,7 @@ def accept_admin_invitation(self, request, pk=None):
 
 def reject_admin_invitation(self, request, pk=None):
     with transaction.atomic():
+        request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
         assignment = get_object_or_404(
             PharmacyAdmin.objects.select_for_update(of=('self',)),
             pk=pk, user=request.user, is_active=False,
@@ -200,6 +204,25 @@ def create_admin(self, request, *args, async_task, **kwargs):
 
     user_created = False
     with transaction.atomic():
+        # A new membership/admin reference takes a Pharmacy FK lock at commit.
+        # Take the same parent frontier as foundation support before Users so
+        # concurrent ownership edits cannot reverse that wait order.
+        lock_admin_foundations([], [pharmacy.pk])
+        current_pharmacy = Pharmacy.objects.select_related('owner__user').get(pk=pharmacy.pk)
+        if (current_pharmacy.owner_id, current_pharmacy.organization_id) != (pharmacy.owner_id, pharmacy.organization_id):
+            return Response({'detail': 'The pharmacy ownership changed. Reload before inviting an administrator.'},
+                            status=status.HTTP_409_CONFLICT)
+        pharmacy = current_pharmacy
+        locked = lock_authority_users([request.user.pk, user.pk if user else None])
+        request.user = current_authority_actor(locked, request.user)
+        if user:
+            user = locked[user.pk]
+            validate_admin_user_for_api(user)
+            if PharmacyAdmin.objects.filter(user=user, pharmacy=pharmacy, is_active=True).exists():
+                return Response({'detail': 'This user already has active admin access.'}, status=status.HTTP_409_CONFLICT)
+        pharmacy = Pharmacy.objects.select_related('owner__user').get(pk=pharmacy.pk)
+        if not self._can_manage_admins(request.user, pharmacy):
+            return Response({'detail': 'Not allowed to manage admins for this pharmacy.'}, status=status.HTTP_403_FORBIDDEN)
         if not user:
             user = User.objects.create_user(
                 email=email,
@@ -303,10 +326,49 @@ def create_admin(self, request, *args, async_task, **kwargs):
     return Response(serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
-def revoke_admin(self, request, *args, **kwargs):
-    assignment: PharmacyAdmin = self.get_object()
-    if not assignment.can_be_removed_by(request.user):
-        return Response({"detail": "Not allowed to remove this admin."}, status=status.HTTP_403_FORBIDDEN)
+def validate_admin_membership(assignment):
+    """Re-read the linked membership under the caller's User/grant transaction."""
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Administrator validation must share its caller's transaction.")
+    if not assignment.membership_id:
+        return
+    member = Membership.objects.select_for_update().filter(pk=assignment.membership_id).first()
+    if (member is None or member.user_id != assignment.user_id
+            or member.pharmacy_id != assignment.pharmacy_id):
+        raise DjangoValidationError({"membership": "The membership must belong to this account and pharmacy."})
+    if assignment.is_active and (member.status != Membership.Status.ACCEPTED or not member.is_active):
+        raise DjangoValidationError({"membership": "Pending or inactive membership cannot authorize active access."})
+
+
+def validate_foundation_owner_change(current, proposed):
+    """Do not manufacture a membership/grant transfer from a foundation form.
+
+    The caller holds Organization/Shift/Pharmacy and affected Users. Existing
+    consent and OWNER access must be resolved by their own lifecycle first.
+    """
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Ownership validation requires the foundation transaction.")
+    if current.owner_id == proposed.owner_id:
+        return
+    # A historical OWNER grant may already disagree with the recorded owner.
+    # Refuse it too, without taking an out-of-order unrelated User/grant lock.
+    if PharmacyAdmin.objects.filter(pharmacy=current, admin_level=PharmacyAdmin.AdminLevel.OWNER, is_active=True).exists():
+        raise DjangoValidationError("Resolve the existing OWNER administration grant through the ownership support process before changing this pharmacy's owner.")
+    if proposed.owner_id:
+        memberships = Membership.objects.select_for_update().filter(
+            pharmacy=current, user_id=proposed.owner.user_id).order_by("pk")
+        if any(row.status != Membership.Status.ACCEPTED or not row.is_active for row in memberships):
+            raise DjangoValidationError("Resolve the proposed owner's pending or inactive membership before changing ownership. This form does not accept or reactivate invitations.")
+
+
+def deactivate_admin_assignment(assignment):
+    """Canonical grant release after caller authorization and User/grant locks.
+
+    The API and platform-support adapter share this transition. It does not
+    authorize its caller, remove accepted membership or cancel confirmed work.
+    """
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError("Administrator revocation must share its caller's transaction.")
     # Conditional update: a concurrent accept must not be overwritten to REJECTED.
     now = timezone.now()
     Membership.objects.filter(pk=assignment.membership_id, status=Membership.Status.PENDING).update(
@@ -319,6 +381,20 @@ def revoke_admin(self, request, *args, **kwargs):
     assignment.is_active = False
     assignment.membership = None
     assignment.save(update_fields=["is_active", "membership", "updated_at"])
+    return assignment
+
+
+@transaction.atomic
+def revoke_admin(self, request, *args, **kwargs):
+    assignment: PharmacyAdmin = self.get_object()
+    request.user = current_authority_actor(lock_authority_users([request.user.pk, assignment.user_id]), request.user)
+    # The actor's scope may have changed while the target's committed send was
+    # finishing. Re-read authorization before locking and changing the grant.
+    assignment = self.get_object()
+    assignment = PharmacyAdmin.objects.select_for_update(of=('self',)).select_related('pharmacy__owner').get(pk=assignment.pk)
+    if not assignment.can_be_removed_by(request.user):
+        return Response({"detail": "Not allowed to remove this admin."}, status=status.HTTP_403_FORBIDDEN)
+    deactivate_admin_assignment(assignment)
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -341,6 +417,7 @@ def chain_add_user(self, request, pk=None):
     )
 
 
+@transaction.atomic
 def chain_remove_user(self, request, pk=None):
     chain = self.get_object()
     membership = Membership.objects.filter(
@@ -349,6 +426,8 @@ def chain_remove_user(self, request, pk=None):
     ).first()
     if not membership:
         raise NotFound("User not in this chain’s pharmacies.")
+    request.user = current_authority_actor(lock_authority_users([request.user.pk, membership.user_id]), request.user)
+    membership = Membership.objects.select_for_update().get(pk=membership.pk)
     if not user_can_change_membership(request.user, membership):
         self.permission_denied(request, message="Not allowed to modify this membership.")
     membership.remove()

@@ -78,7 +78,7 @@ def generate_birthday_events_for_pharmacy(pharmacy_id: int, target_date: date | 
         if created:
             record_change(event, actor=None, action='generate_birthday', after=snapshot(event))
             created_count += 1
-            logger.info(f"Created birthday event for membership {membership.id} on {birthday_this_year}")
+            logger.info("Created generated calendar event event_id=%s", event.pk)
 
     return created_count
 

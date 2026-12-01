@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { load, jsx, createHookScheduler, deferred } = require('./m4-notification-harness.cjs');
 
 const asyncScope = load('../shared-core/src/utils/asyncScope.ts', {});
+const cancellationLinks = load('../frontend_web/src/features/cancellations/links.ts', {});
 const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join(' ') : text(node?.props?.children || '');
 const impact = (pharmacy = 42, member = 9) => ({ membership_id: member, pharmacy_id: pharmacy, worker_id: 17,
   review_token: `review-${pharmacy}`, confirmed_bookings: [], roster_url: `/dashboard/owner/manage-pharmacies/roster?pharmacy=${pharmacy}`,
@@ -48,6 +49,7 @@ function harness(native) {
       ? { useRouter: () => ({ push: path => pushes.push(path) }) } : { useNavigate: () => path => pushes.push(path) },
     [native ? '@/context/AuthContext' : '../../contexts/AuthContext']: { useAuth: () => ({ user }) },
     './MemberWorkReview': { __esModule: true, default: Review },
+    ...(native ? {} : { '../cancellations/links': cancellationLinks }),
   }).default;
   const Page = () => jsx(Component, { ...props, onClose() {}, onRemoved() { removed += 1; } });
   const click = node => (native ? node.props.onPress : node.props.onClick)();
@@ -60,6 +62,23 @@ function harness(native) {
 
 for (const native of [false, true]) {
   const label = native ? 'Expo' : 'Vite';
+  test(`${label}: confirmed-booking navigation uses the reviewed pharmacy and worker without removing membership`, async () => {
+    const h = harness(native);
+    h.changeScope({ membershipId: 10, pharmacyId: 43 });
+    h.setRead(() => Promise.resolve({ ...impact(43, 10), worker_id: 29,
+      confirmed_bookings: [{ shift_id: 8, date: '2030-01-02' }] }));
+    const nodes = await h.scheduler.settle(h.Page);
+    const button = nodes.find(node => node.type === 'Button' && text(node).startsWith('Review confirmed'));
+    assert.ok(button);
+    assert.equal(button.props.disabled, false);
+    h.click(button);
+    assert.deepEqual(h.pushes, [native
+      ? '/booking-cancellations?pharmacy_id=43&worker_id=29'
+      : '/dashboard/booking-cancellations?pharmacy_id=43&worker_id=29']);
+    assert.equal(h.calls.filter(row => ['DELETE', 'POST'].includes(row.method)).length, 0);
+    assert.equal(h.removed(), 0);
+  });
+
   test(`${label}: actual review and shared DELETE require an explicit current decision and suppress double tap`, async () => {
     const h = harness(native), save = deferred();
     h.setWrite(() => save.promise);

@@ -28,7 +28,7 @@ def prepare_roster_cover(shift, slot, *, visibility, fixed_rate=None):
         rate_type = 'FIXED' if pharmacist else None
         payload = [{'date': slot.date, 'start_time': slot.start_time, 'end_time': slot.end_time,
                     'rate': rate if pharmacist else None}]
-        validate_posted_rates(rate_type, rate, employment_type, payload)
+        validate_posted_rates(rate_type, rate, employment_type, payload, role_needed=shift.role_needed)
         validate_posting_window(shift.pharmacy, payload)
         if visibility == 'PLATFORM' and shift.visibility != 'PLATFORM':
             enforce_public_shift_daily_limit(shift.pharmacy)
@@ -64,6 +64,13 @@ def publish_prepared_roster_cover(shift, slot):
     """
     if shift.is_roster_container or slot.unpublished_at:
         return
+    from organizations.publication_scope import current_publication_pharmacy
+    shift.pharmacy = current_publication_pharmacy(shift.pharmacy)
+    validate_visibility(shift.pharmacy, shift.visibility, allowed_tiers(shift.pharmacy))
+    from organizations.proprietor_publication import require_public_pharmacist_verification
+    require_public_pharmacist_verification(shift.pharmacy, shift.role_needed, shift.visibility)
+    from organizations.regional_escalation import require_current_region
+    require_current_region(shift, shift.visibility)
     posted_at = timezone.now()
     changed = Shift.objects.filter(pk=shift.pk, marketplace_posted_at__isnull=True).update(
         marketplace_posted_at=posted_at,

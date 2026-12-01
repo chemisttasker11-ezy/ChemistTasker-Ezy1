@@ -39,7 +39,7 @@ def can_read_requirements(offer, actor):
     if offer.user_id != actor.pk:
         return False
     return offer.status != ShiftOffer.Status.PENDING or filter_shift_opportunities(
-        Shift.objects.filter(pk=offer.shift_id), actor,
+        Shift.objects.filter(pk=offer.shift_id), actor, preserve_existing=True,
     ).exists()
 
 

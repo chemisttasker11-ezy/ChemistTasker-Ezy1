@@ -32,7 +32,7 @@ const titles: Record<string, string> = {
   'publish-availability': 'Publish availability',
   memberships: 'Memberships',
   learning: 'Learning',
-  interests: 'Interests',
+  interests: 'Talent Board',
   notifications: 'Notifications',
   profile: 'Profile',
   'profile-basic-info': 'Profile',

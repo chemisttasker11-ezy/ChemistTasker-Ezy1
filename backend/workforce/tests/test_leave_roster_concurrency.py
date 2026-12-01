@@ -15,8 +15,9 @@ from client_profile.characterization_support import client_for, make_owner_with_
 from memberships.models import Membership
 from shifts.models import ShiftSlotAssignment
 from workforce.leave_service import decide_leave, record_staffing_decisions
-from workforce.models import WorkforceLeaveRequest
+from workforce.models import WorkforceLeaveRequest, EmploymentEngagement
 from workforce.roster.admission import lock_roster_workers
+from workforce.tests.leave_classification_support import classification_balance_token
 
 
 @skipUnless(connection.vendor == 'postgresql', 'Requires PostgreSQL worker row locks and independent connections.')
@@ -28,12 +29,18 @@ class LeaveRosterAdmissionRaceTests(TransactionTestCase):
         self.worker = make_user('PHARMACIST')
         member = Membership.objects.create(user=self.worker, pharmacy=self.pharmacy, role='PHARMACIST',
             employment_type='FULL_TIME', is_active=True, status=Membership.Status.ACCEPTED)
+        self.member = member
+        EmploymentEngagement.objects.create(membership=member, employment_type='FULL_TIME',
+            effective_from=timezone.now().date() - timedelta(days=1), role='PHARMACIST',
+            pay_basis='ABOVE_AWARD', rate_weekday='50', rate_saturday='60',
+            rate_sunday='70', rate_public_holiday='100', created_by=self.owner, updated_by=self.owner)
         self.day = timezone.localdate() + timedelta(days=10)
         self.leave = WorkforceLeaveRequest.objects.create(user=self.worker, pharmacy=self.pharmacy, membership=member,
             leave_type='ANNUAL', start_at=datetime.combine(self.day, time(9), ZoneInfo('Australia/Brisbane')),
             end_at=datetime.combine(self.day, time(17), ZoneInfo('Australia/Brisbane')))
         self.payload = {'pharmacy_id': self.pharmacy.pk, 'user_id': self.worker.pk, 'role_needed': 'PHARMACIST',
                         'slot_date': str(self.day), 'start_time': '09:00', 'end_time': '17:00'}
+        self.balance_token = classification_balance_token(self, self.leave)
 
     def threaded(self, call, results):
         def run():
@@ -50,7 +57,8 @@ class LeaveRosterAdmissionRaceTests(TransactionTestCase):
 
     def approve(self):
         try:
-            return decide_leave(self.owner, self.leave.pk, 'APPROVED', staffing_decisions=[]).status
+            return decide_leave(self.owner, self.leave.pk, 'APPROVED', staffing_decisions=[],
+                                balance_token=self.balance_token).status
         except ValidationError:
             return 'REFUSED'
 

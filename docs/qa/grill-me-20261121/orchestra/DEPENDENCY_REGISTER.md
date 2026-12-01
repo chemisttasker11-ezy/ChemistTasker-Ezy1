@@ -1,4 +1,35 @@
+> **Current recovery continuation — 1 December 2026:** [RECOVERY_COMPLETION_20261201.md](RECOVERY_COMPLETION_20261201.md) records the recovered implementation, subsequent corrections, exact-source evidence and remaining acceptance. The six owner policies are approved in [OWNER_APPROVED_POLICIES_20261201.md](OWNER_APPROVED_POLICIES_20261201.md). Earlier status and HOLD entries below describe their historical checkpoints.
+
+> **Current Package C checkpoint07 — 30 November 2026:** preceding e4 hosted PostgreSQL cohort passed1,741tests; overall workflows remain4success/3failure/3skipped. Two independently reviewed fixture corrections require fresh hosted validation. Package C and final acceptance remain incomplete. See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and [exact evidence](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json). Earlier entries below remain historical.
+
+> **Current Package C correction checkpoint — checkpoint06, 30 November 2026:** reviewed forward corrections close observed CI defects and current-audience gaps. Hosted execution of this new source remains required; Package C and release acceptance remain incomplete. [Current source, reviews and evidence](PACKAGE_C_CHECKPOINT_06_20261130.md) supersedes older current-status labels while preserving their history.
+
+> **Current Package C integration — checkpoint05, 30 November 2026:** reviewed B e7 is now an ancestor of isolated C. The workflow directory-key defect is corrected; all implementation and final-acceptance limits remain open. [Current reconciliation and CI evidence](PACKAGE_C_CHECKPOINT_05_20261130.md) supersedes older current-status labels, which remain historical.
+
+> **Current Package C status — checkpoint04, 30 November 2026:** isolated implementation is authorized; completion and release acceptance remain open. [Current source, evidence and recovery record](PACKAGE_C_CHECKPOINT_04_20261130.md) supersedes older progress/HOLD labels while retaining their history.
+
+## Package C checkpoint 02 — 30 November 2026
+
+## Package C checkpoint 03 — 30 November 2026
+
+Published C implementation `1b51bba3ceff6f6adf9514117967cbd7e2c5b22f` exactly matches local `1af72f7c`; unchanged B `4196e8a8` is integrated. See [PACKAGE_C_CHECKPOINT_03_20261130.md](PACKAGE_C_CHECKPOINT_03_20261130.md) and publication map 02 for source-specific local tests, migration reconciliation, retained failed controls and open gates. Native calendar, actual admin OTP routing and current sharing are integrated. Lifecycle, canonical cancellations/support and final acceptance remain active. No release or A+B acceptance is claimed.
+
+Draft PR #281 remains isolated. Integrated reviewed A+B `de785c8c`, Explorer consent/current-audience shares, private-calendar backend and support/kiosk safeguards. Exact local test cohorts, failed evidence, migration reconciliation, active dependencies and hosted observations are recorded in [PACKAGE_C_CHECKPOINT_02_20261130.md](PACKAGE_C_CHECKPOINT_02_20261130.md). Package C and cumulative release acceptance remain open; no production operations are authorized.
+
 # Dependency register — Package A checkpoint
+
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_01_20261130.md](PACKAGE_C_CHECKPOINT_01_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+- M8 owns canonical cancellation/incident records, policy and financial remedy composition. M13 account deletion must call that canonical service, never a parallel cancellation engine.
+- Latest upstream reserves `client_profile/0106_shiftslot_planned_breaks`, `attendance/0010`, `workforce/0013`; M13 consent migration is reserved as `client_profile/0107` with dependency reconciliation before publication.
+- M13 `talent/0015_daily_post_views` is integrated. M16 `talent/0016_personal_calendar` must depend on it before publication. M17 support history uses a new `support` app. M8 records use the `shifts` app.
+- Shared composition/notification/shared-core exports will receive reviewed additive merges. A+B remains responsible for its unfinished offer, post, booking-note, contracted-hours and leave-classification requirements.
+
+---
 
 ## Current status — 30 November 2026
 
@@ -91,3 +122,53 @@ Private report intake is independent of M8 booking/cancellation incidents; suspe
 Candidate source head: `8e023112fce9ad1ed2ea9dde46f4aa77b95fb881`, draft PR #280 on `grill/orchestra-package-b-candidate`; prior head `bae1b390cfc0f5433506ca4a659802ba0319de08`; Package A remains unchanged. Eight source commits prepared, compared ahead 8 / behind 0. No acceptance, merge, deployment, production migration, flag activation, or Package C start.
 
 Remaining: new-head CI/migration drift/concurrency/security/visual review; genuine scanner and private Azure/legacy storage provider configuration and isolated validation per CHAT_ATTACHMENT_OPERATIONS.md; verify rejected/migrated files, cleanup retries and provider error behavior; full auth and UI journeys including report entry without existing message, read-only Vite reporting, named moderation ownership, cross-account and stale-session cases; Vite/Next/native parity, physical browser launch and session continuity; complete other A+B milestones, full 379-answer trace and release gates. The configured scanner is required for attachment uploads, otherwise they fail closed. No historical data has been changed. Decisions not explicitly specified: bounded scan batch 10 files / 45 MiB / 20 seconds by default, explicit inventory/apply legacy migration, generic tag email without post body, browser sign-in independent of app tokens, default tag email enabled (existing behavior). These require review where appropriate.
+
+
+## 30 November 2026 — Package C checkpoint 04 (current controlling status)
+
+Isolated Package C development and draft PR #281 are authorized by the owner's latest instruction. Older HOLD and checkpoint status statements below/above are historical; A+B and final release acceptance are still incomplete. Captured local application source `a3418018d6f7184fe1481a7210a7687d0f251667` maps to published source `8ca0b771ddeb5020bf67ede64d5565fe767d2a0a`, identical tree `32aee7434652ee60ce53d609f64712be55430497`. See [checkpoint04](PACKAGE_C_CHECKPOINT_04_20261130.md), [publication03](PACKAGE_C_PUBLICATION_03_20261130.json), [source-specific evidence](PACKAGE_C_ACCEPTANCE_A341_20261130.json) and [interrupted-work recovery](PACKAGE_C_WORKSPACE_RECOVERY_20261130.md). The enclosing documentation commit is not the tested application SHA. Latest B e7eb89ebb is separate and not integrated.
+
+Runtime unavailability blocks further local edits/testing/integration but did not block faithful publication of captured source. M13 final referee delivery must bind its existing M14 signal/content/current-email/current-recipient policies; account erasure and membership removal use canonical M8 obligations. Started-work replacements require the pending urgent backend plus the shared uncertain-action recovery extension consumed by both clients. M17 needs reasoned grant history and two erasure candidates reproduced. Latest B e7 changes17 files/no migrations; combine its additive attendance CI module with C's existing labels and preserve upstream maps. Pending migration branches (including shifts0006, onboarding0001/client_profile0113 and M17 finance/identity changes) require explicit graph/drift/rehearsal checks before integration.
+
+
+## 30 November 2026 — Package C checkpoint 05: reviewed B integration and CI repair
+
+Source `6763275cbdbff7af150bf72f75110eec83b81d7c`, tree `5dec3ac75fd1bcd7592e33506c2fcba6f5d00ec2`, preserves ordered parents C repair `24e912fb37cb9a8b64cc13c9540f50cdd29c8a2f` and original B `e7eb89ebb5aaca140472bd6ac6256ff7463be7c3`. See [checkpoint05](PACKAGE_C_CHECKPOINT_05_20261130.md) and [exact integration evidence](PACKAGE_C_INTEGRATION_E7_20261130.json). B e7 is now included; its acceptance and final C acceptance remain open. Original checkpoint04/mapping03/evidence files remain unchanged historical records.
+
+The verified B e7 integration dependency is reconciled on C. B acceptance remains blocked, including its recorded Android deep-link failure. No upstream domain API or migration changed in this nine-commit delta. Pending C migration branches, shared uncertain-action recovery, referee composition, authority history and erasure candidates retain their owners and remain outstanding. Restore the original workspace before further local changes.
+
+
+## 30 November 2026 — Package C checkpoint 06: reviewed corrections and completed prior-head CI
+
+Reviewed source `ae6240872d1c430ea9c113ff503c187dcfa00f0f`, tree `6c02b73f63a3e1dd6f96b957d2c84f23f700e7ff`, contains ten forward correction commits above C `7d55188e403352503bd6c29575d8f96c6d06c98b`. All ten have closed independent source review; new-head hosted execution remains required. See [checkpoint06](PACKAGE_C_CHECKPOINT_06_20261130.md), [exact corrections and run evidence](PACKAGE_C_CI_REPAIRS_20261130.json), and [379-answer reconciliation](PACKAGE_C_OWNER_ANSWER_RECONCILIATION_20261130.md). Earlier evidence and unpublished work are not silently relabelled.
+
+Included B remains e7eb89ebb and is not finally accepted. Shared counteroffer admission is corrected through the canonical Shift-to-participant locks and current authority checks; support export remains within the canonical immutable domain-history service. The corrections add no migration or competing booking/payment/refund/notification engine. Pending original shifts0006, referee, retention and privacy/lifecycle descendants remain separate. M17 reasoned grant history is a distinct unfinished implementation lane; B native/runtime changes require future independent integration review.
+
+
+## Package C checkpoint07 — 30 November 2026
+
+Included B remains e7eb89; observed7872e84 native-only descendants require preserved-ancestry reconciliation and current CI. New M17 authority history through577452 is separate; API non-orphan concurrency and registry corrections remain in progress. Local runtime recovery, all unavailable original implementation descendants, devices/providers/staging remain open.
+
+See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and its [immutable evidence inventory](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json).
+
+## Package C forward M17 authority-grant history — 30 November 2026
+
+The new forward grant-admin implementation is described in [M17_AUTHORITY_GRANT_HISTORY_20261130.md](M17_AUTHORITY_GRANT_HISTORY_20261130.md). Its source partial df1fcae3 and reviewed correction/test child are distinct from unavailable local79f work. Actual hosted verification is pending; no milestone or release completion follows from this entry.
+
+Shared source ownership: users owns OrganizationMembership/API non-orphan policy and the canonical User mutex; organizations owns parent foundation locks and PharmacyAdmin adapters; memberships owns pending-invitation rejection and administrator unlink through its existing port; support owns reasoned append-only facts and recipient-scoped export; composition supplies additive existing-port callbacks. Admin history is written after actual M2M persistence in the same transaction. New source adds two acyclic dependency edges without loosening cycle baselines.
+
+The separate invitation/regrant last-Org-Admin writer correction, broader owner/organization foundation history and global OTP/support Explorer guard remain open. B was rechecked at 7872e84ac36740ce80b866b480738a661ff708b1 before the source artifact; its native-only delta has no overlap. A/B refs remain untouched.
+
+
+## Package C forward organization API mutex — 30 November 2026
+
+The separately assigned API-to-API last-Org-Admin race is corrected in source on the reviewed grant-history base `577452e97e7df83b1a352da6317d17f52e2727a8`. See [source and pending exact-source evidence](M17_ORGANIZATION_API_MUTEX_20261130.md). Existing membership update/delete and invitation/regrant now share the organizations-owned parent foundation port before the users-owned sorted account mutex. Fresh captured-target checks refuse moved parents/holders without acquiring late locks; original authority, delegation and 403/400 semantics remain.
+
+M08 owns this bounded users API synchronization and its separate real HTTP/PostgreSQL regression module. The M17 grant-history adapter remains the reviewed canonical writer, including actual M2M persistence and permanent facts. Handbooks owns its independent review and subsequent registry/creator-attribution controls. The existing admin/API PG observer now watches the earliest Organization mutex without changing any assertions. No new migration or runtime domain edge is introduced.
+
+B `7872e84ac36740ce80b866b480738a661ff708b1` was reviewed as native-only; no overlapping backend writer was observed. Hosted SQLite/PostgreSQL and architecture gates remain required. No local execution or final acceptance is claimed; unavailable original source and production/device/provider obligations remain open.
+
+
+### Organization API proposed-scope review correction
+
+Root's review of the API mutex artifact identified a submitted foreign pharmacy that could become serializer-valid after reparenting during the Organization wait. The forward correction retains the captured scope through serializer persistence and refuses any proposed pharmacy outside the held set with 409. Existing invalid/foreign 400 behavior and valid held-scope updates remain. Two genuine PostgreSQL HTTP controls are added to the already registered API module, including actual OTP pharmacy reparenting. See [the detailed correction and pending evidence](M17_ORGANIZATION_API_MUTEX_20261130.md). No broader foundation-history or final acceptance claim follows.

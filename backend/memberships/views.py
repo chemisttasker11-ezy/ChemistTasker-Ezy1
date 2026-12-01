@@ -19,6 +19,7 @@ from datetime import date
 from django.db import transaction
 from datetime import timedelta
 from users.models import User
+from users.authority_lock import lock_authority_users, current_authority_actor
 from memberships.serializers import (
     _count_active_memberships,
     MAX_ACTIVE_PHARMACY_MEMBERSHIPS,
@@ -297,11 +298,14 @@ class SubmitMembershipApplication(APIView):
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
-        with transaction.atomic():
-            # Serialize direct invites and link applications for the same pharmacy
-            # so both paths cannot pass duplicate checks concurrently.
-            Pharmacy.objects.select_for_update().get(pk=link.pharmacy_id)
-            app = submit_application(request, link)
+        try:
+            with transaction.atomic():
+                # Serialize direct invites and link applications for the same pharmacy
+                # so both paths cannot pass duplicate checks concurrently.
+                Pharmacy.objects.select_for_update().get(pk=link.pharmacy_id)
+                app = submit_application(request, link)
+        except ApplicationRefused as refusal:
+            return Response(refusal.body, status=refusal.status)
         return Response(MembershipApplicationSerializer(app).data, status=201)
 
 
@@ -414,6 +418,9 @@ class MembershipApplicationViewSet(mixins.ListModelMixin,
         return Response(body, status=200)
 
 
+from memberships.explorer_upgrade import accept_explorer_upgrade
+
+
 class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = MembershipSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -430,14 +437,28 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def accept(self, request, pk=None):
         with transaction.atomic():
-            # One worker row coordinates the membership-cap check across every
-            # pharmacy. Lock it before the specific invite to give all writers
-            # the same user -> membership lock order.
-            User.objects.select_for_update().only("pk").get(pk=request.user.pk)
+            from users.lifecycle_policy import require_current_account_participation
+            offered = self._get_owned_membership(pk)
+            if offered.pharmacy_id is not None:
+                Pharmacy.objects.select_for_update().get(pk=offered.pharmacy_id)
+            party_ids = {request.user.pk, offered.invited_by_id} - {None}
+            parties = {user.pk: user for user in User.objects.select_for_update().filter(pk__in=party_ids).order_by('pk')}
             membership = self._get_owned_membership(pk, for_update=True)
+            if membership.invited_by_id is not None and membership.invited_by_id not in parties:
+                return Response({'detail': 'This invitation changed. Review the current invitation and retry.'}, status=status.HTTP_409_CONFLICT)
+            current_inviter = parties.get(membership.invited_by_id)
+            if current_inviter is not None and (not current_inviter.is_active or current_inviter.deleted_at):
+                return Response({'detail': 'The inviter no longer has permission to connect this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
+            for party in parties.values():
+                require_current_account_participation(party)
+            membership.user = parties[request.user.pk]
+            if membership.invited_by_id is not None:
+                membership.invited_by = parties[membership.invited_by_id]
             if PharmacyAdmin.objects.filter(membership=membership).exists():
                 validate_admin_user_for_api(membership.user)
             if membership.status != Membership.Status.PENDING:
+                if accept_explorer_upgrade(membership, request.data):
+                    return Response(self.get_serializer(membership).data)
                 return Response({'detail': 'Only pending invitations can be accepted.'}, status=status.HTTP_400_BAD_REQUEST)
             if direct_invite_expired(membership, timezone.now()):
                 return Response({'detail': 'This invitation has expired.', 'code': 'invitation_expired'},
@@ -448,6 +469,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
                     {'detail': f'You already belong to {MAX_ACTIVE_PHARMACY_MEMBERSHIPS} pharmacies.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            accept_explorer_upgrade(membership, request.data)
             membership.status = Membership.Status.ACCEPTED
             membership.is_active = True
             membership.responded_at = timezone.now()
@@ -468,6 +490,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
         with transaction.atomic():
+            request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
             membership = self._get_owned_membership(pk, for_update=True)
             if membership.status != Membership.Status.PENDING:
                 return Response({'detail': 'Only pending invitations can be rejected.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -487,6 +510,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def quit(self, request, pk=None):
         with transaction.atomic():
+            request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
             membership = self._get_owned_membership(pk, for_update=True)
             if membership.status != Membership.Status.ACCEPTED or not membership.is_active:
                 return Response({'detail': 'Only active memberships can be quit.'}, status=status.HTTP_400_BAD_REQUEST)

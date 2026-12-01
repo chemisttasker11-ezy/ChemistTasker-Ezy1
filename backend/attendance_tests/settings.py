@@ -49,6 +49,8 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "users.apps.UsersConfig",
     "worker_finance.apps.WorkerFinanceConfig",
+    "shifts.apps.ShiftsConfig",
+    "memberships.apps.MembershipsConfig",
     "attendance_tests.settings.AttendanceClientProfileConfig",
     "attendance.apps.AttendanceConfig",
     "invoicing.apps.InvoicingConfig",
@@ -91,6 +93,8 @@ MIGRATION_MODULES = {
     "rewards": None,
     "workforce": None,
     "worker_finance": None,
+    "shifts": None,
+    "memberships": None,
     "billing": None,
 }
 

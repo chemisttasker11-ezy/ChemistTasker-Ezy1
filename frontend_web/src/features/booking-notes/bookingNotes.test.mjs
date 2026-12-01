@@ -26,7 +26,7 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), { stat
 function app(platform, { readOnly = false, instances = 1, workerParent = null } = {}) {
   const engine = createHookScheduler(), listeners = new Map(), cache = new Map(), receipts = new Map();
   const state = { user: { id: 7, role: readOnly ? 'PHARMACIST' : 'OWNER' }, session: 1, readOnly,
-    dto: { can_write: !readOnly, bookings: [booked(), booked(13)], notes: [] }, calls: [], guards: 0 };
+    dto: { can_write: !readOnly, bookings: [booked(), booked(13)], notes: [] }, calls: [], routes: [], guards: 0 };
   const replies = new Map();
   const waitFor = (method, reply) => replies.set(method, [...(replies.get(method) || []), reply]);
   const commit = body => {
@@ -78,7 +78,7 @@ function app(platform, { readOnly = false, instances = 1, workerParent = null } 
       '@mui/material': ui, 'react-native-paper': ui,
       'react-native': { View: 'View', ScrollView: 'ScrollView', Pressable: 'Pressable', AppState: events,
         StyleSheet: { create: value => value }, Linking: { openURL() {} }, Platform: { select: value => value.default } },
-      'expo-router': { useFocusEffect: engine.useFocusEffect }, '@/features/parity/utils': { idempotencyKey: randomUUID },
+      'expo-router': { useFocusEffect: engine.useFocusEffect, useRouter: () => ({ push: value => state.routes.push(value) }) }, '@/features/parity/utils': { idempotencyKey: randomUUID },
       'lucide-react': ui, 'lucide-react-native': ui,
       '@/components/ui': { ContentState: 'ContentState' }, '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
       '@/constants/tokens': { colors: { status: { green: {}, amber: {} }, tone: { magenta: {} } }, radius: {}, space: {} },
@@ -92,6 +92,7 @@ function app(platform, { readOnly = false, instances = 1, workerParent = null } 
           bookedShiftRateLabel: () => 'Agreed rate', hasVisibleBookedShiftBonus: () => false,
         };
         if (name === '@/features/booking-notes/BookingNotes') return load('frontend_mobile/features/booking-notes/BookingNotes.tsx');
+        if (name === '@/features/cancellations/CancellationLink') return load('frontend_mobile/features/cancellations/CancellationLink.tsx');
         if (name.endsWith('/BookingChanges')) return { BookingChanges: 'BookingChanges' };
         if (name.endsWith('/BookingAgreements')) return { BookingAgreements: 'BookingAgreements' };
         if (name.endsWith('/ShiftTermsSummary')) return { ShiftTermsSummary: 'ShiftTermsSummary' };
@@ -264,6 +265,10 @@ for (const platform of ['web', 'mobile']) {
       // The actual worker parent forces read-only, independently of the server management flag.
       h.state.dto.can_write = true;
       await h.mount(); assert.equal(h.render().filter(node => node.type === 'BookingAgreements').length, 1);
+      if (platform === 'mobile') {
+        await h.press('Review cancellations and incidents');
+        assert.deepEqual(h.state.routes, ['/booking-cancellations']);
+      }
       await h.press('Booking notes');
       assert.match(h.display(), /Booking manager/); assert.match(h.display(), /read-only/);
       assert.doesNotMatch(h.display(), /Add a note|Add booking note/);

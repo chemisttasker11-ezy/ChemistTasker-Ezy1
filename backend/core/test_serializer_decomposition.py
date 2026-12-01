@@ -112,6 +112,32 @@ class SerializerDecompositionContracts(SimpleTestCase):
                 if qualified in ('shifts.ShiftSerializer', 'shifts.ShiftOfferSerializer'):
                     posting_fields = actual['fields'] if qualified == 'shifts.ShiftSerializer' else actual['fields']['shift_detail']['fields']
                     self.assertEqual(posting_fields.pop('posting_state', None), method_field)
+                    # Approved recruitment and regional-audience policy adds
+                    # these exact fields to both direct and nested shifts.
+                    # Preserve every historical field and hash below.
+                    self.assertEqual(posting_fields.pop('recruitment_entitlement', None), method_field)
+                    self.assertEqual(posting_fields.pop('escalation_region', None), {
+                        'required': False, 'read_only': False, 'write_only': False,
+                        'allow_null': False, 'type': 'CharField', 'source': 'escalation_region',
+                        'max_length': '255', 'allow_blank': 'True', 'default': 'empty',
+                        'validators': ['MaxLengthValidator', 'ProhibitNullCharactersValidator',
+                                       'ProhibitSurrogateCharactersValidator'],
+                    })
+                    self.assertEqual(posting_fields.pop('escalate_to_region', None), {
+                        'required': False, 'read_only': False, 'write_only': False,
+                        'allow_null': True, 'type': 'DateTimeField', 'source': 'escalate_to_region',
+                        'validators': [], 'default': 'empty',
+                    })
+                    visibility_choices = posting_fields['visibility']['choices']
+                    self.assertEqual(visibility_choices, [
+                        ['FULL_PART_TIME', 'Full/Part Time Pharmacy Members'],
+                        ['LOCUM_CASUAL', 'Locum/Casual Pharmacy Members'],
+                        ['OWNER_CHAIN', 'Owner Chain'],
+                        ['REGION', 'Organization Region'],
+                        ['ORG_CHAIN', 'Organization Chain'],
+                        ['PLATFORM', 'Platform (Public)'],
+                    ])
+                    visibility_choices.remove(['REGION', 'Organization Region'])
                 # Optional proprietor confirmation adds the existing business
                 # phone to the nested pharmacy projection. Pin this extension
                 # explicitly; every original serializer hash remains unchanged.

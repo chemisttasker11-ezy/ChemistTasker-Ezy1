@@ -1,0 +1,157 @@
+{
+  "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "branch": "grill/orchestra-package-c-candidate",
+  "pull_request": 281,
+  "initial_remote_head": "d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1",
+  "initial_remote_tree": "bedbddc4f3bcf09a7de287a53343461314d513da",
+  "local_reviewed_head": "49002814cbd7f712d233c137640f3d3984a74311",
+  "published_reviewed_head": "feb494fc299d2a1df660079788dbadc264db53ad",
+  "verified_reviewed_tree": "7e2784bc0faac129dfc01c97e0611723e18aeac7",
+  "publication_method": "Connected GitHub Git Data API; local CLI lacks write credentials. Each reconstructed commit's complete tree SHA equals its original local commit's tree. Original local commits remain in the original local branch. The verified original-history bundle is included following the owner\u2019s explicit public-publication approval.",
+  "ref_update_policy": "No ref was changed during reconstruction. Final update must use force:false and expected_sha d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1. This manifest's enclosing documentation commit is additional and must be verified separately after publication.",
+  "authorization_check": "Auto-review initially rejected one tree creation because it did not see explicit publication authority. Read-only checks established the user-provided continuation instruction sections 2.6, 7.8, and 9 authorize the named destination, the repository is public, and the connected account has push access. The identical operation then passed review. No alternate destination, payload substitution or permission bypass was used.",
+  "commits": [
+    {
+      "local_commit": "ecd97dde729eedce24da6d659254fc2d726d0929",
+      "remote_commit": "f09180f0092eeb53e9448b1a00254afebd8427a7",
+      "tree": "8e0272bf4d1e132b008538265b5dd63c51812044",
+      "message": "Add optional verified locum location attendance to canonical ledger"
+    },
+    {
+      "local_commit": "e802c0d639e4fdc0ed9c4805f9c660e1d240acec",
+      "remote_commit": "1473318d1fb808791f9f3ea3c22cc44515fe477f",
+      "tree": "d338f65339a828708bbdd65320290e9ccb01430f",
+      "message": "Add revocable profile QR entry points to canonical membership workflows"
+    },
+    {
+      "local_commit": "6d6442f8ac802adac7bb90f39fcaa2129a82cd53",
+      "remote_commit": "ff414d381eb26d9de347b2302995055902c9ab3b",
+      "tree": "ed305ff8c1cf8d1b3973035c2d64eefcc064a2ad",
+      "message": "Preserve canonical invalid-invitation response on authority revocation"
+    },
+    {
+      "local_commit": "4a7071c17fdd55fbe48325d02d3a4844674be86d",
+      "remote_commit": "3d837887ca37d8a99f395d25a29d2326522e99e8",
+      "tree": "0fc1c28d831603769a21da83e2ddadb5f8763a53",
+      "message": "fix(mobile): restore talent links and fence private calendar and membership state"
+    },
+    {
+      "local_commit": "6d8132ac20edd63661ca7065218a9bb2c3013ecd",
+      "remote_commit": "bd3abee30a066e317d4c1d79f1b1ae4267b57a15",
+      "tree": "bfd4b5ac93833a46434159d9c4d9074214c69424",
+      "message": "docs: record PostgreSQL calendar regression results"
+    },
+    {
+      "local_commit": "2f902fe83b3bd103d4d890bbe3fcdb7b4d36a821",
+      "remote_commit": "eaec49999eea1ebe0d1def3995451e54f130bdea",
+      "tree": "179602c56eb43b0cbd068f23d312a2654ac5257d",
+      "message": "Preserve pharmacy timezones and record GPS attendance verification"
+    },
+    {
+      "local_commit": "ba4618929637923a03d0a718c889fc5dc5b3093b",
+      "remote_commit": "7a31be772def65ddd5395b76b23cfc1fb3d83669",
+      "tree": "31a178a3dd0f24337d71ac907448c6e560b8ccbd",
+      "message": "Describe optional foreground attendance location use"
+    },
+    {
+      "local_commit": "17310f8f2755783bc17076938ffcc056859f0ab2",
+      "remote_commit": "2299e5356737739d76b2a80960b9ad2d9a712e55",
+      "tree": "a2b75d2dcae1f5ee3736a2b890891accb684bba0",
+      "message": "fix(android): retain deep links delivered before runtime startup"
+    },
+    {
+      "local_commit": "197d0568510149755604e832d60586135819501c",
+      "remote_commit": "9889df758f5bc0c3034b6c5106164691d70c0443",
+      "tree": "ce428a51c8e64595d50f6294a39450b188969b9c",
+      "message": "Preserve invitation consent policy and recheck approval inputs under locks"
+    },
+    {
+      "local_commit": "de3605862d351ac4c6cb6d6749d11df09c77365f",
+      "remote_commit": "ac1d814b1294732178e0f76fba4e4e4f53c5cb09",
+      "tree": "3073b6e496df19e6ac63f2701b3c4e78fae0716d",
+      "message": "Record profile QR design review and source-bound acceptance evidence"
+    },
+    {
+      "local_commit": "221d9dbaafe8b7a995975c7a0216f0b0457d9206",
+      "remote_commit": "6ea8284981d5ed958f13ad37cf8ed9cb18e4eabd",
+      "tree": "5442490e25d77d8db6667110d25ccfee45674961",
+      "message": "Move synthetic recovery harness out of core and repair original CI boundary failure"
+    },
+    {
+      "local_commit": "117e0af25ecda9bc08d8ae1e510b8a3c02ca3c73",
+      "remote_commit": "8623aa3e53e0990ba5100502bbcd8922ea45860c",
+      "tree": "55db144340323a2f8d2877c9fabfdd7c46d1dc79",
+      "message": "Add guarded installed-app location attendance acceptance fixture"
+    },
+    {
+      "local_commit": "684bda7a769cb2b52c00135c08264f00ed3a712d",
+      "remote_commit": "14279ccfadb4d0070b2e01f8bbafd6cff3983768",
+      "tree": "2e72234a5a215f94a10c31c52c22e8a4d6a528a8",
+      "message": "Require additive native location and two-way profile QR journeys"
+    },
+    {
+      "local_commit": "9c6c5a52e2126ce7042cfd7a68181c716731eb2a",
+      "remote_commit": "ee4b9512e61120937b26de04648c8add06097a9d",
+      "tree": "1a438ee2a8ef84f4be47813f7b18ab17ca8a77c6",
+      "message": "fix(ci): stop bootstrap browser before iOS app assertions"
+    },
+    {
+      "local_commit": "14882a398df7539c20beccae228c08835a33ab18",
+      "remote_commit": "6ceb8745a7691a46b5e4a1ad63a1fe6694727d08",
+      "tree": "7232033528f5a52de649ae78e9dfe7bc0c0bbf7d",
+      "message": "Prepare updated six-owner policy discussion for Phase 2"
+    },
+    {
+      "local_commit": "f477c62020c10b8ffdd12d3ba7c8bea8ca0509cf",
+      "remote_commit": "d05355c35a01136a9f9eab799faebd080ffc81b4",
+      "tree": "c395e506b4a4b599ff0d3a3d420a2916127a4d97",
+      "message": "Add native location attendance and permanent two-way profile QR networking"
+    },
+    {
+      "local_commit": "cd3aaa9a03ca832307b7e5f91a7012684c2f4c70",
+      "remote_commit": "2ab32feaaf93e0e9e920b75bb93b70199a3df671",
+      "tree": "f8b32f74c190647ceed58b936b54a003866d0e95",
+      "message": "Wait for foreground before resolving an incoming profile QR link"
+    },
+    {
+      "local_commit": "f23302902b154ada8ec69c84942b4bdc767159c8",
+      "remote_commit": "7b4a400a2f2e1aeafb149bf1afaf6c5d4257b46e",
+      "tree": "e5d00759420c745b499aedc06007dd3a21ec5d6a",
+      "message": "Record Phase 1 recovery, implementation identity and execution evidence"
+    },
+    {
+      "local_commit": "73395ffc358c81377b8bf921b291830e48b7c514",
+      "remote_commit": "d497c49b764cb23968297a0aabf58908decc4855",
+      "tree": "166bd116154cc179646cf2d3c3db9b5785f66299",
+      "message": "fix(ci): dismiss verified iOS share sheet before new journeys"
+    },
+    {
+      "local_commit": "0808b9fa2c796e3421f32382bee91f6c2aa8cd05",
+      "remote_commit": "4f881fefd7f1eb9e0e3e0f2bdb9968f88e564239",
+      "tree": "7a9691ef3a1f1e7800c6ee7221057d1d528e6e58",
+      "message": "Return from verified Android invoice UI before location acceptance"
+    },
+    {
+      "local_commit": "e1e2692a5dea2e48a502928b7b7e65397b9fa646",
+      "remote_commit": "1d4411fb3974f3d1b53ac4f9df01ac0bc61b37e1",
+      "tree": "8c29b75b219aeeb148bc94623bf5d80584e13e15",
+      "message": "fix(ci): return from invoice details before GPS acceptance"
+    },
+    {
+      "local_commit": "49002814cbd7f712d233c137640f3d3984a74311",
+      "remote_commit": "feb494fc299d2a1df660079788dbadc264db53ad",
+      "tree": "7e2784bc0faac129dfc01c97e0611723e18aeac7",
+      "message": "Bind Phase 1 evidence to reviewed native continuation controls"
+    }
+  ],
+  "original_local_history": {
+    "file": "evidence/phase1-integrated-20261201/original-local-history.bundle",
+    "sha256": "17a888b67f0f28dd4d4c1860fdc24e6b7d1102991dc40dda0a39753fbfd3c07b",
+    "bytes": 250614,
+    "prerequisite": "d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1",
+    "retained_local_ref": "refs/heads/grill/phase1-targeted-20261201",
+    "verified": "git bundle verify passed",
+    "explicit_owner_authorization": "Owner requested an authorization prompt in chat and selected Include original history archive, explicitly authorizing public upload of the verified Git bundle containing the 22 original local commits and metadata to this repository/candidate while retaining draft PR #281.",
+    "prior_review_disposition": "Initial archive upload was rejected as beyond reviewed-files authorization. No archive was uploaded before the owner supplied explicit additional authorization."
+  }
+}

@@ -20,6 +20,7 @@ TERM_FIELDS = (
 OCCURRENCE_FIELDS = (
     'slot_id', 'date', 'start_time', 'end_time', 'agreed_rate', 'posted_rate', 'award_floor_rate',
     'owner_bonus', 'award_review_required', 'award_review_reason', 'minimum_with_bonus',
+    'unpaid_break_minutes',
 )
 
 
@@ -44,6 +45,7 @@ def _include_amendment(snapshot, assignment):
     for row in snapshot['occurrences']:
         if row.get('slot_id') == assignment.slot_id and row.get('date') == day:
             row.update({key: changes[key] for key in ('start_time', 'end_time', 'break_minutes', 'notes')})
+            row['unpaid_break_minutes'] = changes['break_minutes']
     if not any(row['assignment_id'] == assignment.pk and row['version'] == changes['version'] for row in snapshot['amendments']):
         snapshot['amendments'].append({
             'assignment_id': assignment.pk, 'date': day,

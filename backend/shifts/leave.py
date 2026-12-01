@@ -123,10 +123,14 @@ class LeaveRequestViewSet(viewsets.ViewSet):
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
         from workforce.leave_service import decide_leave
+        from workforce.leave_balance_policy import LeaveBalanceConflict
         try:
             row = decide_leave(request.user, pk, "APPROVED", request.data.get("manager_note") or "",
-                               staffing_decisions=request.data.get("staffing_decisions"))
+                               staffing_decisions=request.data.get("staffing_decisions"),
+                               balance_token=request.data.get("balance_token"))
             return Response({"status": row.status})
+        except LeaveBalanceConflict as exc:
+            return Response({'error': '; '.join(exc.messages), 'code': exc.code}, status=status.HTTP_409_CONFLICT)
         except (PermissionDenied, DjangoPermissionDenied) as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         except DjangoValidationError as exc:

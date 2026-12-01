@@ -1,4 +1,34 @@
+> **Current recovery continuation — 1 December 2026:** [RECOVERY_COMPLETION_20261201.md](RECOVERY_COMPLETION_20261201.md) records the recovered implementation, subsequent corrections, exact-source evidence and remaining acceptance. The six owner policies are approved in [OWNER_APPROVED_POLICIES_20261201.md](OWNER_APPROVED_POLICIES_20261201.md). Earlier status and HOLD entries below describe their historical checkpoints.
+
+> **Current Package C checkpoint07 — 30 November 2026:** preceding e4 hosted PostgreSQL cohort passed1,741tests; overall workflows remain4success/3failure/3skipped. Two independently reviewed fixture corrections require fresh hosted validation. Package C and final acceptance remain incomplete. See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and [exact evidence](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json). Earlier entries below remain historical.
+
+> **Current Package C correction checkpoint — checkpoint06, 30 November 2026:** reviewed forward corrections close observed CI defects and current-audience gaps. Hosted execution of this new source remains required; Package C and release acceptance remain incomplete. [Current source, reviews and evidence](PACKAGE_C_CHECKPOINT_06_20261130.md) supersedes older current-status labels while preserving their history.
+
+> **Current Package C integration — checkpoint05, 30 November 2026:** reviewed B e7 is now an ancestor of isolated C. The workflow directory-key defect is corrected; all implementation and final-acceptance limits remain open. [Current reconciliation and CI evidence](PACKAGE_C_CHECKPOINT_05_20261130.md) supersedes older current-status labels, which remain historical.
+
+> **Current Package C status — checkpoint04, 30 November 2026:** isolated implementation is authorized; completion and release acceptance remain open. [Current source, evidence and recovery record](PACKAGE_C_CHECKPOINT_04_20261130.md) supersedes older progress/HOLD labels while retaining their history.
+
+## Package C checkpoint 02 — 30 November 2026
+
+## Package C checkpoint 03 — 30 November 2026
+
+Published C implementation `1b51bba3ceff6f6adf9514117967cbd7e2c5b22f` exactly matches local `1af72f7c`; unchanged B `4196e8a8` is integrated. See [PACKAGE_C_CHECKPOINT_03_20261130.md](PACKAGE_C_CHECKPOINT_03_20261130.md) and publication map 02 for source-specific local tests, migration reconciliation, retained failed controls and open gates. Native calendar, actual admin OTP routing and current sharing are integrated. Lifecycle, canonical cancellations/support and final acceptance remain active. No release or A+B acceptance is claimed.
+
+Draft PR #281 remains isolated. Integrated reviewed A+B `de785c8c`, Explorer consent/current-audience shares, private-calendar backend and support/kiosk safeguards. Exact local test cohorts, failed evidence, migration reconciliation, active dependencies and hosted observations are recorded in [PACKAGE_C_CHECKPOINT_02_20261130.md](PACKAGE_C_CHECKPOINT_02_20261130.md). Package C and cumulative release acceptance remain open; no production operations are authorized.
+
 # Integration register
+
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_01_20261130.md](PACKAGE_C_CHECKPOINT_01_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+- Own C integration branch: `grill/orchestra-package-c-candidate`; separate worktrees `grill/package-c-m08-cancellations`, `grill/package-c-m13-explorers`, `grill/package-c-m16-personal-calendar`, `grill/package-c-m17-release-readiness`.
+- Started from independently fetched B `5202032c571aa193499dc800393bce617e1d2dca`; reviewed seven-commit upstream delta and fast-forwarded only C integration to B `698f0f4c8aeda3bbe0d4200a2bb7aca8376dc5e7`.
+- M13 source `ed0a17e05e127e7948d65c3d5f3d75f1cc180117` merged without rewriting or reconstructing its original commit. No A/B ref was written.
+
+---
 
 ## Current status — 30 November 2026
 
@@ -123,3 +153,31 @@ Candidate source head: `8e023112fce9ad1ed2ea9dde46f4aa77b95fb881`, draft PR #280
 - `8e023112`: GM20-Q19 browser handoff for public community on mobile Explore, direct links and platform hub selection. Internal pharmacy/org/team hubs stay native. Native public hub source retained for post-Grill delivery; path safety and retained behavior regression tests added/updated.
 
 Remaining: new-head CI/migration drift/concurrency/security/visual review; genuine scanner and private Azure/legacy storage provider configuration and isolated validation per CHAT_ATTACHMENT_OPERATIONS.md; verify rejected/migrated files, cleanup retries and provider error behavior; full auth and UI journeys including report entry without existing message, read-only Vite reporting, named moderation ownership, cross-account and stale-session cases; Vite/Next/native parity, physical browser launch and session continuity; complete other A+B milestones, full 379-answer trace and release gates. The configured scanner is required for attachment uploads, otherwise they fail closed. No historical data has been changed. Decisions not explicitly specified: bounded scan batch 10 files / 45 MiB / 20 seconds by default, explicit inventory/apply legacy migration, generic tag email without post body, browser sign-in independent of app tokens, default tag email enabled (existing behavior). These require review where appropriate.
+
+
+## 30 November 2026 — Package C checkpoint 04 (current controlling status)
+
+Isolated Package C development and draft PR #281 are authorized by the owner's latest instruction. Older HOLD and checkpoint status statements below/above are historical; A+B and final release acceptance are still incomplete. Captured local application source `a3418018d6f7184fe1481a7210a7687d0f251667` maps to published source `8ca0b771ddeb5020bf67ede64d5565fe767d2a0a`, identical tree `32aee7434652ee60ce53d609f64712be55430497`. See [checkpoint04](PACKAGE_C_CHECKPOINT_04_20261130.md), [publication03](PACKAGE_C_PUBLICATION_03_20261130.json), [source-specific evidence](PACKAGE_C_ACCEPTANCE_A341_20261130.json) and [interrupted-work recovery](PACKAGE_C_WORKSPACE_RECOVERY_20261130.md). The enclosing documentation commit is not the tested application SHA. Latest B e7eb89ebb is separate and not integrated.
+
+The captured source publication preserves all58 new local commit mappings and22 prior mappings; each source tree and ordered parent mapping was verified. Previous published C d0ceaf is67 commits behind the source with zero divergence; Bcf70 is an ancestor. Branch publication uses an expected-head non-force update only. No A/B branch was written. Latest clean lane heads and dirty snapshots remain separate as listed in the recovery record. A new original-object bundle could not be generated after runtime loss; recover original local objects before additional source work. Do not edit released migrations, overwrite publication maps, or treat component checks as device acceptance.
+
+
+## 30 November 2026 — Package C checkpoint 05: reviewed B integration and CI repair
+
+Source `6763275cbdbff7af150bf72f75110eec83b81d7c`, tree `5dec3ac75fd1bcd7592e33506c2fcba6f5d00ec2`, preserves ordered parents C repair `24e912fb37cb9a8b64cc13c9540f50cdd29c8a2f` and original B `e7eb89ebb5aaca140472bd6ac6256ff7463be7c3`. See [checkpoint05](PACKAGE_C_CHECKPOINT_05_20261130.md) and [exact integration evidence](PACKAGE_C_INTEGRATION_E7_20261130.json). B e7 is now included; its acceptance and final C acceptance remain open. Original checkpoint04/mapping03/evidence files remain unchanged historical records.
+
+The original a35 checkpoint remains a first-parent ancestor. Repair24 changes only one workflow with two insertions/two deletions. Merge676 retains original e7 as second parent;14 existing uncontested files were identical C/common-base before adoption and the new upstream publication09 was absent. The17-file merge exactly reproduces15 B blobs and only the two reviewed additive CI/runner resolutions; no source migration was modified. B e7→676 is83ahead/zero behind. Publication uses an expected-head, non-force C-only ref update; no A/B ref writes.
+
+
+## 30 November 2026 — Package C checkpoint 06: reviewed corrections and completed prior-head CI
+
+Reviewed source `ae6240872d1c430ea9c113ff503c187dcfa00f0f`, tree `6c02b73f63a3e1dd6f96b957d2c84f23f700e7ff`, contains ten forward correction commits above C `7d55188e403352503bd6c29575d8f96c6d06c98b`. All ten have closed independent source review; new-head hosted execution remains required. See [checkpoint06](PACKAGE_C_CHECKPOINT_06_20261130.md), [exact corrections and run evidence](PACKAGE_C_CI_REPAIRS_20261130.json), and [379-answer reconciliation](PACKAGE_C_OWNER_ANSWER_RECONCILIATION_20261130.md). Earlier evidence and unpublished work are not silently relabelled.
+
+Forward-only correction objects preserve every published parent and original B e7 ancestry. The correction manifest records actual Git commit/tree/parent/path identities. Runtime outage does not authorize source reconstruction or a false local SHA. No A/B branch is changed. The enclosing checkpoint commit adds documentation only; original checkpoint04/05, publication maps and acceptance inventories remain unchanged. The new publication head must receive its own CI observation, including actual synthetic-merge identity where used.
+
+
+## Package C checkpoint07 — 30 November 2026
+
+Two forward source commits d6c802→b0e3cc descend directly from e4; exact tree73d4f270. Only three test files change before this documentation checkpoint. Existing published ancestry and all evidence retained. Readback branch a939→99b9 is isolated; it is not merged into the C candidate. No A/B ref mutation.
+
+See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and its [immutable evidence inventory](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json).

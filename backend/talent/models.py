@@ -4,6 +4,7 @@ from django.conf import settings
 from datetime import date, timedelta
 from calendar import monthrange
 from django.utils import timezone
+from talent.post_views import TalentPostView  # model discovery; domain-owned implementation
 
 
 def explorer_post_upload_path(instance, filename):
@@ -303,3 +304,6 @@ class AvailabilityReview(models.Model):
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
     last_request_id = models.UUIDField(null=True, blank=True)
     last_request_fingerprint = models.CharField(max_length=64, blank=True)
+
+# Kept in a bounded module while registered under the canonical talent owner.
+from talent.personal_calendar_models import PersonalCalendarConnection, PersonalCalendarBusyInterval  # noqa: E402,F401

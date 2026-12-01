@@ -1,3 +1,9 @@
+export type PublicPharmacistAdvertisingStatus = {
+    ready: boolean;
+    state: 'MISSING' | 'PENDING' | 'REJECTED' | 'EXPIRED' | 'REVOKED' | 'VERIFIED';
+    detail: string;
+};
+export type RegionalEscalationPolicy = { organization_id: number; enabled: boolean; revision: number; regions: string[] };
 export type PharmacyProprietorInput = {
     self_nominated: boolean;
     expected_nomination_id?: number | null;
@@ -9,6 +15,7 @@ export type PharmacyProprietorInput = {
 export type PharmacyProprietorStatus = PharmacyProprietorInput & {
     id: number;
     verified: boolean;
+    public_pharmacist_advertising?: PublicPharmacistAdvertisingStatus;
     confirmed_at: string | null;
     ahpra_status: 'pending' | 'verified' | 'needs_review';
     ahpra_note: string;
@@ -27,6 +34,8 @@ export type PharmacyApi = {
     email: string | null;
     phone?: string;
     proprietor?: PharmacyProprietorStatus | null;
+    public_pharmacist_advertising?: PublicPharmacistAdvertisingStatus | null;
+    regional_escalation?: Omit<RegionalEscalationPolicy, 'organization_id'> | null;
     claimed?: boolean;
     claim_status?: string | null;
     organization?: {

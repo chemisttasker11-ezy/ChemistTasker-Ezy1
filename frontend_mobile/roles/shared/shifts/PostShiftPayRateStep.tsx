@@ -18,6 +18,7 @@ import {
 } from './PostShiftScreen.helpers';
 import { colors, touch, space } from '@/constants/tokens';
 import { styles } from './PostShiftScreen.styles';
+import { isLocumPharmacistWork, locumPharmacistRateError, LOCUM_PHARMACIST_RATE_NOTICE } from '@chemisttasker/shared-core';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
@@ -36,6 +37,7 @@ type SlotRateRow = {
 
 type Props = {
   isLocumLike: boolean;
+  employmentType: string;
   roleNeeded: string;
   ftptPayMode: 'HOURLY' | 'ANNUAL';
   setFtptPayMode: Setter<'HOURLY' | 'ANNUAL'>;
@@ -91,6 +93,7 @@ const chipTextStyle = (selected: boolean) =>
 
 export default function PostShiftPayRateStep({
   isLocumLike,
+  employmentType,
   roleNeeded,
   ftptPayMode,
   setFtptPayMode,
@@ -132,6 +135,7 @@ export default function PostShiftPayRateStep({
   setOwnerBonus,
   handleSlotRateChange,
 }: Props) {
+  const rateContext = { roleNeeded, employmentType };
   const showSlotPreview =
     isLocumLike &&
     !(roleNeeded === 'PHARMACIST' && rateType === 'PHARMACIST_PROVIDED');
@@ -149,6 +153,7 @@ export default function PostShiftPayRateStep({
             status: 'idle' as const,
           };
           const baseNumber = Number(row.rate);
+          const commercialError = locumPharmacistRateError(rateContext, row.rate);
           const rateValid = Number.isFinite(baseNumber);
           const bonusNumber = Number(ownerBonus);
           const bonusValid = Number.isFinite(bonusNumber);
@@ -191,6 +196,7 @@ export default function PostShiftPayRateStep({
                   mode="outlined"
                   label="Rate"
                   value={row.rate}
+                  error={Boolean(commercialError) || row.status === 'error'}
                   onChangeText={(value) => handleSlotRateChange(index, value)}
                   keyboardType="numeric"
                   left={<TextInput.Affix text="$" />}
@@ -204,9 +210,9 @@ export default function PostShiftPayRateStep({
                     : totalLabel.replace('.00', '')}
                 </Text>
               </View>
-              {row.status === 'error' && row.error ? (
+              {commercialError || (row.status === 'error' && row.error) ? (
                 <Text style={{ color: colors.status.red.fg, fontSize: 12 }}>
-                  {row.error}
+                  {commercialError || row.error}
                 </Text>
               ) : null}
             </View>
@@ -219,6 +225,7 @@ export default function PostShiftPayRateStep({
   return (
     <Surface style={styles.card} elevation={1}>
       <Text style={styles.label} accessibilityRole="header">How they are paid</Text>
+      {isLocumPharmacistWork(rateContext) && <Text style={styles.helper}>{LOCUM_PHARMACIST_RATE_NOTICE}</Text>}
 
       {!isLocumLike ? (
         <>

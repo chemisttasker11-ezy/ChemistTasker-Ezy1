@@ -8,7 +8,7 @@ import ts from 'typescript';
 process.env.TZ ||= 'Australia/Brisbane';
 const { default: dayjs } = await import('dayjs');
 
-function execute(file, imports) {
+function execute(file, imports, globals = {}) {
   const source = readFileSync(new URL(file, import.meta.url), 'utf8');
   const transpiled = ts.transpileModule(source, { fileName: file,
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
@@ -16,7 +16,7 @@ function execute(file, imports) {
   const module = { exports: {} };
   vm.runInNewContext(transpiled, {
     module, exports: module.exports, console, URLSearchParams, Date, Map, Set,
-    setTimeout, clearTimeout,
+    setTimeout, clearTimeout, ...globals,
     require(name) {
       if (!Object.prototype.hasOwnProperty.call(imports, name)) throw new Error('Unmocked import: ' + name + ' in ' + file);
       const value = imports[name];
@@ -27,10 +27,14 @@ function execute(file, imports) {
   return module.exports;
 }
 const slotDomain = execute('../../../shared-core/src/domains/shifts/draftSlots.ts', {});
+const publicationPolicy = execute('../../../shared-core/src/domains/organizations/regionalEscalation.ts', {
+  '../../transport/application': {},
+});
 const postingWindow = execute('../../../shared-core/src/domains/shifts/postingWindow.ts', {});
 const posting = execute('../../../shared-core/src/domains/shifts/postingDraft.ts', {
   './draftSlots': slotDomain, './visibility': { isPrivateShiftBooking: () => false },
   './mappers': { mapShift: value => value },
+  './commercialRates': execute('../../../shared-core/src/domains/shifts/commercialRates.ts', {}),
 });
 const core = { ...postingWindow, expandShiftDraftSlots: slotDomain.expandShiftDraftSlots,
   isValidShiftPostingTimeRange: posting.isValidShiftPostingTimeRange,
@@ -281,8 +285,9 @@ test('R: DST spring-forward and fall-back preserve next calendar day 06:00, not 
 test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract', () => {
   const jsx = (type, props) => ({ type, props });
   const hostImports = {
+    react: { useState: value => [value, () => {}] },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-router-dom': { useNavigate:()=>() => {}, useLocation:()=>({search:'?date=2026-07-10'}) },
+    'react-router-dom': { useNavigate:()=>() => {}, useLocation:()=>({search:'?date=2026-07-10',pathname:'/dashboard/owner/post-shift'}) },
     '../../../contexts/AuthContext': { useAuth:()=>({user:{id:22,role:'OWNER'},activePersona:'owner'}) },
     '../../../theme/sleekTheme': { useColorMode:()=>({mode:'light'}) },
     '../../../utils/apiClient': { default: {} },
@@ -305,8 +310,8 @@ test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShi
 });
 
 
-function realPostShiftHost(persona) {
-  const fibers = new Map(), effects = [], submitted = [], completed = [];
+function realPostShiftHost(persona, options = {}) {
+  const fibers = new Map(), effects = [], submitted = [], completed = [], scrolled = [];
   let active = null, cursor = 0, search = '?context=initial';
   let callback = () => completed.push('original');
   const same = (a,b) => a && b && a.length === b.length && a.every((x,i) => x === b[i]);
@@ -353,6 +358,7 @@ function realPostShiftHost(persona) {
       minAnnual: '', maxAnnual: '', superPercent: '',
       locumSuperIncluded: true, savingPharmacyRates: false,
       slotRateRows: expandedSlots.map(() => ({ rate: '67.00', status: 'idle' })),
+      ...options.pricing,
     };
     for (const key of Object.keys(defaults)) if (!key.startsWith('set')) {
       defaults['set' + key[0].toUpperCase() + key.slice(1)] = () => {};
@@ -362,7 +368,8 @@ function realPostShiftHost(persona) {
   const display = name => ({ __esModule: true, default: name });
   const uiComponents = Object.fromEntries('Container Alert Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
   const shared = {
-    ...core, ...posting,
+    ...core, ...posting, ...publicationPolicy,
+    postingPurchaseDraftSignature: value => JSON.stringify(value),
     buildShiftPostingPayload: posting.buildShiftPostingPayload,
     buildShiftPostingPreview: posting.buildShiftPostingPreview,
     haveShiftPostingSlotRatesChanged: posting.haveShiftPostingSlotRatesChanged,
@@ -372,7 +379,7 @@ function realPostShiftHost(persona) {
     pharmacySoftwareDefaults: () => [], mergeSoftwareDefaults: current => current,
     canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
     automaticShiftEscalationDates: () => ({}),
-    fetchPharmaciesService: async () => [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
+    fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
     createOwnerShiftService: async payload => { submitted.push(payload); return { id: 900 }; },
     updateOwnerShiftService: async (_id, payload) => { submitted.push(payload); return { id: 900 }; },
   };
@@ -398,14 +405,19 @@ function realPostShiftHost(persona) {
     './PostShiftPayStep': display('PostShiftPayStep'),
     './PostShiftTimetableStep': display('PostShiftTimetableStep'),
     './PostShiftFeePreview': display('PostShiftFeePreview'),
+    './PostingPurchasePanel': display('PostingPurchasePanel'),
+    // Existing calendar/submission contracts explicitly keep purchase capability off.
+    './usePostingPurchase': { usePostingPurchase: options.purchaseBoundary ?? (() => ({controller:{allowLegacy:async()=>true,canAct:()=>true},
+      view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
     './helpers': helpers,
-  });
+  }, { document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
     activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null };
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
+    react: fullReact,
     'react/jsx-runtime': { jsx, jsxs:jsx },
-    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ search }) },
+    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ search,pathname:persona==='admin'?'/dashboard/admin/4/post-shift':'/dashboard/owner/post-shift' }) },
     '../../../contexts/AuthContext': { useAuth: () => auth },
     '../../../theme/sleekTheme': { useColorMode: () => ({ mode:'light' }) },
     '../../../utils/apiClient': { __esModule:true, default:{} },
@@ -446,9 +458,73 @@ function realPostShiftHost(persona) {
     }
     return render();
   }
-  return { render, settle, submitted, completed,
+  return { render, settle, submitted, completed, scrolled,
     changeCallback(fn) { callback=fn; },
     changeContext(value) { search=value; } };
+}
+
+test('real web PostShiftForm preserves an explicitly selected current region in its publication payload', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: [{ id: 4, name: 'Regional pharmacy', software: [], claimed: true,
+    regionalEscalation: { enabled: true, revision: 1, regions: ['north', 'south'] } }] });
+  let elements = await host.settle();
+  const details = elements.find(node => node.type === 'PostShiftDetailsStep').props;
+  details.setRoleNeeded('PHARMACIST'); details.setPharmacyId(4);
+  elements = await host.settle();
+  let shell = elements.find(node => node.type === 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'visibility'));
+  elements = await host.settle();
+  const visibility = elements.find(node => node.type === 'PostShiftVisibilityStep').props;
+  assert.deepEqual(Array.from(visibility.regionalChoices), ['north', 'south']);
+  assert.equal(visibility.escalationRegion, '');
+  assert.ok(visibility.allowedVis.indexOf('REGION') < visibility.allowedVis.indexOf('ORG_CHAIN'));
+  visibility.setVisibility('REGION'); visibility.setEscalationRegion('south');
+  elements = await host.settle();
+  shell = elements.find(node => node.type === 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'timetable'));
+  elements = await host.settle();
+  elements.find(node => node.type === 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(2, 'day').format('YYYY-MM-DD'))]);
+  elements = await host.settle();
+  await elements.find(node => node.type === 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.equal(host.submitted[0].visibility, 'REGION');
+  assert.equal(host.submitted[0].escalation_region, 'south');
+});
+
+for (const persona of ['owner', 'admin']) for (const action of ['explicit review', 'enabled submit fallback']) {
+  test(`real ${persona} PostShiftForm ${action} sends the purchase projection and its matching signature`, async () => {
+    const reviewed = [];
+    let currentSignature;
+    const controller = { canAct: () => true, allowLegacy: async () => false,
+      getState: () => ({ capability: 'enabled', error: null }), review: async (...args) => reviewed.push(args) };
+    const host = realPostShiftHost(persona, {
+      pricing: { minHourly: '50', maxHourly: '60', rateWeekday: '65', rateSunday: '80' },
+      purchaseBoundary: options => {
+        currentSignature = options.formSignature;
+        return { controller, view: { capability: 'enabled', busy: false, hasRecovery: false }, locator: { kind: 'none' }, visible: true };
+      },
+    });
+    let elements = await host.settle();
+    const details = elements.find(node => node.type === 'PostShiftDetailsStep').props;
+    details.setRoleNeeded('PHARMACIST'); details.setPharmacyId(4); details.setEmploymentType('FULL_TIME');
+    details.setDescription('Retained purchase terms');
+    elements = await host.settle();
+    if (action === 'explicit review') await elements.find(node => node.type === 'PostingPurchasePanel').props.onReview();
+    else await elements.find(node => node.type === 'PostShiftWizardShell').props.onSubmit();
+    assert.equal(reviewed.length, 1);
+    const [draft, payload, signature] = reviewed[0];
+    assert.deepEqual(JSON.parse(JSON.stringify(payload)), JSON.parse(JSON.stringify(posting.buildPostingPurchasePayload(draft))));
+    assert.equal(signature, JSON.stringify(payload));
+    assert.equal(signature, currentSignature);
+    assert.equal(payload.employment_type, 'FULL_TIME');
+    assert.equal(payload.min_hourly_rate, '50');
+    for (const period of ['weekday', 'saturday', 'sunday', 'public_holiday', 'early_morning', 'late_night']) {
+      assert.ok(!Object.prototype.hasOwnProperty.call(payload, `rate_${period}`));
+      assert.ok(Object.prototype.hasOwnProperty.call(posting.buildShiftPostingPayload(draft), `rate_${period}`));
+    }
+    assert.equal(host.submitted.length, 0);
+    assert.equal(host.scrolled.length, action === 'enabled submit fallback' ? 1 : 0);
+    if (host.scrolled.length) assert.equal(host.scrolled[0].selector, '[data-testid="posting-purchase-panel"]');
+  });
 }
 
 for (const persona of ['owner','admin']) {

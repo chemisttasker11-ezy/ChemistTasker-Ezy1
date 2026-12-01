@@ -15,6 +15,8 @@ from workforce.leave_staffing import assignment_interval, staffing_preview
 from workforce.models import RosterActionAudit, WorkforceLeaveRequest
 from workforce.roster.serializers import RosterAssignmentSerializer
 from workforce.views import WorkforceLeaveDecisionView
+from workforce.tests.leave_classification_support import classification_balance_token
+from workforce.models import EmploymentEngagement
 
 
 class LeaveStaffingDecisionTests(TestCase):
@@ -23,12 +25,23 @@ class LeaveStaffingDecisionTests(TestCase):
         self.pharmacy.timezone = "Australia/Brisbane"
         self.pharmacy.save(update_fields=["timezone"])
         self.worker, self.membership = make_staff_member(self.pharmacy)
+        self.membership.employment_type = 'FULL_TIME'
+        self.membership.save(update_fields=['employment_type'])
+        self.member = self.membership
         self.work_date = timezone.now().date() + timedelta(days=10)
+        EmploymentEngagement.objects.create(membership=self.member, employment_type='FULL_TIME',
+            effective_from=timezone.now().date() - timedelta(days=1), role='ASSISTANT',
+            pay_basis='ABOVE_AWARD', rate_weekday='50', rate_saturday='60',
+            rate_sunday='70', rate_public_holiday='100', created_by=self.owner, updated_by=self.owner)
         self.shift, self.slot, self.assignment = make_assignment(
             self.pharmacy, self.owner, self.worker, self.work_date,
         )
         self.assignment.is_rostered = True
-        self.assignment.save(update_fields=["is_rostered"])
+        self.assignment.engagement_kind = 'STAFF_EMPLOYMENT'
+        self.assignment.settlement_channel = 'PAYROLL'
+        self.assignment.payment_preference_snapshot = 'TFN'
+        self.assignment.save(update_fields=["is_rostered", 'engagement_kind', 'settlement_channel',
+                                            'payment_preference_snapshot'])
         self.leave = create_leave(self.worker, {
             "slot_assignment": self.assignment.pk, "leave_type": "ANNUAL",
         })
@@ -38,6 +51,12 @@ class LeaveStaffingDecisionTests(TestCase):
             {key: row[key] for key in ("assignment_id", "start_at", "end_at")} | {"action": action}
             for row in staffing_preview(leave or self.leave)
         ]
+
+    def approve(self, leave=None, action='KEEP'):
+        leave = leave or self.leave
+        return decide_leave(self.owner, leave.pk, 'APPROVED',
+                            staffing_decisions=self.choices(action, leave),
+                            balance_token=classification_balance_token(self, leave))
 
     def assert_pending_without_evidence(self):
         self.leave.refresh_from_db()
@@ -54,7 +73,7 @@ class LeaveStaffingDecisionTests(TestCase):
 
     def test_keep_preserves_assignment_history_and_projects_the_exact_choice(self):
         before = ShiftSlotAssignment.objects.values().get(pk=self.assignment.pk)
-        row = decide_leave(self.owner, self.leave.pk, "APPROVED", staffing_decisions=self.choices())
+        row = self.approve()
         self.assertEqual(ShiftSlotAssignment.objects.values().get(pk=self.assignment.pk), before)
         self.assertEqual(row.staffing_decisions[0]["action"], "KEEP")
         self.assertEqual(row.staffing_decisions[0]["user_id"], self.worker.pk)
@@ -67,7 +86,7 @@ class LeaveStaffingDecisionTests(TestCase):
 
     def test_cover_intent_preserves_original_shift_slot_worker_and_pay_terms(self):
         before = ShiftSlotAssignment.objects.values().get(pk=self.assignment.pk)
-        row = decide_leave(self.owner, self.leave.pk, "APPROVED", staffing_decisions=self.choices("NEEDS_COVER"))
+        row = self.approve(action='NEEDS_COVER')
         self.assertEqual(ShiftSlotAssignment.objects.values().get(pk=self.assignment.pk), before)
         self.assertEqual(row.staffing_decisions[0]["action"], "NEEDS_COVER")
         self.assertEqual(RosterAssignmentSerializer().get_leave_request(self.assignment)["staffing_action"], "NEEDS_COVER")
@@ -154,7 +173,12 @@ class LeaveStaffingDecisionTests(TestCase):
         with self.assertRaisesMessage(ValidationError, "booking workflow"):
             decide_leave(self.owner, self.leave.pk, "APPROVED", staffing_decisions=self.choices("NEEDS_COVER"))
         self.assert_pending_without_evidence()
-        decide_leave(self.owner, self.leave.pk, "APPROVED", staffing_decisions=self.choices("KEEP"))
+        # Accepted outside bookings are not evidence of employee paid leave.
+        # Retain the booking under an explicit unpaid absence; do not bypass the
+        # paid annual-leave source gate to exercise the original staffing rule.
+        self.leave.leave_type = 'UNPAID'
+        self.leave.save(update_fields=['leave_type'])
+        decide_leave(self.owner, self.leave.pk, 'APPROVED', staffing_decisions=self.choices('KEEP'))
         self.assignment.refresh_from_db()
         self.assertEqual(self.assignment.source_offer_id, offer.pk)
 
@@ -164,7 +188,7 @@ class LeaveStaffingDecisionTests(TestCase):
             pharmacy=self.pharmacy, membership=self.membership, user=self.worker,
             leave_type="ANNUAL", start_at=start + timedelta(days=3), end_at=end + timedelta(days=3),
         )
-        self.assertEqual(decide_leave(self.owner, empty.pk, "APPROVED").staffing_decisions, [])
+        self.assertEqual(self.approve(empty).staffing_decisions, [])
 
     def test_canonical_and_compatibility_routes_enforce_identical_approval_contract(self):
         factory = APIRequestFactory()
@@ -176,7 +200,8 @@ class LeaveStaffingDecisionTests(TestCase):
         request = factory.post("/leave/approve/", {}, format="json")
         force_authenticate(request, self.owner)
         self.assertEqual(compatibility(request, pk=self.leave.pk).status_code, 400)
-        request = factory.post("/leave/approve/", {"staffing_decisions": self.choices("KEEP")}, format="json")
+        request = factory.post("/leave/approve/", {"staffing_decisions": self.choices("KEEP"),
+            'balance_token': classification_balance_token(self, self.leave)}, format="json")
         force_authenticate(request, self.owner)
         self.assertEqual(compatibility(request, pk=self.leave.pk).status_code, 200)
         self.leave.refresh_from_db()

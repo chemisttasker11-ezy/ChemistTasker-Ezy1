@@ -9,6 +9,8 @@ from django.utils import timezone
 from billing import tests as fixtures
 from billing.models import FulfillmentCheckout, PostedTrialUsage, ShiftPayment
 from client_profile.characterization_support import client_for, make_verified_pharmacist
+from memberships.models import Membership
+from organizations.models import PharmacyAdmin
 from shifts.cancellation import cancel_upcoming_assignments
 from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment, SuspensionRepostCredit
 
@@ -437,6 +439,49 @@ class PostedBookingPolicyTests(TestCase):
         self.paid(paid, intent='pi_consented')
         self.assertEqual(list(self.shift.slot_assignments.values_list('slot_id', flat=True)), [later.pk])
 
+    def test_manager_can_book_original_dates_while_reduction_is_pending(self):
+        later = self.next_slot()
+        self.shift.single_user_only = True
+        self.shift.save(update_fields=['single_user_only'])
+        self.offer.slot = None
+        self.offer.save(update_fields=['slot'])
+        self.terms(self.offer, self.slot, later)
+        base = f'/api/v1/shift-offers/{self.offer.pk}'
+        reduced = f'{later.pk}:{later.date}'
+        manager = make_verified_pharmacist()
+        membership = Membership.objects.create(
+            user=manager, pharmacy=self.pharmacy, role='PHARMACIST', status='ACCEPTED',
+            employment_type='CASUAL', is_active=True,
+        )
+        PharmacyAdmin.objects.create(
+            user=manager, pharmacy=self.pharmacy, membership=membership, admin_level='MANAGER',
+            staff_role='PHARMACIST', created_by=self.owner,
+        )
+        proposal_url = f'{base}/propose-reduced-dates/'
+        self.assertEqual(client_for(self.worker).post(
+            proposal_url, {'occurrence_ids': [reduced]}, format='json',
+        ).status_code, 404)
+        proposed = client_for(manager).post(proposal_url, {'occurrence_ids': [reduced]}, format='json')
+        self.assertEqual(proposed.status_code, 200, proposed.data)
+        version = proposed.data['reduced_date_proposal']['version']
+
+        refused = self.client.post(self.url, {
+            'offer_ids': [self.offer.pk],
+            'occurrence_ids': {str(self.offer.pk): [reduced]},
+        }, format='json')
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertEqual(refused.data['code'], 'worker_date_consent_required')
+        self.checkout.assert_not_called()
+
+        self.offer.refresh_from_db()
+        attempt = self.checkout_for(self.offer, session_id='cs_original_dates')
+        self.paid(attempt, intent='pi_original_dates')
+        self.assertSetEqual(set(self.shift.slot_assignments.values_list('slot_id', flat=True)),
+                            {self.slot.pk, later.pk})
+        stale = client_for(self.worker).post(f'{base}/decide-reduced-dates/',
+                                             {'version': version, 'decision': 'accept'}, format='json')
+        self.assertEqual(stale.status_code, 400, stale.data)
+
     def test_one_worker_pays_one_tiered_fee_for_all_their_days(self):
         second = self.next_slot()
         third = ShiftSlot.objects.create(
@@ -642,8 +687,10 @@ class PostedBookingPolicyTests(TestCase):
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=False)
     def test_talent_reference_creates_offer_without_revealing_author_to_manager(self):
+        from organizations.proprietor_test_support import verified_publication_proprietor
         from talent.models import ExplorerPost
 
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.shift.visibility = 'PLATFORM'
         self.shift.save(update_fields=['visibility'])
         candidate = make_verified_pharmacist()

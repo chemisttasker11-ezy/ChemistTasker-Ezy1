@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import dayjs from 'dayjs';
 import '../../scripts/load-shared-core.mjs';
 const sharedCore=await import('@chemisttasker/shared-core');
 const repo = new URL('../../../', import.meta.url);
@@ -57,6 +58,91 @@ function hooks() {
     index=0;return component(props);
   }};
 }
+
+function mountedShiftFilters(onFiltersChange, useServerFiltering = true) {
+  const ui = hooks();
+  const material = Object.fromEntries(['Box', 'Button', 'Chip', 'Divider', 'Drawer',
+    'FormControl', 'GlobalStyles', 'IconButton', 'InputLabel', 'MenuItem', 'Paper',
+    'Pagination', 'Select', 'Stack', 'Typography', 'Checkbox', 'FormControlLabel',
+    'InputAdornment', 'Slider', 'TextField'].map(name => [name, name]));
+  material.useMediaQuery = () => false;
+  const shiftHelpers = {
+    getUpcomingSlotsForDisplay: slots => slots,
+    getShiftPharmacyId: shift => shift.pharmacyId,
+    normalizeRoleValue: role => role.toLowerCase(),
+  };
+  const realFilter = load('src/pages/dashboard/sidebar/ShiftsBoard/hooks/useFilterSort.ts', {
+    react: ui.react, dayjs, '../utils/rates': {}, '../utils/shift': shiftHelpers,
+  });
+  const sidebar = load('landing_next/shared-ui/shifts/FiltersSidebar.tsx', {
+    react: ui.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': material,
+    '@mui/icons-material': new Proxy({}, { get: (_, name) => String(name) }),
+    './model': load('landing_next/shared-ui/shifts/model.ts', {}),
+    '../filterParts': { FilterChip: 'FilterChip', FilterChips: 'FilterChips',
+      FilterSection: 'FilterSection', FiltersHeader: 'FiltersHeader', filterColors: {} },
+  }).default;
+  const board = load('src/pages/dashboard/sidebar/ShiftsBoard/index.tsx', {
+    react: ui.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': material,
+    '@mui/icons-material': new Proxy({}, { get: (_, name) => String(name) }),
+    '@chemisttasker/shared-core': {},
+    '@react-google-maps/api': { useJsApiLoader: () => ({ isLoaded: false }) },
+    '../../../../contexts/AuthContext': { useAuth: () => ({ user: null }) },
+    './constants': { GOOGLE_LIBRARIES: [] },
+    './components/FiltersSidebar': { default: sidebar },
+    './components/CounterOfferDialog': { default: 'CounterOfferDialog' },
+    './components/ShiftList': { default: 'ShiftList' },
+    './components/ReviewCounterOfferDialog': { default: 'ReviewCounterOfferDialog' },
+    './hooks/useCounterOffers': { useCounterOffers: () => ({
+      counterOffers: {}, counterOfferSlots: [], reviewOffers: [], travelAutocompleteRef: { current: null },
+    }) },
+    './hooks/useFilterSort': realFilter,
+    './hooks/useShiftPersistence': { useShiftPersistence: () => ({
+      savedShiftIds: new Set(), appliedShiftIds: new Set(), appliedSlotIds: new Set(),
+      rejectedShiftIds: new Set(), rejectedSlotIds: new Set(),
+    }) },
+    './utils/shift': shiftHelpers,
+  }).default;
+  return { async render() {
+    const tree = await ui.render(board, { title: 'Public Shifts', shifts: [], loading: false,
+      useServerFiltering, onFiltersChange });
+    const props = nodes(tree, sidebar)[0];
+    assert.ok(props, 'the actual Vite board must mount the actual shared filter sidebar');
+    return sidebar(props);
+  } };
+}
+
+test('Vite shift search forwards the actual field change to its server-filter parent', async () => {
+  const updates = [], view = mountedShiftFilters(filters => updates.push(filters));
+  const search = nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts');
+  search.onChange({ target: { value: 'Acceptance ratings pharmacy' } });
+  assert.equal(updates.length, 1, 'typing must notify the parent that owns the paginated server query');
+  assert.equal(updates[0].search, 'Acceptance ratings pharmacy');
+  assert.equal(nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts').value,
+    'Acceptance ratings pharmacy');
+});
+
+test('Vite direct date and rate changes reach the parent without losing the other filters', async () => {
+  const updates = [], view = mountedShiftFilters(filters => updates.push(filters));
+  nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts')
+    .onChange({ target: { value: 'Toowoomba' } });
+  nodes(await view.render(), 'TextField').find(field => field.label === 'From')
+    .onChange({ target: { value: '2026-12-08' } });
+  nodes(await view.render(), 'TextField').find(field => field.label === 'To')
+    .onChange({ target: { value: '2026-12-10' } });
+  nodes(await view.render(), 'Slider')[0].onChange(null, 80);
+  assert.equal(updates.length, 4, 'each direct field action notifies the server-filter parent once');
+  assert.equal(updates[3].search, 'Toowoomba');
+  assert.deepEqual(JSON.parse(JSON.stringify(updates[3].dateRange)), { start: '2026-12-08', end: '2026-12-10' });
+  assert.equal(updates[3].minRate, 80);
+});
+
+test('Vite local shift filters still work when there is no server-filter callback', async () => {
+  const view = mountedShiftFilters(undefined, false);
+  nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts')
+    .onChange({ target: { value: 'Local search' } });
+  assert.equal(nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts').value,
+    'Local search');
+});
 const talent=load('shared-core/src/talent.ts',{
   './domains/talent/api':{},'./utils/serialization':{},
   './transport/application':{getSessionGeneration:()=>undefined},

@@ -33,9 +33,23 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     cd ../frontend_web
     npm ci
     npm install --no-save --package-lock=false --ignore-scripts ../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
+    # The web cohort exercises Next redirects with its real locked runtime.
+    cd landing_next
+    npm ci
+    npm install --no-save --package-lock=false --ignore-scripts ../../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
+    cd ..
     npx tsc -p tsconfig.app.json --noEmit
     # Match the executable web cohort in Shared Core Consolidation.
     node --test \
+      scripts/account-lifecycle.test.mjs \
+      src/features/cancellations/cancellations.test.mjs \
+      src/features/cancellations/routes.test.mjs \
+      landing_next/shared/referees/referees.test.mjs \
+      landing_next/shared/publicNewcomerBoard.test.mjs \
+      landing_next/shared/explorerLearning.test.mjs \
+      scripts/explorer-invitation-consent.test.mjs \
+      scripts/shared-shift-audience.test.mjs \
+      scripts/personal-calendar-busy.test.mjs \
       scripts/auth-flow.test.mjs \
       scripts/legal-agreements.test.mjs \
       scripts/ws-url.test.mjs \
@@ -76,8 +90,6 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     VITE_API_URL=http://127.0.0.1:8000 VITE_API_BASE_URL=http://127.0.0.1:8000 npx vite build
 
     cd landing_next
-    npm ci
-    npm install --no-save --package-lock=false --ignore-scripts ../../.qa-artifacts/chemisttasker-shared-core-1.1.1.tgz
     npm run typecheck
     node --test \
       lib/api-root.test.mjs \
@@ -100,7 +112,22 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
     npx tsc --noEmit
     # Includes actual web/native continuation controls and account-scope races.
     node --test \
+      scripts/booking-cancellations.test.cjs \
+      roles/shared/shifts/publicShiftRoute.test.mjs \
+      features/referees/referees.test.cjs \
+      scripts/referee-notification-routing.test.cjs \
+      app/kiosk-link.test.mjs \
+      scripts/personal-calendar*.test.cjs \
+      scripts/location-attendance.test.cjs \
+      scripts/profile-qr*.test.cjs \
+      scripts/legacy-interests-routing.test.cjs \
+      scripts/membership-review-scope.test.cjs \
+      scripts/standalone-leave-administration.test.cjs \
+      scripts/leave-pending-web.test.cjs \
+      scripts/leave-pending-native.test.cjs \
       scripts/leave-pay-treatment.test.cjs \
+      scripts/leave-balance-presentation.test.cjs \
+      scripts/posting-purchase-clients.test.cjs \
       scripts/workforce-request-isolation.test.cjs \
       scripts/roster-hours-warning.test.cjs \
       scripts/m4-attendance.test.cjs \
@@ -139,6 +166,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       roles/shared/chat/pharmacyChats.test.mjs \
       roles/explorer/explorerHomeModel.test.mjs \
       roles/explorer/explorerDashboardRoutes.test.mjs \
+      roles/explorer/explorerHomeAndLearning.test.cjs \
       roles/pharmacist/learningSearch.test.mjs \
       features/parity/attendanceLocum.test.mjs \
       features/parity/attendanceCoverTerms.test.mjs \
@@ -176,8 +204,10 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/received-ratings.test.cjs \
       features/nextShift/offlineShiftMarkers.test.mjs \
       features/nextShift/offlineActions.test.mjs \
+      scripts/offline-banner.test.cjs \
+      scripts/brand-status-strip.test.cjs \
       scripts/gm01-auth-clients.test.cjs \
-      scripts/auth-startup.test.cjs \
+      scripts/auth-startup.test.cjs scripts/login-biometric-prompt.test.cjs \
       scripts/availability-unsaved-guard.test.cjs \
       scripts/availability-delete-confirmation.test.cjs \
       scripts/billing-notification-routing.test.cjs \
@@ -233,23 +263,29 @@ common_env=(
 
 backend_run() {
   # Architecture contracts read the checked-in review ledgers beside /app.
-  docker run --rm -v "$ROOT_DIR/docs:/docs:ro" "${common_env[@]}" "$backend_image" "$@"
+  docker run --rm -v "$ROOT_DIR/docs:/docs:ro" \
+    -v "$ROOT_DIR/frontend_mobile/.maestro:/frontend_mobile/.maestro:ro" \
+    "${common_env[@]}" "$backend_image" "$@"
 }
 
 backend_run python manage.py check --settings=core.contract_test_settings
 backend_run python manage.py makemigrations --check --dry-run --settings=core.contract_test_settings
-backend_run python manage.py test users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings
+backend_run python manage.py test billing.test_locum_subscription_pricing billing.test_recruitment_policy billing.test_recruitment_access billing.test_recruitment_fulfillment billing.test_recruitment_replay_review users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_posting_purchases billing.test_posting_purchase_lifecycle billing.test_posting_purchase_recovery billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings
 backend_run python manage.py test shifts.test_dependency_boundary core.test_task_dispatch_registration core.test_task_contracts --settings=core.contract_test_settings
 backend_run python manage.py test chat.test_api.ChatAttachmentTests core.test_client_profile_api_composition core.test_serializer_values_boundary core.test_encrypted_field_boundary core.test_runtime_ownership_cleanup core.test_serializer_runtime_boundary users.test_cross_client_authority_contract users.test_worker_organization_boundary --settings=core.contract_test_settings
+# organizations discovers both public-posting policy modules; its concurrency
+# companion requires the actual PostgreSQL row-lock cohort below.
 backend_run python manage.py test organizations memberships client_profile.test_admin_invitations client_profile.test_characterization_chains client_profile.test_characterization_claims --settings=core.contract_test_settings
 # Explicitly execute the follow-up contract modules; users.tests alone does not
 # discover users/test_current_user_newcomer_contract.py or shifts listing contracts.
 backend_run python manage.py test users.test_current_user_newcomer_contract shifts.test_shift_listing_contract.AssignedProfileTests --settings=core.contract_test_settings
 backend_run python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings
 backend_run python manage.py test public_hub.tests --settings=public_hub.test_settings
-backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture --settings=core.contract_test_settings
-backend_run python manage.py test shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings
+backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_referee_acceptance_fixture testing.test_native_engine_fixture --settings=core.contract_test_settings
+backend_run python manage.py test shifts.test_locum_commercial_rates shifts.test_recruitment_terms shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes shifts.test_booking_reminders shifts.test_booking_reminder_dispatch --settings=core.contract_test_settings
 backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
+# workforce.tests discovers leave administration, standalone authority, accrual
+# jobs and receipt identity; real PostgreSQL companions remain mandatory below.
 backend_run python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings
 backend_run python manage.py test worker_finance.tests --settings=worker_finance.tests.settings
 
@@ -271,6 +307,8 @@ docker run --rm \
 
 docker run --rm \
   --network host \
+  -v "$ROOT_DIR/scripts:/scripts:ro" \
+  -v "$ROOT_DIR/frontend_mobile/.maestro:/frontend_mobile/.maestro:ro" \
   "${common_env[@]}" \
   -e USE_PROD_DB=False \
   -e LOCAL_DB_NAME=chemisttasker_ci \
@@ -280,6 +318,95 @@ docker run --rm \
   -e LOCAL_DB_PORT=5432 \
   "$backend_image" \
   python manage.py test \
+    billing.test_locum_subscription_pricing \
+    billing.test_locum_pricing_postgres \
+    billing.test_recruitment_policy \
+    billing.test_recruitment_postgres \
+    billing.test_recruitment_access \
+    billing.test_recruitment_fulfillment billing.test_recruitment_replay_review \
+    shifts.test_locum_commercial_rates \
+    shifts.test_recruitment_terms \
+    organizations.test_publication_policy \
+    organizations.test_publication_policy_postgres \
+    workforce.tests.test_leave_administration \
+    workforce.tests.test_leave_administration_postgres \
+    workforce.tests.test_standalone_leave \
+    workforce.tests.test_standalone_leave_postgres \
+    workforce.tests.test_leave_accrual_jobs \
+    workforce.tests.test_leave_receipt_identity \
+    workforce.tests.test_leave_corrections \
+    workforce.tests.test_leave_corrections_postgres \
+    workforce.tests.test_leave_dated_hours \
+    billing.test_posting_purchases \
+    billing.test_posting_purchase_lifecycle \
+    billing.test_posting_purchase_recovery \
+    billing.test_posting_purchases_postgres \
+    billing.test_posting_purchase_recovery_postgres \
+    workforce.tests.test_leave_balances \
+    workforce.tests.test_leave_balances_postgres \
+    billing.test_cancellation_finance \
+    core.test_referee_log_privacy \
+    core.test_recovery_package_c \
+    core.test_recovery_engines \
+    testing.test_package_c_native_fixture \
+    testing.test_native_profile_qr_fixture \
+    testing.test_native_location_fixture \
+    worker_finance.test_error_privacy \
+    organizations.test_proprietor_verification \
+    users.test_email_log_privacy \
+    organizations.test_explorer_authority_inventory \
+    organizations.test_claim_foundation_postgres \
+    organizations.test_claim_creation_postgres \
+    shifts.test_cancellation_accepted_breaks \
+    shifts.test_cancellation_replacements \
+    memberships.test_account_lifecycle_fences \
+    memberships.test_profile_qr \
+    memberships.test_profile_qr_postgres \
+    memberships.test_profile_qr_approval_freshness_postgres \
+    attendance.test_location_attendance \
+    attendance.test_location_attendance_postgres \
+    onboarding.test_account_erasure_fences \
+    onboarding.test_admin_erasure_postgres \
+    onboarding.test_referee_requests \
+    onboarding.test_referee_recipient_postgres \
+    onboarding.test_provider_configuration \
+    onboarding.test_ahpra_provider_lifecycle \
+    onboarding.test_ahpra_server_providers \
+    onboarding.test_ahpra_server_postgres \
+    onboarding.test_ahpra_provider_handover \
+    onboarding.test_role_tabs_contract \
+    onboarding.test_tab_capabilities_contract \
+    onboarding.test_profile_draft_postgres \
+    organizations.test_claim_delivery \
+    organizations.test_claim_delivery_postgres \
+    organizations.test_authority_mutation_postgres \
+    organizations.test_admin_authority \
+    organizations.test_admin_authority_postgres \
+    organizations.test_foundation_admin \
+    organizations.test_foundation_admin_postgres \
+    organizations.test_org_admin_api_postgres \
+    organizations.test_explorer_runtime_authority \
+    shifts.test_account_intents \
+    shifts.test_booking_cancellation \
+    shifts.test_booking_cancellation_postgres \
+    shifts.test_cancellation_admin \
+    shifts.test_cancellation_admin_routes \
+    shifts.test_cancellation_referrals \
+    shifts.test_public_sitemap \
+    shifts.test_public_newcomer_board \
+    shifts.test_worker_cancellation_approval \
+    support.test_domain_admin \
+    support.test_domain_admin_routes \
+    support.test_domain_history \
+    support.test_domain_history_postgres \
+    users.test_account_lifecycle \
+    users.test_contact_erasure \
+    users.test_composed_account_erasure \
+    users.test_private_write_erasure_postgres \
+    notifications.test_account_erasure_postgres \
+    users.test_calendar_logout \
+    worker_finance.test_cancellation_access \
+    core.test_package_c_composition \
     shifts.test_post_lifecycle \
     shifts.test_post_lifecycle_producers \
     shifts.test_booking_notes \
@@ -305,6 +432,8 @@ docker run --rm \
     workforce.tests.test_member_removal \
     shifts.test_clashing_intents \
     shifts.test_unfilled_reminders \
+    shifts.test_booking_reminders \
+    shifts.test_booking_reminder_dispatch \
     shifts.test_next_24_hours \
     shifts.test_applicant_ordering \
     talent.test_availability_review \
@@ -320,6 +449,7 @@ docker run --rm \
     marketplace.test_catalogue_proposals \
     marketplace.test_notification_producers \
     marketplace.test_relist \
+    testing.test_marketplace_acceptance_fixture \
     marketplace.test_agreement_terms \
     marketplace.test_current_trade_policy \
     team_calendar \
@@ -338,6 +468,7 @@ docker run --rm \
     ratings.test_notifications \
     client_profile.test_postgres_concurrency \
     ratings.test_private_blocks \
+    testing.test_ratings_acceptance_fixture \
     ratings.test_private_block_cover \
     shifts.test_owner_worker_offers \
     shifts.test_opportunity_delivery \
@@ -345,6 +476,7 @@ docker run --rm \
     billing.test_platform_invoices_postgres \
     billing.test_subscription_purchase_postgres \
     billing.test_subscription_grace_postgres \
+    billing.test_subscription_cancellation_postgres \
     attendance.test_offline_evidence_postgres \
     rewards.test_rewards \
     billing.test_pr201_finance_pg \

@@ -21,6 +21,7 @@ import {
   fetchShiftInterests,
   getOnboardingDetail,
   getPublicJobBoard,
+  PUBLIC_JOB_ROLE_LABELS, publicJobRoleCode,
   submitShiftCounterOfferService,
 } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout';
@@ -60,17 +61,8 @@ const DEFAULT_FILTERS: FilterConfig = {
   bulkShiftsOnly: false,
 };
 
-// Show all supported roles in the public filter, even when no shifts exist yet.
-const PUBLIC_ROLE_OPTIONS = ['Pharmacist', 'Intern', 'Assistant', 'Technician', 'Student'];
-
-const normalizeRoleForApi = (role: string) =>
-  role
-    ? role
-        .toString()
-        .trim()
-        .replace(/\s+/g, '_')
-        .toUpperCase()
-    : '';
+// Include every public role even before the first matching post is published.
+const PUBLIC_ROLE_OPTIONS = [...PUBLIC_JOB_ROLE_LABELS];
 
 export default function PublicJobBoardPage() {
   const { user } = useAuth();
@@ -188,7 +180,7 @@ export default function PublicJobBoardPage() {
       try {
         const org = searchParams.get('organization');
         const roleFilters = activeFilters.roles
-          .map(normalizeRoleForApi)
+          .map(publicJobRoleCode)
           .filter((value) => Boolean(value));
         const payload: any = {
           organization: org || undefined,

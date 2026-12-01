@@ -2,7 +2,11 @@ import 'server-only';
 import { NextRequest } from 'next/server';
 import { canonicalApiRoot } from './api-root.mjs';
 export async function platformProxy(request: NextRequest, path: string, method = request.method, baseOverride?: string) {
-  if (path.split('/').some(segment => segment === '..' || !/^[A-Za-z0-9_.~-]*$/.test(segment))) return Response.json({detail:'Invalid API path.'},{status:400});
+  // Referee capabilities use the shared client's bounded token alphabet.
+  // Only these two token segments may contain colons; Django verifies the signature.
+  const refereeToken = /^onboarding\/(?:submit-reference|referee-reject)\/([A-Za-z0-9_:-]{1,256})\/$/.exec(path)?.[1];
+  if (path.split('/').some((segment, index) => segment === '..' ||
+      (!/^[A-Za-z0-9_.~-]*$/.test(segment) && !(index === 2 && segment === refereeToken)))) return Response.json({detail:'Invalid API path.'},{status:400});
   const expected = process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL).origin : `${request.nextUrl.protocol}//${request.headers.get('host')}`;
   const origin = request.headers.get('origin');
   const normalizedExpected = expected.replace('127.0.0.1', 'localhost');

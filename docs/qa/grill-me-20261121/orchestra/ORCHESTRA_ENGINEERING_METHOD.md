@@ -1,3 +1,5 @@
+> **1 December 2026 continuation:** The owner has authorized completing cumulative A+B+C. All six policy decisions are approved in [OWNER_APPROVED_POLICIES_20261201.md](OWNER_APPROVED_POLICIES_20261201.md). Earlier HOLD, unresolved-decision and environment statements below are historical. The active recovery and acceptance record is [RECOVERY_COMPLETION_20261201.md](RECOVERY_COMPLETION_20261201.md). Implementation, current-source acceptance and production authorization remain separate.
+
 # Senior engineering orchestration method — actual execution vs next-session procedure
 
 ## Current status — 30 November 2026

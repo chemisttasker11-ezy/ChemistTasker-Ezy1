@@ -273,3 +273,47 @@ test('closed Vite requirement controls do not register an unsaved form blocker',
   await h.press('Close'); const calls = h.state.guardCalls;
   await h.settle(); assert.equal(h.state.guardCalls, calls); h.unmount();
 });
+
+for (const platform of ['web', 'mobile']) {
+  test(`${platform}: permanent vacancy terms show employment and advertised pay before explicit consent`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview = {
+      acceptanceRequired: true, engagementKind: 'SHIFT_EMPLOYMENT', employmentType: 'PART_TIME',
+      payBasis: 'ANNUAL', recruitmentTerms: { version: 1, currency: 'AUD', laterHireFeeCents: 0 },
+      relationshipNotice: 'Part-time employment vacancy. Advertised annual salary: AUD90000.00–AUD110000.00/year. No additional successful-hire platform fee applies to this purchased vacancy. Employment and payroll setup are separate.',
+      occurrences: [],
+    };
+    await h.mount();
+    assert.match(h.display(), /Vacancy details/);
+    assert.match(h.display(), /Part-time employment vacancy/);
+    assert.match(h.display(), /AUD90000.00–AUD110000.00\/year/);
+    assert.match(h.display(), /No additional successful-hire platform fee/);
+    assert.match(h.display(), /reviewed and accept.*vacancy.*advertised pay/);
+    assert.doesNotMatch(h.display(), /casual employee|independent-services arrangement/);
+    assert.equal(h.button('Accept & confirm').disabled, true);
+    const control = h.render().find(node => platform === 'web' ? node.type === 'Checkbox'
+      : node.type === 'ScalePressable' && node.props.accessibilityRole === 'checkbox');
+    if (platform === 'web') control.props.onChange({}, true); else control.props.onPress();
+    await h.settle(); await h.press('Accept & confirm');
+    assert.equal(h.state.accepted.length, 1);
+    assert.equal(h.state.accepted[0].engagementTermsAccepted, true);
+    assert.equal(h.state.accepted[0].independentContractorStatusConfirmed, undefined);
+    h.unmount();
+  });
+  test(`${platform}: accepted terms disclose each frozen unpaid break including explicit zero`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview.occurrences = [
+      { slotId: 1, date: '2030-01-03', startTime: '11:15', endTime: '17:00', unpaidBreakMinutes: 0 },
+      { slotId: 2, date: '2030-01-04', startTime: '09:00', endTime: '17:00', unpaidBreakMinutes: 30 },
+      { slotId: 3, date: '2025-01-03', startTime: '09:00', endTime: '17:00' },
+    ];
+    await h.mount(); const shown = h.display().replace(/\s+/g, ' ');
+    assert.match(shown, /2030-01-03.*11:15.*17:00.*Unpaid break: 0 minutes/);
+    assert.match(shown, /2030-01-04.*09:00.*17:00.*Unpaid break: 30 minutes/);
+    const rows = h.render().filter(node => node.type === (platform === 'web' ? 'Typography' : 'Text'))
+      .map(node => text(node).replace(/\s+/g, ' '));
+    const historical = rows.find(value => value.includes('2025-01-03'));
+    assert.ok(historical); assert.doesNotMatch(historical, /Unpaid break/);
+    h.unmount();
+  });
+}

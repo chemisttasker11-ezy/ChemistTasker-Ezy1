@@ -2,8 +2,9 @@
 
 The pharmacist, other-staff, explorer and owner serializers each carry their own copy of these tabs. These tests drive
 the real `<role>/onboarding/me/` endpoints and assert the stored onboarding, the deleted files, the validation errors and
-the queued work (verification tasks, referee and admin e-mails captured at Celery send_task; referee reminders at
-their scheduler), so they hold while the tabs move to shared services.
+the queued work (verification tasks and admin e-mails captured at Celery send_task, canonical referee request-ID
+jobs delivered through the real worker to the test mailbox, and referee reminders at their scheduler), so they hold
+while the tabs move to shared services.
 """
 import io
 from contextlib import contextmanager
@@ -12,12 +13,16 @@ from unittest import mock
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from PIL import Image
 
 from client_profile.characterization_support import client_for, make_user
 from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, OwnerOnboarding, PharmacistOnboarding
+from onboarding.referee_delivery import deliver_current_referee_message
+from onboarding.referee_models import RefereeRequest
+from users.tasks import send_email_now
 
 API = "/api/v1/"
 STORAGES = {
@@ -47,21 +52,34 @@ def png(name="me.png"):
 
 @contextmanager
 def captured_work():
-    """Queued Celery work by name, and referee reminders by (model, ref index)."""
-    work = {"tasks": [], "emails": [], "reminders": []}
+    """Capture the queue boundary; run ID-only referee work through current-authority delivery."""
+    work = {"tasks": [], "emails": [], "reminders": [], "referee_jobs": [], "delivered": []}
+
+    def deliver(**kwargs):
+        previous = len(mail.outbox)
+        send_email_now(**kwargs)
+        for message in mail.outbox[previous:]:
+            work["emails"].append((kwargs["template_name"], tuple(message.to)))
+            work["delivered"].append(tuple(message.to))
 
     def record(name, args=None, kwargs=None, **options):
         kwargs = kwargs or {}
         if name == "users.tasks.send_email_task":
             work["emails"].append((kwargs.get("template_name"), tuple(kwargs.get("recipient_list") or [])))
+        elif name == "onboarding.tasks.deliver_referee_message":
+            work["referee_jobs"].append((tuple(args or ()), dict(kwargs)))
+            deliver_current_referee_message(*(args or ()), **kwargs)
         else:
             work["tasks"].append((name, tuple(args or ()), dict(kwargs)))
 
     def remind(model_name, pk, ref_idx, hours=None):
         work["reminders"].append((model_name, ref_idx))
 
-    with override_settings(CELERY_TASK_ALWAYS_EAGER=False), mock.patch("celery.app.base.Celery.send_task", side_effect=record), \
-            mock.patch("onboarding.verification.reminders.schedule_referee_reminder", side_effect=remind):
+    with override_settings(CELERY_TASK_ALWAYS_EAGER=False,
+                           EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"), \
+            mock.patch("celery.app.base.Celery.send_task", side_effect=record), \
+            mock.patch("onboarding.verification.reminders.schedule_referee_reminder", side_effect=remind), \
+            mock.patch("onboarding.referee_delivery.send_email_now", side_effect=deliver):
         yield work
 
 
@@ -74,7 +92,7 @@ class TabFixture(TestCase):
         return user, obj, url
 
     def patch(self, user, url, data, *, multipart=False):
-        with captured_work() as work:
+        with captured_work() as work, self.captureOnCommitCallbacks(execute=True):
             response = client_for(user).patch(f"{API}{url}", data, format="multipart" if multipart else "json")
         return response, work
 
@@ -327,6 +345,11 @@ class RefereesTabTests(TabFixture):
                 self.assertIsNotNone(obj.referee1_last_sent)
                 self.assertEqual(sorted(work["emails"]), [("emails/referee_request.html", ("ann@example.com",)),
                                                           ("emails/referee_request.html", ("bob@example.com",))])
+                requests = RefereeRequest.objects.filter(candidate=user, state="OPEN")
+                self.assertEqual(sorted(work["referee_jobs"]), sorted(
+                    ((str(row.pk),), {"reminder": False}) for row in requests))
+                self.assertEqual(len(work["referee_jobs"]), 2)
+                self.assertEqual(sorted(work["delivered"]), [("ann@example.com",), ("bob@example.com",)])
                 self.assertEqual(sorted(work["reminders"]), [(obj._meta.model_name, 1), (obj._meta.model_name, 2)])
 
     def test_referee_email_cannot_be_the_candidate_or_the_other_referee(self):

@@ -1,7 +1,10 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
-import { restorePrivatePostingDraft, type PrivatePostingDraft } from '@chemisttasker/shared-core';
+import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
+import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { usePostingPurchase } from './usePostingPurchase';
+import PostingPurchasePanel from './PostingPurchasePanel';
 import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
-import { buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, type ShiftPostingDraft } from '@chemisttasker/shared-core';
+import { buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { useShiftPricing } from './useShiftPricing';
 import { useShiftTimetable } from './useShiftTimetable';
 import { normalizeWorkloadTags, pharmacySoftwareDefaults, mergeSoftwareDefaults, type SupportEntry } from '@chemisttasker/shared-core';
@@ -56,6 +59,8 @@ export type PostShiftFormProps = {
   user: { id?: number | string; memberships?: any[] } | null | undefined;
   activePersona?: string | null;
   activeAdminPharmacyId?: number | null;
+  postingSurface?: PostingPurchaseSurface | null;
+  onStartNewPosting?: () => void;
   navigate: (to: string | number) => void;
   search: string;
   isDarkMode: boolean;
@@ -68,7 +73,7 @@ export type PostShiftFormProps = {
 
 /** The whole Post shift wizard, shared by Vite and Next; the hosts only supply routing, auth, API and header. */
 const PostShiftForm: React.FC<PostShiftFormProps> = ({
-  onCompleted, user, activePersona, activeAdminPharmacyId, navigate, search, isDarkMode, renderHeader, renderPreview,
+  onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, onStartNewPosting, navigate, search, isDarkMode, renderHeader, renderPreview,
 }) => {
 
 
@@ -137,6 +142,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
   const [activeStep, setActiveStep] = useState(0);
   const [prefillAppliedFor, setPrefillAppliedFor] = useState<string | null>(null);
+  const [escalationRegion, setEscalationRegion] = useState('');
+  const [vacancyCount, setVacancyCount] = useState('1');
   const initialSlotsJsonRef = useRef<string | null>(null);
   const initialRatesJsonRef = useRef<string | null>(null);
 
@@ -233,13 +240,15 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           } else {
             setLocumSuperIncluded(Number(detailSuper) > 0);
           }
+          setEscalationRegion(detail.escalationRegion || '');
           setEscalationDates({
             LOCUM_CASUAL: toInputDateTimeLocal(detail.escalateToLocumCasual),
             OWNER_CHAIN: toInputDateTimeLocal(detail.escalateToOwnerChain),
+            REGION: toInputDateTimeLocal(detail.escalateToRegion),
             ORG_CHAIN: toInputDateTimeLocal(detail.escalateToOrgChain),
             PLATFORM: toInputDateTimeLocal(detail.escalateToPlatform),
           });
-          setEscalationPlan({ mode: [detail.escalateToLocumCasual, detail.escalateToOwnerChain, detail.escalateToOrgChain, detail.escalateToPlatform].some(Boolean) ? 'custom' : 'off', everyHours: 24 });
+          setEscalationPlan({ mode: [detail.escalateToLocumCasual, detail.escalateToOwnerChain, detail.escalateToRegion, detail.escalateToOrgChain, detail.escalateToPlatform].some(Boolean) ? 'custom' : 'off', everyHours: 24 });
           const parsedSlots = (detail.slots ?? []).map((slot: NonNullable<Shift['slots']>[number]) => ({
             date: slot.date,
             startTime: slot.startTime,
@@ -405,6 +414,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     if (p.hasChain) {
       tiers.push('OWNER_CHAIN');
     }
+    if (regionalEscalationChoices(p).length) tiers.push('REGION');
     if (p.claimed) {
       tiers.push('ORG_CHAIN');
     }
@@ -425,6 +435,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     }
   }, [allowedVis, visibility, isPrivateBooking]);
 
+  const regionalChoices = regionalEscalationChoices(selectedPharmacy);
+  const regionalChoiceKey = regionalChoices.join('|');
+  useEffect(() => { setEscalationRegion(current => regionalChoices.includes(current) ? current : ''); }, [pharmacyId, regionalChoiceKey]);
   const escalationTierKey = allowedVis.join(',');
   useEffect(() => {
     if (escalationPlan.mode === 'auto' && !isPrivateBooking) {
@@ -432,8 +445,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     }
   }, [escalationTierKey, visibility, escalationPlan.mode, escalationPlan.everyHours, isPrivateBooking]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const showNotifyPharmacyStaff = !isPrivateBooking && !editingShiftId && ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
-  const showNotifyFavoriteStaff = !isPrivateBooking && !editingShiftId && ['LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
+  const showNotifyPharmacyStaff = !isPrivateBooking && !editingShiftId && ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
+  const showNotifyFavoriteStaff = !isPrivateBooking && !editingShiftId && ['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
   const showNotifyChainMembers = !isPrivateBooking && !editingShiftId && canNotifyShiftChainMembers(allowedVis, visibility);
   const canPostAnonymously = !isPrivateBooking && ['ORG_CHAIN', 'PLATFORM'].includes(visibility);
 
@@ -493,13 +506,22 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     return currentRatesJson !== JSON.stringify(initialRates) || haveShiftPostingSlotRatesChanged(initialSlotRates, slotRateRows);
   };
 
-  const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility, escalationDates, editingShiftId, postAnonymously, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
+  const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, vacancyCount, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility, escalationRegion, escalationDates, editingShiftId, postAnonymously, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
+  const purchaseDraftRef = useRef<PrivatePostingDraft | null>(null);
+  const purchaseDraftScope = `${user?.id}:${postingSurface}:${pharmacyId}`;
+  const purchaseDraftScopeRef = useRef(purchaseDraftScope);
+  if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
+  const formSignature = postingPurchaseDraftSignature(buildPostingPurchasePayload(postingDraft()));
+  const isNewFtpt = !editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(employmentType);
+  const purchaseRecovery = usePostingPurchase({ userId:user?.id, pharmacyId, surface:postingSurface, enabled:!editingShiftId,
+    applicable:isNewFtpt, search, formSignature, onDraftSaved:row=>{purchaseDraftRef.current=row;} });
   const restoreSavedDraft = (row: PrivatePostingDraft) => {
     if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
+    purchaseDraftRef.current = row;
     restoredSoftwareScope.current = `${pharmacyId}:${row.payload.roleNeeded}`;
     setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
     restorePrivatePostingDraft(row.payload, {
-      roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription,
+      roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
       workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
       dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
       paymentPreference: setPaymentPreference, locumSuperIncluded: setLocumSuperIncluded,
@@ -509,7 +531,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       minAnnual: setMinAnnual, maxAnnual: setMaxAnnual, superPercent: setSuperPercent, slots: setSlots,
       notifyPharmacyStaff: setNotifyPharmacyStaff, notifyFavoriteStaff: setNotifyFavoriteStaff, notifyChainMembers: setNotifyChainMembers,
       hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
-      flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationDates: setEscalationDates, postAnonymously: setPostAnonymously,
+      flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, escalationDates: setEscalationDates, postAnonymously: setPostAnonymously,
     });
     restoreSavedPricing(row.payload.slots || [], row.payload.slotRateRows || []);
     setEscalationPlan({ mode: Object.values(row.payload.escalationDates || {}).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
@@ -520,7 +542,25 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
   const previewShift = (): Shift => buildShiftPostingPreview(postingDraft(), selectedPharmacy) as Shift;
 
+  const reviewPurchase = async () => {
+    const validation=validateShiftPostingDraft(postingDraft());
+    if(validation){showSnackbar(validation,'error');return;}
+    if(!purchaseRecovery.controller){showSnackbar('Choose an authorized pharmacy workspace before reviewing this posting purchase.','error');return;}
+    await purchaseRecovery.controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
+  };
+  const startNewPurchasePosting = async () => {
+    const selected=purchaseRecovery.view.purchase;
+    if(!selected||!purchaseRecovery.controller||!onStartNewPosting)return;
+    if(await purchaseRecovery.controller.startAnother(postingPurchaseSelection(selected))) {
+      purchaseDraftRef.current=null;onStartNewPosting();
+    }
+  };
+
   const handleSubmit = async () => {
+    if(submitting||purchaseRecovery.view.busy)return;
+    if(!editingShiftId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {
+      await purchaseRecovery.controller?.refresh();return;
+    }
     const validation = validateShiftPostingDraft(postingDraft());
     if (validation) return showSnackbar(validation, 'error');
 
@@ -528,11 +568,23 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     const payload = buildPayload();
 
     try {
+      if(isNewFtpt) {
+        const controller=purchaseRecovery.controller;
+        if(!controller){showSnackbar('Choose an authorized pharmacy workspace before continuing.','error');return;}
+        const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
+        if(!legacy) {
+          if(controller.getState().capability==='enabled'&&!controller.getState().error)await reviewPurchase();
+          document.querySelector('[data-testid="posting-purchase-panel"]')?.scrollIntoView({block:'start'});
+          return;
+        }
+        if(!controller.canAct())return;
+      }
       if (editingShiftId) {
         await updateOwnerShiftService(Number(editingShiftId), payload);
         showSnackbar('Shift updated successfully!');
       } else {
         await createOwnerShiftService(payload);
+        if(isNewFtpt&&!purchaseRecovery.controller?.canAct())return;
         showSnackbar('Shift posted successfully!');
       }
       if (onCompleted) {
@@ -620,6 +672,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             visibility={visibility}
             setVisibility={setVisibility}
             allowedVis={allowedVis}
+            regionalChoices={regionalChoices} escalationRegion={escalationRegion} setEscalationRegion={setEscalationRegion}
+            proprietorMessage={pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, visibility)}
             canPostAnonymously={canPostAnonymously}
             postAnonymously={postAnonymously}
             setPostAnonymously={setPostAnonymously}
@@ -690,6 +744,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       case 'pay':
         return (
           <PostShiftPayStep
+            employmentType={employmentType}
             isDarkMode={isDarkMode}
             isEmbedded={isEmbedded}
             isLocumLike={isLocumLike}
@@ -781,7 +836,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         >
 
           {!editingShiftId && pharmacyId && <PrivatePostingDrafts key={`${user.id}:${activePersona}:${pharmacyId}`}
-            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={submitting} />}
+            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={submitting||purchaseRecovery.view.busy||purchaseRecovery.view.hasRecovery} />}
+          {purchaseRecovery.visible&&<PostingPurchasePanel controller={purchaseRecovery.controller} view={purchaseRecovery.view}
+            formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} vacancyCount={vacancyCount} onVacancyCountChange={setVacancyCount} disabled={submitting}/>}
           <PostShiftWizardShell
             steps={steps}
             activeStep={activeStep}
@@ -792,9 +849,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             slotsLength={slots.length}
             onSubmit={handleSubmit}
             submitting={submitting}
+            submitDisabled={purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
+            submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
             {renderStepContent(activeStep)}
-            {activeStep === steps.length - 1 && <PostShiftFeePreview pharmacyId={pharmacyId}
+            {activeStep === steps.length - 1 && (!isNewFtpt||purchaseRecovery.view.capability==='disabled') && <PostShiftFeePreview pharmacyId={pharmacyId}
               employmentType={employmentType} dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingShiftId}
               scopeKey={`${user?.id ?? 'anonymous'}:${activePersona ?? ''}:${scopedPharmacyId ?? ''}`} />}
           </PostShiftWizardShell>

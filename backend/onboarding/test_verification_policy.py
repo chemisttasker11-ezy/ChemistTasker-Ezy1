@@ -13,7 +13,9 @@ class RefereeSubmissionContracts(TestCase):
         from django.core.signing import TimestampSigner
         from client_profile.characterization_support import BASE, client_for, make_user
         from onboarding.models import PharmacistOnboarding
-        profile = PharmacistOnboarding.objects.create(user=make_user("PHARMACIST"))
+        from django.utils import timezone
+        profile = PharmacistOnboarding.objects.create(user=make_user("PHARMACIST"),
+            referee1_email='issued-referee@example.test', referee1_last_sent=timezone.now())
         token = TimestampSigner().sign(f"PharmacistOnboarding:{profile.pk}:1")
         with mock.patch("onboarding.views.cancel_referee_reminder"), mock.patch("onboarding.views.async_task"):
             response = client_for().post(BASE + f"onboarding/submit-reference/{token}/", payload, format="json")

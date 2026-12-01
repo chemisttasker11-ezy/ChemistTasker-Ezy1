@@ -1,5 +1,7 @@
 """Notifications API: paginated list, mark-read and device-token registration."""
 import logging
+from django.db import transaction
+from notifications.recipient_lock import require_notification_recipient
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +54,7 @@ class DeviceTokenViewSet(mixins.CreateModelMixin,
     def get_queryset(self):
         return DeviceToken.objects.filter(user=self.request.user)
 
+    @transaction.atomic
     def perform_create(self, serializer):
         user = self.request.user
         if not getattr(user, "is_authenticated", False):
@@ -62,6 +65,8 @@ class DeviceTokenViewSet(mixins.CreateModelMixin,
         platform = serializer.validated_data.get("platform")
         if not token or not platform:
             raise ValidationError({"detail": "Both token and platform are required."})
+
+        user = require_notification_recipient(user.pk)
 
         log.info("Registering device token", extra={"user_id": getattr(user, "id", None), "platform": platform, "token_prefix": (token or "")[:8]})
 
@@ -86,8 +91,10 @@ class NotificationPushPreferenceView(APIView):
             preference = NotificationPushPreference(user=request.user)
         return Response(NotificationPushPreferenceSerializer(preference).data)
 
+    @transaction.atomic
     def patch(self, request):
-        preference, _ = NotificationPushPreference.objects.get_or_create(user=request.user)
+        user = require_notification_recipient(request.user.pk)
+        preference, _ = NotificationPushPreference.objects.get_or_create(user=user)
         serializer = NotificationPushPreferenceSerializer(preference, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()

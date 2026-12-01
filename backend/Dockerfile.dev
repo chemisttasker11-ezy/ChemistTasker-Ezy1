@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 ENV SKILLS_REGISTRY_PATH=/opt/chemisttasker/skills_registry.json
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/chemisttasker/browsers
 COPY shared-core/skills_registry.json /opt/chemisttasker/skills_registry.json
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -32,6 +33,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m patchright install --with-deps chromium \
+    && chmod -R a+rX /opt/chemisttasker/browsers \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY backend/entrypoint.sh /app/entrypoint.sh
 RUN sed -i 's/\r$//' /app/entrypoint.sh \

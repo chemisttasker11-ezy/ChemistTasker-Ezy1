@@ -12,12 +12,16 @@ from django.utils import timezone
 from attendance.models import AttendanceEvent, AttendanceSession, WorkerShiftEvidence
 from client_profile.characterization_support import BASE, client_for, make_assignment, make_owner_with_pharmacy, make_user, make_verified_pharmacist
 from shifts.models import ShiftOffer, ShiftSlotAssignment
+from users.lifecycle import finalize_account_deletion
+from users.models import AccountLifecycle
+from users.test_lifecycle_support import LifecycleTestBindings
 
 URL = BASE + 'attendance/worker/shift-evidence/'
 
 
-class WorkerShiftEvidenceTests(TestCase):
+class WorkerShiftEvidenceTests(LifecycleTestBindings, TestCase):
     def setUp(self):
+        super().setUp()
         self.owner, self.pharmacy = make_owner_with_pharmacy()
         self.pharmacy.state = 'QLD'
         self.pharmacy.save(update_fields=['state'])
@@ -215,9 +219,12 @@ class WorkerShiftEvidenceTests(TestCase):
     def test_real_account_erasure_removes_private_evidence_without_deleting_booking_history(self):
         self.assertEqual(self.send(self.payload()).status_code, 200)
         self.assertTrue(WorkerShiftEvidence.objects.filter(user=self.user).exists())
-        with patch('users.api_account.async_task'):
-            response = client_for(self.user).delete('/api/v1/account/')
-        self.assertEqual(response.status_code, 200, response.data)
+        response = client_for(self.user).delete('/api/v1/account/',
+            {'reason': 'Leaving the service', 'pause_offered': True}, format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertTrue(WorkerShiftEvidence.objects.filter(user=self.user).exists())
+        lifecycle = AccountLifecycle.objects.get(user=self.user)
+        self.assertTrue(finalize_account_deletion(self.user.pk, now=lifecycle.deletion_due_at))
         self.user.refresh_from_db()
         self.assertFalse(self.user.is_active)
         self.assertFalse(WorkerShiftEvidence.objects.filter(user=self.user).exists())

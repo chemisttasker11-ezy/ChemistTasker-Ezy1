@@ -158,6 +158,7 @@ INSTALLED_APPS = [
     "invoicing.apps.InvoicingConfig",
     "memberships.apps.MembershipsConfig",
     "notifications.apps.NotificationsConfig",
+    "support.apps.SupportConfig",
     "organizations.apps.OrganizationsConfig",
     "onboarding.apps.OnboardingConfig",
     "pharmacy_hub.apps.PharmacyHubConfig",
@@ -254,6 +255,7 @@ ETHICAL_INVENTORY_ENABLED = env.bool("ETHICAL_INVENTORY_ENABLED", default=False)
 ETHICAL_NEW_TRANSFERS_ENABLED = env.bool("ETHICAL_NEW_TRANSFERS_ENABLED", default=False)
 ETHICAL_ESCALATION_ENABLED = env.bool("ETHICAL_ESCALATION_ENABLED", default=False)
 ETHICAL_S8_ENABLED = env.bool("ETHICAL_S8_ENABLED", default=False)
+BILLING_CANCELLATION_REFUNDS_ENABLED = env.bool("BILLING_CANCELLATION_REFUNDS_ENABLED", default=False)
 CELERY_TASK_ROUTES = {
     "users.tasks.send_email_task": {"queue": "email"},
     "pharmacy_hub.tasks.deliver_tag_email": {"queue": "email"},
@@ -264,6 +266,7 @@ CELERY_TASK_ROUTES = {
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
+    "shifts.tasks.send_due_cancellation_support_reminders": {"queue": "notifications"},
     "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},
     "workforce.tasks.send_award_update_notices": {"queue": "notifications"},
     "shifts.tasks.deliver_pending_agreements": {"queue": "email"},
@@ -276,6 +279,14 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'completed-standalone-leave-service': {
+        'task': 'workforce.tasks.post_due_standalone_leave_accruals',
+        'schedule': 3600.0,
+    },
+    'recover-paid-posting-purchases': {
+        'task': 'billing.tasks.recover_paid_posting_purchases',
+        'schedule': 300.0,
+    },
     'optional-availability-review-reminders': {
         'task': 'talent.tasks.send_due_availability_reviews',
         'schedule': 3600.0,
@@ -376,6 +387,19 @@ CELERY_BEAT_SCHEDULE = {
         "task": "shifts.tasks.send_due_unfilled_reminders",
         "schedule": 300.0,
         "options": {"queue": "notifications"},
+    },
+    "cancellation-support-deadlines-every-five-minutes": {
+        "task": "shifts.tasks.send_due_cancellation_support_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "retry-booking-cancellation-refunds": {
+        "task": "billing.tasks.retry_booking_cancellation_refunds",
+        "schedule": 300.0,
+    },
+    "settle-booking-cancellation-reposts": {
+        "task": "billing.tasks.settle_booking_cancellation_reposts",
+        "schedule": 300.0,
     },
     "recover-clashing-intents-every-five-minutes": {
         "task": "shifts.tasks.recover_clashing_intents",
@@ -677,10 +701,12 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
+            '()': 'infrastructure.logging_privacy.RefereeLinkLogFormatter',
             'format': '[%(levelname)s %(asctime)s %(process)d] %(name)s %(message)s',
             'datefmt': "%Y-%m-%d %H:%M:%S",
         },
         'simple': {
+            '()': 'infrastructure.logging_privacy.RefereeLinkLogFormatter',
             'format': '[%(levelname)s] %(name)s: %(message)s'
         },
     },
@@ -741,7 +767,7 @@ RECAPTCHA_SECRET_KEY = env('RECAPTCHA_SECRET_KEY')
 AZURE_OCR_ENDPOINT=env('AZURE_OCR_ENDPOINT')
 AZURE_OCR_KEY=env('AZURE_OCR_KEY')
 
-SCRAPINGBEE_API_KEY=env('SCRAPINGBEE_API_KEY')
+SCRAPINGBEE_API_KEY=env('SCRAPINGBEE_API_KEY', default='')
 AHPRA_SOURCE = env('AHPRA_SOURCE', default='scrapingbee')
 AHPRA_ENFORCEMENT_ENABLED = env.bool('AHPRA_ENFORCEMENT_ENABLED', default=True)
 AHPRA_TEST_LOOKUP_ENABLED = env.bool('AHPRA_TEST_LOOKUP_ENABLED', default=False)
@@ -776,6 +802,11 @@ STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY', default='')
 BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED = env.bool("BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED", default=False)
 BILLING_PLATFORM_INVOICE_CONFIG = env.json("BILLING_PLATFORM_INVOICE_CONFIG", default={})
 BILLING_LIVE_SHIFT_PENALTY_ENABLED = env.bool("BILLING_LIVE_SHIFT_PENALTY_ENABLED", default=False)
+BILLING_POSTING_PURCHASE_ENABLED = env.bool("BILLING_POSTING_PURCHASE_ENABLED", default=False)
+BILLING_LIVE_POSTING_PURCHASE_ENABLED = env.bool("BILLING_LIVE_POSTING_PURCHASE_ENABLED", default=False)
+BILLING_LIVE_POSTING_REFUND_ENABLED = env.bool("BILLING_LIVE_POSTING_REFUND_ENABLED", default=False)
+BILLING_POSTING_PURCHASE_POLICY_RESOLVER = env("BILLING_POSTING_PURCHASE_POLICY_RESOLVER", default="billing.recruitment_policy.approved_recruitment_policy")
+BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = env("BILLING_POSTING_PURCHASE_OPERATION_RESOLVER", default="billing.recruitment_policy.approved_recruitment_operation")
 STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='')
 
 # Billing Honeymoon & Free Trial
@@ -825,3 +856,13 @@ if not USE_REDIS_CHANNEL_LAYER:
 # production deployments still require an explicit opt-in.
 PUBLIC_COMMUNITY_ENABLED = env.bool("PUBLIC_COMMUNITY_ENABLED", default=DEBUG)
 
+
+# Optional foreground locum attendance. Owner-approved numeric limits must be
+# explicitly configured before enabling; no distance/privacy policy is implied.
+ATTENDANCE_LOCATION_POLICY = {
+    "enabled": env.bool("ATTENDANCE_LOCATION_ENABLED", default=False),
+    "radius_m": env.float("ATTENDANCE_LOCATION_RADIUS_M", default=None),
+    "max_accuracy_m": env.float("ATTENDANCE_LOCATION_MAX_ACCURACY_M", default=None),
+    "max_age_seconds": env.float("ATTENDANCE_LOCATION_MAX_AGE_SECONDS", default=None),
+    "challenge_max_age_seconds": env.float("ATTENDANCE_LOCATION_CHALLENGE_MAX_AGE_SECONDS", default=None),
+}

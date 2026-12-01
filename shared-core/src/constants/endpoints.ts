@@ -39,10 +39,10 @@ export const API_ENDPOINTS = {
     //   `/onboarding/referee-confirm/${pk}/${refIndex}/`,
 
     submitRefereeResponse: (token: string) =>
-        `/onboarding/submit-reference/${token}/`,
+        `/onboarding/submit-reference/${encodeURIComponent(token)}/`,
 
     refereeRejectByToken: (token: string) =>
-        `/onboarding/referee-reject/${token}/`,
+        `/onboarding/referee-reject/${encodeURIComponent(token)}/`,
 
     // invite & claim
     inviteOrgUser: '/users/invite-org-user/',
@@ -216,6 +216,9 @@ export const API_ENDPOINTS = {
     attendance: {
         kioskNoticeCode: '/attendance/kiosk/notice-code/',
         workerStatus: '/attendance/worker/status/',
+        workerLocationStatus: '/attendance/worker/location-status/',
+        workerLocationChallenge: '/attendance/worker/location-challenge/',
+        workerLocationClock: '/attendance/worker/location-clock/',
         workerClockIn: '/attendance/worker/clock-in/',
         workerBreakStart: '/attendance/worker/break-start/',
         workerBreakEnd: '/attendance/worker/break-end/',
@@ -311,6 +314,11 @@ export const API_ENDPOINTS = {
         coverageRequirements: '/workforce/coverage-requirements/',
         coverageRequirement: (id: number | string) => `/workforce/coverage-requirements/${id}/`,
         leave: '/workforce/leave/',
+        leaveBalances: '/workforce/leave-balances/',
+        leaveAdministration: '/workforce/leave-balance-administration/',
+        leaveAdministrationScopes: '/workforce/leave-balance-administration/scopes/',
+        leaveAdministrationCommand: (kind: string) => `/workforce/leave-balance-administration/${kind}/`,
+        leaveBalanceHistory: (accountId: number) => `/workforce/leave-balance-administration/accounts/${accountId}/history/`,
         leaveDecision: (id: number | string) => `/workforce/leave/${id}/decision/`,
         timesheetPeriods: '/workforce/timesheet-periods/',
         timesheetPeriodSummary: (id: number | string) => `/workforce/timesheet-periods/${id}/summary/`,

@@ -13,6 +13,12 @@ export {
   mobileResendOtp,
   skipMobileOverseas,
   getCurrentUser,
+  getAccountLifecycle,
+  updateAccountLifecycle,
+  deleteAccount,
+  AccountLifecycleState,
+  AccountLifecycleStatus,
+  AccountBookingObligation,
   passwordReset,
   passwordResetConfirm,
 } from './api';

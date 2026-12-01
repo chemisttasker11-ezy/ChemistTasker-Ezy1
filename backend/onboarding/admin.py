@@ -1,13 +1,16 @@
 """Django admin for the onboarding app (moved from client_profile/admin.py)."""
 from django import forms
 from django.contrib import admin
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from onboarding.verification.ahpra_numbers import _user_numbers
 from onboarding.verification.ahpra_numbers import ahpra_number_owner_conflict, normalize, sync_ahpra_registrations
 from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, OwnerOnboarding, PharmacistOnboarding, RefereeResponse
 from onboarding.models import AhpraCheck, GovIdCheckMethod
 from onboarding.services.gov_id import ID_EVIDENCE, record_gov_id_result, reset_gov_id_result
+from onboarding.admin_history import VerificationHistoryAdminMixin, check_snapshot
+from support.admin_history import ReasonActionForm, require_admin_permission
+from support.domain_history import record_domain_action, validated_reason
 from django.utils import timezone
 from django.utils.html import format_html
 import json
@@ -20,8 +23,12 @@ class AhpraCheckAdmin(admin.ModelAdmin):
     readonly_fields = tuple(f.name for f in AhpraCheck._meta.fields if f.name != 'register_data') + ('register_rendering', 'open_register')
     exclude = ('register_data',)
     actions = ('mark_verified', 'mark_rejected')
+    action_form = ReasonActionForm
 
     def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False
 
     @admin.display(description='Number')
@@ -45,25 +52,40 @@ class AhpraCheckAdmin(admin.ModelAdmin):
                            'https://www.ahpra.gov.au/Registration/Registers-of-Practitioners.aspx')
 
     def _mark(self, request, queryset, verified):
-        from onboarding.verification.desktop import check_profile
+        from onboarding.verification.desktop import PROFILE_MODELS, check_profile
         from onboarding.verification.ahpra import _update_ahpra_fields
         from onboarding.verification.ahpra_numbers import full_registration_number
+        actor = require_admin_permission(request, f'{self.opts.app_label}.change_{self.opts.model_name}')
+        reason = validated_reason(request.POST.get('history_reason'))
         with transaction.atomic():
             for check in queryset.select_for_update():
                 profile = check_profile(check)
                 if profile is None or full_registration_number(profile.ahpra_number) != check.registration_number:
                     continue
+                if hasattr(profile, 'user_id') and profile.user.deleted_at is not None:
+                    raise PermissionDenied('An erased account cannot receive a new verification decision.')
                 from onboarding.verification.state import ahpra_state, apply_state_transition
-                previous = ahpra_state(profile)
-                note = f'Manually {"verified" if verified else "rejected"} by {request.user}'
+                previous = ahpra_state(profile) if check.model_name in PROFILE_MODELS else None
+                before = check_snapshot(check, profile)
+                subjects = [profile.user_id] if hasattr(profile, 'user_id') else [
+                    value for value in (getattr(profile, 'nominated_by_id', None),
+                                        getattr(getattr(profile.pharmacy, 'owner', None), 'user_id', None)) if value
+                ]
+                note = f'Manually {"verified" if verified else "rejected"} by platform support'
                 _update_ahpra_fields(check.model_name, check.object_pk, verified, note)
                 check.outcome = 'verified' if verified else 'rejected'
                 check.status, check.note = 'done', note
                 check.needs_attention = False
-                check.reviewed_by = request.user
+                check.reviewed_by = actor
                 check.reviewed_at = check.completed_at = timezone.now()
                 check.save()
-                apply_state_transition(profile, previous)
+                if previous is not None:
+                    apply_state_transition(profile, previous)
+                profile.refresh_from_db()
+                record_domain_action(actor=actor, category='verification',
+                    operation='ahpra_verified' if verified else 'ahpra_rejected', reason_code=reason,
+                    target_type=check._meta.label, target_reference=check.pk, subject_references=subjects,
+                    before=before, after=check_snapshot(check, profile), changed_fields=['ahpra_verified', 'outcome'])
 
     @admin.action(description='Mark verified')
     def mark_verified(self, request, queryset):
@@ -225,7 +247,7 @@ class OwnerOnboardingAdminForm(forms.ModelForm):
 
 
 @admin.register(OwnerOnboarding)
-class OwnerOnboardingAdmin(AhpraOwnershipAdminMixin, GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
+class OwnerOnboardingAdmin(VerificationHistoryAdminMixin, AhpraOwnershipAdminMixin, GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
     user_role = "OWNER"
     form = OwnerOnboardingAdminForm
     list_display = [
@@ -264,7 +286,7 @@ class OwnerOnboardingAdmin(AhpraOwnershipAdminMixin, GovIdReviewAdminMixin, Role
 
 
 @admin.register(PharmacistOnboarding)
-class PharmacistOnboardingAdmin(AhpraOwnershipAdminMixin, GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
+class PharmacistOnboardingAdmin(VerificationHistoryAdminMixin, AhpraOwnershipAdminMixin, GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
     user_role = "PHARMACIST"
     list_display = [
         'user', 'payment_preference', 'verified', 'member_of_chain',
@@ -313,7 +335,7 @@ class PharmacistOnboardingAdmin(AhpraOwnershipAdminMixin, GovIdReviewAdminMixin,
 
 
 @admin.register(OtherStaffOnboarding)
-class OtherStaffOnboardingAdmin(AhpraOwnershipAdminMixin, GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
+class OtherStaffOnboardingAdmin(VerificationHistoryAdminMixin, AhpraOwnershipAdminMixin, GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
     user_role = "OTHER_STAFF"
     list_display = [
         'user', 'role_type', 'classification_level', 'student_year',
@@ -361,7 +383,7 @@ class OtherStaffOnboardingAdmin(AhpraOwnershipAdminMixin, GovIdReviewAdminMixin,
 
 
 @admin.register(ExplorerOnboarding)
-class ExplorerOnboardingAdmin(GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
+class ExplorerOnboardingAdmin(VerificationHistoryAdminMixin, GovIdReviewAdminMixin, RoleScopedOnboardingAdminMixin, admin.ModelAdmin):
     user_role = "EXPLORER"
     list_display = [
         'user', 'role_type', 'verified', 'gov_id_verified',

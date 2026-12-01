@@ -56,14 +56,16 @@ class NotificationConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=self._authorization_close_code)
             return
         if content.get('type') in {'notification.created', 'notification.updated'}:
-            allowed, notification = await self._current_private_notification(content.get('notification'))
+            allowed, notification = await self._current_private_notification(
+                content.get('notification'), dispatch=content['type'] == 'notification.created',
+            )
             if not allowed:
                 return
             content = {**content, 'notification': notification}
         await super().send_json(content, close=close)
 
     @database_sync_to_async
-    def _current_private_notification(self, payload):
+    def _current_private_notification(self, payload, *, dispatch=False):
         """A queued channel-layer message is not continuing domain access."""
         from notifications.models import Notification
         from notifications.services import _serialize_notification, notification_is_authorized
@@ -75,7 +77,7 @@ class NotificationConsumer(AsyncJsonWebsocketConsumer):
         if not isinstance(notification_id, int) or isinstance(notification_id, bool):
             return False, None
         notification = Notification.objects.filter(pk=notification_id, user_id=self.user_id).first()
-        if notification is None or not notification_is_authorized(notification):
+        if notification is None or not notification_is_authorized(notification, dispatch=dispatch):
             return False, None
         # Use the durable row, never the earlier message's copy of private data.
         return True, _serialize_notification(notification)

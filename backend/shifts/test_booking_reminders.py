@@ -1,9 +1,14 @@
 from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.test import TestCase
-from client_profile.characterization_support import make_owner_with_pharmacy, make_user
+from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+from notifications.alerts import deliver_alert_email
 from notifications.models import AlertEvent, AlertPreference
+from notifications.services import deliver_created_notification
+from shifts.booking_amendments import decide_amendment, propose_amendment
+from shifts.booking_cancellation import cancellation_preview, request_cancellation
 from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_STAFF_EMPLOYMENT, KIND_SHIFT_EMPLOYMENT
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.reminders import emit_due_booking_reminders
@@ -171,3 +176,79 @@ class BookingReminderTests(TestCase):
         booking.save(update_fields=["engagement_terms_snapshot"])
         self.run_at(self.start - timedelta(hours=22))
         self.assertEqual(AlertEvent.objects.count(), 2)
+
+    def test_queued_reminder_is_revoked_when_booking_is_cancelled_before_dispatch(self):
+        booking = self.booking()
+        booking.unit_rate = "60.00"
+        booking.engagement_terms_snapshot["booking_source"] = "PUBLIC"
+        booking.save(update_fields=["unit_rate", "engagement_terms_snapshot"])
+        queued_at = self.start - timedelta(hours=24)
+        self.run_at(queued_at)
+        reminder = AlertEvent.objects.get()
+        alert_url = f"/api/v1/alerts/{reminder.notification_id}/"
+        client = client_for(self.worker)
+        dispatch_at = queued_at + timedelta(minutes=1)
+        with patch("shifts.reminders.timezone.now", return_value=dispatch_at):
+            self.assertEqual(client.get(alert_url).status_code, 200)
+            preview = cancellation_preview(self.owner, shift_id=booking.shift_id,
+                                           assignment_ids=[booking.pk], now=dispatch_at)
+            request_cancellation(self.owner, shift_id=booking.shift_id, assignment_ids=[booking.pk],
+                                 request_key=uuid4(), preview_token=preview["preview_token"],
+                                 reason="Cancelled before dispatch", now=dispatch_at)
+            with patch("notifications.alerts.send_mail") as send, \
+                    patch("notifications.services._broadcast") as broadcast, \
+                    patch("notifications.services._send_expo_push") as push:
+                deliver_alert_email(reminder.pk)
+                deliver_created_notification(reminder.notification)
+            send.assert_not_called()
+            broadcast.assert_not_called()
+            push.assert_not_called()
+            self.assertEqual(client.get(alert_url).status_code, 404)
+        self.assertEqual(AlertEvent.objects.get(pk=reminder.pk).email_status, "skipped")
+
+    def test_accepted_new_start_revokes_old_reminder_and_delivers_new_schedule_once(self):
+        booking = self.booking()
+        offer = booking.source_offer
+        offer.engagement_terms_snapshot = {"booking_occurrence_ids": [f"{booking.slot_id}:{booking.slot_date}"]}
+        offer.save(update_fields=["engagement_terms_snapshot"])
+        queued_at = self.start - timedelta(hours=24)
+        self.run_at(queued_at)
+        old = AlertEvent.objects.get()
+        with patch("shifts.reminders.timezone.now", return_value=queued_at + timedelta(minutes=1)):
+            terms = propose_amendment(offer=offer, actor=self.owner, assignment_id=booking.pk,
+                                      requested={"start_time": "10:00"})
+            version = terms["proposal"]["version"]
+            decide_amendment(offer=offer, actor=self.worker, assignment_id=booking.pk,
+                             version=version, decision="accept")
+
+        self.run_at(queued_at + timedelta(hours=1))
+        new = AlertEvent.objects.get(event_key=f"reminder:{booking.pk}:{version}:24h")
+        with patch("shifts.reminders.timezone.now", return_value=queued_at + timedelta(hours=1, minutes=1)), \
+                patch("notifications.alerts.send_mail", return_value=1) as send:
+            deliver_alert_email(old.pk)
+            send.assert_not_called()
+            deliver_alert_email(new.pk)
+            deliver_alert_email(new.pk)
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[-1], [self.worker.email])
+        old.refresh_from_db()
+        new.refresh_from_db()
+        self.assertEqual((old.email_status, new.email_status), ("skipped", "sent"))
+
+    def test_expired_delivery_window_preserves_current_inbox_receipt(self):
+        self.booking()
+        self.run_at(self.start - timedelta(hours=24))
+        reminder = AlertEvent.objects.get()
+        alert_url = f"/api/v1/alerts/{reminder.notification_id}/"
+        client = client_for(self.worker)
+        with patch("shifts.reminders.timezone.now", return_value=self.start - timedelta(hours=2)), \
+                patch("notifications.alerts.send_mail") as send, \
+                patch("notifications.services._broadcast") as broadcast:
+            self.assertEqual(client.get(alert_url).status_code, 200)
+            deliver_alert_email(reminder.pk)
+            deliver_created_notification(reminder.notification)
+        send.assert_not_called()
+        broadcast.assert_not_called()
+        self.assertEqual(AlertEvent.objects.get(pk=reminder.pk).email_status, "skipped")
+        with patch("shifts.reminders.timezone.now", return_value=self.start + timedelta(minutes=1)):
+            self.assertEqual(client.get(alert_url).status_code, 200)

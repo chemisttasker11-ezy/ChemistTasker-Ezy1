@@ -327,3 +327,193 @@ class CounterOfferSubmissionReplayTests(TransactionTestCase):
                     response = self.send(key=key)
                 self.assertIn(response.status_code, (401, 403), response.data)
                 self.assertEqual(ShiftCounterOffer.objects.count(), 1)
+
+    def test_unkeyed_deactivation_and_deleted_actor_refuse_new_work_or_saved_replay(self):
+        from django.utils import timezone
+        from onboarding.verification.state import require_public_ahpra
+        from shifts.models import ShiftSubmissionReceipt
+
+        self.lost_response()
+        receipts = ShiftSubmissionReceipt.objects.filter(
+            user=self.candidate, operation='shift.counter_offer.create')
+        original_receipts = list(receipts.values_list('pk', flat=True))
+        self.assertEqual(len(original_receipts), 1)
+        cases = [
+            (None, {'is_active': False}),
+            (KEY, {'deleted_at': timezone.now()}),
+            (NEW_KEY, {'deleted_at': timezone.now()}),
+            (None, {'deleted_at': timezone.now()}),
+        ]
+        for key, change in cases:
+            with self.subTest(key=key, change=change):
+                type(self.candidate).objects.filter(pk=self.candidate.pk).update(
+                    is_active=True, deleted_at=None)
+                def revoke_after_authentication(user, shift):
+                    require_public_ahpra(user, shift)
+                    type(user).objects.filter(pk=user.pk).update(**change)
+                with mock.patch('onboarding.verification.state.require_public_ahpra',
+                                side_effect=revoke_after_authentication):
+                    response = self.send(key=key)
+                self.assertIn(response.status_code, (401, 403), response.data)
+                self.assertEqual(ShiftCounterOffer.objects.count(), 1)
+                self.assertEqual(list(receipts.values_list('pk', flat=True)), original_receipts)
+
+    def test_unkeyed_admission_rechecks_role_scope_and_credentials_after_user_lock_wait(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from django.db import close_old_connections, connection
+        from shifts import base
+        from shifts.models import ShiftSubmissionReceipt
+
+        if connection.vendor != 'postgresql':
+            self.skipTest('Requires real PostgreSQL transactions and participant row locks.')
+
+        for change in ('role', 'membership', 'verification'):
+            with self.subTest(change=change):
+                worker = self.worker(employment_type=None if change == 'verification' else 'LOCUM')
+                target = self.shift(single_user_only=False, rate_type='FLEXIBLE',
+                                    visibility='PLATFORM' if change == 'verification' else 'LOCUM_CASUAL')
+                payload = self.payload(slot=target.slots.get())
+                reached = Event()
+                real_lock = base.lock_booking_participants
+
+                def waiting_for_participants(shift, worker_ids=()):
+                    reached.set()
+                    return real_lock(shift, worker_ids)
+
+                def submit():
+                    close_old_connections()
+                    try:
+                        return self.send(user=worker, key=None, payload=payload, shift=target)
+                    finally:
+                        close_old_connections()
+
+                with ThreadPoolExecutor(max_workers=1) as pool, mock.patch(
+                        'shifts.base.lock_booking_participants', side_effect=waiting_for_participants):
+                    with transaction.atomic():
+                        type(worker).objects.select_for_update().get(pk=worker.pk)
+                        future = pool.submit(submit)
+                        self.assertTrue(reached.wait(timeout=10), 'Submission did not reach participant locks.')
+                        self.assertFalse(future.done(), 'Submission bypassed the held participant lock.')
+                        if change == 'role':
+                            type(worker).objects.filter(pk=worker.pk).update(role='EXPLORER')
+                        elif change == 'membership':
+                            Membership.objects.filter(user=worker, pharmacy=self.pharmacy).update(is_active=False)
+                        else:
+                            PharmacistOnboarding.objects.filter(user=worker).update(verified=False)
+                    response = future.result(timeout=30)
+
+                allowed_errors = {'role': (404,), 'membership': (404,), 'verification': (400, 403)}
+                self.assertIn(response.status_code, allowed_errors[change], response.data)
+                self.assertNotIn('id', response.data)
+                self.assertNotIn('shift_id', response.data)
+                self.assertFalse(ShiftCounterOffer.objects.filter(shift=target, user=worker).exists())
+                self.assertFalse(ShiftInterest.objects.filter(shift=target, user=worker).exists())
+                self.assertFalse(ShiftSubmissionReceipt.objects.filter(user=worker).exists())
+
+    def test_explorer_cannot_counter_community_work_through_legacy_or_dedicated_scope(self):
+        from onboarding.models import ExplorerOnboarding
+        from shifts.models import ShiftSubmissionReceipt
+
+        explorer = make_user('EXPLORER')
+        ExplorerOnboarding.objects.create(user=explorer, verified=True)
+        # Synthetic historical connection: retaining it must not grant new work.
+        Membership.objects.create(user=explorer, pharmacy=self.pharmacy,
+            role='PHARMACIST', employment_type='LOCUM',
+            status=Membership.Status.ACCEPTED, is_active=True)
+        target = self.shift(single_user_only=False, rate_type='FLEXIBLE')
+        Shift.objects.filter(pk=target.pk).update(role_needed='EXPLORER')
+        payload = self.payload(slot=target.slots.get())
+        for dedicated in (None, explorer.pk):
+            Shift.objects.filter(pk=target.pk).update(dedicated_user_id=dedicated)
+            for key in (None, KEY):
+                with self.subTest(dedicated=dedicated, key=key):
+                    response = self.send(user=explorer, shift=target, payload=payload, key=key)
+                    self.assertEqual(response.status_code, 404, response.data)
+                    self.assertNotIn('id', response.data)
+                    self.assertNotIn('shift_id', response.data)
+        self.assertFalse(ShiftCounterOffer.objects.filter(user=explorer).exists())
+        self.assertFalse(ShiftInterest.objects.filter(user=explorer).exists())
+        self.assertFalse(ShiftSubmissionReceipt.objects.filter(user=explorer).exists())
+        self.assertTrue(Membership.objects.filter(user=explorer, is_active=True).exists())
+
+    def test_current_non_explorer_dedicated_worker_can_counter_without_membership(self):
+        worker = self.worker(employment_type=None)
+        target = self.shift(single_user_only=False, rate_type='FLEXIBLE', dedicated_user=worker)
+        payload = self.payload(slot=target.slots.get())
+        self.assertFalse(Membership.objects.filter(user=worker, pharmacy=self.pharmacy).exists())
+        unkeyed = self.send(user=worker, shift=target, payload=payload, key=None)
+        self.assertEqual(unkeyed.status_code, 201, unkeyed.data)
+        keyed = self.send(user=worker, shift=target, payload=payload)
+        self.assertEqual(keyed.status_code, 201, keyed.data)
+        replay = self.send(user=worker, shift=target, payload=payload)
+        self.assertEqual((replay.status_code, replay.data), (keyed.status_code, keyed.data))
+        self.assertEqual(ShiftCounterOffer.objects.filter(shift=target, user=worker).count(), 2)
+        self.assertEqual(ShiftInterest.objects.filter(shift=target, user=worker).count(), 1)
+
+    def test_saved_receipt_does_not_restore_a_foreign_dedicated_audience(self):
+        from shifts.models import ShiftSubmissionReceipt
+
+        self.lost_response()
+        original_receipts = list(ShiftSubmissionReceipt.objects.filter(
+            user=self.candidate).values_list('pk', flat=True))
+        other = self.worker()
+        Shift.objects.filter(pk=self.target.pk).update(dedicated_user=other)
+        response = self.send()
+        self.assertEqual(response.status_code, 404, response.data)
+        self.assertNotIn('id', response.data)
+        self.assertNotIn('shift_id', response.data)
+        self.assertEqual(ShiftCounterOffer.objects.count(), 1)
+        self.assertEqual(list(ShiftSubmissionReceipt.objects.filter(
+            user=self.candidate).values_list('pk', flat=True)), original_receipts)
+
+    def test_unkeyed_counteroffer_rechecks_dedication_after_shift_lock_wait(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from django.db import close_old_connections, connection
+        from onboarding.verification.state import require_public_ahpra
+        from shifts.models import ShiftSubmissionReceipt
+
+        if connection.vendor != 'postgresql':
+            self.skipTest('Requires real PostgreSQL transactions and Shift row locks.')
+
+        for visibility in ('LOCUM_CASUAL', 'PLATFORM'):
+            with self.subTest(visibility=visibility):
+                worker, other = self.worker(), self.worker()
+                # Initial dedication also keeps this test outside automatic
+                # audience escalation before it reaches the intended lock.
+                target = self.shift(single_user_only=False, rate_type='FLEXIBLE',
+                                    visibility=visibility, dedicated_user=worker)
+                payload = self.payload(slot=target.slots.get())
+                checked_original_audience = Event()
+
+                def observe_initial_check(user, shift, **kwargs):
+                    result = require_public_ahpra(user, shift, **kwargs)
+                    if user.pk == worker.pk and shift.pk == target.pk:
+                        checked_original_audience.set()
+                    return result
+
+                def submit():
+                    close_old_connections()
+                    try:
+                        return self.send(user=worker, key=None, payload=payload, shift=target)
+                    finally:
+                        close_old_connections()
+
+                with ThreadPoolExecutor(max_workers=1) as pool, mock.patch(
+                        'onboarding.verification.state.require_public_ahpra', side_effect=observe_initial_check):
+                    with transaction.atomic():
+                        Shift.objects.select_for_update().get(pk=target.pk)
+                        future = pool.submit(submit)
+                        self.assertTrue(checked_original_audience.wait(timeout=10),
+                                        'Submission did not pass its initial audience and credential read.')
+                        self.assertFalse(future.done(), 'Submission bypassed the held Shift lock.')
+                        Shift.objects.filter(pk=target.pk).update(dedicated_user=other)
+                    response = future.result(timeout=30)
+
+                self.assertEqual(response.status_code, 404, response.data)
+                self.assertNotIn('id', response.data)
+                self.assertNotIn('shift_id', response.data)
+                self.assertFalse(ShiftCounterOffer.objects.filter(shift=target, user=worker).exists())
+                self.assertFalse(ShiftInterest.objects.filter(shift=target, user=worker).exists())
+                self.assertFalse(ShiftSubmissionReceipt.objects.filter(user=worker).exists())

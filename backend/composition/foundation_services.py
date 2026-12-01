@@ -9,6 +9,8 @@ from functools import partial
 from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
 from billing import subscription_grace, money_alerts
+from billing import cancellation_finance
+from billing import checkout_reservations
 from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
@@ -20,12 +22,21 @@ from pharmacy_hub import tag_alerts
 from chat import moderation
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services, alerts as reward_alerts
+from rewards import cancellation as reward_cancellation
 from onboarding import credential_alerts
+from onboarding import referee_requests
+from onboarding.services import upgrade as onboarding_upgrade
+from memberships.upgrade_port import ExplorerUpgradeServices, configure_explorer_upgrade_services
 from onboarding.credential_scope_port import CredentialNoticeScopes, configure_credential_notice_scopes
 from composition import credential_scopes
 from ratings import private_blocks as rating_private_blocks
 from ratings import events as rating_events
 from ratings import completion_reviews
+from ratings import policy as rating_policy
+from ratings import reliability
+from shifts.cancellation_port import CancellationServices, configure_cancellation_services
+from shifts import booking_cancellation
+from shifts import cancellation_notifications
 from shifts.private_block_port import PrivateBlockPolicy, configure_private_block_policy
 from shifts import access, assignment, cancellation, deletion, engagement, events, holidays, interest, pharmacy_changes, pricing_data
 from shifts import public_sitemap as shift_sitemap
@@ -34,19 +45,24 @@ from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import offer_requirements
 from shifts import booking_notes, booking_note_alerts
-from shifts import unfilled_reminders
+from shifts import reminders, unfilled_reminders
 from shifts import clashing_intents, post_lifecycle_alerts
 from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 from workforce import correction_notices
 from worker_finance import events as finance_events
+from worker_finance import cancellation_invoices, cancellation_access
+from worker_finance.cancellation_port import configure_cancellation_invoice_policy
 
 from core.sitemap_port import SitemapSources, configure_sitemap_sources
 from memberships.employment_port import EmploymentServices, configure_employment_services
 from onboarding.feature_port import VerificationFeatures, configure_verification_features
 from organizations.feature_port import PharmacyFeatures, configure_pharmacy_features
+from organizations import claim_delivery
 from users.feature_port import UserFeatures, configure_user_features
+from talent.personal_calendar_port import configure_personal_work_calendar
+from workforce import personal_calendar as workforce_personal_calendar
 from talent.booking_port import TalentBookingServices, configure_talent_booking_services
 
 
@@ -59,6 +75,16 @@ def _live(module, name):
 
 
 def configure_foundation_services():
+    for template_name in claim_delivery.EMAIL_TEMPLATES:
+        configure_email_delivery_policy(template_name, _live(claim_delivery, 'authorize_claim_email'))
+    referee_requests.referee_invited.connect(receive_current_recipient_alert,
+        dispatch_uid='notifications.referee_request', weak=False)
+    configure_alert_content(referee_requests.KIND, _live(referee_requests, 'referee_alert_content'))
+    configure_alert_delivery_policy(referee_requests.KIND, _live(referee_requests, 'authorize_referee_alert'))
+    configure_alert_content(referee_requests.DECLINED_KIND, _live(referee_requests, 'decline_alert_content'))
+    configure_alert_delivery_policy(referee_requests.DECLINED_KIND, _live(referee_requests, 'authorize_decline_alert'))
+    for template_name in ('emails/referee_declined_candidate.html', 'emails/referee_request.html', 'emails/referee_reminder.html'):
+        configure_email_delivery_policy(template_name, _live(referee_requests, 'authorize_referee_email'))
     booking_notes.booking_note_notice.connect(receive_current_recipient_alert,
         dispatch_uid='notifications.booking_note_added', weak=False)
     configure_alert_content(booking_notes.KIND, _live(booking_note_alerts, 'booking_note_content'))
@@ -68,6 +94,11 @@ def configure_foundation_services():
     for kind in correction_notices.KINDS:
         configure_alert_content(kind, _live(correction_notices, 'correction_notice_content'))
         configure_alert_delivery_policy(kind, _live(correction_notices, 'authorize_correction_notice'))
+    configure_personal_work_calendar(_live(workforce_personal_calendar, 'own_work_calendar'))
+    configure_explorer_upgrade_services(ExplorerUpgradeServices(
+        upgrade_newcomer=_live(onboarding_upgrade, 'upgrade_newcomer'),
+        connected_profile=_live(onboarding_upgrade, 'connected_profile'),
+    ))
     events.offer_requirements_alert.connect(receive_current_booking_alert,
         dispatch_uid='notifications.offer_requirements_alert', weak=False)
     configure_alert_content(offer_requirements.KIND, _live(offer_requirements, 'requirement_alert_content'))
@@ -75,6 +106,24 @@ def configure_foundation_services():
     for kind in post_lifecycle_alerts.KINDS:
         configure_alert_content(kind, _live(post_lifecycle_alerts, 'posting_alert_content'))
         configure_alert_delivery_policy(kind, _live(post_lifecycle_alerts, 'authorize_posting_alert'))
+    configure_cancellation_invoice_policy(_live(booking_cancellation, 'cancellation_invoice_policy'),
+        lock_scope=_live(booking_cancellation, 'lock_cancellation_invoice_scope'),
+        received_ids=_live(booking_cancellation, 'cancellation_invoice_received_ids'))
+    configure_cancellation_services(CancellationServices(
+        qualifies_public_reliability=_live(rating_policy, 'qualifies_public_reliability'),
+        request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
+        prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
+        reliability_summary=_live(reliability, 'reliability_summary'),
+        cancellation_payer_ids=_live(reward_cancellation, 'cancellation_payer_ids'),
+        return_cancelled_booking_pills=_live(reward_cancellation, 'return_cancelled_booking_pills'),
+        release_paid_reservations=_live(checkout_reservations, 'release_cancelled_paid_work'),
+        notify_reliability_warning=_live(reliability, 'notify_reliability_warning'),
+        invoice_workspace=_live(cancellation_access, 'cancellation_invoice_workspace'),
+    ))
+    configure_alert_delivery_policy('booking_cancellation_update', _live(booking_cancellation, 'authorize_cancellation_alert'))
+    configure_alert_delivery_policy('booking_cancellation_support_due', _live(cancellation_notifications, 'authorize_support_alert'))
+    configure_alert_delivery_policy('urgent_replacement_match', _live(cancellation_notifications, 'authorize_match_alert'))
+    configure_alert_delivery_policy('booking_reliability_warning', _live(reliability, 'authorize_reliability_warning'))
     configure_credential_notice_scopes(CredentialNoticeScopes(
         affected_pharmacies=_live(credential_scopes, 'affected_pharmacies'),
         authorized_pharmacy_name=_live(credential_scopes, 'authorized_pharmacy_name'),
@@ -120,6 +169,10 @@ def configure_foundation_services():
     configure_alert_delivery_policy('offer_withdrawn', _live(offer_withdrawals, 'authorize_withdrawal_alert'))
     configure_alert_content(unfilled_reminders.KIND, _live(unfilled_reminders, 'unfilled_alert_content'))
     configure_alert_delivery_policy(unfilled_reminders.KIND, _live(unfilled_reminders, 'authorize_unfilled_alert'))
+    booking_reminder_policy = _live(reminders, 'authorize_booking_reminder')
+    for kind in reminders.KINDS:
+        configure_alert_delivery_policy(kind, booking_reminder_policy,
+            dispatch_policy=partial(booking_reminder_policy, dispatch=True))
     configure_alert_content(clashing_intents.KIND, _live(clashing_intents, 'closure_alert_content'))
     configure_alert_delivery_policy(clashing_intents.KIND, _live(clashing_intents, 'authorize_closure_alert'))
     configure_private_block_policy(PrivateBlockPolicy(
@@ -165,6 +218,7 @@ def configure_foundation_services():
         protect_pharmacy_shift_deletion=_live(deletion, 'protect_pharmacy_shift_deletion'),
         pharmacy_booking_impact=_live(pharmacy_changes, 'pharmacy_booking_impact'),
         preserve_pharmacy_bookings=_live(pharmacy_changes, 'preserve_pharmacy_bookings'),
+        lock_pharmacy_booking_scope=_live(deletion, 'lock_pharmacy_booking_scope'),
     ))
     configure_employment_services(EmploymentServices(
         worker_payment_profile_status=_live(engagement, 'worker_payment_profile_status'),

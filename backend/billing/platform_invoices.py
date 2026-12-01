@@ -140,7 +140,7 @@ def subscription_invoice_parameters(config, *, metadata, direct=False):
         'metadata': {**metadata, 'platform_invoice_config_hash': config['fingerprint']}}
 
 
-def add_invoice_parameters(parameters, config, *, customer_name, customer_abn=''):
+def add_invoice_parameters(parameters, config, *, customer_name, customer_abn='', purpose=PURPOSE, description=None):
     """Called for the final server-priced selection; monetary values are unchanged."""
     for row in parameters['line_items']:
         row['tax_rates'] = [config['stripe_gst_tax_rate_id']]
@@ -152,11 +152,11 @@ def add_invoice_parameters(parameters, config, *, customer_name, customer_abn=''
     parameters['invoice_creation'] = {'enabled': True, 'invoice_data': {
         'account_tax_ids': [config['stripe_account_tax_id']],
         'issuer': {'type': 'self'},
-        'description': f'Tax invoice for ChemistTasker platform booking fees — {customer_name}',
+        'description': f'Tax invoice for {description or "ChemistTasker platform booking fees"} — {customer_name}',
         'footer': f"{config['issuer_name']} | ABN {config['issuer_abn']} | Total price includes GST",
         'custom_fields': custom_fields,
         'rendering_options': {'amount_tax_display': 'include_inclusive_tax'},
-        'metadata': {'platform_invoice_purpose': PURPOSE, 'platform_invoice_config_hash': config['fingerprint']},
+        'metadata': {'platform_invoice_purpose': purpose, 'platform_invoice_config_hash': config['fingerprint']},
     }}
     # Checkout collects the address for this transaction without allowing a
     # delegated payer to overwrite the subscription customer's saved identity.

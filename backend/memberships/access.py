@@ -3,6 +3,7 @@
 These are the rules the membership endpoints already applied; each endpoint keeps its own rule (they differ, see the
 docstrings) and they live here once instead of inline in the views.
 """
+from access_control.admin_roles import can_use_admin_authority
 from organizations.access import CAPABILITY_MANAGE_STAFF, has_admin_capability
 from organizations.models import Pharmacy
 from users.models import OrganizationMembership
@@ -12,7 +13,7 @@ from users.org_roles import OrgCapability, membership_capabilities, membership_c
 def user_can_invite_members_to_pharmacy(user, pharmacy):
     """Platform staff, the owner, a pharmacy admin with the manage-staff capability, or an organization member whose
     role can invite, manage staff or manage admins over this pharmacy."""
-    if not user or not getattr(user, "is_authenticated", False) or not pharmacy:
+    if not can_use_admin_authority(user) or not pharmacy:
         return False
 
     if getattr(user, "is_staff", False) or getattr(user, "is_superuser", False):
@@ -50,6 +51,8 @@ def user_can_change_membership(user, membership):
     Ordinary staff memberships may be managed by the pharmacy owner, a scoped
     organization staff/admin manager, or a PharmacyAdmin with MANAGE_STAFF.
     """
+    if not can_use_admin_authority(user):
+        return False
     pharm = membership.pharmacy
 
     if (
@@ -86,7 +89,7 @@ def user_can_decide_applications(user, pharmacy):
     a pharmacy admin with MANAGE_STAFF, or an organization role with
     MANAGE_STAFF / MANAGE_ADMINS whose pharmacy scope includes this pharmacy.
     """
-    if not user or not getattr(user, "is_authenticated", False) or not pharmacy:
+    if not can_use_admin_authority(user) or not pharmacy:
         return False
 
     if Pharmacy.objects.filter(id=pharmacy.id, owner__user=user).exists():

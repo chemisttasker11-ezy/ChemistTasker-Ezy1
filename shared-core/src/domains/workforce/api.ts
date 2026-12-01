@@ -5,8 +5,11 @@ import { API_ENDPOINTS } from '../../constants/endpoints';
 import { operationalRequest } from '../../transport/operational';
 import type { RosterPublicationResult, RosterPublishCommand } from '../rosterPublication';
 import { downloadPayrollCsv } from './payrollExport';
+import type { WorkforceLeaveBalanceAccount } from '../../contracts/workforce';
 import type { WorkforceCorrectionWorkspace, WorkforceCorrectionRequest, WorkforceCorrectionWrite } from '../../contracts/workforce';
+import { leaveAdministration } from './leaveAdministrationApi';
 export const workforce = {
+    ...leaveAdministration,
     downloadPayrollCsv,
     getRosterWorkspace: (pharmacyId: number | string, weekStart: string) => operationalRequest<WorkforceRosterWorkspace>(API_ENDPOINTS.workforce.rosterWorkspace, { query: { pharmacy_id: pharmacyId, week_start: weekStart } }),
     validateRoster: (periodId: number | string, expectedRevision: number) => operationalRequest<RosterValidationResult>(API_ENDPOINTS.workforce.rosterValidate, { method: 'POST', body: { period_id: periodId, expected_revision: expectedRevision } }),
@@ -23,8 +26,9 @@ export const workforce = {
     createCoverageRequirement: (body: unknown) => operationalRequest<WorkforceCoverageRequirement>(API_ENDPOINTS.workforce.coverageRequirements, { method: 'POST', body }),
     deleteCoverageRequirement: (id: number | string) => operationalRequest(API_ENDPOINTS.workforce.coverageRequirement(id), { method: 'DELETE' }),
     listLeave: (query?: Record<string, unknown>) => operationalRequest<WorkforceLeave[]>(API_ENDPOINTS.workforce.leave, { query }),
+    listLeaveBalances: (query?: { pharmacy_id?: number | string }) => operationalRequest<WorkforceLeaveBalanceAccount[]>(API_ENDPOINTS.workforce.leaveBalances, { query }),
     createLeave: (body: unknown) => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leave, { method: 'POST', body }),
-    decideLeave: (id: number | string, decision: string, managerNote = '', staffingDecisions?: LeaveStaffingChoice[]) => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leaveDecision(id), { method: 'POST', body: { decision, manager_note: managerNote, ...(staffingDecisions === undefined ? {} : { staffing_decisions: staffingDecisions }) } }),
+    decideLeave: (id: number | string, decision: string, managerNote = '', staffingDecisions?: LeaveStaffingChoice[], balanceToken?: string | null) => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leaveDecision(id), { method: 'POST', body: { decision, manager_note: managerNote, ...(staffingDecisions === undefined ? {} : { staffing_decisions: staffingDecisions }), ...(balanceToken === undefined ? {} : { balance_token: balanceToken }) } }),
     listTimesheetPeriods: (pharmacyId: number | string) => operationalRequest<WorkforceTimesheetPeriod[]>(API_ENDPOINTS.workforce.timesheetPeriods, { query: { pharmacy_id: pharmacyId } }),
     openTimesheetPeriod: (pharmacyId: number | string, startDate: string, endDate: string) => operationalRequest<WorkforceTimesheetPeriod>(API_ENDPOINTS.workforce.timesheetPeriods, { method: 'POST', body: { pharmacy_id: pharmacyId, start_date: startDate, end_date: endDate } }),
     getTimesheetPeriodSummary: (id: number | string) => operationalRequest<WorkforceTimesheetSummary>(API_ENDPOINTS.workforce.timesheetPeriodSummary(id)),

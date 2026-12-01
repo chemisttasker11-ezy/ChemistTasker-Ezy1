@@ -256,6 +256,23 @@ class ProprietorVerificationTests(TestCase):
         lookup.assert_not_called()
 
     @override_settings(AHPRA_SOURCE='scrapingbee')
+    def test_server_job_accepts_equivalent_number_format_with_the_exact_request_timestamp(self):
+        with patch('users.task_dispatch.async_task'):
+            record = self.nominate()
+        from onboarding.tasks import verify_ahpra_task
+        data = {'practitioner_name': 'Ada Example', 'profession': 'Pharmacy', 'registration_type': 'General',
+                'registration_status': 'Registered', 'expiry_date': timezone.localdate() + timedelta(days=100)}
+        for number in ('1234567', 'pha 000-1234567', 'PHA0001234567'):
+            with self.subTest(number=number):
+                PharmacyProprietor.objects.filter(pk=record.pk).update(ahpra_verified=False, ahpra_verification_note='')
+                with patch('onboarding.tasks.ahpra_lookup') as lookup, patch('onboarding.tasks.parse_ahpra_html', return_value=data):
+                    verify_ahpra_task.run('PharmacyProprietor', record.pk, number, 'Ada', 'Example', '',
+                        role='pharmacist', expected_requested_at=record.ahpra_requested_at.isoformat())
+                lookup.assert_called_once()
+                record.refresh_from_db()
+                self.assertTrue(record.ahpra_verified)
+
+    @override_settings(AHPRA_SOURCE='scrapingbee')
     def test_old_scraping_job_cannot_clear_a_newer_result_before_lookup(self):
         with patch('users.task_dispatch.async_task'):
             record = self.nominate()

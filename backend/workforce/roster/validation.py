@@ -8,6 +8,7 @@ from memberships.models import Membership
 from shifts.models import ShiftSlotAssignment
 from talent.models import PharmacyUnavailability, UserAvailability
 from talent.availability_rules import dates_off_conflict
+from talent.personal_calendar import personal_busy_conflict
 from organizations.timezone import get_booking_timezone
 from users.presentation import user_display_name
 
@@ -111,4 +112,7 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
                 "message": f"Worker {name} has marked unavailable time at this pharmacy overlapping this shift.",
                 "start_at": block_start.isoformat(), "end_at": block_end.isoformat(),
             })
+    if personal_busy_conflict(worker.pk, start, end):
+        warnings.append({"type": "AVAILABILITY_CONFLICT", "user_id": worker.pk, "date": str(work_date),
+                         "message": f"Worker {name} is unavailable during this shift."})
     return errors, warnings

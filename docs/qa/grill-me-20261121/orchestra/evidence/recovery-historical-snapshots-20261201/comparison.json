@@ -1,0 +1,129 @@
+{
+  "published_reference": "637a4c6ceaafce84d9c85e3313571ea998b0059c",
+  "extensions": [
+    ".cfg",
+    ".cjs",
+    ".css",
+    ".gradle",
+    ".html",
+    ".ini",
+    ".java",
+    ".js",
+    ".json",
+    ".jsx",
+    ".kt",
+    ".lock",
+    ".mjs",
+    ".pbxproj",
+    ".plist",
+    ".properties",
+    ".py",
+    ".rb",
+    ".sh",
+    ".sql",
+    ".swift",
+    ".toml",
+    ".ts",
+    ".tsx",
+    ".txt",
+    ".xcconfig",
+    ".xml",
+    ".yaml",
+    ".yml"
+  ],
+  "filenames": [
+    ".dockerignore",
+    ".gitignore",
+    "Dockerfile",
+    "Makefile",
+    "Procfile"
+  ],
+  "excluded_directory_names": [
+    ".expo",
+    ".git",
+    ".gradle",
+    ".next",
+    ".qa-artifacts",
+    ".venv",
+    "Pods",
+    "__pycache__",
+    "artifacts",
+    "build",
+    "cache",
+    "coverage",
+    "dist",
+    "docs",
+    "node_modules",
+    "playwright-report",
+    "screenshots",
+    "test-results",
+    "venv"
+  ],
+  "snapshots": [
+    {
+      "snapshot": "/workspace/scratch/1bef3a2ef1c9/ios-share-verification",
+      "files_checked": 2632,
+      "identical_by_reference": {
+        "71a65b938a5087a932e370533375c3e864b9e64a": 2629,
+        "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982": 1768,
+        "637a4c6ceaafce84d9c85e3313571ea998b0059c": 1705
+      },
+      "published_history_blob_matches": 2629,
+      "not_reachable_in_reference": [
+        {
+          "path": "scripts/verify-ios-share-sheet.swift",
+          "blob": "2d84671fca516f3b00229408c62cf3f50be59196",
+          "bytes": 3356,
+          "sha256": "6d85fbe4434fd8e3ff8bd89a2e7ac5cf73d69f5fc75f4d33e67a0aa559b4b8a8"
+        },
+        {
+          "path": ".github/workflows/native_mobile_acceptance.yml",
+          "blob": "112a21ffe57e649fc9db3bd53a8df9b456be22ae",
+          "bytes": 43579,
+          "sha256": "661ab3a2c7968325b9c9eb67a553c026208ca21c38eadfbb69e238c6dc1e29a1"
+        },
+        {
+          "path": "frontend_mobile/.maestro/invoice-acceptance.yaml",
+          "blob": "fd8253d18d5b08e66e5fc206ac1be3d909b23d3c",
+          "bytes": 2394,
+          "sha256": "03c2739aca21557fba6d6a5ca199b5697e9a6225aec3333b05d85edf3aaa2892"
+        }
+      ],
+      "differs_from_71_count": 3,
+      "differs_from_f349_count": 864,
+      "differs_from_71": [
+        "scripts/verify-ios-share-sheet.swift",
+        ".github/workflows/native_mobile_acceptance.yml",
+        "frontend_mobile/.maestro/invoice-acceptance.yaml"
+      ],
+      "nearest_published_base": {
+        "commit": "71a65b938a5087a932e370533375c3e864b9e64a",
+        "tracked_source_files_checked": 2631,
+        "modified_paths": [
+          ".github/workflows/native_mobile_acceptance.yml",
+          "frontend_mobile/.maestro/invoice-acceptance.yaml"
+        ],
+        "missing_paths": []
+      }
+    },
+    {
+      "snapshot": "/workspace/scratch/1bef3a2ef1c9/release-rehearsal",
+      "files_checked": 2598,
+      "identical_by_reference": {
+        "71a65b938a5087a932e370533375c3e864b9e64a": 2544,
+        "f3496d2f0acd4ef89edf6661ce0cbeff53a5a982": 1748,
+        "637a4c6ceaafce84d9c85e3313571ea998b0059c": 1688
+      },
+      "published_history_blob_matches": 2598,
+      "not_reachable_in_reference": [],
+      "differs_from_71_count": 54,
+      "differs_from_f349_count": 850,
+      "nearest_published_base": {
+        "commit": "e80a89784d6481da2604dee86c342281bf92bbfe",
+        "tracked_source_files_checked": 2598,
+        "modified_paths": [],
+        "missing_paths": []
+      }
+    }
+  ]
+}

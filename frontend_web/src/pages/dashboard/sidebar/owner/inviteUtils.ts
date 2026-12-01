@@ -33,8 +33,10 @@ export const fetchUserRoleByEmail = async (rawEmail: string): Promise<UserPortal
 
 export const describeRoleMismatch = (
   membershipRole: Role,
-  userRole: UserPortalRole | null | undefined
+  userRole: UserPortalRole | null | undefined,
+  allowExplorerStaffUpgrade = false
 ): string | null => {
+  if (allowExplorerStaffUpgrade && userRole === 'EXPLORER' && ['PHARMACIST', 'INTERN', 'STUDENT', 'TECHNICIAN', 'ASSISTANT'].includes(membershipRole)) return null;
   const requiredUserRole = requiredUserRoleForMembership(membershipRole);
   if (!requiredUserRole || userRole === null || typeof userRole === "undefined") {
     return null;

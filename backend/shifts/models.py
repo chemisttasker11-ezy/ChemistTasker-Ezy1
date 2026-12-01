@@ -10,6 +10,7 @@ from shifts.closure_models import ShiftOpportunityClosure
 from shifts.requirement_models import ShiftOfferRequirementRevision
 from shifts.post_lifecycle_models import ShiftPostTransition, ShiftInterestWithdrawal
 from shifts.booking_note_models import BookingInformationNote
+from shifts.account_intent_models import ShiftAccountIntentClosure
 
 
 class ShiftPostingDraft(models.Model):
@@ -129,6 +130,7 @@ class Shift(models.Model):
             ('FULL_PART_TIME', 'Full/Part Time Pharmacy Members'),
             ('LOCUM_CASUAL',   'Locum/Casual Pharmacy Members'),
             ('OWNER_CHAIN',    'Owner Chain'),
+            ('REGION',         'Organization Region'),
             ('ORG_CHAIN',      'Organization Chain'),
             ('PLATFORM',       'Platform (Public)'),
         ],
@@ -142,6 +144,8 @@ class Shift(models.Model):
 
     escalate_to_locum_casual = models.DateTimeField(null=True, blank=True)
     escalate_to_owner_chain = models.DateTimeField(null=True, blank=True)
+    escalation_region = models.CharField(max_length=255, blank=True, default='')
+    escalate_to_region = models.DateTimeField(null=True, blank=True)
     escalate_to_org_chain = models.DateTimeField(null=True, blank=True)
     escalate_to_platform = models.DateTimeField(null=True, blank=True)
     escalation_level = models.IntegerField(default=3)
@@ -1018,3 +1022,9 @@ class SuspensionRepostCredit(models.Model):
     class Meta:
         app_label = 'client_profile'
         indexes = [models.Index(fields=['shift_id', 'used_at'], name='shift_suspension_repost_open')]
+
+
+# New cancellation records belong to the installed shifts app. Existing models
+# retain their historic client_profile identity and database tables.
+from shifts.cancellation_models import (BookingCancellation, CancellationAction, CancellationOccurrence,
+                                      CancellationReplacementOccurrence)  # noqa: E402,F401

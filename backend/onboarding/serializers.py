@@ -56,20 +56,29 @@ class AhpraSummaryMixin:
         return fields
 
     def save(self, **kwargs):
-        from django.conf import settings
         from onboarding.models import AhpraCheck
         from onboarding.verification.ahpra_numbers import full_registration_number
+        from onboarding.verification.configuration import configured_ahpra_source
         from onboarding.verification.desktop import enqueue_check
+        source = configured_ahpra_source()
         previous = full_registration_number(getattr(self.instance, 'ahpra_number', None))
         instance = super().save(**kwargs)
         tab = str(self.initial_data.get('tab') or 'basic').lower().strip()
         number = full_registration_number(getattr(instance, 'ahpra_number', None))
         number_tab = 'regulatory' if isinstance(instance, OtherStaffOnboarding) else 'basic'
-        if settings.AHPRA_SOURCE == 'desktop' and submit_requested(self.initial_data) and tab == number_tab and number:
-            checks = AhpraCheck.objects.filter(model_name=instance._meta.object_name,
-                                               object_pk=instance.pk, registration_number=number)
-            if previous != number or not checks.exists():
-                enqueue_check(instance, number, 'onboarding')
+        if submit_requested(self.initial_data) and tab == number_tab and number:
+            if source == 'desktop':
+                checks = AhpraCheck.objects.filter(model_name=instance._meta.object_name,
+                                                   object_pk=instance.pk, registration_number=number)
+                active_server = checks.filter(status__in=['pending', 'sent'],
+                                              stage__in=['scrapingbee', 'scrapling']).exists()
+                if previous != number or not checks.exists() or active_server:
+                    enqueue_check(instance, number, 'onboarding')
+            else:
+                from onboarding.tasks import _has_successful_lookup
+                from onboarding.verification.server import enqueue_server_check
+                if not _has_successful_lookup(instance):
+                    enqueue_server_check(instance, number, 'onboarding')
         return instance
 
 

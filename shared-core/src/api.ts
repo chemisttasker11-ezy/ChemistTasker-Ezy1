@@ -1,4 +1,5 @@
 /** Stable public API exports. Implementations are owned by their domains. */
+export { personalCalendar } from './domains/talent/personalCalendar';
 export {
   configureApi,
 } from "./transport/application";
@@ -52,6 +53,11 @@ export {
   mobileResendOtp,
   skipMobileOverseas,
   deleteAccount,
+  getAccountLifecycle,
+  updateAccountLifecycle,
+  AccountLifecycleState,
+  AccountLifecycleStatus,
+  AccountBookingObligation,
   getCurrentUser,
   passwordReset,
   passwordResetConfirm,
@@ -70,12 +76,14 @@ export {
   getOnboardingDetail,
   recheckAhpra,
   updateOnboardingForm,
+  getRefereeRequest,
   submitRefereeResponse,
   refereeRejectByToken,
   getExplorerOnboardingProfile,
   updateExplorerOnboardingProfile,
   createExplorerOnboardingProfile,
 } from './domains/onboarding/api';
+export type { RefereeRequestContext, RefereeResponseInput } from './domains/onboarding/referees';
 export {
   postLifecycle,
   calculateShiftRates,
@@ -263,6 +271,14 @@ export {
   approveMembershipApplicationService,
   rejectMembershipApplicationService,
 } from './domains/memberships/api';
+export {
+  getProfileQr, createProfileQr, updateProfileQr, rotateProfileQr,
+  resolveProfileQr, inviteProfileQr, applyProfileQr,
+} from './domains/memberships/profileQr';
+export type {
+  ProfileQrKind, ProfileQrPharmacy, ProfileQrOwn, ProfileQrResolution,
+  ProfileQrApplicationInput, ProfileQrRequest, ProfileQrActionResult,
+} from './domains/memberships/profileQr';
 export {
   getLeaveRequests,
   createLeaveRequest,

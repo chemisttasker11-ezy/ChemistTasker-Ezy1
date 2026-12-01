@@ -31,6 +31,11 @@ export function verifiedAccountAlertPath(actionUrl: unknown, payload?: Record<st
     return ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn'].includes(postKind)
       && actionUrl === '/dashboard/alerts' ? actionUrl : null;
   }
+  if (String(payload?.kind).startsWith('booking_cancellation') || payload?.kind === 'booking_reliability_warning') {
+    if (payload?.kind === 'booking_reliability_warning') return actionUrl === '/dashboard/booking-cancellations/' ? actionUrl : null;
+    if (payload?.kind !== 'booking_cancellation_update' || typeof actionUrl !== 'string') return null;
+    return /^\/dashboard\/booking-cancellations\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(actionUrl) ? actionUrl : null;
+  }
   if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? actionUrl : null;
   if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? actionUrl : null;
   if (payload?.kind === 'credential_problem') {
@@ -41,4 +46,4 @@ export function verifiedAccountAlertPath(actionUrl: unknown, payload?: Record<st
 }
 
 export const verifiedAccountAlertFamily = (payload?: Record<string, unknown> | null): string =>
-  ['booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  ['booking_cancellation_update', 'booking_reliability_warning', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';

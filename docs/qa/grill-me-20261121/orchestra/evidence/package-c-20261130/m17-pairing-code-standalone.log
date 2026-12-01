@@ -1,0 +1,14 @@
+F.........
+======================================================================
+FAIL: test_api_pairing_endpoints_flow (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_api_pairing_endpoints_flow)
+End-to-end API verification of request and pair endpoints.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/edcae5380c29/lanes/m17/backend/attendance_tests/test_kiosk_pairing_code.py", line 308, in test_api_pairing_endpoints_flow
+    self.assertEqual(res_pair.status_code, status.HTTP_201_CREATED)
+AssertionError: 400 != 201
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.266s
+
+FAILED (failures=1)

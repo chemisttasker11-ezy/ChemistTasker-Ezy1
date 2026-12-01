@@ -7,7 +7,14 @@ if (process.env.CT_RUN_SEEDED_STACK !== '1' || !process.env.E2E_AUTH_NEXT_PORT) 
 
 export default defineConfig({
   ...base,
-  testMatch: 'frontend-seeded-acceptance.spec.mjs',
+  testMatch: [
+    'frontend-seeded-acceptance.spec.mjs',
+    'frontend-marketplace-seeded.spec.mjs',
+    'frontend-availability-seeded.spec.mjs',
+    'frontend-alert-preferences-seeded.spec.mjs',
+    'frontend-ratings-seeded.spec.mjs',
+    'frontend-referee-seeded.spec.mjs',
+  ],
   testIgnore: [],
   workers: 1,
   retries: 0,

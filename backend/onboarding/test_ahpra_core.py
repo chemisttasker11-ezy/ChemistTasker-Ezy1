@@ -542,6 +542,10 @@ class VerifyAhpraTaskIntegrationTests(TestCase):
         self.assertIn("education provider", student.ahpra_verification_note)
 
     def test_invalid_number_records_failure_and_stops_without_lookup(self):
+        # A malformed current registration gets its own failure. A stale queued
+        # number has no authority to replace the current registration's result.
+        self.pharmacist.ahpra_number = '123'
+        self.pharmacist.save(update_fields=['ahpra_number'])
         lookup_mock = mock.Mock()
         with mock.patch("onboarding.tasks.ahpra_lookup", lookup_mock):
             verify_ahpra_task(
@@ -553,4 +557,4 @@ class VerifyAhpraTaskIntegrationTests(TestCase):
         self.assertFalse(self.pharmacist.ahpra_verified)
         self.assertIn("Invalid AHPRA registration number format", self.pharmacist.ahpra_verification_note)
         # Stored number format remains unchanged
-        self.assertEqual(self.pharmacist.ahpra_number, "1234567")
+        self.assertEqual(self.pharmacist.ahpra_number, "123")

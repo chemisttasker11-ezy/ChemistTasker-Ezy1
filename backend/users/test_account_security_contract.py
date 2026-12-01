@@ -32,7 +32,9 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from onboarding.models import OwnerOnboarding, PharmacistOnboarding
-from users.models import WebSocketTicket
+from users.models import AccountLifecycle, WebSocketTicket
+from users.lifecycle import finalize_account_deletion
+from users.test_lifecycle_support import LifecycleTestBindings
 
 User = get_user_model()
 API = "/api/v1/users/"
@@ -514,7 +516,16 @@ class SessionTests(TestCase):
 
 
 @override_settings(STORAGES=STORAGES)
-class AccountDeletionTests(TestCase):
+class AccountDeletionTests(LifecycleTestBindings, TestCase):
+    def schedule_and_finalize(self, user, client=None):
+        response = (client or client_for(user)).delete('/api/v1/account/',
+            {'reason': 'Leaving the service', 'pause_offered': True}, format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertTrue(User.objects.get(pk=user.pk).is_active)
+        lifecycle = AccountLifecycle.objects.get(user=user)
+        self.assertTrue(finalize_account_deletion(user.pk, now=lifecycle.deletion_due_at))
+        return response
+
     def test_deletion_removes_authored_and_legacy_talent_posts_but_keeps_other_users(self):
         from onboarding.models import ExplorerOnboarding
         from talent.models import ExplorerPost
@@ -526,8 +537,7 @@ class AccountDeletionTests(TestCase):
         other = make_user("EXPLORER")
         control = ExplorerPost.objects.create(author_user=other, headline="still available")
         with queued_emails():
-            response = client_for(user).delete("/api/v1/account/")
-        self.assertEqual(response.status_code, 200)
+            self.schedule_and_finalize(user)
         self.assertFalse(ExplorerPost.objects.filter(pk__in=[authored.pk, legacy.pk]).exists())
         self.assertTrue(ExplorerPost.objects.filter(pk=control.pk).exists())
         for viewer, path in ((None, "public-feed/"), (other, "feed/")):
@@ -545,9 +555,8 @@ class AccountDeletionTests(TestCase):
         email = pharmacist.email
         client = APIClient()
         client.force_authenticate(pharmacist)
-        with queued_emails() as sent:
-            response = client.delete(path)
-        self.assertEqual((response.status_code, response.data), (200, {"success": True}))
+        with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
+            self.schedule_and_finalize(pharmacist, client)
         pharmacist.refresh_from_db()
         self.assertEqual((pharmacist.is_active, pharmacist.email, pharmacist.username, pharmacist.first_name,
                           pharmacist.mobile_number, pharmacist.has_usable_password()),
@@ -558,12 +567,13 @@ class AccountDeletionTests(TestCase):
         onboarding.refresh_from_db()
         self.assertEqual((bool(onboarding.government_id), onboarding.government_id_type, onboarding.identity_meta),
                          (False, None, {}))
-        self.assertEqual(sent, [("emails/account_deleted.html", (email,))])
+        self.assertEqual(sent, [("emails/account_deletion_requested.html", (email,)),
+                                ("emails/account_deleted.html", (email,))])
 
         again = APIClient()
         again.force_authenticate(pharmacist)
-        repeat = again.delete(path)
-        self.assertEqual((repeat.status_code, repeat.data), (200, {"success": True}))
+        repeat = again.delete(path, {'reason': 'Request replay', 'pause_offered': True}, format='json')
+        self.assertEqual((repeat.status_code, repeat.data['state']), (202, 'DELETED'))
 
         owner, _ = make_owner_with_pharmacy("Deleting Owner")
         owner_onboarding = OwnerOnboarding.objects.get(user=owner)
@@ -571,8 +581,7 @@ class AccountDeletionTests(TestCase):
         client = APIClient()
         client.force_authenticate(owner)
         with queued_emails():
-            response = client.delete(path)
-        self.assertEqual(response.status_code, 200)
+            self.schedule_and_finalize(owner, client)
         owner_onboarding.refresh_from_db()
         # Regression: an owner's identity documents used to be left behind by the deletion clean-up.
         self.assertFalse(owner_onboarding.government_id)

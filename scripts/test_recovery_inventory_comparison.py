@@ -37,6 +37,61 @@ class RecoveryComparisonContracts(unittest.TestCase):
                 compare(EVIDENCE['before'], dict(EVIDENCE['after'], **{key: 'changed'}))
 
 
+class LeaveCreditComparisonContracts(unittest.TestCase):
+    """Only the actual model's two complete PostgreSQL spellings are equivalent."""
+    def setUp(self):
+        original = "CHECK (((NOT ((kind)::text = ANY ((ARRAY['OPENING'::character varying, 'ACCRUAL'::character varying])::text[]))) OR (quantity >= (0)::numeric)))"
+        restored = "CHECK (((NOT ((kind)::text = ANY (ARRAY[('OPENING'::character varying)::text, ('ACCRUAL'::character varying)::text]))) OR (quantity >= (0)::numeric)))"
+        self.before = {'tables': {'workforce_leavebalanceentry': [4, '0' * 32]},
+            'columns': [['workforce_leavebalanceentry', 'kind', 'character varying', 'NO', None]],
+            'sequences': [['workforce_leavebalanceentry_id_seq', 4]],
+            'encrypted_identity': 'synthetic-ciphertext-hash',
+            'constraints': [['workforce_leavebalanceentry', 'wf_lb_credit_nonnegative', original]]}
+        self.after = copy.deepcopy(self.before)
+        self.after['constraints'][0][2] = restored
+
+    def test_exact_equivalence_works_in_both_directions_and_identity(self):
+        compare(self.before, self.after)
+        compare(self.after, self.before)
+        compare(self.before, self.before)
+        compare(self.after, self.after)
+
+    def test_changed_kind_sign_bound_and_boolean_shape_are_rejected(self):
+        replacements = [('OPENING', 'ADJUSTMENT'), ('ACCRUAL', 'REVERSAL'),
+                        ('quantity >=', 'quantity <='), ('(0)::numeric', '(1)::numeric'),
+                        ('NOT ', ''), (' OR ', ' AND ')]
+        for before, after in replacements:
+            actual = copy.deepcopy(self.after)
+            actual['constraints'][0][2] = actual['constraints'][0][2].replace(before, after)
+            with self.subTest(change=(before, after)), self.assertRaisesRegex(AssertionError, 'Restored constraint differs'):
+                compare(self.before, actual)
+
+    def test_same_predicate_pair_under_any_other_table_or_name_is_rejected(self):
+        for index, value in [(0, 'another_table'), (1, 'another_constraint')]:
+            before, after = copy.deepcopy(self.before), copy.deepcopy(self.after)
+            before['constraints'][0][index] = after['constraints'][0][index] = value
+            with self.subTest(identity=value), self.assertRaisesRegex(AssertionError, 'Restored constraint differs'):
+                compare(before, after)
+
+    def test_missing_and_extra_constraint_are_rejected(self):
+        for constraints in [[], self.after['constraints'] * 2]:
+            with self.subTest(count=len(constraints)), self.assertRaisesRegex(AssertionError, 'constraint count differs'):
+                compare(self.before, dict(self.after, constraints=constraints))
+
+    def test_unlisted_cast_or_whitespace_spelling_is_not_normalized(self):
+        for old, new in [('(kind)::text', '(kind)::character varying'), (' OR ', '  OR '),
+                         ("'OPENING'::character varying", "'OPENING'::text")]:
+            actual = copy.deepcopy(self.after)
+            actual['constraints'][0][2] = actual['constraints'][0][2].replace(old, new)
+            with self.subTest(change=(old, new)), self.assertRaisesRegex(AssertionError, 'Restored constraint differs'):
+                compare(self.before, actual)
+
+    def test_data_columns_sequences_and_encrypted_identity_still_compare_exactly(self):
+        for key in ['tables', 'columns', 'sequences', 'encrypted_identity']:
+            with self.subTest(key=key), self.assertRaisesRegex(AssertionError, 'data/schema/sequence inventory differs'):
+                compare(self.before, dict(self.after, **{key: 'changed'}))
+
+
 class UpgradeDataPreservationContracts(unittest.TestCase):
     def setUp(self):
         self.before = {

@@ -72,7 +72,9 @@ export default function ProtectedRoute({
   const onInvitePage = /^\/dashboard\/((pharmacist|otherstaff)\/memberships|admin-invitations)\/?$/.test(location.pathname);
 
   const onAlertInbox = location.pathname === '/dashboard/alerts';
-  if (isFrozen && !onAhpraStep && !onInvitePage && !onAlertInbox) {
+  const onExistingCancellation = /^\/dashboard\/booking-cancellations(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\/?$/i.test(location.pathname)
+    || location.pathname === '/dashboard/booking-cancellation-invoice';
+  if (isFrozen && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingCancellation) {
     return (
       <Container maxWidth="sm" sx={{ py: 6 }}>
         <Paper elevation={0} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>

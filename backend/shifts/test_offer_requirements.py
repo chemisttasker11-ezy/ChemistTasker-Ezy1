@@ -16,6 +16,7 @@ from notifications.models import AlertEvent, AlertPreference
 from notifications.services import notification_is_authorized
 from onboarding.models import PharmacistOnboarding
 from organizations.models import PharmacyAdmin
+from organizations.proprietor_test_support import verified_publication_proprietor
 from shifts.engagement import build_shift_engagement_terms, shift_engagement_terms_version
 from shifts.models import Shift, ShiftOffer, ShiftOfferRequirementRevision, ShiftSlot, ShiftSlotAssignment
 from shifts.requirement_evidence import evidence_status
@@ -33,6 +34,7 @@ class RequirementFixture:
         self.pharmacy.verified = True
         self.pharmacy.timezone = 'Australia/Brisbane'
         self.pharmacy.save(update_fields=['verified', 'timezone'])
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.worker = make_user('PHARMACIST', is_mobile_verified=True, is_otp_verified=True, mobile_number='0400000000')
         self.profile = PharmacistOnboarding.objects.create(user=self.worker, verified=True, ahpra_verified=True,
             payment_preference='ABN', abn='51824753556', abn_verified=True, abn_entity_confirmed=True)

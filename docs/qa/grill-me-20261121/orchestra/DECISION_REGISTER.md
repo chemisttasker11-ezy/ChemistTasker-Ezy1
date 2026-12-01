@@ -1,4 +1,55 @@
+> **Current recovery continuation — 1 December 2026:** [RECOVERY_COMPLETION_20261201.md](RECOVERY_COMPLETION_20261201.md) records the recovered implementation, subsequent corrections, exact-source evidence and remaining acceptance. The six owner policies are approved in [OWNER_APPROVED_POLICIES_20261201.md](OWNER_APPROVED_POLICIES_20261201.md). Earlier status and HOLD entries below describe their historical checkpoints.
+
+> **Current Package C checkpoint07 — 30 November 2026:** preceding e4 hosted PostgreSQL cohort passed1,741tests; overall workflows remain4success/3failure/3skipped. Two independently reviewed fixture corrections require fresh hosted validation. Package C and final acceptance remain incomplete. See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and [exact evidence](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json). Earlier entries below remain historical.
+
+> **Current Package C correction checkpoint — checkpoint06, 30 November 2026:** reviewed forward corrections close observed CI defects and current-audience gaps. Hosted execution of this new source remains required; Package C and release acceptance remain incomplete. [Current source, reviews and evidence](PACKAGE_C_CHECKPOINT_06_20261130.md) supersedes older current-status labels while preserving their history.
+
+> **Current Package C integration — checkpoint05, 30 November 2026:** reviewed B e7 is now an ancestor of isolated C. The workflow directory-key defect is corrected; all implementation and final-acceptance limits remain open. [Current reconciliation and CI evidence](PACKAGE_C_CHECKPOINT_05_20261130.md) supersedes older current-status labels, which remain historical.
+
+> **Current Package C status — checkpoint04, 30 November 2026:** isolated implementation is authorized; completion and release acceptance remain open. [Current source, evidence and recovery record](PACKAGE_C_CHECKPOINT_04_20261130.md) supersedes older progress/HOLD labels while retaining their history.
+
 # Decision register
+
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_03_20261130.md](PACKAGE_C_CHECKPOINT_03_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+| Classification | Current disposition |
+| --- | --- |
+| Confirmed owner authorization | Begin isolated C now; new draft PR stacked on B; no writes to A/B branches or production. |
+| Confirmed policy | Lower cancellation notice boundary; exact commencement follows original explicit at/after commencement 20% clause. Record source rationale and boundary tests with M8 closeout. |
+| Unresolved commercial dependency | Partial refunds of bundled multi-day platform payments require an authoritative allocation policy; do not invent proration. Isolate support review while independent cancellation functionality proceeds. |
+| Internal engineering defects | Reproduced native pairing client-kind downgrade and logout audit actor loss; fixing with negative controls and independent review. These are not owner-policy questions. |
+| Provider/device acceptance | Actual Android/iPhone calendar behavior, hosted staging/provider tests and production-only actions remain separately evidenced obligations. |
+
+### Checkpoint 03 consolidated follow-ups
+
+| Classification | Evidence-backed disposition |
+| --- | --- |
+| Confirmed retention duration | Seven years for required financial records; retain canonical invoice/assignment snapshots, revoke ordinary account access, erase unnecessary profile data. Exact retention start-clock remains unconfirmed; no automatic financial deletion date is invented. |
+| Genuine unresolved commercial rule | Partial multi-day platform-payment refund allocation requires an approved rule. Current M8 routes it to support review. |
+| Genuine unresolved no-show threshold | GM15-16 refers to a no-show line without a numeric interval; GM08-Q03 prevents optional clock evidence becoming automatic proof. Explicit attested release is separate from the 48-hour response window and adjudication. A revised future replacement offer is required for already-started work. |
+| Internal engineering defect, corrected | Actual model-admin URLs bypassed OTP because their ModelAdmin objects retained the old site. Negative controls reproduced the bypass; verified OTP/CSRF/rollback tests pass after binding the site. No owner policy decision is required. |
+| Internal engineering dependency, active | M8 invoice access must track current pharmacy authority under canonical revocation/delivery locks. Account deletion and device-calendar logout require canonical composition bindings. These are implementation work, not external blockers. |
+| Provider/device/owner obligations | No browser visual acceptance, native simulator/physical-device coverage or live provider result has been substituted with component tests. No production operations authorized. |
+
+### Recovered cancellation authority and implementation review — 30 November 2026
+
+The original [PR184 owner register](evidence/package-c-20261130/PR184_OWNER_DECISION_REGISTER.md) was retrieved from immutable commit `c786a4b8182ebf9b505d47cd81980eb3b9851ce3`, blob `71757ab6f54d3b40c59caa8e999c962efd2551a6`. These explicit owner decisions are authoritative unless a later explicit owner answer changes them; later developer suggestions do not provide that approval.
+
+| Classification | Decision and current engineering disposition |
+| --- | --- |
+| Confirmed policy, NOPEN | No worker monetary cancellation penalty, wage or invoice deduction, automatic debt or cancellation checkout. The later FEES notice bands change pharmacy-side cancellation pay; they do not expressly approve a worker penalty. The provisional worker-to-pharmacy fee is an implementation defect being corrected in isolated C before its publication. Existing historical financial facts are preserved and unauthorized collection is blocked. |
+| Confirmed policy, pharmacy cancellation pay | The worker may invoice approved pharmacy-initiated cancellation pay under FEES / GM15-04 / GM17-Q05. Apply lower notice boundaries, no super on cancellation pay, and the explicit commencement clause. Separate platform refund/credit policy and incident findings remain distinct. |
+| Genuine policy contradiction, P10 mapping | Original P10 specifies warning and escalating application-only restrictions with fair-process notice, response and appeal, including 14/28/56-day stages and later permanent restriction. The later confirmed rule starts a warning at three qualifying public-origin incidents in six months and clears it after six clear months. No explicit answer remaps the old stage numbers to the new warning threshold. Owner confirmation is needed for that mapping; neither invent new automatic thresholds nor claim all restrictions were rejected. Login, wages and unrelated work access are not a substitute restriction. |
+| Internal engineering work, independently reviewed | Calendar logout uses the signed refresh token's account and exact device; late synchronization and failed revocation cannot acknowledge a completed logout. Paused/deletion-pending accounts cannot enter platform administration. Canonical M8 support decisions and the permanent M17 action ledger commit together, with affected-account exports excluding private proof and unrelated identities. Local evidence is source-specific; hosted exact-head acceptance remains separate. |
+| Upstream dependency | A+B advanced to `cf70bb3a0c85c9defe5731d9307daf176c12b76c`. Its published corrections are being reviewed for C integration; A+B remains draft and unaccepted while its hosted cumulative gates run. Its historical Package C HOLD text does not revoke this owner's explicit isolated-C authorization. |
+
+The existing financial retention-clock, partial multi-day refund-allocation and numeric no-show-threshold questions above remain open. Provider access, physical devices and production actions are separate evidence categories, not substitutes for unfinished internal engineering.
+
+---
 
 ## Current status — 30 November 2026
 
@@ -104,3 +155,33 @@ The exact unresolved policy conflict is GM-03-Q07 in `OWNER_DECISION_LEDGER.md`:
 Implementation choices: fresh nomination IDs invalidate old codes and verifier targets; incorrect-code counters commit even on denial; retries are bounded and duplicate sends serialize; old asynchronous requests cannot overwrite newer results; private responses are not cacheable; account/pharmacy changes discard stale client results; native offline actions are disabled; slow requests show feedback. Existing MobileMessage and AHPRA paths are reused. Real provider delivery, verifier operations and physical native acceptance remain external validation gates.
 
 M12: confirmed assignments now exclude conflicting dated talent claims before pagination, using accepted occurrence times and booking-site time zones. Released cover rows remain history and do not block availability. Public/private feed counts agree without returning private booking details. Interpret claimed wall times using the public listing location; do not change stored claims or booking authority. See `M12_CONFIRMED_AVAILABILITY_20261130.md` for the reproduction and scope.
+
+
+## 30 November 2026 — Package C checkpoint 04 (current controlling status)
+
+Isolated Package C development and draft PR #281 are authorized by the owner's latest instruction. Older HOLD and checkpoint status statements below/above are historical; A+B and final release acceptance are still incomplete. Captured local application source `a3418018d6f7184fe1481a7210a7687d0f251667` maps to published source `8ca0b771ddeb5020bf67ede64d5565fe767d2a0a`, identical tree `32aee7434652ee60ce53d609f64712be55430497`. See [checkpoint04](PACKAGE_C_CHECKPOINT_04_20261130.md), [publication03](PACKAGE_C_PUBLICATION_03_20261130.json), [source-specific evidence](PACKAGE_C_ACCEPTANCE_A341_20261130.json) and [interrupted-work recovery](PACKAGE_C_WORKSPACE_RECOVERY_20261130.md). The enclosing documentation commit is not the tested application SHA. Latest B e7eb89ebb is separate and not integrated.
+
+Confirmed owner decisions retain authority: isolated C/new draft PR only; no worker monetary cancellation/no-show penalty; approved pharmacy lower-fee boundaries; manager decision for worker cancellation requests; explicit mutual agreement; public booking origin frozen at confirmation; warning after3 qualifying incidents in6months clearing after6 incident-free months;48-hour response,14-day appeal and5-day support;30-day account deletion waiting and7-year required financial retention. Existing production Explorer administration rows are not to be changed under this authorization.
+
+Owner-policy questions remain distinct from engineering: partial bundled-payment allocation; numeric automatic no-show threshold; restriction-ladder contradictions against the confirmed warning policy; precise retention start clock; deletion intersections with retained shared content/raw support attachments; unfinished-screen owner dispositions and separate legacy-row remediation authorization. Historical developer proposals do not approve these. Internal defects require implementation, not new owner permission: unknown POST recovery across refresh, reasoned grant history, referee composition and remaining erasure race verification. External-provider, physical-device and staging evidence must be real and authorized. No main merge, production migration/deployment/data operation, live charge/refund, final release approval or production-ready declaration occurred.
+
+
+## 30 November 2026 — Package C checkpoint 05: reviewed B integration and CI repair
+
+Source `6763275cbdbff7af150bf72f75110eec83b81d7c`, tree `5dec3ac75fd1bcd7592e33506c2fcba6f5d00ec2`, preserves ordered parents C repair `24e912fb37cb9a8b64cc13c9540f50cdd29c8a2f` and original B `e7eb89ebb5aaca140472bd6ac6256ff7463be7c3`. See [checkpoint05](PACKAGE_C_CHECKPOINT_05_20261130.md) and [exact integration evidence](PACKAGE_C_INTEGRATION_E7_20261130.json). B e7 is now included; its acceptance and final C acceptance remain open. Original checkpoint04/mapping03/evidence files remain unchanged historical records.
+
+This is an engineering integration/configuration correction under existing isolated-development authorization. It adds no owner policy, commercial rule or production approval. Latest B inclusion does not declare A+B accepted. Financial/privacy decisions, true implementation gaps, real provider/device/staging gates and owner-only production/sign-off actions retain their separate classifications from checkpoint04.
+
+
+## 30 November 2026 — Package C checkpoint 06: reviewed corrections and completed prior-head CI
+
+Reviewed source `ae6240872d1c430ea9c113ff503c187dcfa00f0f`, tree `6c02b73f63a3e1dd6f96b957d2c84f23f700e7ff`, contains ten forward correction commits above C `7d55188e403352503bd6c29575d8f96c6d06c98b`. All ten have closed independent source review; new-head hosted execution remains required. See [checkpoint06](PACKAGE_C_CHECKPOINT_06_20261130.md), [exact corrections and run evidence](PACKAGE_C_CI_REPAIRS_20261130.json), and [379-answer reconciliation](PACKAGE_C_OWNER_ANSWER_RECONCILIATION_20261130.md). Earlier evidence and unpublished work are not silently relabelled.
+
+These are engineering corrections under the current isolated-C authorization. They implement current account/audience authority, canonical cancellation/financial contracts and permanent support history without adding a commercial policy. Reconciled 379-answer identifier coverage does not approve incomplete requirements. No snapshot baseline is accepted without actual visual inspection. Unresolved financial retention clock, partial payment allocation, no-show/restriction policy contradictions and deletion/retention intersections remain owner decisions; provider/device/staging evidence and production-only authorization remain separate. No main merge, production data operation, live money movement or final release approval is claimed.
+
+
+## Package C checkpoint07 — 30 November 2026
+
+No financial or commercial policy decided by this repair. The current owner instruction authorizes isolated C development and supersedes historical B Package C HOLD wording only within its explicit scope. Source review is distinct from execution; skipped workflows, unviewed images, unavailable local work and unaccepted A+B cannot satisfy release gates.
+
+See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and its [immutable evidence inventory](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json).

@@ -41,13 +41,15 @@ from attendance.credentials import (
 )
 from client_profile.models import Membership, Organization, OwnerOnboarding, Pharmacy, PharmacyAdmin
 from attendance.models import KioskDevice, KioskPairingAuthorization
-from notifications.models import Notification
+from notifications.models import AlertEvent, Notification, NotificationPushPreference
+from users.models import DeviceToken
 
 PAIRING_SCHEMA_MODELS = (
     ContentType,
     Permission,
     Group,
     User,
+    DeviceToken,
     Organization,
     OwnerOnboarding,
     Pharmacy,
@@ -56,6 +58,8 @@ PAIRING_SCHEMA_MODELS = (
     KioskDevice,
     KioskPairingAuthorization,
     Notification,
+    AlertEvent,
+    NotificationPushPreference,
 )
 
 
@@ -127,23 +131,27 @@ class KioskPairingCodeTests(unittest.TestCase):
     def tearDown(self):
         cache.clear()
         with connection.cursor() as cursor:
-            for table in (
-                "notifications_notification",
-                "attendance_kioskpairingauthorization",
-                "attendance_kioskdevice",
-                "client_profile_pharmacyadmin",
-                "client_profile_pharmacy",
-                "client_profile_owneronboarding",
-                "users_user",
-            ):
-                try:
-                    cursor.execute(f'DELETE FROM "{table}";')
-                except Exception:
-                    pass
+            for model in reversed(PAIRING_SCHEMA_MODELS):
+                table = connection.ops.quote_name(model._meta.db_table)
+                cursor.execute(f"DELETE FROM {table};")
 
-    def test_owner_generates_pairing_code(self):
+    @patch("notifications.services._send_expo_push")
+    @patch("notifications.services._broadcast")
+    def test_owner_generates_pairing_code(self, broadcast, push):
         """The owner gets a code; the notification contains only a protected link."""
+        # Exercise real recipient checks and preference/token reads; only the
+        # outbound transports are replaced with observers.
+        owner_token = "ExponentPushToken[synthetic-pairing-owner]"
+        for user, token, active in (
+            (self.owner_user, owner_token, True),
+            (self.owner_user, "ExponentPushToken[synthetic-inactive-owner]", False),
+            (self.manager_user, "ExponentPushToken[synthetic-pairing-manager]", True),
+            (self.unauth_user, "ExponentPushToken[synthetic-pairing-stranger]", True),
+        ):
+            DeviceToken.objects.create(user=user, platform="android", token=token, active=active)
+        NotificationPushPreference.objects.create(user=self.owner_user)
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.owner_user,
             pharmacy=self.pharmacy,
             device_name="Front Counter Tablet",
@@ -176,6 +184,18 @@ class KioskPairingCodeTests(unittest.TestCase):
         })
         self.assertFalse(Notification.objects.filter(title=notif.title).exclude(
             user=self.owner_user).exists())
+        push.assert_called_once_with(
+            [owner_token], title=notif.title, body=notif.body,
+            data={**notif.payload, "notification_id": notif.pk, "action_url": route},
+        )
+        self.assertEqual(broadcast.call_count, 2)
+        created, counter = broadcast.call_args_list
+        self.assertEqual(created.args[:2], (self.owner_user.pk, "notification.created"))
+        wire_notice = created.args[2]["notification"]
+        self.assertEqual(wire_notice["body"], notif.body)
+        self.assertEqual(wire_notice["action_url"], route)
+        self.assertEqual(wire_notice["payload"], notif.payload)
+        self.assertEqual(counter.args, (self.owner_user.pk, "notification.counter", {"unread": 1}))
         self.assertEqual(get_pairing_notice_code(self.owner_user, authorization.pk)["code"], code)
         self.assertIsNone(get_pairing_notice_code(self.unauth_user, authorization.pk))
         self.assertIsNone(get_pairing_notice_code(self.manager_user, authorization.pk))
@@ -185,6 +205,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_manager_generates_pairing_code(self):
         """Pharmacy manager can also request pairing code."""
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.manager_user,
             pharmacy=self.pharmacy,
             device_name="Dispense Terminal",
@@ -196,6 +217,7 @@ class KioskPairingCodeTests(unittest.TestCase):
         """Unrelated user is rejected with PermissionDenied."""
         with self.assertRaises(PermissionDenied):
             generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
                 user=self.unauth_user,
                 pharmacy=self.pharmacy,
             )
@@ -203,6 +225,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_redeem_pairing_code_success(self):
         """Physical kiosk can redeem a 6-digit code and receive valid device token."""
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.owner_user,
             pharmacy=self.pharmacy,
             device_name="Front iPad",
@@ -232,6 +255,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_redeem_with_spaces_or_dashes(self):
         """Code entry formats like '849-201' or '849 201' are normalized."""
         code = generate_kiosk_pairing_code(
+            client_kind="WEB_ONLINE",
             user=self.owner_user,
             pharmacy=self.pharmacy,
         )
@@ -248,7 +272,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_real_code_expires_after_fifteen_minutes_even_with_cached_payload(self):
         issued_at = timezone.now()
         with patch("django.utils.timezone.now", return_value=issued_at):
-            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy)
+            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy, client_kind="WEB_ONLINE")
         authorization = KioskPairingAuthorization.objects.get()
         self.assertEqual(authorization.expires_at, issued_at + timedelta(minutes=15))
         # Advance the service clock, retaining the compatibility cache entry:
@@ -267,7 +291,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     def test_real_code_remains_usable_just_before_expiry(self):
         issued_at = timezone.now()
         with patch("django.utils.timezone.now", return_value=issued_at):
-            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy)
+            code = generate_kiosk_pairing_code(self.owner_user, self.pharmacy, client_kind="WEB_ONLINE")
         with patch("django.utils.timezone.now", return_value=issued_at + timedelta(seconds=899)):
             device, token = redeem_kiosk_pairing_code(pairing_code=code)
         self.assertEqual(device.pharmacy_id, self.pharmacy.pk)
@@ -287,6 +311,7 @@ class KioskPairingCodeTests(unittest.TestCase):
         res_req = self.client.post("/attendance/kiosk/pairing/request/", {
             "pharmacy_id": self.pharmacy.id,
             "device_name": "Counter POS 1",
+            "client_kind": "WEB_ONLINE",
         }, format="json")
         self.assertEqual(res_req.status_code, status.HTTP_200_OK)
         code = res_req.data.get("pairing_code")

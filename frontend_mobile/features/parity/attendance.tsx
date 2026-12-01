@@ -346,6 +346,7 @@ function ProvisionalNote({status}:{status:any}) {
 }
 
 function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+  const router=useRouter();
   const [qrToken,setQrToken]=useState('');
   const [clockOutNote,setClockOutNote]=useState('');
   const alive=useRef(true);
@@ -447,6 +448,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
     <MetricGrid minItemWidth={140} items={[{label:'Status',value:active?'Clocked in':'Not clocked in',tone:active?'success':'primary'},{label:'Pharmacy',value:status?.pharmacy_name||'—'},{label:'Started',value:status?.started_at?dateLabel(status.started_at):'—'}]}/>
 
     <ProvisionalNote status={status}/>
+    <ScreenLink title="Clock in or out with location" subtitle="Optional mobile attendance for an eligible confirmed locum shift." onPress={()=>router.push('/attendance/location' as any)}/>
     <Section title={active?'Scan to clock out':'Scan to clock in'} description="The kiosk QR changes regularly and is valid only for its pharmacy.">
       {scannerOpen ? <View style={scannerStyles.scannerShell}>
         <View style={scannerStyles.cameraFrame}>
@@ -648,7 +650,7 @@ function CorrectionScreen({manager,pharmacyId,params,loading,error}:{
     loading={loading||contextLoading} error={error||contextError||localError}>
     {success?<InfoNote title={manager?'Saved':'Request sent'} tone="success">{success}</InfoNote>:null}
     {manager?<>
-      <InfoNote title="Audited event context">Open an event from the selected pharmacy's session timeline. Freehand event IDs and device-local time are not accepted.</InfoNote>
+      <InfoNote title="Audited event context">Open an event from the selected pharmacy’s session timeline. Freehand event IDs and device-local time are not accepted.</InfoNote>
       {context?<DataRow title={'Event '+eventId} subtitle={'Session '+String(params.sessionId)+' · '+context.timeZone}/>:null}
     </>:null}
     <Field label="Corrected date/time" value={timestamp} onChangeText={setTimestamp}/>

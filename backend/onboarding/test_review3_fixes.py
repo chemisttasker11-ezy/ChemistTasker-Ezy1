@@ -42,6 +42,8 @@ class Review3FixTests(TestCase):
         self.user.is_otp_verified = self.user.is_mobile_verified = True
         self.user.save(update_fields=['is_otp_verified', 'is_mobile_verified'])
         self.owner, self.pharmacy = make_owner_with_pharmacy()
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.shift, self.slot, self.booking = make_assignment(
             self.pharmacy, self.owner, self.user, timezone.localdate() + timedelta(days=2))
         self.shift.role_needed = 'PHARMACIST'

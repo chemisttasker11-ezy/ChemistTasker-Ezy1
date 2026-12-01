@@ -27,20 +27,46 @@ function verifyInstalled() {
   // New GHSA-q3jh-wrc6-jgq8 security release: reject stale redirect clients.
   assert.equal(mobileRequire('follow-redirects/package.json').version, '1.16.2');
   assert.equal(lock.packages['node_modules/follow-redirects'].version, '1.16.2');
+  // GHSA-ghv9-86vm-4v8m: 7.1.2 also preserves Windows Gradle batch-file paths.
+  assert.equal(mobileRequire('cross-spawn/package.json').version, '7.1.2');
+  const spawnCopies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/cross-spawn'));
+  assert.deepEqual(spawnCopies.map(([entry, meta]) => [entry, meta.version]), [['node_modules/cross-spawn', '7.1.2']]);
+  assert.deepEqual(findInstalledCopies(['cross-spawn'], root), [path.join(root, 'node_modules/cross-spawn')]);
+  for (const [entry, meta] of Object.entries(lock.packages)) {
+    if (!meta.dependencies?.['cross-spawn']) continue;
+    const consumerRequire = createRequire(path.join(root, entry, 'package.json'));
+    assert.equal(consumerRequire.resolve('cross-spawn'), mobileRequire.resolve('cross-spawn'), entry);
+  }
   // Security-only transitive upgrades, scoped to Expo's build-time tooling.
   assert.equal(mobileRequire('node-forge/package.json').version, '1.4.3');
   assert.equal(lock.packages['node_modules/node-forge'].version, '1.4.3');
-  assert.equal(lock.packages['node_modules/glob'].version, '14.0.2');
+  // GHSA-qxr8-q827-836c: the actual Expo consumers resolve patched glob and
+  // its required minimatch helper. npm keeps these scoped overrides nested.
+  for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
+    const consumerRequire = createRequire(mobileRequire.resolve(`${consumer}/package.json`));
+    const globRequire = createRequire(consumerRequire.resolve('glob/package.json'));
+    assert.equal(consumerRequire('glob/package.json').version, '14.0.6');
+    assert.equal(globRequire('minimatch/package.json').version, '11.0.5');
+    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/glob`].version, '14.0.6');
+    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.5');
+  }
+  const globCopies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/glob'));
+  assert.deepEqual(globCopies.map(([entry, meta]) => [entry, meta.version]), [
+    ['node_modules/@expo/cli/node_modules/glob', '14.0.6'],
+    ['node_modules/@expo/fingerprint/node_modules/glob', '14.0.6'],
+    ['node_modules/expo-mcp/node_modules/glob', '11.1.0'],
+  ]);
+  assert.deepEqual(findInstalledCopies(['glob'], root).map(entry => [
+    path.relative(root, entry).split(path.sep).join('/'),
+    JSON.parse(readFileSync(path.join(entry, 'package.json'), 'utf8')).version,
+  ]).sort(), globCopies.map(([entry, meta]) => [entry, meta.version]).sort());
   assert.equal(lock.packages['node_modules/path-scurry'].version, '3.0.0');
-  // @expo/cli 55 matches with picomatch; a returning minimatch copy must be re-pinned to 11.0.1.
+  // @expo/cli itself still uses picomatch; only its glob transitive needs minimatch.
   assert.equal('minimatch' in mobileRequire('@expo/cli/package.json').dependencies, false);
-  assert.equal(lock.packages['node_modules/@expo/cli/node_modules/minimatch'], undefined);
   assertNoStaleCopies();
-  assert.equal(lock.packages['node_modules/@expo/fingerprint/node_modules/minimatch'].version, '11.0.1');
-  assert.equal(lock.packages['node_modules/glob/node_modules/minimatch'].version, '11.0.1');
   assert.equal(lock.packages['node_modules/minimatch'].version, '3.1.5');
   assert.equal(mobileRequire('minimatch/package.json').version, '3.1.5');
-  assert.equal(lock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.0.1');
+  assert.equal(lock.packages['node_modules/@isaacs/nonrecursive-glob-match'].version, '1.1.0');
   assert.equal(lock.packages['node_modules/qs'].version, '6.16.1');
   assert.equal(mobileRequire('qs/package.json').version, '6.16.1');
   const placesRequire = createRequire(mobileRequire.resolve('react-native-google-places-autocomplete/package.json'));
@@ -124,11 +150,17 @@ function findInstalledCopies(names, dir) {
   return found;
 }
 
-// Nested copies the lockfile dropped but an old install can leave behind; other copies of the name stay allowed.
+// Reject the old CLI helper, while permitting exactly the version now required
+// by patched glob. Other copies retain their independently verified contracts.
 const staleCopies = ['node_modules/@expo/cli/node_modules/minimatch'];
 function assertNoStaleCopies(dir = root) {
   const found = [
-    ...staleCopies.filter(relative => existsSync(path.join(dir, relative))),
+    ...staleCopies.filter(relative => {
+      const location = path.join(dir, relative);
+      if (!existsSync(location)) return false;
+      try { return JSON.parse(readFileSync(path.join(location, 'package.json'), 'utf8')).version !== '11.0.5'; }
+      catch { return true; }
+    }),
     ...findInstalledCopies(['deepmerge'], dir).filter(entry => entry !== path.join(dir, 'node_modules/deepmerge')),
   ];
   assert.deepEqual(found, [], `Stale nested copies are installed:\n${found.join('\n')}`);

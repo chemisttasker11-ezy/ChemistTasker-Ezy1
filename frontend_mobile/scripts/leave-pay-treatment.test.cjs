@@ -4,7 +4,7 @@ const { load, jsx, createHookScheduler, deferred } = require('./m4-notification-
 const names = value => Object.fromEntries(value.split(' ').map(name => [name, name]));
 const words = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(words).join(' ') : words(value?.props?.children || '');
 const allWords = tree => tree.map(words).join(' ');
-const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}) };
+const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}), ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}) };
 const paid = { version: 1, policy: 'EMPLOYMENT_LEAVE_CLASSIFICATION_V1', classification: 'PAID', timezone: 'Australia/Perth', intervals: [] };
 const rows = [{ id: 4, pharmacy_name: 'Historical pharmacy', worker_name: 'Mia', leave_type: 'ANNUAL',
   status: 'APPROVED', start_at: '2030-01-07T01:00:00Z', end_at: '2030-01-07T09:00:00Z',
@@ -32,6 +32,7 @@ function components(engine) {
 function leavePage(platform, manager, options = {}) {
   const engine = createHookScheduler(), env = { user: { id: 9, memberships: [] }, pharmacy: 7 };
   const calls = [], view = components(engine);
+  const hasCapability = () => true;
   const list = options.list || (async params => { calls.push(params); return !manager || params?.status === 'APPROVED' ? rows : []; });
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
   let Component;
@@ -39,19 +40,22 @@ function leavePage(platform, manager, options = {}) {
     Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, {
       ...common, '@mui/material': mui,
       '@chemisttasker/shared-core': { ...core, fetchPharmaciesService: async () => [{ id: env.pharmacy, name: 'Pharmacy' }] },
-      '../../contexts/AuthContext': { useAuth: () => ({ user: env.user }) },
-      './api': { listWorkforceLeave: list, createWorkforceLeave: async () => {}, decideWorkforceLeave: async () => {} },
+      '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
+      'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
+      './api': { listWorkforceLeave: list, listWorkforceLeaveBalances: async () => [], createWorkforceLeave: async () => {}, decideWorkforceLeave: async () => {} },
       './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions' }, './LeavePayTreatment': view.web,
+      './LeaveBalanceSummary': { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
     }, { window: { setTimeout, clearTimeout, location: { search: '' } }, navigator: { onLine: true } }).default;
   } else {
     Component = load(manager ? 'app/workforce/leave-requests.tsx' : 'app/my-leave.tsx', {
       ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView' }, 'react-native-paper': paper,
-      '@chemisttasker/shared-core': { ...core, workforce: { listLeave: list, createLeave: async () => {}, decideLeave: async () => {} } },
+      '@chemisttasker/shared-core': { ...core, workforce: { listLeave: list, listLeaveBalances: async () => [], createLeave: async () => {}, decideLeave: async () => {} } },
       '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability: () => true }) },
       '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy }) },
-      'expo-router': { useLocalSearchParams: () => ({}) }, '@/features/parity/ParityUI': ui,
+      'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({}) }, '@/features/parity/ParityUI': ui,
       '@/features/parity/utils': { errorMessage: (_error, fallback) => fallback, replaceUnderscore: value => value.replaceAll('_', ' ') },
       '@/features/workforce/LeaveCoverActions': { LeaveCoverActions: 'LeaveCoverActions' }, '@/features/workforce/LeavePayTreatment': view.native,
+      '@/features/workforce/LeaveBalanceSummary': { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
       '@/roles/shared/forms/useUnsavedChangesGuard': { useUnsavedChangesGuard() {} },
       '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput', GuardedTimePickerModal: 'TimePickerModal' },
     }).default;

@@ -92,7 +92,13 @@ jobs:
 
       - name: Verify native acceptance selector and toolchain contracts
         shell: bash
-        run: python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+        run: |
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_engine_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_profile_qr_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_invoice_transition.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -118,6 +124,22 @@ jobs:
           # Captured test mail must not depend on external runner hostname DNS.
           from django.core.mail.utils import DNS_NAME
           DNS_NAME._fqdn = "native-smoke.localhost"
+          # Explicit synthetic engine policy exists only in this disposable native backend.
+          from testing.native_engine_fixture import INVOICE_CONFIG as NATIVE_SYNTHETIC_INVOICE_CONFIG
+          NATIVE_ENGINE_ACCEPTANCE = True
+          from testing.native_location_fixture import SYNTHETIC_LOCATION_POLICY
+          NATIVE_LOCATION_ACCEPTANCE = True
+          ATTENDANCE_LOCATION_POLICY = dict(SYNTHETIC_LOCATION_POLICY)
+          NATIVE_PROFILE_QR_ACCEPTANCE = True
+          BILLING_POSTING_PURCHASE_ENABLED = True
+          BILLING_POSTING_PURCHASE_POLICY_RESOLVER = 'testing.native_engine_fixture.synthetic_policy'
+          BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = 'testing.native_engine_fixture.synthetic_operation'
+          BILLING_PLATFORM_INVOICE_CONFIG = dict(NATIVE_SYNTHETIC_INVOICE_CONFIG)
+          LEAVE_BALANCE_AUTHORITY_ADAPTER = 'testing.native_engine_fixture.synthetic_authority'
+          LEAVE_BALANCE_WORK_EVIDENCE_ADAPTER = 'testing.native_engine_fixture.synthetic_work'
+          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware',
+              'testing.native_location_fixture.NativeLocationAcceptanceMiddleware',
+              'testing.native_profile_qr_fixture.NativeProfileQrMiddleware']
           PY
           rm -f /tmp/chemisttasker-native-smoke.sqlite3
           (
@@ -168,6 +190,8 @@ jobs:
               )
           from testing.invoice_acceptance_fixture import seed_invoice_work
           seed_invoice_work(user, Pharmacy.objects.order_by('pk').first())
+          from testing.package_c_native_fixture import seed_package_c_native
+          seed_package_c_native(user, Pharmacy.objects.order_by('pk').first())
           PY
             python manage.py shell < /tmp/seed_native_smoke.py
             nohup python manage.py runserver 0.0.0.0:8000 --noreload > /tmp/native-backend.log 2>&1 &
@@ -258,12 +282,17 @@ jobs:
             echo "Transient npm transport failure; retrying clean lockfile install ($attempt/3)."
             sleep "$((attempt * 10))"
           done
+          node --test scripts/login-biometric-prompt.test.cjs
 
       - name: Set up Android SDK command-line tools
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
           log-accepted-android-sdk-licenses: "false"
+
+      - name: Verify incoming links survive Android startup
+        working-directory: frontend_mobile
+        run: node --test scripts/android-incoming-intent-plugin.test.cjs
 
       - name: Prebuild and compile Android acceptance build with embedded JavaScript
         shell: bash
@@ -416,9 +445,44 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "=== backend ==="; cat /tmp/native-backend.log || true; echo "=== emulator ==="; cat /tmp/android-emulator.log || true; fi' EXIT
+          snapshot_android_host() {
+            local android_snapshot_phase="$1"
+            # Read host state only: never restart/reconnect ADB or replay a journey.
+            {
+              date -u +'%Y-%m-%dT%H:%M:%SZ'
+              command -v adb || true
+              timeout --kill-after=1 5 adb version || true
+              ps -C adb -o pid,ppid,lstart,etime,rss,comm || true
+              if [ -s /tmp/android-emulator.pid ]; then
+                ps -p "$(cat /tmp/android-emulator.pid)" -o pid,ppid,lstart,etime,rss,comm || true
+              fi
+              free -m || true
+            } > "/tmp/android-host-${android_snapshot_phase}.txt" 2>&1 || true
+            # Preserve the existing daemon log without enabling protocol tracing.
+            local android_adb_log="${ANDROID_ADB_LOG_PATH:-${TMPDIR:-/tmp}/adb.$(id -u).log}"
+            if [ -f "$android_adb_log" ]; then
+              timeout --kill-after=1 5 cp -- "$android_adb_log" "/tmp/android-adb-server-${android_snapshot_phase}.log" || true
+            fi
+          }
+          finish_android_journey() {
+            status=$?
+            snapshot_android_host after || true
+            if [ -n "${ANDROID_NATIVE_FLAGS_PID:-}" ]; then
+              kill "$ANDROID_NATIVE_FLAGS_PID" 2>/dev/null || true
+              wait "$ANDROID_NATIVE_FLAGS_PID" 2>/dev/null || true
+            fi
+            if [ "$status" -ne 0 ]; then
+              echo "=== backend ==="
+              cat /tmp/native-backend.log || true
+              echo "=== emulator ==="
+              cat /tmp/android-emulator.log || true
+            fi
+            exit "$status"
+          }
+          trap finish_android_journey EXIT
           curl -fsS http://127.0.0.1:8000/api/v1/users/mobile/app-config/ >/dev/null
           cp frontend_mobile/.maestro/invoice-acceptance.yaml /tmp/invoice-acceptance.yaml
+          cp frontend_mobile/.maestro/package-c-acceptance.yaml /tmp/package-c-acceptance.yaml
           cat > /tmp/native-acceptance.yaml <<'YAML'
           appId: com.chemisttasker.app
           ---
@@ -486,13 +550,33 @@ jobs:
               direction: DOWN
               timeout: 30000
           - assertVisible: "Attendance QR camera"
-          - runFlow: /tmp/invoice-acceptance.yaml
+          - runFlow: /tmp/package-c-acceptance.yaml
           YAML
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
           export MAESTRO_CLI_NO_ANALYTICS=1
-          adb logcat -c
+          adb -s "$ANDROID_SERIAL" logcat -c
+          # Keep the real startup observations across the longer C journey.
+          # A final buffer dump can have evicted every application-start line.
+          adb -s "$ANDROID_SERIAL" logcat -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2> /tmp/android-native-flags-stderr.txt &
+          ANDROID_NATIVE_FLAGS_PID=$!
+          snapshot_android_host before || true
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
+          python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          # Preserve the C no-finance assertion before introducing engine fixtures.
+          python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/native-engine-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+          maestro --device "$ANDROID_SERIAL" test frontend_mobile/.maestro/native-invoice-return-android.yaml
+          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/native-location-attendance.yaml
+          python backend/manage.py shell -c "from testing.native_location_fixture import verify_native_location; verify_native_location()"
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/native-profile-qr-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import verify_native_profile_qr; verify_native_profile_qr()"
+          # A disconnected collector must not silently certify a partial run.
+          kill -0 "$ANDROID_NATIVE_FLAGS_PID"
 
       - name: Verify compiled Android preallocation mitigation
         if: ${{ !cancelled() && steps.android_emulator.outcome == 'success' }}
@@ -500,7 +584,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt
           python frontend_mobile/scripts/native_acceptance_android_flags.py verify /tmp/android-native-flags.txt
 
       - name: Capture Android diagnostics
@@ -510,7 +593,7 @@ jobs:
         run: |
           timeout 15 adb devices -l > /tmp/adb-devices.txt 2>&1 || true
           timeout 30 adb logcat -d > /tmp/android-logcat.txt 2>&1 || true
-          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2>&1 || true
+          timeout 15 adb logcat -d -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags-tail.txt 2>&1 || true
 
       - name: Upload Android diagnostics
         if: always()
@@ -519,12 +602,32 @@ jobs:
           name: native-android-diagnostics
           path: |
             /tmp/native-backend.log
+            /tmp/package-c-native-baseline.json
+            /tmp/native-engine-baseline.json
+            /tmp/native-engine-acceptance.yaml
+            /tmp/native-engine-network-attempts.jsonl
+            /tmp/native-engine-invoice-preflight.jsonl
+            /tmp/native-engine-http.jsonl
+            /tmp/native-engine-reminder-markers.jsonl
+            /tmp/native-location-baseline.json
+            frontend_mobile/.maestro/native-invoice-return-android.yaml
+            /tmp/native-location-attendance.yaml
+            /tmp/native-location-http.jsonl
+            /tmp/native-profile-qr-baseline.json
+            /tmp/native-profile-qr-acceptance.yaml
+            /tmp/native-profile-qr-http.jsonl
             /tmp/native-npm-install-*.log
             /tmp/android-emulator.log
             /tmp/android-emulator.pid
+            /tmp/android-host-before.txt
+            /tmp/android-host-after.txt
+            /tmp/android-adb-server-before.log
+            /tmp/android-adb-server-after.log
             /tmp/adb-devices.txt
             /tmp/android-logcat.txt
             /tmp/android-native-flags.txt
+            /tmp/android-native-flags-stderr.txt
+            /tmp/android-native-flags-tail.txt
             /tmp/maestro-version-android.txt
             ~/.maestro/tests
           if-no-files-found: ignore
@@ -572,11 +675,20 @@ jobs:
 
       - name: Verify iOS driver bootstrap recovery contracts
         shell: bash
-        run: python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.py -v
+        run: |
+          python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_ios_bootstrap_browser.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_ios_maestro_driver.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_invoice_transition.py -v
 
       - name: Verify native acceptance selector and toolchain contracts
         shell: bash
-        run: python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+        run: |
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_engine_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_profile_qr_config.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -602,6 +714,22 @@ jobs:
           # Captured test mail must not depend on external runner hostname DNS.
           from django.core.mail.utils import DNS_NAME
           DNS_NAME._fqdn = "native-smoke.localhost"
+          # Explicit synthetic engine policy exists only in this disposable native backend.
+          from testing.native_engine_fixture import INVOICE_CONFIG as NATIVE_SYNTHETIC_INVOICE_CONFIG
+          NATIVE_ENGINE_ACCEPTANCE = True
+          from testing.native_location_fixture import SYNTHETIC_LOCATION_POLICY
+          NATIVE_LOCATION_ACCEPTANCE = True
+          ATTENDANCE_LOCATION_POLICY = dict(SYNTHETIC_LOCATION_POLICY)
+          NATIVE_PROFILE_QR_ACCEPTANCE = True
+          BILLING_POSTING_PURCHASE_ENABLED = True
+          BILLING_POSTING_PURCHASE_POLICY_RESOLVER = 'testing.native_engine_fixture.synthetic_policy'
+          BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = 'testing.native_engine_fixture.synthetic_operation'
+          BILLING_PLATFORM_INVOICE_CONFIG = dict(NATIVE_SYNTHETIC_INVOICE_CONFIG)
+          LEAVE_BALANCE_AUTHORITY_ADAPTER = 'testing.native_engine_fixture.synthetic_authority'
+          LEAVE_BALANCE_WORK_EVIDENCE_ADAPTER = 'testing.native_engine_fixture.synthetic_work'
+          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware',
+              'testing.native_location_fixture.NativeLocationAcceptanceMiddleware',
+              'testing.native_profile_qr_fixture.NativeProfileQrMiddleware']
           PY
           rm -f /tmp/chemisttasker-native-smoke.sqlite3
           (
@@ -652,6 +780,8 @@ jobs:
               )
           from testing.invoice_acceptance_fixture import seed_invoice_work
           seed_invoice_work(user, Pharmacy.objects.order_by('pk').first())
+          from testing.package_c_native_fixture import seed_package_c_native
+          seed_package_c_native(user, Pharmacy.objects.order_by('pk').first())
           PY
             python manage.py shell < /tmp/seed_native_smoke.py
             nohup python manage.py runserver 127.0.0.1:8000 --noreload > /tmp/native-backend.log 2>&1 &
@@ -664,6 +794,11 @@ jobs:
           done
           cat /tmp/native-backend.log
           exit 1
+
+      - name: Verify iOS calendar permission phase contracts
+        shell: bash
+        # PyYAML is locked in the backend requirements installed above.
+        run: python -m unittest discover -s frontend_mobile/scripts -p test_ios_native_acceptance.py -v
 
       - name: Validate native-smoke authority contract
         shell: bash
@@ -742,6 +877,7 @@ jobs:
             echo "Transient npm transport failure; retrying clean lockfile install ($attempt/3)."
             sleep "$((attempt * 10))"
           done
+          node --test scripts/login-biometric-prompt.test.cjs
 
       - name: Select Xcode 26.6 with Swift 6.3 toolchain
         shell: bash
@@ -816,14 +952,9 @@ jobs:
           # This targets only the selected disposable simulator, before its first app launch.
           # A bare command uses the device PATH. /usr/bin/defaults instead launches
           # the macOS binary, whose Foundation library cannot load inside iOS.
-          if ! [[ "$SIM_UDID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
-            echo "A single simulator UUID is required for password preferences." >&2
-            exit 2
-          fi
-          xcrun simctl spawn "$SIM_UDID" defaults write com.apple.WebUI AutoFillPasswords '<integer>0</integer>'
-          IOS_ACCEPTANCE_AUTOFILL=$(xcrun simctl spawn "$SIM_UDID" defaults read com.apple.WebUI AutoFillPasswords)
-          printf 'simulator=%s\ncom.apple.WebUI.AutoFillPasswords=%s\n' "$SIM_UDID" "$IOS_ACCEPTANCE_AUTOFILL" | tee /tmp/ios-simulator-preferences.txt
-          test "$IOS_ACCEPTANCE_AUTOFILL" = "0"
+          # The helper has a shared 60-second deadline, including child cleanup.
+          # The existing two-minute step also covers observed runner dispatch overhead.
+          python frontend_mobile/scripts/configure_ios_simulator_preferences.py "$SIM_UDID" /tmp/ios-simulator-preferences.txt 2>&1 | tee /tmp/ios-simulator-preferences.log
 
       - name: Build native iOS system-share assertion runner
         shell: bash
@@ -917,10 +1048,43 @@ jobs:
           set -euo pipefail
           export JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || /usr/libexec/java_home)
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          export MAESTRO_VERSION=2.11.0
+          # 2.13.0 includes upstream #3773: a Safari webViews.count query can
+          # terminate the XCTest server during an otherwise valid app snapshot.
+          export MAESTRO_VERSION=2.13.0
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           "$HOME/.maestro/bin/maestro" --version | tee /tmp/maestro-version-ios.txt
+          test "$(tail -n 1 /tmp/maestro-version-ios.txt)" = "$MAESTRO_VERSION"
+
+      - name: Rebuild pinned iOS driver with inactive Safari guard
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          python frontend_mobile/scripts/prepare_ios_maestro_driver.py "$HOME/.maestro/lib" /tmp/ios-maestro-driver 2>&1 | tee /tmp/ios-maestro-driver-build.log
+
+      - name: Verify visible and closed Safari with the installed driver
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby frontend_mobile/scripts/prepare-ios-safari-control.rb /tmp/ios-safari-control
+          xcodebuild build -project /tmp/ios-safari-control/MaestroSafariControl.xcodeproj -scheme MaestroSafariControl -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/ios-safari-control-derived CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/ios-safari-control-build.log
+          xcrun simctl install "$SIM_UDID" /tmp/ios-safari-control-derived/Build/Products/Debug-iphonesimulator/MaestroSafariControl.app
+          mkdir /tmp/ios-safari-control-web
+          cp frontend_mobile/scripts/ios-safari-driver-control.html /tmp/ios-safari-control-web/safari.html
+          python -m http.server 8769 --bind 127.0.0.1 --directory /tmp/ios-safari-control-web > /tmp/ios-safari-control-http.log 2>&1 &
+          SAFARI_CONTROL_HTTP_PID=$!
+          trap 'kill "$SAFARI_CONTROL_HTTP_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8769/safari.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8769/safari.html >/dev/null
+          export MAESTRO_CLI_NO_ANALYTICS=1
+          export MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
+          maestro --device "$SIM_UDID" test frontend_mobile/.maestro/ios-safari-driver-control.yaml 2>&1 | tee /tmp/ios-safari-control-maestro.log
+          xcrun simctl uninstall "$SIM_UDID" com.chemisttasker.maestro-safari-control
 
       - name: Run iOS restart, persona, deep-link and camera smoke
         shell: bash
@@ -958,8 +1122,13 @@ jobs:
           # Dismiss it in another short session, then let its URL delivery finish.
           bash frontend_mobile/scripts/run-ios-link-consent.sh "$SIM_UDID" frontend_mobile/.maestro/ios-link-consent-finish.yaml /tmp/ios-maestro-consent-finish
           sleep 5
+          # A background SafariViewService can stall Maestro's app hierarchy
+          # snapshot beyond an assertion's budget. Observe its termination
+          # before the journey; retain every app assertion and original timeout.
+          python frontend_mobile/scripts/stop_ios_bootstrap_browser.py "$SIM_UDID" /tmp/ios-bootstrap-browser.jsonl
 
           cp frontend_mobile/.maestro/invoice-acceptance.yaml /tmp/invoice-acceptance.yaml
+          cp frontend_mobile/.maestro/package-c-acceptance.yaml /tmp/package-c-acceptance.yaml
           cat > /tmp/native-acceptance.yaml <<'YAML'
           appId: com.chemisttasker.app
           ---
@@ -978,9 +1147,23 @@ jobs:
           - extendedWaitUntil:
               visible: "Welcome back"
               timeout: 30000
-          - tapOn: "Email"
+          # A completed label tap did not focus the secure input in the failed
+          # C journey. Observe native onFocus/onBlur state and the existing Next
+          # key chain; XCUI hasFocus stays false for these focused iOS inputs.
+          - tapOn:
+              id: "login-email-input(-focused)?"
+          - assertVisible:
+              id: "login-email-input-focused"
+          - takeScreenshot: "ios-login-focused-before-credentials"
           - inputText: "native-smoke@example.test"
-          - tapOn: "Password"
+          - assertVisible:
+              id: "login-email-input-focused"
+              text: "native-smoke@example[.]test"
+          - pressKey: Enter
+          - assertVisible:
+              id: "login-password-input-focused"
+          - assertNotVisible:
+              id: "login-email-input-focused"
           - inputText: "NativeSmoke1234"
           - tapOn: "Welcome back"
           - tapOn: "Sign in"
@@ -1007,6 +1190,9 @@ jobs:
               visible: "Administering pharmacy. Current: Native Pharmacy B"
               timeout: 30000
           - tapOn: "Switch workspace. Current: Admin"
+          # Wait for the just-opened native picker to reach visual stability.
+          - waitForAnimationToEnd:
+              timeout: 5000
           - tapOn: "Pharmacist"
           - extendedWaitUntil:
               visible: "Switch workspace. Current: Pharmacist"
@@ -1036,20 +1222,61 @@ jobs:
           - extendedWaitUntil:
               visible: "Clock & breaks"
               timeout: 30000
+          - runFlow:
+              when:
+                notVisible: "^Open camera$"
+              commands:
+                - scrollUntilVisible:
+                    element:
+                      text: "^Open camera$"
+                    direction: DOWN
+                    timeout: 30000
+                    centerElement: true
           - tapOn: "Open camera"
+          - scrollUntilVisible:
+              element:
+                text: "^Centre the kiosk QR inside the frame$"
+              direction: DOWN
+              timeout: 30000
+              centerElement: true
           - extendedWaitUntil:
               visible: "Centre the kiosk QR inside the frame"
               timeout: 30000
-          - runFlow: /tmp/invoice-acceptance.yaml
+          - runFlow: /tmp/package-c-acceptance.yaml
           YAML
-          maestro --device "$SIM_UDID" test /tmp/native-acceptance.yaml
+          # Preserve every common/C UI command while applying the two calendar
+          # transitions through Apple's supported simulator privacy command.
+          python frontend_mobile/scripts/run_ios_native_acceptance.py "$SIM_UDID" /tmp/native-acceptance.yaml /tmp/package-c-acceptance.yaml /tmp/ios-native-acceptance
+          python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          # Preserve the C no-finance assertion before introducing engine fixtures.
+          python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
+          maestro --device "$SIM_UDID" test /tmp/native-engine-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          maestro --device "$SIM_UDID" test /tmp/invoice-acceptance.yaml
 
       - name: Verify revision-2 PDF in actual iOS system share sheet
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild test-without-building -project /tmp/native-share-acceptance/NativeShareAcceptance.xcodeproj -scheme NativeShareAcceptance -configuration Debug -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-share-derived -resultBundlePath /tmp/native-share-acceptance.xcresult -parallel-testing-enabled NO -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/native-share-test.log
+          xcodebuild test-without-building -project /tmp/native-share-acceptance/NativeShareAcceptance.xcodeproj -scheme NativeShareAcceptance -configuration Debug -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-share-derived -resultBundlePath /tmp/native-share-acceptance.xcresult -only-testing:NativeShareAcceptance/NativeShareAcceptance/testRevisionTwoPDFIsPresentedInSystemShareSheet -parallel-testing-enabled NO -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/native-share-test.log
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+
+      - name: Dismiss verified iOS PDF sheet before the next journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild test-without-building -project /tmp/native-share-acceptance/NativeShareAcceptance.xcodeproj -scheme NativeShareAcceptance -configuration Debug -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-share-derived -resultBundlePath /tmp/native-share-dismissal.xcresult -only-testing:NativeShareAcceptance/NativeShareDismissal/testDismissesPreviouslyVerifiedRevisionTwoShareSheet -parallel-testing-enabled NO -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/native-share-dismissal.log
+
+      - name: Verify optional location and profile networking in the installed app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location()"
+          maestro --device "$SIM_UDID" test /tmp/native-location-attendance.yaml
+          python backend/manage.py shell -c "from testing.native_location_fixture import verify_native_location; verify_native_location()"
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"
+          maestro --device "$SIM_UDID" test /tmp/native-profile-qr-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import verify_native_profile_qr; verify_native_profile_qr()"
 
       - name: Capture iOS diagnostics
         if: always()
@@ -1069,21 +1296,46 @@ jobs:
           name: native-ios-diagnostics
           path: |
             /tmp/native-backend.log
+            /tmp/package-c-native-baseline.json
+            /tmp/native-engine-baseline.json
+            /tmp/native-engine-acceptance.yaml
+            /tmp/native-engine-network-attempts.jsonl
+            /tmp/native-engine-invoice-preflight.jsonl
+            /tmp/native-engine-http.jsonl
+            /tmp/native-engine-reminder-markers.jsonl
+            /tmp/native-location-baseline.json
+            /tmp/native-location-attendance.yaml
+            /tmp/native-location-http.jsonl
+            /tmp/native-profile-qr-baseline.json
+            /tmp/native-profile-qr-acceptance.yaml
+            /tmp/native-profile-qr-http.jsonl
             /tmp/native-npm-install-*.log
             /tmp/maestro-version-ios.txt
+            /tmp/ios-maestro-driver/receipt.json
+            /tmp/ios-maestro-driver-build.log
+            /tmp/ios-safari-control-build.log
+            /tmp/ios-safari-control-http.log
+            /tmp/ios-safari-control-maestro.log
             /tmp/ios-maestro-bootstrap-*.log
             /tmp/ios-maestro-consent-finish-*.log
+            /tmp/ios-bootstrap-browser.jsonl
             /tmp/ios-simulator.png
             /tmp/chemisttasker-ios.log
             /tmp/ios-entitlements.txt
             /tmp/ios-simulator-preferences.txt
+            /tmp/ios-simulator-preferences.log
             /tmp/native-ios-build.log
             /tmp/ios-ccache-restore.txt
             /tmp/ios-ccache-environment.txt
             /tmp/ios-ccache-stats.txt
+            /tmp/ios-native-acceptance/manifest.json
+            /tmp/ios-native-acceptance/transitions.jsonl
+            /tmp/ios-native-acceptance/simctl-privacy-help.txt
             /tmp/native-share-acceptance.xcresult
             /tmp/native-share-build.log
             /tmp/native-share-test.log
+            /tmp/native-share-dismissal.xcresult
+            /tmp/native-share-dismissal.log
             ~/.maestro/tests
           if-no-files-found: ignore
 

@@ -16,6 +16,10 @@ function mobileSession(os = 'ios') {
   };
   const fetch = vi.fn();
   const logout = vi.fn(async (_options: any) => ({}));
+  const stopCalendar = vi.fn(async (_accountId: number) => undefined);
+  const stopProfileQr = vi.fn(async () => undefined);
+  const stopLeavePending = vi.fn(async () => undefined);
+  const calendarDeviceId = 'fe25e4cf-3a56-4ec2-9b76-fd7781c7a175';
   const secure = new Map<string, string>();
   const refresh = async () => {
     const response = await fetch();
@@ -35,12 +39,17 @@ function mobileSession(os = 'ios') {
       if (name === '../features/nextShift/offlineShiftMarkers') return { clearShiftMarkers: async () => {} };
       if (name === '../features/nextShift/offlineActions') return { clearOfflineActions: async () => {} };
       if (name === '../features/share/privateInviteStorage') return { clearPrivateInvitations: async () => {} };
+      if (name === '../features/personalCalendar/storage') return {
+        calendarDeviceId: async () => calendarDeviceId, stopCalendarSession: stopCalendar,
+      };
+      if (name === '../features/profileQr/pending') return { stopProfileQrSession: stopProfileQr };
+      if (name === '../features/workforce/leavePending') return { stopLeavePendingSession: stopLeavePending };
       if (name === './browserAuth') return { getBrowserCsrfToken: async () => 'csrf' };
       if (name === './secureStorage') return { secureGet: storage.getItem, secureSet: storage.setItem, secureRemove: storage.removeItem };
       throw new Error(name);
     },
   });
-  return { session: exports, stored, secure, fetch, storage, logout };
+  return { session: exports, stored, secure, fetch, storage, logout, stopCalendar, stopProfileQr, stopLeavePending, calendarDeviceId };
 }
 
 function mobileProvider(os = 'ios') {
@@ -135,6 +144,14 @@ const alice = { id: 1, role: 'PHARMACIST', username: 'alice' };
 const bob = { id: 2, role: 'OWNER', username: 'bob' };
 
 describe('mobile session lifecycle', () => {
+  it('fences pending profile QR and leave recovery synchronously when the session is invalidated', () => {
+    const { session, stopProfileQr, stopLeavePending } = mobileSession();
+    const before = session.getSessionGeneration();
+    expect(session.invalidateSessionGeneration()).toBe(before + 1);
+    expect(stopProfileQr).toHaveBeenCalledOnce();
+    expect(stopLeavePending).toHaveBeenCalledOnce();
+  });
+
   it.each([
     NATIVE_IDENTITY_ROUTES.completeTwoFactor,
     NATIVE_IDENTITY_ROUTES.sendTwoFactorCode,
@@ -209,7 +226,11 @@ describe('mobile session lifecycle', () => {
     expect(env.logout).not.toHaveBeenCalled();
     finish();
     await pending;
-    expect(env.logout).toHaveBeenCalledWith(expect.objectContaining({ deviceToken: 'expo-current', refreshToken: 'alice-refresh' }));
+    expect(env.logout).toHaveBeenCalledWith(expect.objectContaining({ deviceToken: 'expo-current', refreshToken: 'alice-refresh',
+      calendarDeviceId: env.calendarDeviceId }));
+    expect(env.stopCalendar).toHaveBeenCalledWith(alice.id);
+    expect(env.stopProfileQr).toHaveBeenCalled();
+    expect(env.stopLeavePending).toHaveBeenCalled();
     expect(env.render().user).toBeNull();
     expect(await env.session.readStoredSession()).toBeNull();
   });
@@ -280,11 +301,12 @@ describe('logoutSession', () => {
   it('includes the current device in native logout without sending it from browsers', async () => {
     const fetchImpl = vi.fn(async () => Response.json({ detail: 'Logged out.' })) as unknown as typeof fetch;
     configure(fetchImpl);
-    await logoutSession({ refreshToken: 'native-refresh', deviceToken: 'expo-current' });
+    const calendarDeviceId = 'fe25e4cf-3a56-4ec2-9b76-fd7781c7a175';
+    await logoutSession({ refreshToken: 'native-refresh', deviceToken: 'expo-current', calendarDeviceId });
     expect(JSON.parse(String(vi.mocked(fetchImpl).mock.calls[0][1]?.body))).toEqual({
-      refresh: 'native-refresh', device_token: 'expo-current',
+      refresh: 'native-refresh', device_token: 'expo-current', calendar_device_id: calendarDeviceId,
     });
-    await logoutSession({ isBrowser: true, deviceToken: 'expo-current' });
+    await logoutSession({ isBrowser: true, deviceToken: 'expo-current', calendarDeviceId });
     expect(vi.mocked(fetchImpl).mock.calls[1][1]?.body).toBe('{}');
   });
   it('uses browser cookies and CSRF without exposing a refresh token', async () => {

@@ -44,6 +44,8 @@ def queued_emails():
 class ShiftPostingFixture(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy("Posting Pharmacy")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.abn_verified = True
         self.pharmacy.state = "NSW"
         self.pharmacy.suburb = "Parramatta"

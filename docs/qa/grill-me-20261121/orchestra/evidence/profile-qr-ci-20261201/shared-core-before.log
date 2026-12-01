@@ -1,0 +1,254 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @chemisttasker/shared-core@1.1.1 test:ci
+> vitest run src/authApi.test.ts src/domains/domainContracts.test.ts
+
+
+ RUN  v4.1.11 /workspace/scratch/56f2a681d560/ct-qr-ci/shared-core
+
+6:29:32 AM [vite] (ssr) Failed to load source map for /workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/typescript/lib/typescript.js.
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '/workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/typescript/lib/typescript.js.map'
+    at Object.readFileSync (node:fs:483:20)
+    at file:///workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18736:13
+    at readFromFileMap (file:///workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18436:13)
+    at Object.exports.fromMapFileComment (file:///workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18530:12)
+    at Object.exports.fromMapFileSource (file:///workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18541:22)
+    at extractSourcemapFromFile (file:///workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:18722:87)
+    at loadAndTransform (file:///workspace/scratch/56f2a681d560/ChemistTasker-Ezy1/shared-core/node_modules/vite/dist/node/chunks/node.js:19691:22)
+ ❯ src/domains/domainContracts.test.ts (26 tests | 1 failed) 74ms
+     × retains existing runtime exports and explicitly owns the two checkout recovery operations 37ms
+ ❯ src/authApi.test.ts (16 tests | 12 failed) 619ms
+     × treats signed-out identity operation /users/login/2fa/ as public auth without bearer refresh 192ms
+     × treats signed-out identity operation /users/login/2fa/email/ as public auth without bearer refresh 49ms
+     × treats signed-out identity operation /users/change-registration-email/ as public auth without bearer refresh 37ms
+     × keeps a new account when an old axios refresh finishes or fails 40ms
+     × keeps the new ios account when old bootstrap or profile hydration completes 33ms
+     × keeps the new web account when old bootstrap or profile hydration completes 33ms
+     × hydrates the current user and waits for device registration before logging out 43ms
+     × discards refresh results and failures from a previous ios session 33ms
+     × discards refresh results and failures from a previous web session 38ms
+     × serializes pending storage writes across logout, including failures (false) 26ms
+     × serializes pending storage writes across logout, including failures (true) 45ms
+     × allows a current native session to refresh normally 35ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/authApi.test.ts > mobile session lifecycle > treats signed-out identity operation /users/login/2fa/ as public auth without bearer refresh
+ FAIL  src/authApi.test.ts > mobile session lifecycle > treats signed-out identity operation /users/login/2fa/email/ as public auth without bearer refresh
+ FAIL  src/authApi.test.ts > mobile session lifecycle > treats signed-out identity operation /users/change-registration-email/ as public auth without bearer refresh
+Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+     43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+     44|       if (name === './secureStorage') return { secureGet: storage.getI…
+     45|       throw new Error(name);
+       |             ^
+     46|     },
+     47|   });
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileClient src/authApi.test.ts:108:15
+ ❯ src/authApi.test.ts:148:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  src/authApi.test.ts > mobile session lifecycle > keeps a new account when an old axios refresh finishes or fails
+Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+     43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+     44|       if (name === './secureStorage') return { secureGet: storage.getI…
+     45|       throw new Error(name);
+       |             ^
+     46|     },
+     47|   });
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileClient src/authApi.test.ts:108:15
+ ❯ src/authApi.test.ts:160:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  src/authApi.test.ts > mobile session lifecycle > keeps the new ios account when old bootstrap or profile hydration completes
+ FAIL  src/authApi.test.ts > mobile session lifecycle > keeps the new web account when old bootstrap or profile hydration completes
+Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+     43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+     44|       if (name === './secureStorage') return { secureGet: storage.getI…
+     45|       throw new Error(name);
+       |             ^
+     46|     },
+     47|   });
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileProvider src/authApi.test.ts:52:15
+ ❯ src/authApi.test.ts:180:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  src/authApi.test.ts > mobile session lifecycle > hydrates the current user and waits for device registration before logging out
+Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+     43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+     44|       if (name === './secureStorage') return { secureGet: storage.getI…
+     45|       throw new Error(name);
+       |             ^
+     46|     },
+     47|   });
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileProvider src/authApi.test.ts:52:15
+ ❯ src/authApi.test.ts:204:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  src/authApi.test.ts > mobile session lifecycle > discards refresh results and failures from a previous ios session
+ FAIL  src/authApi.test.ts > mobile session lifecycle > discards refresh results and failures from a previous web session
+Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+     43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+     44|       if (name === './secureStorage') return { secureGet: storage.getI…
+     45|       throw new Error(name);
+       |             ^
+     46|     },
+     47|   });
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:226:44
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  src/authApi.test.ts > mobile session lifecycle > serializes pending storage writes across logout, including failures (false)
+ FAIL  src/authApi.test.ts > mobile session lifecycle > serializes pending storage writes across logout, including failures (true)
+Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+     43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+     44|       if (name === './secureStorage') return { secureGet: storage.getI…
+     45|       throw new Error(name);
+       |             ^
+     46|     },
+     47|   });
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:245:42
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  src/authApi.test.ts > mobile session lifecycle > allows a current native session to refresh normally
+Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+     43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+     44|       if (name === './secureStorage') return { secureGet: storage.getI…
+     45|       throw new Error(name);
+       |             ^
+     46|     },
+     47|   });
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:265:40
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  src/domains/domainContracts.test.ts > source-backed wire/domain contracts after extraction > retains existing runtime exports and explicitly owns the two checkout recovery operations
+AssertionError: expected [ 'LOGOUT_QUEUED_MESSAGE', …(531) ] to deeply equal [ 'LOGOUT_QUEUED_MESSAGE', …(524) ]
+
+- Expected
++ Received
+
+@@ -14,10 +14,11 @@
+    "addExplorerPostView",
+    "addPharmacyToChain",
+    "addUserToChain",
+    "applyMagicMembership",
+    "applyOwnReactionOutcome",
++   "applyProfileQr",
+    "approveLeaveRequest",
+    "approveLeaveRequestService",
+    "approveMembershipApplication",
+    "approveMembershipApplicationService",
+    "approvePharmacyClaim",
+@@ -98,10 +99,11 @@
+    "createOwnerShift",
+    "createOwnerShiftService",
+    "createPharmacy",
+    "createPharmacyAdmin",
+    "createPharmacyAdminService",
++   "createProfileQr",
+    "createRating",
+    "createRatingService",
+    "createShift",
+    "createShiftAndAssign",
+    "createShiftAndAssignService",
+@@ -333,10 +335,11 @@
+    "getPharmacyBookingImpact",
+    "getPharmacyById",
+    "getPharmacyClaimDetail",
+    "getPharmacyClaims",
+    "getPharmacyWorkerBlock",
++   "getProfileQr",
+    "getPublicJobBoard",
+    "getPublicOrganization",
+    "getPublicShiftDetail",
+    "getPublicShifts",
+    "getPublicTalentFeed",
+@@ -363,10 +366,11 @@
+    "getWorkNoteDetail",
+    "getWorkNotes",
+    "getWorkerShiftDetail",
+    "getWorkerShiftRequests",
+    "inviteOrgUser",
++   "inviteProfileQr",
+    "isSessionRejection",
+    "likeExplorerPost",
+    "listSavedProfessionalContacts",
+    "listWorkerShiftEvidence",
+    "login",
+@@ -441,18 +445,20 @@
+    "removePharmacyFromChain",
+    "renewExplorerPost",
+    "reportInvoiceIssue",
+    "reportRatingService",
+    "resendOtp",
++   "resolveProfileQr",
+    "respondToMyMembership",
+    "respondToPharmacyAdminInvitation",
+    "resumeFulfillmentCheckout",
+    "revealProfile",
+    "revealShiftInterestService",
+    "reviewMembershipApplication",
+    "reviewMembershipApplicationService",
+    "rosterV2",
++   "rotateProfileQr",
+    "saveProfessionalContact",
+    "saveShift",
+    "searchDirectMessageContacts",
+    "searchUsers",
+    "sendInvoiceEmail",
+@@ -506,10 +512,11 @@
+    "updateOwnerShiftService",
+    "updatePharmacy",
+    "updatePharmacyClaim",
+    "updatePharmacyHubProfile",
+    "updatePharmacyHubProfileService",
++   "updateProfileQr",
+    "updateRosterShift",
+    "updateRosterShiftService",
+    "updateShift",
+    "updateSubscriptionSeats",
+    "updateUserAvailability",
+
+ ❯ src/domains/domainContracts.test.ts:145:8
+    143|     // The test transpiler exposes undefined type-only names; compare …
+    144|     expect(Object.keys(publicApi).filter(name => publicApi[name] !== u…
+    145|       .toEqual([...Object.keys(exportOwners), 'configureApi'].sort());
+       |        ^
+    146|     for (const [name, owner] of Object.entries(newValueExports)) expec…
+    147|     for (const [name, owner] of Object.entries(newUtilityExports)) {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  13 failed | 29 passed (42)
+   Start at  06:29:31
+   Duration  8.89s (transform 6.06s, setup 0ms, import 8.64s, tests 693ms, environment 0ms)
+

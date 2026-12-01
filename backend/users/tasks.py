@@ -115,16 +115,13 @@ def prepare_email_message(
     from django.core.mail import EmailMultiAlternatives
     from django.template.loader import render_to_string
 
-    logger.info("=== EMAIL SEND ENTRY ===")
-    logger.info("Subject: %s", subject)
-    logger.info("Recipient List: %s", recipient_list)
-    logger.info("Template Name: %s", template_name)
-    logger.info("Text Template: %s", text_template)
-    logger.debug("Context: %s", _redact_sensitive_values(context))
+    # Subjects, addresses and template context can contain personal details or
+    # signed capabilities. Keep operational metadata without retaining payloads.
+    logger.info("Preparing email template=%s recipients=%d cc=%d",
+                template_name, len(recipient_list), len(cc or []))
 
     from_email = from_email or settings.DEFAULT_FROM_EMAIL
     safe_recipient_list = [e.strip().replace("\u200f", "").replace("\u200e", "") for e in recipient_list]
-    logger.info("Safe Recipient List: %s", safe_recipient_list)
 
     html_content = render_to_string(template_name, context)
     text_content = render_to_string(text_template, context) if text_template else html_content
@@ -220,3 +217,7 @@ def queue_email(*args, **kwargs):
 
 def send_async_email(*args, **kwargs):
     return queue_email(*args, **kwargs)
+
+# Register identity-owned recovery with Celery's existing users.tasks discovery.
+from users.lifecycle_tasks import recover_account_deletions  # noqa: E402,F401
+from users.contact_delivery import deliver_contact_message  # noqa: E402,F401

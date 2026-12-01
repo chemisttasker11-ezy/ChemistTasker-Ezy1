@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
+from rest_framework.exceptions import ValidationError as ApiValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -45,16 +46,34 @@ def _invoice_terms(provisional, assignment, user):
         PAYMENT_TFN, SETTLEMENT_INVOICE, SETTLEMENT_TIMESHEET_ONLY, build_shift_engagement_terms,
         direct_pharmacy_staff_membership, worker_payment_profile_status,
     )
+    from shifts.commercial_rates import validate_commercial_rate
 
+    # Resolve once, then validate and freeze this exact assignment occurrence.
+    # A second provider lookup could replace the checked rate during a reprice.
+    price_ready = _price(assignment, user)
     try:
-        terms = build_shift_engagement_terms(shift=assignment.shift, user=user)
-    except ValidationError as exc:
+        terms = build_shift_engagement_terms(
+            shift=assignment.shift, user=user, agreed_occurrences=[_occurrence(assignment)],
+        )
+        if terms.get("settlement_channel") == SETTLEMENT_INVOICE and price_ready:
+            validate_commercial_rate(
+                assignment.unit_rate, shift=assignment.shift, required=True,
+                reason=assignment.rate_reason,
+            )
+    except (ValidationError, ApiValidationError) as exc:
         if (
             direct_pharmacy_staff_membership(user=user, pharmacy=assignment.shift.pharmacy)
             or worker_payment_profile_status(user)["payment_preference"] == PAYMENT_TFN
         ):
             # Local staff (E18: staff wins) and TFN cover are never invoiced, so their failure is not an ABN repair.
             terms = {"settlement_channel": SETTLEMENT_TIMESHEET_ONLY, "engagement_kind": assignment.engagement_kind}
+        elif isinstance(exc, ApiValidationError):
+            return None, {
+                "settlement_channel": SETTLEMENT_TIMESHEET_ONLY,
+                "notice": "This cover has no usable agreed hourly rate yet; the pharmacy must set a rate that meets the applicable minimum before you can accept invoice terms.",
+                "payment_profile_incomplete": False,
+                "pricing_missing": True,
+            }
         else:
             return None, {
                 "settlement_channel": SETTLEMENT_TIMESHEET_ONLY,
@@ -70,7 +89,7 @@ def _invoice_terms(provisional, assignment, user):
             "notice": "This cover is settled through timesheets or payroll, not by invoice; there are no invoice terms to accept.",
             "payment_profile_incomplete": False,
         }
-    if not _price(assignment, user):
+    if not price_ready:
         return None, {
             "settlement_channel": SETTLEMENT_TIMESHEET_ONLY,
             "notice": "This pharmacy has no usable pay rate for this cover yet; the pharmacy must set its rates before you can accept invoice terms.",

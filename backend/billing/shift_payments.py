@@ -1,6 +1,4 @@
 """Authorized shift fulfillment and cancellation checkout workflows."""
-from datetime import datetime, timedelta
-from decimal import Decimal, ROUND_HALF_UP
 import logging
 
 from django.db import transaction
@@ -17,11 +15,13 @@ from .stripe_support import stripe
 from .models import OwnerSubscription
 from .subscriptions import get_subscription_for_account as _get_subscription_for_account, subscription_lookup_from_account
 from .utils import BILLING_STATE_FREE_TRIAL, BILLING_STATE_PRE_LIVE, user_can_pay_shift_charge_for_pharmacy
-from .checkout_reservations import prepare_checkout, open_checkout, validate_full_booking_selection
-from .posted_trial import claim_free_confirmation, posted_confirmation_method
+from .checkout_reservations import prepare_checkout, open_checkout, validate_full_booking_selection, selection_fingerprint
+from .posted_trial import claim_free_confirmation
 from .subscription_grace import subscription_is_active
 from .release_guards import assert_can_create_shift_charge
 from .checkout_prices import fulfillment_amount_cents, fulfillment_line_items
+from .locum_fees import quote_locum_fee, record_free_locum_confirmation, replay_free_locum_confirmation
+from .confirmation_options import fulfillment_confirmation_option
 from rest_framework.exceptions import APIException, ValidationError
 
 
@@ -29,17 +29,62 @@ logger = logging.getLogger(__name__)
 
 
 def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data, *, preview_only=False):
+    # An explicit fee-free confirmation and its receipt lookup are one operation.
+    # Keep the Shift lock until both have completed so simultaneous retries see
+    # the first receipt rather than treating its accepted offers as unavailable.
+    # Paid requests have no confirmation method and retain the existing durable
+    # reservation boundary before contacting the payment provider.
+    if not preview_only and data.get('confirmation_method') is not None:
+        with transaction.atomic():
+            shift = Shift.objects.select_for_update().get(pk=shift.pk)
+            return _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data)
+    return _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data, preview_only=preview_only)
+
+
+def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data, *, preview_only=False):
+    from .posting_purchase_operations import require_posting_operation
+    initial_decision = require_posting_operation(shift, 'booking_confirmation', actor=user) or {}
     platform = data.get('platform', 'web')
 
     candidate_id = data.get('candidate_id')
     occurrence_ids = data.get('occurrence_ids')
     confirmation_method = data.get('confirmation_method')
-    if confirmation_method not in (None, 'trial', 'own_staff', 'pre_live', 'suspension_repost'):
+    if confirmation_method not in (None, 'trial', 'own_staff', 'pre_live', 'suspension_repost',
+                                    'covered_days', 'posting_purchase', 'internal_recruitment'):
         raise ValidationError({'confirmation_method': 'Choose a valid confirmation method.'})
     selected_offers = []
     slot_id = data.get('slot_id')
     slot_ids = _normalize_slot_ids(data.get('slot_ids') or data.get('slotIds'), slot_id)
     offer_ids = _normalize_offer_ids(data.get('offer_ids') or data.get('offerIds'), data.get('offer_id') or data.get('offerId'))
+    if not preview_only:
+        if (confirmation_method == 'posting_purchase' and offer_ids
+                and initial_decision.get('fee_mode') == 'purchased_vacancy'
+                and initial_decision.get('benefit_mode') == 'no_booking_benefits'):
+            from .recruitment_entitlements import replay_purchased_vacancies
+            replay = replay_purchased_vacancies(shift=shift, actor=user, offer_ids=offer_ids,
+                candidate_id=candidate_id, slot_ids=slot_ids, occurrence_ids=occurrence_ids)
+            if replay is not None:
+                return Response({'free': True, 'currency': 'AUD', 'amount_cents': 0, 'billing_state': billing_state,
+                    'confirmation_method': 'posting_purchase', 'finalized_offers': replay['confirmed_count'],
+                    'vacancy_receipt_ids': replay['vacancy_receipt_ids'], 'replayed': True,
+                    'message': 'This hire was already confirmed against the purchased vacancy.'})
+        if (confirmation_method == 'internal_recruitment' and offer_ids
+                and initial_decision.get('fee_mode') == 'internal_recruitment'
+                and initial_decision.get('benefit_mode') == 'no_booking_benefits'):
+            from .recruitment_entitlements import replay_internal_recruitment
+            replay = replay_internal_recruitment(shift=shift, actor=user, offer_ids=offer_ids,
+                candidate_id=candidate_id, slot_ids=slot_ids, occurrence_ids=occurrence_ids)
+            if replay is not None:
+                return Response({'free': True, 'currency': 'AUD', 'amount_cents': 0, 'billing_state': billing_state,
+                    'confirmation_method': 'internal_recruitment', 'finalized_offers': replay['confirmed_count'],
+                    'replayed': True, 'message': 'This internal hire was already confirmed.'})
+        receipt = replay_free_locum_confirmation(shift=shift, actor=user, offer_ids=offer_ids,
+            method=confirmation_method, candidate_id=candidate_id, slot_ids=slot_ids, occurrence_ids=occurrence_ids)
+        if receipt is not None:
+            return Response({'free': True, 'billing_state': billing_state, 'confirmation_method': receipt.method,
+                'finalized_offers': receipt.snapshot['finalized_offer_count'],
+                'confirmation_receipt_id': str(receipt.pk), 'replayed': True,
+                'message': 'This confirmation was already recorded. Review current bookings for any later changes.'})
 
     # No selector is only legitimate for the free PRE_LIVE/FREE_TRIAL whole-shift confirmation below.
     if offer_ids or slot_ids or candidate_id:
@@ -69,7 +114,10 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
 
     if occurrence_ids is not None:
         validate_full_booking_selection(selected_offers, occurrence_ids)
-    method = posted_confirmation_method(shift, selected_offers)
+    option = fulfillment_confirmation_option(shift, selected_offers, actor=user, account=account)
+    method, quote = option['method'], option['quote']
+    if confirmation_method is not None and confirmation_method != method:
+        raise ValidationError({'confirmation_method': 'The selected confirmation is unavailable. Review the current booking fee.'})
     if method == 'mixed':
         raise ValidationError({'detail': 'Confirm fee-waived dates separately from other dates.'})
     if not shift.is_roster_container and (method or confirmation_method) and not offer_ids:
@@ -80,6 +128,9 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
     modern = any(modern_flags)
     if modern and not all(modern_flags):
         raise ValidationError({'detail': 'Confirm legacy reserved work separately from new posted bookings.'})
+    from shifts.engagement import validate_accepted_shift_commercial_rates
+    for offer in selected_offers:
+        validate_accepted_shift_commercial_rates(offer)
     if preview_only:
         if not selected_offers:
             raise ValidationError({'detail': 'Select accepted offers to review their booking fee.'})
@@ -99,7 +150,7 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
             is_subscriber=subscription_is_active(_get_subscription_for_account(account)))
         return Response({'free': free, 'confirmation_method': method, 'currency': 'AUD',
             'amount_cents': fulfillment_amount_cents(lines)})
-    if modern and method and confirmation_method is None:
+    if method and (modern or method in ('covered_days', 'posting_purchase', 'internal_recruitment')) and confirmation_method is None:
         raise ValidationError({
             'code': 'explicit_booking_confirmation_required',
             'detail': 'Choose the fee-free confirmation for these dates.',
@@ -109,16 +160,44 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
             shift = Shift.objects.select_for_update().get(pk=shift.pk)
             if not user_can_pay_shift_charge_for_pharmacy(user, shift.pharmacy):
                 raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
-            if modern:
-                from shifts.booking import lock_booking_offers, lock_booking_workers
+            from .models import PostingPurchase
+            purchased = PostingPurchase.objects.filter(original_published_shift_id=shift.pk).exists()
+            if modern or purchased or method in ('covered_days', 'internal_recruitment'):
+                from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 
+                all_locked_offers = lock_booking_offers(shift, offer_ids=offer_ids)
                 locked_offers = [
-                    offer for offer in lock_booking_offers(shift, offer_ids=offer_ids)
+                    offer for offer in all_locked_offers
                     if offer.pk in offer_ids and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
                 ]
-                if not locked_offers or len(locked_offers) != len(offer_ids):
+                if (modern or purchased or method in ('covered_days', 'internal_recruitment')) and (not locked_offers or len(locked_offers) != len(offer_ids)):
                     raise ValidationError({'detail': 'One or more selected offers are unavailable.'})
-                lock_booking_workers({offer.user_id for offer in locked_offers})
+                participants = all_locked_offers if purchased else locked_offers
+                lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in participants)})
+                user = type(user).objects.get(pk=user.pk)
+                require_booking_accounts_active(shift, user)
+                if not user_can_pay_shift_charge_for_pharmacy(user, shift.pharmacy):
+                    raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
+            decision = require_posting_operation(shift, 'booking_confirmation', actor=user,
+                changes={'offer_ids': offer_ids}, locked=True) or {}
+            if method in ('posting_purchase', 'internal_recruitment'):
+                expected_fee_mode = 'purchased_vacancy' if method == 'posting_purchase' else 'internal_recruitment'
+                if (decision.get('fee_mode') != expected_fee_mode
+                        or decision.get('benefit_mode') != 'no_booking_benefits'
+                        or decision.get('confirmation_method') != method):
+                    raise ValidationError({'detail': 'The purchased vacancy is unavailable. Review the booking.'})
+                validate_full_booking_selection(locked_offers, occurrence_ids)
+            elif method == 'covered_days':
+                validate_full_booking_selection(locked_offers, occurrence_ids)
+                from .utils import resolve_billing_account
+                subscription = _get_subscription_for_account(resolve_billing_account(shift.pharmacy, acting_user=user))
+                as_of = timezone.now()
+                quote = quote_locum_fee(shift, locked_offers, is_subscriber=subscription_is_active(subscription, now=as_of),
+                                       subscription=subscription, as_of=as_of)
+                if quote is None or quote['gross_cents'] != 0:
+                    raise ValidationError({'code': 'booking_payment_required',
+                        'detail': 'These dates are no longer covered. Review the current booking fee.'})
+            elif modern:
                 validate_full_booking_selection(locked_offers, occurrence_ids)
                 method = claim_free_confirmation(shift, locked_offers, confirmation_method)
             finalized_count, finalized_offers = _finalize_pending_offers_for_shift(
@@ -127,7 +206,16 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
                 slot_ids=slot_ids,
                 offer_ids=offer_ids,
                 return_offers=True,
+                confirming_actor=user,
             )
+            receipt = None
+            vacancy_receipt_ids = None
+            if method == 'posting_purchase':
+                from .recruitment_entitlements import claim_purchased_vacancies
+                vacancy_receipt_ids = claim_purchased_vacancies(shift=shift, actor=user, offer_ids=offer_ids)
+            elif shift.employment_type == 'LOCUM' and method:
+                receipt = record_free_locum_confirmation(shift=shift, actor=user, offers=finalized_offers,
+                                                        method=method, selection_hash=selection_fingerprint(finalized_offers, freeze_terms=True), snapshot=quote)
             from shifts.emails import send_shift_payment_finalized_notifications
             has_pending_payment = ShiftOffer.objects.filter(
                 shift=shift,
@@ -146,6 +234,8 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
             'billing_state': BILLING_STATE_FREE_TRIAL if method == 'trial' else billing_state,
             'confirmation_method': method,
             'finalized_offers': finalized_count,
+            **({'confirmation_receipt_id': str(receipt.pk)} if receipt else {}),
+            **({'vacancy_receipt_ids': vacancy_receipt_ids} if vacancy_receipt_ids is not None else {}),
             'message': 'Booking confirmed.',
         })
 
@@ -216,92 +306,12 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
 
 
 def charge_penalty(user, shift, shift_id, account, sub, data):
-    platform = data.get('platform', 'web')
+    """Compatibility response: owner GM16-Q14/GM17-Q05 prohibit platform penalty collection.
 
-    # Calculate expected wage
-    assignments = ShiftSlotAssignment.objects.filter(shift=shift, cover_released_at__isnull=True)
-    total_wage = Decimal('0')
-
-    now = timezone.now()
-    earliest_start = None
-
-    for assignment in assignments:
-        slot = assignment.slot
-        slot_date = assignment.slot_date or slot.date
-
-        # Combine date and time
-        start_dt = timezone.make_aware(datetime.combine(slot_date, slot.start_time))
-        end_dt = timezone.make_aware(datetime.combine(slot_date, slot.end_time))
-        if slot.end_time <= slot.start_time:
-            end_dt += timedelta(days=1)
-
-        if not earliest_start or start_dt < earliest_start:
-            earliest_start = start_dt
-
-        hours = Decimal(str((end_dt - start_dt).total_seconds())) / Decimal('3600')
-        rate = assignment.unit_rate or Decimal('0')
-        total_wage += (hours * rate)
-
-    if not earliest_start or total_wage <= 0:
-        return Response({'message': 'No penalty required, shift had no value or assignments.'})
-
-    # Calculate Penalty Percentage
-    hours_until_shift = (earliest_start - now).total_seconds() / 3600.0
-
-    penalty_percentage = Decimal('0')
-    if hours_until_shift <= 24:
-        penalty_percentage = Decimal('0.20')
-    elif hours_until_shift <= 72:
-        penalty_percentage = Decimal('0.10')
-
-    if penalty_percentage == 0:
-        return Response({'message': 'No penalty required, cancelled > 72 hours in advance.'})
-
-    assert_can_create_shift_charge("cancellation")
-
-    penalty_amount_aud = total_wage * penalty_percentage
-    # Round once at the Stripe boundary so half cents are not truncated.
-    penalty_amount_cents = int((penalty_amount_aud * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
-    success_url, cancel_url = _shift_checkout_return_urls(
-        shift,
-        acting_user=user,
-        platform=platform,
-        query_key='penalty',
-    )
-
-    try:
-        session_kwargs = {
-            'payment_method_types': ['card'],
-            'line_items': [{
-                'price_data': {
-                    'currency': 'aud',
-                    'product_data': {
-                        'name': f'Cancellation Penalty for Shift #{shift.id}',
-                    },
-                    'unit_amount': penalty_amount_cents,
-                },
-                'quantity': 1,
-            }],
-            'mode': 'payment',
-            'success_url': success_url,
-            'cancel_url': cancel_url,
-            'metadata': {
-                'shift_id': shift.id,
-                'actor_user_id': user.id,
-                'owner_user_id': account['owner_user'].id if account.get('owner_user') else '',
-                'organization_id': account['organization'].id if account.get('organization') else '',
-                'billing_contact_user_id': account['billing_contact'].id if account.get('billing_contact') else '',
-                'billing_scope': account['scope'],
-                'type': 'cancellation',
-            }
-        }
-        if sub and sub.stripe_customer_id:
-            session_kwargs['customer'] = sub.stripe_customer_id
-        else:
-            billing_contact = account.get('billing_contact') or user
-            session_kwargs['customer_email'] = getattr(billing_contact, 'email', None) or user.email
-        checkout_session = stripe.checkout.Session.create(**session_kwargs)
-        return Response({'url': checkout_session.url})
-    except Exception:
-        logger.exception('Billing request failed')
-        return Response({'error': 'Unable to complete the billing request.'}, status=status.HTTP_400_BAD_REQUEST)
+    Keep the existing HTTP payer authorization in views. Historical signed
+    provider events remain readable/reconcilable; no new penalty is collected.
+    """
+    return Response({'code': 'canonical_cancellation_required',
+                     'detail': 'Review and record this booking cancellation. Cancellation pay is invoiced directly between the parties.',
+                     'cancellation_url': f'/dashboard/booking-cancellations?shift_id={shift.pk}'},
+                    status=status.HTTP_409_CONFLICT)

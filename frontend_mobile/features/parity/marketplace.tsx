@@ -120,7 +120,6 @@ function ListingDetail({listing,loading,error}:{listing:MarketplacePublicListing
        client_request_id:requestIdRef.current,
        buying_pharmacy:buyingPharmacy,
        message:message.trim(),
-       terms:{intent:'ENQUIRY'},
      });
      if(request!==requestRef.current)return;
      setSubmitted(true);router.push('/marketplace/exchanges' as any);

@@ -24,6 +24,8 @@ PAST = date.today() - timedelta(days=7)
 class ShiftVisibilitySafetyTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Visibility safety')
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.worker = make_user('PHARMACIST')
         PharmacistOnboarding.objects.create(user=self.worker, verified=True)
         self.shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, role_needed='PHARMACIST',
@@ -300,6 +302,8 @@ class ShiftListingFixture(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.owner, cls.pharmacy = make_owner_with_pharmacy("Listing Pharmacy")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(cls.pharmacy, cls.owner)
         cls.users = {"owner": cls.owner, "anonymous": None}
         cls.users["roster_admin"] = make_user("OWNER")
         PharmacyAdmin.objects.create(user=cls.users["roster_admin"], pharmacy=cls.pharmacy,

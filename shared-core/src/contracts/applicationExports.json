@@ -1,4 +1,5 @@
 {
+  "personalCalendar": "domains/talent/personalCalendar.ts",
   "attendance": "domains/attendance/api.ts",
   "recordWorkerShiftEvidence": "domains/attendance/api.ts",
   "listWorkerShiftEvidence": "domains/attendance/api.ts",
@@ -236,6 +237,13 @@
   "previewMembershipApplicationAwardService": "domains/memberships/api.ts",
   "approveMembershipApplicationService": "domains/memberships/api.ts",
   "rejectMembershipApplicationService": "domains/memberships/api.ts",
+  "getProfileQr": "domains/memberships/profileQr.ts",
+  "createProfileQr": "domains/memberships/profileQr.ts",
+  "updateProfileQr": "domains/memberships/profileQr.ts",
+  "rotateProfileQr": "domains/memberships/profileQr.ts",
+  "resolveProfileQr": "domains/memberships/profileQr.ts",
+  "inviteProfileQr": "domains/memberships/profileQr.ts",
+  "applyProfileQr": "domains/memberships/profileQr.ts",
   "getLeaveRequests": "domains/shiftRequests/api.ts",
   "createLeaveRequest": "domains/shiftRequests/api.ts",
   "updateLeaveRequest": "domains/shiftRequests/api.ts",
@@ -517,5 +525,9 @@
   "previewShiftPostingFee": "domains/billing/api.ts",
   "offerRequirements": "domains/shifts/api.ts",
   "postLifecycle": "domains/shifts/api.ts",
-  "bookingNotes": "domains/shifts/api.ts"
+  "bookingNotes": "domains/shifts/api.ts",
+  "getRefereeRequest": "domains/onboarding/api.ts",
+  "browserGetRefereeRequest": "domains/auth/browserOperations.ts",
+  "getAccountLifecycle": "domains/auth/api.ts",
+  "updateAccountLifecycle": "domains/auth/api.ts"
 }

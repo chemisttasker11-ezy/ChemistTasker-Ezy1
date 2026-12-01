@@ -15,9 +15,13 @@ from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import deliver_created_notification
 from notifications.delivery_port import authorize_alert_delivery
 from notifications.content_port import CONTENT_KINDS, resolve_alert_content
+from users.authority_lock import lock_authority_users
+from notifications.recipient_lock import lock_notification_recipients
 
 # kind: (category, mandatory, title)
 CATALOGUE = {
+    'referee_request': ('offers', False, 'A candidate requested a reference'),
+    'referee_declined': ('offers', False, 'A referee declined your request'),
     'shift_post_withdrawn': ('offers', False, 'A shift post was withdrawn'),
     'shift_post_reopened': ('offers', False, 'A shift post is open again'),
     'shift_interest_withdrawn': ('offers', False, 'An application was withdrawn'),
@@ -33,9 +37,14 @@ CATALOGUE = {
     'offer_expired': ('offers', False, 'An offer expired'),
     'acceptance_awaiting_payment': ('money', True, 'Payment is needed to confirm a booking'),
     'booking_confirmed': ('confirmations', True, 'A booking was confirmed'),
+    'booking_cancellation_update': ('confirmations', True, 'A booking cancellation case was updated'),
+    'booking_cancellation_support_due': ('moderation', True, 'A cancellation case needs a support response'),
+    'booking_reliability_warning': ('confirmations', True, 'Your public booking reliability needs attention'),
+    'urgent_replacement_match': ('offers', False, 'An urgent replacement shift matches your availability'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
     'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
     'clashing_intent_closed': ('offers', False, 'Overlapping pending work was closed'),
+    'account_intent_closed': ('offers', False, 'Pending work was closed'),
     'amendment_proposed': ('offers', False, 'A confirmed booking change needs your response'),
     'amendment_declined': ('offers', False, 'A proposed booking change was declined'),
     'amendment_confirmed': ('confirmations', True, 'A booking change was confirmed'),
@@ -76,7 +85,7 @@ CATALOGUE = {
 }
 
 SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
-APP_ONLY_KINDS = frozenset({'pill_balance_changed', 'pill_booking_returned', 'rating_received', 'rating_updated',
+APP_ONLY_KINDS = frozenset({'referee_request', 'referee_declined', 'pill_balance_changed', 'pill_booking_returned', 'rating_received', 'rating_updated',
                             'repeat_feedback_received'})
 
 
@@ -130,8 +139,11 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                 'Review billing on the website before then to retain the affected subscription benefits.')
     elif deadline is not None:
         raise ValueError('Only subscription alerts accept a payment deadline')
-    for user in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True):
+    for observed in get_user_model().objects.filter(pk__in=set(recipient_ids), is_active=True).order_by('pk'):
         with transaction.atomic():
+            user = lock_notification_recipients([observed.pk]).get(observed.pk)
+            if user is None:
+                continue
             recipient_body = body
             if kind in CONTENT_KINDS:
                 recipient_body = resolve_alert_content(kind=kind, event_key=event_key, user_id=user.pk)
@@ -164,9 +176,27 @@ def deliver_alert_email(event_id):
     claimed = AlertEvent.objects.filter(pk=event_id, email_status='pending').update(email_status='uncertain')
     if not claimed:
         return
-    event = AlertEvent.objects.select_related('user').filter(pk=event_id).first()
-    if event is None:
+    observed = AlertEvent.objects.filter(pk=event_id).values('user_id').first()
+    if observed is None:
         return
+    # Keep the claim durable before this mutex and before SMTP. A worker crash
+    # still leaves 'uncertain'; erasure can safely win before current delivery.
+    with transaction.atomic():
+        user = lock_authority_users([observed['user_id']]).get(observed['user_id'])
+        event = AlertEvent.objects.select_for_update().filter(
+            pk=event_id, user_id=observed['user_id'], email_status='uncertain').first()
+        if event is None:
+            return
+        if user is None or not user.is_active or user.deleted_at is not None:
+            event.email_status = 'skipped'
+            event.save(update_fields=['email_status'])
+            return
+        event.user = user
+        _deliver_current_alert_email(event)
+
+
+def _deliver_current_alert_email(event):
+    event_id = event.pk
     # The optional channel can be switched off between scheduling and dispatch.
     # Account deactivation and loss of a deliverable address apply even to
     # mandatory events. Never revive a skipped/uncertain delivery.
@@ -182,7 +212,7 @@ def deliver_alert_email(event_id):
         AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
         return
     try:
-        authorized = authorize_alert_delivery(event)
+        authorized = authorize_alert_delivery(event, dispatch=True)
     except Exception:
         # No provider call has started. A transient access-check failure is safe
         # to retry through the existing pending-event recovery task.
@@ -210,7 +240,7 @@ def deliver_alert_email(event_id):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
+        if event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

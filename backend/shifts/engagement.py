@@ -370,6 +370,9 @@ def offer_occurrence_terms(shift, offer=None):
             "date": str(offer.offered_slot_date or offer.slot.date),
             "start_time": str(offer.offered_start_time or offer.slot.start_time),
             "end_time": str(offer.offered_end_time or offer.slot.end_time),
+            # The scalar is unpaid minutes only; paid scheduled breaks must
+            # never reduce the base agreed pay or be reconstructed later.
+            "unpaid_break_minutes": int(offer.slot.planned_break_minutes or 0),
             "agreed_rate": str(
                 offer.offered_rate
                 if offer.offered_rate is not None
@@ -391,6 +394,7 @@ def offer_occurrence_terms(shift, offer=None):
         "date": str(row['date']),
         "start_time": str(row['start_time']),
         "end_time": str(row['end_time']),
+        "unpaid_break_minutes": int(row['slot'].planned_break_minutes or 0),
         "agreed_rate": _money(row['slot'].rate if row['slot'].rate is not None else shift.fixed_rate),
     } for row in rows]
 
@@ -653,11 +657,67 @@ def _build_tfn_award_terms(*, shift, onboarding, occurrences):
         "payroll_review_reasons": review_reasons,
     }
 
-def build_shift_engagement_terms(*, shift, user, offer=None):
+def resolve_commercial_occurrences(*, shift, user, offer, occurrences, frozen=False):
+    """Freeze the actual provider/negotiated rate using the canonical calculator."""
+    from shifts.commercial_rates import is_locum_pharmacist, validate_commercial_rate
+    from rest_framework.exceptions import ValidationError as ApiValidationError
+    if not is_locum_pharmacist(shift):
+        return occurrences
+    from datetime import date, time
+    from types import SimpleNamespace
+    from shifts.pricing import get_locked_rate_for_slot
+
+    resolved = []
+    for occurrence in occurrences:
+        row = dict(occurrence)
+        rate = row.get('agreed_rate')
+        offered_rate = getattr(offer, 'offered_rate', None) if not frozen else None
+        reason = None
+        if offered_rate is not None:
+            rate = offered_rate
+        elif rate is None or (not frozen and shift.rate_type == 'PHARMACIST_PROVIDED'):
+            slot = SimpleNamespace(date=date.fromisoformat(row['date']),
+                start_time=time.fromisoformat(row['start_time']),
+                end_time=time.fromisoformat(row['end_time']), rate=rate)
+            rate, reason = get_locked_rate_for_slot(slot, shift, user)
+            if reason.get('error'):
+                raise ApiValidationError({'agreed_rate': 'Review the pharmacist rates before accepting this work. ' + reason['error']})
+        validate_commercial_rate(rate, shift=shift, required=True, reason=reason)
+        row['agreed_rate'] = str(Decimal(str(rate)).quantize(Decimal('0.01')))
+        resolved.append(row)
+    return resolved
+
+
+def validate_accepted_shift_commercial_rates(offer):
+    """Reject an unconfirmed low-rate booking before any platform charge.
+
+    Worker consent already froze the offered rate. A later edit to their rate
+    preferences must not change that accepted amount during checkout.
+    """
+    from shifts.commercial_rates import is_locum_pharmacist
+    from shifts.occurrences import accepted_occurrence_pairs
+    if not is_locum_pharmacist(offer.shift) or offer.engagement_kind == KIND_STAFF_EMPLOYMENT:
+        return
+    pairs = accepted_occurrence_pairs(offer)
+    occurrences = (offer.engagement_terms_snapshot or {}).get('occurrences') or []
+    if occurrences:
+        occurrences = [row for row in occurrences if not pairs or (str(row.get('slot_id')), str(row.get('date'))) in pairs]
+        resolve_commercial_occurrences(shift=offer.shift, user=offer.user, offer=offer,
+                                       occurrences=occurrences, frozen=True)
+    else:
+        resolve_commercial_occurrences(shift=offer.shift, user=offer.user, offer=offer,
+                                       occurrences=offer_occurrence_terms(offer.shift, offer))
+
+
+def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=None):
     from shifts.requirement_evidence import requirement_terms
     requested_conditions = requirement_terms(offer)
     staff_membership = direct_pharmacy_staff_membership(user=user, pharmacy=shift.pharmacy)
-    occurrences = offer_occurrence_terms(shift, offer)
+    # Completed cover supplies its canonical assignment occurrence and agreed
+    # rate. It still passes every commercial/Award check below; later provider
+    # defaults must not replace the manager's recorded assignment rate.
+    occurrences = (offer_occurrence_terms(shift, offer) if agreed_occurrences is None
+                   else [dict(row) for row in agreed_occurrences])
     pharmacy = shift.pharmacy
 
     if staff_membership:
@@ -714,7 +774,19 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
             ),
         }
 
+    from billing.recruitment_policy import is_purchased_slotless_recruitment
+    if is_purchased_slotless_recruitment(shift):
+        from shifts.recruitment_terms import build_purchased_recruitment_terms
+        return build_purchased_recruitment_terms(shift=shift, user=user, offer=offer,
+            conditions=requested_conditions, booking_source=outside_booking_source(user, pharmacy),
+            pharmacy_abn=_format_abn(getattr(pharmacy, 'abn', None)))
+
     onboarding, pref = _external_payment_profile(user)
+    from shifts.commercial_rates import commercial_rate_policy, is_locum_pharmacist
+    occurrences = resolve_commercial_occurrences(
+        shift=shift, user=user, offer=offer, occurrences=occurrences,
+        frozen=agreed_occurrences is not None,
+    )
     posted_pref = str(getattr(shift, "payment_preference", "") or "").upper()
     if posted_pref in {PAYMENT_TFN, PAYMENT_ABN} and posted_pref != pref:
         raise ValidationError({
@@ -735,6 +807,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
         "source_visibility": shift.visibility,
         "booking_source": outside_booking_source(user, pharmacy),
         "occurrences": occurrences,
+        **({'commercial_rate_policy': commercial_rate_policy()} if is_locum_pharmacist(shift) else {}),
         "accepted_at": None,
         "accepted_by_user_id": None,
         "legal_review_notice": "This electronic terms record captures the agreed shift details and routing; it is not a substitute for legal advice about employee/contractor classification.",

@@ -52,6 +52,55 @@ def lock_booking_workers(worker_ids):
     ).order_by('pk').values_list('pk', flat=True))
 
 
+def booking_owner_account_id(shift):
+    """Read the current posting owner, never a cached or former creator."""
+    from organizations.models import Pharmacy
+
+    return Pharmacy.objects.filter(pk=shift.pharmacy_id).values_list('owner__user_id', flat=True).first()
+
+
+def lock_booking_participants(shift, worker_ids=()):
+    """Fence new work against pause/deletion for both sides of the booking.
+
+    Call after Shift -> profiles -> offers. Lock the complete set together;
+    taking a worker first and their posting owner later reverses reciprocal
+    bookings. Ownership transfer also holds the posting lock.
+    """
+    ids = {value for value in worker_ids if value}
+    owner_id = booking_owner_account_id(shift)
+    if owner_id:
+        ids.add(owner_id)
+    lock_booking_workers(ids)
+    if owner_id != booking_owner_account_id(shift):
+        raise ValidationError({'code': 'booking_owner_changed',
+                               'detail': 'The posting account changed. Refresh before continuing.'})
+
+
+def require_booking_accounts_active(shift, worker):
+    """Fresh admission only; existing work, money and appeals stay available."""
+    from users.lifecycle_policy import current_account_can_participate
+
+    if not current_account_can_participate(worker.pk):
+        raise ValidationError({'code': 'account_participation_paused',
+                               'detail': 'Resume your account before starting new work.'})
+    owner_id = booking_owner_account_id(shift)
+    if owner_id and not current_account_can_participate(owner_id):
+        raise ValidationError({'code': 'posting_account_unavailable',
+                               'detail': 'This posting is not accepting new work.'})
+
+
+def require_current_booking_manager(shift, actor):
+    """Call after including the actor in the ordered participant lock set."""
+    from organizations.access import user_can_manage_pharmacy
+    from rest_framework.exceptions import PermissionDenied
+
+    current = get_user_model().objects.get(pk=actor.pk)
+    require_booking_accounts_active(shift, current)
+    if not user_can_manage_pharmacy(current, shift.pharmacy):
+        raise PermissionDenied('You can no longer manage this posting.')
+    return current
+
+
 def _work_interval(tz, work_date, start_time, end_time):
     start = datetime.combine(work_date, start_time, tzinfo=tz)
     end = datetime.combine(work_date, end_time, tzinfo=tz)
@@ -140,6 +189,7 @@ def validate_posted_booking_credentials(offer, occurrences=None):
     if occurrences is None:
         occurrences = list(accepted_occurrences(offer, expand_shift_slots(offer.shift)))
     shift = offer.shift
+    require_booking_accounts_active(shift, offer.user)
     if shift.is_roster_container:
         return
     if not offer.user.is_active or not _user_can_perform_shift_role(offer.user, shift.role_needed):

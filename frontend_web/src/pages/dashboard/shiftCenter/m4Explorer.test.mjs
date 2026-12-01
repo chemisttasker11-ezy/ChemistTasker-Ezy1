@@ -120,17 +120,20 @@ function createHost(apiOverrides = {}) {
   return { session, nav, mount, render, settleEffects, publicBoard, communityBoard };
 }
 
-test('R: both Vite Explorer board mounts hide worker Confirmed/History routes', () => {
+test('R: Vite Explorer tab affordances only permit Public even on a stale Community host', () => {
   const ui = createHost();
   for (const [board, suffix] of [
     [ui.publicBoard, 'public'], [ui.communityBoard, 'community'],
   ]) {
     ui.session.pathname = '/dashboard/explorer/shifts/' + suffix;
     const segment = ui.mount(board);
-    assert.deepEqual(Array.from(segment.tabs.map(t => t.value)), ['public', 'community']);
-    segment.onChange(suffix === 'public' ? 'community' : 'public');
-    assert.equal(ui.nav.at(-1)[0],
-      '/dashboard/explorer/shifts/' + (suffix === 'public' ? 'community' : 'public') + '?ref=notice');
+    assert.deepEqual(Array.from(segment.tabs.map(t => t.value)), ['public']);
+    assert.equal(segment.value, 'public');
+    const before = ui.nav.length;
+    segment.onChange('community'); segment.onChange('confirmed'); segment.onChange('history');
+    assert.equal(ui.nav.length, before, 'unavailable tabs must not navigate through a retained callback');
+    segment.onChange('public');
+    assert.equal(ui.nav.at(-1)[0], '/dashboard/explorer/shifts/public?ref=notice');
   }
 });
 
@@ -147,7 +150,7 @@ test('C: both worker roles retain four personal and public/community Vite tabs',
   }
 });
 
-test('R: Vite direct Explorer Confirmed/History routes redirect without mounting personal pages', () => {
+test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Public', () => {
   let registered;
   const react = { lazy: () => 'LazyPage', Suspense: 'Suspense', StrictMode: 'StrictMode' };
   react.default = react;
@@ -191,8 +194,9 @@ test('R: Vite direct Explorer Confirmed/History routes redirect without mounting
   assert.ok(root, 'dashboard routes must remain inside the application root');
   const dashboard = root.children.find(node => node.path === 'dashboard/explorer');
   assert.ok(dashboard);
+  assert.ok(dashboard.children.find(node => node.path === 'learning'), 'Explorer learning remains an available route');
   const shifts = dashboard.children.find(node => node.path === 'shifts');
-  for (const section of ['confirmed', 'history']) {
+  for (const section of ['community', 'confirmed', 'history']) {
     const target = shifts.children.find(node => node.path === section);
     assert.ok(target, 'direct URL retains explicit safe route for ' + section);
     const redirected = typeof target.element.type === 'function'
@@ -378,7 +382,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   const publicGate = guard.default({ requiredRole: 'EXPLORER', children: publicChild });
   assert.equal(publicGate.type, actual.publicBoard.default, 'the destination is authorized by real canAccessRoute');
   assert.deepEqual(Array.from(actual.mount(actual.publicBoard).tabs.map(t => t.value)),
-    ['public', 'community']);
+    ['public']);
   await actual.settleEffects();
   assert.equal(publicReads, 1, 'mount effects load the public feed');
   assert.equal(personalCalls, 0, 'mount effects do not request worker-only data');

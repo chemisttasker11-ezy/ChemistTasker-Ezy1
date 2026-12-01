@@ -46,6 +46,8 @@ def _work_dates(offers):
 
 
 def _replacement_credits(shift, offers):
+    from shifts.cancellation_models import CancellationOccurrence
+    from billing.cancellation_eligibility import credit_matches_replacement
     wanted = {(row['slot'].pk, row['date']) for offer in offers for row in booking_occurrences(offer)}
     if not wanted:
         return [], wanted
@@ -53,8 +55,11 @@ def _replacement_credits(shift, offers):
         credit for credit in SuspensionRepostCredit.objects.filter(
             pharmacy_id=shift.pharmacy_id, shift_id=shift.pk, used_at__isnull=True,
             slot_id__in={slot_id for slot_id, _ in wanted}, work_date__in={day for _, day in wanted},
-        )
-        if (credit.slot_id, credit.work_date) in wanted
+        ).exclude(cancelled_assignment_id__in=CancellationOccurrence.objects.filter(
+            case__platform_remedy__in=('refund_pending', 'refund_submitted', 'refund_confirmed',
+                                      'refund_review', 'repost_review', 'pills_returned', 'pills_review', 'repost_pills'),
+        ).values('original_assignment_id'))
+        if (credit.slot_id, credit.work_date) in wanted and credit_matches_replacement(credit, offers)
     ]
     return credits, wanted
 
@@ -85,6 +90,8 @@ def posted_confirmation_method(shift, offers):
 def claim_free_confirmation(shift, offers, expected_method):
     """Check under the common shift lock and serialize quota across pharmacy posts."""
     Pharmacy.objects.select_for_update(no_key=True).only('pk').get(pk=shift.pharmacy_id)
+    from .posting_purchase_operations import require_posting_operation
+    require_posting_operation(shift, 'booking_confirmation', locked=True)
     method = posted_confirmation_method(shift, offers)
     if method not in ('trial', 'own_staff', 'pre_live', 'suspension_repost') or (expected_method and expected_method != method):
         raise ValidationError({'code': 'booking_payment_required', 'detail': 'The free confirmation is unavailable. Refresh the booking.'})

@@ -19,7 +19,7 @@ from shifts.emails import (
 )
 from shifts.models import Shift, ShiftCounterOffer, ShiftInterest, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import notify_shift_managers, notify_shift_users, notify_worker_credentials
-from shifts.booking import lock_booking_workers
+from shifts.booking import lock_booking_participants, require_current_booking_manager
 from shifts.private_blocks import require_new_work_allowed
 
 
@@ -113,7 +113,8 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
     must confirm. Returns the response body."""
     shift = Shift.objects.select_for_update().get(pk=shift.pk)
     credentials = lock_shift_offer_credentials(offer.user, shift, manager=True)
-    lock_booking_workers([offer.user_id])
+    lock_booking_participants(shift, [offer.user_id, decided_by.pk])
+    decided_by = require_current_booking_manager(shift, decided_by)
     require_new_work_allowed(shift, offer.user)
     if not _user_can_perform_shift_role(offer.user, shift.role_needed):
         raise ShiftActionRefused('The candidate role does not cover this shift.')
@@ -166,6 +167,8 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
         effective_start = offer_slot.proposed_start_time or getattr(slot, 'start_time', None)
         effective_end = offer_slot.proposed_end_time or getattr(slot, 'end_time', None)
         effective_rate = offer_slot.proposed_rate if offer_slot.proposed_rate is not None else getattr(slot, 'rate', None)
+        from shifts.commercial_rates import validate_commercial_rate
+        validate_commercial_rate(effective_rate, shift=shift, field='offered_rate')
 
         if existing_offer:
             existing_offer.offered_slot_date = effective_date

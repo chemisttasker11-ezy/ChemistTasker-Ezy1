@@ -1,0 +1,16 @@
+[INFO 2026-12-01 01:30:17 3061] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Found 24 test(s).
+[INFO 2026-12-01 01:30:18 3061] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:30:18 3061] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:30:18 3061] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:30:18 3061] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:30:18 3061] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:30:18 3061] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+.........[2026-12-01 01:30:20] WARNING: Register provider diagnostic suppressed.
+System check identified no issues (0 silenced).
+[WARNING 2026-12-01 01:30:20 3061] scrapling Register provider diagnostic suppressed.
+...............
+----------------------------------------------------------------------
+Ran 24 tests in 2.189s
+
+OK

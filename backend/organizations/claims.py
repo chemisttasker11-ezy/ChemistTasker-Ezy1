@@ -2,12 +2,17 @@
 from rest_framework import mixins, permissions, status, viewsets
 from organizations.membership_port import membership_operations
 from organizations.models import Pharmacy, PharmacyAdmin, PharmacyClaim
-from access_control.admin_roles import validate_admin_user_for_api
+from access_control.admin_roles import can_use_admin_authority, validate_admin_user_for_api
 from onboarding.models import OwnerOnboarding
 from notifications.models import Notification
+from notifications.services import notify_users
+from organizations.claim_history import record_claim_foundation_change
+from organizations.claim_delivery import queue_claim_email
+from organizations.foundation_facts import foundation_snapshot
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.db.models import Q
 from django.utils import timezone
 from users.normalization import sanitize_email_text as clean_email
@@ -20,6 +25,8 @@ from users.task_dispatch import async_task
 from organizations.access import _collect_org_access_scope
 from django.db import transaction
 from users.models import OrganizationMembership, User
+from users.authority_lock import current_authority_actor, lock_authority_users
+from organizations.identity_reads import lock_admin_foundations
 from users.org_roles import ORG_WIDE_ADMIN_ROLES, OrgCapability, membership_capabilities
 from users.utils import build_pharmacy_manager_invite_context
 import re
@@ -28,6 +35,86 @@ from organizations.serializers import (
     PharmacyClaimSerializer,
     PharmacySerializer,
 )
+
+
+class ClaimScopeChanged(APIException):
+    status_code = 409
+    default_detail = 'The pharmacy or claim scope changed. Reload before responding.'
+
+
+def _lock_claim_response(captured, actor):
+    """Organization -> Shift -> Pharmacy -> sorted Users -> claim rows.
+
+    Read every affected organization before locking parents. A changed parent
+    set is refused instead of acquiring a new parent below an account lock.
+    """
+    captured_parents = dict(PharmacyClaim.objects.filter(pharmacy_id=captured.pharmacy_id)
+                            .values_list('pk', 'organization_id'))
+    try:
+        lock_admin_foundations([captured.organization_id, *captured_parents.values()],
+                               [captured.pharmacy_id], strong_pharmacies=True)
+    except ModelValidationError as failure:
+        raise ClaimScopeChanged() from failure
+    pharmacy = Pharmacy.objects.select_related('owner__user').get(pk=captured.pharmacy_id)
+    if pharmacy.organization_id != captured.pharmacy.organization_id:
+        raise ClaimScopeChanged()
+    owner_user_id = pharmacy.owner.user_id if pharmacy.owner_id else None
+    locked = lock_authority_users([actor.pk, owner_user_id])
+    current_actor = current_authority_actor(locked, actor)
+    owner_profile = OwnerOnboarding.objects.filter(pk=pharmacy.owner_id).first()
+    if (not can_use_admin_authority(current_actor) or owner_profile is None
+            or owner_profile.user_id != current_actor.pk or owner_profile.user_id != owner_user_id):
+        raise PermissionDenied('Only the current pharmacy owner can respond to this claim.')
+    owner_profile.user = current_actor
+    pharmacy.owner = owner_profile
+    claims = list(PharmacyClaim.objects.select_for_update().filter(
+        pharmacy_id=pharmacy.pk).order_by('pk'))
+    if {row.pk: row.organization_id for row in claims} != captured_parents:
+        raise ClaimScopeChanged()
+    current = next((row for row in claims if row.pk == captured.pk), None)
+    if current is None or current.organization_id != captured.organization_id:
+        raise ClaimScopeChanged()
+    if current.status != PharmacyClaim.Status.PENDING:
+        raise ValidationError({'detail': 'Only pending claims can be updated.'})
+    current.pharmacy = pharmacy
+    return current, current_actor
+
+
+def _lock_claim_request(membership, actor, pharmacy=None, *, email=None):
+    """Recheck the requesting organization after waiting for its foundation."""
+    try:
+        lock_admin_foundations([membership.organization_id], [pharmacy.pk] if pharmacy else [],
+                               strong_pharmacies=pharmacy is not None)
+    except ModelValidationError as failure:
+        raise ClaimScopeChanged() from failure
+    current = None
+    target_ids = []
+    if pharmacy is not None:
+        current = Pharmacy.objects.select_related('owner__user').get(pk=pharmacy.pk)
+        if (current.organization_id, current.owner_id) != (pharmacy.organization_id, pharmacy.owner_id):
+            raise ClaimScopeChanged()
+        if current.owner_id:
+            target_ids.append(current.owner.user_id)
+    elif email:
+        target_ids.extend(User.objects.filter(email__iexact=email).values_list('pk', flat=True))
+    locked = lock_authority_users([actor.pk, *target_ids])
+    actor = current_authority_actor(locked, actor)
+    grant = OrganizationMembership.objects.filter(pk=membership.pk, user_id=actor.pk,
+                                                   organization_id=membership.organization_id).first()
+    if grant is None:
+        raise PermissionDenied('Current organization claim authority is required.')
+    grant.user = actor
+    if OrgCapability.CLAIM_PHARMACY not in membership_capabilities(grant):
+        raise PermissionDenied('Current organization claim authority is required.')
+    if current is not None and current.owner_id:
+        owner = OwnerOnboarding.objects.filter(pk=current.owner_id).first()
+        if owner is None or owner.user_id not in locked:
+            raise ClaimScopeChanged()
+        owner.user = locked[owner.user_id]
+        if not can_use_admin_authority(owner.user):
+            raise ValidationError({'detail': 'The pharmacy owner is no longer available to review this claim.'})
+        current.owner = owner
+    return current, actor
 
 
 def _build_owner_claims_url(owner_user):
@@ -50,9 +137,10 @@ def _create_owner_claim_notification(claim):
     action_url = _build_owner_claims_url(owner_user)
     title = f"{claim.organization.name} wants to manage {claim.pharmacy.name}"
     body = claim.message or "Please review this organization claim request."
-    Notification.objects.create(
-        user=owner_user,
-        type=Notification.Type.ALERT,
+    notify_users(
+        [owner_user.pk],
+        notification_type=Notification.Type.ALERT,
+        deliver=False,
         title=title,
         body=body,
         action_url=action_url,
@@ -70,23 +158,7 @@ def _send_owner_claim_email(claim):
     if not owner_user or not owner_user.email:
         return
 
-    action_url = _build_owner_claims_url(owner_user)
-    subject = f"{claim.organization.name} wants to claim {claim.pharmacy.name}"
-    context = {
-        "owner_name": owner_user.get_full_name() or owner_user.email,
-        "pharmacy_name": claim.pharmacy.name,
-        "organization_name": claim.organization.name,
-        "message": claim.message or "",
-        "action_url": action_url,
-    }
-    email_kwargs = {
-        "subject": subject,
-        "recipient_list": [owner_user.email],
-        "template_name": "emails/pharmacy_claim_request.html",
-        "text_template": "emails/pharmacy_claim_request.txt",
-        "context": context,
-    }
-    async_task("users.tasks.send_async_email", **email_kwargs)
+    queue_claim_email(claim.pk, owner_user.pk)
 
 
 def _send_pharmacy_created_email(pharmacy, created_by_user, organization=None):
@@ -119,7 +191,6 @@ def _notify_org_of_claim_response(claim):
         organization_id=claim.organization_id,
         role__in=ORG_WIDE_ADMIN_ROLES,
     ).select_related("user")
-    recipients = []
     action_url = _build_org_claims_url()
     title = f"{claim.pharmacy.name} claim {claim.get_status_display()}"
     body = (
@@ -128,13 +199,12 @@ def _notify_org_of_claim_response(claim):
     )
     for membership in admins:
         user = membership.user
-        if not user:
+        if not can_use_admin_authority(user):
             continue
-        if user.email:
-            recipients.append(user.email)
-        Notification.objects.create(
-            user=user,
-            type=Notification.Type.ALERT,
+        notify_users(
+            [user.pk],
+            notification_type=Notification.Type.ALERT,
+            deliver=False,
             title=title,
             body=body,
             action_url=action_url,
@@ -144,26 +214,7 @@ def _notify_org_of_claim_response(claim):
                 "status": claim.status,
             },
         )
-    if not recipients:
-        return
-    owner_user = getattr(getattr(claim.pharmacy, "owner", None), "user", None)
-    owner_display = owner_user.get_full_name() or owner_user.email if owner_user else "The owner"
-    context = {
-        "organization_name": claim.organization.name,
-        "pharmacy_name": claim.pharmacy.name,
-        "status_display": claim.get_status_display(),
-        "response_message": claim.response_message or "",
-        "owner_name": owner_display,
-        "action_url": action_url,
-    }
-    email_kwargs = {
-        "subject": f"{claim.pharmacy.name} claim {claim.get_status_display()}",
-        "recipient_list": sorted(set(recipients)),
-        "template_name": "emails/pharmacy_claim_response.html",
-        "text_template": "emails/pharmacy_claim_response.txt",
-        "context": context,
-    }
-    async_task("users.tasks.send_async_email", **email_kwargs)
+        queue_claim_email(claim.pk, user.pk, response=True)
 
 
 class OwnerOnboardingClaim(APIView):
@@ -232,7 +283,8 @@ class OwnerOnboardingClaim(APIView):
             # Existing worker accounts keep a concrete pharmacy membership role immediately; a new
             # PHARMACY_MANAGER stays CONTACT until their personal worker type is known.
             pharmacy_membership, assignment = membership_operations().bootstrap_contact(user, pharmacy, request.user)
-        self._send_org_invite_email(user, organization, pharmacy, request.user, temp_password=temp_password)
+        transaction.on_commit(lambda: self._send_org_invite_email(
+            user, organization, pharmacy, request.user, temp_password=temp_password))
         serialized = PharmacySerializer(pharmacy, context={'request': request}).data
         return {
             'detail': 'Pharmacy created and invitation sent.',
@@ -288,9 +340,17 @@ class OwnerOnboardingClaim(APIView):
             try:
                 pharmacy = Pharmacy.objects.select_related('owner__user').get(email__iexact=cleaned)
             except Pharmacy.DoesNotExist:
-                payload = self._bootstrap_pharmacy_for_email(cleaned, org, request)
+                with transaction.atomic():
+                    _, request.user = _lock_claim_request(membership, request.user, email=cleaned)
+                    payload = self._bootstrap_pharmacy_for_email(cleaned, org, request)
                 return Response(payload, status=status.HTTP_201_CREATED)
 
+        with transaction.atomic():
+            pharmacy, request.user = _lock_claim_request(membership, request.user, pharmacy)
+            return self._create_existing_claim(pharmacy, org, request, message)
+
+    def _create_existing_claim(self, pharmacy, org, request, message):
+        """The canonical parent and current requesting account are held above."""
         if not pharmacy.owner_id:
             return Response({'detail': 'Pharmacy does not have an owner profile yet.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -327,8 +387,8 @@ class OwnerOnboardingClaim(APIView):
             requested_by=request.user,
             message=message,
         )
-        _create_owner_claim_notification(claim)
-        _send_owner_claim_email(claim)
+        transaction.on_commit(lambda: _create_owner_claim_notification(claim))
+        transaction.on_commit(lambda: _send_owner_claim_email(claim))
 
         return Response(
             PharmacyClaimSerializer(claim, context={'request': request}).data,
@@ -446,13 +506,6 @@ class PharmacyClaimViewSet(mixins.ListModelMixin,
 
     def update(self, request, *args, **kwargs):
         claim = self.get_object()
-        owner_profile = OwnerOnboarding.objects.filter(user=request.user).select_related('user').first()
-        if not owner_profile or claim.pharmacy.owner_id != owner_profile.id:
-            raise PermissionDenied("Only the pharmacy owner can respond to this claim.")
-
-        if claim.status != PharmacyClaim.Status.PENDING:
-            raise ValidationError({'detail': 'Only pending claims can be updated.'})
-
         status_value = request.data.get('status')
         if status_value not in [PharmacyClaim.Status.ACCEPTED, PharmacyClaim.Status.REJECTED]:
             raise ValidationError({'status': 'Status must be ACCEPTED or REJECTED.'})
@@ -461,10 +514,14 @@ class PharmacyClaimViewSet(mixins.ListModelMixin,
 
         impacted_ids = []
         with transaction.atomic():
+            claim, actor = _lock_claim_response(claim, request.user)
+            request.user = actor
+            before = foundation_snapshot(claim.pharmacy)
             if status_value == PharmacyClaim.Status.ACCEPTED:
-                impacted_ids = self._accept_claim(claim, request.user, response_message)
+                impacted_ids = self._accept_claim(claim, actor, response_message)
             else:
-                impacted_ids = self._reject_claim(claim, request.user, response_message)
+                impacted_ids = self._reject_claim(claim, actor, response_message)
+            record_claim_foundation_change(claim, actor, before)
 
         impacted_ids = list(dict.fromkeys(impacted_ids or []))
 

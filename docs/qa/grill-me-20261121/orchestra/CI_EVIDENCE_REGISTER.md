@@ -1,4 +1,33 @@
+> **Current recovery continuation — 1 December 2026:** [RECOVERY_COMPLETION_20261201.md](RECOVERY_COMPLETION_20261201.md) records the recovered implementation, subsequent corrections, exact-source evidence and remaining acceptance. The six owner policies are approved in [OWNER_APPROVED_POLICIES_20261201.md](OWNER_APPROVED_POLICIES_20261201.md). Earlier status and HOLD entries below describe their historical checkpoints.
+
+> **Current Package C checkpoint07 — 30 November 2026:** preceding e4 hosted PostgreSQL cohort passed1,741tests; overall workflows remain4success/3failure/3skipped. Two independently reviewed fixture corrections require fresh hosted validation. Package C and final acceptance remain incomplete. See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and [exact evidence](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json). Earlier entries below remain historical.
+
+> **Current Package C correction checkpoint — checkpoint06, 30 November 2026:** reviewed forward corrections close observed CI defects and current-audience gaps. Hosted execution of this new source remains required; Package C and release acceptance remain incomplete. [Current source, reviews and evidence](PACKAGE_C_CHECKPOINT_06_20261130.md) supersedes older current-status labels while preserving their history.
+
+> **Current Package C integration — checkpoint05, 30 November 2026:** reviewed B e7 is now an ancestor of isolated C. The workflow directory-key defect is corrected; all implementation and final-acceptance limits remain open. [Current reconciliation and CI evidence](PACKAGE_C_CHECKPOINT_05_20261130.md) supersedes older current-status labels, which remain historical.
+
+> **Current Package C status — checkpoint04, 30 November 2026:** isolated implementation is authorized; completion and release acceptance remain open. [Current source, evidence and recovery record](PACKAGE_C_CHECKPOINT_04_20261130.md) supersedes older progress/HOLD labels while retaining their history.
+
+## Package C checkpoint 02 — 30 November 2026
+
+## Package C checkpoint 03 — 30 November 2026
+
+Published C implementation `1b51bba3ceff6f6adf9514117967cbd7e2c5b22f` exactly matches local `1af72f7c`; unchanged B `4196e8a8` is integrated. See [PACKAGE_C_CHECKPOINT_03_20261130.md](PACKAGE_C_CHECKPOINT_03_20261130.md) and publication map 02 for source-specific local tests, migration reconciliation, retained failed controls and open gates. Native calendar, actual admin OTP routing and current sharing are integrated. Lifecycle, canonical cancellations/support and final acceptance remain active. No release or A+B acceptance is claimed.
+
+Draft PR #281 remains isolated. Integrated reviewed A+B `de785c8c`, Explorer consent/current-audience shares, private-calendar backend and support/kiosk safeguards. Exact local test cohorts, failed evidence, migration reconciliation, active dependencies and hosted observations are recorded in [PACKAGE_C_CHECKPOINT_02_20261130.md](PACKAGE_C_CHECKPOINT_02_20261130.md). Package C and cumulative release acceptance remain open; no production operations are authorized.
+
 # CI evidence register — 29 November 2026
+
+## Package C isolated development — 30 November 2026, owner authorization
+
+The current owner instruction authorizes Package C implementation in a **new draft PR**, alongside the continuing A+B session. It supersedes the historical C HOLD below **for isolated development, tests and preparation only**. A+B acceptance is incomplete. No release approval, main merge, production operation or change to the A/B branches is authorized.
+
+Read [PACKAGE_C_CHECKPOINT_01_20261130.md](PACKAGE_C_CHECKPOINT_01_20261130.md) for current scope, source, independent review, migration ownership and evidence. Historical records below remain unchanged and are not current release claims.
+
+- No hosted exact-head Package C pass is claimed by this checkpoint. M13 local PostgreSQL evidence is recorded separately.
+- Last observed B source `698f0f4c8aeda3bbe0d4200a2bb7aca8376dc5e7` remains draft; workflow `46377099344` was in progress at inspection. Earlier B `5202032c` backend/PG/client failures remain historical evidence until superseded by actual successful exact-head runs.
+
+---
 
 ## Current status — 30 November 2026
 
@@ -130,3 +159,31 @@ Candidate source head: `8e023112fce9ad1ed2ea9dde46f4aa77b95fb881`, draft PR #280
 Prior head `bae1b390cfc0f5433506ca4a659802ba0319de08` (not the new source): [Shared Core 46269452490](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46269452490): architecture, shared-core, kiosk, boundary, Next and mobile passed; Vite failed at job 141367109602, ReferenceError chatDomain not defined in cached-activation test harness, addressed in 94942d66. Backend 141366917068 and PG concurrency 141366916958 in progress at inspection. [Serializer 46269452378](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46269452378) PostgreSQL and SQLite both passed. [Finalization 46269452374](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46269452374) both database jobs passed. [Manual E2E 46269452528](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46269452528) wiring, snapshot capture, Playwright and Vite-to-Next passed; appearance job 141366911673 failed. Do not replace visual baselines without inspection and approval. [Runtime audit 46269452472](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46269452472) failed, 66 entries across nine dependencies; candidate upgrades committed separately. M1 PG triage 46269452575 still running. None of these results demonstrates acceptance of the new commits. No local test execution or native device acceptance in this session.
 
 Remaining: new-head CI/migration drift/concurrency/security/visual review; genuine scanner and private Azure/legacy storage provider configuration and isolated validation per CHAT_ATTACHMENT_OPERATIONS.md; verify rejected/migrated files, cleanup retries and provider error behavior; full auth and UI journeys including report entry without existing message, read-only Vite reporting, named moderation ownership, cross-account and stale-session cases; Vite/Next/native parity, physical browser launch and session continuity; complete other A+B milestones, full 379-answer trace and release gates. The configured scanner is required for attachment uploads, otherwise they fail closed. No historical data has been changed. Decisions not explicitly specified: bounded scan batch 10 files / 45 MiB / 20 seconds by default, explicit inventory/apply legacy migration, generic tag email without post body, browser sign-in independent of app tokens, default tag email enabled (existing behavior). These require review where appropriate.
+
+
+## 30 November 2026 — Package C checkpoint 04 (current controlling status)
+
+Isolated Package C development and draft PR #281 are authorized by the owner's latest instruction. Older HOLD and checkpoint status statements below/above are historical; A+B and final release acceptance are still incomplete. Captured local application source `a3418018d6f7184fe1481a7210a7687d0f251667` maps to published source `8ca0b771ddeb5020bf67ede64d5565fe767d2a0a`, identical tree `32aee7434652ee60ce53d609f64712be55430497`. See [checkpoint04](PACKAGE_C_CHECKPOINT_04_20261130.md), [publication03](PACKAGE_C_PUBLICATION_03_20261130.json), [source-specific evidence](PACKAGE_C_ACCEPTANCE_A341_20261130.json) and [interrupted-work recovery](PACKAGE_C_WORKSPACE_RECOVERY_20261130.md). The enclosing documentation commit is not the tested application SHA. Latest B e7eb89ebb is separate and not integrated.
+
+Previous C d0ceaf has failed Shared46385805494, Serializer46385805372, FrontendE2E46385805376 and Smoke46385805369; successful Security46385805479, Static/Lint46385805458 and BackendFinalization46385805401; skipped Native46385805422, FullIsolated46385805425 and FixedRecovery46385805405. These are historical workflow conclusions, not a341 or new documentation-head acceptance and not a diagnosis of each cause. New-head runs must be inspected after publication. B e7 Android141772641809 failed its deep-link smoke; iOS was still running at20:51AEST. B exact/equivalent-source PostgreSQL successes remain B evidence. Empty combined status is not a pass.
+
+
+## 30 November 2026 — Package C checkpoint 05: reviewed B integration and CI repair
+
+Source `6763275cbdbff7af150bf72f75110eec83b81d7c`, tree `5dec3ac75fd1bcd7592e33506c2fcba6f5d00ec2`, preserves ordered parents C repair `24e912fb37cb9a8b64cc13c9540f50cdd29c8a2f` and original B `e7eb89ebb5aaca140472bd6ac6256ff7463be7c3`. See [checkpoint05](PACKAGE_C_CHECKPOINT_05_20261130.md) and [exact integration evidence](PACKAGE_C_INTEGRATION_E7_20261130.json). B e7 is now included; its acceptance and final C acceptance remain open. Original checkpoint04/mapping03/evidence files remain unchanged historical records.
+
+C a35 run46404465828 failed immediately before creating jobs. Actual source inspection found duplicate step keys; repair24 moves two directory keys without changing any of97 run definitions. The merged PG cohort retains all141 C labels in order and adds exactlyone upstream attendance label (142 total). Final-head hosted validation is required; earlier source passes and skipped workflows cannot be relabelled. The failed run is retained. Workflow source review is not a parser run or test pass.
+
+
+## 30 November 2026 — Package C checkpoint 06: reviewed corrections and completed prior-head CI
+
+Reviewed source `ae6240872d1c430ea9c113ff503c187dcfa00f0f`, tree `6c02b73f63a3e1dd6f96b957d2c84f23f700e7ff`, contains ten forward correction commits above C `7d55188e403352503bd6c29575d8f96c6d06c98b`. All ten have closed independent source review; new-head hosted execution remains required. See [checkpoint06](PACKAGE_C_CHECKPOINT_06_20261130.md), [exact corrections and run evidence](PACKAGE_C_CI_REPAIRS_20261130.json), and [379-answer reconciliation](PACKAGE_C_OWNER_ANSWER_RECONCILIATION_20261130.md). Earlier evidence and unpublished work are not silently relabelled.
+
+Prior head 7d55188e completed ten workflows. Shared checkout c4827462 is explicitly source-equivalent (one synthetic merge commit, zero changed files); its cumulative PostgreSQL cohort ran 1,732 tests with two failing inactive-account subtests. Serializer SQLite ran 1,649 with seven failures/one error/139 skips; PostgreSQL ran 1,649 with seven failures and no reported skips. Shared-core 852/115 files, security/static lint, architecture/boundary, browser smoke and relevant wiring jobs passed on that preceding source. Windows appearance remained 10 failed/14 passed; the 113,666,324-byte artifact is retained. Full native/recovery/isolated workflows skipped. No overlapping cohorts are summed. The new bounded PNG diagnostic has source review only; actual pixels and new-head runs remain required.
+
+
+## Package C checkpoint07 — 30 November 2026
+
+Preserve e4's ten completed workflows:4success/3failure/3skipped. Shared actual checkout468eda02 is source-equivalent by zero-file comparison. Record1741PG/692.204seconds and separate9/1.007 producer cohort; no aggregation. Backend and both serializer failures are one legacy fixture; Vite/mobile fixture bindings are corrected in the new source and require rerun. Appearance remains unreviewed.
+
+See [checkpoint07](PACKAGE_C_CHECKPOINT_07_20261130.md) and its [immutable evidence inventory](PACKAGE_C_CHECKPOINT_07_EVIDENCE_20261130.json).

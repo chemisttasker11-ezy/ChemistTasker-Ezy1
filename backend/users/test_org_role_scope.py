@@ -165,3 +165,94 @@ class OrgRoleScopeTests(TestCase):
         self.assertEqual(client.delete(path).status_code, 403)
         pharmacy.refresh_from_db()
         self.assertEqual(pharmacy.name, "Elsewhere")
+
+    def test_management_projections_preserve_org_roles_and_scope(self):
+        for role in ("ORG_ADMIN", "CHIEF_ADMIN", "REGION_ADMIN"):
+            membership = self.membership(role, [self.north])
+            client = client_for(membership.user)
+            for level in ("MANAGER", "ROSTER_MANAGER", "COMMUNICATION_MANAGER"):
+                membership.admin_level = level
+                membership.save(update_fields=["admin_level"])
+                with self.subTest(role=role, level=level):
+                    detail = client.get(f"/api/v1/pharmacies/{self.north.pk}/")
+                    self.assertEqual(detail.status_code, 200)
+                    can_edit = role in ("ORG_ADMIN", "CHIEF_ADMIN")
+                    can_manage = can_edit or level != "COMMUNICATION_MANAGER"
+                    self.assertIs(detail.data["can_edit"], can_edit)
+                    for field in ("public_pharmacist_advertising", "regional_escalation"):
+                        self.assertIs(detail.data[field] is not None, can_manage, field)
+                    if can_manage:
+                        self.assertIs(detail.data["public_pharmacist_advertising"]["ready"], False)
+                        self.assertIs(detail.data["regional_escalation"]["enabled"], False)
+
+        other = Pharmacy.objects.exclude(organization=self.organization).get()
+        membership.pharmacies.add(other)
+        membership.admin_level = "ROSTER_MANAGER"
+        membership.save(update_fields=["admin_level"])
+        self.assertEqual(client.get(f"/api/v1/pharmacies/{other.pk}/").status_code, 404)
+
+    def test_management_projections_preserve_pharmacy_roster_authority(self):
+        actor = make_user("OTHER_STAFF")
+        assignment = PharmacyAdmin.objects.create(
+            user=actor, pharmacy=self.north, admin_level="ROSTER_MANAGER",
+        )
+        client = client_for(actor)
+        path = f"/api/v1/pharmacies/{self.north.pk}/"
+        before = client.get(path)
+        self.assertEqual(before.status_code, 200)
+        self.assertIs(before.data["can_edit"], False)
+        self.assertIsNotNone(before.data["public_pharmacist_advertising"])
+        self.assertIsNotNone(before.data["regional_escalation"])
+        assignment.admin_level = "COMMUNICATION_MANAGER"
+        assignment.save(update_fields=["admin_level"])
+        after = client.get(path)
+        self.assertEqual(after.status_code, 200)
+        self.assertIsNone(after.data["public_pharmacist_advertising"])
+        self.assertIsNone(after.data["regional_escalation"])
+
+    def test_management_projections_recheck_revocation_and_account_on_next_request(self):
+        membership = self.membership("ORG_ADMIN")
+        PharmacyAdmin.objects.create(user=membership.user, pharmacy=self.north,
+                                     admin_level="COMMUNICATION_MANAGER")
+        client = client_for(membership.user)
+        path = f"/api/v1/pharmacies/{self.north.pk}/"
+        allowed = client.get(path)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertIsNotNone(allowed.data["public_pharmacist_advertising"])
+        self.assertIsNotNone(allowed.data["regional_escalation"])
+        membership.delete()
+        revoked = client.get(path)
+        self.assertEqual(revoked.status_code, 200)
+        self.assertIsNone(revoked.data["public_pharmacist_advertising"])
+        self.assertIsNone(revoked.data["regional_escalation"])
+
+        replacement = self.membership("CHIEF_ADMIN")
+        client.force_authenticate(user=replacement.user)
+        self.assertIsNotNone(client.get(path).data["regional_escalation"])
+        outsider = make_user("OTHER_STAFF")
+        PharmacyAdmin.objects.create(user=outsider, pharmacy=self.north,
+                                     admin_level="COMMUNICATION_MANAGER")
+        client.force_authenticate(user=outsider)
+        switched = client.get(path)
+        self.assertEqual(switched.status_code, 200)
+        self.assertIs(switched.data["can_edit"], False)
+        self.assertIsNone(switched.data["public_pharmacist_advertising"])
+        self.assertIsNone(switched.data["regional_escalation"])
+
+    def test_cached_edit_scope_cannot_override_current_actor_eligibility(self):
+        from types import SimpleNamespace
+        from django.utils import timezone
+
+        membership = self.membership("ORG_ADMIN")
+        actor = membership.user
+        serializer = PharmacyWithEditSerializer(self.north,
+            context={"request": SimpleNamespace(user=actor)})
+        self.assertIs(serializer.get_can_edit(self.north), True)
+        for changes in ({"is_active": False}, {"role": "EXPLORER"}, {"deleted_at": timezone.now()}):
+            with self.subTest(changes=changes):
+                actor.is_active, actor.role, actor.deleted_at = True, "ORG_STAFF", None
+                for field, value in changes.items():
+                    setattr(actor, field, value)
+                self.assertIs(serializer.get_can_edit(self.north), False)
+                self.assertIsNone(serializer.get_public_pharmacist_advertising(self.north))
+                self.assertIsNone(serializer.get_regional_escalation(self.north))

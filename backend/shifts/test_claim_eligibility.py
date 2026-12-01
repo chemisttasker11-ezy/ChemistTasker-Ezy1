@@ -156,8 +156,10 @@ class ClaimEligibilityTests(TestCase):
         self.assertFalse(ShiftSlotAssignment.objects.filter(shift=shift, user=worker).exists())
 
     def test_escalation_to_public_after_lookup_cannot_bypass_manager_confirmation(self):
+        from organizations.proprietor_test_support import verified_publication_proprietor
         from shifts.browse import CommunityShiftViewSet
 
+        verified_publication_proprietor(self.pharmacy, self.owner)
         worker = make_user("PHARMACIST")
         PharmacistOnboarding.objects.create(user=worker, verified=True)
         Membership.objects.create(

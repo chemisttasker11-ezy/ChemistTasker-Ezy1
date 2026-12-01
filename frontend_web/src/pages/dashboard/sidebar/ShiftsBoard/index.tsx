@@ -34,7 +34,7 @@ import {
 import { useJsApiLoader } from '@react-google-maps/api';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { GOOGLE_LIBRARIES } from './constants';
-import { RatePreference, ShiftsBoardProps, SlotFilterMode, SortKey } from './types';
+import { FilterConfig, RatePreference, ShiftsBoardProps, SlotFilterMode, SortKey } from './types';
 import FiltersSidebar from './components/FiltersSidebar';
 import CounterOfferDialog from './components/CounterOfferDialog';
 import ShiftList from './components/ShiftList';
@@ -539,11 +539,19 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
     });
   };
 
+  // Public listings use server-side results. Every direct text/date/rate change
+  // must notify the parent query state rather than only modifying local filter UI.
+  const updateFilterConfig = (updater: React.SetStateAction<FilterConfig>) => {
+    const next = typeof updater === 'function' ? updater(filterConfig) : updater;
+    setFilterConfig(next);
+    onFiltersChange?.(next);
+  };
+
   const sidebarContent = (
     <FiltersSidebar
       showNext24Hours={Boolean(useServerFiltering && onFiltersChange)}
       filterConfig={filterConfig}
-      setFilterConfig={setFilterConfig}
+      setFilterConfig={updateFilterConfig}
       roleOptions={roleOptions}
       locationGroups={locationGroups}
       expandedStates={expandedStates}

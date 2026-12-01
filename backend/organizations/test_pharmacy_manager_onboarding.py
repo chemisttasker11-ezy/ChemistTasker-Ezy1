@@ -37,7 +37,8 @@ class PharmacyManagerOnboardingTests(TestCase):
         client = APIClient()
         client.force_authenticate(user=actor)
         with mock.patch("organizations.claims.async_task") as queued:
-            response = client.post(CLAIM_URL, {"pharmacy_email": email}, format="json")
+            with self.captureOnCommitCallbacks(execute=True):
+                response = client.post(CLAIM_URL, {"pharmacy_email": email}, format="json")
         return response, queued
 
     def test_onboarded_contact_is_a_pharmacy_manager_without_an_organisation_role(self):

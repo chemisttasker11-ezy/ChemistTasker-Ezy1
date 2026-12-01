@@ -1,0 +1,50 @@
+{
+  "source_commit": "48d6d15464cb357c5ce8fe4d02de4acecc140ff5",
+  "source_tree": "ffda53375a554d325d69491b39c8b27ef69a30eb",
+  "pre_provider_baseline": "aa7b60abb6222dede63bb37b0da7aa2c4d5fcb9c",
+  "controls_baseline": "f412d7541b224dcb911ed692e01cd6b13aabb9b0",
+  "control_test_blob": "6f82ed70dfb5b9c103c54997f9cfa4c4eb747eda",
+  "command": [
+    "python",
+    "backend/manage.py",
+    "test",
+    "onboarding.test_role_tabs_contract",
+    "onboarding.test_tab_capabilities_contract",
+    "onboarding.test_profile_draft_postgres",
+    "onboarding.test_ahpra_provider_handover",
+    "--settings=core.postgres_test_settings",
+    "--noinput",
+    "--keepdb"
+  ],
+  "results": {
+    "before_original_methods": 3,
+    "before_original_assertion_failures": 8,
+    "before_added_controls": 6,
+    "before_added_controls_failed": 2,
+    "before_added_controls_passed": 4,
+    "after_tests": 43,
+    "after_passed": 43,
+    "after_skipped": 0,
+    "after_seconds": 32.142,
+    "external_provider_attempts": 0
+  },
+  "database": "PostgreSQL 16 with fsync=on; isolated local test database",
+  "scope": "Production account finalizer and canonical profile-erasure port with isolated unrelated lifecycle ports; not a substitute for composed-erasure tests.",
+  "files": [
+    {
+      "file": "original-contracts-before.log",
+      "sha256": "e4531c652a1e11aed6c873873c83a403a9f2177b7aaf784597a7152fc04d14b8",
+      "bytes": 8556
+    },
+    {
+      "file": "postgres-controls-before.log",
+      "sha256": "d81a899e52877adc7637e64a5bd77d5e5dd7aad14524ef2b080815e64ee6f9dc",
+      "bytes": 10814
+    },
+    {
+      "file": "joined-after.log",
+      "sha256": "fcf5db45308faf168db3dbf2b7485abf1af6d876fdacfce8e459dd504726ea0a",
+      "bytes": 13405
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import {
     Typography,
 } from '@mui/material';
 import { ArrowLeft, Check, CreditCard, Minus, Plus, ReceiptText, RefreshCw, Users } from 'lucide-react';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
+import { LOCUM_STANDARD_BOOKING_FEE_TEXT, LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT, LOCUM_BOOKING_HISTORY_TEXT, createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../../../../landing_next/shared/browser-session';
 import { useToast } from '../../../../contexts/ToastContext';
 import { useSearchParams } from 'react-router-dom';
@@ -312,11 +312,11 @@ export default function OwnerBillingPage({ onBack, totalPharmacies, pharmacyId }
                         </Stack>
                         <Typography color="text.secondary" sx={{ mt: 0.75 }}>For occasional cover. Review the exact platform fee before confirming a booking.</Typography>
                         <Typography sx={{ ...priceSx, mt: 2.5 }}>$0 <Box component="span" sx={{ fontSize: 16, color: 'var(--ct-text-secondary)', fontFamily: 'var(--ct-font-body)' }}>/ month</Box></Typography>
-                        <Typography sx={{ mt: 2.5, mb: 1.25, fontWeight: 600, color: 'var(--ct-text-primary)' }}>Fees when a shift is filled</Typography>
+                        <Typography sx={{ mt: 2.5, mb: 1.25, fontWeight: 600, color: 'var(--ct-text-primary)' }}>Booking and recruitment fees</Typography>
                         <Stack component="ul" spacing={1.25} sx={{ p: 0, m: 0 }}>
-                            <Feature>Locum bookings start at <strong>$30</strong>. Review the exact fee for your accepted dates before payment.</Feature>
-                            <Feature><strong>$80</strong> per part-time or full-time job</Feature>
-                            <Feature muted>No fee if the shift goes unfilled</Feature>
+                            <Feature>{LOCUM_STANDARD_BOOKING_FEE_TEXT}</Feature>
+                            <Feature><strong>AUD80 upfront</strong> per advertised permanent vacancy. Includes 30 days from first publication and no later successful-hire platform fee.</Feature>
+                            <Feature muted>Internal staff-only recruitment is free. An unsuccessful external recruitment search is not automatically refundable.</Feature>
                         </Stack>
                     </Paper>
 
@@ -325,13 +325,14 @@ export default function OwnerBillingPage({ onBack, totalPharmacies, pharmacyId }
                             <Typography component="h2" sx={titleSx}>Owner subscription</Typography>
                             <Pill tone="violet" label="Recommended" />
                         </Stack>
-                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>For active pharmacies. Review the current subscriber fee before each booking payment.</Typography>
+                        <Typography color="text.secondary" sx={{ mt: 0.75 }}>{LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT}</Typography>
                         <Typography sx={{ ...priceSx, mt: 2.5 }}>$30 <Box component="span" sx={{ fontSize: 16, color: 'var(--ct-text-secondary)', fontFamily: 'var(--ct-font-body)' }}>/ month</Box></Typography>
                         <Typography sx={{ mt: 2.5, mb: 1.25, fontWeight: 600, color: 'var(--ct-text-primary)' }}>Includes</Typography>
                         <Stack component="ul" spacing={1.25} sx={{ p: 0, m: 0, flex: 1 }}>
                             <Feature>Connect up to <strong>5 internal staff</strong> per pharmacy</Feature>
                             <Feature><strong>$5</strong> a month per extra staff member</Feature>
-                            <Feature><strong>Subscriber booking fees</strong>: the booking review shows the exact total for your selected offers and dates.</Feature>
+                            <Feature>{LOCUM_BOOKING_HISTORY_TEXT}</Feature>
+                            <Feature><strong>AUD40 upfront</strong> per advertised permanent vacancy, with 30 days of advertising and no later successful-hire platform fee.</Feature>
                         </Stack>
                         <Button variant="contained" size="large" fullWidth onClick={() => setView('subscribe')} sx={{ mt: 3, minHeight: 48 }}>
                             Subscribe and save

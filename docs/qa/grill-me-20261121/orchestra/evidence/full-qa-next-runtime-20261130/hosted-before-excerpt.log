@@ -1,0 +1,44 @@
+2026-11-30T14:47:47.8514990Z   ...
+2026-11-30T14:47:47.8515207Z # node:internal/modules/cjs/loader:1430
+2026-11-30T14:47:47.8515508Z #   const err = new Error(message);
+2026-11-30T14:47:47.8515760Z #               ^
+2026-11-30T14:47:47.8516068Z # Error: Cannot find module 'next/experimental/testing/server'
+2026-11-30T14:47:47.8537825Z # Require stack:
+2026-11-30T14:47:47.8538130Z # - /work/frontend_web/landing_next/package.json
+2026-11-30T14:47:47.8538577Z #     at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+2026-11-30T14:47:47.8539089Z #     at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+2026-11-30T14:47:47.8539572Z #     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+2026-11-30T14:47:47.8540037Z #     at Function._load (node:internal/modules/cjs/loader:1216:25)
+2026-11-30T14:47:47.8540470Z #     at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+2026-11-30T14:47:47.8540897Z #     at Module.require (node:internal/modules/cjs/loader:1527:12)
+2026-11-30T14:47:47.8541306Z #     at require (node:internal/modules/helpers:147:16)
+2026-11-30T14:47:47.8541756Z #     at file:///work/frontend_web/src/features/cancellations/routes.test.mjs:13:48
+2026-11-30T14:47:47.8542244Z #     at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+2026-11-30T14:47:47.8542759Z #     at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26) {
+2026-11-30T14:47:47.8543196Z #   code: 'MODULE_NOT_FOUND',
+2026-11-30T14:47:47.8543576Z #   requireStack: [ '/work/frontend_web/landing_next/package.json' ]
+2026-11-30T14:47:47.8543918Z # }
+2026-11-30T14:47:47.8544127Z # Node.js v22.23.5
+2026-11-30T14:47:47.8544628Z # Subtest: src/features/cancellations/routes.test.mjs
+2026-11-30T14:47:47.8545032Z not ok 20 - src/features/cancellations/routes.test.mjs
+2026-11-30T14:47:47.8545351Z   ---
+2026-11-30T14:47:47.8545556Z   duration_ms: 408.269252
+2026-11-30T14:47:47.8545824Z   type: 'test'
+2026-11-30T14:47:47.8546386Z   location: '/work/frontend_web/src/features/cancellations/routes.test.mjs:1:1'
+2026-11-30T14:47:47.8546810Z   failureType: 'testCodeFailure'
+2026-11-30T14:47:47.8547081Z   exitCode: 1
+2026-11-30T14:47:47.8547289Z   signal: ~
+2026-11-30T14:47:47.8547517Z   error: 'test failed'
+2026-11-30T14:47:47.8547767Z   code: 'ERR_TEST_FAILURE'
+2026-11-30T14:47:47.8548007Z   ...
+2026-11-30T14:47:47.8548437Z # Subtest: web: actual manager controls send selected canonical modes and a UUID after a current authorized read
+2026-11-30T14:47:47.8549133Z ok 237 - web: actual manager controls send selected canonical modes and a UUID after a current authorized read
+2026-11-30T14:47:47.8549610Z   ---
+2026-11-30T14:47:47.8549821Z   duration_ms: 299.069016
+2026-11-30T14:47:47.8550067Z   type: 'test'
+2026-11-30T14:47:47.8550273Z   ...
+2026-11-30T14:48:01.1107305Z # tests 594
+2026-11-30T14:48:01.1107645Z # pass 593
+2026-11-30T14:48:01.1107785Z # fail 1
+2026-11-30T14:48:01.1108083Z # skipped 0
+2026-11-30T14:48:01.1108378Z # duration_ms 26011.516362

@@ -1,6 +1,7 @@
 """Eligibility and UTC scheduling for confirmed outside-worker occurrences."""
 from datetime import datetime, timedelta, timezone as dt_timezone
 import logging
+import re
 
 from django.db import transaction
 from django.db.models import Q
@@ -14,11 +15,12 @@ from shifts.events import local_path
 from shifts.models import ShiftOffer, ShiftSlotAssignment
 
 logger = logging.getLogger(__name__)
+KINDS = ('booking_reminder_24h', 'booking_reminder_2h')
 OUTSIDE_KINDS = (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
 
 
-def reminder_due(assignment, now):
-    """Return one due window, or None; never use current membership to infer scope."""
+def _reminder_schedule(assignment):
+    """Read the confirmed start and reminder version from the booked occurrence."""
     offer = assignment.source_offer
     if (assignment.cover_released_at or assignment.shift.is_roster_container
             or assignment.engagement_kind not in OUTSIDE_KINDS
@@ -78,9 +80,6 @@ def reminder_due(assignment, now):
         return None
     zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
     start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
-    now = now.astimezone(dt_timezone.utc)
-    if start <= now:
-        return None
     schedule = snapshot.get('reminder_schedule', {})
     if not isinstance(schedule, dict):
         return None
@@ -97,6 +96,14 @@ def reminder_due(assignment, now):
         confirmed_at = assignment.assigned_at
     if not confirmed_at or timezone.is_naive(confirmed_at):
         return None
+    return version, start, confirmed_at
+
+
+def _due_reminder(schedule, now):
+    version, start, confirmed_at = schedule
+    now = now.astimezone(dt_timezone.utc)
+    if start <= now:
+        return None
     # When a late confirmation misses its due time, do not send it immediately.
     due_24h = start - timedelta(hours=24)
     due_2h = start - timedelta(hours=2)
@@ -105,6 +112,34 @@ def reminder_due(assignment, now):
     if due_24h <= now < due_2h and confirmed_at <= due_24h:
         return version, '24h'
     return None
+
+
+def reminder_due(assignment, now):
+    """Return one due window, or None; never use current membership to infer scope."""
+    schedule = _reminder_schedule(assignment)
+    return _due_reminder(schedule, now) if schedule else None
+
+
+def authorize_booking_reminder(event, *, dispatch=False):
+    """Recheck the booking receipt. Only delivery requires the window to be active."""
+    match = re.match(r'reminder:([1-9][0-9]{0,18}):', event.event_key)
+    if not match or event.kind not in KINDS:
+        return False
+    assignment = ShiftSlotAssignment.objects.select_related(
+        'shift__pharmacy', 'slot', 'source_offer', 'user',
+    ).filter(pk=match[1], user_id=event.user_id, user__is_active=True, user__deleted_at__isnull=True).first()
+    if not assignment:
+        return False
+    schedule = _reminder_schedule(assignment)
+    if not schedule:
+        return False
+    version, _, _ = schedule
+    window = event.kind.removeprefix('booking_reminder_')
+    return (
+        event.event_key == f'reminder:{assignment.pk}:{version}:{window}'
+        and event.action_url == local_path(worker_offer_url(assignment.user, assignment.shift, assignment.source_offer))
+        and (not dispatch or _due_reminder(schedule, timezone.now()) == (version, window))
+    )
 
 
 def emit_due_booking_reminders():

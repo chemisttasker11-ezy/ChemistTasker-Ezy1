@@ -3,6 +3,7 @@ import type { JsonValue } from './publicContent';
 import type { MemberRemovalAssignment } from './workforce';
 
 export interface AttendanceWorkerStatus {
+  assignment_id?: number | null;
   has_active_session: boolean;
   session_id: number | null;
   pharmacy_id: number | null;
@@ -298,4 +299,80 @@ export interface KioskReviewDecisionResponse {
   decision: string;
   review_id: number;
   attendance_event_id: number | null;
+}
+
+
+/** Optional foreground GPS attendance shares the canonical attendance ledger. */
+export interface LocationAttendancePolicy {
+  radius_m: number;
+  max_accuracy_m: number;
+  max_age_seconds: number;
+  challenge_max_age_seconds: number;
+}
+
+export interface LocationAttendanceAssignment {
+  assignment_id: number;
+  shift_id: number;
+  slot_id: number;
+  work_date: string;
+  pharmacy_id: number;
+  pharmacy_name: string;
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  available: boolean;
+  code: string | null;
+  detail: string;
+}
+
+export interface LocationAttendanceHistory {
+  timezone: string;
+  session_id: number;
+  assignment_id: number | null;
+  pharmacy_id: number;
+  pharmacy_name: string;
+  started_at: string;
+  ended_at: string | null;
+  timeline: AttendanceTimelineEvent[];
+}
+
+export interface LocationAttendanceStatus {
+  enabled: boolean;
+  code: string | null;
+  detail: string;
+  policy: LocationAttendancePolicy | null;
+  assignments: LocationAttendanceAssignment[];
+  active_session: AttendanceWorkerStatus | null;
+  history: LocationAttendanceHistory[];
+}
+
+export interface LocationAttendanceChallengePayload {
+  assignment_id: number;
+  action: 'CLOCK_IN' | 'CLOCK_OUT';
+  observed_session_id?: number;
+}
+
+export interface LocationAttendanceChallenge {
+  challenge: string;
+  assignment_id: number;
+  action: 'CLOCK_IN' | 'CLOCK_OUT';
+  observed_session_id: number | null;
+  expires_at: string;
+}
+
+export interface LocationAttendanceClockPayload extends LocationAttendanceChallengePayload {
+  request_id: string;
+  challenge: string;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  observed_at: string;
+  mocked?: boolean;
+  confirm_opposite?: boolean;
+  note?: string;
+}
+
+export interface LocationAttendanceClockResult extends AttendanceClockResult {
+  event_id: number;
+  replayed: boolean;
 }

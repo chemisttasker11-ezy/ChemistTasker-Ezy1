@@ -16,7 +16,7 @@ from notifications.models import AlertEvent
 from onboarding.admin import AhpraCheckAdmin
 from onboarding.models import AhpraCheck, OtherStaffOnboarding, OwnerOnboarding
 from onboarding.serializers import OtherStaffOnboardingV2Serializer, PharmacistOnboardingV2Serializer
-from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, check_fixture, profile_fixture, result
+from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, admin_review_request, check_fixture, profile_fixture, result
 from onboarding.verification.desktop import apply_ahpra_result, enqueue_check
 from onboarding.verification.state import ahpra_state
 from shifts.candidates import work_profile
@@ -54,6 +54,8 @@ class AhpraAccessTests(TestCase):
                              }, **kwargs)
 
     def open_public_shift(self, pharmacy, owner):
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(pharmacy, owner)
         shift, _, assignment = make_assignment(pharmacy, owner, self.user, timezone.localdate() + timedelta(days=2))
         assignment.delete()
         shift.role_needed = 'PHARMACIST'
@@ -94,7 +96,7 @@ class AhpraAccessTests(TestCase):
                 self.assertFalse(ahpra_frozen(self.user))
                 # Later verification refreshes and manual approval cannot reinstate the badge.
                 admin = AhpraCheckAdmin(AhpraCheck, AdminSite())
-                admin.mark_verified(SimpleNamespace(user=self.user), AhpraCheck.objects.filter(pk=check.pk))
+                admin.mark_verified(admin_review_request(), AhpraCheck.objects.filter(pk=check.pk))
                 self.profile.refresh_from_db()
                 self.assertFalse(self.profile.ahpra_verified)
                 self.assertFalse(refresh_verified(self.profile))
@@ -725,7 +727,7 @@ class AhpraAccessTests(TestCase):
         self.profile.verified = self.profile.ahpra_verified = True
         self.profile.save(update_fields=['verified', 'ahpra_verified'])
         admin = AhpraCheckAdmin(AhpraCheck, AdminSite())
-        request = SimpleNamespace(user=self.user)
+        request = admin_review_request()
         with patch('onboarding.verification.state.announce_suspension') as announce:
             with self.captureOnCommitCallbacks(execute=True):
                 admin.mark_rejected(request, AhpraCheck.objects.filter(pk=check.pk))
@@ -743,7 +745,7 @@ class AhpraAccessTests(TestCase):
     def test_admin_verification_cannot_override_adverse_register_status(self):
         check = self.finish(outcome='rejected', status='Suspended')
         admin = AhpraCheckAdmin(AhpraCheck, AdminSite())
-        admin.mark_verified(SimpleNamespace(user=self.user), AhpraCheck.objects.filter(pk=check.pk))
+        admin.mark_verified(admin_review_request(), AhpraCheck.objects.filter(pk=check.pk))
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.verified)
         self.assertFalse(self.profile.ahpra_verified)

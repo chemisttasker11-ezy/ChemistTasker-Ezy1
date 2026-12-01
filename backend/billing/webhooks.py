@@ -31,18 +31,27 @@ def _process_stripe_event(event):
         if session.mode == 'subscription':
             handle_subscription_checkout(session, metadata, subscription_kind)
         elif session.mode == 'payment' and session.payment_status == 'paid':
+            if metadata.get('type') == 'posting_purchase':
+                from .posting_purchase_events import handle_posting_payment
+                return handle_posting_payment(session)
             return handle_payment_checkout(session, metadata, completed_at=event.get('created'))
     elif event.type == 'customer.subscription.updated':
         handle_subscription_updated(event)
     elif event.type == 'invoice.paid':
-        if not handle_platform_invoice_paid(event):
+        from .posting_purchase_events import handle_posting_invoice_paid
+        if not handle_posting_invoice_paid(event) and not handle_platform_invoice_paid(event):
             handle_invoice_paid(event)
     elif event.type in ('invoice.payment_failed', 'invoice.payment_action_required'):
         handle_invoice_payment_failed(event)
     elif event.type == 'charge.refunded':
-        handle_charge_refunded(event)
+        from .posting_purchase_events import handle_posting_refund
+        if not handle_posting_refund(event):
+            handle_charge_refunded(event)
     elif event.type == 'customer.subscription.deleted':
         handle_subscription_deleted(event)
+    elif event.type in ('refund.created', 'refund.updated', 'refund.failed'):
+        from .recruitment_refunds import reconcile_publication_refund
+        reconcile_publication_refund(event.data.object)
 
 
 

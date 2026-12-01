@@ -83,10 +83,12 @@ def status_payload(record):
         return None
     now = timezone.now()
     current_ahpra = record.has_current_registration
+    from organizations.proprietor_publication import publication_status
     return {
         'id': record.pk,
         **{field: getattr(record, field) for field in IDENTITY_FIELDS},
         'verified': record.is_verified,
+        'public_pharmacist_advertising': publication_status(record),
         'confirmed_at': record.confirmed_at,
         'ahpra_status': 'verified' if current_ahpra else ('needs_review' if record.ahpra_verification_note else 'pending'),
         'ahpra_note': record.ahpra_verification_note,

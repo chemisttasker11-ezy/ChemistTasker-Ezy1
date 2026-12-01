@@ -648,6 +648,7 @@ export type EscalationLevelKey =
     | "FULL_PART_TIME"
     | "LOCUM_CASUAL"
     | "OWNER_CHAIN"
+    | "REGION"
     | "ORG_CHAIN"
     | "PLATFORM"
     | (string & {});
@@ -846,6 +847,7 @@ export interface ShiftRatingSummaryApi {
     count: number;
     would_work_again_yes?: number;
     would_work_again_no?: number;
+    reliability?: { qualifying_incidents: number; warning_active: boolean; completed_bookings: number };
 }
 
 export interface ShiftRatingCommentApi {
@@ -866,6 +868,15 @@ export interface ShiftPostingStateApi {
 export interface ShiftApi {
     /** Readonly lifecycle projection; mutations use the versioned posting-state operation. */
     posting_state?: ShiftPostingStateApi;
+    /** Readonly paid-advertisement terms; successful hires consume vacancies once. */
+    recruitment_entitlement?: {
+        vacancy_count: number;
+        filled_vacancies: number;
+        published_at: string | null;
+        advertising_expires_at: string | null;
+        advertisement_expired: boolean;
+    } | null;
+    management_context?: { pharmacy_id: number; persona: 'owner' | 'organization' | 'admin' } | null;
     can_apply?: boolean | null;
     published_rates_visible?: boolean;
     dedicated_user?: number | null;
@@ -885,6 +896,8 @@ export interface ShiftApi {
     allowed_escalation_levels?: EscalationLevelKey[];
     escalate_to_locum_casual?: string | null;
     escalate_to_owner_chain?: string | null;
+    escalation_region?: string;
+    escalate_to_region?: string | null;
     escalate_to_org_chain?: string | null;
     escalate_to_platform?: string | null;
     slots?: ShiftSlotApi[];
@@ -1000,6 +1013,8 @@ export interface ShiftEngagementOccurrenceApi {
     date: string;
     start_time: string;
     end_time: string;
+    /** Frozen unpaid minutes; absent on historical terms that predate capture. */
+    unpaid_break_minutes?: number;
     agreed_rate?: string | null;
     posted_rate?: string | null;
     award_floor_rate?: string | null;
@@ -1047,6 +1062,17 @@ export interface ShiftEngagementTermsApi {
     award_payroll_review_required?: boolean;
     award_payroll_review_reasons?: string[];
     casual_agreement?: Record<string, unknown> | null;
+    /** Advertised permanent pay, frozen with explicit recruitment acceptance. */
+    recruitment_terms?: {
+        version: number;
+        currency: 'AUD';
+        min_hourly_rate?: string | null;
+        max_hourly_rate?: string | null;
+        min_annual_salary?: string | null;
+        max_annual_salary?: string | null;
+        super_percent?: string | null;
+        later_hire_fee_cents: number;
+    } | null;
     super?: {
         fund_name?: string | null;
         usi?: string | null;
@@ -1076,7 +1102,7 @@ export interface ShiftOfferAcceptancePayload {
     termsVersion?: string;
 }
 
-export type BookingConfirmationMethod = 'trial' | 'own_staff' | 'pre_live' | 'suspension_repost';
+export type BookingConfirmationMethod = 'trial' | 'own_staff' | 'pre_live' | 'suspension_repost' | 'covered_days' | 'posting_purchase' | 'internal_recruitment';
 export type BookingOccurrenceSelection = Record<number, string[]>;
 
 export interface ReducedDateProposalApi {

@@ -10,8 +10,8 @@ export function ProprietorFields({ value, onChange, disabled = false }: {
   value: PharmacyProprietorInput; onChange: (value: PharmacyProprietorInput) => void; disabled?: boolean;
 }) {
   return <View style={{ gap: 12, marginTop: 20 }}>
-    <Text variant="titleMedium">Proprietor pharmacist (optional)</Text>
-    <Text>You can nominate the proprietor pharmacist. We check AHPRA registration and send a separate confirmation SMS when someone else is setting up the pharmacy.</Text>
+    <Text variant="titleMedium">Proprietor pharmacist</Text>
+    <Text>You can finish pharmacy setup without a nomination. Before public pharmacist advertising, the current proprietor must have mobile confirmation and current AHPRA verification. We send a separate confirmation SMS when someone else nominates them.</Text>
     <Checkbox.Item label="I am the proprietor pharmacist" status={value.self_nominated ? 'checked' : 'unchecked'} disabled={disabled}
       onPress={() => onChange({ ...value, self_nominated: !value.self_nominated })} />
     {value.self_nominated ? <Text>Your name, pharmacist registration and verified mobile come from your own account. Selecting this confirms that you are the proprietor.</Text> : <>
@@ -107,6 +107,9 @@ function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string |
       {current.allowed && record ? <>
         <Text>{record.first_name} {record.last_name} · {record.ahpra_number}</Text>
         <Text accessibilityLiveRegion="polite">{record.verified ? 'Proprietor confirmation and AHPRA check complete.' : 'Proprietor checks are incomplete.'}</Text>
+        {record.public_pharmacist_advertising && <Text accessibilityLiveRegion="polite">
+          {record.public_pharmacist_advertising.state.replaceAll('_', ' ')}: {record.public_pharmacist_advertising.detail}
+        </Text>}
         <Text>AHPRA: {record.ahpra_status.replace('_', ' ')}. {record.ahpra_note}</Text>
         <Text>Proprietor consent: {record.confirmed_at ? 'Confirmed' : 'Awaiting SMS confirmation'}.</Text>
         {!record.confirmed_at && <>
@@ -119,7 +122,7 @@ function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string |
           <Button disabled={busy} onPress={() => void run('send_sms')}>Send confirmation SMS</Button>
         </>}
         {!record.verified && <Button disabled={busy} onPress={() => void run('recheck_ahpra')}>Recheck AHPRA</Button>}
-      </> : !current.error && <Text>Edit the pharmacy details to name its proprietor pharmacist.</Text>}
+      </> : !current.error && <Text>Edit the pharmacy details to name its proprietor pharmacist before public pharmacist advertising. Setup, internal staffing and private drafts remain available.</Text>}
       {current.allowed && <Button disabled={busy} onPress={() => void refresh()}>Refresh status</Button>}
       {busy && <Text accessibilityLiveRegion="polite">Checking…</Text>}
     </>}

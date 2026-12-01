@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from .models import StripeWebhookEvent
-from .models import ShiftPayment
+from .models import FulfillmentCheckout, ShiftPayment
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from client_profile.models import Pharmacy, Shift
@@ -145,6 +145,7 @@ class ShiftFulfillmentCheckoutTests(TestCase):
         self.shift = Shift.objects.create(
             pharmacy=self.pharmacy, created_by=self.owner, role_needed='PHARMACIST',
             employment_type='LOCUM', payment_status='PENDING',
+            rate_type='FIXED', fixed_rate=Decimal('70.00'),
         )
         self.slot = ShiftSlot.objects.create(
             shift=self.shift, date=timezone.localdate(), start_time=time(9), end_time=time(17),
@@ -196,8 +197,11 @@ class ShiftFulfillmentCheckoutTests(TestCase):
         self.assertEqual(response.data['url'], self.checkout.return_value.url)
         self.checkout.assert_called_once()
         self.assertEqual(self.checkout.call_args.kwargs['line_items'], [
-            {'price': 'price_1T52jFBQXaySV5ukezd5JmzS', 'quantity': 1, 'tax_rates': ['txr_invoicecontract']},
+            {'price_data': {'currency': 'aud', 'unit_amount': 3000,
+                            'product_data': {'name': 'Locum shift booking'}, 'tax_behavior': 'inclusive'},
+             'quantity': 1, 'tax_rates': ['txr_invoicecontract']},
         ])
+        self.assertEqual(FulfillmentCheckout.objects.get().expected_amount_cents, 3000)
 
     def test_repeated_checkout_uses_same_idempotency_key(self):
         selection = {'offer_ids': [self.offer.pk]}
@@ -234,7 +238,13 @@ class ShiftFulfillmentCheckoutTests(TestCase):
         response = self.client.post(self.url, {'offer_ids': [self.offer.pk]}, format='json')
         self.assertEqual(response.status_code, 409, response.data)
         self.checkout.assert_called_once()
-        self.assertEqual(self.checkout.call_args.kwargs['line_items'][0]['quantity'], 2)
+        lines = self.checkout.call_args.kwargs['line_items']
+        self.assertEqual(len(lines), 1)  # Two offers for one worker on one day cost one first-day fee.
+        self.assertEqual((lines[0]['quantity'], lines[0]['price_data']['unit_amount'],
+                          lines[0]['price_data']['currency']), (1, 3000, 'aud'))
+        attempt = FulfillmentCheckout.objects.get()
+        self.assertEqual(attempt.offer_ids, sorted([self.offer.pk, other_offer.pk]))
+        self.assertEqual(attempt.expected_amount_cents, 3000)
 
     def test_changed_platform_conflicts_and_next_day_reuses_collectible_session(self):
         from datetime import timedelta
@@ -433,8 +443,9 @@ class OrganizationBillingScopeTests(TestCase):
                 client = APIClient()
                 client.force_authenticate(user)
                 response = client.post(url, {}, format='json')
-                # No assignments means no penalty: authorised payers get 200 without reaching Stripe.
-                self.assertEqual(response.status_code, 200 if user in allowed else 403, response.data)
+                # M8 owner GM16-Q14/GM17-Q05: penalties use interparty invoices.
+                # Retain the existing payer-authority boundary on the old route.
+                self.assertEqual(response.status_code, 409 if user in allowed else 403, response.data)
 
     def test_http_shift_charge_rejects_communication_only_region_admin(self):
         from rest_framework.test import APIClient
@@ -510,6 +521,8 @@ class PenaltyMoneyContracts(TestCase):
         self.url = reverse("api_v1:billing:charge_penalty", args=[self.shift.pk])
 
     def penalty(self, rate):
+        from shifts.cancellation_policy import occurrence_financial_facts
+        from organizations.timezone import get_booking_timezone
         self.assignment.unit_rate = Decimal(rate)
         self.assignment.save(update_fields=["unit_rate"])
         with (
@@ -517,8 +530,12 @@ class PenaltyMoneyContracts(TestCase):
             patch("billing.stripe_support.stripe.checkout.Session.create", return_value=_StripeObject(url="https://checkout.example.test")) as checkout,
         ):
             response = client_for(self.owner).post(self.url, {}, format="json")
-        self.assertEqual(response.status_code, 200, response.data)
-        cents = checkout.call_args.kwargs["line_items"][0]["price_data"]["unit_amount"]
+        self.assertEqual(response.status_code, 409, response.data)
+        checkout.assert_not_called()
+        # Preserve the half-cent monetary regression at the authoritative 20%
+        # commencement band, now in the canonical M8 interparty calculation.
+        start = datetime.combine(self.slot.date, self.slot.start_time, get_booking_timezone(self.shift.pharmacy, {}))
+        cents = int(Decimal(occurrence_financial_facts(self.assignment, start)['fee_amount']) * 100)
         self.assertIsInstance(cents, int)
         return cents
 

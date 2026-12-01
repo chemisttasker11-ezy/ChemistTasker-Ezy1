@@ -70,10 +70,14 @@ const TimesheetsPage = React.lazy(() => import('./features/workforce/TimesheetsP
 const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'));
 const ShiftCompletionReviewsPage = React.lazy(() => import('./features/ratings/ShiftCompletionReviewsPage'));
 const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
+const BookingCancellationsPage = React.lazy(() => import('./features/cancellations/BookingCancellationsPage'));
+const ReplacementReferralPage = React.lazy(() => import('./features/cancellations/ReplacementReferralPage'));
+const CancellationInvoicePage = React.lazy(() => import('./features/cancellations/CancellationInvoicePage'));
 const TeamCoverPage = React.lazy(() => import('./features/workforce/TeamCoverPage'));
 const OfferRequirementsPage = React.lazy(() => import('./features/offers/OfferRequirements'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
 const ManagerLeavePage = React.lazy(() => import('./features/workforce/ManagerLeavePage'));
+const LeaveAdministrationPage = React.lazy(() => import('./features/workforce/LeaveAdministrationPage'));
 const WorkforceSettingsPage = React.lazy(() => import('./features/workforce/WorkforceSettingsPage'));
 
 
@@ -239,6 +243,10 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: 'dashboard/booking-cancellations', element: <BookingCancellationsPage /> },
+          { path: 'dashboard/booking-cancellations/:caseId', element: <BookingCancellationsPage /> },
+          { path: 'dashboard/booking-cancellation-referral', element: <ReplacementReferralPage /> },
+          { path: 'dashboard/booking-cancellation-invoice', element: <CancellationInvoicePage /> },
           { path: 'dashboard/rewards/pills', element: <PillsPage /> },
           {
             path: 'dashboard/alerts/settings',
@@ -255,6 +263,10 @@ const router = createBrowserRouter([
                 <TimesheetsPage />
               </ProtectedRoute>
             ),
+          },
+          {
+            path: 'dashboard/workforce/leave-balances',
+            element: <ProtectedRoute><LeaveAdministrationPage /></ProtectedRoute>,
           },
           {
             path: 'dashboard/workforce/leave',
@@ -618,12 +630,13 @@ const router = createBrowserRouter([
           { index: true, element: <OverviewPageStaff /> },
           { path: 'overview', element: <OverviewPageStaff /> },
           { path: 'onboarding', element: <ExplorerOnboardingV2Layout /> },
+          { path: 'memberships', element: <ManageMembershipsPage /> },
           {
             path: 'shifts',
             children: [
               { index: true, element: <PublicShiftsPage /> },
               { path: 'public', element: <PublicShiftsPage /> },
-              { path: 'community', element: <CommunityShiftsPage /> },
+              { path: 'community', element: <ExplorerShiftBoardRedirect /> },
               { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
               { path: ':id', element: <WorkerShiftDetailPage /> },

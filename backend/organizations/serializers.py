@@ -529,9 +529,12 @@ class PharmacyWithEditSerializer(PharmacySerializer):
     can_edit = serializers.SerializerMethodField()
     proprietor = serializers.SerializerMethodField()
     proprietor_details = serializers.JSONField(write_only=True, required=False)
+    public_pharmacist_advertising = serializers.SerializerMethodField()
+    regional_escalation = serializers.SerializerMethodField()
 
     class Meta(PharmacySerializer.Meta):
-        fields = PharmacySerializer.Meta.fields + ["can_edit", "proprietor", "proprietor_details"]
+        fields = PharmacySerializer.Meta.fields + ["can_edit", "proprietor", "proprietor_details",
+                                                  "public_pharmacist_advertising", "regional_escalation"]
 
     def validate_proprietor_details(self, value):
         import json
@@ -547,8 +550,8 @@ class PharmacyWithEditSerializer(PharmacySerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
-        # GM-03-Q07 / decision 18 still leaves mandatory nomination open.
-        # Optional nominations are complete evidence flows, never a new creation gate.
+        # Nomination is optional during setup; public pharmacist advertising
+        # consumes the current verification in the publication service.
         if 'proprietor_details' in attrs:
             email = attrs.get('email', getattr(self.instance, 'email', None))
             phone = attrs.get('marketplace_business_phone', getattr(self.instance, 'marketplace_business_phone', ''))
@@ -562,6 +565,28 @@ class PharmacyWithEditSerializer(PharmacySerializer):
         if not self.get_can_edit(obj):
             return None
         return status_payload(PharmacyProprietor.objects.filter(pharmacy=obj).first())
+
+    def get_public_pharmacist_advertising(self, obj):
+        from organizations.models import PharmacyProprietor
+        from organizations.proprietor_publication import publication_status
+        if not self._can_view_management_policy(obj):
+            return None
+        return publication_status(PharmacyProprietor.objects.filter(pharmacy=obj).first())
+
+    def get_regional_escalation(self, obj):
+        from organizations.regional_escalation import pharmacy_region_policy
+        if not self._can_view_management_policy(obj):
+            return None
+        return pharmacy_region_policy(obj)
+
+    def _can_view_management_policy(self, obj):
+        request = self.context.get('request')
+        if request is None:
+            return False
+        # Owners and organization-wide admins already have current edit authority.
+        # Reuse its request-scoped organization lookup; scoped roster managers
+        # still pass through the canonical, broader management permission check.
+        return self.get_can_edit(obj) or user_can_manage_pharmacy(request.user, obj)
 
     def create(self, validated_data):
         from organizations.proprietors import save_nomination

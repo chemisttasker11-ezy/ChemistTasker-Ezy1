@@ -22,6 +22,8 @@ def shifts_managed_by(queryset, user):
 
 def community_membership_q(user):
     """Member audiences accumulate as shifts widen, independently of notification settings."""
+    if getattr(user, 'role', None) == 'EXPLORER':
+        return Q(pk__in=[])  # GM-24-Q22, including historical Explorer membership rows.
     memberships = Membership.objects.filter(user=user, is_active=True, status=Membership.Status.ACCEPTED)
     staff = memberships.filter(employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES)
     favourites = memberships.filter(employment_type__in=FAVORITE_STAFF_EMPLOYMENT_TYPES)
@@ -31,16 +33,18 @@ def community_membership_q(user):
     has_owner_chain = Q(Exists(Chain.objects.filter(
         owner_id=OuterRef('pharmacy__owner_id'), pharmacies=OuterRef('pharmacy_id'), is_active=True,
     )))
+    from organizations.regional_escalation import regional_member_q
     return (
         (Q(pharmacy_id__in=staff.values('pharmacy_id')) & (
             Q(visibility__in=COMMUNITY_LEVELS) | named_public
         ))
         | (Q(pharmacy_id__in=favourites.values('pharmacy_id')) & (
-            Q(visibility__in=['LOCUM_CASUAL', 'OWNER_CHAIN', 'ORG_CHAIN']) | named_public
+            Q(visibility__in=['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN']) | named_public
         ))
         | (Q(pharmacy__owner_id__in=staff.values('pharmacy__owner_id')) & (
-            Q(visibility='OWNER_CHAIN') | (organisation_or_public & has_owner_chain)
+            Q(visibility='OWNER_CHAIN') | ((Q(visibility='REGION') | organisation_or_public) & has_owner_chain)
         ))
+        | (Q(visibility='REGION') & regional_member_q(staff.values('pharmacy_id')))
         | (Q(pharmacy__organization_id__in=staff.values('pharmacy__organization_id')) & organisation_or_public)
     )
 

@@ -1,4 +1,13 @@
 from celery import shared_task
+from .leave_accrual_jobs import run_standalone_accrual_batch
+
+
+@shared_task(ignore_result=True)
+def post_due_standalone_leave_accruals(after_account_id=0):
+    result = run_standalone_accrual_batch(after_account_id=after_account_id)
+    if result['next_cursor'] is not None:
+        post_due_standalone_leave_accruals.delay(result['next_cursor'])
+    return result
 
 
 @shared_task(ignore_result=True, queue='notifications')

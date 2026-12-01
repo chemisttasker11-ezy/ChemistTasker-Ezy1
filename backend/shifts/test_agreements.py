@@ -23,6 +23,8 @@ from shifts.models import BookingAgreement, BookingAgreementDelivery, Shift, Shi
 class AgreementFixture:
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Agreed Pharmacy')
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.street_address = '10 Agreed Street'
         self.pharmacy.timezone = 'Australia/Brisbane'
         self.pharmacy.save(update_fields=['street_address', 'timezone'])

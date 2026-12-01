@@ -21,3 +21,8 @@ test('owner and organization retain native membership destinations',()=>{
  assert.equal(route({userRole:'OWNER',payload:{pharmacy_id:7}}),'/owner/pharmacies/7');
  assert.equal(route({userRole:'ORG_ADMIN',payload:{pharmacy_id:7}}),'/organization/pharmacies/7');
 });
+
+test('Explorer invitation opens its own consent page, upgraded role uses its current workspace',()=>{
+ assert.equal(route({userRole:'EXPLORER',actionUrl:'/dashboard/explorer/memberships',payload:{membership_id:7}}),'/explorer/memberships');
+ assert.equal(route({userRole:'OTHER_STAFF',actionUrl:'/dashboard/explorer/memberships',payload:{membership_id:7}}),'/otherstaff/memberships');
+});

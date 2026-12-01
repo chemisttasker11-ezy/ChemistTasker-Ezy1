@@ -1,0 +1,35 @@
+appId: com.chemisttasker.app
+---
+# Run only after the original invoice share proof and saved-data verifier.
+# Close both existing native layers through their real UI before the GPS link.
+- assertVisible: "Copy|Save to Files|Quick Share|Bluetooth|Nearby Share"
+- takeScreenshot: native-invoice-return-android-verified-chooser
+- back
+- extendedWaitUntil:
+    notVisible: "Copy|Save to Files|Quick Share|Bluetooth|Nearby Share"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Back to invoices"
+    direction: UP
+    timeout: 30000
+    centerElement: true
+- assertVisible: "INV-000001"
+- assertVisible: "Revision 2.*"
+- tapOn: "Back to invoices"
+- extendedWaitUntil:
+    notVisible: "Back to invoices"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Invoices & finances"
+    timeout: 30000
+- assertNotVisible: "Revision history"
+- scrollUntilVisible:
+    element:
+      text: "View invoice"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertVisible: "INV-000001"
+- assertVisible: "View invoice"
+- takeScreenshot: native-invoice-return-android-list

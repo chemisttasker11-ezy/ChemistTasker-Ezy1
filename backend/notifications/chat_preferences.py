@@ -1,11 +1,13 @@
 """Server-authoritative chat notification silence; never mutates room history."""
 from datetime import timedelta
+from django.db import transaction
 
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from notifications.models import ChatNotificationMute
+from notifications.recipient_lock import require_notification_recipient
 
 
 MUTE_DURATIONS = {
@@ -38,9 +40,11 @@ def chat_mute_state(user_id, conversation_id=None):
     }
 
 
+@transaction.atomic
 def set_chat_mute(user_id, conversation_id, duration):
     if not isinstance(duration, str) or duration not in (*MUTE_DURATIONS, 'off'):
         raise ValidationError({'duration': 'Select an available mute duration or turn muting off.'})
+    require_notification_recipient(user_id)
     if duration == 'off':
         ChatNotificationMute.objects.filter(
             user_id=user_id, conversation_id=conversation_id,

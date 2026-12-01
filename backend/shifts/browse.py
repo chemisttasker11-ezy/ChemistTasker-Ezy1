@@ -34,6 +34,8 @@ from shifts.access import (
     _user_can_perform_shift_role,
 )
 from django.db import transaction
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 import uuid
 from shifts.base import BaseShiftViewSet
 from shifts.escalation import COMMUNITY_LEVELS, PUBLIC_LEVEL
@@ -514,6 +516,7 @@ class PublicJobBoardView(generics.ListAPIView):
         """
         qs = Shift.objects.filter(
             visibility='PLATFORM',
+            is_roster_container=False,
             dedicated_user__isnull=True,
             public_hidden_at__isnull=True,
             withdrawn_at__isnull=True,
@@ -632,10 +635,10 @@ class PublicJobBoardView(generics.ListAPIView):
         return qs.distinct().order_by('-created_at', '-pk')
 
 
+@method_decorator(never_cache, name='dispatch')
 class SharedShiftDetailView(APIView):
     """
-    Provides a read-only, public view for a single shared shift,
-    fetched by a secure share token.
+    Read a shared opportunity only within its current public/member audience.
     """
     permission_classes = [permissions.AllowAny]
 
@@ -662,6 +665,18 @@ class SharedShiftDetailView(APIView):
         else:
             return Response({"error": "A share token is required."}, status=status.HTTP_400_BAD_REQUEST)
 
+        from shifts.shared_access import shared_shift_for_user
+        authorized_shift = shared_shift_for_user(shift, request.user)
+        if authorized_shift is None:
+            if (not request.user.is_authenticated and (shift.visibility in COMMUNITY_LEVELS or shift.dedicated_user_id)
+                    and not shift.is_roster_container and not shift.public_hidden_at):
+                return Response({
+                    'detail': 'Sign in to check whether this shift is available to your account.',
+                    'code': 'shared_shift_login_required',
+                }, status=status.HTTP_403_FORBIDDEN)
+            raise NotFound('This share link is unavailable to your account.')
+        shift = authorized_shift  # Serialize the same publication snapshot that passed audience checks.
+
         tz = get_pharmacy_timezone(shift.pharmacy)
         try:
             now_local = timezone.now().astimezone(tz)
@@ -677,7 +692,8 @@ class SharedShiftDetailView(APIView):
         has_open_slots = shift.slot_count > 0 and shift.assigned_count < shift.slot_count
         is_closed = not (is_slotless_ftpt or (has_future_slots and has_open_slots))
 
-        data = SharedShiftSerializer(shift).data
+        data = SharedShiftSerializer(shift, context={'request': request}).data
+        data['is_public_share'] = shift.visibility == PUBLIC_LEVEL and shift.dedicated_user_id is None
         if is_closed:
             data['is_closed'] = True
             data['closed_reason'] = "This shift doesn't accept candidates anymore."

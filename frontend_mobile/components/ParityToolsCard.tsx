@@ -55,6 +55,7 @@ export function usePlatformTools(): PlatformTool[] {
     // Preserve the existing non-management tools for organization personas, but
     // never expose staff/roster controls solely because the user has an org role.
     delegated.push(...(isOrganizationRole ? managerTools.slice(3) : workerTools));
+    delegated.push({ title: 'Leave balances', subtitle: 'My entitlement and authorized leave administration', icon: 'calendar-check-outline', route: '/workforce/leave-balances' });
     return delegated.filter((tool, index, rows) => rows.findIndex((candidate) => candidate.route === tool.route) === index);
   }, [hasCapability, role, selectedPharmacyId]);
 }

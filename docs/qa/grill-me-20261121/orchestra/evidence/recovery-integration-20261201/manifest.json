@@ -1,0 +1,41 @@
+{
+  "source": "ac0080092350468985a0fe861729a294fb5de14d",
+  "note": "Source is resolved below from the recorded Git commit; no credentials or provider requests were used. PostgreSQL logs use synthetic data.",
+  "checks": [
+    {
+      "file": "recruitment-integrated-pg.log",
+      "sha256": "405ea003d586a6f76481d08c0f2ed5da3fc366b63a9866b1dab80b5780647541"
+    },
+    {
+      "file": "recruitment-integrated-pg-after.log",
+      "sha256": "a8a06212b755d684efbc9b3299f59bfde28bb9d7699483d31a93a385d913c997"
+    },
+    {
+      "file": "recruitment-client-regression.log",
+      "sha256": "525b12f5a2b95e4dce0bdca888f22af55ba56a94206a00586801284578e4635c"
+    }
+  ],
+  "postgres_before": {
+    "tests": 146,
+    "failures": 15,
+    "errors": 5,
+    "reason": "Nineteen old public-offer fixture failures/errors lacked the now-required verified proprietor; one command named a nonexistent module."
+  },
+  "postgres_after": {
+    "tests": 148,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 165.925,
+    "settings": "core.postgres_test_settings",
+    "database": "test_ct_recovered",
+    "postgres": "16.14",
+    "fsync": "on"
+  },
+  "web_and_expo_controls": {
+    "tests": 55,
+    "passed": 55,
+    "skipped": 0,
+    "source": "b6ca58d4 plus the four-file internal slotless route correction; frontend code unchanged"
+  }
+}

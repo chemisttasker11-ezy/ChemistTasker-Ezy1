@@ -1,0 +1,54 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_pg_regression ; fsync: on
+[INFO 2026-12-01 01:38:27 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_ct_pg_regression')...
+245 objects imported automatically (use -v 2 for details).
+
+Found 2 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, organizations, rest_framework, rest_framework_simplejwt, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, onboarding, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, shifts, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-12-01 01:38:29 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:38:30 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:38:30 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:38:30 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:38:30 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:38:30 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_pharmacy_claim_rejection_waits_until_the_authorized_financial_action_commits (worker_finance.test_cancellation_access.CancellationAuthorityMutationTests.test_pharmacy_claim_rejection_waits_until_the_authorized_financial_action_commits) ... FAIL
+test_pharmacy_claim_transfer_waits_until_the_authorized_financial_action_commits (worker_finance.test_cancellation_access.CancellationAuthorityMutationTests.test_pharmacy_claim_transfer_waits_until_the_authorized_financial_action_commits) ... FAIL
+
+======================================================================
+FAIL: test_pharmacy_claim_rejection_waits_until_the_authorized_financial_action_commits (worker_finance.test_cancellation_access.CancellationAuthorityMutationTests.test_pharmacy_claim_rejection_waits_until_the_authorized_financial_action_commits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/pg-regression-work/backend/worker_finance/test_cancellation_access.py", line 468, in test_pharmacy_claim_rejection_waits_until_the_authorized_financial_action_commits
+    self.assert_revocation_serializes_with_claim(lambda: client_for(self.owner).patch(
+  File "/workspace/scratch/fb45103ef109/pg-regression-work/backend/worker_finance/test_cancellation_access.py", line 389, in assert_revocation_serializes_with_claim
+    self.assertTrue(attempted.wait(5), 'The real revocation endpoint must attempt its authority mutation lock')
+AssertionError: False is not true : The real revocation endpoint must attempt its authority mutation lock
+
+======================================================================
+FAIL: test_pharmacy_claim_transfer_waits_until_the_authorized_financial_action_commits (worker_finance.test_cancellation_access.CancellationAuthorityMutationTests.test_pharmacy_claim_transfer_waits_until_the_authorized_financial_action_commits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/pg-regression-work/backend/worker_finance/test_cancellation_access.py", line 476, in test_pharmacy_claim_transfer_waits_until_the_authorized_financial_action_commits
+    self.assert_revocation_serializes_with_claim(lambda: client_for(self.owner).patch(
+  File "/workspace/scratch/fb45103ef109/pg-regression-work/backend/worker_finance/test_cancellation_access.py", line 389, in assert_revocation_serializes_with_claim
+    self.assertTrue(attempted.wait(5), 'The real revocation endpoint must attempt its authority mutation lock')
+AssertionError: False is not true : The real revocation endpoint must attempt its authority mutation lock
+
+----------------------------------------------------------------------
+Ran 2 tests in 15.293s
+
+FAILED (failures=2)
+Preserving test database for alias 'default' ('test_ct_pg_regression')...
+System check identified no issues (0 silenced).
+EXPECTED NEGATIVE CONTROL: both claim decisions reject the missing canonical foundation mutex.
+waiting for server to shut down.... done
+server stopped

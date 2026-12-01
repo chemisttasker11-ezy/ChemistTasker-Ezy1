@@ -10,6 +10,9 @@ import { clearConfirmedShiftSnapshot } from '../features/nextShift/offlineConfir
 import { clearShiftMarkers } from '../features/nextShift/offlineShiftMarkers';
 import { clearPrivateInvitations } from '../features/share/privateInviteStorage';
 import { clearOfflineActions } from '../features/nextShift/offlineActions';
+import { calendarDeviceId, stopCalendarSession } from '../features/personalCalendar/storage';
+import { stopProfileQrSession } from '../features/profileQr/pending';
+import { stopLeavePendingSession } from '../features/workforce/leavePending';
 
 type StoredUserSession = {
   access?: string | null;
@@ -29,7 +32,7 @@ const nativeLogoutQueue = createLogoutQueue({
   getItem: SecureStore.getItemAsync,
   setItem: SecureStore.setItemAsync,
   removeItem: SecureStore.deleteItemAsync,
-}, 'PENDING_LOGOUTS', (refreshToken: string) => logoutSession({ refreshToken }));
+}, 'PENDING_LOGOUTS', async (refreshToken: string) => logoutSession({ refreshToken, calendarDeviceId: await calendarDeviceId().catch(() => null) }));
 
 let refreshPromise: Promise<string | null> | null = null;
 let nativeRotation: { generation: number; response: ReturnType<typeof refreshNativeSession> } | undefined;
@@ -67,7 +70,7 @@ export async function signOutStoredSession(
     ? browserLogoutQueue.signOut(baseUrl)
     : refresh
       ? (rotation?.catch(() => null) ?? Promise.resolve(null)).then(result =>
-        nativeLogoutQueue.enqueue(result?.refresh || refresh, true, async refreshToken => logoutSession({ refreshToken, deviceToken: await deviceToken })))
+        nativeLogoutQueue.enqueue(result?.refresh || refresh, true, async refreshToken => logoutSession({ refreshToken, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null) })))
       : Promise.resolve(true);
   const [result] = await Promise.all([revoked.catch(() => false), clearing]);
   return result;
@@ -79,6 +82,9 @@ export function getSessionGeneration(): number {
 
 export function invalidateSessionGeneration(): number {
   refreshPromise = null;
+  // The store fences synchronously; its ordered cleanup cannot erase a newer request.
+  void stopProfileQrSession().catch(() => undefined);
+  void stopLeavePendingSession().catch(() => undefined);
   return ++sessionGeneration;
 }
 
@@ -279,6 +285,12 @@ export async function writeStoredSession(next: StoredUserSession, generation = s
     user: next.user ?? current.user ?? null,
   };
 
+  const previousUserId = (current.user as { id?: number } | undefined)?.id;
+  const nextUserId = (merged.user as { id?: number } | undefined)?.id;
+  if (previousUserId != null && previousUserId !== nextUserId) {
+    await stopCalendarSession(previousUserId).catch(() => undefined);
+    if (generation !== sessionGeneration) return false;
+  }
   inMemorySession = merged;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
     if (generation !== sessionGeneration) return;
@@ -291,6 +303,7 @@ export async function writeStoredSession(next: StoredUserSession, generation = s
 }
 
 export async function clearStoredSession(userId = (inMemorySession?.user as { id?: number } | undefined)?.id): Promise<void> {
+  const calendarCleanup = userId == null ? undefined : stopCalendarSession(userId).catch(() => undefined);
   invalidateSessionGeneration();
   inMemorySession = null;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
@@ -299,6 +312,7 @@ export async function clearStoredSession(userId = (inMemorySession?.user as { id
       secureRemove(REFRESH_STORAGE_KEY).catch(() => null),
       AsyncStorage.removeItem(USER_STORAGE_KEY).catch(() => null),
       removeLegacyAsyncSession(),
+      calendarCleanup,
       userId == null ? undefined : clearConfirmedShiftSnapshot(userId).catch(() => undefined),
       userId == null ? undefined : clearShiftMarkers(userId).catch(() => undefined),
       userId == null ? undefined : clearPrivateInvitations(userId).catch(() => undefined),

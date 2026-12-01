@@ -84,6 +84,8 @@ def notifications_for(user, kind=None):
 class ShiftActionFixture(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy("Action Pharmacy")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.abn_verified = True
         self.pharmacy.save(update_fields=["abn_verified"])
         self.owner_client = client_for(self.owner)
@@ -349,7 +351,11 @@ class PharmacyAnonymityTests(ShiftActionFixture):
 
 
 class CancellationWageContracts(ShiftActionFixture):
-    def test_overnight_cancellation_has_same_positive_wage_as_day_shift(self):
+    def test_day_and_overnight_cancellation_cannot_use_legacy_platform_charge(self):
+        # PR184 NOPEN + GM16-Q14/GM17-Q05: cancellation uses M8 case/invoice,
+        # never this former competing Stripe penalty engine. M8 tests the wages.
+        from billing.models import FulfillmentCheckout, ShiftPayment
+        from invoicing.models import Invoice
         from datetime import datetime
         worker = self.worker()
         shift = self.shift()
@@ -365,9 +371,14 @@ class CancellationWageContracts(ShiftActionFixture):
                 with mock.patch("django.utils.timezone.now", return_value=now), mock.patch("billing.stripe_support.stripe.checkout.Session.create") as checkout:
                     checkout.return_value.url = "https://checkout.example.test/cancellation"
                     response = self.owner_client.post(f"{API}billing/charge-penalty/{shift.pk}/", {}, format="json")
-                self.assertEqual(response.status_code, 200, response.data)
-                checkout.assert_called_once()
-                self.assertEqual(checkout.call_args.kwargs["line_items"][0]["price_data"]["unit_amount"], 10400)
+                self.assertEqual(response.status_code, 409, response.data)
+                self.assertEqual(response.data["code"], "canonical_cancellation_required")
+                self.assertEqual(response.data["cancellation_url"], f"/dashboard/booking-cancellations?shift_id={shift.pk}")
+                checkout.assert_not_called()
+                self.assertFalse(ShiftPayment.objects.exists())
+                self.assertFalse(FulfillmentCheckout.objects.exists())
+                self.assertFalse(Invoice.objects.exists())
+                self.assertEqual(shift.slot_assignments.count(), 1)
 
 
 class ExpressInterestTests(ShiftActionFixture):
@@ -1461,12 +1472,34 @@ class BookingSafetyTests(ShiftActionFixture):
     def test_finalization_accepts_intentional_timesheet_only_zero(self):
         from shifts.finalize import finalize_shift_offer
 
+        offer = self.offer(
+            self.shift(is_roster_container=True, visibility='FULL_PART_TIME'),
+            self.worker(employment_type='FULL_TIME'),
+            status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
+            engagement_kind='STAFF_EMPLOYMENT', settlement_channel='TIMESHEET_ONLY',
+        )
+        reason = {'source': 'StaffEmployment', 'settlement_channel': 'TIMESHEET_ONLY'}
+        with mock.patch('shifts.finalize.get_locked_rate_for_slot', return_value=(Decimal('0'), reason)) as pricing:
+            finalize_shift_offer(offer)
+        self.assertEqual(pricing.call_args.kwargs['staff_terms']['settlement_channel'], 'TIMESHEET_ONLY')
+        assignment = offer.slot_assignments.get()
+        self.assertEqual((assignment.unit_rate, assignment.rate_reason), (Decimal('0'), reason))
+        self.assertEqual((assignment.engagement_kind, assignment.settlement_channel),
+                         ('STAFF_EMPLOYMENT', 'TIMESHEET_ONLY'))
+
+    def test_finalization_does_not_treat_a_pricing_reason_as_staff_authority(self):
+        from rest_framework.exceptions import ValidationError
+        from shifts.finalize import finalize_shift_offer
+
         offer = self.offer(self.shift(), self.worker(), status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         reason = {'source': 'StaffEmployment', 'settlement_channel': 'TIMESHEET_ONLY'}
         with mock.patch('shifts.finalize.get_locked_rate_for_slot', return_value=(Decimal('0'), reason)):
-            finalize_shift_offer(offer)
-        assignment = offer.slot_assignments.get()
-        self.assertEqual((assignment.unit_rate, assignment.rate_reason), (Decimal('0'), reason))
+            with self.assertRaises(ValidationError) as refusal:
+                finalize_shift_offer(offer)
+        self.assertIn('50.00', str(refusal.exception.detail['agreed_rate']))
+        self.assertFalse(offer.slot_assignments.exists())
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
 
     def test_bl12_touching_edges_are_allowed(self):
         worker = self.worker()
@@ -1521,17 +1554,28 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertIn(f'{DAY + timedelta(days=1)} 07:00', str(response.data['detail']))
 
     def test_bl12_accept_and_finalization_lock_the_worker_row(self):
+        from shifts.booking import lock_booking_workers
         from shifts.finalize import finalize_shift_offer
 
         worker = self.worker()
         offer = self.offer(self.shift(), worker)
         users = type(worker).objects
-        with mock.patch.object(users, 'select_for_update', wraps=users.select_for_update) as lock:
+        expected_participants = {self.owner.pk, worker.pk}
+
+        def assert_booking_mutex(worker_ids):
+            # Eager post-commit email delivery also locks its current recipient.
+            # Keep the exact assertion on the real booking mutex, so a later
+            # delivery lock cannot satisfy a missing booking-participant lock.
+            with mock.patch.object(users, 'select_for_update', wraps=users.select_for_update) as lock:
+                lock_booking_workers(worker_ids)
+                lock.assert_called_once_with(no_key=True)
+
+        with mock.patch('shifts.booking.lock_booking_workers', side_effect=assert_booking_mutex) as booking_lock:
             self.assertEqual(self.accept(offer).status_code, 200)
-            lock.assert_called_once_with(no_key=True)
-            lock.reset_mock()
+            booking_lock.assert_called_once_with(expected_participants)
+            booking_lock.reset_mock()
             self.assertEqual(len(finalize_shift_offer(offer)[0]), 1)
-            lock.assert_called_once_with(no_key=True)
+            booking_lock.assert_called_once_with(expected_participants)
 
     def test_offer_terms_version_requires_reviewed_snapshot_and_preserves_pending_on_stale(self):
         """D2: missing and changed terms cannot reserve work; unchanged reviewed terms still can."""

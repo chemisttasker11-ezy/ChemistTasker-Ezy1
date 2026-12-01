@@ -8,6 +8,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+from organizations.proprietor_test_support import verified_publication_proprietor
 from memberships.models import Membership
 from notifications.alerts import deliver_alert_email, emit_alert
 from notifications.models import AlertEvent
@@ -24,6 +25,7 @@ from users.tasks import send_email_now, send_email_task
 class QueuedOpportunityDeliveryTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Private opportunity pharmacy')
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.state = 'NSW'
         self.pharmacy.save(update_fields=['state'])
         self.worker = make_user('PHARMACIST')

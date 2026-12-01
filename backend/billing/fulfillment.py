@@ -1,7 +1,7 @@
 """Selected-offer normalization and booking finalization after billing authority is established."""
 from django.db import transaction
 from django.utils import timezone
-from shifts.booking import lock_booking_offers, lock_booking_workers
+from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 from shifts.finalize import BookingRosterBusy, expire_competing_offers
 from shifts.occurrences import uses_posted_booking_policy
 
@@ -43,7 +43,7 @@ def _normalize_offer_ids(raw_offer_ids=None, raw_offer_id=None):
 
 
 def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None, slot_ids=None, offer_ids=None,
-                                      return_offers=False, unbookable=None, checkout_id=None, payment_completed_at=None):
+                                      return_offers=False, unbookable=None, checkout_id=None, payment_completed_at=None, confirming_actor=None):
     """Finalize the entire selected set or roll back every assignment."""
     from rest_framework.exceptions import ValidationError
     from shifts.models import Shift, ShiftOffer
@@ -64,7 +64,18 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
         offers = offers.filter(slot_id__in=target_slot_ids)
 
     offers = list(offers)
-    lock_booking_workers({offer.user_id for offer in offers})
+    actor_id = getattr(confirming_actor, 'pk', None)
+    lock_booking_participants(shift, {offer.user_id for offer in offers} | ({actor_id} if actor_id else set()))
+    if actor_id is not None:
+        from django.contrib.auth import get_user_model
+        from billing.utils import user_can_pay_shift_charge_for_pharmacy
+        # Explicit fee-free confirmations admit new work, including legacy
+        # reservations. Delayed paid provider settlement has no acting delegate
+        # and retains its existing historical reconciliation contract.
+        actor = get_user_model().objects.get(pk=actor_id)
+        require_booking_accounts_active(shift, actor)
+        if not user_can_pay_shift_charge_for_pharmacy(actor, shift.pharmacy):
+            raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
     if not offers or (target_offer_ids and len(offers) != len(target_offer_ids)):
         if unbookable is not None:
             unbookable.extend(offers)

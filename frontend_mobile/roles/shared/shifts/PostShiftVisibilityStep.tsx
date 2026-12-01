@@ -38,6 +38,8 @@ type Props = {
   setEscalationDates: Setter<VisibilityDates>;
   setEscalationPicker: Setter<EscalationPickerState>;
   setEscalationTimePicker: Setter<EscalationPickerState>;
+  regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
+  proprietorMessage?: string | null;
 };
 
 /** Same plain names as the web step, widest last. */
@@ -45,11 +47,12 @@ const AUDIENCE: Record<VisibilityTier, { label: string; hint: string }> = {
   FULL_PART_TIME: { label: 'Your pharmacy team', hint: 'Full-time and part-time staff at this pharmacy.' },
   LOCUM_CASUAL: { label: 'Your favourite staff', hint: 'Locums and casuals you have marked as favourites.' },
   OWNER_CHAIN: { label: 'Your other pharmacies', hint: 'Staff across the pharmacies you own.' },
+  REGION: { label: 'Your selected region', hint: 'Current staff in the selected organization region, plus earlier audiences.' },
   ORG_CHAIN: { label: 'Your organisation', hint: 'Everyone in your organisation.' },
   PLATFORM: { label: 'Everyone on ChemistTasker', hint: 'All matching people on the platform.' },
 };
 const KEY: Record<string, keyof VisibilityDates> = {
-  LOCUM_CASUAL: 'locum_casual', OWNER_CHAIN: 'owner_chain', ORG_CHAIN: 'org_chain', PLATFORM: 'platform',
+  LOCUM_CASUAL: 'locum_casual', OWNER_CHAIN: 'owner_chain', REGION: 'region', ORG_CHAIN: 'org_chain', PLATFORM: 'platform',
 };
 const AUTO_STEPS = [12, 24, 48];
 type Mode = 'auto' | 'custom' | 'off';
@@ -65,6 +68,7 @@ export default function PostShiftVisibilityStep({
   notifyPharmacyStaff, showNotifyPharmacyStaff, setNotifyPharmacyStaff, notifyFavoriteStaff, showNotifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers,
   setNotifyChainMembers, showNotifyChainMembers, escalationDates, setEscalationDates, setEscalationPicker, setEscalationTimePicker,
   escalationPlan, setEscalationPlan,
+  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage,
 }: Props) {
   const startIdx = allowedVis.indexOf(initialAudience as VisibilityTier);
   const later = startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
@@ -84,7 +88,7 @@ export default function PostShiftVisibilityStep({
   const notify = [
     { key: 'pharmacy', visible: showNotifyPharmacyStaff, checked: notifyPharmacyStaff, label: 'Email and notify your pharmacy team', set: setNotifyPharmacyStaff },
     { key: 'favourites', visible: showNotifyFavoriteStaff, checked: notifyFavoriteStaff, label: 'Email and notify your favourite staff', set: setNotifyFavoriteStaff },
-    { key: 'chain', visible: showNotifyChainMembers, checked: notifyChainMembers, label: 'Email and notify your chain members', set: setNotifyChainMembers },
+    { key: 'chain', visible: showNotifyChainMembers, checked: notifyChainMembers, label: initialAudience === 'REGION' ? 'Email and notify your owner group and selected regional staff' : 'Email and notify your chain members', set: setNotifyChainMembers },
   ].filter(item => item.visible);
 
   const switchRow = (key: string, label: string, checked: boolean, set: Setter<boolean>, hint?: string) => (
@@ -99,6 +103,13 @@ export default function PostShiftVisibilityStep({
 
   return (
     <Surface style={styles.card} elevation={1}>
+      {!isEmbedded && proprietorMessage && <Text accessibilityRole="alert">{proprietorMessage}</Text>}
+      {!isEmbedded && regionalChoices.length > 0 && <View style={{ gap: space.xs, marginBottom: space.md }}>
+        <Text style={s.title}>Organization region</Text>
+        <Text style={s.muted}>Choose the current region for publication or a later regional escalation. Assignments are checked again when it goes live.</Text>
+        <View style={s.chips}>{regionalChoices.map(region => <Chip key={region} selected={region === escalationRegion}
+          onPress={() => setEscalationRegion?.(region)}>{region}</Chip>)}</View>
+      </View>}
       {isEmbedded ? (
         <>
           <Text style={s.h2}>Private booking</Text>

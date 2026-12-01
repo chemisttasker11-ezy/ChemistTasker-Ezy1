@@ -4,7 +4,7 @@ Enforces transactional integrity, server-authoritative timestamps, and immutable
 event tracking:
 1. Clock-in:
    - Evaluates eligibility via `resolve_attendance_eligibility`.
-   - Validates physical presence via signed QR token or kiosk PIN.
+   - Validates presence via signed QR, kiosk PIN, or a server-verified optional location proof.
    - Enforces the one-open-session-per-worker database invariant with 30s duplicate idempotency.
    - Spawns `ProvisionalAttendance` records for unrostered local or cross-site cover.
 2. In-app Breaks:
@@ -26,6 +26,7 @@ from django.utils import timezone
 
 from attendance.credentials import verify_kiosk_worker_pin, verify_signed_pharmacy_qr
 from attendance.eligibility import resolve_attendance_eligibility
+from attendance.location_presence import VerifiedLocationPresence
 from organizations.models import Pharmacy
 from attendance.models import AttendanceEvent, AttendanceSession, KioskDevice, ProvisionalAttendance
 from django.contrib.auth import get_user_model
@@ -129,6 +130,7 @@ def clock_in(
     request_id=None,
     confirm_opposite: bool = False,
     expected_closed_session_id=None,
+    location_presence: Optional[VerifiedLocationPresence] = None,
 ) -> Tuple[AttendanceSession, AttendanceEvent]:
     """
     Clock in a worker at a pharmacy transactionally.
@@ -183,7 +185,12 @@ def clock_in(
         device = None
         source = None
 
-        if signed_qr_token:
+        if location_presence is not None:
+            if not isinstance(location_presence, VerifiedLocationPresence):
+                raise ValidationError("A server-verified location proof is required.")
+            location_presence.require_match(user=user, pharmacy_id=pharmacy.pk, action="CLOCK_IN", now=now)
+            source = AttendanceEvent.Source.MOBILE_GPS
+        elif signed_qr_token:
             valid, qr_sess, reason = verify_signed_pharmacy_qr(
                 signed_qr_token, expected_pharmacy_id=pharmacy.id
             )
@@ -214,7 +221,7 @@ def clock_in(
             raise ValidationError("A valid signed QR token or kiosk PIN credentials must be provided.")
 
         # Resolve attendance eligibility
-        eligibility = resolve_attendance_eligibility(
+        eligibility = location_presence.eligibility() if location_presence else resolve_attendance_eligibility(
             user,
             pharmacy,
             target_time=now,
@@ -353,6 +360,7 @@ def clock_out(
     confirm_opposite: bool = False,
     expected_session_id=None,
     note=None,
+    location_presence: Optional[VerifiedLocationPresence] = None,
 ) -> Tuple[AttendanceSession, AttendanceEvent]:
     """
     Clock out a worker from their active attendance session.
@@ -417,7 +425,13 @@ def clock_out(
         device = None
         source = None
 
-        if signed_qr_token:
+        if location_presence is not None:
+            if not isinstance(location_presence, VerifiedLocationPresence):
+                raise ValidationError("A server-verified location proof is required.")
+            location_presence.require_match(user=user, pharmacy_id=session.pharmacy_id, action="CLOCK_OUT",
+                now=now, session_id=session.pk)
+            source = AttendanceEvent.Source.MOBILE_GPS
+        elif signed_qr_token:
             valid, qr_sess, reason = verify_signed_pharmacy_qr(
                 signed_qr_token, expected_pharmacy_id=session.pharmacy_id
             )

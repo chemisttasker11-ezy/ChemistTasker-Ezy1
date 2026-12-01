@@ -1,15 +1,16 @@
+import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
 import { createFriendPillReferralService } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '@/utils/authSession';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert, Share } from 'react-native';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { openWebPage } from '@/features/explore/webLinks';
-import { Text, Avatar, List, Button, Surface, Divider, Switch, IconButton, Card, Portal, Dialog, TextInput } from 'react-native-paper';
+import { Text, Avatar, List, Button, Surface, Divider, Switch, IconButton, Card } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { useAuth } from '../../context/AuthContext';
-import { getOnboarding, deleteAccount, updateOnboardingForm, getCurrentSubscription } from '@chemisttasker/shared-core';
+import { getOnboarding, updateOnboardingForm, getCurrentSubscription } from '@chemisttasker/shared-core';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import apiClient from '../../utils/apiClient';
@@ -31,9 +32,6 @@ export default function OwnerProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleteText, setDeleteText] = useState('');
-  const [deleting, setDeleting] = useState(false);
   const [referralLoading, setReferralLoading] = useState(false);
   const referralLifetime = useRef(0);
   useEffect(() => () => { referralLifetime.current += 1; }, []);
@@ -47,6 +45,7 @@ export default function OwnerProfileScreen() {
   const webBaseUrl = 'https://www.chemisttasker.com.au';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
   const menuItems = [
+    { title: 'Profile QR', description: 'Share selected pharmacies or invite a scanned worker', icon: 'qrcode-scan', route: '/profile/network' },
     {
       title: 'Profile Detail',
       description: 'Open owner onboarding profile fields',
@@ -343,76 +342,8 @@ export default function OwnerProfileScreen() {
         </View>
 
         <View style={styles.logoutContainer}>
-          <Text variant="bodySmall" style={styles.deleteDescription}>
-            Deleting your account is permanent. You will be signed out immediately, and verification
-            documents are removed within 7 days.
-          </Text>
-          <Button
-            mode="outlined"
-            textColor="#EF4444"
-            style={styles.logoutButton}
-            icon="delete"
-            onPress={() => setDeleteDialogOpen(true)}
-          >
-            Delete My Account
-          </Button>
-          <Portal>
-            <Dialog
-              visible={deleteDialogOpen}
-              onDismiss={() => {
-                if (deleting) return;
-                setDeleteDialogOpen(false);
-                setDeleteText('');
-              }}
-            >
-              <Dialog.Title>Delete account</Dialog.Title>
-              <Dialog.Content>
-                <Text variant="bodySmall" style={{ marginBottom: 12 }}>
-                  This action cannot be undone. Type DELETE to confirm.
-                </Text>
-                <TextInput
-                  label="Type DELETE to confirm"
-                  value={deleteText}
-                  onChangeText={setDeleteText}
-                  autoCapitalize="characters"
-                  disabled={deleting}
-                />
-              </Dialog.Content>
-              <Dialog.Actions>
-                <Button
-                  onPress={() => {
-                    if (deleting) return;
-                    setDeleteDialogOpen(false);
-                    setDeleteText('');
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  textColor="#DC2626"
-                  onPress={async () => {
-                    if (deleteText.trim().toUpperCase() !== 'DELETE' || deleting) return;
-                    setDeleting(true);
-                    try {
-                      await deleteAccount();
-                      await logout();
-                      setDeleteDialogOpen(false);
-                      setDeleteText('');
-                      Alert.alert('Account deletion requested/completed.');
-                      router.replace('/login' as any);
-                    } catch (err: any) {
-                      Alert.alert('Error', err?.message || 'Failed to delete account.');
-                    } finally {
-                      setDeleting(false);
-                    }
-                  }}
-                  disabled={deleteText.trim().toUpperCase() !== 'DELETE' || deleting}
-                >
-                  {deleting ? 'Deleting...' : 'Confirm Delete'}
-                </Button>
-              </Dialog.Actions>
-            </Dialog>
-          </Portal>
+          <AccountLifecyclePanel />
+
           <Text variant="bodySmall" style={styles.versionText}>
             Version {appVersion || 'N/A'}
           </Text>

@@ -17,6 +17,7 @@ from users.models import OrganizationMembership, User
 from .models import WorkforceLeaveRequest
 from .leave_staffing import assignment_interval, staffing_preview, record_staffing_decisions
 from .leave_pay_treatment import freeze_leave_pay_treatment, leave_pay_treatment
+from .leave_balance_estimates import leave_balance_projection, reserve_leave_balance
 from .permissions import can_manage_pharmacy
 from users.presentation import user_display_name
 
@@ -200,6 +201,7 @@ def serialize_leave(row, *, include_manager_note=False):
         "affected_assignments": staffing_preview(row),
         "staffing_decisions": row.staffing_decisions,
         "pay_treatment": leave_pay_treatment(row),
+        "leave_balance": leave_balance_projection(row),
     }
     payload["manager_note"] = row.manager_note if include_manager_note else ""
     return payload
@@ -218,11 +220,14 @@ def serialize_legacy_leave(row):
         "affected_assignments": staffing_preview(row),
         "staffing_decisions": row.staffing_decisions,
         "pay_treatment": leave_pay_treatment(row),
+        "leave_balance": leave_balance_projection(row),
     }
 
 
 @transaction.atomic
 def create_leave(user, payload):
+    if {'leave_balance', 'balance_snapshot', 'requested_quantity', 'balance_token'} & payload.keys():
+        raise ValidationError('Leave balance evidence is calculated by the authoritative workflow.')
     if 'pay_treatment' in payload or 'pay_treatment_snapshot' in payload:
         raise ValidationError('Leave pay classification is recorded by the approval workflow.')
     raw_assignment_id = payload.get("slot_assignment_id") or payload.get("slot_assignment")
@@ -296,6 +301,8 @@ def create_leave(user, payload):
 
 @transaction.atomic
 def update_pending_leave(user, leave_id, payload):
+    if {'leave_balance', 'balance_snapshot', 'requested_quantity', 'balance_token'} & payload.keys():
+        raise ValidationError('Leave balance evidence is calculated by the authoritative workflow.')
     if 'pay_treatment' in payload or 'pay_treatment_snapshot' in payload:
         raise ValidationError('Leave pay classification is recorded by the approval workflow.')
     try:
@@ -329,7 +336,7 @@ def update_pending_leave(user, leave_id, payload):
 
 
 @transaction.atomic
-def decide_leave(actor, leave_id, decision, manager_note="", *, staffing_decisions=None):
+def decide_leave(actor, leave_id, decision, manager_note="", *, staffing_decisions=None, balance_token=None):
     try:
         row = WorkforceLeaveRequest.objects.select_for_update(of=("self",)).select_related(
             "pharmacy", "user", "membership", "slot_assignment__slot", "slot_assignment__shift__pharmacy"
@@ -384,6 +391,7 @@ def decide_leave(actor, leave_id, decision, manager_note="", *, staffing_decisio
         actor = User.objects.filter(pk=actor.pk, is_active=True, deleted_at__isnull=True).first()
         if not can_manage_pharmacy(actor, row.pharmacy):
             raise PermissionDenied('Not authorized to approve this leave request.')
+        reserve_leave_balance(actor, row, balance_token)
 
     row.status = decision
     row.manager_note = str(manager_note or "").strip() if decision != WorkforceLeaveRequest.Status.CANCELLED else row.manager_note

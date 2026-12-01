@@ -4,6 +4,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, postScreen, savedIntents, deferred, flush } from './submissionReplay.test-support.mjs';
 
+async function fullTimeScreen(w) {
+  const screen=await postScreen(w,{fill:true});screen.current.setEmploymentType('FULL_TIME');
+  screen.current.setMinHourly('50');screen.current.setMaxHourly('60');screen.render();return screen;
+}
+test('new FTPT with enabled purchase capability reviews the exact posting without a legacy create or intent',async()=>{
+  const w=world();w.env.purchaseCapability=true;const screen=await fullTimeScreen(w);await screen.current.handleSubmit();
+  assert.equal(w.calls.length,0);assert.equal(savedIntents([...w.data]).length,0);assert.equal(w.env.purchaseReviews.length,1);
+  assert.equal(w.env.purchaseReviews[0][1].employment_type,'FULL_TIME');assert.equal(w.env.purchaseReviews[0][1].min_hourly_rate,'50');
+});
+test('new FTPT keeps the existing create path only for explicitly disabled capability',async()=>{
+  const w=world();w.env.purchaseCapability=false;const screen=await fullTimeScreen(w);await screen.current.handleSubmit();
+  assert.equal(w.calls.length,1);assert.equal(w.calls[0].payload.employment_type,'FULL_TIME');assert.ok(w.calls[0].key);assert.equal(w.env.purchaseChecks,1);
+});
+test('failed capability cannot fall through to a legacy FTPT create',async()=>{
+  const w=world();w.env.purchaseCapability='error';const screen=await fullTimeScreen(w);await screen.current.handleSubmit();
+  assert.equal(w.calls.length,0);assert.equal(w.env.purchaseReviews,undefined);assert.equal(savedIntents([...w.data]).length,0);
+});
+test('an account switch during the fresh capability read cannot submit the previous FTPT draft',async()=>{
+  const w=world();w.env.purchaseCapability=false;w.env.purchaseGate=deferred();const screen=await fullTimeScreen(w);
+  const pending=screen.current.handleSubmit();await flush();w.env.userId=2;screen.render();w.env.purchaseGate.resolve();await pending;
+  assert.equal(w.calls.length,0);assert.equal(w.env.purchaseReviews,undefined);
+});
+test('a retained legacy FTPT receipt remains its exact recovery request after purchase capability turns on',async()=>{
+  const w=world();const first=await fullTimeScreen(w);await first.current.handleSubmit();first.unmount();
+  w.env.purchaseCapability=true;const second=await fullTimeScreen(w);await second.current.handleSubmit();
+  assert.equal(w.rows.length,1);assert.equal(w.calls[1].key,w.calls[0].key);assert.deepEqual(w.calls[1].payload,w.calls[0].payload);
+  assert.equal(w.env.purchaseReviews,undefined);
+});
+
 async function recoveryWithDefaults() {
   const w = world();
   w.env.pharmacies = [{ id: 7, name: 'Replay Pharmacy', rate_weekday: '70', software: ['software'], allowed_escalation_levels: ['LOCUM_CASUAL', 'PLATFORM'] }];

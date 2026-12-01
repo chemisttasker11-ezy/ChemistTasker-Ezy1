@@ -16,6 +16,7 @@ env/*
 **/antenv
 **/.python_packages
 backend/media
+backend/private_chat_files
 backend/staticfiles
 backend/verification_outputs
 frontend_mobile/.expo

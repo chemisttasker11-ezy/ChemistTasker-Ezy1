@@ -340,12 +340,76 @@ export interface WorkforceLeave {
   affected_assignments?: LeaveAffectedAssignment[];
   staffing_decisions?: LeaveStaffingChoice[];
   pay_treatment?: WorkforceLeavePayTreatment;
+  leave_balance?: WorkforceLeaveBalanceEstimate;
   leave_type: WorkforceLeaveType;
   start_at: string;
   end_at: string;
   status: string;
   note?: string;
   [key: string]: unknown;
+}
+
+export interface WorkforceLeaveBalanceHistory {
+  id: number;
+  kind: 'OPENING' | 'ACCRUAL' | 'COMMITMENT' | 'TAKEN' | 'ADJUSTMENT' | 'REVERSAL';
+  quantity: string;
+  policy_version: number;
+  source_type: string;
+  source_key: string;
+  source_version: string;
+  effective_at: string;
+  recorded_at: string;
+  reverses_id: number | null;
+  leave_id: number | null;
+}
+
+export interface WorkforceLeaveBalanceAccount {
+  account_id: number | null;
+  membership_id: number;
+  pharmacy_id: number;
+  pharmacy_name?: string;
+  worker_id?: number;
+  worker_name?: string;
+  account_code: string;
+  unit: string;
+  revision: number;
+  status: 'READY' | 'UNINITIALIZED';
+  as_of: string | null;
+  opening_as_of: string | null;
+  posted: string | null;
+  approved_commitments: string | null;
+  available: string | null;
+  history?: WorkforceLeaveBalanceHistory[];
+  history_has_more?: boolean;
+  history_before?: number | null;
+}
+
+export interface LeaveFundingProjection {
+  sufficient: boolean; source_mode: 'STANDALONE' | 'EXTERNAL'; source_revision: number; accrued_through: string;
+  rounding_carry: { numerator: string; denominator: string }; available_at_leave: string | null;
+  advance_used: string; advance_agreement_id: number | null;
+  obligations: Array<{ leave_id: number; due_at: string; requested_quantity: string; eligible_accrual: string;
+    available_before: string; remaining: string; advance_required: string; advance_limit: string; funded: boolean }>;
+}
+
+export interface WorkforceLeaveBalanceEstimate {
+  status: 'READY' | 'INSUFFICIENT' | 'COMMITTED' | 'TAKEN' | 'CORRECTED' | 'NOT_CONFIGURED' | 'HISTORICAL_NOT_RECORDED'
+    | 'LEAVE_BALANCE_UNINITIALIZED' | 'LEAVE_BALANCE_SOURCE_REQUIRED'
+    | 'LEAVE_BALANCE_MEMBERSHIP_CHANGED' | 'LEAVE_BALANCE_REFRESH_REQUIRED' | 'EVIDENCE_REQUIRED'
+    | 'LEAVE_SOURCE_MODE_REQUIRED' | 'LEAVE_ORDINARY_HOURS_REQUIRED' | 'LEAVE_SERVICE_EVIDENCE_REQUIRED' | 'LEAVE_HOLIDAY_SCOPE_REQUIRED';
+  account: WorkforceLeaveBalanceAccount | null;
+  requested_quantity: string | null;
+  unit?: string;
+  policy_version?: number;
+  evidence_revision?: string;
+  approval_token: string | null;
+  message?: string;
+  projection?: LeaveFundingProjection;
+  commitment_id?: number;
+  taken_entry_id?: number;
+  correction_id?: number;
+  replacement_leave_id?: number | null;
+  reversed?: boolean;
 }
 
 export type WorkforceLeavePayClassification = 'PAID' | 'UNPAID' | 'UNKNOWN' | 'MIXED';

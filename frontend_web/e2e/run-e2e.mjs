@@ -52,6 +52,9 @@ if (authenticated) {
   if (seeded) {
     env.E2E_AUTH_NEXT_PORT = await freePort();
     env.E2E_SEEDED_CANDIDATES = '1';
+    env.E2E_SEEDED_MARKETPLACE = '1';
+    env.E2E_SEEDED_RATINGS = '1';
+    env.E2E_SEEDED_REFEREES = '1';
     env.CT_RUN_SEEDED_STACK = '1';
     env.CT_SEEDED_NEXT_ORIGIN = `http://127.0.0.1:${env.E2E_AUTH_NEXT_PORT}`;
     env.CT_SEEDED_VITE_ORIGIN = `http://127.0.0.1:${env.E2E_AUTH_DASHBOARD_PORT}`;

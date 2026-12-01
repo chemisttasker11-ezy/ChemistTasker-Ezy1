@@ -118,7 +118,10 @@ test('native daily and audit panels show deletion details, retry older pages and
 
 test('native daily data rechecks exact target/date and ignores the previous day after query change', async () => {
   const h = harness({ operationsOnly: true }); h.state.operationScope = scope(701, { can_daily_overview: true }); await h.settle();
-  h.state.date = '2026-12-01'; await h.settle();
+  // Always change the query: the previous fixed date eventually became today.
+  h.state.date = dates.format(dates.addDays(dates.parseISO(day), 1), 'yyyy-MM-dd');
+  assert.notEqual(h.state.date, day); await h.settle();
+  assert.equal(h.state.daily.length, 2, 'the changed civil day issues a separate request');
   h.state.daily[0].resolve(daily(701, day, { available_worker_count: 99 }));
   assert.doesNotMatch(text(await h.settle()), /99 available workers/);
   h.state.daily[1].resolve(daily(999, h.state.date));

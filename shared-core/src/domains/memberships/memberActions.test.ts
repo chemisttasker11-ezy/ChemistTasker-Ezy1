@@ -17,6 +17,14 @@ beforeEach(() => {
 });
 
 describe('Vite and Expo membership decision parity', () => {
+  it('sends explicit Explorer consent only with the acceptance and reviewed invitation version', async () => {
+    await respondToMyMembership(123, 'accept', { acceptUpgrade: true, consentToken: 'reviewed-version' });
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)![1].body)).toEqual({
+      accept_upgrade: true, upgrade_consent_token: 'reviewed-version',
+    });
+    await respondToMyMembership(123, 'reject', { acceptUpgrade: true, consentToken: 'reviewed-version' });
+    expect(fetchMock.mock.calls.at(-1)![1].body).toBeUndefined();
+  });
   it('retains existing GET listing route and JSON response shape', async () => {
     expect(await getMyMemberships()).toEqual({ results: [] });
     expect((fetchMock.mock.calls[0][0] as URL).pathname).toBe('/api/v1/my-memberships/');

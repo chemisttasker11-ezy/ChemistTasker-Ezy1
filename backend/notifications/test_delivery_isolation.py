@@ -2,7 +2,7 @@
 from unittest import mock
 
 from django.db import DatabaseError, transaction
-from django.test import SimpleTestCase, TestCase
+from django.test import TestCase
 
 from client_profile.characterization_support import make_user
 from notifications.models import Notification
@@ -125,12 +125,13 @@ class NotificationDeliveryIsolationTests(TestCase):
                 notify_users([self.users[0].pk], title="Invalid")
 
 
-class NotificationDatabaseBoundaryTests(SimpleTestCase):
+class NotificationDatabaseBoundaryTests(TestCase):
     def test_counter_database_failure_is_not_swallowed_as_transport_failure(self):
         from types import SimpleNamespace
         from notifications.services import _deliver_notification
         row = SimpleNamespace(pk=1, user_id=1)
-        with mock.patch("notifications.services.notification_is_authorized", return_value=True), mock.patch(
+        with mock.patch("notifications.services._current_notification_for_delivery", return_value=row), mock.patch(
+            "notifications.services.notification_is_authorized", return_value=True), mock.patch(
             "notifications.services._serialize_notification", return_value={}), mock.patch(
             "notifications.services._broadcast",
         ), mock.patch("notifications.services.Notification.objects.filter", side_effect=DatabaseError("database offline")), mock.patch(

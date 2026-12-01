@@ -1,0 +1,479 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_claim ; fsync: on
+[INFO 2026-12-01 01:41:53 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 79 test(s).
+[INFO 2026-12-01 01:41:56 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:41:56 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:41:56 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:41:56 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:41:56 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:41:56 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+System check identified no issues (0 silenced).
+[INFO 2026-12-01 01:41:57 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[8353921c-86d8-4a54-b48d-ebabb02a89bd] succeeded in 0.025575315999958548s: None
+.[ERROR 2026-12-01 01:41:57 17] django.test Error calling emit_alert.<locals>.<lambda> in on_commit() (queue offline).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/visual-publish/backend/notifications/alerts.py", line 170, in <lambda>
+    transaction.on_commit(lambda pk=event.pk: queue_alert_email(pk), robust=True)
+                                              ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1202, in _execute_mock_call
+    raise result
+RuntimeError: queue offline
+.[WARNING 2026-12-01 01:41:57 17] django.request Method Not Allowed: /api/v1/shift-interests/1/
+[WARNING 2026-12-01 01:41:57 17] django.request Method Not Allowed: /api/v1/shift-rejections/1/
+/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'shifts.models.ShiftRejection'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+.[INFO 2026-12-01 01:41:57 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[da6e1b87-4c21-448f-aedb-ba3f6c7cea8e] succeeded in 0.005018299999392184s: None
+.[INFO 2026-12-01 01:41:57 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[3c685de7-a002-4750-a770-9f66d3bdc747] succeeded in 0.003722401999766589s: None
+..[INFO 2026-12-01 01:41:58 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[4eda00ad-9fa2-4395-80a4-a290c09fbaa0] succeeded in 0.006237399000383448s: None
+[INFO 2026-12-01 01:41:58 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[9865f694-ff41-4533-ad58-3bfdbe4f862d] succeeded in 0.004118341000321379s: None
+[INFO 2026-12-01 01:41:58 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[8a736fd8-87c5-4059-9a2e-b00e05484af7] succeeded in 0.005759249000220734s: None
+.[INFO 2026-12-01 01:41:59 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[02ca3e3d-6a21-4ddd-b65f-c04276981d6c] succeeded in 0.003839420000076643s: None
+[INFO 2026-12-01 01:41:59 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[00d92a97-ae77-45c1-a828-6e3f759cb865] succeeded in 0.005961586000012176s: None
+[WARNING 2026-12-01 01:41:59 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/27/
+[INFO 2026-12-01 01:41:59 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[10344b45-8274-4daf-9141-fb3bff3376c4] succeeded in 0.005173500999262615s: None
+[INFO 2026-12-01 01:41:59 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[690d9186-4831-4e55-9833-2828ac9a50a8] succeeded in 0.005498155000168481s: None
+[WARNING 2026-12-01 01:41:59 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/28/
+.[WARNING 2026-12-01 01:41:59 17] django.request Method Not Allowed: /api/v1/shift-offers/16/
+[WARNING 2026-12-01 01:41:59 17] django.request Method Not Allowed: /api/v1/shift-offers/17/
+.[ERROR 2026-12-01 01:41:59 17] django.test Error calling emit_alert.<locals>.<lambda> in on_commit() (offline).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/visual-publish/backend/notifications/alerts.py", line 166, in <lambda>
+    transaction.on_commit(lambda n=event.notification: deliver_created_notification(n), robust=True)
+                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+RuntimeError: offline
+.[INFO 2026-12-01 01:42:00 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[dc5f54dd-d6b9-4ab9-b399-c10e83600da1] succeeded in 0.007498074999602977s: None
+.[INFO 2026-12-01 01:42:00 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[92ecf3f0-8556-458f-9286-03d9bfa8e0c6] succeeded in 0.004445085000043036s: None
+[WARNING 2026-12-01 01:42:00 17] django.request Bad Request: /api/v1/shift-offers/23/accept/
+.[INFO 2026-12-01 01:42:00 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[18ff63d9-0d30-40c5-ae99-a0a1892813d7] succeeded in 0.0040719629996601725s: None
+[WARNING 2026-12-01 01:42:00 17] django.request Bad Request: /api/v1/shift-offers/25/accept/
+.[INFO 2026-12-01 01:42:00 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[acb9fcdc-c53b-4f5b-a213-08810f7ffa7b] succeeded in 0.004398657999445277s: None
+[INFO 2026-12-01 01:42:01 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[ff706cbd-f348-46d1-838b-23cffe25f300] succeeded in 0.003801687999839487s: None
+.[INFO 2026-12-01 01:42:01 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[58161ec3-faac-4cb1-bded-e20dc7348b8f] succeeded in 0.00484485200013296s: None
+.[WARNING 2026-12-01 01:42:01 17] django.request Bad Request: /api/v1/shift-offers/32/accept/
+.[INFO 2026-12-01 01:42:01 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[9531e9df-e9a9-4575-a0b5-795effa9f852] succeeded in 0.003958864000196627s: None
+[INFO 2026-12-01 01:42:01 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[84029665-037d-4d93-97ac-089a1a075700] succeeded in 0.0066056539999408415s: None
+[WARNING 2026-12-01 01:42:01 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/46/
+.[INFO 2026-12-01 01:42:02 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[6a5725f5-4c3d-42a7-8970-ab5ca803dd98] succeeded in 0.0053198789992165985s: None
+[INFO 2026-12-01 01:42:02 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[134ce9a5-8011-4d08-8144-4d5bb248b3ad] succeeded in 0.006774936000510934s: None
+.[WARNING 2026-12-01 01:42:02 17] django.request Bad Request: /api/v1/shifts/49/accept_user/
+[WARNING 2026-12-01 01:42:02 17] django.request Bad Request: /api/v1/shifts/49/manual-assign/
+[WARNING 2026-12-01 01:42:02 17] django.request Bad Request: /api/v1/shift-offers/37/accept/
+[INFO 2026-12-01 01:42:03 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[5e9ceb29-28a0-40e7-aa77-d7983501ce20] succeeded in 0.005774448000011034s: None
+.[WARNING 2026-12-01 01:42:03 17] django.request Forbidden: /api/v1/shifts/53/counter-offers/1/accept/
+....[INFO 2026-12-01 01:42:04 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[1fc8bd40-3b8b-4cef-89c3-6b818c97259b] succeeded in 0.003926110000065819s: None
+.[WARNING 2026-12-01 01:42:04 17] django.request Bad Request: /api/v1/shifts/58/
+[WARNING 2026-12-01 01:42:04 17] django.request Bad Request: /api/v1/shifts/58/
+.[WARNING 2026-12-01 01:42:04 17] django.request Forbidden: /api/v1/public-shifts/59/express_interest/
+[WARNING 2026-12-01 01:42:04 17] django.request Forbidden: /api/v1/public-shifts/59/counter-offers/
+....[WARNING 2026-12-01 01:42:04 17] django.request Forbidden: /api/v1/shift-offers/50/accept/
+.[WARNING 2026-12-01 01:42:04 17] django.request Conflict: /api/v1/shift-offers/51/accept/
+[WARNING 2026-12-01 01:42:04 17] django.request Conflict: /api/v1/shift-offers/51/accept/
+[WARNING 2026-12-01 01:42:04 17] django.request Conflict: /api/v1/shift-offers/51/accept/
+.[WARNING 2026-12-01 01:42:05 17] django.request Bad Request: /api/v1/shift-offers/52/accept/
+[WARNING 2026-12-01 01:42:05 17] django.request Forbidden: /api/v1/shift-offers/53/accept/
+[INFO 2026-12-01 01:42:05 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[38a39371-b2e8-4e80-99f7-c42318dc3adc] succeeded in 0.004248055000061868s: None
+[WARNING 2026-12-01 01:42:05 17] django.request Bad Request: /api/v1/shift-offers/55/accept/
+[WARNING 2026-12-01 01:42:05 17] django.request Forbidden: /api/v1/shift-offers/56/accept/
+[INFO 2026-12-01 01:42:05 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[5dd1ecd3-bf43-454a-bd83-186ef502eeac] succeeded in 0.004096968999874662s: None
+.[WARNING 2026-12-01 01:42:05 17] django.request Forbidden: /api/v1/users/organization-memberships/259/
+.[WARNING 2026-12-01 01:42:05 17] django.request Bad Request: /api/v1/users/organization-memberships/261/
+[WARNING 2026-12-01 01:42:05 17] django.request Bad Request: /api/v1/users/organization-memberships/261/
+[WARNING 2026-12-01 01:42:05 17] django.request Bad Request: /api/v1/users/organization-memberships/261/
+[WARNING 2026-12-01 01:42:05 17] django.request Bad Request: /api/v1/users/organization-memberships/261/
+..[WARNING 2026-12-01 01:42:06 17] django.request Not Found: /api/v1/users/organization-memberships/266/
+.[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:06 17] weasyprint.progress Step 7 - Adding PDF metadata
+.[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:07 17] weasyprint.progress Step 7 - Adding PDF metadata
+.[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 7 - Adding PDF metadata
+.[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:08 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 7 - Adding PDF metadata
+.[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:09 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 7 - Adding PDF metadata
+.[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:10 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 7 - Adding PDF metadata
+.[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 7 - Adding PDF metadata
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 1 - Fetching and parsing HTML - HTML string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 3 - Applying CSS
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 4 - Creating formatting structure
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 5 - Creating layout - Page 1
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 6 - Creating PDF
+[INFO 2026-12-01 01:42:11 17] weasyprint.progress Step 7 - Adding PDF metadata
+.[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[74ba591d-321a-448a-95fd-44fb23de9afe] succeeded in 0.04769061099977989s: None
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[b918a80e-1965-4604-a49b-b34945a3b417] succeeded in 0.01489215800029342s: None
+[WARNING 2026-12-01 01:42:12 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/85/
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[e75d3015-0168-4497-8095-1f09484b348a] succeeded in 0.018334258000322734s: None
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[bc7b606e-080d-464d-9042-79263c414d32] succeeded in 0.008203202999538917s: None
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[c077a91b-85be-4550-afb0-c15976544c4c] succeeded in 0.006854094000118494s: None
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[cf8efac4-6c5b-484f-a96f-3bb79a7289fa] succeeded in 0.02936565799973323s: None
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[d85f9e81-2e40-4623-96ff-0a9b8101ca36] succeeded in 0.012881081999694288s: None
+[WARNING 2026-12-01 01:42:12 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/86/
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[7da0730d-0587-49ef-a372-971d7c6e402d] succeeded in 0.02889019400026882s: None
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[22d66e85-9eb4-4cf3-9d78-6309507a13cc] succeeded in 0.005021096999371366s: None
+[INFO 2026-12-01 01:42:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[21eff95b-b454-4ee7-aa5d-41c436275dd4] succeeded in 0.010469337999893469s: None
+.[WARNING 2026-12-01 01:42:15 17] django.request Bad Request: /api/v1/shift-offers/62/accept/
+.[WARNING 2026-12-01 01:42:17 17] django.request Bad Request: /api/v1/attendance/roster/bulk-edit/
+.[WARNING 2026-12-01 01:42:19 17] django.request Bad Request: /api/v1/roster-shifts/90/
+.[WARNING 2026-12-01 01:42:22 17] django.request Bad Request: /api/v1/shifts/91/manual-assign/
+.[WARNING 2026-12-01 01:42:25 17] django.request Bad Request: /api/v1/shift-offers/66/accept/
+.[WARNING 2026-12-01 01:42:27 17] django.request Forbidden: /api/v1/users/organization-memberships/269/
+.[INFO 2026-12-01 01:42:29 17] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:42:29 17] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:42:29.733781+00:00
+[INFO 2026-12-01 01:42:29 17] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:42:29 17] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-12-01 01:42:30 17] django.request Conflict: /api/v1/users/organization-memberships/270/
+.[INFO 2026-12-01 01:42:32 17] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:42:32 17] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:42:32.248355+00:00
+[INFO 2026-12-01 01:42:32 17] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:42:32 17] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-12-01 01:42:32 17] django.request Conflict: /api/v1/users/organization-memberships/272/
+.[WARNING 2026-12-01 01:42:34 17] django.request Conflict: /api/v1/users/invite-org-user/
+.[INFO 2026-12-01 01:42:36 17] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:42:36 17] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:42:36.641363+00:00
+[INFO 2026-12-01 01:42:36 17] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:42:36 17] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-12-01 01:42:36 17] django.request Conflict: /api/v1/users/invite-org-user/
+.[WARNING 2026-12-01 01:42:39 17] django.request Forbidden: /api/v1/users/organization-memberships/280/
+.[WARNING 2026-12-01 01:42:41 17] django.request Forbidden: /api/v1/users/invite-org-user/
+.[WARNING 2026-12-01 01:42:43 17] django.request Forbidden: /api/v1/users/invite-org-user/
+.[WARNING 2026-12-01 01:42:45 17] django.request Forbidden: /api/v1/users/organization-memberships/286/
+...[INFO 2026-12-01 01:42:51 17] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-12-01 01:42:51 17] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-30 13:42:51.655992+00:00
+[INFO 2026-12-01 01:42:51 17] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-12-01 01:42:51 17] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[WARNING 2026-12-01 01:42:51 17] django.request Conflict: /api/v1/users/organization-memberships/292/
+.[WARNING 2026-12-01 01:42:54 17] django.request Not Found: /api/v1/finance/received-invoices/15/
+.[WARNING 2026-12-01 01:42:57 17] django.request Not Found: /api/v1/finance/received-invoices/16/
+.[WARNING 2026-12-01 01:42:59 17] django.request Not Found: /api/v1/finance/received-invoices/17/
+.[WARNING 2026-12-01 01:43:01 17] django.request Conflict: /api/v1/pharmacies/624/
+.[WARNING 2026-12-01 01:43:05 17] django.request Not Found: /api/v1/finance/received-invoices/19/
+.[WARNING 2026-12-01 01:43:08 17] django.request Not Found: /api/v1/finance/received-invoices/20/
+.[WARNING 2026-12-01 01:43:10 17] django.request Not Found: /api/v1/finance/received-invoices/21/
+.[WARNING 2026-12-01 01:43:13 17] django.request Not Found: /api/v1/finance/received-invoices/22/
+.[WARNING 2026-12-01 01:43:15 17] django.request Conflict: /api/v1/pharmacies/638/
+[WARNING 2026-12-01 01:43:15 17] django.request Conflict: /api/v1/organizations/300/
+.[WARNING 2026-12-01 01:43:18 17] django.request Not Found: /api/v1/finance/received-invoices/24/
+.[WARNING 2026-12-01 01:43:20 17] django.request Not Found: /api/v1/finance/received-invoices/25/
+.[WARNING 2026-12-01 01:43:23 17] django.request Forbidden: /api/v1/finance/received-invoices/26/approve-payment/
+.[WARNING 2026-12-01 01:43:25 17] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:43:28 17] django.request Forbidden: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:43:30 17] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:43:31 17] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:43:33 17] django.request Forbidden: /api/v1/pharmacist/onboarding/me/
+.[ERROR 2026-12-01 01:43:35 17] django.request Internal Server Error: /api/v1/pharmacist/onboarding/me/
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.UniqueViolation: duplicate key value violates unique constraint "users_user_email_key"
+DETAIL:  Key (email)=(char265@example.com) already exists.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/generics.py", line 262, in patch
+    return self.partial_update(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/mixins.py", line 82, in partial_update
+    return self.update(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/visual-publish/backend/onboarding/views.py", line 81, in update
+    self.perform_update(serializer)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/mixins.py", line 78, in perform_update
+    serializer.save()
+  File "/workspace/scratch/fb45103ef109/visual-publish/backend/onboarding/serializers.py", line 65, in save
+    instance = super().save(**kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/serializers.py", line 205, in save
+    self.instance = self.update(self.instance, validated_data)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/visual-publish/backend/onboarding/test_profile_draft_postgres.py", line 102, in duplicate
+    User.objects.create(email=self.user.email, role='PHARMACIST')
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/query.py", line 665, in create
+    obj.save(force_insert=True, using=self.db)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/contrib/auth/base_user.py", line 65, in save
+    super().save(*args, **kwargs)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 902, in save
+    self.save_base(
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 1008, in save_base
+    updated = self._save_table(
+              ^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 1169, in _save_table
+    results = self._do_insert(
+              ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/base.py", line 1210, in _do_insert
+    return manager._insert(
+           ^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/query.py", line 1873, in _insert
+    return query.get_compiler(using=using).execute_sql(returning_fields)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/models/sql/compiler.py", line 1882, in execute_sql
+    cursor.execute(sql, params)
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/utils.py", line 91, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/db/backends/utils.py", line 105, in _execute
+    return self.cursor.execute(sql, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+django.db.utils.IntegrityError: duplicate key value violates unique constraint "users_user_email_key"
+DETAIL:  Key (email)=(char265@example.com) already exists.
+.
+----------------------------------------------------------------------
+Ran 79 tests in 100.660s
+
+OK
+Preserving test database for alias 'default'...
+waiting for server to shut down........... done
+server stopped

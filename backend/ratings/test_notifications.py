@@ -120,7 +120,8 @@ class RatingNotificationTests(RatingsBase):
         self.assertEqual(response['Cache-Control'], 'no-store')
         self.assertEqual((response.data['target_type'], response.data['target_id']), ('worker', self.worker.pk))
         self.assertEqual(response.data['summary'],
-                         {'average': 4.0, 'count': 1, 'would_work_again_yes': 0, 'would_work_again_no': 1})
+                         {'average': 4.0, 'count': 1, 'would_work_again_yes': 0, 'would_work_again_no': 1,
+                          'reliability': {'qualifying_incidents': 0, 'warning_active': False, 'completed_bookings': 2}})
         self.assertEqual(len(response.data['results']), 1)
         self.assertNotIn('assignment_id', response.data['results'][0])
         self.assertNotIn('would_work_again', response.data['results'][0])

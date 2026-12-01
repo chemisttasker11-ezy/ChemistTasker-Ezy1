@@ -9,6 +9,7 @@ import {
     Shift,
     ShiftCounterOfferPayload,
     calculateShiftRates,
+    locumPharmacistRateError,
     fetchShiftCounterOffersBatchService,
     fetchShiftCounterOffersService,
     getOnboardingDetail,
@@ -462,6 +463,11 @@ export const useCounterOffers = ({
             if (!existingIntent && slotsToSend.some((s) => !s.startTime || !s.endTime)) {
                 setCounterOfferError('Start and end time are required.');
                 return;
+            }
+            // An uncertain saved request retains its exact original identity/body.
+            if (!existingIntent && canNegotiateRate) {
+                const rateError = slotsToSend.map(slot => locumPharmacistRateError(counterOfferShift, slot.rate)).find(Boolean);
+                if (rateError) { setCounterOfferError(rateError); return; }
             }
             const payload: ShiftCounterOfferPayload = {
                 shiftId: counterOfferShift.id,

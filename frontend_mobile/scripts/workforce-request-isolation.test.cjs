@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ts = require('typescript');
+const balanceHelpers = require('./m4-notification-harness.cjs').load('../shared-core/src/domains/workforce/leaveBalance.ts', {});
 
 function createHarness() {
   const state = [];
@@ -84,6 +85,7 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
 
   let createReject = null;
   const workforceMock = {
+    listLeaveBalances: async () => [],
     listLeave: async () => [],
     createLeave: async () => new Promise((_, rej) => { createReject = rej; }),
     decideLeave: async () => {},
@@ -103,6 +105,7 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 1, email: 'worker@test.com' } }) };
       if (id === '@/roles/shared/forms/useUnsavedChangesGuard') return { useUnsavedChangesGuard: () => ({}) };
       if (id === '@/features/workforce/LeavePayTreatment') return { default: 'LeavePayTreatment', __esModule: true };
+      if (id === '@/features/workforce/LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
       if (id === '@chemisttasker/shared-core') return {
         leaveRequestMemberships: m => m || [{ id: 10, pharmacy_name: 'Pharmacy 10' }],
         workforce: workforceMock,
@@ -380,6 +383,7 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
   const calls = [];
   let rejectDecision;
   const workforceMock = {
+    listLeaveBalances: async () => [],
     listLeave: async () => [{ id: 7, status: 'PENDING', worker_name: 'Worker', leave_type: 'ANNUAL', start_at: occurrence.start_at, end_at: occurrence.end_at, affected_assignments: [occurrence] }],
     decideLeave: (...args) => { calls.push(args); return new Promise((_, reject) => { rejectDecision = reject; }); },
   };
@@ -391,13 +395,14 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (id === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
       if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
-      if (id === 'expo-router') return { useLocalSearchParams: () => ({}) };
+      if (id === 'expo-router') return { useLocalSearchParams: () => ({}), useRouter: () => ({}) };
       if (id === '@/context/WorkspaceContext') return { useWorkspace: () => ({ selectedPharmacyId: 1 }) };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
-      if (id === '@chemisttasker/shared-core') return { workforce: workforceMock };
+      if (id === '@chemisttasker/shared-core') return { workforce: workforceMock, ...balanceHelpers };
       if (id === '@/features/parity/utils') return { errorMessage: e => e.message, replaceUnderscore: s => s };
       if (id === '@/features/workforce/LeaveCoverActions') return { LeaveCoverActions: 'LeaveCoverActions' };
       if (id === '@/features/workforce/LeavePayTreatment') return { default: 'LeavePayTreatment', __esModule: true };
+      if (id === '@/features/workforce/LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
       if (id === '@/features/parity/ParityUI') return Object.fromEntries(['ActionButtons', 'ChoiceChips', 'DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'PharmacyRequired', 'Section'].map(s => [s, s]));
       throw new Error(`Unmocked dependency ${id}`);
     },
@@ -418,7 +423,8 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
   assert.equal(confirm.disabled, false);
   confirm.onPress(); confirm.onPress();
   assert.equal(calls.length, 1, 'Same-tick repeated taps create only one approval');
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), [7, 'APPROVED', '', [{ assignment_id: 42, start_at: occurrence.start_at, end_at: occurrence.end_at, action: 'NEEDS_COVER' }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].slice(0, 4))), [7, 'APPROVED', '', [{ assignment_id: 42, start_at: occurrence.start_at, end_at: occurrence.end_at, action: 'NEEDS_COVER' }]]);
+  assert.equal(calls[0][4], undefined, 'Unconfigured historical leave sends no invented balance token');
   rejectDecision(new Error('Connection lost'));
   await new Promise(setImmediate);
   tree = render();

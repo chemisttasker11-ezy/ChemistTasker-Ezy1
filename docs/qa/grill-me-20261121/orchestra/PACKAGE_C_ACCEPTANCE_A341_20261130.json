@@ -1,0 +1,287 @@
+{
+  "schema_version": 1,
+  "checkpoint": "Package C checkpoint04",
+  "source": "a3418018d6f7184fe1481a7210a7687d0f251667",
+  "source_tree": "32aee7434652ee60ce53d609f64712be55430497",
+  "published_source": "8ca0b771ddeb5020bf67ede64d5565fe767d2a0a",
+  "cohorts": [
+    {
+      "name": "Integrated cancellation, lifecycle, calendar, support and composition PostgreSQL",
+      "local_sha": "a3418018d6f7184fe1481a7210a7687d0f251667",
+      "published_sha": "8ca0b771ddeb5020bf67ede64d5565fe767d2a0a",
+      "passed": 213,
+      "skipped": 0,
+      "seconds": 106.711,
+      "source_unchanged": true,
+      "log": "evidence/c-composition-corrected-integrated-pg.log",
+      "environment": "isolated durable PostgreSQL 16; synthetic data"
+    },
+    {
+      "name": "Actual component and transport controls",
+      "local_sha": "4519c99c52f529af70c9a013be5f6cc4fa12f998",
+      "published_sha": "b5304476fa1888b20194cbc60680c726c9312309",
+      "passed": 378,
+      "skipped": 0,
+      "source_unchanged": true,
+      "log": "evidence/c-4519c99c-components.log",
+      "environment": "Node component/transport harnesses; no real-browser or device claim"
+    },
+    {
+      "name": "Complete shared-core suite and build",
+      "local_sha": "910db67e75d815f36495092f9b8e17e4c3be610c",
+      "published_sha": "80a4fcb064167d17e18d85331592477a0dbdb9a1",
+      "passed": 852,
+      "test_files": 115,
+      "source_unchanged": true,
+      "log": "evidence/c-910db67e-shared.log",
+      "environment": "installed shared-core build and Vitest"
+    },
+    {
+      "name": "Vite TypeScript and production build",
+      "local_sha": "910db67e75d815f36495092f9b8e17e4c3be610c",
+      "published_sha": "80a4fcb064167d17e18d85331592477a0dbdb9a1",
+      "exit_code": 0,
+      "source_unchanged": true,
+      "log": "evidence/c-910db67e-web-build.log"
+    },
+    {
+      "name": "Expo complete TypeScript check",
+      "local_sha": "910db67e75d815f36495092f9b8e17e4c3be610c",
+      "published_sha": "80a4fcb064167d17e18d85331592477a0dbdb9a1",
+      "exit_code": 0,
+      "source_unchanged": true,
+      "log": "evidence/c-910db67e-mobile-types.log"
+    },
+    {
+      "name": "Strict architecture, imports, runtime inventory and shared ownership",
+      "local_sha": "a3418018d6f7184fe1481a7210a7687d0f251667",
+      "published_sha": "8ca0b771ddeb5020bf67ede64d5565fe767d2a0a",
+      "exit_code": 0,
+      "source_unchanged": true,
+      "log": "evidence/c-a3418018-architecture.log",
+      "direct_cyclic_edges": 0,
+      "combined_cyclic_edges": 36,
+      "gate_weakened": false
+    }
+  ],
+  "cohorts_are_overlapping_do_not_sum": true,
+  "raw_log_location": "/workspace/scratch/edcae5380c29/evidence; execution environment unavailable at publication; full logs not newly uploaded",
+  "earlier_failed_runs_retained": [
+    {
+      "source": "910db67e75d815f36495092f9b8e17e4c3be610c",
+      "result": "200 PostgreSQL tests:199 passed,1 new composition fixture error (source_offer FK)"
+    },
+    {
+      "source": "4519c99c52f529af70c9a013be5f6cc4fa12f998",
+      "result": "213 PostgreSQL tests:212 passed,1 new fixture selected historical internal-roster contract instead of posted booking; corrected at a341"
+    },
+    {
+      "source": "910db67e75d815f36495092f9b8e17e4c3be610c",
+      "result": "378 components:377 passed,1 strict harness missing real CancellationLink import; corrected at4519"
+    },
+    {
+      "source": "4519c99c52f529af70c9a013be5f6cc4fa12f998",
+      "result": "Exact runtime ledger stale; regenerated at a341 without changing accepted cyclic edges or lowering gates"
+    }
+  ],
+  "old_published_C": {
+    "sha": "d0ceaf523bf1597989865fbdeb14e75b82e841d4",
+    "workflow_runs": [
+      {
+        "id": 46385805372,
+        "name": "Serializer Decomposition Contracts",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_number": 1448,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805372/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805372/logs",
+        "workflow_id": 375892965
+      },
+      {
+        "id": 46385805494,
+        "name": "Shared Core Consolidation",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_number": 3334,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805494/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805494/logs",
+        "workflow_id": 361092881
+      },
+      {
+        "id": 46385805422,
+        "name": "Architecture Mainline Native Full QA",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_number": 811,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805422/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805422/logs",
+        "workflow_id": 391264744
+      },
+      {
+        "id": 46385805425,
+        "name": "Full Isolated QA",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_number": 1152,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805425/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805425/logs",
+        "workflow_id": 384018136
+      },
+      {
+        "id": 46385805405,
+        "name": "Fixed Candidate Recovery Acceptance",
+        "status": "completed",
+        "conclusion": "skipped",
+        "run_number": 668,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805405/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805405/logs",
+        "workflow_id": 401338606
+      },
+      {
+        "id": 46385805479,
+        "name": "Public Repository Security",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 2870,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805479/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805479/logs",
+        "workflow_id": 363859653
+      },
+      {
+        "id": 46385805458,
+        "name": "Frontend Static and Mobile Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 2146,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805458/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805458/logs",
+        "workflow_id": 358746732
+      },
+      {
+        "id": 46385805401,
+        "name": "Backend Finalization Contracts",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 1499,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805401/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805401/logs",
+        "workflow_id": 375859780
+      },
+      {
+        "id": 46385805369,
+        "name": "E2E Runner Smoke",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_number": 1188,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805369/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805369/logs",
+        "workflow_id": 380914933
+      },
+      {
+        "id": 46385805376,
+        "name": "Frontend E2E Manual Verification",
+        "status": "completed",
+        "conclusion": "failure",
+        "run_number": 881,
+        "jobs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805376/jobs",
+        "logs_url": "https://api.github.com/repos/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46385805376/logs",
+        "workflow_id": 368163203
+      }
+    ]
+  },
+  "new_head_hosted_acceptance": "not yet observed; required after branch publication",
+  "full_senior_package_testing": "not executed",
+  "workspace_recovery": {
+    "source": "a3418018d6f7184fe1481a7210a7687d0f251667",
+    "source_tree": "32aee7434652ee60ce53d609f64712be55430497",
+    "runtime": "explicitly unavailable; exec-server transport disconnected",
+    "upstream": {
+      "head": "e7eb89ebb5aaca140472bd6ac6256ff7463be7c3",
+      "base": "cf70bb3a0c85c9defe5731d9307daf176c12b76c",
+      "ahead": 9,
+      "behind": 0,
+      "files": 17,
+      "migrations": 0,
+      "accepted": false,
+      "android_failed_job": "141772641809",
+      "android_run": "46396762165",
+      "failure": "Shift Centre was not visible after frontendmobile://admin/shifts; cause not diagnosed",
+      "artifact": "15368979625",
+      "artifact_digest": "762f50d4184fe94ce2c88459c929abc471ba6b754bb6ec94045a04b609e96c2d"
+    },
+    "pending_commits": [
+      {
+        "scope": "M8 accepted break",
+        "sha": "1d03d1b91d81d1d5c867a3e3d18727daf97be2ae"
+      },
+      {
+        "scope": "M8 remaining-window shared DTO contract",
+        "sha": "37614fa8c30cb2a13017ce5675feb72f1b2884ef"
+      },
+      {
+        "scope": "M13 referee backend; composition still required",
+        "sha": "45d86e6d0d38412ca9735862c9f1b537ba851183"
+      },
+      {
+        "scope": "M13 referee browser",
+        "sha": "c85ad2ad9f9b15984e3119892d7d8bfd1f319742",
+        "doc_followup": "bf8b16e4f"
+      },
+      {
+        "scope": "M13 public role filters",
+        "sha": "05c59c00d07e1bcaf6c315a8da265eae159635e5"
+      },
+      {
+        "scope": "M13 native return parser",
+        "sha": "f101bc78d194d7c59954b4f16c75adb0bd2252ba"
+      },
+      {
+        "scope": "M13 Explorer home",
+        "sha": "040c7388031885613666ad2249c316271dae6165",
+        "doc_followup": "5b3b5e712"
+      },
+      {
+        "scope": "M13 read-only Explorer admin inventory",
+        "sha": "f1aefb3be00c900bc7a1e27f2e04767575aab0f9"
+      },
+      {
+        "scope": "M17 account financial retention, privacy, stale-grant protection",
+        "sha": "79f888a1e8a4d230a554af903e229017f6a1055c"
+      },
+      {
+        "scope": "M17 provider/privacy/recovery preparation",
+        "sha": "47eea9236e6373324268f8f8878d33bf3b64b1a1"
+      }
+    ],
+    "dirty_m08": {
+      "base": "37614fa8c30cb2a13017ce5675feb72f1b2884ef",
+      "reviewed_delta_sha256": "789b249554840d496215473d16cff020d51721e04134d8f402a02fa0eed17189",
+      "pg_passed": 124,
+      "skipped": 0,
+      "seconds": 52.495,
+      "log": "evidence/m08-remaining-refund-coherence-pg.log",
+      "later_changes": "two new unrun tests and urllib import; no later production changes",
+      "schema_check": "exit 0 reported but log unread; no verified no-drift claim"
+    },
+    "dirty_web": {
+      "base": "37614fa8c30cb2a13017ce5675feb72f1b2884ef",
+      "component_passed": 111,
+      "skipped": 0,
+      "log": "evidence/m08-urgent-web-components-third.log",
+      "scope_limit": "before subsequent controller recovery fix; exact final TS still required"
+    },
+    "recovery_contract": {
+      "status": "unimplemented; patch failed before file read",
+      "regressions": "23 tests:14 existing passed,9 new expected failures",
+      "log": "evidence/m08-urgent-controller-recovery-negative.log",
+      "result": "caseAction Promise<{status:recorded|refused|uncertain|not_started}>",
+      "state": "getPendingAction(caseId): copied CancellationActionInput|null; account/session scoped; retain uncertain prepare body and UUID across refresh"
+    },
+    "root_native_patch": "apply_patch failed before file read; NOT applied or tested",
+    "m17_gaps": [
+      "Reasoned permanent authority DomainAction before/after/scope/affected account missing; assigned M8, not started",
+      "Profile proposed-user reassignment after deletion: unverified review candidate, PG reproduction outstanding",
+      "Contact email enqueue after personal erasure: unverified review candidate, PG reproduction outstanding"
+    ]
+  }
+}

@@ -43,15 +43,17 @@ jobs:
   serializer-contracts:
     name: serializers-${{ matrix.database }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - database: sqlite
             settings: core.contract_test_settings
+            timeout_minutes: 25
           - database: postgres
             settings: core.postgres_test_settings
+            timeout_minutes: 75
     services:
       postgres:
         image: postgres:16

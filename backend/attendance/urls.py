@@ -3,6 +3,7 @@ from django.urls import path
 from attendance.cover_terms import WorkerAcceptCoverTermsView, WorkerCoverTermsView
 from attendance.kiosk_review import ManagerPendingKioskReviewView, ManagerDecideKioskReviewView
 from attendance.shift_evidence import WorkerShiftEvidenceView
+from attendance.location_api import WorkerLocationStatusView, WorkerLocationChallengeView, WorkerLocationClockView
 from attendance.views import (
     KioskNoticeCodeView,
     KioskActivateView,
@@ -35,6 +36,9 @@ from attendance.views import (
 
 
 urlpatterns = [
+    path('attendance/worker/location-status/', WorkerLocationStatusView.as_view(), name='attendance-worker-location-status'),
+    path('attendance/worker/location-challenge/', WorkerLocationChallengeView.as_view(), name='attendance-worker-location-challenge'),
+    path('attendance/worker/location-clock/', WorkerLocationClockView.as_view(), name='attendance-worker-location-clock'),
     path('attendance/kiosk/notice-code/', KioskNoticeCodeView.as_view(), name='attendance-kiosk-notice-code'),
     path('attendance/kiosk/activate/', KioskActivateView.as_view(), name='attendance-kiosk-activate'),
     path('attendance/kiosk/pairing/request/', KioskRequestPairingCodeView.as_view(), name='attendance-kiosk-pairing-request'),

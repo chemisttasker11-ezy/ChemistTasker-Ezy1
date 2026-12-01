@@ -101,6 +101,8 @@ class PrivateWorkerBlockTests(actions.ShiftActionFixture):
         internal = self.shift(is_roster_container=True)
         own_team = self.shift(visibility='FULL_PART_TIME')
         _, other_pharmacy = make_owner_with_pharmacy('Other pharmacy')
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(other_pharmacy)
         other = Shift.objects.create(pharmacy=other_pharmacy, role_needed='PHARMACIST', visibility='PLATFORM')
         self.block()
         visible = set(filter_shift_opportunities(Shift.objects.all(), self.candidate).values_list('pk', flat=True))

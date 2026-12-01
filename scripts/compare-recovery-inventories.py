@@ -10,6 +10,12 @@ import re
 CHECK_ID = ('attendance_provisionalattendance', 'provisional_decision_timestamp_matches_status')
 EQUIVALENT_CHECKS = frozenset({"CHECK ((((decided_at IS NULL) AND ((status)::text = 'PENDING'::text)) OR ((decided_at IS NOT NULL) AND ((status)::text = ANY (ARRAY[('APPROVED'::character varying)::text, ('REJECTED'::character varying)::text])))))", "CHECK ((((decided_at IS NULL) AND ((status)::text = 'PENDING'::text)) OR ((decided_at IS NOT NULL) AND ((status)::text = ANY ((ARRAY['APPROVED'::character varying, 'REJECTED'::character varying])::text[])))))"})
 
+# The populated engine rehearsal observed the same exact deparse for this one
+# additional constraint. Keep the complete predicates and identity explicit;
+# no other kind, quantity bound, boolean shape, cast or whitespace is accepted.
+LEAVE_CREDIT_CHECK_ID = ('workforce_leavebalanceentry', 'wf_lb_credit_nonnegative')
+LEAVE_CREDIT_EQUIVALENT_CHECKS = frozenset({"CHECK (((NOT ((kind)::text = ANY ((ARRAY['OPENING'::character varying, 'ACCRUAL'::character varying])::text[]))) OR (quantity >= (0)::numeric)))", "CHECK (((NOT ((kind)::text = ANY (ARRAY[('OPENING'::character varying)::text, ('ACCRUAL'::character varying)::text]))) OR (quantity >= (0)::numeric)))"})
+
 
 def compare(before, after):
     before, after = dict(before), dict(after)
@@ -25,6 +31,11 @@ def compare(before, after):
         if (tuple(expected[:2]) == tuple(actual[:2]) == CHECK_ID
                 and expected[2] in EQUIVALENT_CHECKS and actual[2] in EQUIVALENT_CHECKS):
             print('Equivalent PostgreSQL text-array deparse verified: ' + CHECK_ID[1])
+            continue
+        if (tuple(expected[:2]) == tuple(actual[:2]) == LEAVE_CREDIT_CHECK_ID
+                and expected[2] in LEAVE_CREDIT_EQUIVALENT_CHECKS
+                and actual[2] in LEAVE_CREDIT_EQUIVALENT_CHECKS):
+            print('Equivalent PostgreSQL text-array deparse verified: ' + LEAVE_CREDIT_CHECK_ID[1])
             continue
         raise AssertionError('Restored constraint differs: ' + str(expected[:2]))
 

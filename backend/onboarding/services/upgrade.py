@@ -25,6 +25,17 @@ CARRIED_FIELDS = (
 IDENTITY_BUNDLE = ('government_id', 'government_id_type', 'identity_secondary_file', 'identity_meta', *RESULT_FIELDS)
 
 
+def connected_profile(user, request):
+    """Minimal contact/CV projection; the membership owner authorizes the connection."""
+    profile = getattr(user, 'pharmacistonboarding' if user.role == 'PHARMACIST' else 'otherstaffonboarding', None)
+    resume = getattr(profile, 'resume', None)
+    return {
+        'email': user.email,
+        'mobile_number': user.mobile_number or '',
+        'resume': request.build_absolute_uri(resume.url) if resume else None,
+    }
+
+
 def upgrade_newcomer(user_id, role, staff_role=None):
     """Return (user, staff_role) after converting the newcomer account; raises ValidationError when not allowed."""
     from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding
@@ -39,6 +50,8 @@ def upgrade_newcomer(user_id, role, staff_role=None):
 
     with transaction.atomic():
         user = User.objects.select_for_update().get(pk=user_id)
+        from users.lifecycle_policy import require_current_account_participation
+        require_current_account_participation(user)
         if user.role != 'EXPLORER':
             raise ValidationError({'role': 'Only a New to pharmacy account can be upgraded.'})
         newcomer = ExplorerOnboarding.objects.filter(user=user).first()

@@ -20,7 +20,7 @@ test('mobile ordinary-goods enquiry requires meaningful message, identity access
  assert.match(src,/enquiryValidation\(message\)/);
  assert.match(src,/!access\?\.can_trade_personally/);
  assert.match(src,/eligible_pharmacies/);
- assert.match(src,/terms:\{intent:'ENQUIRY'\}/);
+ assert.doesNotMatch(src,/terms:\{intent:'ENQUIRY'\}/);
  assert.match(src,/client_request_id:requestIdRef\.current/);
  assert.doesNotMatch(src,/Interested via ChemistTasker mobile Marketplace/);
 });

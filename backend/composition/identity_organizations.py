@@ -13,4 +13,5 @@ def configure_identity_organization_reads():
         admin_assignments_for=identity_reads.admin_assignments_for,
         visible_pharmacies_for_membership=identity_reads.visible_pharmacies_for_membership,
         manager_dashboard_pharmacy_id=identity_reads.manager_dashboard_pharmacy_id,
+        lock_admin_foundations=identity_reads.lock_admin_foundations,
     ))

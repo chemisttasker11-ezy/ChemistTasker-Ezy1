@@ -71,11 +71,15 @@ class GovIdDeletionTests(TabFixture):
         session.save()
 
         url = reverse(f"otpadmin:client_profile_{profile._meta.model_name}_change", args=[profile.pk])
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        history_version = page.context['adminform'].form.initial['history_version']
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(url, {
                 "user": profile.user_id, "phone_number": "0400000000", "role": "MANAGER",
                 "number_of_pharmacies": 1, "government_id_type": "AUS_PASSPORT", "identity_meta": "{}",
                 "gov_id_verified": decision, "_save": "Save",
+                "history_reason": "EVIDENCE_REVIEW", "history_version": history_version,
             })
         self.assertEqual(response.status_code, 302, response.context["adminform"].form.errors if response.context else None)
         return admin

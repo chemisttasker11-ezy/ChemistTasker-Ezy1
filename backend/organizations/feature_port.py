@@ -20,6 +20,7 @@ class PharmacyFeatures:
     protect_pharmacy_shift_deletion: Callable
     pharmacy_booking_impact: Callable
     preserve_pharmacy_bookings: Callable
+    lock_pharmacy_booking_scope: Callable
 
 
 _services: PharmacyFeatures | None = None

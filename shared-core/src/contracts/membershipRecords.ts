@@ -24,6 +24,15 @@ export interface MembershipRecordApi {
     admin_level?: string | null;
     admin_level_label?: string | null;
     admin_level_description?: string | null;
+    explorer_connection?: { email: string; mobile_number: string; resume: string | null } | null;
+    explorer_upgrade?: {
+        target_account_role: 'PHARMACIST' | 'OTHER_STAFF';
+        staff_role: string;
+        notice: string;
+        requires_consent: boolean;
+        accepted_at: string | null;
+        token: string | null;
+    } | null;
 }
 export interface MembershipInviteLinkApi {
     id: number;

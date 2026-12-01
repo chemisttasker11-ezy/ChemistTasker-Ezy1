@@ -27,6 +27,7 @@ from users.task_dispatch import async_task
 from onboarding.emails import get_candidate_role, simple_name_match
 from onboarding.models import GovIdCheckMethod
 from onboarding.services.gov_id import has_gov_id_result, record_gov_id_result
+from onboarding.services.account_access import locked_verification_profile, profile_accepts_verification
 from onboarding.services.work_profile import referee_profile_target
 from onboarding.verification.ahpra import (
     _update_ahpra_fields,
@@ -34,7 +35,8 @@ from onboarding.verification.ahpra import (
     evaluate_ahpra_record,
     parse_ahpra_html,
 )
-from onboarding.verification.ahpra_numbers import full_registration_number
+from onboarding.verification.ahpra_numbers import full_registration_number, normalize
+from onboarding.verification.configuration import configured_ahpra_source
 from onboarding.verification.documents import azure_ocr, get_local_file_or_download, ocr_input_path_for_file
 from onboarding.verification.orchestration import mark_notification_sent, notification_already_sent
 from onboarding.verification.reminders import (
@@ -50,6 +52,13 @@ from onboarding.verification.support import fetch_instance_with_retries
 from users.normalization import sanitize_email_text as clean_email
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task(name='onboarding.tasks.deliver_referee_message', queue='email',
+    autoretry_for=(Exception,), retry_backoff=True, retry_jitter=True, max_retries=5)
+def deliver_referee_message(request_id, *, reminder=False, declined=False):
+    from onboarding.referee_delivery import deliver_current_referee_message
+    return deliver_current_referee_message(request_id, reminder=reminder, declined=declined)
 
 
 def _document_name_check(file_obj, first_name, last_name):
@@ -100,9 +109,12 @@ def verify_skill_certificate_task(model_name, object_pk, skill_code, path):
     """Name-match one skill certificate and record the result on that skill's entry, unless it was replaced since."""
     Model = apps.get_model("client_profile", model_name)
     obj = fetch_instance_with_retries(Model, object_pk)
+    if not profile_accepts_verification(obj):
+        return
     is_verified, note = _document_name_check(SimpleNamespace(name=path), obj.user.first_name or "", obj.user.last_name or "")
-    with transaction.atomic():
-        row = Model.objects.select_for_update().get(pk=object_pk)
+    with locked_verification_profile(Model, object_pk) as row:
+        if row is None:
+            return
         certificates = dict(row.skill_certificates or {})
         meta = certificates.get(skill_code)
         if not isinstance(meta, dict) or meta.get("path") != path:
@@ -127,6 +139,8 @@ def verify_filefield_task(
     note_field = kwargs.get('note_field')
     Model = apps.get_model("client_profile", model_name)
     obj = fetch_instance_with_retries(Model, object_pk)
+    if not profile_accepts_verification(obj):
+        return
     first_name = first_name or getattr(obj.user, "first_name", "") or ""
     last_name  = last_name  or getattr(obj.user, "last_name", "")  or ""
     email      = email      or getattr(obj.user, "email", "")      or ""
@@ -137,25 +151,28 @@ def verify_filefield_task(
             record_gov_id_result(obj, verified, GovIdCheckMethod.AUTOMATIC_OCR, note=note, only_if_pending=True)
         return
 
-    # If a verification note already exists, the task has already run.
-    if note_field and getattr(obj, note_field, None):
-        logger.info(f"[FILEFIELD TASK] SKIPPING: Verification for pk={object_pk}, field={file_field} already has a result.")
-        return # Exit immediately
-
-    # Reset fields before running
-    setattr(obj, verification_field, False)
-    if note_field and hasattr(obj, note_field):
-        setattr(obj, note_field, "")
-        obj.save(update_fields=[verification_field, note_field])
-    else:
-        obj.save(update_fields=[verification_field])
+    file_name = getattr(getattr(obj, file_field), 'name', None)
+    with locked_verification_profile(Model, object_pk) as current:
+        if current is None or getattr(getattr(current, file_field), 'name', None) != file_name:
+            return
+        if note_field and getattr(current, note_field, None):
+            return
+        setattr(current, verification_field, False)
+        fields = [verification_field]
+        if note_field and hasattr(current, note_field):
+            setattr(current, note_field, '')
+            fields.append(note_field)
+        current.save(update_fields=fields)
 
     is_verified, failure_note = _document_name_check(getattr(obj, file_field), first_name, last_name)
 
-    setattr(obj, verification_field, is_verified)
-    if note_field and hasattr(obj, note_field):
-        setattr(obj, note_field, failure_note[:255])
-    obj.save(update_fields=[verification_field] + ([note_field] if note_field and hasattr(obj, note_field) else []))
+    with locked_verification_profile(Model, object_pk) as current:
+        if current is None or getattr(getattr(current, file_field), 'name', None) != file_name:
+            return
+        setattr(current, verification_field, is_verified)
+        if note_field and hasattr(current, note_field):
+            setattr(current, note_field, failure_note[:255])
+        current.save(update_fields=[verification_field] + ([note_field] if note_field and hasattr(current, note_field) else []))
 
 
 def _fetch_instance_for_update(model, pk):
@@ -173,10 +190,12 @@ def verify_abn_task(model_name, object_pk, abn_number, first_name, last_name, em
 
     Model = apps.get_model("client_profile", model_name)
     obj = fetch_instance_with_retries(Model, object_pk)
+    if not profile_accepts_verification(obj):
+        return
 
     expected_abn = (abn_number or "").strip()
     current_abn = (getattr(obj, "abn", "") or "").strip()
-    if current_abn != expected_abn:
+    if not expected_abn or current_abn != expected_abn:
         logger.info(
             "[VERIFY ABN TASK] stale task skipped before lookup model=%s pk=%s",
             model_name,
@@ -185,12 +204,15 @@ def verify_abn_task(model_name, object_pk, abn_number, first_name, last_name, em
         return
 
     # mark as not-verified every run (user confirmation will flip it)
-    obj.abn_verified = False
-    if note_field and hasattr(obj, note_field):
-        setattr(obj, note_field, "")
-        obj.save(update_fields=["abn_verified", note_field])
-    else:
-        obj.save(update_fields=["abn_verified"])
+    with locked_verification_profile(Model, object_pk) as obj:
+        if obj is None or (getattr(obj, 'abn', '') or '').strip() != expected_abn:
+            return
+        obj.abn_verified = False
+        if note_field and hasattr(obj, note_field):
+            setattr(obj, note_field, "")
+            obj.save(update_fields=["abn_verified", note_field])
+        else:
+            obj.save(update_fields=["abn_verified"])
 
     legal_name, html = abn_lookup(abn_number)
 
@@ -199,6 +221,8 @@ def verify_abn_task(model_name, object_pk, abn_number, first_name, last_name, em
     # cannot slip between the stale-result check and the save.
     with transaction.atomic():
         obj = _fetch_instance_for_update(Model, object_pk)
+        if not profile_accepts_verification(obj):
+            return
         if (getattr(obj, "abn", "") or "").strip() != expected_abn:
             logger.info(
                 "[VERIFY ABN TASK] stale task result discarded model=%s pk=%s",
@@ -279,6 +303,10 @@ def _has_successful_lookup(obj) -> bool:
 
 @shared_task(name="client_profile.tasks.verify_ahpra_task", queue="ocr")
 def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name, email, **kwargs):
+    source = configured_ahpra_source()
+    if kwargs.get('check_id') is not None:
+        from onboarding.verification.server import run_server_check
+        return run_server_check(kwargs['check_id'], model_name=model_name, object_pk=object_pk, number=ahpra_number)
     logger.info("[AHPRA TASK] Starting AHPRA lookup model=%s pk=%s", model_name, object_pk)
 
     Model = apps.get_model("client_profile", model_name)
@@ -286,12 +314,15 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     # no authority over the new row, even if the registration number is reused.
     expected_requested_at = kwargs.get('expected_requested_at')
     if model_name == 'PharmacyProprietor' and (not expected_requested_at or not Model.objects.filter(
-            pk=object_pk, ahpra_number=ahpra_number, ahpra_requested_at=expected_requested_at).exists()):
+            pk=object_pk, ahpra_requested_at=expected_requested_at).exists()):
         return
     def store_result(*args, **values):
         return _update_ahpra_fields(*args, **values,
-            expected_requested_at=expected_requested_at if model_name == 'PharmacyProprietor' else None)
+            expected_requested_at=expected_requested_at if model_name == 'PharmacyProprietor' else None,
+            expected_number=ahpra_number)
     obj = fetch_instance_with_retries(Model, object_pk)
+    if not profile_accepts_verification(obj) or normalize(getattr(obj, 'ahpra_number', None)) != normalize(ahpra_number):
+        return
 
     # 1. Students: register is confidential; verified through education provider
     role = _resolve_ahpra_role(obj, model_name=model_name, role_override=kwargs.get("role"))
@@ -310,13 +341,13 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
         return
 
     # 3. Skip only when a SUCCESSFUL lookup result is already stored for this same number
-    stored_number = (getattr(obj, "ahpra_number", None) or "").strip().lower()
-    incoming_number = (ahpra_number or "").strip().lower()
+    stored_number = normalize(getattr(obj, "ahpra_number", None))
+    incoming_number = normalize(ahpra_number)
     if stored_number == incoming_number and _has_successful_lookup(obj):
         logger.info("[AHPRA TASK] SKIPPING: verification for pk=%s already has a result for this number.", object_pk)
         return
 
-    if settings.AHPRA_SOURCE == 'desktop':
+    if source == 'desktop':
         from onboarding.verification.desktop import enqueue_check
         enqueue_check(obj, full_ahpra_number, 'onboarding')
         return
@@ -331,17 +362,26 @@ def verify_ahpra_task(model_name, object_pk, ahpra_number, first_name, last_name
     if model_name == 'PharmacyProprietor':
         # A newer recheck can finish between the initial task guard and this
         # clear. An old job must not erase that newer result before its lookup.
-        if not Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at).update(
+        if not Model.objects.filter(pk=object_pk, ahpra_requested_at=expected_requested_at, ahpra_number=obj.ahpra_number).update(
                 **{field: getattr(obj, field) for field in clear_fields}):
             return
     else:
-        obj.save(update_fields=clear_fields)
+        with locked_verification_profile(Model, object_pk) as current:
+            if current is None or normalize(current.ahpra_number) != incoming_number or _has_successful_lookup(current):
+                return
+            for field in clear_fields:
+                setattr(current, field, getattr(obj, field))
+            current.save(update_fields=clear_fields)
 
     handle, output_html = tempfile.mkstemp(prefix="ahpra_", suffix=".html")
     os.close(handle)
     try:
         try:
-            ahpra_lookup(full_ahpra_number, output_html, api_key=settings.SCRAPINGBEE_API_KEY)
+            if source == 'scrapling':
+                from onboarding.verification.scrapling import scrapling_lookup
+                scrapling_lookup(full_ahpra_number, output_html)
+            else:
+                ahpra_lookup(full_ahpra_number, output_html, api_key=settings.SCRAPINGBEE_API_KEY)
         except Exception as exc:
             logger.error("[verify_ahpra_task] AHPRA lookup failed for pk=%s error_type=%s", object_pk, type(exc).__name__, exc_info=(RuntimeError, RuntimeError(f"{type(exc).__name__} (details redacted)"), exc.__traceback__))
             store_result(model_name, object_pk, False, "AHPRA lookup failed. Please try again later.")
@@ -446,53 +486,19 @@ def run_referee_reminder(model_name: str, pk: int, ref_idx: int) -> None:
         logger.info("[referee-reminder] Profile gone; reminder dropped model=%s pk=%s ref_idx=%s", model_name, pk, ref_idx)
         return
 
+    if not profile_accepts_verification(obj):
+        cancel_referee_reminder(scheduled_model, scheduled_pk, ref_idx)
+        return
+
     confirmed = bool(getattr(obj, f'referee{ref_idx}_confirmed', False))
     rejected = bool(getattr(obj, f'referee{ref_idx}_rejected', False))
     if confirmed or rejected:
         cancel_referee_reminder(scheduled_model, scheduled_pk, ref_idx)
         return
 
-    # Build the single-ref reminder email
-    email_raw = getattr(obj, f'referee{ref_idx}_email', None)
-    name = getattr(obj, f'referee{ref_idx}_name', '')
-    relation = getattr(obj, f'referee{ref_idx}_relation', '')
-    workplace = getattr(obj, f'referee{ref_idx}_workplace', '')
-    email = clean_email(email_raw)
-    if not email:
-        cancel_referee_reminder(scheduled_model, scheduled_pk, ref_idx)
-        return
-
-    signer = TimestampSigner()
-    token = signer.sign(f"{model_name}:{pk}:{ref_idx}")
-
-    query = urlencode({
-        "candidate_name": obj.user.get_full_name(),
-        "position_applied_for": get_candidate_role(obj),
-    })
-    confirm_url = f"{settings.FRONTEND_BASE_URL}/referee/questionnaire/{token}?{query}"
-    reject_url = f"{settings.FRONTEND_BASE_URL}/onboarding/referee-reject/{token}"
-
-    async_task(
-        'users.tasks.send_async_email',
-        subject=f"Gentle Reminder: Reference Request for {obj.user.get_full_name()}",
-        recipient_list=[email],
-        template_name="emails/referee_reminder.html",
-        text_template="emails/referee_reminder.txt",
-        context={
-            "referee_name": name,
-            "referee_relation": relation,
-            "referee_workplace": workplace,
-            "candidate_name": obj.user.get_full_name(),
-            "candidate_first_name": obj.user.first_name,
-            "candidate_last_name": obj.user.last_name,
-            "confirm_url": confirm_url,
-            "reject_url": reject_url,
-            # (optional if your template wants to render it)
-            "position_applied_for": get_candidate_role(obj),
-        },
-    )
-
-    # Re-schedule this referee only
+    from onboarding.emails import send_referee_emails
+    send_referee_emails(obj, is_reminder=True, only_index=ref_idx)
+    # Keep the original marker identity across a role upgrade.
     _marker_delete(key)
     schedule_referee_reminder(scheduled_model, scheduled_pk, ref_idx)
 
@@ -513,6 +519,8 @@ def run_all_verifications(model_name, object_pk, is_create=False):
         obj = Model.objects.get(pk=object_pk)
     except Model.DoesNotExist:
         logger.error(f"[ORCHESTRATOR] Cannot find {model_name} with pk={object_pk}. Aborting.")
+        return
+    if not profile_accepts_verification(obj):
         return
 
     # --- NOTIFY SUPERUSER IMMEDIATELY ON SUBMISSION ---
@@ -601,6 +609,9 @@ def final_evaluation(model_name, object_pk, retry_count=0, is_reminder=False):
         obj = Model.objects.get(pk=object_pk)
     except Model.DoesNotExist:
         logger.error(f"[FINAL EVALUATION] ERROR: No object for pk={object_pk}")
+        return
+    if not profile_accepts_verification(obj):
+        _marker_delete(_final_evaluation_reminder_key(model_name, object_pk))
         return
 
     reminder_key = _final_evaluation_reminder_key(model_name, object_pk)
@@ -787,3 +798,9 @@ def final_evaluation(model_name, object_pk, retry_count=0, is_reminder=False):
 def retry_gov_id_deletions():
     from onboarding.services.gov_id import retry_due_gov_id_deletions
     return retry_due_gov_id_deletions()
+
+
+@shared_task
+def retry_profile_file_erasures():
+    from onboarding.services.account_erasure import retry_profile_file_erasures as retry
+    return retry()

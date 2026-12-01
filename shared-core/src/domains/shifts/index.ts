@@ -39,6 +39,7 @@ export * from './visibility';
 export * from './workProfile';
 export * from './draftSlots';
 export * from './postingDraft';
+export * from './commercialRates';
 export * from './audience';
 export * from './postingWindow';
 export * from './descriptionTemplates';
@@ -47,3 +48,6 @@ export * from './skillPresets';
 export { mapShift } from './mappers';
 
 export * from './bookedRate';
+export * from './cancellations';
+
+export * from './sharedHandoff';

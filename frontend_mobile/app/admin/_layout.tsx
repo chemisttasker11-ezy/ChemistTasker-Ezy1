@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Pill,
   Plus,
+  QrCode,
   Store,
   UserCheck,
   UserRound,
@@ -159,9 +160,10 @@ function AdminLayoutInner() {
   const account = useMemo<MoreItem[]>(
     () => [
       { label: 'Profile', icon: UserRound, route: profileRoute },
+      { label: 'Profile QR', icon: QrCode, route: '/profile/network', hidden: !canManageStaff },
       { label: `Return to ${roleLabel} workspace`, icon: ArrowLeftRight, onPress: openRoleWorkspace },
     ],
-    [openRoleWorkspace, profileRoute, roleLabel]
+    [openRoleWorkspace, profileRoute, roleLabel, canManageStaff]
   );
 
   if (isLoading || adminWorkspaceLoading) {

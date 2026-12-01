@@ -9,6 +9,7 @@ from django.utils import timezone
 from infrastructure.encrypted_fields import EncryptedTextField
 from infrastructure.uploads import unique_upload_path as _unique_upload_path
 from onboarding.qualifications import DISPENSARY_QUALIFICATION_CHOICES
+from onboarding.referee_models import RefereeRequest  # noqa: F401 -- owning app model registration
 
 
 # `client_profile.models.common` re-exports this under the same name.
@@ -106,7 +107,7 @@ class AhpraCheck(models.Model):
     registration_number = models.CharField(max_length=13)
     reason = models.CharField(max_length=16, choices=[(v, v) for v in ('onboarding', 'recheck', 'public_recheck')])
     status = models.CharField(max_length=8, default='pending', choices=[(v, v) for v in ('pending', 'sent', 'done')])
-    stage = models.CharField(max_length=9, default='extension', choices=[(v, v) for v in ('extension', 'bridge')])
+    stage = models.CharField(max_length=11, default='extension', choices=[(v, v) for v in ('extension', 'bridge', 'scrapingbee', 'scrapling')])
     needs_attention = models.BooleanField(default=False)
     extension_error = models.TextField(blank=True)
     repair_summary = models.TextField(blank=True)
@@ -172,6 +173,20 @@ class GovIdDeletionJob(models.Model):
 
     class Meta:
         app_label = "client_profile"
+
+
+class ProfileFileErasureJob(models.Model):
+    """Durable account erasure for CV/photos; never government ID or retained proof."""
+    subject_reference = models.PositiveBigIntegerField(db_index=True)
+    key_digest = models.CharField(max_length=64, unique=True, editable=False)
+    source_model = models.CharField(max_length=40)
+    field_name = models.CharField(max_length=32)
+    storage_name = EncryptedTextField(editable=False)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        app_label = 'client_profile'
 
 
 class GovIdResult(models.Model):

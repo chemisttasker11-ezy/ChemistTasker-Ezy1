@@ -1,0 +1,169 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_pg_regression ; fsync: on
+[INFO 2026-12-01 01:17:58 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_ct_pg_regression')...
+Found 38 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, organizations, rest_framework, rest_framework_simplejwt, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, onboarding, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, shifts, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-12-01 01:18:00 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:18:00 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:18:00 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:18:00 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:18:00 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:18:00 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_accept_freezes_payment_window_without_reserving_posted_work (shifts.test_shift_actions_contract.BookingSafetyTests.test_accept_freezes_payment_window_without_reserving_posted_work) ... System check identified no issues (0 silenced).
+[INFO 2026-12-01 01:18:01 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[1fca67fe-ad48-4a5e-a7d4-ec4cbf31ad9b] succeeded in 0.018933855999421212s: None
+ok
+test_acceptance_email_queue_failure_still_attempts_other_manager_confirmation (shifts.test_shift_actions_contract.BookingSafetyTests.test_acceptance_email_queue_failure_still_attempts_other_manager_confirmation) ... [ERROR 2026-12-01 01:18:01 17] django.test Error calling emit_alert.<locals>.<lambda> in on_commit() (queue offline).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/pg-regression-work/backend/notifications/alerts.py", line 170, in <lambda>
+    transaction.on_commit(lambda pk=event.pk: queue_alert_email(pk), robust=True)
+                                              ^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1202, in _execute_mock_call
+    raise result
+RuntimeError: queue offline
+ok
+test_b20_interest_and_rejection_cannot_be_moved_to_another_shift_or_slot (shifts.test_shift_actions_contract.BookingSafetyTests.test_b20_interest_and_rejection_cannot_be_moved_to_another_shift_or_slot) ... [WARNING 2026-12-01 01:18:01 17] django.request Method Not Allowed: /api/v1/shift-interests/1/
+[WARNING 2026-12-01 01:18:01 17] django.request Method Not Allowed: /api/v1/shift-rejections/1/
+/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'shifts.models.ShiftRejection'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+ok
+test_b54_a_different_occurrence_remains_available (shifts.test_shift_actions_contract.BookingSafetyTests.test_b54_a_different_occurrence_remains_available) ... [INFO 2026-12-01 01:18:01 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[de484e4c-ae2e-407f-a444-0b2ca0a1d8f6] succeeded in 0.00787185000081081s: None
+ok
+test_b54_another_date_of_the_same_recurring_slot_remains_available (shifts.test_shift_actions_contract.BookingSafetyTests.test_b54_another_date_of_the_same_recurring_slot_remains_available) ... [INFO 2026-12-01 01:18:02 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[7fcf4e0d-0a7f-4912-a831-4be81e67b996] succeeded in 0.0051039769996350515s: None
+ok
+test_b54_finalization_refuses_a_losing_offer_and_is_idempotent_for_the_winner (shifts.test_shift_actions_contract.BookingSafetyTests.test_b54_finalization_refuses_a_losing_offer_and_is_idempotent_for_the_winner) ... ok
+test_b54_posted_occurrences_are_independently_booked_after_manager_confirmation (shifts.test_shift_actions_contract.BookingSafetyTests.test_b54_posted_occurrences_are_independently_booked_after_manager_confirmation) ... [INFO 2026-12-01 01:18:02 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[65e4694b-e17e-42a7-bc3a-d8fdc52b031b] succeeded in 0.005444153999633272s: None
+[INFO 2026-12-01 01:18:02 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[0b6cffe8-2ed1-46fc-8240-8fec54d813f7] succeeded in 0.007365166999989015s: None
+[INFO 2026-12-01 01:18:02 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[4cd42b5e-0445-4c19-b1a9-4f80ae76c83f] succeeded in 0.005550738999772875s: None
+ok
+test_b54_posted_offers_can_both_be_accepted_only_one_confirmed (shifts.test_shift_actions_contract.BookingSafetyTests.test_b54_posted_offers_can_both_be_accepted_only_one_confirmed) ... [INFO 2026-12-01 01:18:03 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[09409554-e88e-4e4e-84b1-85e9027136c8] succeeded in 0.005724769999687851s: None
+[INFO 2026-12-01 01:18:03 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[57867138-97ec-498f-9233-fb81207695c8] succeeded in 0.005117310999594338s: None
+[WARNING 2026-12-01 01:18:03 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/11/
+[INFO 2026-12-01 01:18:03 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[b47f3f2b-a6ea-430a-b49f-29f0969bcd63] succeeded in 0.005079323000245495s: None
+[INFO 2026-12-01 01:18:03 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[d74e7e71-b5d7-4947-a052-12835495b54c] succeeded in 0.005435056000351324s: None
+[WARNING 2026-12-01 01:18:04 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/12/
+ok
+test_b67_generic_offer_delete_is_disabled_but_pending_decline_works (shifts.test_shift_actions_contract.BookingSafetyTests.test_b67_generic_offer_delete_is_disabled_but_pending_decline_works) ... [WARNING 2026-12-01 01:18:04 17] django.request Method Not Allowed: /api/v1/shift-offers/18/
+[WARNING 2026-12-01 01:18:04 17] django.request Method Not Allowed: /api/v1/shift-offers/19/
+ok
+test_b71_notification_outage_does_not_fail_confirmation (shifts.test_shift_actions_contract.BookingSafetyTests.test_b71_notification_outage_does_not_fail_confirmation) ... [ERROR 2026-12-01 01:18:04 17] django.test Error calling emit_alert.<locals>.<lambda> in on_commit() (offline).
+Traceback (most recent call last):
+  File "/workspace/scratch/fb45103ef109/venv/lib/python3.12/site-packages/django/test/testcases.py", line 1515, in captureOnCommitCallbacks
+    callback()
+  File "/workspace/scratch/fb45103ef109/pg-regression-work/backend/notifications/alerts.py", line 166, in <lambda>
+    transaction.on_commit(lambda n=event.notification: deliver_created_notification(n), robust=True)
+                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+RuntimeError: offline
+ok
+test_bl12_accept_and_finalization_lock_the_worker_row (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_accept_and_finalization_lock_the_worker_row) ... [INFO 2026-12-01 01:18:04 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[54cf8cdc-1ac6-483d-abe4-5d765a058b1b] succeeded in 0.0049999859993477s: None
+ok
+test_bl12_accept_compares_overnight_work_in_absolute_time (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_accept_compares_overnight_work_in_absolute_time) ... [INFO 2026-12-01 01:18:04 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[0beea2df-a2d6-417b-962c-f57e9f4a9fed] succeeded in 0.008057046000431s: None
+[WARNING 2026-12-01 01:18:04 17] django.request Bad Request: /api/v1/shift-offers/25/accept/
+ok
+test_bl12_accept_rejects_a_confirmed_booking_on_another_shift (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_accept_rejects_a_confirmed_booking_on_another_shift) ... [INFO 2026-12-01 01:18:05 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[99d0db31-4e35-45de-a076-12e98abdc87a] succeeded in 0.0038773820006099413s: None
+[WARNING 2026-12-01 01:18:05 17] django.request Bad Request: /api/v1/shift-offers/27/accept/
+ok
+test_bl12_cancelled_assignment_and_inactive_offers_are_ignored (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_cancelled_assignment_and_inactive_offers_are_ignored) ... [INFO 2026-12-01 01:18:05 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[1523ee4d-648b-443f-841f-d143d6330310] succeeded in 0.004608688999724109s: None
+[INFO 2026-12-01 01:18:05 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[ed59c321-7bc0-4162-a81f-c499ef683567] succeeded in 0.006245986000067205s: None
+ok
+test_bl12_finalization_rechecks_for_a_roster_assignment_after_acceptance (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_finalization_rechecks_for_a_roster_assignment_after_acceptance) ... [INFO 2026-12-01 01:18:05 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[e80a8ef6-a1f2-4b1b-8f37-9b361c42a981] succeeded in 0.008339537999745517s: None
+ok
+test_bl12_internal_roster_still_rejects_an_overlapping_unpaid_hold (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_internal_roster_still_rejects_an_overlapping_unpaid_hold) ... [WARNING 2026-12-01 01:18:05 17] django.request Bad Request: /api/v1/shift-offers/34/accept/
+ok
+test_bl12_posted_acceptance_does_not_hold_worker_but_confirmation_checks_overlap (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_posted_acceptance_does_not_hold_worker_but_confirmation_checks_overlap) ... [INFO 2026-12-01 01:18:06 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[5ba7bd77-fb10-4701-b986-6106cb83dc79] succeeded in 0.007873862000451481s: None
+[INFO 2026-12-01 01:18:06 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[0af9f0c3-f982-4512-b905-5107c60ab9d7] succeeded in 0.006223707000572176s: None
+[WARNING 2026-12-01 01:18:06 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/30/
+ok
+test_bl12_touching_edges_are_allowed (shifts.test_shift_actions_contract.BookingSafetyTests.test_bl12_touching_edges_are_allowed) ... [INFO 2026-12-01 01:18:06 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[7251a05f-1662-4b4a-a241-b65e17067b21] succeeded in 0.003834766000181844s: None
+[INFO 2026-12-01 01:18:06 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[f252b41a-1217-4eb5-870a-4ca7bbbd51f2] succeeded in 0.006790283000555064s: None
+ok
+test_c020_n1_f05_n3_wrong_role_cannot_be_rostered_offered_or_confirmed (shifts.test_shift_actions_contract.BookingSafetyTests.test_c020_n1_f05_n3_wrong_role_cannot_be_rostered_offered_or_confirmed) ... [WARNING 2026-12-01 01:18:07 17] django.request Bad Request: /api/v1/shifts/33/accept_user/
+[WARNING 2026-12-01 01:18:07 17] django.request Bad Request: /api/v1/shifts/33/manual-assign/
+[WARNING 2026-12-01 01:18:07 17] django.request Bad Request: /api/v1/shift-offers/39/accept/
+[INFO 2026-12-01 01:18:07 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[73a7343a-dc02-4995-aaa5-4136b73e9d13] succeeded in 0.003967849000218848s: None
+ok
+test_c020_n5_slotless_counteroffer_acceptance (shifts.test_shift_actions_contract.BookingSafetyTests.test_c020_n5_slotless_counteroffer_acceptance) ... [WARNING 2026-12-01 01:18:07 17] django.request Forbidden: /api/v1/shifts/37/counter-offers/1/accept/
+ok
+test_c020_n6_finalization_books_only_the_accepted_occurrence (shifts.test_shift_actions_contract.BookingSafetyTests.test_c020_n6_finalization_books_only_the_accepted_occurrence) ... ok
+test_c020_n6_whole_shift_offer_still_books_every_recurring_date (shifts.test_shift_actions_contract.BookingSafetyTests.test_c020_n6_whole_shift_offer_still_books_every_recurring_date) ... ok
+test_c041_n1_partial_counteroffer_stays_actionable_until_all_dates_are_offered (shifts.test_shift_actions_contract.BookingSafetyTests.test_c041_n1_partial_counteroffer_stays_actionable_until_all_dates_are_offered) ... ok
+test_delayed_fulfillment_rechecks_worker_verification (shifts.test_shift_actions_contract.BookingSafetyTests.test_delayed_fulfillment_rechecks_worker_verification) ... [INFO 2026-12-01 01:18:08 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[e51c5cad-bf3d-42fd-9f55-d1cbb02e7c79] succeeded in 0.005535938999855716s: None
+ok
+test_f01_n2_pending_payment_blocks_terms_and_slot_replacement (shifts.test_shift_actions_contract.BookingSafetyTests.test_f01_n2_pending_payment_blocks_terms_and_slot_replacement) ... [WARNING 2026-12-01 01:18:09 17] django.request Bad Request: /api/v1/shifts/42/
+[WARNING 2026-12-01 01:18:09 17] django.request Bad Request: /api/v1/shifts/42/
+ok
+test_f05_n1_explorer_requires_verification_to_apply (shifts.test_shift_actions_contract.BookingSafetyTests.test_f05_n1_explorer_requires_verification_to_apply) ... [WARNING 2026-12-01 01:18:09 17] django.request Forbidden: /api/v1/public-shifts/43/express_interest/
+[WARNING 2026-12-01 01:18:09 17] django.request Forbidden: /api/v1/public-shifts/43/counter-offers/
+ok
+test_finalization_accepts_intentional_timesheet_only_zero (shifts.test_shift_actions_contract.BookingSafetyTests.test_finalization_accepts_intentional_timesheet_only_zero) ... ok
+test_finalization_rejects_a_pricing_error_without_assigning (shifts.test_shift_actions_contract.BookingSafetyTests.test_finalization_rejects_a_pricing_error_without_assigning) ... ok
+test_group_fulfillment_assigns_unverified_worker_and_notifies_manager (shifts.test_shift_actions_contract.BookingSafetyTests.test_group_fulfillment_assigns_unverified_worker_and_notifies_manager) ... ok
+test_non_public_offer_acceptance_refuses_unverified_favourite (shifts.test_shift_actions_contract.BookingSafetyTests.test_non_public_offer_acceptance_refuses_unverified_favourite) ... [WARNING 2026-12-01 01:18:09 17] django.request Forbidden: /api/v1/shift-offers/52/accept/
+ok
+test_offer_terms_version_requires_reviewed_snapshot_and_preserves_pending_on_stale (shifts.test_shift_actions_contract.BookingSafetyTests.test_offer_terms_version_requires_reviewed_snapshot_and_preserves_pending_on_stale)
+D2: missing and changed terms cannot reserve work; unchanged reviewed terms still can. ... [WARNING 2026-12-01 01:18:10 17] django.request Conflict: /api/v1/shift-offers/53/accept/
+[WARNING 2026-12-01 01:18:10 17] django.request Conflict: /api/v1/shift-offers/53/accept/
+[WARNING 2026-12-01 01:18:10 17] django.request Conflict: /api/v1/shift-offers/53/accept/
+ok
+test_public_accept_preserves_onboarding_outcomes_with_enforcement_on_or_off (shifts.test_shift_actions_contract.BookingSafetyTests.test_public_accept_preserves_onboarding_outcomes_with_enforcement_on_or_off) ... [WARNING 2026-12-01 01:18:10 17] django.request Bad Request: /api/v1/shift-offers/54/accept/
+[WARNING 2026-12-01 01:18:10 17] django.request Forbidden: /api/v1/shift-offers/55/accept/
+[INFO 2026-12-01 01:18:10 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[8f1cc574-42aa-443d-bbfd-cea10da6c9da] succeeded in 0.005211658999542124s: None
+[WARNING 2026-12-01 01:18:10 17] django.request Bad Request: /api/v1/shift-offers/57/accept/
+[WARNING 2026-12-01 01:18:10 17] django.request Forbidden: /api/v1/shift-offers/58/accept/
+[INFO 2026-12-01 01:18:10 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[265859a9-affd-4b5f-98e7-197ae7cf50cf] succeeded in 0.007386010999653081s: None
+ok
+test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence) ... [INFO 2026-12-01 01:18:11 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[317c47e4-e13b-43c7-baf5-3b6ebad5bb32] succeeded in 0.024136918000294827s: None
+[INFO 2026-12-01 01:18:11 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[7c83eed7-abc4-44ef-8c60-7c95ca1141ae] succeeded in 0.07640808799988008s: None
+[WARNING 2026-12-01 01:18:11 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/55/
+[INFO 2026-12-01 01:18:11 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[d318246b-d367-43de-91e4-7bf2bdf9d81c] succeeded in 0.014284119999501854s: None
+[INFO 2026-12-01 01:18:11 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[b220f7ef-3484-452d-aa9a-c1e9c2fab2cc] succeeded in 0.007167062999542395s: None
+[INFO 2026-12-01 01:18:11 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[cd77d163-1094-4a64-8652-f61d3aa30112] succeeded in 0.01642051500039088s: None
+[INFO 2026-12-01 01:18:11 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[67c90c93-a14a-4b04-b73c-73fd434df909] succeeded in 0.09448939899994002s: None
+[INFO 2026-12-01 01:18:11 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[0bfbaad3-114b-4a37-9190-f4f35c62acfd] succeeded in 0.02016749999984313s: None
+[WARNING 2026-12-01 01:18:11 17] django.request Bad Request: /api/v1/billing/charge-fulfillment/56/
+[INFO 2026-12-01 01:18:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[db0f88cf-b2eb-48eb-a6a5-94f5e38a2836] succeeded in 0.016666519999489537s: None
+[INFO 2026-12-01 01:18:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[f1980474-99a2-491c-8ce7-2430a2e2d8b4] succeeded in 0.005966827000520425s: None
+[INFO 2026-12-01 01:18:12 17] celery.app.trace Task notifications.tasks.deliver_alert_email_task[da4aaaa8-7a9a-4988-8d88-66e2a6d8d652] succeeded in 0.007947074000185239s: None
+ok
+test_bulk_assignment_commits_when_finalization_waits_for_its_locks (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_bulk_assignment_commits_when_finalization_waits_for_its_locks) ... [WARNING 2026-12-01 01:18:15 17] django.request Bad Request: /api/v1/shift-offers/64/accept/
+ok
+test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict) ... [WARNING 2026-12-01 01:18:18 17] django.request Bad Request: /api/v1/attendance/roster/bulk-edit/
+ok
+test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict) ... [WARNING 2026-12-01 01:18:21 17] django.request Bad Request: /api/v1/roster-shifts/60/
+ok
+test_finalize_and_manual_assignment_serialize_on_the_same_occurrence (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalize_and_manual_assignment_serialize_on_the_same_occurrence) ... [WARNING 2026-12-01 01:18:25 17] django.request Bad Request: /api/v1/shifts/61/manual-assign/
+ok
+test_manual_assignment_commits_when_finalization_waits_for_its_locks (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_manual_assignment_commits_when_finalization_waits_for_its_locks) ... [WARNING 2026-12-01 01:18:29 17] django.request Bad Request: /api/v1/shift-offers/68/accept/
+ok
+
+----------------------------------------------------------------------
+Ran 38 tests in 30.934s
+
+OK
+Preserving test database for alias 'default' ('test_ct_pg_regression')...
+waiting for server to shut down..... done
+server stopped
