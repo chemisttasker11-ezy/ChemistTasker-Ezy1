@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone as dt_timezone
 import logging
 import re
+from urllib.parse import urlencode
 
 from django.db import transaction
 from django.db.models import Q
@@ -22,7 +23,7 @@ OUTSIDE_KINDS = (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
 def _reminder_schedule(assignment):
     """Read the confirmed start and reminder version from the booked occurrence."""
     offer = assignment.source_offer
-    if (assignment.cover_released_at or assignment.shift.is_roster_container
+    if (assignment.cover_released_at or assignment.slot.unpublished_at or assignment.shift.is_roster_container
             or assignment.engagement_kind not in OUTSIDE_KINDS
             or not offer or offer.status != ShiftOffer.Status.ACCEPTED
             or offer.user_id != assignment.user_id or offer.shift_id != assignment.shift_id):
@@ -120,14 +121,51 @@ def reminder_due(assignment, now):
     return _due_reminder(schedule, now) if schedule else None
 
 
+def _reminder_assignment(assignment_id, user_id):
+    if not 0 < int(assignment_id) < 2**63:
+        return None
+    return ShiftSlotAssignment.objects.select_related(
+        'shift__pharmacy', 'slot', 'source_offer', 'user',
+    ).filter(pk=assignment_id, user_id=user_id, user__is_active=True, user__deleted_at__isnull=True).first()
+
+
+def _offer_path(assignment):
+    return local_path(worker_offer_url(assignment.user, assignment.shift, assignment.source_offer))
+
+
+def _occurrence_path(assignment, version):
+    # Keep the offer path so current clients can still open the accepted offer.
+    return f'{_offer_path(assignment)}&' + urlencode({
+        'reminder_assignment_id': assignment.pk, 'reminder_version': version,
+    })
+
+
+def reminder_occurrence(*, assignment_id, user_id, version):
+    """Resolve the current booking for a signed-in recipient, without guessing another assignment."""
+    if not version or len(version) > 100:
+        return None
+    assignment = _reminder_assignment(assignment_id, user_id)
+    if not assignment:
+        return None
+    schedule = _reminder_schedule(assignment)
+    if not schedule or schedule[0] != version:
+        return None
+    snapshot = assignment.engagement_terms_snapshot or {}
+    zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
+    return {
+        'assignment_id': assignment.pk,
+        'pharmacy_name': assignment.shift.pharmacy.name,
+        'start_at': schedule[1].isoformat(),
+        'timezone': zone.key,
+    }
+
+
 def authorize_booking_reminder(event, *, dispatch=False):
     """Recheck the booking receipt. Only delivery requires the window to be active."""
     match = re.match(r'reminder:([1-9][0-9]{0,18}):', event.event_key)
     if not match or event.kind not in KINDS:
         return False
-    assignment = ShiftSlotAssignment.objects.select_related(
-        'shift__pharmacy', 'slot', 'source_offer', 'user',
-    ).filter(pk=match[1], user_id=event.user_id, user__is_active=True, user__deleted_at__isnull=True).first()
+    assignment = _reminder_assignment(match[1], event.user_id)
     if not assignment:
         return False
     schedule = _reminder_schedule(assignment)
@@ -137,7 +175,7 @@ def authorize_booking_reminder(event, *, dispatch=False):
     window = event.kind.removeprefix('booking_reminder_')
     return (
         event.event_key == f'reminder:{assignment.pk}:{version}:{window}'
-        and event.action_url == local_path(worker_offer_url(assignment.user, assignment.shift, assignment.source_offer))
+        and event.action_url in (_offer_path(assignment), _occurrence_path(assignment, version))
         and (not dispatch or _due_reminder(schedule, timezone.now()) == (version, window))
     )
 
@@ -178,7 +216,7 @@ def emit_due_booking_reminders():
                 emit_alert(
                     event_key=f'reminder:{assignment.pk}:{version}:{window}',
                     kind=f'booking_reminder_{window}', recipient_ids=[assignment.user_id],
-                    action_url=local_path(worker_offer_url(assignment.user, assignment.shift, offer)),
+                    action_url=_occurrence_path(assignment, version),
                 )
                 processed += 1
         except Exception:

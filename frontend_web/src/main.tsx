@@ -21,7 +21,19 @@ import AlertsPage from './pages/AlertsPage';
 import ShareQrPage from './pages/ShareQrPage';
 import MobileInstallPrompt from './components/MobileInstallPrompt';
 import PublicRouteBridge from './components/PublicRouteBridge';
-function WebRoot(){return <PublicRouteBridge><App/><MobileInstallPrompt path={window.location.pathname} /></PublicRouteBridge>;}
+function WebRoot() {
+  const { pathname, search } = useLocation();
+  if (/^\/dashboard\/(pharmacist|otherstaff|explorer)\/shifts\/?$/.test(pathname)) {
+    const params = new URLSearchParams(search);
+    if (params.has('reminder_assignment_id')) {
+      params.delete('tab');
+      params.delete('shift_id');
+      params.delete('offer_id');
+      return <Navigate to={`/dashboard/booking-reminder?${params}`} replace />;
+    }
+  }
+  return <PublicRouteBridge><App/><MobileInstallPrompt path={pathname} /></PublicRouteBridge>;
+}
 function ExplorerShiftBoardRedirect() {
   const { search, hash } = useLocation();
   return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
@@ -130,6 +142,7 @@ const MyConfirmedShiftsPage = React.lazy(() => import('./pages/dashboard/sidebar
 const MyHistoryShiftsPage = React.lazy(() => import('./pages/dashboard/sidebar/MyHistoryShiftsPage'));
 const PosterShiftDetailPage = React.lazy(() => import('./pages/dashboard/sidebar/PosterShiftDetailPage'));
 const WorkerShiftDetailPage = React.lazy(() => import('./pages/dashboard/sidebar/WorkerShiftDetailPage'));
+const BookingReminderPage = React.lazy(() => import('./pages/dashboard/sidebar/BookingReminderPage'));
 const ChatPage = React.lazy(() => import('./pages/dashboard/sidebar/chat/ChatPage'));
 const HubPage = React.lazy(() => import('./pages/dashboard/sidebar/hub/HubPage'));
 const InvoiceManagePage = React.lazy(() => import('./pages/dashboard/sidebar/Invoices/InvoiceManagePage'));
@@ -243,6 +256,7 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: 'dashboard/booking-reminder', element: <BookingReminderPage /> },
           { path: 'dashboard/booking-cancellations', element: <BookingCancellationsPage /> },
           { path: 'dashboard/booking-cancellations/:caseId', element: <BookingCancellationsPage /> },
           { path: 'dashboard/booking-cancellation-referral', element: <ReplacementReferralPage /> },

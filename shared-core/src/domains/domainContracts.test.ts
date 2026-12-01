@@ -49,6 +49,8 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       deleteSavedProfessionalContact: 'domains/talent/api.ts',
       downloadChatAttachment: 'domains/chat/api.ts',
       getPharmacyBookingImpact: 'domains/organizations/api.ts',
+      // M14 reminder links resolve one recipient-scoped confirmed occurrence.
+      getBookingReminderOccurrence: 'domains/shifts/api.ts',
       // M1 posted booking: worker consent to reduced dates and booked amendments, talent reference offers.
       proposeReducedShiftDates: 'domains/shifts/api.ts',
       decideReducedShiftDates: 'domains/shifts/api.ts',

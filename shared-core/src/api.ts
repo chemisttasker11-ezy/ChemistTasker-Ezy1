@@ -151,6 +151,7 @@ export {
   fetchConfirmedShifts,
   fetchAllConfirmedShifts,
   fetchConfirmedShiftDetailService,
+  getBookingReminderOccurrence,
   fetchHistoryShifts,
   fetchMyConfirmedShifts,
   fetchMyHistoryShifts,

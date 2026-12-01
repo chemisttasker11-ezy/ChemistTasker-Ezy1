@@ -126,6 +126,7 @@
   "fetchConfirmedShiftDetailService": "domains/shifts/api.ts",
   "fetchHistoryShifts": "domains/shifts/api.ts",
   "fetchMyConfirmedShifts": "domains/shifts/api.ts",
+  "getBookingReminderOccurrence": "domains/shifts/api.ts",
   "fetchMyHistoryShifts": "domains/shifts/api.ts",
   "fetchWorkerShiftDetailService": "domains/shifts/api.ts",
   "fetchPosterShiftDetailService": "domains/shifts/api.ts",

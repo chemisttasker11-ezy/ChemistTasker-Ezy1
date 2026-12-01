@@ -17,6 +17,11 @@ import type { ShiftOfferAcceptancePayload } from '../../types';
 export { offerRequirements } from './offerRequirements';
 export { postLifecycle } from './postLifecycle';
 export { bookingNotes } from './bookingNotes';
+export function getBookingReminderOccurrence(assignmentId: string, version: string, signal?: AbortSignal) {
+    return fetchApi<{ assignment_id: number; pharmacy_name: string; start_at: string; timezone: string }>(
+        `/booking-reminders/${encodeURIComponent(assignmentId)}/${buildQuery({ version })}`, { signal },
+    );
+}
 export function calculateShiftRates(payload: unknown) {
     return fetchApi<Array<{
         date?: string;
