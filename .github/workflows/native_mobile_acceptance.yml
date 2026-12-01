@@ -99,6 +99,7 @@ jobs:
           python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_profile_qr_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_invoice_transition.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_android_invoice_transport.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -566,6 +567,7 @@ jobs:
           python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
           maestro --device "$ANDROID_SERIAL" test /tmp/native-engine-acceptance.yaml
           python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          python frontend_mobile/scripts/native_android_invoice_transport.py "$ANDROID_SERIAL"
           maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
           maestro --device "$ANDROID_SERIAL" test frontend_mobile/.maestro/native-invoice-return-android.yaml
