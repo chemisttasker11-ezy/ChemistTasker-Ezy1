@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Redirect } from 'expo-router';
+import { Link, Redirect } from 'expo-router';
 import { Button, Card, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { RootPageHeader } from '@/components/RootPageHeader';
@@ -187,6 +187,9 @@ function ScopedNextShifts({userId}:{userId?:number}) {
       <Text style={styles.muted}>Pharmacy time zone: {row.timeZone}</Text>
       <Text style={styles.muted}>{row.address||'Pharmacy address not supplied'}</Text>
       <View style={styles.actions}>
+       {row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
+         <Button mode="outlined" icon="map-marker-check-outline" disabled={opening || loading || offline}>Location clock-in / out</Button>
+       </Link> : null}
        <Button mode="outlined" icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>
        {directionsUrl(row)?<Button mode="outlined" icon="map-marker" disabled={opening || loading} onPress={()=>void open(row,'directions')}>Directions</Button>:null}
        {opening?<Text accessibilityRole="alert" style={styles.muted}>Checking your current booking…</Text>:null}

@@ -11,6 +11,7 @@ import { clearShiftMarkers } from '../features/nextShift/offlineShiftMarkers';
 import { clearPrivateInvitations } from '../features/share/privateInviteStorage';
 import { clearOfflineActions } from '../features/nextShift/offlineActions';
 import { calendarDeviceId, stopCalendarSession } from '../features/personalCalendar/storage';
+import { stopProfileQrSession } from '../features/profileQr/pending';
 
 type StoredUserSession = {
   access?: string | null;
@@ -80,6 +81,8 @@ export function getSessionGeneration(): number {
 
 export function invalidateSessionGeneration(): number {
   refreshPromise = null;
+  // The store fences synchronously; its ordered cleanup cannot erase a newer request.
+  void stopProfileQrSession().catch(() => undefined);
   return ++sessionGeneration;
 }
 

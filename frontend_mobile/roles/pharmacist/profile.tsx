@@ -112,6 +112,8 @@ export default function PharmacistProfileScreen() {
   };
 
   const menuItems = [
+    { title: 'Profile QR', description: 'Share your profile or scan a pharmacy code', icon: 'qrcode-scan', route: '/profile/network' },
+    { title: 'Location attendance', description: 'Optional clock-in and clock-out for confirmed locum shifts', icon: 'map-marker-check-outline', route: '/attendance/location' },
     { title: 'Attendance PIN', description: 'Set a terminal PIN for each pharmacy', icon: 'dialpad', route: '/attendance-pin' },
     { title: 'My Hours', description: 'Review captured and approved hours', icon: 'clock-outline', route: '/my-hours' },
     { title: 'My Roster', description: 'View assigned shifts and request cover', icon: 'calendar-week', route: '/my-roster' },

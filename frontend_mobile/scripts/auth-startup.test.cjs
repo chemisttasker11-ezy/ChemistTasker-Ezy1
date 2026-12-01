@@ -93,6 +93,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
       '../features/nextShift/offlineShiftMarkers': { clearShiftMarkers: async () => {} },
       '../features/nextShift/offlineActions': { clearOfflineActions: async () => {} },
       '../features/personalCalendar/storage': { stopCalendarSession: async () => {}, calendarDeviceId: async () => null },
+      '../features/profileQr/pending': { stopProfileQrSession: async () => {} },
       '../features/share/privateInviteStorage': { clearPrivateInvitations: async () => {} },
       '@react-native-async-storage/async-storage': {
         getItem: async (key) => asyncStorage.get(key) ?? null,

@@ -107,6 +107,7 @@ export default function OrganizationProfileScreen() {
   };
 
   const menuItems = [
+    { title: 'Profile QR', description: 'Connect workers with pharmacies you can manage', icon: 'qrcode-scan', route: '/profile/network', visible: can.pharmacies },
     {
       title: 'Invite Staff',
       description: 'Manage organization members, roles, and pharmacy access',

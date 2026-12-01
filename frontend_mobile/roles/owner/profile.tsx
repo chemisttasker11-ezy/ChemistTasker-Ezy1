@@ -45,6 +45,7 @@ export default function OwnerProfileScreen() {
   const webBaseUrl = 'https://www.chemisttasker.com.au';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
   const menuItems = [
+    { title: 'Profile QR', description: 'Share selected pharmacies or invite a scanned worker', icon: 'qrcode-scan', route: '/profile/network' },
     {
       title: 'Profile Detail',
       description: 'Open owner onboarding profile fields',

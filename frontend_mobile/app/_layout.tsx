@@ -311,6 +311,7 @@ function AuthGate() {
   const reference = refereeEntry(pathname);
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
+    || (routeSegments[0] === 'profile' && routeSegments[1] === 'network')
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
 
   useEffect(() => {
