@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-01",
+  "scope": "Priority B backend/Shared Core and durable native QR retry lane",
+  "backend_source_commit": "464e4a26caaca445c33759a3d0578005e9b80755",
+  "backend_source_tree": "dc98c0a88f517d1ed41b4cac671431103572e78d",
+  "backend_postgres": {
+    "tests": 156,
+    "passed": 156,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 63.453,
+    "settings": "core.postgres_test_settings",
+    "fsync": "on",
+    "labels": [
+      "memberships.test_profile_qr",
+      "memberships.test_profile_qr_postgres",
+      "memberships.test_profile_qr_approval_freshness_postgres",
+      "memberships.test_membership_workflows_contract",
+      "memberships.test_ahpra_optional_membership",
+      "memberships.test_explorer_upgrade_invites",
+      "memberships.test_urls",
+      "memberships.test_account_lifecycle_fences",
+      "client_profile.test_membership_application_integrity",
+      "users.test_composed_account_erasure",
+      "core.test_backend_ownership_boundaries",
+      "memberships.test_internal_ownership",
+      "memberships.test_model_code_ownership",
+      "billing.test_decomposition_boundaries"
+    ],
+    "log": "backend-postgres.txt",
+    "note": "Expected error traces are deliberate atomic-rollback fault injection; suite passes."
+  },
+  "approval_freshness_control": {
+    "patched_tests": 38,
+    "patched_failed": 0,
+    "patched_skipped": 0,
+    "before_tests": 2,
+    "before_failures": 3,
+    "note": "One test has two readiness/terms subtests. Prior-source control restores unpatched applications.py only, then restores patched source."
+  },
+  "native_pending": {
+    "tests": 54,
+    "passed": 54,
+    "failed": 0,
+    "skipped": 0,
+    "command": "env -u NODE_PATH node --test scripts/profile-qr-pending.test.cjs scripts/auth-startup.test.cjs scripts/gm01-auth-clients.test.cjs",
+    "log": "native-pending-and-auth.txt",
+    "runtime": "Complete production TS/TSX loaded with synthetic SecureStore/native/network bindings; no physical-device assertion",
+    "source_commit": null,
+    "source_location": "Parent integration checkout (uncommitted source at test time)",
+    "source_sha256": {
+      "frontend_mobile/features/profileQr/pending.ts": "09d8b4058ce1ea3ae22be95a9b192ae4570699cb08377ae7accfec0188a2e67a",
+      "frontend_mobile/features/profileQr/ProfileQrConnection.tsx": "5f73764e36266565f28606327dc767dc0ae0cf459fffb0b8fba5e54b6d60ea76",
+      "frontend_mobile/features/profileQr/code.ts": "0bbb552d90d2d44dd9043875fab7b9002312fe23291d3ac461d14cf7f523e843",
+      "frontend_mobile/utils/authSession.ts": "13100f0af3963546c32695c0160363746bf7e118bbbb85572d2ea55f163ed884",
+      "frontend_mobile/scripts/profile-qr-pending.test.cjs": "bbc8349a9b66e5e88ec35aa6dc240f44f9aed02757af1e112c76429211b87cbd",
+      "frontend_mobile/scripts/auth-startup.test.cjs": "f85da7db6247debb9327188371882fd6109adc364f56994fbf370dbe0556d964",
+      "frontend_mobile/scripts/gm01-auth-clients.test.cjs": "852c507c1c2d5028d599bc53f2d4696dee84f62ee796d0553b53178e36b4c0a4",
+      "frontend_mobile/scripts/m4-notification-harness.cjs": "f84258c41d38758bc61e7f284b2894630143cc5fb9ea5d5785e15535d12056c6"
+    }
+  },
+  "log_sha256": {
+    "backend-postgres.txt": "c2884a8b8a2b85b914020da48426c0186d62b243286977f9a8395ae92e413588",
+    "approval-freshness-postgres.txt": "d220155e6e3777dee76d9bbd18ecb85aef1bc26ddefe3b875543f14855d1e280",
+    "approval-freshness-before.txt": "996b1a3db3ea2cfc0e6157214c283db0f47935da68627d8c1b4f664dbea32a0a",
+    "native-pending-and-auth.txt": "f67751c3634076155118055fe5dd698662a0d2e3ca3c3b2889f46b4e3a1034b3"
+  },
+  "limitations": [
+    "Parent integration source must be reverified after all lane cherry-picks.",
+    "Parent owns CI label additions and runtime ledger regeneration.",
+    "No merge, production deployment or physical camera/keychain claim."
+  ],
+  "log_transform": {
+    "approval-freshness-before.txt": "Trailing line whitespace removed only; test output and failures unchanged."
+  }
+}
