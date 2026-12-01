@@ -4,7 +4,7 @@ Prepared 1 December 2026, Australia/Brisbane. Repository: `chemisttasker11-ezy/C
 
 ## Source identity and recovery boundary
 
-The initial remote candidate was independently verified as commit **`d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1`**, tree **`bedbddc4f3bcf09a7de287a53343461314d513da`**. Package B, `f3496d2f0acd4ef89edf6661ce0cbeff53a5a982`, remains an ancestor. The complete targeted implementation checkpoint is **`cd3aaa9a03ca832307b7e5f91a7012684c2f4c70`**, tree **`f8b32f74c190647ceed58b936b54a003866d0e95`**. The following documentation commit contains this report and execution receipts without changing application behavior.
+The initial remote candidate was independently verified as commit **`d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1`**, tree **`bedbddc4f3bcf09a7de287a53343461314d513da`**. Package B, `f3496d2f0acd4ef89edf6661ce0cbeff53a5a982`, remains an ancestor. The complete targeted implementation checkpoint is **`e1e2692a5dea2e48a502928b7b7e65397b9fa646`**, tree **`8c29b75b219aeeb148bc94623bf5d80584e13e15`**. The subsequent documentation checkpoints contain this report and execution receipts without changing application behavior.
 
 The original November engineering checkout was not accessible. Recovery inspected the available scratch workspace and surviving October worktrees before creating a fresh candidate checkout. This does **not** establish that unavailable local/unpushed work was preserved.
 
@@ -78,7 +78,7 @@ Detailed Android and iOS diagnosis is in [Android startup](PHASE1_ANDROID_STARTU
 
 ## Executed verification
 
-All people, pharmacies and policy amounts in these tests are synthetic. PostgreSQL runs use a disposable local database, real migrations and `fsync=on`. Counts below overlap and must not be summed into a unique-test total. The integrated PostgreSQL run executed at `f477c620`; the final `cd3aaa9a` correction changes only the native incoming-link screen and its regression. Backend and Shared Core source are unchanged. The final combined mobile run and TypeScript check include that correction.
+All people, pharmacies and policy amounts in these tests are synthetic. PostgreSQL runs use a disposable local database, real migrations and `fsync=on`. Counts below overlap and must not be summed into a unique-test total. The integrated PostgreSQL run executed at `f477c620`; the final `cd3aaa9a` correction changes only the native incoming-link screen and its regression. Backend and Shared Core source are unchanged. The final combined mobile run and TypeScript check include that correction. Later native-test-only commits add the explicit post-invoice transitions described below; application, backend and Shared Core behavior is unchanged.
 
 | Cohort | Observed result |
 | --- | --- |
@@ -95,6 +95,7 @@ All people, pharmacies and policy amounts in these tests are synthetic. PostgreS
 | Targeted mobile ESLint | **Zero errors, 49 warnings**; warnings are recorded, not suppressed |
 | Migration drift | No changes detected |
 | Architecture boundaries, Shared Core ownership and package convergence | Passed; original guards and dependency manifests unchanged |
+| Separate native invoice-transition shell controls | **4 passed, zero skips**; six failure cases prevent later journeys |
 | Original native acceptance config, Package C config, engine config, new GPS config, new QR config, iOS bootstrap controls | **36 / 15 / 6 / 2 / 4 / 9 passed** respectively; original assertions retained |
 
 Losslessly compressed execution logs and source-file hashes are in `evidence/phase1-integrated-20261201/`. Targeted lint reports warnings separately; there are no lint-rule suppressions added by this work. Dependency installation initially picked up an unrelated runtime-global module through inherited `NODE_PATH`; using the repository's installed dependencies with that variable removed passed the existing security check, without changing a lockfile or bypassing the check.
@@ -103,7 +104,7 @@ Initial test failures were investigated and corrected: a duplicate-email test-fa
 
 ## Installed evidence and remaining obligations
 
-The published candidate's mandatory native CI remains the source of installed Android/iOS screenshots and final runtime outcomes. New stages run **after** the original invoice verification and, on iOS, after the actual PDF share-sheet verifier. No old native flow was deleted, optionalized or given a longer assertion timeout.
+The published candidate's mandatory native CI remains the source of installed Android/iOS screenshots and final runtime outcomes. New stages run **after** the original invoice verification and, on iOS, after the actual PDF share-sheet verifier. No old native flow was deleted, optionalized or given a longer assertion timeout. Retained installed evidence established that the PDF sheet and invoice detail remain open after proof. Separate new transitions close them through observed OS and app controls before GPS starts. The unchanged original iOS PDF test is selected explicitly first, followed by the invoice database verifier, then a separately selected dismissal test. Android retains its chooser proof and database verifier before one Back action and the existing Back to invoices control. See [the transition evidence report](PHASE1_IOS_SHARE_TRANSITION_20261201.md). These transitions still need the new installed run; shell controls prove ordering and failure propagation, not native interaction.
 
 The GPS stage requires the booking/history screen and then either a complete canonical simulator clock-in/out pair, or an explicit mocked-location refusal with no mutation. The second outcome is **negative native evidence** and cannot certify positive GPS clocking. Permission, timeout, inaccuracy and outside-area failures cannot silently qualify as a pass. Seeded history has `MANAGER` provenance and is not represented as device GPS evidence.
 

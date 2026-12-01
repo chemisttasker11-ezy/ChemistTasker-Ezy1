@@ -4,8 +4,8 @@
   "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
   "initial_remote_commit": "d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1",
   "initial_remote_tree": "bedbddc4f3bcf09a7de287a53343461314d513da",
-  "implementation_checkpoint": "cd3aaa9a03ca832307b7e5f91a7012684c2f4c70",
-  "implementation_tree": "f8b32f74c190647ceed58b936b54a003866d0e95",
+  "implementation_checkpoint": "e1e2692a5dea2e48a502928b7b7e65397b9fa646",
+  "implementation_tree": "8c29b75b219aeeb148bc94623bf5d80584e13e15",
   "publication_status_at_creation": "Local source and evidence committed before non-forced candidate publication; actual remote identity and hosted outcomes must be read separately.",
   "counts_overlap": true,
   "native_execution_claim": "No installed new-candidate result or screenshot is claimed by these local logs. Native fixture server tests are not device execution.",
@@ -232,13 +232,43 @@
       "decoded_bytes": 4151,
       "encoding": "gzip; decoded bytes match original execution log",
       "result": "39 passed; QR UI/pending with incoming link background/inactive recovery; zero skips"
+    },
+    {
+      "file": "root-native-transitions.log.gz",
+      "sha256": "2ce4315b5529fb91f95bf14f8e90944991fbde00c7560b223c03f7effc0a0fc7",
+      "bytes": 254,
+      "decoded_file": "root-native-transitions.log",
+      "decoded_sha256": "67699078d80849392662a3316b7bca2b1e5a6d909f082f2793c9bf675e7187bd",
+      "decoded_bytes": 954,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "4 native transition shell controls passed; zero skipped; six negative gate subcases"
+    },
+    {
+      "file": "root-native-original-config.log.gz",
+      "sha256": "1f1f64363ac53b8b43b2c99d8fd17a852b6f05530be8cf228a3343479eac710d",
+      "bytes": 1397,
+      "decoded_file": "root-native-original-config.log",
+      "decoded_sha256": "b01e6611adc85e7ffca3a64fbf6cddb8f3b7fed69122eb76c803e799bac15b4d",
+      "decoded_bytes": 7016,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "36 original native configuration controls passed"
+    },
+    {
+      "file": "root-native-package-c-config.log.gz",
+      "sha256": "1726a8bbc73acf057ff53c48db7e244b506862627e78058e908c135fbaa83cb6",
+      "bytes": 634,
+      "decoded_file": "root-native-package-c-config.log",
+      "decoded_sha256": "bb7e7c6d3779e75bb47b850b3a7922ee9c7c070bf77aed5a93d416c96d033f60",
+      "decoded_bytes": 3094,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "15 original Package C configuration controls passed"
     }
   ],
   "implementation_file_hashes": [
     {
       "path": ".github/workflows/native_mobile_acceptance.yml",
-      "sha256": "cdf2792bdd846bdab1a345114c68921269bbe2799db45ec0af93e448af5dc042",
-      "bytes": 61356
+      "sha256": "e78fe53f4371926f6f430f79080ea57d6130596a8ea8c2e7227229020ab8d51d",
+      "bytes": 62641
     },
     {
       "path": ".github/workflows/shared_core_consolidation_ci.yml",
@@ -414,6 +444,11 @@
       "path": "backend/testing/test_native_profile_qr_fixture.py",
       "sha256": "58209479ee98ddd62b2c7b142e2b2f9ea780b29f7351aed49e8f10a39f8ebf51",
       "bytes": 5727
+    },
+    {
+      "path": "frontend_mobile/.maestro/native-invoice-return-android.yaml",
+      "sha256": "1991349c11cecf0c26e2fb7c9669a85c6a9735678eb2f696389225a37ef12cbc",
+      "bytes": 1090
     },
     {
       "path": "frontend_mobile/.maestro/native-location-attendance.yaml",
@@ -611,9 +646,19 @@
       "bytes": 10904
     },
     {
+      "path": "frontend_mobile/scripts/native-share-dismissal.swift",
+      "sha256": "d8f07ed76bbcfdd01b6a9cbb95741782c4e3e680db750947e1460e570d54d5d7",
+      "bytes": 4706
+    },
+    {
       "path": "frontend_mobile/scripts/personal-calendar-screen.test.cjs",
       "sha256": "52ed21f78c7d5b7d3247fbe50a13f612f37908a19dca71413fcdcf1f7208e8d7",
       "bytes": 14434
+    },
+    {
+      "path": "frontend_mobile/scripts/prepare-native-share-acceptance.rb",
+      "sha256": "e312dce750884099bdba7686938a0740691acccd5cbe5194172ef16f9af001a0",
+      "bytes": 1340
     },
     {
       "path": "frontend_mobile/scripts/profile-qr-pending.test.cjs",
@@ -634,6 +679,11 @@
       "path": "frontend_mobile/scripts/test_ios_bootstrap_browser.py",
       "sha256": "9375dde32af1fb1daacb72d58b8525bf861573e959fb9fbf72c67b780461e202",
       "bytes": 7497
+    },
+    {
+      "path": "frontend_mobile/scripts/test_native_invoice_transition.py",
+      "sha256": "31572f7a6709d8c1bc13ffbf17eba1722ed175ab01a8f1d30f686db64f0e04e9",
+      "bytes": 7410
     },
     {
       "path": "frontend_mobile/scripts/test_native_location_config.py",
@@ -698,5 +748,12 @@
     "Simulator QR deep-link resolution does not certify optical camera decoding.",
     "Phase 3 full acceptance remains deferred until owner decisions."
   ],
-  "original_complete_checkpoint": "f477c62020c10b8ffdd12d3ba7c8bea8ca0509cf"
+  "original_complete_checkpoint": "f477c62020c10b8ffdd12d3ba7c8bea8ca0509cf",
+  "native_transition_controls": {
+    "executed_source": "e1e2692a5dea2e48a502928b7b7e65397b9fa646",
+    "passed": 4,
+    "skipped": 0,
+    "negative_gate_subcases": 6,
+    "installed_execution_claim": false
+  }
 }
