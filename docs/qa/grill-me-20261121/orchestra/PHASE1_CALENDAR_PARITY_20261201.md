@@ -78,9 +78,9 @@ Commands run with `NODE_PATH` removed so runtime-global packages cannot shadow t
 | Changed routing/screen + new membership-scope suite | 35 tests passed, 0 failed, 0 skipped. |
 | Affected purchase/leave/cancellation/navigation/attendance/timesheet/notification suites | 139 tests passed, 0 failed, 0 skipped. |
 | Mobile `tsc --noEmit` | Passed after the calendar and membership changes. |
-| ESLint on changed production TS/TSX | 0 errors; 6 warnings about render-time scope refs and existing state-loading effects. No rule configuration or suppression added. |
+| ESLint on changed production TS/TSX | 0 errors; 8 warnings: render-time scope refs, existing state-loading effects, and two pre-existing unused layout imports. No rule configuration or suppression added. |
 | `git diff --check` | Passed. |
-| Existing PostgreSQL personal-calendar/migration/logout tests | Running separately through the real migration graph; result must be appended before joined acceptance. No pass claimed yet. |
+| Existing PostgreSQL personal-calendar/migration/logout tests | 30 tests passed on PostgreSQL 16.14 through the real migration graph, with fsync ON. Expected synthetic failure/constraint negative controls logged and passed. |
 
 The first and second suite rows overlap on routing/screen tests; the counts are separate command results, not a combined unique-test total.
 
