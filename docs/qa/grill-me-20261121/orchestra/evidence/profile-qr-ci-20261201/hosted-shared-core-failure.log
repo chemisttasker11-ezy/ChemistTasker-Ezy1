@@ -1,0 +1,423 @@
+Hosted Shared Core failure
+Published source: 8e85ed216a0fd9d12c5360d837b4326b2dda1af2
+Run: 46575956258
+Job: 142398362815
+URL: https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46575956258/job/142398362815
+Excerpt from GitHub job log; ANSI decoration removed. Assertions and failure details retained.
+
+Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+2026-12-01T04:28:46.1837220Z 
+2026-12-01T04:28:46.1840468Z  FAIL  src/authApi.test.ts > mobile session lifecycle > treats signed-out identity operation /users/login/2fa/ as public auth without bearer refresh
+2026-12-01T04:28:46.1842741Z  FAIL  src/authApi.test.ts > mobile session lifecycle > treats signed-out identity operation /users/login/2fa/email/ as public auth without bearer refresh
+2026-12-01T04:28:46.1844318Z  FAIL  src/authApi.test.ts > mobile session lifecycle > treats signed-out identity operation /users/change-registration-email/ as public auth without bearer refresh
+2026-12-01T04:28:46.1845399Z Error: ../features/profileQr/pending
+2026-12-01T04:28:46.1846026Z  ❯ require src/authApi.test.ts:45:13
+2026-12-01T04:28:46.1892015Z      43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+2026-12-01T04:28:46.1892731Z      44|       if (name === './secureStorage') return { secureGet: storage.getI…
+2026-12-01T04:28:46.1893379Z      45|       throw new Error(name);
+2026-12-01T04:28:46.1893868Z        |             ^
+2026-12-01T04:28:46.1894244Z      46|     },
+2026-12-01T04:28:46.1894610Z      47|   });
+2026-12-01T04:28:46.1895113Z  ❯ evalmachine.<anonymous>:72:17
+2026-12-01T04:28:46.1895678Z  ❯ mobileSession src/authApi.test.ts:29:3
+2026-12-01T04:28:46.1896504Z  ❯ mobileClient src/authApi.test.ts:108:15
+2026-12-01T04:28:46.1897082Z  ❯ src/authApi.test.ts:148:17
+2026-12-01T04:28:46.1897373Z 
+2026-12-01T04:28:46.1897665Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+2026-12-01T04:28:46.1897929Z 
+2026-12-01T04:28:46.1898761Z  FAIL  src/authApi.test.ts > mobile session lifecycle > keeps a new account when an old axios refresh finishes or fails
+2026-12-01T04:28:46.1899624Z Error: ../features/profileQr/pending
+2026-12-01T04:28:46.1900172Z  ❯ require src/authApi.test.ts:45:13
+2026-12-01T04:28:46.1900803Z      43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+2026-12-01T04:28:46.1901435Z      44|       if (name === './secureStorage') return { secureGet: storage.getI…
+2026-12-01T04:28:46.1902053Z      45|       throw new Error(name);
+2026-12-01T04:28:46.1902525Z        |             ^
+2026-12-01T04:28:46.1902901Z      46|     },
+2026-12-01T04:28:46.1903255Z      47|   });
+2026-12-01T04:28:46.1903723Z  ❯ evalmachine.<anonymous>:72:17
+2026-12-01T04:28:46.1904291Z  ❯ mobileSession src/authApi.test.ts:29:3
+2026-12-01T04:28:46.1904879Z  ❯ mobileClient src/authApi.test.ts:108:15
+2026-12-01T04:28:46.1905424Z  ❯ src/authApi.test.ts:160:17
+2026-12-01T04:28:46.1905709Z 
+2026-12-01T04:28:46.1906001Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+2026-12-01T04:28:46.1906265Z 
+2026-12-01T04:28:46.1907016Z  FAIL  src/authApi.test.ts > mobile session lifecycle > keeps the new ios account when old bootstrap or profile hydration completes
+2026-12-01T04:28:46.1908262Z  FAIL  src/authApi.test.ts > mobile session lifecycle > keeps the new web account when old bootstrap or profile hydration completes
+2026-12-01T04:28:46.1909287Z Error: ../features/profileQr/pending
+2026-12-01T04:28:46.1909827Z  ❯ require src/authApi.test.ts:45:13
+2026-12-01T04:28:46.1910412Z      43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+2026-12-01T04:28:46.1911016Z      44|       if (name === './secureStorage') return { secureGet: storage.getI…
+2026-12-01T04:28:46.1911834Z      45|       throw new Error(name);
+2026-12-01T04:28:46.1912304Z        |             ^
+2026-12-01T04:28:46.1912677Z      46|     },
+2026-12-01T04:28:46.1913034Z      47|   });
+2026-12-01T04:28:46.1913495Z  ❯ evalmachine.<anonymous>:72:17
+2026-12-01T04:28:46.1914062Z  ❯ mobileSession src/authApi.test.ts:29:3
+2026-12-01T04:28:46.1914664Z  ❯ mobileProvider src/authApi.test.ts:52:15
+2026-12-01T04:28:46.1915202Z  ❯ src/authApi.test.ts:180:19
+2026-12-01T04:28:46.1915486Z 
+2026-12-01T04:28:46.1915772Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+2026-12-01T04:28:46.1916027Z 
+2026-12-01T04:28:46.1916807Z  FAIL  src/authApi.test.ts > mobile session lifecycle > hydrates the current user and waits for device registration before logging out
+2026-12-01T04:28:46.1917677Z Error: ../features/profileQr/pending
+2026-12-01T04:28:46.1918207Z  ❯ require src/authApi.test.ts:45:13
+2026-12-01T04:28:46.1918952Z      43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+2026-12-01T04:28:46.1919585Z      44|       if (name === './secureStorage') return { secureGet: storage.getI…
+2026-12-01T04:28:46.1920450Z      45|       throw new Error(name);
+2026-12-01T04:28:46.1920932Z        |             ^
+2026-12-01T04:28:46.1921309Z      46|     },
+2026-12-01T04:28:46.1921667Z      47|   });
+2026-12-01T04:28:46.1922138Z  ❯ evalmachine.<anonymous>:72:17
+2026-12-01T04:28:46.1922693Z  ❯ mobileSession src/authApi.test.ts:29:3
+2026-12-01T04:28:46.1923292Z  ❯ mobileProvider src/authApi.test.ts:52:15
+2026-12-01T04:28:46.1923840Z  ❯ src/authApi.test.ts:204:17
+2026-12-01T04:28:46.1924120Z 
+2026-12-01T04:28:46.1924401Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+2026-12-01T04:28:46.1924656Z 
+2026-12-01T04:28:46.1925386Z  FAIL  src/authApi.test.ts > mobile session lifecycle > discards refresh results and failures from a previous ios session
+2026-12-01T04:28:46.1926608Z  FAIL  src/authApi.test.ts > mobile session lifecycle > discards refresh results and failures from a previous web session
+2026-12-01T04:28:46.1927390Z Error: ../features/profileQr/pending
+2026-12-01T04:28:46.1927925Z  ❯ require src/authApi.test.ts:45:13
+2026-12-01T04:28:46.1928626Z      43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+2026-12-01T04:28:46.1929320Z      44|       if (name === './secureStorage') return { secureGet: storage.getI…
+2026-12-01T04:28:46.1929942Z      45|       throw new Error(name);
+2026-12-01T04:28:46.1930418Z        |             ^
+2026-12-01T04:28:46.1930793Z      46|     },
+2026-12-01T04:28:46.1931152Z      47|   });
+2026-12-01T04:28:46.1931634Z  ❯ evalmachine.<anonymous>:72:17
+2026-12-01T04:28:46.1932199Z  ❯ mobileSession src/authApi.test.ts:29:3
+2026-12-01T04:28:46.1932737Z  ❯ src/authApi.test.ts:226:44
+2026-12-01T04:28:46.1933013Z 
+2026-12-01T04:28:46.1933298Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+2026-12-01T04:28:46.1933559Z 
+2026-12-01T04:28:46.1934338Z  FAIL  src/authApi.test.ts > mobile session lifecycle > serializes pending storage writes across logout, including failures (false)
+2026-12-01T04:28:46.1935614Z  FAIL  src/authApi.test.ts > mobile session lifecycle > serializes pending storage writes across logout, including failures (true)
+2026-12-01T04:28:46.1936553Z Error: ../features/profileQr/pending
+2026-12-01T04:28:46.1937082Z  ❯ require src/authApi.test.ts:45:13
+2026-12-01T04:28:46.1937662Z      43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+2026-12-01T04:28:46.1938282Z      44|       if (name === './secureStorage') return { secureGet: storage.getI…
+2026-12-01T04:28:46.1939015Z      45|       throw new Error(name);
+2026-12-01T04:28:46.1939481Z        |             ^
+2026-12-01T04:28:46.1939838Z      46|     },
+2026-12-01T04:28:46.1940196Z      47|   });
+2026-12-01T04:28:46.1940642Z  ❯ evalmachine.<anonymous>:72:17
+2026-12-01T04:28:46.1941433Z  ❯ mobileSession src/authApi.test.ts:29:3
+2026-12-01T04:28:46.1941966Z  ❯ src/authApi.test.ts:245:42
+2026-12-01T04:28:46.1942185Z 
+2026-12-01T04:28:46.1942408Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+2026-12-01T04:28:46.1942595Z 
+2026-12-01T04:28:46.1943165Z  FAIL  src/authApi.test.ts > mobile session lifecycle > allows a current native session to refresh normally
+2026-12-01T04:28:46.1943985Z Error: ../features/profileQr/pending
+2026-12-01T04:28:46.1944448Z  ❯ require src/authApi.test.ts:45:13
+2026-12-01T04:28:46.1944952Z      43|       if (name === './browserAuth') return { getBrowserCsrfToken: asyn…
+2026-12-01T04:28:46.1945503Z      44|       if (name === './secureStorage') return { secureGet: storage.getI…
+2026-12-01T04:28:46.1946031Z      45|       throw new Error(name);
+2026-12-01T04:28:46.1946444Z        |             ^
+2026-12-01T04:28:46.1946760Z      46|     },
+2026-12-01T04:28:46.1947052Z      47|   });
+2026-12-01T04:28:46.1947448Z  ❯ evalmachine.<anonymous>:72:17
+2026-12-01T04:28:46.1947940Z  ❯ mobileSession src/authApi.test.ts:29:3
+2026-12-01T04:28:46.1948529Z  ❯ src/authApi.test.ts:265:40
+2026-12-01T04:28:46.1948732Z 
+2026-12-01T04:28:46.1948974Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+2026-12-01T04:28:46.1949164Z 
+2026-12-01T04:28:46.1950113Z  FAIL  src/domains/domainContracts.test.ts > source-backed wire/domain contracts after extraction > retains existing runtime exports and explicitly owns the two checkout recovery operations
+2026-12-01T04:28:46.1951402Z AssertionError: expected [ 'LOGOUT_QUEUED_MESSAGE', …(531) ] to deeply equal [ 'LOGOUT_QUEUED_MESSAGE', …(524) ]
+2026-12-01T04:28:46.1951844Z 
+2026-12-01T04:28:46.1951964Z - Expected
+2026-12-01T04:28:46.1952209Z + Received
+2026-12-01T04:28:46.1952333Z 
+2026-12-01T04:28:46.1952472Z @@ -14,10 +14,11 @@
+2026-12-01T04:28:46.1952774Z     "addExplorerPostView",
+2026-12-01T04:28:46.1953102Z     "addPharmacyToChain",
+2026-12-01T04:28:46.1953416Z     "addUserToChain",
+2026-12-01T04:28:46.1953731Z     "applyMagicMembership",
+2026-12-01T04:28:46.1954078Z     "applyOwnReactionOutcome",
+2026-12-01T04:28:46.1954416Z +   "applyProfileQr",
+2026-12-01T04:28:46.1954734Z     "approveLeaveRequest",
+2026-12-01T04:28:46.1955081Z     "approveLeaveRequestService",
+2026-12-01T04:28:46.1955450Z     "approveMembershipApplication",
+2026-12-01T04:28:46.1955865Z     "approveMembershipApplicationService",
+2026-12-01T04:28:46.1956231Z     "approvePharmacyClaim",
+2026-12-01T04:28:46.1956538Z @@ -98,10 +99,11 @@
+2026-12-01T04:28:46.1957067Z     "createOwnerShift",
+2026-12-01T04:28:46.1957398Z     "createOwnerShiftService",
+2026-12-01T04:28:46.1957720Z     "createPharmacy",
+2026-12-01T04:28:46.1958028Z     "createPharmacyAdmin",
+2026-12-01T04:28:46.1958506Z     "createPharmacyAdminService",
+2026-12-01T04:28:46.1958838Z +   "createProfileQr",
+2026-12-01T04:28:46.1959211Z     "createRating",
+2026-12-01T04:28:46.1959522Z     "createRatingService",
+2026-12-01T04:28:46.1959808Z     "createShift",
+2026-12-01T04:28:46.1960113Z     "createShiftAndAssign",
+2026-12-01T04:28:46.1960460Z     "createShiftAndAssignService",
+2026-12-01T04:28:46.1960787Z @@ -333,10 +335,11 @@
+2026-12-01T04:28:46.1961099Z     "getPharmacyBookingImpact",
+2026-12-01T04:28:46.1961419Z     "getPharmacyById",
+2026-12-01T04:28:46.1961740Z     "getPharmacyClaimDetail",
+2026-12-01T04:28:46.1962057Z     "getPharmacyClaims",
+2026-12-01T04:28:46.1962386Z     "getPharmacyWorkerBlock",
+2026-12-01T04:28:46.1962687Z +   "getProfileQr",
+2026-12-01T04:28:46.1962986Z     "getPublicJobBoard",
+2026-12-01T04:28:46.1963303Z     "getPublicOrganization",
+2026-12-01T04:28:46.1963638Z     "getPublicShiftDetail",
+2026-12-01T04:28:46.1963947Z     "getPublicShifts",
+2026-12-01T04:28:46.1964245Z     "getPublicTalentFeed",
+2026-12-01T04:28:46.1964548Z @@ -363,10 +366,11 @@
+2026-12-01T04:28:46.1964958Z     "getWorkNoteDetail",
+2026-12-01T04:28:46.1965251Z     "getWorkNotes",
+2026-12-01T04:28:46.1965555Z     "getWorkerShiftDetail",
+2026-12-01T04:28:46.1965888Z     "getWorkerShiftRequests",
+2026-12-01T04:28:46.1966186Z     "inviteOrgUser",
+2026-12-01T04:28:46.1966487Z +   "inviteProfileQr",
+2026-12-01T04:28:46.1966800Z     "isSessionRejection",
+2026-12-01T04:28:46.1967112Z     "likeExplorerPost",
+2026-12-01T04:28:46.1967467Z     "listSavedProfessionalContacts",
+2026-12-01T04:28:46.1967835Z     "listWorkerShiftEvidence",
+2026-12-01T04:28:46.1968131Z     "login",
+2026-12-01T04:28:46.1968505Z @@ -441,18 +445,20 @@
+2026-12-01T04:28:46.1968821Z     "removePharmacyFromChain",
+2026-12-01T04:28:46.1969143Z     "renewExplorerPost",
+2026-12-01T04:28:46.1969447Z     "reportInvoiceIssue",
+2026-12-01T04:28:46.1969766Z     "reportRatingService",
+2026-12-01T04:28:46.1970052Z     "resendOtp",
+2026-12-01T04:28:46.1970347Z +   "resolveProfileQr",
+2026-12-01T04:28:46.1970669Z     "respondToMyMembership",
+2026-12-01T04:28:46.1971051Z     "respondToPharmacyAdminInvitation",
+2026-12-01T04:28:46.1971429Z     "resumeFulfillmentCheckout",
+2026-12-01T04:28:46.1971741Z     "revealProfile",
+2026-12-01T04:28:46.1972060Z     "revealShiftInterestService",
+2026-12-01T04:28:46.1972419Z     "reviewMembershipApplication",
+2026-12-01T04:28:46.1972823Z     "reviewMembershipApplicationService",
+2026-12-01T04:28:46.1973153Z     "rosterV2",
+2026-12-01T04:28:46.1973443Z +   "rotateProfileQr",
+2026-12-01T04:28:46.1973763Z     "saveProfessionalContact",
+2026-12-01T04:28:46.1974059Z     "saveShift",
+2026-12-01T04:28:46.1974373Z     "searchDirectMessageContacts",
+2026-12-01T04:28:46.1974740Z     "searchUsers",
+2026-12-01T04:28:46.1975030Z     "sendInvoiceEmail",
+2026-12-01T04:28:46.1975328Z @@ -506,10 +512,11 @@
+2026-12-01T04:28:46.1975640Z     "updateOwnerShiftService",
+2026-12-01T04:28:46.1975958Z     "updatePharmacy",
+2026-12-01T04:28:46.1976271Z     "updatePharmacyClaim",
+2026-12-01T04:28:46.1976601Z     "updatePharmacyHubProfile",
+2026-12-01T04:28:46.1976985Z     "updatePharmacyHubProfileService",
+2026-12-01T04:28:46.1977338Z +   "updateProfileQr",
+2026-12-01T04:28:46.1977648Z     "updateRosterShift",
+2026-12-01T04:28:46.1978102Z     "updateRosterShiftService",
+2026-12-01T04:28:46.1978505Z     "updateShift",
+2026-12-01T04:28:46.1978820Z     "updateSubscriptionSeats",
+2026-12-01T04:28:46.1979157Z     "updateUserAvailability",
+2026-12-01T04:28:46.1979333Z 
+2026-12-01T04:28:46.1979638Z  ❯ src/domains/domainContracts.test.ts:145:8
+2026-12-01T04:28:46.1980196Z     143|     // The test transpiler exposes undefined type-only names; compare …
+2026-12-01T04:28:46.1980804Z     144|     expect(Object.keys(publicApi).filter(name => publicApi[name] !== u…
+2026-12-01T04:28:46.1981754Z     145|       .toEqual([...Object.keys(exportOwners), 'configureApi'].sort());
+2026-12-01T04:28:46.1982433Z        |        ^
+2026-12-01T04:28:46.1982903Z     146|     for (const [name, owner] of Object.entries(newValueExports)) expec…
+2026-12-01T04:28:46.1983714Z     147|     for (const [name, owner] of Object.entries(newUtilityExports)) {
+2026-12-01T04:28:46.1984138Z 
+2026-12-01T04:28:46.1984354Z ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+2026-12-01T04:28:46.1984532Z 
+2026-12-01T04:28:46.1984562Z 
+2026-12-01T04:28:46.1985111Z  Test Files  2 failed | 120 passed (122)
+2026-12-01T04:28:46.1985825Z       Tests  13 failed | 961 passed (974)
+2026-12-01T04:28:46.1986286Z    Start at  04:28:29
+2026-12-01T04:28:46.1986878Z    Duration  16.30s (transform 3.73s, setup 0ms, import 20.36s, tests 11.09s, environment 8ms)
+2026-12-01T04:28:46.1987223Z 
+2026-12-01T04:28:46.1987228Z 
+2026-12-01T04:28:46.2003605Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileClient src/authApi.test.ts:108:15
+ ❯ src/authApi.test.ts:148:17
+
+
+2026-12-01T04:28:46.2009495Z 
+2026-12-01T04:28:46.2011449Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileClient src/authApi.test.ts:108:15
+ ❯ src/authApi.test.ts:148:17
+
+
+2026-12-01T04:28:46.2012574Z 
+2026-12-01T04:28:46.2014268Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileClient src/authApi.test.ts:108:15
+ ❯ src/authApi.test.ts:148:17
+
+
+2026-12-01T04:28:46.2015277Z 
+2026-12-01T04:28:46.2016420Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileClient src/authApi.test.ts:108:15
+ ❯ src/authApi.test.ts:160:17
+
+
+2026-12-01T04:28:46.2017010Z 
+2026-12-01T04:28:46.2017951Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileProvider src/authApi.test.ts:52:15
+ ❯ src/authApi.test.ts:180:19
+
+
+2026-12-01T04:28:46.2018691Z 
+2026-12-01T04:28:46.2019638Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileProvider src/authApi.test.ts:52:15
+ ❯ src/authApi.test.ts:180:19
+
+
+2026-12-01T04:28:46.2020267Z 
+2026-12-01T04:28:46.2021207Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ mobileProvider src/authApi.test.ts:52:15
+ ❯ src/authApi.test.ts:204:17
+
+
+2026-12-01T04:28:46.2021813Z 
+2026-12-01T04:28:46.2022616Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:226:44
+
+
+2026-12-01T04:28:46.2023317Z 
+2026-12-01T04:28:46.2024126Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:226:44
+
+
+2026-12-01T04:28:46.2024679Z 
+2026-12-01T04:28:46.2025476Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:245:42
+
+
+2026-12-01T04:28:46.2026023Z 
+2026-12-01T04:28:46.2026805Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:245:42
+
+
+2026-12-01T04:28:46.2027345Z 
+2026-12-01T04:28:46.2028116Z ##[error]Error: ../features/profileQr/pending
+ ❯ require src/authApi.test.ts:45:13
+ ❯ evalmachine.<anonymous>:72:17
+ ❯ mobileSession src/authApi.test.ts:29:3
+ ❯ src/authApi.test.ts:265:40
+
+
+2026-12-01T04:28:46.2028843Z 
+2026-12-01T04:28:46.2040583Z ##[error]AssertionError: expected [ 'LOGOUT_QUEUED_MESSAGE', …(531) ] to deeply equal [ 'LOGOUT_QUEUED_MESSAGE', …(524) ]
+
+- Expected
++ Received
+
+@@ -14,10 +14,11 @@
+    "addExplorerPostView",
+    "addPharmacyToChain",
+    "addUserToChain",
+    "applyMagicMembership",
+    "applyOwnReactionOutcome",
++   "applyProfileQr",
+    "approveLeaveRequest",
+    "approveLeaveRequestService",
+    "approveMembershipApplication",
+    "approveMembershipApplicationService",
+    "approvePharmacyClaim",
+@@ -98,10 +99,11 @@
+    "createOwnerShift",
+    "createOwnerShiftService",
+    "createPharmacy",
+    "createPharmacyAdmin",
+    "createPharmacyAdminService",
++   "createProfileQr",
+    "createRating",
+    "createRatingService",
+    "createShift",
+    "createShiftAndAssign",
+    "createShiftAndAssignService",
+@@ -333,10 +335,11 @@
+    "getPharmacyBookingImpact",
+    "getPharmacyById",
+    "getPharmacyClaimDetail",
+    "getPharmacyClaims",
+    "getPharmacyWorkerBlock",
++   "getProfileQr",
+    "getPublicJobBoard",
+    "getPublicOrganization",
+    "getPublicShiftDetail",
+    "getPublicShifts",
+    "getPublicTalentFeed",
+@@ -363,10 +366,11 @@
+    "getWorkNoteDetail",
+    "getWorkNotes",
+    "getWorkerShiftDetail",
+    "getWorkerShiftRequests",
+    "inviteOrgUser",
++   "inviteProfileQr",
+    "isSessionRejection",
+    "likeExplorerPost",
+    "listSavedProfessionalContacts",
+    "listWorkerShiftEvidence",
+    "login",
+@@ -441,18 +445,20 @@
+    "removePharmacyFromChain",
+    "renewExplorerPost",
+    "reportInvoiceIssue",
+    "reportRatingService",
+    "resendOtp",
++   "resolveProfileQr",
+    "respondToMyMembership",
+    "respondToPharmacyAdminInvitation",
+    "resumeFulfillmentCheckout",
+    "revealProfile",
+    "revealShiftInterestService",
+    "reviewMembershipApplication",
+    "reviewMembershipApplicationService",
+    "rosterV2",
++   "rotateProfileQr",
+    "saveProfessionalContact",
+    "saveShift",
+    "searchDirectMessageContacts",
+    "searchUsers",
+    "sendInvoiceEmail",
+@@ -506,10 +512,11 @@
+    "updateOwnerShiftService",
+    "updatePharmacy",
+    "updatePharmacyClaim",
+    "updatePharmacyHubProfile",
+    "updatePharmacyHubProfileService",
++   "updateProfileQr",
+    "updateRosterShift",
+    "updateRosterShiftService",
+    "updateShift",
+    "updateSubscriptionSeats",
+    "updateUserAvailability",
+
+ ❯ src/domains/domainContracts.test.ts:145:8
+
+
+2026-12-01T04:28:46.2985220Z ##[error]Process completed with exit code 1.
+2026-12-01T04:28:46.3085582Z 
