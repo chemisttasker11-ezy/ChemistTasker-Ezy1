@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "users.apps.UsersConfig",
     "worker_finance.apps.WorkerFinanceConfig",
     "shifts.apps.ShiftsConfig",
+    "memberships.apps.MembershipsConfig",
     "attendance_tests.settings.AttendanceClientProfileConfig",
     "attendance.apps.AttendanceConfig",
     "invoicing.apps.InvoicingConfig",
@@ -93,6 +94,7 @@ MIGRATION_MODULES = {
     "workforce": None,
     "worker_finance": None,
     "shifts": None,
+    "memberships": None,
     "billing": None,
 }
 
