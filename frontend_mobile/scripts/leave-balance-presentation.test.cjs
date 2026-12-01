@@ -195,6 +195,31 @@ for (const platform of ['web', 'native']) {
     h.engine.unmount();
   });
 
+  test(`actual ${platform} leave review drops old data on a final authentication or permission denial`, async () => {
+    for (const status of [401, 403]) {
+      const deny = deferred();
+      const h = harness(platform, true, { decide: () => deny.promise });
+      let tree = await h.engine.settle(h.Page);
+      h.openApproval(tree); tree = await h.engine.settle(h.Page);
+      const formerApproval = h.approvalButton(tree);
+      assert.ok(text(tree).includes('Available: 8 hours'));
+      h.click(formerApproval);
+      assert.equal(h.calls.decisions.length, 1);
+      deny.reject({ status, payload: { error: 'Synthetic server detail' } });
+      tree = await h.engine.settle(h.Page);
+      const dialog = tree.find(node => String(node.type) === 'Dialog');
+      assert.equal(dialog?.props[platform === 'web' ? 'open' : 'visible'], false);
+      assert.ok(!text(tree).includes('Available: 8 hours'));
+      const message = status === 401 ? 'Your session expired. Sign in again and review the request.' :
+        'You do not have permission to manage leave for this pharmacy.';
+      if (platform === 'native') assert.equal(tree.find(node => node.type === 'ParityPage').props.error, message);
+      else assert.ok(text(tree).includes(message));
+      h.click(formerApproval);
+      assert.equal(h.calls.decisions.length, 1, 'A stale review cannot repeat the denied mutation');
+      h.engine.unmount();
+    }
+  });
+
   test(`actual ${platform} manager leaves unconfigured coverage explicit and never sends a token on rejection`, async () => {
     const h = harness(platform, true, { env: { rows: [{ ...request, leave_balance: { status: 'NOT_CONFIGURED', account: null, requested_quantity: null, approval_token: null } }], accounts: [] } });
     let tree = await h.engine.settle(h.Page);

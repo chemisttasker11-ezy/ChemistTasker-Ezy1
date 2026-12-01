@@ -1,0 +1,200 @@
+// GM-12-Q22: mounted production route handlers and terms renderers, with synthetic DTOs.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHookScheduler, deferred, load, jsx } = require('./m4-notification-harness.cjs');
+const tokens = { colors: { status: { amber: {}, red: {}, green: {} }, tone: { violet: {} } }, font: { inter: {}, outfit: {} },
+  space: {}, radius: {}, touch: {}, type: { titleSmall: {}, titleMedium: {}, labelLarge: {}, bodySmall: {}, bodyMedium: {} } };
+const kit = Object.fromEntries(['BottomSheet', 'Button', 'ConfirmDialog', 'ContentState', 'Pill', 'ScalePressable'].map(k => [k, k]));
+const words = 'This offer overlaps work already in your schedule.';
+const mobile = 'roles/shared/shifts';
+const web = '../frontend_web/src/pages/dashboard/sidebar';
+const termsFile = '/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
+
+function mount({ native, community, detail, warning = true, consent = false, blocked = false, reviewFails = false, reviewGate }) {
+  const scheduler = createHookScheduler();
+  const shift = { id: 71, visibility: community ? 'COMMUNITY' : 'PLATFORM', slots: [] };
+  const offer = { id: 32, status: 'PENDING', shiftDetail: shift, shift: shift.id, engagementTermsPreview: {
+    acceptanceRequired: consent, blocked, termsVersion: 'reviewed-terms', scheduleOverlapWarning: warning,
+  } };
+  const posts = [], exactReads = [], reviewSignals = [];
+  let listedOffer = offer, targetOffer;
+  const user = { id: 17, role: 'PHARMACIST', verified: true };
+  const surface = { ready: true, scopeKey: 'worker17', persona: 'pharmacist' };
+  const nav = { useLocation: () => ({ pathname: '/dashboard/pharmacist/shifts/public', search: '' }), useNavigate: () => () => {} };
+  const RN = { Text: 'Text', View: 'View', ScrollView: 'ScrollView', StyleSheet: { create: x => x },
+    Animated: { Value: function () {}, event: () => () => {} } };
+  const ui = new Proxy({ useTheme: () => ({ palette: { divider: '#888' } }), alpha: x => x },
+    { get: (target, key) => target[key] ?? String(key) });
+  const react = scheduler.react, jsxs = jsx;
+  const logic = load(mobile + '/workerShiftDetailLogic.ts', {});
+  const dialog = load((native ? mobile : web) + termsFile, {
+    react, 'react/jsx-runtime': { jsx, jsxs }, 'react-native': RN, '@mui/material': ui,
+    'lucide-react-native': ui, '@/components/ui': kit, '@/constants/tokens': tokens,
+    '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
+    '../../../../../features/offers/requirementPresentation': { requirementModeLabel: {} },
+  }).default;
+  const imports = {
+    react, 'react/jsx-runtime': { jsx, jsxs }, 'react-native': RN, '@mui/material': ui, 'react-native-paper': ui,
+    'lucide-react-native': ui, 'react-router-dom': nav,
+    'expo-router': { useRouter: () => ({ push() {} }), useLocalSearchParams: () => ({ id: String(shift.id), offer_id: targetOffer }) },
+    '@chemisttasker/shared-core': {
+      ...load('../shared-core/src/domains/shifts/publicJobRoles.ts', {}),
+      fetchShiftOffersService: async ({ status, offerIds, signal }) => {
+        if (status !== 'PENDING') return [];
+        if (!offerIds) return [{ ...listedOffer, engagementTermsPreview: { ...listedOffer.engagementTermsPreview, scheduleOverlapWarning: false } }];
+        exactReads.push(Array.from(offerIds));
+        if (signal) { assert.ok(signal instanceof AbortSignal); reviewSignals.push(signal); }
+        if (reviewGate) await reviewGate.promise;
+        if (reviewFails) throw Error('Synthetic detail load failed');
+        return [offer];
+      },
+      fetchShiftInterests: async () => [], fetchShiftRejections: async () => [], fetchSavedShifts: async () => [],
+      fetchPublicShifts: async () => [], fetchCommunityShifts: async () => [], getOnboardingDetail: async () => ({ verified: true }),
+      fetchWorkerShiftDetailService: async () => shift,
+      acceptShiftOfferService: async (offerId, payload) => { posts.push({ offerId, payload }); return { status: 'ACCEPTED_AWAITING_PAYMENT' }; },
+    },
+    '../../../contexts/AuthContext': { useAuth: () => ({ user }) },
+    '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
+    '@/context/AuthContext': { useAuth: () => ({ user }) },
+    '@/context/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
+    './useShiftSurface': { useShiftSurface: () => surface }, './workerShiftDetailLogic': logic,
+    './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
+    '@/features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'RequirementsInbox' },
+    '../../../features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'RequirementsInbox' },
+    './ShiftsBoard/components/BoardTabs': { BoardTabs: 'BoardTabs' }, './ShiftsBoard': 'ShiftsBoard',
+    './ShiftsBoard/components/ShiftEngagementTermsDialog': dialog,
+    './ShiftsBoard/utils/submitCounterOffer': {},
+    '../../../components/ui/PageHeader': 'PageHeader', '../../../components/ui/SegmentTabs': 'SegmentTabs',
+    '../shiftCenter/StaffShiftCentreTabs': { STAFF_SECTION_COPY: {}, StaffShiftCentreTabs: 'StaffShiftCentreTabs' },
+    '@/components/ui': kit, '@/constants/tokens': tokens,
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    '@/components/ui/ScalePressable': { triggerHaptic() {} },
+    '@/roles/shared/shifts/useShiftSurface': { useShiftSurface: () => surface },
+    '@/roles/shared/shifts/ShiftsBoard': 'ShiftsBoard',
+    '@/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': dialog,
+    '@/roles/shared/shifts/ShiftsBoard/utils/shift': { getShiftPharmacyName: () => 'Fictional pharmacy' },
+    '@/roles/shared/shifts/workerShiftDetailLogic': logic,
+  };
+  const name = community ? 'CommunityShifts' : 'PublicShifts';
+  const file = detail ? 'roles/pharmacist/shifts/[id].tsx' : native ? mobile + '/' + name + 'View.tsx' : web + '/' + name + 'Page.tsx';
+  let timer = 0;
+  const Screen = load(file, imports, {
+    setTimeout: () => ++timer, clearTimeout() {},
+    AbortController, window: { location: { origin: 'https://example.test' } },
+  }).default;
+  const settle = () => scheduler.settle(() => jsx(Screen, { activeTabOverride: 'accepted', hideTabs: true }));
+  const openReader = async () => {
+    const nodes = await settle();
+    if (detail) {
+      const button = nodes.find(n => n.type === 'Button' && n.props.label === 'Accept offer');
+      assert.ok(button, 'owned pending offer is actionable on direct detail');
+      await button.props.onPress();
+    } else {
+      const board = nodes.find(n => n.type === 'ShiftsBoard' && n.props.title === 'Offers');
+      assert.ok(board, 'pending board offers rendered');
+      assert.equal(board.props.readOnlyActions, true, 'reviewing an offer should not mark it as applied');
+      await board.props.onApplyAll(shift);
+    }
+    return settle();
+  };
+  const isOpen = node => node.type === (native ? 'BottomSheet' : 'Dialog') && node.props.open;
+  const findAlert = nodes => nodes.find(n => (
+    native ? n.props.accessibilityRole === 'alert' : n.type === 'Alert' && n.props.severity === 'warning'
+  ) && String(n.props.children).startsWith(words));
+  const findConfirm = nodes => native
+    ? nodes.find(n => n.type === 'BottomSheet' && n.props.open)?.props.footer.props.children.find(n => n.props.label === 'Accept offer')
+    : nodes.find(n => n.type === 'Button' && n.props.children === 'Accept offer');
+  return { posts, exactReads, reviewSignals, settle, openReader, isOpen, findAlert, findConfirm, scheduler,
+    replaceListedOffer: (id, termsVersion) => { listedOffer = { ...offer, id, engagementTermsPreview: { ...offer.engagementTermsPreview, termsVersion } }; },
+    changeDetailTarget: id => { targetOffer = String(id); },
+  };
+}
+
+for (const [scope, options] of [
+  ['Vite public board', { native: false }], ['Vite community board', { native: false, community: true }],
+  ['Expo public board', { native: true }], ['Expo community board', { native: true, community: true }],
+  ['Expo direct detail', { native: true, detail: true }],
+]) {
+  test(`${scope} warns before accepting without reserving and still allows continuation`, async () => {
+    const app = mount(options);
+    const nodes = await app.openReader();
+    assert.deepEqual(app.exactReads, [[32]], 'read the exact offer instead of trusting cached no-warning');
+    assert.ok(nodes.some(app.isOpen));
+    assert.match(app.findAlert(nodes)?.props.children ?? '', /without reserving the shift/);
+    assert.deepEqual(app.posts, [], 'opening review must not accept before the worker elects to continue');
+    const confirm = app.findConfirm(nodes);
+    assert.ok(confirm && !confirm.props.disabled, 'an advisory does not block acceptance');
+    await (confirm.props.onPress ?? confirm.props.onClick)();
+    assert.equal(app.posts.length, 1);
+    assert.equal(app.posts[0].offerId, 32);
+    assert.equal(app.posts[0].payload.termsVersion, 'reviewed-terms');
+    app.scheduler.unmount();
+  });
+}
+test('Expo still requires contractual consent and never treats warning as an override for blocked terms', async () => {
+  const requireConsent = mount({ native: true, detail: true, consent: true });
+  const review = await requireConsent.openReader();
+  assert.ok(requireConsent.findAlert(review));
+  assert.equal(requireConsent.findConfirm(review)?.props.disabled, true);
+  assert.equal(requireConsent.posts.length, 0);
+  requireConsent.scheduler.unmount();
+  const cannotAccept = mount({ native: true, detail: true, blocked: true });
+  const blocked = await cannotAccept.openReader();
+  assert.equal(cannotAccept.findConfirm(blocked)?.props.disabled, true);
+  assert.equal(cannotAccept.posts.length, 0);
+  cannotAccept.scheduler.unmount();
+});
+test('Vite preserves immediate no-consent path when no strict-true warning is served', async () => {
+  const app = mount({ native: false, warning: false });
+  const nodes = await app.openReader();
+  assert.ok(!nodes.some(app.isOpen));
+  assert.equal(app.posts.length, 1);
+  app.scheduler.unmount();
+});
+
+test('when fresh offer detail cannot load, remain on the board without submitting cached acceptance', async () => {
+  const app = mount({ native: false, reviewFails: true });
+  const nodes = await app.openReader();
+  assert.deepEqual(app.exactReads, [[32]]);
+  assert.ok(!nodes.some(app.isOpen));
+  assert.ok(nodes.some(n => n.props.children === 'Could not refresh this offer. Please try again.'));
+  assert.equal(app.posts.length, 0);
+  app.scheduler.unmount();
+});
+
+
+test('Expo simple accept dialog submits only the exact reviewed offer after a background list refresh', async () => {
+  const app = mount({ native: true, detail: true, warning: false });
+  const nodes = await app.openReader();
+  assert.ok(nodes.some(n => n.type === 'ConfirmDialog' && n.props.open));
+  assert.equal(app.posts.length, 0);
+  app.replaceListedOffer(89, 'unreviewed-replacement');
+  await nodes.find(n => n.type === 'ShiftsBoard').props.onRefresh();
+  const rerender = await app.settle();
+  const confirmation = rerender.find(n => n.type === 'ConfirmDialog' && n.props.open);
+  assert.ok(confirmation, 'same-route refresh does not change the offer the worker reviewed');
+  await confirmation.props.onConfirm();
+  assert.equal(app.posts.length, 1);
+  assert.equal(app.posts[0].offerId, 32);
+  assert.equal(app.posts[0].payload.termsVersion, 'reviewed-terms');
+  app.scheduler.unmount();
+});
+
+test('Expo same-shift deep-link retarget aborts any outstanding review and never shows its result', async () => {
+  const gate = deferred();
+  const app = mount({ native: true, detail: true, reviewGate: gate });
+  const nodes = await app.settle();
+  const earlier = nodes.find(n => n.type === 'Button' && n.props.label === 'Accept offer').props.onPress();
+  assert.equal(app.reviewSignals.length, 1);
+  assert.equal(app.reviewSignals[0].aborted, false);
+  app.replaceListedOffer(89, 'new-target-terms');
+  app.changeDetailTarget(89);
+  await app.settle();
+  assert.equal(app.reviewSignals[0].aborted, true);
+  gate.resolve();
+  await earlier;
+  const result = await app.settle();
+  assert.ok(!result.some(n => app.isOpen(n) || n.type === 'ConfirmDialog' && n.props.open));
+  assert.equal(app.posts.length, 0);
+  app.scheduler.unmount();
+});

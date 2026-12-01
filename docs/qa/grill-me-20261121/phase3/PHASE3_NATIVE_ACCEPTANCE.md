@@ -9,3 +9,9 @@ Baseline: `3b33d6a6`, [Native Full QA](https://github.com/chemisttasker11-ezy/Ch
 ## Android transport follow-up
 
 The disposable Android runner now checks the local health endpoint, ADB readiness and the device reverse map after the engine verifier and before the invoice Maestro flow. A missing mapping can be restored once using no-rebind, then must reappear exactly once. Wrong/duplicate mapping, unreachable app-config from the device, or ADB failure stops the step. The check is a read-only HTTP GET plus a bounded test mapping repair, never a business replay. The original document, share, attendance, QR and compiled Android collector checks are untouched. Mocked controls and transition tests check failure ordering. No actual emulator result is certified by these controls.
+
+## Combined baseline and exact-source rerun
+
+On integration baseline `f5cd96c`, all 15 focused native controls passed: Android invoice transport, QA transition, location configuration, and profile QR. These are local harness and fixture checks. PR #281 at `59685a8` had both installed jobs running in [run 46763618756](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46763618756); that branch does not include the Phase 3 native changes and cannot certify them.
+
+After publishing the reviewed successor, dispatch `architecture_native_full_qa.yml` on `phase3/acceptance-20261202` from a GitHub session with write access. Record the workflow head SHA, both jobs’ verified checkout identity, actual installed journey logs and diagnostic artifacts. The current terminal has no GitHub CLI session with dispatch access. Do not rerun the older PR job as a substitute, and do not conflate installed emulator/simulator evidence with physical-device acceptance.

@@ -97,7 +97,8 @@ export default function WorkerShiftDetailPage() {
             </SafeAreaView>
         );
     }
-    return <ScopedWorkerShiftDetail key={`${surface.scopeKey}:${id ?? ''}`} id={id} offerParam={offer_id ?? offerId} surface={surface} />;
+    const targetOffer = offer_id ?? offerId;
+    return <ScopedWorkerShiftDetail key={`${surface.scopeKey}:${id ?? ''}:${targetOffer ?? ''}`} id={id} offerParam={targetOffer} surface={surface} />;
 }
 
 function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; offerParam?: string; surface: ReturnType<typeof useShiftSurface> }) {
@@ -110,12 +111,13 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const [restrictedStatus, setRestrictedStatus] = useState<number | null>(null);
     const [offers, setOffers] = useState<ShiftOffer[]>([]);
     const [termsState, setTermsState] = useState<TermsAcceptanceState>(() => createTermsAcceptanceState());
-    const [confirmAcceptOpen, setConfirmAcceptOpen] = useState(false);
+    const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<ShiftOffer | null>(null);
     const [termsAcceptOpen, setTermsAcceptOpen] = useState(false);
     const [confirmDeclineOpen, setConfirmDeclineOpen] = useState(false);
     const [offerActionBusy, setOfferActionBusy] = useState(false);
     const [offerActionError, setOfferActionError] = useState<string | null>(null);
     const offerMutationTracker = useRef(createOfferMutationTracker());
+    const pendingOfferReview = useRef<AbortController | null>(null);
 
     const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
     const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
@@ -127,10 +129,11 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
 
     useEffect(() => () => {
         requestGen.current += 1;
+        pendingOfferReview.current?.abort();
         releaseOfferMutation(offerMutationTracker.current);
     }, []);
 
-    const loadShift = useCallback(async () => {
+    const loadShift = useCallback(async (reviewedOfferId?: number) => {
         const req = ++requestGen.current;
         if (!id || !user) {
             setLoading(false);
@@ -147,15 +150,20 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         setRestrictedStatus(null);
         setTermsState((prev) => transitionReloadStart(prev));
         try {
-            const [detail, interests, rejections, pendingOffers] = await Promise.all([
+            const [detail, interests, rejections, pendingOffers, reviewedOffers] = await Promise.all([
                 fetchWorkerShiftDetailService(shiftId),
                 fetchShiftInterests({ userId: user.id }),
                 fetchShiftRejections({ userId: user.id }),
                 fetchWorkerShiftOffersService({ status: 'PENDING' }),
+                reviewedOfferId == null ? [] : fetchWorkerShiftOffersService({
+                    status: 'PENDING', offerIds: [reviewedOfferId],
+                }),
             ]);
             if (req !== requestGen.current) return;
 
-            const pendingList = ((pendingOffers as ShiftOffer[]) || []).filter((o) => String(o.status ?? '').toUpperCase() === 'PENDING');
+            const pendingList = (pendingOffers || []).filter((offer) =>
+                String(offer.status ?? '').toUpperCase() === 'PENDING' && offer.id !== reviewedOfferId
+            ).concat(reviewedOffers);
             setShift(detail as Shift);
             setOffers(keepEmpty(pendingList));
             setTermsState((prev) => transitionReloadSuccess(prev, pendingList));
@@ -325,17 +333,35 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         }
     };
 
-    const handleAcceptOffer = (offer: ShiftOffer) => {
+    const handleAcceptOffer = async (cachedOffer: ShiftOffer) => {
+        if (pendingOfferReview.current) return;
+        const request = new AbortController();
+        pendingOfferReview.current = request;
         setOfferActionError(null);
+        setOfferActionBusy(true);
+        let offer: ShiftOffer;
+        try {
+            [offer] = await fetchWorkerShiftOffersService({
+                status: 'PENDING', offerIds: [cachedOffer.id], signal: request.signal,
+            });
+            if (request.signal.aborted) return;
+            setOffers((prev) => prev.map((item) => item.id === offer.id ? offer : item));
+        } catch {
+            if (!request.signal.aborted) setOfferActionError('Could not refresh this offer. Please try again.');
+            return;
+        } finally {
+            pendingOfferReview.current = null;
+            if (!request.signal.aborted) setOfferActionBusy(false);
+        }
         const selection = selectOffersForTerms(termsState, [offer]);
         if (selection.needsReload) {
             setTermsState(selection.state);
             setTermsAcceptOpen(true);
-            void loadShift();
+            void loadShift(offer.id);
             return;
         }
         const check = canAcceptOffer(offer);
-        if (check.requiresTerms || offer.engagementTermsPreview?.blocked) {
+        if (check.requiresTerms || offer.engagementTermsPreview?.blocked || offer.engagementTermsPreview?.scheduleOverlapWarning === true) {
             setTermsState(selection.state);
             setTermsAcceptOpen(true);
             return;
@@ -344,19 +370,19 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setSnackbar({ open: true, message: check.reason ?? 'This offer cannot be accepted yet.' });
             return;
         }
-        setConfirmAcceptOpen(true);
+        setConfirmAcceptOffer(offer);
     };
 
-    const executeAcceptOffer = async (payload?: ShiftOfferAcceptancePayload) => {
-        if (!activeOffer) return;
+    const executeAcceptOffer = async (payload: ShiftOfferAcceptancePayload | undefined, reviewedOffer: ShiftOffer | null | undefined) => {
+        if (!reviewedOffer) return;
         const mutation = beginOfferMutation(offerMutationTracker.current);
         setOfferActionBusy(true);
         setOfferActionError(null);
         try {
-            const result = await acceptWorkerShiftOfferService(activeOffer.id, { ...payload, termsVersion: activeOffer.engagementTermsPreview?.termsVersion });
+            const result = await acceptWorkerShiftOfferService(reviewedOffer.id, { ...payload, termsVersion: reviewedOffer.engagementTermsPreview?.termsVersion });
             if (!mutation.isLatest()) return;
             triggerHaptic('success');
-            setConfirmAcceptOpen(false);
+            setConfirmAcceptOffer(null);
             setTermsAcceptOpen(false);
             setTermsState(createTermsAcceptanceState());
             const feedback = resolveOfferAcceptanceResult(result);
@@ -368,11 +394,11 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 const termsMsg = 'Shift engagement terms have changed. Please review the updated terms and confirm again.';
                 setOfferActionError(termsMsg);
                 setSnackbar({ open: true, message: termsMsg });
-                setConfirmAcceptOpen(false);
-                setOffers((prev) => dropCachedOfferPreviews(prev, [activeOffer.id]));
-                setTermsState((prev) => transitionTermsChanged(prev, [activeOffer], termsMsg));
+                setConfirmAcceptOffer(null);
+                setOffers((prev) => dropCachedOfferPreviews(prev, [reviewedOffer.id]));
+                setTermsState((prev) => transitionTermsChanged(prev, [reviewedOffer], termsMsg));
                 setTermsAcceptOpen(true);
-                await loadShift();
+                await loadShift(reviewedOffer.id);
                 return;
             }
             const msg = getErrorMessage(err, 'Failed to accept shift offer.');
@@ -488,8 +514,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                         setTermsState((prev) => dismissTermsAcceptance(prev));
                     }
                 }}
-                onConfirm={(payload) => executeAcceptOffer(payload)}
-                onRetry={() => void loadShift()}
+                onConfirm={(payload) => executeAcceptOffer(payload, termsState.offers[0])}
+                onRetry={() => void loadShift(termsState.selectedOfferIds[0])}
                 onOpenPaymentProfile={() => {
                     if (offerActionBusy) return;
                     setTermsAcceptOpen(false);
@@ -498,15 +524,15 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 }}
             />
             <ConfirmDialog
-                open={confirmAcceptOpen}
+                open={Boolean(confirmAcceptOffer)}
                 title="Accept shift offer?"
-                body={`You will be confirmed and booked for this shift at ${shift ? getShiftPharmacyName(shift) : 'this pharmacy'}.`}
+                body={`Accept this offer at ${shift ? getShiftPharmacyName(shift) : 'this pharmacy'}? If manager confirmation is required, this does not book the shift.`}
                 confirmLabel="Accept offer"
                 busyLabel="Accepting..."
                 busy={offerActionBusy}
                 destructive={false}
-                onConfirm={() => executeAcceptOffer()}
-                onClose={() => setConfirmAcceptOpen(false)}
+                onConfirm={() => executeAcceptOffer(undefined, confirmAcceptOffer)}
+                onClose={() => setConfirmAcceptOffer(null)}
             />
             <ConfirmDialog
                 open={confirmDeclineOpen}

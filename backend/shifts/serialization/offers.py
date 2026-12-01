@@ -303,7 +303,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
         from shifts.engagement import build_shift_engagement_terms, shift_engagement_terms_version
         try:
             terms = build_shift_engagement_terms(shift=obj.shift, user=obj.user, offer=obj)
-            return {**terms, "terms_version": shift_engagement_terms_version(terms)}
+            preview = {**terms, "terms_version": shift_engagement_terms_version(terms)}
         except (DjangoValidationError, serializers.ValidationError) as exc:
             # the terms are blocked by a rule the worker or the pharmacy can fix: show which one
             detail = getattr(exc, 'message_dict', None) or getattr(exc, 'detail', None) or str(exc)
@@ -311,6 +311,18 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
         except Exception:
             logger.exception("Engagement terms preview failed: offer_id=%s", obj.pk)
             return {'blocked': True, 'error': 'Engagement terms are unavailable.'}
+        if (getattr(self.context.get('view'), 'action', None) == 'retrieve'
+                and request.user.pk == obj.user_id and obj.status == ShiftOffer.Status.PENDING
+                and not obj.shift.is_roster_container and terms.get('occurrences')):
+            from shifts.booking import has_worker_schedule_overlap
+
+            try:
+                preview['schedule_overlap_warning'] = has_worker_schedule_overlap(obj, terms)
+            except (KeyError, TypeError, ValueError):
+                # An unusable legacy interval cannot block otherwise valid
+                # contractual terms; the confirmation guard remains binding.
+                logger.warning("Schedule advisory unavailable: offer_id=%s", obj.pk)
+        return preview
 
     class Meta:
         model = ShiftOffer

@@ -34,6 +34,7 @@ import { useCounterOffers } from './hooks/useCounterOffers';
 import { useRevealInterest } from './hooks/useRevealInterest';
 import { useShiftActions } from './hooks/useShiftActions';
 import { useShareShift } from './hooks/useShareShift';
+import { formatAuSlotDateTime } from './utils/activeShiftRuntime';
 
 // Utils
 import {
@@ -176,6 +177,10 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation } = useShiftPaymentActions(
             loadShifts, showSnackbar, `${user?.id ?? 'anonymous'}:${activePersona}:${scopedPharmacyId ?? 'all'}`,
         );
+    const confirmationOptions = bookingConfirmation?.shift.paymentOptions?.filter(
+        (option) => bookingConfirmation.offerIds.includes(option.offerId),
+    ) ?? [];
+    const confirmingOriginalDates = confirmationOptions.some((option) => option.reducedDateProposal);
     const {
         counterOffersByShift,
         counterOffersLoadingByShift,
@@ -322,9 +327,23 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                 <ConfirmDialog
                     open={Boolean(bookingConfirmation)}
                     title={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
-                    body={bookingConfirmation?.quote && !bookingConfirmation.quote.free
-                        ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
-                        : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
+                    body={<>
+                        {confirmingOriginalDates && <>
+                            <strong>Dates this will book</strong>
+                            <ul>
+                                {confirmationOptions.map((option) => (
+                                    <li key={option.offerId}>
+                                        <strong>{option.candidateName}{option.reducedDateProposal ? ' · Original accepted dates' : ''}</strong>
+                                        {option.occurrences.map((row) => <div key={row.occurrenceId}>{formatAuSlotDateTime(row)}</div>)}
+                                    </li>
+                                ))}
+                            </ul>
+                            <p>The reduced-date proposal is still awaiting worker agreement.</p>
+                        </>}
+                        {bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                            ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
+                            : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
+                    </>}
                     confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
                     busyLabel="Confirming…"
                     busy={confirmingBooking}

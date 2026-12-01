@@ -43,3 +43,11 @@ Local results for the changed source:
 - Clean mobile dependency install passed after disabling host-global module resolution. The original attempt resolved unrelated preinstalled host modules, rather than copies from the app dependency tree. No project guard was removed or altered.
 
 The successor must still run hosted CI and installed Android/iOS. Seeded browser testing, full 430-card source/test dispositions, complete viewport/role/platform states, staging/operator preflight and hardware/provider acceptance remain open. This is a reviewed first checkpoint, not full Phase 3 sign-off.
+
+## Candidate reconciliation and targeted browser retest
+
+The separate published Phase 3 candidate `1bf9cce3aa9f9887b24a0eba4b98fe512be8c373` added a bounded Android test-emulator invoice transport preflight. It does not certify an installed Android run. The local combined baseline `f5cd96c194901604ec52ed49080ee46f74847460` (tree `eef943cf533465cfcdab530198bb823b6d194f83`) preserves that candidate and merges the two subsequent Package C commits through `59685a8dc36acbcc31b11e03dbc820966ae92274` without file conflicts. The Package C changes preserve the original dates during pending reduced-date confirmation and clarify referee privacy. This integration baseline is local only; hosted results on either parent are not combined-source acceptance.
+
+At published `1bf9cce`, the original seeded Chromium run was 8/10; ratings and the signed referee questionnaire failed after Chrome reported `Page crashed`. Both exact journeys passed on targeted rerun (2/2). This is not a clean 10/10 rerun or evidence for the later integration baseline. All 38 Expo active-shift component tests passed locally on the combined baseline, including the action to book original dates while reduced-date consent is pending.
+
+The next booking decision verification separates the worker's non-reserving offer acceptance from the manager's final assignment. Confirmed assignment protection, internal roster semantics and actual payment boundaries must be verified independently before publishing that change.

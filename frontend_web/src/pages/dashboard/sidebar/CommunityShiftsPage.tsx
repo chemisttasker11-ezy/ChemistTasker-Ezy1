@@ -113,6 +113,12 @@ export default function CommunityShiftsPage({
   const [offersLoading, setOffersLoading] = useState(false);
   const [termsOffers, setTermsOffers] = useState<ShiftOffer[]>([]);
   const [termsConfirming, setTermsConfirming] = useState(false);
+  const pendingOfferReview = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setTermsOffers([]);
+    setTermsConfirming(false);
+    return () => pendingOfferReview.current?.abort();
+  }, [user?.id]);
   const showError = (message: string) =>
     setError(message && message.trim().length > 0 ? message : 'Something went wrong. Please try again.');
   const errorMessage = (err: unknown, fallback: string) =>
@@ -455,13 +461,31 @@ export default function CommunityShiftsPage({
   const acceptOffers = async (list: ShiftOffer[], payload?: ShiftOfferAcceptancePayload) => {
     if (list.length === 0) return;
     if (!payload) {
+      if (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted) return;
+      const request = new AbortController();
+      pendingOfferReview.current = request;
+      setTermsConfirming(true);
+      try {
+        list = await fetchShiftOffersService({ status: 'PENDING', offerIds: list.map(offer => offer.id), signal: request.signal });
+        if (request.signal.aborted) return;
+      } catch {
+        if (!request.signal.aborted) showError('Could not refresh this offer. Please try again.');
+        return;
+      } finally {
+        if (pendingOfferReview.current === request) {
+          pendingOfferReview.current = null;
+          if (!request.signal.aborted) setTermsConfirming(false);
+        }
+      }
       const blocked = list.some((offer) => Boolean(offer.engagementTermsPreview?.blocked));
       if (blocked) {
         showError('This offer cannot be confirmed until the required onboarding/payment details are completed.');
         return;
       }
-      const requiresAcceptance = list.some((offer) => Boolean(offer.engagementTermsPreview?.acceptanceRequired));
-      if (requiresAcceptance) {
+      const requiresReview = list.some((offer) =>
+        offer.engagementTermsPreview?.acceptanceRequired || offer.engagementTermsPreview?.scheduleOverlapWarning === true
+      );
+      if (requiresReview) {
         setTermsOffers(list);
         return;
       }
@@ -589,11 +613,11 @@ export default function CommunityShiftsPage({
                     hideFiltersAndSort
                     hideTabs
                     disableLocalPersistence
-                    applyLabel="Confirm"
+                    applyLabel="Confirm"                    readOnlyActions
                     disableSlotActions
                     disableActionGuards
                     actionDisabledGuard={(shift) =>
-                      !(offersByShift.get(shift.id) ?? []).some(
+                      termsConfirming || !(offersByShift.get(shift.id) ?? []).some(
                         (offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'
                       )
                     }

@@ -182,6 +182,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/employment-lifecycle.test.cjs \
       scripts/applicant-pagination.test.cjs \
       scripts/shift-board-next24.test.cjs \
+      scripts/offer-overlap-warning.test.cjs \
       scripts/marketplace-relist.test.cjs \
       scripts/marketplace-agreement.test.cjs \
       scripts/marketplace-notifications.test.cjs \

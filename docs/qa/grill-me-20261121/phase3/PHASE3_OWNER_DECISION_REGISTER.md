@@ -4,8 +4,22 @@ Approved source behavior remains unchanged unless the owner gives later explicit
 
 | Boundary | Awaiting owner authority | Preservation rule |
 |---|---|---|
-| Bundled partial cancellation | Allocation rule for a subset of one platform charge (e.g. two cancelled dates inside one multi-date booking). | Keep manual refund review and no automatic provider action for ambiguous allocation. Do not reopen the approved cancellation bands. |
+| Bundled partial cancellation | Owner confirmed two separate amounts: worker cancellation pay uses the existing timing bands on total agreed worker pay; an otherwise eligible earlier platform refund uses the marginal difference (A$50 → A$30 leaves A$20), without deducting that percentage. No platform-fee refund for the pharmacy cancellation in the final 24 hours. | Do not equal-prorate or deduct worker pay from platform refunds. Require exact frozen payment/date basis and independent reconciliation before enabling any new automated refund. |
 | No-show | Numeric cutoff and actionable restrictions for a verified incident, and when review/appeal lifts them. | Do not invent durations or automatic consequences. Review source and carry pending case in acceptance. |
 | Financial retention | Which event starts the seven-year period for the applicable financial records. | Keep this distinct from government identity-photo deletion; obtain an explicit decision before changing the retention policy. |
 
 **Watch, not an owner blocker:** undated talent confirmations and 30-day listing renewal have separate clocks. Preserve them unless further operational evidence and an explicit decision require different behavior.
+
+## Owner direction on pending decisions (2 December 2026, Brisbane)
+
+Raise material decisions to the owner, with a realistic example and a recommendation. Do not pause unrelated work or wait indefinitely for a reply. Where a reversible engineering assumption is necessary, record the assumption, rationale, scope and any tests before proceeding. This is a provisional engineering choice, not new owner authorization. Keep final merge, deployment, pilot execution, production launch and any other reserved or irreversible action pending explicit owner approval.
+
+### Owner-approved separation: worker cancellation pay and platform booking-fee refunds
+
+For the example of a pharmacy cancelling one date of a two-date A$50 bundle, the owner confirmed A$30 is retained for the remaining date and the marginal difference is A$20 if the platform fee is refundable. The owner then clarified that the cancellation percentage is calculated from the **total agreed worker payment**, not the booking fee, and that there is **no booking-fee refund for late cancellation in the final 24 hours**. The percentages remain 0% at 72+ hours, 5% from 48 to under 72, 10% from 24 to under 48, 15% under 24 before commencement, and 20% at or after commencement, where the existing worker-compensation rule applies. Use the lower band at the cutoffs. Paid worker compensation is separate from platform settlement. For example, on one cancelled A$600 worker booking, a 36-hour notice gives A$60 worker cancellation pay and an otherwise eligible A$20 booking-fee refund; at 12 hours, A$90 worker cancellation pay and no booking-fee refund.
+
+Read this as a later specific instruction for the pharmacy-cancellation example, not approval to alter worker-caused cancellation, no-show, mutual cancellation, emergency replacement, or the independent Pills ledger. Where previous GM15-19 routed pharmacy-initiated fee disputes to support, the new A$20 decision supplies a specific earlier partial-booking case; exact settlement proof and unsupported historical/discount/payment scenarios still need review. No real payment or refund is authorized. No provider automation enabled by this entry.
+
+### Provisional preserved behavior: original dates while a reduction is pending
+
+D9 expressly requires worker consent before booking a reduced subset. PR #281 additionally permits booking the full original worker-accepted dates while a proposed reduction awaits consent. Preserve the current behavior provisionally: the UI must enumerate the full original dates and make the pending subset explicit, and booking the full set must invalidate a now-stale proposal. This is a continuation of the existing implementation, not a separately verified owner approval of this edge. Verify the full-set choice and stale proposal outcome using synthetic accounts. If the owner later prefers to freeze both choices pending a response, revise only this edge without weakening D9.

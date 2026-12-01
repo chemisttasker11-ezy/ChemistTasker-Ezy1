@@ -192,6 +192,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         if status_param:
             qs = qs.filter(status=status_param)
 
+        if self.action == 'propose_reduced_dates':
+            return qs.filter(shift__pharmacy__in=managed_pharmacies_for(user))
+
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
             allowed = filter_shift_opportunities(Shift.objects.all(), user, preserve_existing=True)
             return qs.filter(user=user).filter(Q(shift__in=allowed) | ~Q(status=ShiftOffer.Status.PENDING))
@@ -460,7 +463,7 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             if accepted_terms.get('requirements_version') is not None and engagement_terms.get('acceptance_required'):
                 from shifts.offer_requirements import acknowledge_requirements
                 acknowledge_requirements(offer, request.user, accepted_terms['requirements_version'])
-            ensure_worker_booking_available(offer)
+            ensure_worker_booking_available(offer, posted_intent_only=not shift.is_roster_container)
             offer.save(update_fields=[
                 "payment_preference_snapshot",
                 "settlement_channel",

@@ -1387,7 +1387,11 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertFalse(shift.slot_assignments.exists())
         self.assertFalse(shift.fulfillment_checkouts.exists())
 
-    def test_bl12_accept_rejects_a_confirmed_booking_on_another_shift(self):
+    def offer_preview(self, offer, viewer):
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=booking_terms_for_contract):
+            return client_for(viewer).get(f'{API}shift-offers/{offer.pk}/')
+
+    def test_q22_warns_only_the_worker_and_allows_posted_intent_without_assigning(self):
         worker = self.worker()
         first = self.offer(self.shift(), worker)
         self.assertEqual(self.accept(first, payment=False).status_code, 200)
@@ -1396,13 +1400,109 @@ class BookingSafetyTests(ShiftActionFixture):
         self.assertTrue(first.slot_assignments.exists())
         offer = self.offer(self.shift(), worker)
 
+        worker_preview = self.offer_preview(offer, worker)
+        self.assertEqual(worker_preview.status_code, 200, worker_preview.data)
+        terms = worker_preview.data['engagement_terms_preview']
+        self.assertIs(terms['schedule_overlap_warning'], True)
+        from shifts.engagement import shift_engagement_terms_version
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', side_effect=booking_terms_for_contract) as build:
+            canonical = build(shift=offer.shift, user=offer.user, offer=offer)
+        self.assertEqual(terms['terms_version'], shift_engagement_terms_version(canonical))
+        listing = client_for(worker).get(f'{API}shift-offers/?status=PENDING')
+        self.assertEqual(listing.status_code, 200, listing.data)
+        offers = listing.data.get('results', []) if isinstance(listing.data, dict) else listing.data
+        pending = next(row for row in offers if row['id'] == offer.pk)
+        self.assertNotIn('schedule_overlap_warning', pending['engagement_terms_preview'] or {})
+        manager_preview = self.offer_preview(offer, self.owner)
+        self.assertEqual(manager_preview.status_code, 200, manager_preview.data)
+        self.assertNotIn('schedule_overlap_warning', manager_preview.data['engagement_terms_preview'] or {})
+        unrelated = self.offer_preview(offer, self.worker())
+        self.assertEqual(unrelated.status_code, 404, unrelated.data)
+
+        response = self.accept(offer)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertNotIn('schedule_overlap_warning', offer.engagement_terms_snapshot)
+        self.assertFalse(offer.slot_assignments.exists())
+        self.assertFalse(offer.shift.fulfillment_checkouts.exists())
+        fee_preview = client_for(self.owner).post(f'{API}billing/charge-fulfillment/{offer.shift_id}/preview/',
+            {'offer_ids': [offer.pk]}, format='json')
+        self.assertIn(fee_preview.status_code, (400, 409), fee_preview.data)
+        self.assertEqual(fee_preview.data['code'], 'worker_booking_overlap')
+        self.assertEqual(fee_preview.data['detail'], 'This booking overlaps another item in the worker’s schedule.')
+        refused = confirm_free_booking(self.owner, offer)
+        self.assertIn(refused.status_code, (400, 409), refused.data)
+        self.assertEqual(refused.data['code'], 'worker_booking_overlap')
+        self.assertEqual(refused.data['detail'], 'This booking overlaps another item in the worker’s schedule.')
+        self.assertFalse(offer.slot_assignments.exists())
+
+    def test_q22_warns_about_other_unpaid_intent_but_not_expired_or_released_work(self):
+        worker = self.worker()
+        held = self.offer(self.shift(), worker)
+        self.assertEqual(self.accept(held).status_code, 200)
+        offer = self.offer(self.shift(), worker)
+        preview = self.offer_preview(offer, worker)
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertIs(preview.data['engagement_terms_preview']['schedule_overlap_warning'], True)
+        held.status = ShiftOffer.Status.EXPIRED
+        held.save(update_fields=['status'])
+        slot = held.shift.slots.first()
+        ShiftSlotAssignment.objects.create(
+            shift=held.shift, slot=slot, slot_date=slot.date, user=worker, cover_released_at=timezone.now(),
+        )
+        preview = self.offer_preview(offer, worker)
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertIs(preview.data['engagement_terms_preview']['schedule_overlap_warning'], False)
+
+    def test_q22_hard_confirmation_uses_frozen_assignment_hours_not_slot_template(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+
+        configure_platform_invoice_contract(self)
+        self.owner.date_joined = timezone.now() - timedelta(days=120)
+        self.owner.save(update_fields=['date_joined'])
+        worker = self.worker()
+        assigned_shift = self.shift(is_roster_container=True)
+        slot = assigned_shift.slots.first()
+        slot.start_time, slot.end_time = time(22), time(23)
+        slot.save(update_fields=['start_time', 'end_time'])
+        ShiftSlotAssignment.objects.create(shift=assigned_shift, slot=slot, slot_date=slot.date, user=worker,
+            is_rostered=True, engagement_terms_snapshot={
+                'occurrences': [{'slot_id': slot.pk, 'date': str(slot.date),
+                                 'start_time': '10:00:00', 'end_time': '12:00:00'}],
+            })
+        offer = self.offer(self.shift(), worker)
+
+        self.assertIs(self.offer_preview(offer, worker).data['engagement_terms_preview']['schedule_overlap_warning'], True)
+        self.assertEqual(self.accept(offer).status_code, 200)
+        refused = confirm_free_booking(self.owner, offer)
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertEqual(refused.data['code'], 'worker_booking_overlap')
+        self.assertFalse(offer.slot_assignments.exists())
+        with (mock.patch('billing.posted_trial.is_billing_active', return_value=True),
+                mock.patch('billing.views.get_billing_state_for_account', return_value='PAYMENT_REQUIRED'),
+                mock.patch('billing.stripe_support.stripe.checkout.Session.create') as provider):
+            paid = client_for(self.owner).post(f'{API}billing/charge-fulfillment/{offer.shift_id}/',
+                {'offer_ids': [offer.pk]}, format='json')
+        self.assertEqual(paid.status_code, 400, paid.data)
+        self.assertEqual(paid.data['code'], 'worker_booking_overlap')
+        self.assertFalse(offer.shift.fulfillment_checkouts.exists())
+        provider.assert_not_called()
+
+    def test_q22_posted_intent_still_rejects_an_overlapping_selection(self):
+        shift = self.shift(slots=2)
+        shift.slots.update(date=DAY)
+        offer = self.offer(shift, self.worker())
+
         response = self.accept(offer)
 
         self.assertIn(response.status_code, (400, 409), response.data)
         self.assertEqual(response.data['code'], 'worker_booking_overlap')
-        self.assertIn(f'{DAY} 09:00', str(response.data['detail']))
+        self.assertEqual(response.data['detail'], 'The selected shifts overlap each other.')
         offer.refresh_from_db()
         self.assertEqual(offer.status, ShiftOffer.Status.PENDING)
+        self.assertFalse(offer.slot_assignments.exists())
 
     def test_bl12_finalization_rechecks_for_a_roster_assignment_after_acceptance(self):
         from rest_framework.exceptions import ValidationError
@@ -1417,7 +1517,7 @@ class BookingSafetyTests(ShiftActionFixture):
             shift=other, slot=slot, slot_date=slot.date, user=worker, is_rostered=True,
         )
 
-        with self.assertRaisesMessage(ValidationError, f'{DAY} 09:00'):
+        with self.assertRaisesMessage(ValidationError, 'This booking overlaps another item in the worker’s schedule.'):
             finalize_shift_offer(offer)
         offer.refresh_from_db()
         self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
@@ -1436,7 +1536,7 @@ class BookingSafetyTests(ShiftActionFixture):
         refused = confirm_free_booking(self.owner, second)
         self.assertIn(refused.status_code, (400, 409), refused.data)
         self.assertEqual(refused.data['code'], 'worker_booking_overlap')
-        self.assertIn(f'{DAY} 09:00', str(refused.data['detail']))
+        self.assertEqual(refused.data['detail'], 'This booking overlaps another item in the worker’s schedule.')
         self.assertEqual(held.slot_assignments.count(), 1)
         self.assertFalse(second.slot_assignments.exists())
         held.refresh_from_db()
@@ -1548,10 +1648,14 @@ class BookingSafetyTests(ShiftActionFixture):
         Shift.objects.filter(pk=second.pk).update(pharmacy=other_pharmacy)
         second.slots.update(date=DAY + timedelta(days=1), start_time=time(8, 30), end_time=time(10))
 
-        response = self.accept(self.offer(second, worker))
-
-        self.assertIn(response.status_code, (400, 409), response.data)
-        self.assertIn(f'{DAY + timedelta(days=1)} 07:00', str(response.data['detail']))
+        offer = self.offer(second, worker)
+        self.assertIs(self.offer_preview(offer, worker).data['engagement_terms_preview']['schedule_overlap_warning'], True)
+        self.assertEqual(self.accept(offer).status_code, 200)
+        from rest_framework.exceptions import ValidationError
+        from shifts.finalize import finalize_shift_offer
+        with self.assertRaisesMessage(ValidationError, 'This booking overlaps another item in the worker’s schedule.'):
+            finalize_shift_offer(offer)
+        self.assertFalse(offer.slot_assignments.exists())
 
     def test_bl12_accept_and_finalization_lock_the_worker_row(self):
         from shifts.booking import lock_booking_workers

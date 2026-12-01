@@ -5,7 +5,7 @@ import { createPendingIntentStore } from '../talent/pendingPitch';
 import { createOwnerShift, createOwnerShiftService, createShiftCounterOffer, submitShiftCounterOfferService, getViewSharedShift } from './api';
 import { configureApi } from '../../transport/application';
 import { deleteShiftDescriptionTemplate } from './descriptionTemplates';
-import { getActiveShiftDetail, getCommunityShiftDetail, getPublicShiftDetail, getActiveShiftsPage, getConfirmedShiftsPage, fetchAllActiveShifts, fetchAllConfirmedShifts, acceptShiftOfferService, fetchDeferredPayrollOffersService } from './api';
+import { getActiveShiftDetail, getCommunityShiftDetail, getPublicShiftDetail, getActiveShiftsPage, getConfirmedShiftsPage, fetchAllActiveShifts, fetchAllConfirmedShifts, acceptShiftOfferService, fetchShiftOffersService, fetchDeferredPayrollOffersService } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -151,6 +151,35 @@ it('echoes the version of each reviewed shift offer while preserving no-consent 
         engagement_terms_accepted: false,
         independent_contractor_status_confirmed: false,
     });
+});
+
+it('loads selected pending offers by exact ID, including the camel-cased advisory', async () => {
+    const requests: Array<[string, string | undefined]> = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        requests.push([String(input), init?.cache]);
+        return new Response(JSON.stringify({
+            id: 41, status: 'PENDING', engagement_terms_preview: { schedule_overlap_warning: true },
+        }), { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => null, fetchImpl });
+    const offers = await fetchShiftOffersService({ status: 'PENDING', offerIds: [41] });
+    expect(offers[0].engagementTermsPreview?.scheduleOverlapWarning).toBe(true);
+    expect(requests).toEqual([['https://example.test/api/v1/shift-offers/41/?status=PENDING', 'no-store']]);
+    await expect(fetchShiftOffersService({ status: 'PENDING', offerIds: [42] })).rejects.toThrow('no longer available');
+});
+
+it('discards an offer preview that resolves after the session changes', async () => {
+    let generation = 1, respond!: (response: Response) => void, dispatched!: () => void;
+    const started = new Promise<void>(resolve => { dispatched = resolve; });
+    const response = new Promise<Response>(resolve => { respond = resolve; });
+    const fetchImpl = vi.fn(() => { dispatched(); return response; }) as typeof fetch;
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => null,
+        getSessionGeneration: () => generation, fetchImpl });
+    const result = fetchShiftOffersService({ status: 'PENDING', offerIds: [41] });
+    await started;
+    generation += 1;
+    respond(new Response(JSON.stringify({ id: 41, status: 'PENDING' }), { headers: { 'content-type': 'application/json' } }));
+    await expect(result).rejects.toThrow('no longer current');
 });
 
 it('deletes a scoped shift-description template through the shared SDK', async () => {

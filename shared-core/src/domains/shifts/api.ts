@@ -10,7 +10,7 @@ import type { ShiftApi, ShiftInterestApi, ShiftCounterOfferApi, ShiftOfferApi, S
 import type { Collection } from '../../contracts/common';
 /** Domain-owned operations extracted from the established shared API. */
 import { API_ENDPOINTS } from '../../constants/endpoints';
-import { fetchApi } from '../../transport/application';
+import { fetchApi, getSessionGeneration } from '../../transport/application';
 import { asList, buildQuery, camelCaseKeysDeep, fetchAllPages, toPaginatedList } from '../../utils/serialization';
 import { mapOwnerShiftSummary, mapShift, mapShiftCounterOffer, mapShiftInterest, mapShiftMemberStatus, mapShiftShareLink } from './mappers';
 import type { ShiftOfferAcceptancePayload } from '../../types';
@@ -442,13 +442,31 @@ export async function rejectShiftCounterOfferService(payload: {
 }
 export async function fetchShiftOffersService(filters?: {
     status?: string;
+    offerIds?: readonly number[];
+    signal?: AbortSignal;
 }) {
     const params = new URLSearchParams();
     if (filters?.status)
         params.set('status', filters.status);
     const query = params.toString();
-    const data = await fetchShiftOffers(query ? `?${query}` : '');
-    return asList(data).map(camelCaseKeysDeep);
+    const suffix = query ? `?${query}` : '';
+    if (filters?.offerIds) {
+        const generation = getSessionGeneration();
+        const offers = await Promise.all(filters.offerIds.map(async id => {
+            const offer = await fetchApi<ShiftOfferApi>(`/shift-offers/${id}/${suffix}`, {
+                signal: filters.signal, cache: 'no-store',
+            });
+            if (offer?.id !== id || (filters.status && offer.status !== filters.status)) {
+                throw new Error('The selected offer is no longer available.');
+            }
+            return offer;
+        }));
+        if (filters.signal?.aborted || generation !== getSessionGeneration()) {
+            throw new Error('Offer review is no longer current.');
+        }
+        return offers.map(camelCaseKeysDeep);
+    }
+    return asList(await fetchShiftOffers(suffix)).map(camelCaseKeysDeep);
 }
 /** Owner shift centre must exhaust both accepted-offer pages through public SDK ownership. */
 export async function fetchDeferredPayrollOffersService() {

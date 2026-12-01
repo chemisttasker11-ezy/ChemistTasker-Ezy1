@@ -1030,6 +1030,8 @@ export interface ShiftEngagementTermsApi {
     version?: number;
     requirements_version?: number;
     requirements?: Array<import('./domains/shifts/offerRequirements').OfferRequirementChoice & { label: string }>;
+    /** Worker-only advisory in a pending offer preview; it is not part of the agreement. */
+    schedule_overlap_warning?: boolean;
     /** Hash of the exact server-built terms; must be echoed when accepting. */
     terms_version?: string;
     blocked?: boolean;

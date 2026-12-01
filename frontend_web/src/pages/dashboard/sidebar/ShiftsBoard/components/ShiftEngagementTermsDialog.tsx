@@ -58,6 +58,7 @@ export default function ShiftEngagementTermsDialog({
   );
   const primary = terms[0] ?? null;
   const blocked = terms.some((item) => item.blocked);
+  const hasScheduleOverlap = terms.some((item) => item.scheduleOverlapWarning === true);
   const requiresAcceptance = terms.some((item) => item.acceptanceRequired);
   const contractor = terms.some((item) => item.engagementKind === 'INDEPENDENT_CONTRACTOR');
   const recruitment = terms.some((item) => Boolean(item.recruitmentTerms));
@@ -75,6 +76,7 @@ export default function ShiftEngagementTermsDialog({
       <DialogContent dividers>
         <Stack spacing={2}>
           {error && <Alert severity="error">{error}</Alert>}
+          {hasScheduleOverlap && <Alert severity="warning">This offer overlaps work already in your schedule. You can accept the offer without reserving the shift. Resolve the clash before the booking can be confirmed.</Alert>}
           {blocked && (
             <Alert
               severity="error"
@@ -199,7 +201,7 @@ export default function ShiftEngagementTermsDialog({
             independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
           })}
         >
-          {loading ? 'Confirming…' : recruitment ? 'Accept & confirm vacancy' : 'Accept & confirm shift'}
+          {loading ? 'Confirming…' : hasScheduleOverlap ? 'Accept offer' : recruitment ? 'Accept & confirm vacancy' : 'Accept & confirm shift'}
         </Button>
       </DialogActions>
     </Dialog>

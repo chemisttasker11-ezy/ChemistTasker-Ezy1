@@ -126,6 +126,35 @@ test('current balance permission loss clears the previous pharmacy content and a
   await expect(page.getByText('Synthetic worker', { exact: true })).toHaveCount(0);
 });
 
+for (const action of ['Approve', 'Reject']) {
+  test(`current scope denial during leave ${action.toLowerCase()} clears stale rows and actions`, async ({ page }) => {
+    let denied = false;
+    const decisions = [];
+    await install(page, roleUsers.owner, async (route, { path, method }) => {
+      if (path.endsWith('/workforce/leave/')) return denied ? json(route, { error: 'Scope revoked' }, 403) : json(route, [leave]);
+      if (path.endsWith('/workforce/leave-balances/')) return denied ? json(route, { error: 'Scope revoked' }, 403) : json(route, [account]);
+      if (path.endsWith('/workforce/leave/31/decision/') && method === 'POST') {
+        decisions.push(route.request().postDataJSON());
+        return json(route, { error: 'Scope revoked' }, 403);
+      }
+    });
+    await page.goto('/dashboard/workforce/leave?pharmacy_id=101');
+    await expect(page.getByText('Synthetic worker', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: action === 'Approve' ? 'Review approval' : 'Reject', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    if (action === 'Reject') await dialog.getByRole('textbox', { name: 'Rejection reason' }).fill('Synthetic fixture reason');
+    denied = true;
+    await dialog.getByRole('button', { name: `${action} leave`, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('You do not have permission to manage leave for this pharmacy.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Synthetic worker', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Available: 8 hours', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Review approval', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reject', exact: true })).toHaveCount(0);
+    expect(decisions.map(row => row.decision)).toEqual([action === 'Approve' ? 'APPROVED' : 'REJECTED']);
+  });
+}
+
 test('explicit invalid pharmacy links make no balance or leave reads until the manager selects a pharmacy', async ({ page }) => {
   const reads = [];
   await install(page, roleUsers.owner, async (route, { path, url }) => {
