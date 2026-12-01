@@ -19,7 +19,7 @@
       "googleServicesFile": "./GoogleService-Info.plist",
       "infoPlist": {
         "NSCameraUsageDescription": "Allow camera access to scan pharmacy attendance QR codes and add profile photos.",
-        "NSLocationWhenInUseUsageDescription": "Allow location access while using the app to improve map-based address selection and travel radius preview.",
+        "NSLocationWhenInUseUsageDescription": "Allow ChemistTasker to check your location when you choose location clock-in, clock-out or an arrival stamp, and to assist address selection.",
         "NSPhotoLibraryUsageDescription": "Allow photo library access to upload profile photos and attachments.",
         "NSPhotoLibraryAddUsageDescription": "Allow saving images to your photo library.",
         "NSFaceIDUsageDescription": "Use Face ID to sign in to ChemistTasker.",
@@ -77,7 +77,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow ChemistTasker to record your location when you choose to stamp your arrival for a booked locum shift.",
+          "locationWhenInUsePermission": "Allow ChemistTasker to check your location when you choose location clock-in, clock-out or an arrival stamp for a booked locum shift.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "isIosBackgroundLocationEnabled": false,
