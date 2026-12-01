@@ -29,6 +29,7 @@ function ProfileNetworkingContent({ accountId, initialToken }: { accountId: numb
   const [scanning, setScanning] = useState(false);
   const [scanGeneration, setScanGeneration] = useState(0);
   const [isFocused, setIsFocused] = useState(false);
+  const [appState, setAppState] = useState(AppState.currentState);
   const [busy, setBusy] = useState(false);
   const [connectionPending, setConnectionPending] = useState(false);
   const [recovering, setRecovering] = useState(true);
@@ -86,19 +87,25 @@ function ProfileNetworkingContent({ accountId, initialToken }: { accountId: numb
     };
   }, [closeScanner]));
   useEffect(() => {
-    if (!isFocused || recovering || recoveryBlocked) return;
+    // An OS link can focus the route before the native app becomes active.
+    // Consume it only when resolution can actually begin; foregrounding then
+    // retries this read-only preview, never a saved connection mutation.
+    if (!isFocused || appState !== 'active' || !canInteract() || recovering || recoveryBlocked) return;
     if (recovery) initialHandled.current = true;
     if (!recovery && initialToken !== undefined && !initialHandled.current) {
       initialHandled.current = true;
       if (typeof initialToken === 'string') void resolve(initialToken);
       else setError('This profile link is invalid. Scan the person’s current code again.');
     }
-  }, [initialToken, resolve, recovering, recoveryBlocked, recovery, isFocused]);
+  }, [initialToken, resolve, recovering, recoveryBlocked, recovery, isFocused, appState, canInteract]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
+      setAppState(state);
       if (state !== 'active') closeScanner();
       if (state === 'background') { sequence.current++; locked.current = false; setBusy(false); }
     });
+    // Reconcile an activation that occurred between render and subscription.
+    setAppState(AppState.currentState);
     return () => subscription.remove();
   }, [closeScanner]);
 

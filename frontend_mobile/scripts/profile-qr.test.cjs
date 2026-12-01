@@ -184,6 +184,20 @@ test('reopening Profile QR recovers an unknown request before enabling a new sca
   await h.press('Scan profile QR'); assert.ok((await h.settle()).find(row => row.type === 'CameraView')); h.hooks.unmount();
 });
 
+test('an incoming profile link waits for foreground before resolving once without submitting a connection', async () => {
+  for (const before of ['background', 'inactive']) {
+    const h = harness({ kind: 'pharmacy', initial: ownerToken }); h.native.AppState.currentState = before;
+    await h.settle(); assert.equal(h.calls.some(row => row[0] === 'resolve'), false);
+    h.native.AppState.currentState = 'active'; h.state.appListener('active');
+    const tree = await h.settle();
+    assert.deepEqual(h.calls.filter(row => row[0] === 'resolve'), [['resolve', ownerToken]]);
+    assert.match(text(tree), /Apply to this pharmacy/);
+    h.state.appListener('active'); await h.settle();
+    assert.equal(h.calls.filter(row => row[0] === 'resolve').length, 1);
+    assert.equal(h.calls.some(row => ['invite', 'apply'].includes(row[0])), false); h.hooks.unmount();
+  }
+});
+
 test('retained controls for a previous code kind cannot mutate after another kind loads', async () => {
   const h = harness(); h.state.own = { ...h.state.own, token: ownerToken, enabled: true, pharmacy_ids: [4], available_kinds: ['worker', 'pharmacy'] };
   const stale = await h.button('Disable my code');
