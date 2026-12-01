@@ -6,7 +6,7 @@ const model=load('features/personalCalendar/model.ts',{});
 const plain=value=>JSON.parse(JSON.stringify(value));
 function harness(){
  const hooks=createHookScheduler();
- const state={user:{id:7},session:0,permission:false,grant:true,choices:[{id:'private',title:'My personal calendar',writable:true}],prompts:0,calls:[],busy:[],conflicts:0,fail:null};
+ const state={user:{id:7},session:0,permission:false,grant:true,choices:[{id:'private',title:'My personal calendar',writable:true}],prompts:0,calls:[],busy:[],conflicts:0,fail:null,busyReads:0,busyFailure:null};
  const saved=id=>({version:1,accountId:id,deviceId:'33333333-3333-4333-8333-333333333333',scopeId:'11111111-1111-4111-8111-111111111111',consentId:null,enabled:false,exportEnabled:true,importEnabled:false,selectedCalendarIds:[],outputCalendarId:null,events:{},recoveryWindow:null});
  state.saved=saved(7);
  state.read=async id=>id===state.saved.accountId?plain(state.saved):saved(id);
@@ -14,19 +14,21 @@ function harness(){
   sync:async()=>{state.calls.push(['sync']);if(state.fail)throw Error(state.fail);return plain(state.saved);},
   disconnect:async()=>{state.calls.push(['disconnect']);return {...state.saved,enabled:false,lastError:''};}};
  const paper=Object.fromEntries(['Button','Switch','Text'].map(name=>[name,name]));paper.Card=Object.assign(new String('Card'),{Content:'Card.Content'});paper.Checkbox={Item:'Checkbox.Item'};
- const native={Linking:{openSettings:async()=>state.calls.push(['settings'])},Platform:{OS:'android'},View:'View',ScrollView:'ScrollView',StyleSheet:{create:value=>value}};
+ const appListeners=new Set();
+ const native={AppState:{addEventListener:(_,callback)=>{appListeners.add(callback);return{remove:()=>appListeners.delete(callback)};}},
+  Linking:{openSettings:async()=>state.calls.push(['settings'])},Platform:{OS:'android'},View:'View',ScrollView:'ScrollView',StyleSheet:{create:value=>value}};
  const modules={react:hooks.react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':native,'react-native-paper':paper,
   'expo-router':{useRouter:()=>({back:()=>state.calls.push(['back'])})},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Loading'},'@/context/AuthContext':{useAuth:()=>({user:state.user})},
   '@/utils/authSession':{getSessionGeneration:()=>state.session},'@/constants/tokens':{colors:{pageBg:'white',status:{red:{fg:'red'}}},space:{lg:24,md:16,'3xl':48}},
-  '@chemisttasker/shared-core':{personalCalendar:{busy:async id=>({account_id:id,busy:state.busy}),work:async id=>({account_id:id,work:Array.from({length:state.conflicts},()=>({busy_conflict:true}))})}},
+  '@chemisttasker/shared-core':{personalCalendar:{busy:async id=>{state.busyReads++;if(state.busyFailure)throw Error(state.busyFailure);return{account_id:id,busy:state.busy};},work:async id=>({account_id:id,work:Array.from({length:state.conflicts},()=>({busy_conflict:true}))})}},
   './device':{nativeCalendar:{permission:async()=>state.permission,requestPermission:async()=>{state.prompts++;state.permission=state.grant;return state.grant;},calendars:async()=>state.choices}},
   './runtime':{calendarEngine:()=>engine},'./storage':{readCalendarState:id=>state.read(id)},'./model':model};
  const screen=load('features/personalCalendar/PersonalCalendarScreen.tsx',modules).default;
  const settle=()=>hooks.settle(screen);
  const button=async label=>{const node=(await settle()).find(row=>row.type==='Button'&&text(row)===label);assert.ok(node,label);return node;};
  const press=async label=>{const node=await button(label);assert.notEqual(node.props.disabled,true,label+' disabled');node.props.onPress();return settle();};
- return{state,native,engine,hooks,screen,settle,button,press,unmount:hooks.unmount};
+ return{state,native,engine,hooks,screen,settle,button,press,appListeners,resume:async()=>{for(const callback of appListeners)callback('active');return settle();},unmount:hooks.unmount};
 }
 test('actual screen explains separate consent and never requests OS access on load',async()=>{
  const h=harness();const tree=await h.settle();assert.match(text(tree),/Only start and end times/);assert.match(text(tree),/does not replace your manual availability or cancel confirmed work/);
@@ -42,6 +44,36 @@ test('actual consent interaction requires a selected personal calendar and shows
  h.state.busy=[{start_at:'2026-12-04T00:00:00Z',end_at:'2026-12-04T01:00:00Z'}];h.state.conflicts=1;
  const tree=await h.press('Save and synchronize');assert.deepEqual(plain(h.state.calls[0]),['connect',{exportEnabled:true,importEnabled:true,selectedCalendarIds:['private']}]);
  assert.match(text(tree),/choices saved and synchronized/);assert.match(text(tree).replace(/\s+/g,' '),/1 confirmed work occurrence overlap/);assert.match(text(tree),/Unavailable/);h.unmount();
+});
+test('reopening an enabled link loads saved private busy times and existing work conflicts without a new consent',async()=>{
+ const h=harness();h.state.permission=true;h.state.saved.enabled=true;h.state.saved.consentId='consent';
+ h.state.busy=[{start_at:'2026-12-04T00:00:00Z',end_at:'2026-12-04T01:00:00Z'}];h.state.conflicts=2;
+ const tree=await h.settle();assert.equal(h.state.busyReads,1);assert.match(text(tree),/Unavailable/);assert.match(text(tree).replace(/\s+/g,' '),/2 confirmed work occurrence\s*s overlap/);
+ assert.doesNotMatch(text(tree),/No imported busy times/);assert.equal(h.state.prompts,0);assert.deepEqual(h.state.calls,[]);h.unmount();
+});
+test('an initial private busy read failure shows retry guidance instead of a false empty state',async()=>{
+ const h=harness();h.state.permission=true;h.state.saved.enabled=true;h.state.saved.consentId='consent';h.state.busyFailure='Connection unavailable';
+ let tree=await h.settle();assert.match(text(tree),/Connection unavailable/);assert.match(text(tree),/Private busy times have not been refreshed/);assert.doesNotMatch(text(tree),/No imported busy times/);
+ h.state.busyFailure=null;tree=await h.press('Synchronize now');assert.match(text(tree),/No imported busy times/);assert.match(text(tree),/up to date/);h.unmount();
+});
+test('returning from device settings rechecks permission without a prompt and preserves unsaved choices',async()=>{
+ const h=harness();await h.settle();h.state.permission=true;let tree=await h.resume();
+ assert.equal(h.state.prompts,0);assert.equal((await h.button('Save and synchronize')).props.disabled,false);
+ tree.find(row=>row.type==='Switch'&&row.props.accessibilityLabel==='Import private busy times').props.onValueChange(true);
+ (await h.settle()).find(row=>row.type==='Checkbox.Item'&&row.props.label==='My personal calendar').props.onPress();
+ await h.resume();await h.press('Save and synchronize');assert.deepEqual(plain(h.state.calls[0]),['connect',{exportEnabled:true,importEnabled:true,selectedCalendarIds:['private']}]);
+ h.unmount();assert.equal(h.appListeners.size,0);
+});
+test('permission withdrawal on resume hides personal choices and prevents misleading enabled sync actions',async()=>{
+ const h=harness();h.state.permission=true;h.state.saved.enabled=true;h.state.saved.consentId='consent';h.state.saved.importEnabled=true;h.state.saved.selectedCalendarIds=['private'];
+ await h.settle();h.state.permission=false;const tree=await h.resume();
+ assert.equal((await h.button('Synchronize now')).props.disabled,true);assert.equal((await h.button('Save and synchronize')).props.disabled,true);
+ assert.match(text(tree),/Calendar access unavailable/);assert.equal(tree.some(row=>row.type==='Checkbox.Item'),false);assert.equal(h.state.prompts,0);h.unmount();
+});
+test('failed refresh retains the displayed private busy times and does not announce complete synchronization',async()=>{
+ const h=harness();h.state.permission=true;h.state.saved.enabled=true;h.state.saved.consentId='consent';
+ h.state.busy=[{start_at:'2026-12-04T00:00:00Z',end_at:'2026-12-04T01:00:00Z'}];await h.settle();h.state.busyFailure='Refresh unavailable';
+ const tree=await h.press('Synchronize now');assert.match(text(tree),/Refresh unavailable/);assert.match(text(tree),/Unavailable/);assert.doesNotMatch(text(tree),/up to date|No imported busy times/);h.unmount();
 });
 test('denied OS permission offers settings and cannot enable sync',async()=>{
  const h=harness();h.state.grant=false;const tree=await h.press('Allow calendar access');assert.match(text(tree),/access was not allowed/);

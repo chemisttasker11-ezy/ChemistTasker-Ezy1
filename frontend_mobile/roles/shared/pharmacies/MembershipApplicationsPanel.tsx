@@ -1,7 +1,7 @@
 // Membership Applications Panel - Mobile
 // Displays and manages pending membership applications
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import {
   Card,
@@ -18,8 +18,11 @@ import {
 } from '@chemisttasker/shared-core';
 import { surfaceTokens } from './types';
 import MembershipApplicationReviewDialog from './MembershipApplicationReviewDialog';
+import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 
 type ApplicationCategory = 'FULL_PART_TIME' | 'LOCUM_CASUAL';
+const DEFAULT_EMPLOYMENT_TYPES = ['FULL_TIME', 'PART_TIME', 'CASUAL'];
 
 const deriveLocumEmploymentType = (role?: string) =>
     String(role || '').toUpperCase() === 'PHARMACIST' ? 'LOCUM' : 'SHIFT_HERO';
@@ -97,20 +100,35 @@ interface MembershipApplicationsPanelProps {
     onNotification?: (message: string, severity: 'success' | 'error') => void;
 }
 
-export default function MembershipApplicationsPanel({
+export default function MembershipApplicationsPanel(props: MembershipApplicationsPanelProps) {
+    const { user } = useAuth();
+    const generation = getSessionGeneration();
+    const scope = JSON.stringify([user?.id, user?.role, user?.memberships, user?.admin_assignments,
+        generation, props.pharmacyId, props.category]);
+    const liveScope = useRef(scope); liveScope.current = scope;
+    const isCurrent = useCallback(() => liveScope.current === scope && getSessionGeneration() === generation, [scope, generation]);
+    if (!user?.id) return null;
+    return <ScopedApplicationsPanel key={scope} {...props} isCurrent={isCurrent} />;
+}
+
+function ScopedApplicationsPanel({
     pharmacyId,
     category,
     title = 'Pending Applications',
-    allowedEmploymentTypes = ['FULL_TIME', 'PART_TIME', 'CASUAL'],
+    allowedEmploymentTypes = DEFAULT_EMPLOYMENT_TYPES,
     defaultEmploymentType = 'CASUAL',
     onApproved,
     onNotification,
-}: MembershipApplicationsPanelProps) {
+    isCurrent,
+}: MembershipApplicationsPanelProps & { isCurrent: () => boolean }) {
     const [applications, setApplications] = useState<MembershipApplication[]>([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
     const [processingId, setProcessingId] = useState<string | number | null>(null);
     const [reviewing, setReviewing] = useState<MembershipApplication | null>(null);
+    const alive = useRef(true), request = useRef(0), mutating = useRef(false);
+    const current = useCallback(() => alive.current && isCurrent(), [isCurrent]);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
     const readValue = (app: MembershipApplication, camelKey: string, snakeKey: string) =>
         (app as any)?.[camelKey] ?? (app as any)?.[snakeKey] ?? '';
@@ -137,42 +155,51 @@ export default function MembershipApplicationsPanel({
         return 'Payment preference required';
     };
 
-    const loadApplications = async () => {
+    const loadApplications = useCallback(async () => {
+        if (!current()) return;
+        const sequence = ++request.current;
+        const active = () => current() && sequence === request.current;
         setLoading(true);
         setLoadError('');
         try {
             const results = await fetchMembershipApplicationsService({ status: 'PENDING' });
+            if (!active()) return;
             const filtered = results.filter(
                 (app: MembershipApplication) =>
                     String(app.pharmacy) === String(pharmacyId) && app.category === category
             );
             setApplications(filtered);
         } catch (error: any) {
-            console.error('Failed to load applications', error);
+            if (!active()) return;
             const detail = error?.response?.data?.detail || error?.message || 'Failed to load pending applications.';
             setLoadError(detail);
             onNotification?.(detail, 'error');
         } finally {
-            setLoading(false);
+            if (active()) setLoading(false);
         }
-    };
+    }, [pharmacyId, category, current, onNotification]);
 
     useEffect(() => {
         void loadApplications();
-    }, [pharmacyId, category]);
+    }, [loadApplications]);
 
     const handleReject = async (applicationId: string | number) => {
+        if (!current() || mutating.current || !applications.some(app => String(app.id) === String(applicationId))) return;
+        mutating.current = true;
         setProcessingId(applicationId);
         try {
             await rejectMembershipApplicationService(String(applicationId));
+            if (!current()) return;
             onNotification?.('Application rejected', 'success');
             await loadApplications();
         } catch (error: any) {
+            if (!current()) return;
             const data = error?.response?.data;
             const detail = data?.detail || error?.message;
             onNotification?.(detail || 'Failed to reject application', 'error');
         } finally {
-            setProcessingId(null);
+            mutating.current = false;
+            if (current()) setProcessingId(null);
         }
     };
 
@@ -189,6 +216,7 @@ export default function MembershipApplicationsPanel({
         return (
             <View style={styles.container}>
                 <Text style={styles.errorText}>{loadError}</Text>
+                <Button onPress={() => void loadApplications()}>Retry applications</Button>
             </View>
         );
     }
@@ -249,7 +277,7 @@ export default function MembershipApplicationsPanel({
                                 <View style={styles.actions}>
                                     <Button
                                         mode="contained"
-                                        onPress={() => setReviewing(app)}
+                                        onPress={() => { if (current() && !mutating.current) setReviewing(app); }}
                                         disabled={!!processingId}
                                         compact
                                     >
@@ -279,17 +307,19 @@ export default function MembershipApplicationsPanel({
                         ? deriveLocumEmploymentType(reviewing?.role)
                         : defaultEmploymentType
                 }
-                onDismiss={() => setReviewing(null)}
+                onDismiss={() => { if (current()) setReviewing(null); }}
                 onUpdated={(updated) => {
+                    if (!current()) return;
                     setReviewing(updated);
                     setApplications((rows) => rows.map((row) => row.id === updated.id ? updated : row));
                 }}
                 onApproved={async () => {
+                    if (!current()) return;
                     setReviewing(null);
                     onApproved?.();
                     await loadApplications();
                 }}
-                onNotification={onNotification}
+                onNotification={(message, severity) => { if (current()) onNotification?.(message, severity); }}
             />
         </View>
     );

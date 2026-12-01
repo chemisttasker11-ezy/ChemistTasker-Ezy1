@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Checkbox, Switch, Text } from 'react-native-paper';
@@ -27,39 +27,54 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
   const [message,setMessage]=useState('');
   const [intervals,setIntervals]=useState<CalendarBusyInterval[]>([]);
   const [conflicts,setConflicts]=useState(0);
-  const alive=useRef(true),running=useRef(false),generation=useRef(getSessionGeneration());
-  const current=()=>alive.current&&generation.current===getSessionGeneration();
+  const [busyLoaded,setBusyLoaded]=useState(false);
+  const alive=useRef(true),running=useRef(false),generation=useRef(getSessionGeneration()),loadGeneration=useRef(0);
+  const current=useCallback(()=>alive.current&&generation.current===getSessionGeneration(),[]);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
 
-  const load=useCallback(async()=>{
+  const refreshBusy=useCallback(async(isCurrent:()=>boolean=current)=>{
+    const window=synchronizationWindow(Date.now());
+    const [privateTimes,work]=await Promise.all([personalCalendar.busy(accountId,window.start,window.end),personalCalendar.work(accountId,window.start,window.end)]);
+    if(!isCurrent())return;
+    if(privateTimes.account_id!==accountId||work.account_id!==accountId)throw new Error('Your calendar account could not be verified.');
+    setIntervals(privateTimes.busy);setConflicts(work.work.filter(row=>row.busy_conflict).length);setBusyLoaded(true);
+  },[accountId,current]);
+  const load=useCallback(async(preserveDraft=false)=>{
+    const request=++loadGeneration.current;
+    const active=()=>current()&&request===loadGeneration.current;
     setLoading(true);setError('');
     try{
-      const saved=await readCalendarState(accountId);if(!current())return;
-      setState(saved);setExportEnabled(saved.exportEnabled);setImportEnabled(saved.importEnabled);setSelected(saved.selectedCalendarIds);
-      const granted=await nativeCalendar.permission();if(!current())return;setPermission(granted);
-      if(granted){const list=await nativeCalendar.calendars();if(current())setCalendars(list.filter(row=>row.id!==saved.outputCalendarId && !row.title.startsWith('ChemistTasker work ')));}
-      if(saved.lastError)setError(saved.lastError);
-    }catch(failure){if(current())setError((failure as Error).message||'Calendar settings could not be loaded.');}
-    finally{if(current())setLoading(false);}
-  },[accountId]);
+      const saved=await readCalendarState(accountId);if(!active())return;
+      setState(saved);
+      // Returning from Settings must not discard unsaved calendar choices.
+      if(!preserveDraft){setExportEnabled(saved.exportEnabled);setImportEnabled(saved.importEnabled);setSelected(saved.selectedCalendarIds);}
+      const granted=await nativeCalendar.permission();if(!active())return;setPermission(granted);
+      if(granted){const list=await nativeCalendar.calendars();if(!active())return;setCalendars(list.filter(row=>row.id!==saved.outputCalendarId && !row.title.startsWith('ChemistTasker work ')));}
+      else setCalendars([]);
+      if(saved.enabled&&granted)await refreshBusy(active);
+      else{setIntervals([]);setConflicts(0);setBusyLoaded(false);}
+      if(active()&&saved.lastError)setError(saved.lastError);
+    }catch(failure){if(active())setError((failure as Error).message||'Calendar settings could not be loaded.');}
+    finally{if(active())setLoading(false);}
+  },[accountId,current,refreshBusy]);
   useEffect(()=>{void load();},[load]);
+  useEffect(()=>{
+    const subscription=AppState.addEventListener('change',next=>{
+      if(next==='active'&&!running.current)void load(true);
+    });
+    return()=>subscription.remove();
+  },[load]);
 
   const run=async(action:()=>Promise<void>)=>{
     if(running.current||!current())return;running.current=true;setBusy(true);setError('');setMessage('');
     try{await action();}catch(failure){if(current())setError((failure as Error).message||'Calendar synchronization could not be completed. Retry when connected.');}
     finally{running.current=false;if(current())setBusy(false);}
   };
-  const refreshBusy=async()=>{
-    const window=synchronizationWindow(Date.now());
-    const [privateTimes,work]=await Promise.all([personalCalendar.busy(accountId,window.start,window.end),personalCalendar.work(accountId,window.start,window.end)]);
-    if(!current())return;
-    if(privateTimes.account_id!==accountId||work.account_id!==accountId)throw new Error('Your calendar account could not be verified.');
-    setIntervals(privateTimes.busy);setConflicts(work.work.filter(row=>row.busy_conflict).length);
-  };
   const update=async(action:()=>Promise<CalendarState>,success:string)=>{
     const next=await action();if(!current())return;setState(next);setSelected(next.selectedCalendarIds);
+    if(next.enabled)await refreshBusy();else{setIntervals([]);setConflicts(0);setBusyLoaded(false);}
+    if(!current())return;
     if(next.lastError)setError(next.lastError);else setMessage(success);
-    if(next.enabled)await refreshBusy();else{setIntervals([]);setConflicts(0);}
   };
   const chooseCalendars=()=>run(async()=>{
     const granted=await nativeCalendar.requestPermission();if(!current())return;setPermission(granted);
@@ -94,16 +109,17 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
       </>:null}
       <Button testID="personal-calendar-save" mode="contained" disabled={busy||loading||!state||!permission||(!exportEnabled&&!importEnabled)||(importEnabled&&!selected.length)} loading={busy}
         onPress={()=>void run(()=>update(()=>calendarEngine(accountId).connect({exportEnabled,importEnabled,selectedCalendarIds:selected}),'Calendar choices saved and synchronized.'))}>Save and synchronize</Button>
-      <Button mode="outlined" disabled={busy||!state?.enabled} onPress={()=>void run(()=>update(()=>calendarEngine(accountId).sync(),'Your personal calendar is up to date.'))}>Synchronize now</Button>
+      <Button mode="outlined" disabled={busy||loading||!permission||!state?.enabled} onPress={()=>void run(()=>update(()=>calendarEngine(accountId).sync(),'Your personal calendar is up to date.'))}>Synchronize now</Button>
       <Button disabled={busy||!state?.consentId} onPress={()=>void run(()=>update(()=>calendarEngine(accountId).disconnect(),'Calendar disconnected. Imported busy time and managed work events were removed.'))}>Disconnect calendar</Button>
       <Button onPress={()=>void Linking.openSettings().catch(()=>setError('Open Settings on your phone to review calendar permission.'))}>Open device settings</Button>
-      <Text testID="personal-calendar-status">{state?.enabled?'Calendar link enabled':'Calendar link disconnected'}{state?.lastSyncAt?` · Last synchronized ${new Date(state.lastSyncAt).toLocaleString()}`:''}</Text>
-      <Text>Signing out stops this device's link and removes managed work events when calendar permission allows. Other calendar entries are left alone. This feature requires an installed Android or iPhone build.</Text>
+      <Text testID="personal-calendar-status">{state?.enabled?(permission?'Calendar link enabled':'Calendar access unavailable. Synchronization is paused.'):'Calendar link disconnected'}{state?.lastSyncAt?` · Last synchronized ${new Date(state.lastSyncAt).toLocaleString()}`:''}</Text>
+      <Text>Signing out stops this device&apos;s link and removes managed work events when calendar permission allows. Other calendar entries are left alone. This feature requires an installed Android or iPhone build.</Text>
     </Card.Content></Card>
     {conflicts>0?<Text accessibilityRole="alert" style={styles.error}>{conflicts} confirmed work occurrence{conflicts===1?'':'s'} overlap personal busy time. Your bookings remain confirmed.</Text>:null}
     {state?.enabled?<Card mode="outlined"><Card.Content style={styles.group}>
       <Text variant="titleLarge">Private imported busy time</Text>
-      {!intervals.length?<Text>No imported busy times to show. Synchronize to refresh this list.</Text>:null}
+      {!busyLoaded?<Text>{loading||busy?'Loading private busy times…':'Private busy times have not been refreshed. Restore calendar access or synchronize to retry.'}</Text>:null}
+      {busyLoaded&&!intervals.length?<Text>No imported busy times to show. Synchronize to refresh this list.</Text>:null}
       {intervals.slice(0,40).map((row,index)=><Text key={`${row.start_at}:${row.end_at}:${index}`}>Unavailable · {new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Text>)}
       {intervals.length>40?<Text>Showing the first 40 intervals. All imported intervals still apply to availability.</Text>:null}
     </Card.Content></Card>:null}

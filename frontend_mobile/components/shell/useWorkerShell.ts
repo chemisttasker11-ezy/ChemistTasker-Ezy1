@@ -12,7 +12,6 @@ import {
   Gift,
   GraduationCap,
   HardHat,
-  Heart,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -129,7 +128,6 @@ export function useWorkerShell(persona: 'pharmacist' | 'otherstaff') {
   const account = useMemo<MoreItem[]>(
     () => [
       { label: 'Profile', icon: UserRound, route: `/${persona}/profile` },
-      { label: 'Interests', icon: Heart, route: `/${persona}/interests` },
       { label: 'My ratings', icon: Star, route: '/profile/ratings' },
       { label: 'Help & support', icon: LifeBuoy, route: '/contact' },
     ],
