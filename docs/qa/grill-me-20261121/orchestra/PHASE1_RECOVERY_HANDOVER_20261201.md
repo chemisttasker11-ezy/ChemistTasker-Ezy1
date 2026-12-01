@@ -19,6 +19,14 @@ The original November engineering checkout was not accessible. Recovery inspecte
 
 The final publication message must report the actual remote commit and tree returned after the non-forced push. The implementation checkpoint above is a verified local source identity, not a substitute for that remote observation.
 
+## Publication transport and preserved local history
+
+The shell could read GitHub but had no GitHub write credentials. Publication therefore uses the connected GitHub Git Data API. Each of the 22 reviewed local commits was reconstructed in order, with its complete tree SHA verified against the local original before any branch update. API-supplied author/time metadata changes the commit IDs; source trees do not change. The [publication mapping](PHASE1_PUBLICATION_MAPPING_20261201.json) records every local/remote pair. Local reviewed head `49002814cbd7f712d233c137640f3d3984a74311` maps to remote object `feb494fc299d2a1df660079788dbadc264db53ad`, both with tree `7e2784bc0faac129dfc01c97e0611723e18aeac7`.
+
+The original local branch and its commit objects remain preserved. A verified incremental Git bundle was also created and retained locally, but it is excluded from public publication: automatic review rejected the additional archive as potentially broader than the authorization to publish reviewed implementation and tests. No alternative upload route was used. The public candidate includes the reviewed files, evidence and per-commit tree mapping only. The enclosing publication-record commit adds documentation and is identified separately in the final remote readback. The branch update uses `force:false` and the expected original candidate head. Existing remote history is retained.
+
+Automatic review initially rejected one immutable tree upload because it did not see explicit publication authority. Read-only checks established the user's attached sections 2, 7 and 9 authorize this exact repository and candidate, the destination is public, and the connected account has push access. The identical operation then passed review. No alternate destination, changed payload or permission bypass was used.
+
 ## What is implemented
 
 ### Optional GPS clock-in and clock-out
