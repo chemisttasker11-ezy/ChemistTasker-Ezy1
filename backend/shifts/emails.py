@@ -224,6 +224,31 @@ def _queue_payment_notification_email(**kwargs):
         logger.exception("Could not enqueue a shift payment confirmation email")
 
 
+def _not_selected_listing_details(shift, worker, advertised_slots, slot_id):
+    """Only share the recipient-visible pharmacy name and advertised schedule."""
+    pharmacy_name = shift_pharmacy_name(shift, worker)
+    slots = [
+        {
+            "date": _format_slot_date(entry["date"]),
+            "time_range": _format_slot_time_range(entry["start_time"], entry["end_time"]),
+        }
+        for entry in advertised_slots
+        if slot_id is None or entry["slot"].pk == slot_id
+    ]
+    summary = [
+        f"{pharmacy_name} | {slot['date']} {slot['time_range']}"
+        for slot in slots[:3]
+        if slot["date"] and slot["time_range"]
+    ]
+    if len(slots) > 3:
+        summary.append(f"+ {len(slots) - 3} more")
+    return {
+        "pharmacy_name": pharmacy_name,
+        "shift_summary": "; ".join(summary) or pharmacy_name,
+        "slot_details": slots,
+    }
+
+
 def send_shift_not_selected_after_payment_notifications(*, shift, selected_offers):
     from notifications.services import notify_users
 
@@ -231,74 +256,49 @@ def send_shift_not_selected_after_payment_notifications(*, shift, selected_offer
     if not selected_offers:
         return
 
-    login_link = f"{getattr(settings, 'FRONTEND_BASE_URL', '').rstrip('/')}/login"
     selected_user_ids = {offer.user_id for offer in selected_offers if getattr(offer, "user_id", None)}
-    notified_user_ids = set(selected_user_ids)
+    slot_scopes = [None] if shift.single_user_only else list(dict.fromkeys(
+        offer.slot_id for offer in selected_offers if getattr(offer, "slot_id", None)
+    ))
+    candidate_scopes = {}
+    for slot_id in slot_scopes:
+        interests = ShiftInterest.objects.filter(shift=shift)
+        offers = ShiftOffer.objects.filter(shift=shift)
+        if slot_id is not None:
+            interests = interests.filter(slot_id=slot_id)
+            offers = offers.filter(slot_id=slot_id)
+        candidates = set(interests.values_list("user_id", flat=True))
+        candidates.update(offers.values_list("user_id", flat=True))
+        for user_id in candidates - selected_user_ids:
+            candidate_scopes.setdefault(user_id, slot_id)
+    if not candidate_scopes:
+        return
 
-    selected_slot_ids = {offer.slot_id for offer in selected_offers if getattr(offer, "slot_id", None)}
-    selected_slots = [offer.slot for offer in selected_offers if getattr(offer, "slot_id", None)]
-
-    if getattr(shift, "single_user_only", False):
-        candidate_user_ids = set(
-            ShiftInterest.objects.filter(shift=shift).values_list("user_id", flat=True)
-        )
-        candidate_user_ids.update(
-            ShiftOffer.objects.filter(shift=shift).values_list("user_id", flat=True)
-        )
-        detail_offer = selected_offers[0]
-        notification_items = [(user_id, detail_offer) for user_id in candidate_user_ids]
-    else:
-        notification_items = []
-        for slot in selected_slots:
-            candidate_user_ids = set(
-                ShiftInterest.objects.filter(shift=shift, slot=slot).values_list("user_id", flat=True)
-            )
-            candidate_user_ids.update(
-                ShiftOffer.objects.filter(shift=shift, slot=slot).values_list("user_id", flat=True)
-            )
-            detail_offer = next((offer for offer in selected_offers if offer.slot_id == slot.id), None)
-            notification_items.extend((user_id, detail_offer) for user_id in candidate_user_ids)
-
-    users_by_id = {
-        user.id: user
-        for user in get_user_model().objects.filter(
-            id__in={user_id for user_id, _ in notification_items if user_id},
-            is_active=True,
-        )
-    }
-
-    for user_id, detail_offer in notification_items:
-        if user_id in notified_user_ids:
-            continue
-        worker = users_by_id.get(user_id)
-        if not worker:
-            continue
-        notified_user_ids.add(user_id)
-        details = build_offer_shift_details(shift, detail_offer, recipient=worker)
+    advertised_slots = expand_shift_slots(shift)
+    for worker in get_user_model().objects.filter(id__in=candidate_scopes, is_active=True):
+        details = _not_selected_listing_details(shift, worker, advertised_slots, candidate_scopes[worker.pk])
         pharmacy_name = details["pharmacy_name"]
         notify_users(
             [worker.id],
             title=f"Shift filled: {pharmacy_name}",
-            body=f"Thanks for confirming. This shift was finalized with another candidate. {details['shift_summary']}",
+            body=f"Thanks for your interest. Another candidate was selected for this shift. {details['shift_summary']}",
             notification_type=Notification.Type.ALERT,
             action_url="",
             payload={
                 "shift_id": shift.id,
-                "selected_offer_id": getattr(detail_offer, "id", None),
                 "notification_kind": "shift_not_selected_after_payment",
                 **details,
             },
         )
         if worker.email:
-            ctx = build_shift_email_context(shift, user=worker, role=worker.role.lower())
-            ctx.update(details)
-            ctx.update({
-                "login_link": login_link,
-                "shift_link": login_link,
+            ctx = {
+                "user_first_name": worker.first_name,
+                "role_needed": shift.role_needed,
+                **details,
                 "shift_board_link": worker_shift_board_url(worker),
                 "availability_link": worker_availability_url(worker),
                 "interests_link": worker_interests_url(worker),
-            })
+            }
             _queue_payment_notification_email(
                 subject=f"Shift filled at {pharmacy_name}",
                 recipient_list=[worker.email],
