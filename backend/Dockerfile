@@ -43,7 +43,8 @@ COPY backend/ .
 RUN sed -i 's/\r$//' /app/entrypoint.sh \
     && chmod +x /app/entrypoint.sh \
     && adduser --disabled-password --gecos "" appuser \
-    && mkdir -p /app/staticfiles /app/media /app/verification_outputs \
+    && mkdir -p /app/staticfiles /app/media /app/verification_outputs /app/private_chat_files \
+    && chmod 0700 /app/private_chat_files \
     && chown -R appuser:appuser /app
 
 USER appuser

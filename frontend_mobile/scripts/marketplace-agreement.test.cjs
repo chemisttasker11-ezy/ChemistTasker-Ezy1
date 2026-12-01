@@ -3,6 +3,45 @@ const assert = require('node:assert/strict');
 const {createMarketplace, deferred} = require('./m4-marketplace-harness.cjs');
 const proposal = () => ({schema_version: 1, mode: 'SELL', amount: '20.00', desired_swap: '', quantity: 1, notes: 'Current private proposal',
   delivery: {method: 'POSTAGE', postage_payer: 'BUYER', postage_organiser: 'SELLER', known_cost: '8.25', quote_required: false, notes: 'Loading bay'}});
+
+async function enquiryApp(eligibility = {can_enquire: true}) {
+  const h = createMarketplace(), calls = [], checks = [];
+  h.env.screen = 'item'; h.env.params = {id: 'listing'};
+  h.api.getListing = async () => ({id: 'listing', title: 'Cabinet', mode: 'SELL', item_amount: '125.00'});
+  h.api.getAccess = async () => ({can_trade_personally: true, can_trade_for_pharmacy: true, blockers: [], eligible_pharmacies: [{id: 17, label: 'Buying pharmacy'}]});
+  h.api.getEligibility = async (...args) => {checks.push(args); return eligibility.promise ?? eligibility;};
+  h.api.createEnquiry = async (...args) => {calls.push(args); return {id: 'exchange', state: 'ENQUIRY'};};
+  await h.render(); h.click('Check eligibility & enquire'); await h.render();
+  h.currentNodes().find(node => node.type === 'Field' && node.props.label === 'Message to seller').props.onChangeText('Please arrange pickup.');
+  h.currentNodes().find(node => node.type === 'Chip' && node.props.children === 'Buying pharmacy').props.onPress();
+  await h.render();
+  return {...h, enquiryCalls: calls, eligibilityChecks: checks};
+}
+
+test('native enquiry uses current buying scope and leaves initial agreement terms to the server', async () => {
+  const h = await enquiryApp();
+  h.clickSameRender('Send gated enquiry'); await h.flush(); await h.render();
+  assert.equal(h.enquiryCalls.length, 1);
+  const [listing, body] = h.enquiryCalls[0];
+  assert.equal(listing, 'listing');
+  assert.match(body.client_request_id, /^[0-9a-f-]{36}$/i);
+  assert.deepEqual(JSON.parse(JSON.stringify(body)), {
+    client_request_id: body.client_request_id, buying_pharmacy: 17, message: 'Please arrange pickup.',
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.eligibilityChecks)), [['listing', {pharmacy: 17}]]);
+});
+
+test('native rejected or superseded eligibility never creates an enquiry', async () => {
+  const denied = await enquiryApp({can_enquire: false, blocker: {message: 'Current pharmacy authority is required.'}});
+  denied.click('Send gated enquiry'); await denied.flush(); await denied.render();
+  assert.equal(denied.enquiryCalls.length, 0);
+  const pending = deferred(), switched = await enquiryApp(pending);
+  switched.click('Send gated enquiry'); await switched.flush();
+  switched.env.user = {id: 2002, role: 'OWNER'}; await switched.render();
+  pending.resolve({can_enquire: true}); await switched.flush(); await switched.render();
+  assert.equal(switched.enquiryCalls.length, 0);
+});
+
 function app() {
   const h = createMarketplace(), calls = [], writes = [], reads = [];
   h.env.screen = 'exchange-detail'; h.env.params = {id: 'exchange'};

@@ -299,6 +299,8 @@ jobs:
         run: python -m unittest discover -s scripts -p test_deploy_staging.py -v
       - name: Staging runtime resource and log contracts
         run: python scripts/test_staging_resources.py
+      - name: Staging private storage and optional location configuration
+        run: python scripts/test_staging_runtime_configuration.py
       - name: Staging asset proxy compression
         run: python scripts/test_staging_assets.py
       - name: Staging refresh gateway preflight contracts
@@ -320,17 +322,17 @@ jobs:
       - name: Package C private calendar and support contracts
         run: python backend/manage.py test talent.test_daily_views talent.test_personal_calendar talent.test_personal_calendar_migrations support.test_admin_history core.test_admin_route_security attendance.test_pairing_client_kind --settings=core.contract_test_settings
       - name: Marketplace contracts
-        run: python backend/manage.py test marketplace.test_catalogue_proposals marketplace.test_notification_producers marketplace.test_relist marketplace.test_agreement_terms marketplace.test_current_trade_policy marketplace.test_owner_publication marketplace.test_receiving_manager marketplace.tests marketplace.test_listing_policy ethical_marketplace.tests ethical_marketplace.test_finalisation marketplace.test_pr201_b24_b25 marketplace.test_m4_submission marketplace.test_replay --settings=core.contract_test_settings
+        run: python backend/manage.py test testing.test_marketplace_acceptance_fixture marketplace.test_catalogue_proposals marketplace.test_notification_producers marketplace.test_relist marketplace.test_agreement_terms marketplace.test_current_trade_policy marketplace.test_owner_publication marketplace.test_receiving_manager marketplace.tests marketplace.test_listing_policy ethical_marketplace.tests ethical_marketplace.test_finalisation marketplace.test_pr201_b24_b25 marketplace.test_m4_submission marketplace.test_replay --settings=core.contract_test_settings
       - name: Large-module ratchet
         run: python backend/manage.py test core.test_module_size_ratchet --settings=core.contract_test_settings
       - name: Public content contracts
         run: python backend/manage.py test public_hub.tests public_hub.test_community_capability --settings=public_hub.test_settings
       - name: Membership, engagement and invoice contracts
-        run: python backend/manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity invoicing.test_payment_notifications worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol invoicing.test_serializer_runtime worker_finance.test_reminders core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_native_engine_fixture testing.test_native_profile_qr_fixture testing.test_native_location_fixture --settings=core.contract_test_settings
+        run: python backend/manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity invoicing.test_payment_notifications worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol invoicing.test_serializer_runtime worker_finance.test_reminders core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_referee_acceptance_fixture testing.test_native_engine_fixture testing.test_native_profile_qr_fixture testing.test_native_location_fixture --settings=core.contract_test_settings
       - name: Real PDF rendering contract
         run: python backend/manage.py test core.test_pdf_rendering_contract --settings=core.contract_test_settings
       - name: Kernel and domain app tests
-        run: python backend/manage.py test client_profile attendance.test_location_attendance attendance.test_break_kind attendance.test_clock_out_notes attendance.test_shift_evidence attendance.test_offline_evidence_migrations attendance.test_m4_scope attendance.test_approval_locking attendance.test_favourite_cover attendance.test_helpers attendance.test_pin_clock attendance.test_rostered_corrections attendance.test_timezone_resolution chat invoicing notifications pharmacy_hub ratings rewards talent team_calendar core.test_admin_registry_contract --settings=core.contract_test_settings
+        run: python backend/manage.py test client_profile attendance.test_location_attendance attendance.test_break_kind attendance.test_clock_out_notes attendance.test_shift_evidence attendance.test_offline_evidence_migrations attendance.test_m4_scope attendance.test_approval_locking attendance.test_favourite_cover attendance.test_helpers attendance.test_pin_clock attendance.test_rostered_corrections attendance.test_timezone_resolution chat invoicing notifications pharmacy_hub ratings testing.test_ratings_acceptance_fixture rewards talent team_calendar core.test_admin_registry_contract --settings=core.contract_test_settings
       - name: Pharmacy authorization and multipart preservation contracts
         run: python backend/manage.py test organizations.test_pharmacy_access_characterization organizations.test_pharmacy_upload_contract --settings=core.contract_test_settings
       - name: Promoted domain app and architecture contracts

@@ -5,13 +5,21 @@ supported by the pinned Expo SDK. They do not replace installed-device tests.
 """
 
 from pathlib import Path
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
+from unittest import mock
+
+import configure_ios_simulator_preferences as simulator_preferences
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,27 +129,30 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "preferences.txt"
             commands = commands.replace("/tmp/ios-simulator-preferences.txt", str(output))
+            commands = commands.replace("/tmp/ios-simulator-preferences.log", str(Path(directory) / "preferences.log"))
             # simctl resolves a bare name in the guest PATH; an absolute path
             # addresses the host filesystem. The latter crashed with dyld 134 in
             # hosted job 141834469608 before it could run any Maestro journey.
-            shim = '''
-xcrun() {
-  test "$1" = simctl && test "$2" = spawn && test "$3" = "$SIM_UDID" || return 2
-  test "$4" = defaults || return 134
-  test "$6" = com.apple.WebUI && test "$7" = AutoFillPasswords || return 2
+            shim = '''#!/bin/bash
+  test "$1" = simctl && test "$2" = spawn && test "$3" = "$SIM_UDID" || exit 2
+  test "$4" = defaults || exit 134
+  test "$6" = com.apple.WebUI && test "$7" = AutoFillPasswords || exit 2
   if test "$5" = write; then
-    test "$8" = '<integer>0</integer>' || return 2
-    return "$CT_WRITE_STATUS"
+    test "$8" = '<integer>0</integer>' || exit 2
+    exit "$CT_WRITE_STATUS"
   fi
-  test "$5" = read || return 2
+  test "$5" = read || exit 2
   printf '%s\\n' "$CT_READ_VALUE"
-  return "$CT_READ_STATUS"
-}
+  exit "$CT_READ_STATUS"
 '''
+            executable = Path(directory) / "xcrun"
+            executable.write_text(shim)
+            executable.chmod(0o755)
             env = {**os.environ, "SIM_UDID": simulator or "12345678-1234-1234-1234-123456789abc",
+                   "PATH": directory + os.pathsep + os.environ["PATH"],
                    "CT_READ_VALUE": read_value, "CT_WRITE_STATUS": str(write_status),
                    "CT_READ_STATUS": str(read_status)}
-            result = subprocess.run(["bash", "-c", shim + commands], env=env,
+            result = subprocess.run(["bash", "-c", commands], env=env, cwd=ROOT,
                                     capture_output=True, text=True, timeout=5)
             return result, output.read_text() if output.exists() else None
 
@@ -154,6 +165,7 @@ xcrun() {
         result, evidence = self.run_preferences(read_value="1")
         self.assertEqual(result.returncode, 1)
         self.assertIn("com.apple.WebUI.AutoFillPasswords=1", evidence)
+        self.assertNotIn("attempt=2/", result.stdout)
 
     def test_preference_command_failures_propagate(self):
         for settings in ({"write_status": 17}, {"read_status": 17}):
@@ -161,11 +173,143 @@ xcrun() {
                 result, evidence = self.run_preferences(**settings)
                 self.assertEqual(result.returncode, 17)
                 self.assertIsNone(evidence)
+                self.assertNotIn("attempt=2/", result.stdout)
 
     def test_ambiguous_simulator_is_rejected(self):
         result, evidence = self.run_preferences(simulator="booted")
         self.assertEqual(result.returncode, 2)
         self.assertIsNone(evidence)
+
+    def test_readback_whitespace_is_not_silently_accepted(self):
+        for value in (" 0", "0 ", "0\r"):
+            with self.subTest(value=repr(value)):
+                result, evidence = self.run_preferences(read_value=value)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("no retry", result.stdout)
+
+    def controlled_preferences(self, operation, *, always=False, total_deadline=45):
+        """Use real subprocesses to exercise timeout, process-group cleanup and retry."""
+        simulator = "12345678-1234-1234-1234-123456789abc"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            calls = root / "calls.jsonl"
+            ready = root / "ready.jsonl"
+            output = root / "receipt.txt"
+            executable = root / "xcrun"
+            executable.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''
+                import json, os, signal, sys, time
+                from pathlib import Path
+                args = sys.argv[1:]
+                assert args[:4] == ['simctl', 'spawn', os.environ['CT_SIMULATOR'], 'defaults']
+                assert args[5:7] == ['com.apple.WebUI', 'AutoFillPasswords']
+                assert args[7:] == (['<integer>0</integer>'] if args[4] == 'write' else [])
+                record = Path(os.environ['CT_PREFERENCE_CALLS'])
+                previous = record.read_text().splitlines() if record.exists() else []
+                with record.open('a') as stream:
+                    stream.write(json.dumps(args) + '\\n')
+                seen = sum(json.loads(line)[4] == args[4] for line in previous)
+                hang = args[4] == os.environ['CT_HANG_OPERATION'] and (seen == 0 or os.environ['CT_ALWAYS_HANG'] == '1')
+                if hang:
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                # A readiness handshake keeps Python startup outside the short,
+                # deliberately triggered command timeout in the parent test.
+                with Path(os.environ['CT_PREFERENCE_READY']).open('a') as stream:
+                    stream.write(json.dumps(args) + '\\n')
+                if hang:
+                    time.sleep(120)
+                if args[4] == 'read':
+                    print('0')
+            '''))
+            executable.chmod(0o755)
+            env = {"PATH": directory + os.pathsep + os.environ["PATH"], "CT_SIMULATOR": simulator,
+                   "CT_PREFERENCE_CALLS": str(calls), "CT_PREFERENCE_READY": str(ready),
+                   "CT_HANG_OPERATION": operation, "CT_ALWAYS_HANG": "1" if always else "0"}
+            children = []
+            real_popen = subprocess.Popen
+
+            def start(*args, **kwargs):
+                self.assertTrue(kwargs.get("start_new_session"), "Never signal the test/CI process group.")
+                self.assertTrue(all(child.returncode is not None for child in children), "Reap before retry.")
+                child = real_popen(*args, **kwargs)
+                children.append(child)
+                startup_deadline = time.monotonic() + 10
+                while not ready.exists() or len(ready.read_text().splitlines()) < len(children):
+                    exited = child.poll() is not None
+                    # A successful short child can publish readiness and exit
+                    # between the loop check and poll; observe its receipt again.
+                    if exited and ready.exists() and len(ready.read_text().splitlines()) >= len(children):
+                        break
+                    if exited or time.monotonic() >= startup_deadline:
+                        simulator_preferences._terminate_and_reap(child, 1)
+                        self.fail("The subprocess fixture did not report readiness within its generous startup allowance.")
+                    time.sleep(0.02)
+                return child
+
+            failure = None
+            started = time.monotonic()
+            with mock.patch.dict(os.environ, env), mock.patch.object(simulator_preferences.subprocess, "Popen", side_effect=start), \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                try:
+                    simulator_preferences.configure(simulator, output, total_deadline=total_deadline,
+                                                    command_timeout=0.2, cleanup_timeout=1)
+                except simulator_preferences.PreferenceFailure as error:
+                    failure = error
+            self.assertTrue(all(child.returncode is not None for child in children))
+            observed = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
+            return failure, observed, [child.returncode for child in children], output.read_text() if output.exists() else None, time.monotonic() - started
+
+    def test_only_timed_out_operation_retries_after_group_termination_and_reaping(self):
+        for operation, expected in (("write", ["write", "write", "read"]), ("read", ["write", "read", "read"])):
+            with self.subTest(operation=operation):
+                failure, calls, exits, evidence, _elapsed = self.controlled_preferences(operation)
+                self.assertIsNone(failure)
+                self.assertEqual([call[4] for call in calls], expected)
+                repeated = [call for call in calls if call[4] == operation]
+                self.assertEqual(repeated[0], repeated[1], "Retry the exact same idempotent operation.")
+                self.assertIn(-signal.SIGKILL, exits, "A TERM-resistant child must be killed and reaped.")
+                self.assertIn("com.apple.WebUI.AutoFillPasswords=0", evidence)
+
+    def test_repeated_timeouts_fail_with_no_receipt_or_unbounded_retry(self):
+        failure, calls, exits, evidence, _elapsed = self.controlled_preferences("write", always=True)
+        self.assertEqual(failure.code, 124)
+        self.assertEqual([call[4] for call in calls], ["write", "write"])
+        self.assertEqual(exits, [-signal.SIGKILL, -signal.SIGKILL])
+        self.assertIsNone(evidence)
+
+    def test_exhausted_shared_deadline_refuses_to_start_another_child(self):
+        failure, calls, exits, evidence, _elapsed = self.controlled_preferences("read", total_deadline=0.03)
+        self.assertEqual(failure.code, 124)
+        self.assertIn("deadline exhausted", str(failure))
+        self.assertEqual(calls, [])
+        self.assertEqual(exits, [])
+        self.assertIsNone(evidence)
+
+    def test_write_and_read_share_one_deadline_including_timeout_cleanup(self):
+        # Deterministic clock arithmetic complements the real process cleanup
+        # controls above without making this a runner-speed benchmark.
+        clock = [1000.0]
+        calls = []
+
+        def command(command, timeout, cleanup_timeout, deadline):
+            calls.append((command[5], timeout, deadline))
+            if len(calls) == 2:
+                clock[0] += 10
+                return subprocess.CompletedProcess(command, 0, b"", b"")
+            clock[0] += timeout + 2 * cleanup_timeout
+            raise subprocess.TimeoutExpired(command, timeout)
+
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(simulator_preferences.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(simulator_preferences, "_run_once", side_effect=command), \
+                redirect_stdout(io.StringIO()):
+            output = Path(directory) / "receipt.txt"
+            with self.assertRaises(simulator_preferences.PreferenceFailure) as raised:
+                simulator_preferences.configure("12345678-1234-1234-1234-123456789abc", output)
+            self.assertEqual(raised.exception.code, 124)
+            self.assertIn("deadline exhausted before read", str(raised.exception))
+            self.assertEqual(calls, [("write", 30.0, 1060.0), ("write", 26.0, 1060.0), ("read", 16.0, 1060.0)])
+            self.assertEqual(clock[0], 1060.0)
+            self.assertFalse(output.exists())
 
 
 class NativeAcceptanceConfigurationTests(unittest.TestCase):

@@ -21,6 +21,7 @@ Docker_Redis_Celery_VPS_Workflow.md
 
 # Django media/static
 backend/media/
+backend/private_chat_files/
 backend/static/
 backend/staticfiles/
 JSM_Global_Security_Audit_ChemistTasker_v1.1.pdf

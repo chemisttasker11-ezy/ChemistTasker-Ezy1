@@ -148,8 +148,40 @@ describe('canonical leave administration receipts', () => {
 
   it('accepts canonical timestamp offsets, zero accrual and explicit revoked grants', () => {
     expect(() => check('accruals', { ...receipts.accruals, effective_at: '2026-12-01T10:00:00+10:00' })).not.toThrow();
+    expect(() => check('accruals', { ...receipts.accruals, effective_at: '2026-12-01T00:00:00.000000Z' })).not.toThrow();
     assertLeaveAdministrationReceipt('grants', { ...bodies.grants, expected_version: 1, enabled: false, operations: [] },
       { ...receipts.grants, version: 2, enabled: false, operations: [], supersedes_id: 32 });
+  });
+
+  it('rejects oversized receipt timestamps before date parsing', () => {
+    const parse = vi.spyOn(Date, 'parse');
+    try {
+      for (const effective_at of ['T'.repeat(100_000) + '!', `2026-12-01T00:00:00.${'0'.repeat(100_000)}Z`]) {
+        expect(() => check('accruals', { ...receipts.accruals, effective_at })).toThrow('could not be confirmed');
+      }
+      expect(parse).not.toHaveBeenCalled();
+    } finally { parse.mockRestore(); }
+  });
+
+  it('retains an unknown command after an oversized receipt until its exact replay is confirmed', async () => {
+    const submit = vi.fn().mockResolvedValueOnce({ ...receipts.accruals, effective_at: 'T'.repeat(100_000) + '!' })
+      .mockResolvedValue(receipts.accruals);
+    const session = createLeaveCommandSession(submit);
+    await expect(session.run('accruals', bodies.accruals)).rejects.toThrow('could not be confirmed');
+    expect(session.pending?.body).toEqual(bodies.accruals);
+    await expect(session.retry()).resolves.toEqual(receipts.accruals);
+    expect(session.pending).toBeNull();
+    expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]);
+  });
+
+  it('rejects an oversized saved instant even when its truncated precision would match the receipt', () => {
+    const through = `2026-12-01T00:00:00.${'0'.repeat(100_000)}Z`;
+    const parse = vi.spyOn(Date, 'parse');
+    try {
+      expect(() => assertLeaveAdministrationReceipt('accruals', { ...bodies.accruals, through }, receipts.accruals))
+        .toThrow('could not be confirmed');
+      expect(parse).not.toHaveBeenCalledWith(through);
+    } finally { parse.mockRestore(); }
   });
 
   it('retains an exact unknown command after malformed 2xx and only releases its confirmed replay', async () => {

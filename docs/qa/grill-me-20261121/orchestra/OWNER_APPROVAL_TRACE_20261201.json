@@ -9,7 +9,7 @@
       "decision_id": "OP-20261201-01",
       "title": "Proprietor verification",
       "state": "APPROVED",
-      "implementation": "IN_PROGRESS",
+      "implementation": "REVIEWED_AND_INTEGRATED",
       "acceptance": "EVIDENCE_OPEN",
       "legacy_reference": "D18",
       "milestones": "M3",
@@ -25,7 +25,7 @@
       "decision_id": "OP-20261201-02",
       "title": "Optional regional audience",
       "state": "APPROVED",
-      "implementation": "IN_PROGRESS",
+      "implementation": "REVIEWED_AND_INTEGRATED",
       "acceptance": "EVIDENCE_OPEN",
       "legacy_reference": "D17 / E01 / E03",
       "milestones": "M5",
@@ -49,7 +49,7 @@
       "decision_id": "OP-20261201-03",
       "title": "Locum pharmacist commercial minimum",
       "state": "APPROVED",
-      "implementation": "IN_PROGRESS",
+      "implementation": "REVIEWED_AND_INTEGRATED",
       "acceptance": "EVIDENCE_OPEN",
       "legacy_reference": "D15",
       "milestones": "M1 / M6",
@@ -69,7 +69,7 @@
       "decision_id": "OP-20261201-04",
       "title": "Subscriber booked-day schedule",
       "state": "APPROVED",
-      "implementation": "IN_PROGRESS",
+      "implementation": "REVIEWED_AND_INTEGRATED",
       "acceptance": "EVIDENCE_OPEN",
       "legacy_reference": "D14",
       "milestones": "M6",
@@ -89,7 +89,7 @@
       "decision_id": "OP-20261201-05",
       "title": "FT/PT recruitment purchase",
       "state": "APPROVED",
-      "implementation": "IN_PROGRESS",
+      "implementation": "REVIEWED_AND_INTEGRATED",
       "acceptance": "EVIDENCE_OPEN",
       "legacy_reference": "Row115",
       "milestones": "M6 / M12",
@@ -105,7 +105,7 @@
       "decision_id": "OP-20261201-06",
       "title": "Standalone leave balances and accrual",
       "state": "APPROVED",
-      "implementation": "IN_PROGRESS",
+      "implementation": "REVIEWED_AND_INTEGRATED",
       "acceptance": "EVIDENCE_OPEN",
       "legacy_reference": "D26 launch deferral superseded",
       "milestones": "M10 / M11",
@@ -129,5 +129,12 @@
       ],
       "approved_policy": "Standalone operational leave accounts and append-only ledger from launch, with payroll entirely optional. Authorized owner/designated leave administrator certifies manual/bulk openings and dates; uninitialized is not zero. Use applicable NES/Awards/agreements and verified employment terms with effective dates, authoritative ordinary hours and eligible future accrual. Track commitments, taken leave, available/projected balances, carry-over and auditable corrections. Protect statutory/unpaid/advance exceptions; no unrestricted balance override. External reconciliation must not overwrite history or double-accrue."
     }
-  ]
+  ],
+  "implementation_checkpoint": {
+    "published_commit": "edb52d657308e2d64079cd9d819fa513f4a5bfe2",
+    "published_tree": "d9a3572e658815b6f22edcd29a9a3a534558468f",
+    "basis": "OWNER_APPROVED_POLICIES_20261201.md and RECOVERY_COMPLETION_20261201.md",
+    "previous_trace_implementation": "IN_PROGRESS",
+    "acceptance_remains_separate": true
+  }
 }

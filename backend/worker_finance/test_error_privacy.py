@@ -11,7 +11,7 @@ from django.utils import timezone
 from client_profile.characterization_support import client_for, make_user
 from invoicing.models import Invoice
 from worker_finance.calculations import CalculationError
-from worker_finance.models import Customer, InvoiceRevision, Payment
+from worker_finance.models import Customer, Expense, InvoiceRevision, Payment
 
 
 PRIVATE_MARKER = 'private-person@example.test /private/finance-records/secret-token'
@@ -36,6 +36,13 @@ class FinanceErrorPrivacyTests(TestCase):
         }
         self.hours = {'start': '2026-11-30T09:00:00+10:00',
                       'end': '2026-11-30T17:00:00+10:00', 'break_minutes': 30}
+        self.expense_payload = {
+            'request_key': str(uuid4()), 'supplier': 'Synthetic supplier',
+            'description': 'Synthetic work expense', 'incurred_on': today,
+            'amount': '110.00', 'gst_amount': '10.00', 'tax_code': 'GST',
+            'business_use_percent': '100.00', 'gst_registered': True,
+            'evidence_confirmed': True,
+        }
 
     @contextmanager
     def captured_logs(self):
@@ -109,6 +116,100 @@ class FinanceErrorPrivacyTests(TestCase):
         invoice.refresh_from_db()
         self.assertEqual((invoice.status, invoice.total, invoice.version, invoice.revisions.count()), before)
         self.assertFalse(Payment.objects.exists())
+
+    def test_customer_abn_diagnostic_is_private_and_preserves_saved_registry_metadata(self):
+        self.customer.abn = '51824753556'
+        self.customer.abn_result = {'entity_name': 'Synthetic verified customer'}
+        self.customer.abn_checked_at = timezone.now()
+        self.customer.save()
+        before = Customer.objects.values().get(pk=self.customer.pk)
+        cases = (
+            ('post', '/api/v1/finance/customers/'),
+            ('patch', f'/api/v1/finance/customers/{self.customer.pk}/'),
+        )
+        for method, path in cases:
+            with self.subTest(method=method), self.captured_logs() as logs, patch(
+                'worker_finance.serializers.normalise_abn', side_effect=CalculationError(PRIVATE_MARKER)
+            ):
+                response = getattr(self.client, method)(path,
+                    {'name': 'Changed customer', 'abn': '53004085616'}, format='json')
+                self.assert_private_failure(response, logs, {'abn': [CALCULATION_MESSAGE]})
+            self.assertEqual(Customer.objects.count(), 1)
+            self.assertEqual(Customer.objects.values().get(pk=self.customer.pk), before)
+
+    def test_invoice_customer_snapshot_abn_diagnostic_is_private_without_persistence(self):
+        before = Customer.objects.values().get(pk=self.customer.pk)
+        payload = {**self.payload, 'customer': {'name': 'Invoice-only customer', 'abn': '51824753556'}}
+        for path in ('/api/v1/finance/invoices/preview/', '/api/v1/finance/invoices/'):
+            with self.subTest(path=path), self.captured_logs() as logs, patch(
+                'worker_finance.serializers.normalise_abn', side_effect=CalculationError(PRIVATE_MARKER)
+            ):
+                response = self.client.post(path, payload, format='json')
+                self.assert_private_failure(response, logs, {'customer': {'abn': [CALCULATION_MESSAGE]}})
+            self.assertFalse(Invoice.objects.exists())
+            self.assertFalse(InvoiceRevision.objects.exists())
+            self.assertEqual(Customer.objects.values().get(pk=self.customer.pk), before)
+
+    def test_invoice_issuer_abn_diagnostic_is_private_without_persistence(self):
+        payload = {**self.payload, 'issuer_abn': '51824753556'}
+        for path in ('/api/v1/finance/invoices/preview/', '/api/v1/finance/invoices/'):
+            with self.subTest(path=path), self.captured_logs() as logs, patch(
+                'worker_finance.serializers.normalise_abn', side_effect=CalculationError(PRIVATE_MARKER)
+            ):
+                response = self.client.post(path, payload, format='json')
+                self.assert_private_failure(response, logs, {'issuer_abn': [CALCULATION_MESSAGE]})
+            self.assertFalse(Invoice.objects.exists())
+            self.assertFalse(InvoiceRevision.objects.exists())
+
+    def test_expense_validation_diagnostic_is_private_and_preserves_amounts_and_version(self):
+        created = self.client.post('/api/v1/finance/expenses/', self.expense_payload, format='json')
+        self.assertEqual(created.status_code, 201, created.content)
+        expense = Expense.objects.get(pk=created.data['id'])
+        before = Expense.objects.values().get(pk=expense.pk)
+        cases = (
+            ('post', '/api/v1/finance/expenses/', {**self.expense_payload, 'request_key': str(uuid4())}),
+            ('patch', f'/api/v1/finance/expenses/{expense.pk}/', {'version': expense.version, 'amount': '220.00'}),
+        )
+        for method, path, payload in cases:
+            with self.subTest(method=method), self.captured_logs() as logs, patch(
+                'worker_finance.serializers.expense_gst_credit', side_effect=CalculationError(PRIVATE_MARKER)
+            ):
+                response = getattr(self.client, method)(path, payload, format='json')
+                self.assert_private_failure(response, logs, {'non_field_errors': [CALCULATION_MESSAGE]})
+            self.assertEqual(Expense.objects.count(), 1)
+            self.assertEqual(Expense.objects.values().get(pk=expense.pk), before)
+
+    def test_authored_abn_input_errors_remain_specific_at_all_serializer_boundaries(self):
+        for abn, message in (('bad', 'Enter an 11-digit ABN.'), ('11111111111', 'ABN checksum is invalid.')):
+            cases = (
+                ('/api/v1/finance/customers/', {'name': 'Synthetic customer', 'abn': abn},
+                 {'abn': [message]}),
+                ('/api/v1/finance/invoices/', {**self.payload, 'customer': {'abn': abn}},
+                 {'customer': {'abn': [message]}}),
+                ('/api/v1/finance/invoices/', {**self.payload, 'issuer_abn': abn},
+                 {'issuer_abn': [message]}),
+            )
+            for path, payload, expected in cases:
+                with self.subTest(abn=abn, path=path, expected=expected):
+                    response = self.client.post(path, payload, format='json')
+                    self.assertEqual(response.status_code, 400, response.content)
+                    self.assertEqual(response.json(), expected)
+            self.assertEqual(Customer.objects.count(), 1)
+            self.assertFalse(Invoice.objects.exists())
+            self.assertFalse(InvoiceRevision.objects.exists())
+
+    def test_authored_expense_input_errors_retain_tax_and_credit_limits(self):
+        cases = (
+            ({'tax_code': 'GST_FREE'}, 'Only GST-coded purchases may contain a GST amount.'),
+            ({'gst_amount': '10.01'}, 'GST exceeds one-eleventh of the tax-inclusive expense.'),
+        )
+        for changes, message in cases:
+            with self.subTest(changes=changes):
+                response = self.client.post('/api/v1/finance/expenses/',
+                                            {**self.expense_payload, **changes}, format='json')
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertEqual(response.json(), {'non_field_errors': [message]})
+                self.assertFalse(Expense.objects.exists())
 
     def test_known_invoice_validation_retains_useful_public_message(self):
         payload = {**self.payload, 'lines': [{**self.payload['lines'][0], 'tax_code': 'GST'}]}

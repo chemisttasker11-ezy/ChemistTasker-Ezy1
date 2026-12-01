@@ -14,7 +14,10 @@ function revision(value: unknown, previous: number) {
   requireValue(Number.isSafeInteger(previous) && previous >= 0 && id(value) && value === previous + 1);
 }
 function instant(value: unknown): value is string {
-  return typeof value === 'string' && /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
+  // Canonical API timestamps are short ISO strings. Bound malformed receipts
+  // before parsing, and avoid retrying a wildcard from every possible T.
+  return typeof value === 'string' && value.length <= 64 && value.includes('T')
+    && /(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
 }
 function sameInstant(value: unknown, expected: string) {
   requireValue(instant(value) && instant(expected) && Date.parse(value) === Date.parse(expected));

@@ -39,7 +39,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         try:
             return normalise_abn(value) if value.strip() else ''
         except CalculationError as exc:
-            raise serializers.ValidationError(str(exc)) from exc
+            raise serializers.ValidationError(exc.public_detail) from None
 
     def update(self, instance, validated_data):
         if validated_data.get('abn', instance.abn) != instance.abn:
@@ -101,7 +101,7 @@ class CustomerSnapshotInput(serializers.Serializer):
         try:
             return normalise_abn(value) if value.strip() else ''
         except CalculationError as exc:
-            raise serializers.ValidationError(str(exc)) from exc
+            raise serializers.ValidationError(exc.public_detail) from None
 
 
 class InvoiceInput(serializers.Serializer):
@@ -144,7 +144,7 @@ class InvoiceInput(serializers.Serializer):
         try:
             data['issuer_abn'] = normalise_abn(data['issuer_abn']) if data['issuer_abn'] else ''
         except CalculationError as exc:
-            raise serializers.ValidationError({'issuer_abn': str(exc)}) from exc
+            raise serializers.ValidationError({'issuer_abn': exc.public_detail}) from None
         if data['gst_registered'] and not data['issuer_abn']:
             raise serializers.ValidationError('An issuer ABN is required to charge GST.')
         if data['super_mode'] != 'none' and not data['super_confirmed']:
@@ -190,5 +190,5 @@ class ExpenseSerializer(serializers.ModelSerializer):
         try:
             expense_gst_credit(**{key: merged[key] for key in fields})
         except CalculationError as exc:
-            raise serializers.ValidationError(str(exc)) from exc
+            raise serializers.ValidationError(exc.public_detail) from None
         return attrs

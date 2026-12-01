@@ -13,7 +13,16 @@ const vitePort = process.env.E2E_AUTH_DASHBOARD_PORT;
 const backendPort = process.env.E2E_AUTH_BACKEND_PORT;
 const runs = resolve(process.cwd(), '.e2e/authenticated');
 mkdirSync(runs, { recursive: true });
-const testRoot = mkdtempSync(resolve(runs, 'run-'));
+const refereeFixture = process.env.E2E_SEEDED_REFEREES === '1';
+const runId = process.env.E2E_AUTH_RUN_ID;
+if (refereeFixture && (process.env.E2E_SEEDED_CANDIDATES !== '1'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(runId ?? ''))) {
+  throw new Error('Signed-mail fixtures require this disposable seeded run identity.');
+}
+// A fresh UUID-bound private directory gives Playwright the captured-mail path
+// without an HTTP mailbox or a capability in stdout. Existing directories fail.
+const testRoot = refereeFixture ? resolve(runs, `run-${runId}`) : mkdtempSync(resolve(runs, 'run-'));
+if (refereeFixture) mkdirSync(testRoot, { mode: 0o700 });
 const web = resolve(testRoot, 'frontend_web');
 // Preserve the canonical workspace dependency path used by Vite's dev aliases.
 symlinkSync(resolve(source, 'shared-core'), resolve(testRoot, 'shared-core'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -45,6 +54,7 @@ const env = {
   DJANGO_SETTINGS_MODULE: 'core.e2e_acceptance_settings', PYTHONPATH: backend,
   E2E_TEST_ROOT: testRoot, E2E_TEST_PASSWORD: process.env.E2E_AUTH_PASSWORD,
   E2E_TEST_ORIGINS: `http://127.0.0.1:${nextPort},http://127.0.0.1:${vitePort}`,
+  ...(refereeFixture ? { E2E_REFEREE_ORIGIN: `http://127.0.0.1:${nextPort}` } : {}),
   PLATFORM_API_URL: `http://127.0.0.1:${backendPort}/api/v1`,
   HUB_API_URL: `http://127.0.0.1:${backendPort}/api/v1`,
   DASHBOARD_INTERNAL_URL: `http://127.0.0.1:${vitePort}`,
@@ -89,7 +99,7 @@ try {
     start(python, ['-m', 'daphne', '-b', '127.0.0.1', '-p', backendPort, 'core.asgi:application'], backend);
   } else {
   const dockerEnv = { ...env, E2E_TEST_ROOT: containerRoot, PYTHONPATH: '/app' };
-  const environmentKeys = ['APP_ENV', 'DJANGO_ENV_FILE', 'DEBUG', 'SECRET_KEY', 'ADMIN_URL', 'EMAIL_HOST_USER', 'EMAIL_HOST_PASSWORD', 'DEFAULT_FROM_EMAIL', 'RECAPTCHA_SECRET_KEY', 'AZURE_OCR_ENDPOINT', 'AZURE_OCR_KEY', 'SCRAPINGBEE_API_KEY', 'MOBILEMESSAGE_USERNAME', 'MOBILEMESSAGE_PASSWORD', 'MOBILEMESSAGE_SENDER', 'DJANGO_SETTINGS_MODULE', 'PYTHONPATH', 'E2E_TEST_ROOT', 'E2E_TEST_PASSWORD', 'E2E_TEST_ORIGINS', 'E2E_SEEDED_CANDIDATES'];
+  const environmentKeys = ['APP_ENV', 'DJANGO_ENV_FILE', 'DEBUG', 'SECRET_KEY', 'ADMIN_URL', 'EMAIL_HOST_USER', 'EMAIL_HOST_PASSWORD', 'DEFAULT_FROM_EMAIL', 'RECAPTCHA_SECRET_KEY', 'AZURE_OCR_ENDPOINT', 'AZURE_OCR_KEY', 'SCRAPINGBEE_API_KEY', 'MOBILEMESSAGE_USERNAME', 'MOBILEMESSAGE_PASSWORD', 'MOBILEMESSAGE_SENDER', 'DJANGO_SETTINGS_MODULE', 'PYTHONPATH', 'E2E_TEST_ROOT', 'E2E_TEST_PASSWORD', 'E2E_TEST_ORIGINS', 'E2E_SEEDED_CANDIDATES', 'E2E_SEEDED_MARKETPLACE', 'E2E_SEEDED_RATINGS', 'E2E_SEEDED_REFEREES', 'E2E_AUTH_RUN_ID', 'E2E_REFEREE_ORIGIN'];
   const docker = spawn('docker', ['run', '--rm', '--name', `chemisttasker-e2e-${process.env.E2E_AUTH_RUN_ID}`,
     '--label', `chemisttasker.e2e.run=${process.env.E2E_AUTH_RUN_ID}`,
     '--publish', `127.0.0.1:${backendPort}:8000`,

@@ -9,6 +9,147 @@ const text = node => typeof node === 'string' || typeof node === 'number' ? Stri
 const shared = load('shared-core/src/marketplaceAgreement.ts', {});
 const proposal = () => ({schema_version: 1, mode: 'SELL', amount: '20.00', desired_swap: '', quantity: 1, notes: 'Current private proposal',
   delivery: {method: 'POSTAGE', postage_payer: 'BUYER', postage_organiser: 'SELLER', known_cost: '8.25', quote_required: false, notes: 'Loading bay'}});
+
+function enquiryApp() {
+  const scheduler = createScheduler(), calls = [], writes = [];
+  const env = {generation: 1, session: {status: 'authenticated', user: {id: 1}}};
+  let keys = 0;
+  const api = {
+    getListing: async () => ({id: 'listing', title: 'Cabinet', mode: 'SELL', item_amount: '125.00'}),
+    getAccess: async () => ({eligible_pharmacies: [{id: 17, label: 'Buying pharmacy'}]}),
+    createEnquiry: async (...args) => {
+      calls.push(JSON.parse(JSON.stringify(args)));
+      const response = writes.shift();
+      if (response instanceof Error) throw response;
+      return response?.promise ?? {id: 'exchange', state: 'ENQUIRY'};
+    },
+  };
+  const module = load('frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx', {
+    react: scheduler.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'next/link': {default: 'a', __esModule: true},
+    'lucide-react': {ArrowLeft: 'Icon', ArrowRight: 'Icon', MapPin: 'Icon', PackageOpen: 'Icon', RefreshCw: 'Icon', ShieldCheck: 'Icon', Truck: 'Icon'},
+    '@/shared/session-provider': {useSession: () => env.session},
+    '@/shared/browser-session': {loginHref: path => path, getSessionGeneration: () => env.generation},
+    '@/lib/chemisttasker-api': {chemistTaskerApi: {marketplace: api}},
+    '@/lib/marketplace-image-url': {marketplaceImageUrl: value => value},
+    '@chemisttasker/shared-core': {ApiError: class extends Error {}},
+  }, {crypto: {randomUUID: () => `10000000-0000-4000-8000-${String(++keys).padStart(12, '0')}`},
+    FormData: class {constructor(values) {this.values = values;} get(name) {return this.values[name];}}});
+  const props = {id: 'listing'}, render = () => scheduler.settled(module.default, props);
+  const nodes = () => scheduler.render(module.default, props);
+  const open = async () => {
+    await render();
+    nodes().find(node => node.type === 'button' && text(node).includes('Check eligibility and enquire')).props.onClick();
+    await render();
+  };
+  const form = () => nodes().find(node => node.type === 'form');
+  const event = (message = 'Please arrange pickup.', buying_pharmacy = '17') => ({preventDefault() {}, currentTarget: {message, buying_pharmacy}});
+  const submit = (...args) => form().props.onSubmit(event(...args));
+  return {scheduler, calls, writes, env, props, render, nodes, open, form, event, submit};
+}
+
+test('Next item enquiry leaves initial agreement terms to the canonical server snapshot', async () => {
+  const h = enquiryApp(); await h.open(); await h.submit(); await h.render();
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(h.calls[0], ['listing', {
+    client_request_id: '10000000-0000-4000-8000-000000000001', buying_pharmacy: 17, message: 'Please arrange pickup.',
+  }]);
+});
+
+test('Next enquiry serializes rapid submissions and ignores a stale completed submit handler', async () => {
+  const h = enquiryApp(), pending = deferred(); h.writes.push(pending); await h.open();
+  const handler = h.form().props.onSubmit;
+  const first = handler(h.event()), second = handler(h.event());
+  await h.scheduler.flush(); const inflightCalls = h.calls.length;
+  pending.resolve({id: 'exchange', state: 'ENQUIRY'});
+  await Promise.all([first, second]);
+  assert.equal(inflightCalls, 1);
+  await handler(h.event());
+  assert.equal(h.calls.length, 1);
+  await h.render();
+  assert.match(h.nodes().map(text).join(' '), /Enquiry sent/);
+});
+
+test('Next enquiry retries the exact uncertain body and locks edited fields until confirmed', async () => {
+  const h = enquiryApp(); h.writes.push(Error('response lost')); await h.open();
+  await h.submit(); await h.render();
+  const before = h.calls[0];
+  const locked = h.nodes().filter(node => ['message', 'buying_pharmacy'].includes(node.props.name)).map(node => node.props.disabled);
+  await h.submit('Changed message must not replace an uncertain request', '99'); await h.render();
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.calls[1], before);
+  assert.deepEqual(locked, [true, true]);
+  assert.match(h.nodes().map(text).join(' '), /Enquiry sent/);
+});
+
+test('Next uncertain enquiry keeps its original request through later authority or visibility refusals', async () => {
+  for (const status of [403, 404]) {
+    const h = enquiryApp(); h.writes.push(Error('response lost'), Object.assign(Error('temporarily refused'), {status}));
+    await h.open(); await h.submit(); await h.render();
+    const original = h.calls[0];
+    await h.submit('Cannot replace unknown result', '99'); await h.render();
+    const locked = h.nodes().filter(node => ['message', 'buying_pharmacy'].includes(node.props.name)).map(node => node.props.disabled);
+    await h.submit('Still the same request', '18'); await h.render();
+    assert.equal(h.calls.length, 3);
+    assert.deepEqual(h.calls[1], original);
+    assert.deepEqual(h.calls[2], original);
+    assert.deepEqual(locked, [true, true]);
+    assert.match(h.nodes().map(text).join(' '), /Enquiry sent/);
+  }
+});
+
+test('Next enquiry preserves an outcome received while the same account is temporarily unavailable', async () => {
+  for (const outcome of ['confirmed', 'lost']) {
+    const h = enquiryApp(), pending = deferred();
+    h.writes.push(pending, Object.assign(Error('temporarily refused'), {status: 403}));
+    await h.open(); const flight = h.submit(); await h.scheduler.flush();
+    const original = h.calls[0];
+    h.env.session = {...h.env.session, status: 'unavailable'}; await h.render();
+    if (outcome === 'confirmed') pending.resolve({id: 'exchange', state: 'ENQUIRY'});
+    else pending.reject(Error('response lost'));
+    await flight; await h.render();
+    assert.doesNotMatch(h.nodes().map(text).join(' '), /Enquiry sent/);
+    h.env.session = {...h.env.session, status: 'authenticated'}; await h.render();
+    await h.submit('Cannot change a hidden outcome', '99'); await h.render();
+    const locked = h.nodes().filter(node => ['message', 'buying_pharmacy'].includes(node.props.name)).map(node => node.props.disabled);
+    await h.submit('Still cannot replace it', '18'); await h.render();
+    assert.equal(h.calls.length, 3);
+    assert.deepEqual(h.calls[1], original);
+    assert.deepEqual(h.calls[2], original);
+    assert.deepEqual(locked, [true, true]);
+    assert.match(h.nodes().map(text).join(' '), /Enquiry sent/);
+  }
+});
+
+test('Next enquiry definitive refusal permits a corrected body with a new request identity', async () => {
+  for (const status of [400, 401, 403, 404, 409]) {
+    const h = enquiryApp(); h.writes.push(Object.assign(Error('refused'), {status})); await h.open();
+    await h.submit(); await h.render();
+    await h.submit('Corrected message', '18'); await h.render();
+    assert.equal(h.calls.length, 2);
+    assert.notEqual(h.calls[1][1].client_request_id, h.calls[0][1].client_request_id);
+    assert.equal(h.calls[1][1].message, 'Corrected message');
+    assert.equal(h.calls[1][1].buying_pharmacy, 18);
+  }
+});
+
+test('Next enquiry late response and old handler cannot cross a session generation', async () => {
+  const h = enquiryApp(), pending = deferred(); h.writes.push(pending); await h.open();
+  const handler = h.form().props.onSubmit, flight = handler(h.event());
+  await h.scheduler.flush(); h.env.generation++;
+  pending.resolve({id: 'exchange', state: 'ENQUIRY'}); await flight;
+  await handler(h.event()); await h.render();
+  assert.equal(h.calls.length, 1);
+  assert.doesNotMatch(h.nodes().map(text).join(' '), /Enquiry sent/);
+});
+
+test('Next enquiry does not submit from a currently unavailable account', async () => {
+  const h = enquiryApp(); await h.open(); const handler = h.form().props.onSubmit;
+  h.env.session = {...h.env.session, status: 'unavailable'}; await h.render();
+  await handler(h.event()); await h.render();
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.nodes().some(node => node.type === 'form'), false);
+});
+
 function app() {
   const scheduler = createScheduler(), calls = [], writes = [], reads = [], env = {generation: 1}; let keys = 0;
   const row = {id: 'exchange', listing_title: 'Cabinet', listing_mode: 'SELL', quantity: 1, state: 'TERMS_PROPOSED', version: 4,

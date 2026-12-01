@@ -445,8 +445,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          snapshot_android_host() {
+            local android_snapshot_phase="$1"
+            # Read host state only: never restart/reconnect ADB or replay a journey.
+            {
+              date -u +'%Y-%m-%dT%H:%M:%SZ'
+              command -v adb || true
+              timeout --kill-after=1 5 adb version || true
+              ps -C adb -o pid,ppid,lstart,etime,rss,comm || true
+              if [ -s /tmp/android-emulator.pid ]; then
+                ps -p "$(cat /tmp/android-emulator.pid)" -o pid,ppid,lstart,etime,rss,comm || true
+              fi
+              free -m || true
+            } > "/tmp/android-host-${android_snapshot_phase}.txt" 2>&1 || true
+            # Preserve the existing daemon log without enabling protocol tracing.
+            local android_adb_log="${ANDROID_ADB_LOG_PATH:-${TMPDIR:-/tmp}/adb.$(id -u).log}"
+            if [ -f "$android_adb_log" ]; then
+              timeout --kill-after=1 5 cp -- "$android_adb_log" "/tmp/android-adb-server-${android_snapshot_phase}.log" || true
+            fi
+          }
           finish_android_journey() {
             status=$?
+            snapshot_android_host after || true
             if [ -n "${ANDROID_NATIVE_FLAGS_PID:-}" ]; then
               kill "$ANDROID_NATIVE_FLAGS_PID" 2>/dev/null || true
               wait "$ANDROID_NATIVE_FLAGS_PID" 2>/dev/null || true
@@ -539,6 +559,7 @@ jobs:
           # A final buffer dump can have evicted every application-start line.
           adb -s "$ANDROID_SERIAL" logcat -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2> /tmp/android-native-flags-stderr.txt &
           ANDROID_NATIVE_FLAGS_PID=$!
+          snapshot_android_host before || true
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
           python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
           # Preserve the C no-finance assertion before introducing engine fixtures.
@@ -598,6 +619,10 @@ jobs:
             /tmp/native-npm-install-*.log
             /tmp/android-emulator.log
             /tmp/android-emulator.pid
+            /tmp/android-host-before.txt
+            /tmp/android-host-after.txt
+            /tmp/android-adb-server-before.log
+            /tmp/android-adb-server-after.log
             /tmp/adb-devices.txt
             /tmp/android-logcat.txt
             /tmp/android-native-flags.txt
@@ -927,14 +952,9 @@ jobs:
           # This targets only the selected disposable simulator, before its first app launch.
           # A bare command uses the device PATH. /usr/bin/defaults instead launches
           # the macOS binary, whose Foundation library cannot load inside iOS.
-          if ! [[ "$SIM_UDID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
-            echo "A single simulator UUID is required for password preferences." >&2
-            exit 2
-          fi
-          xcrun simctl spawn "$SIM_UDID" defaults write com.apple.WebUI AutoFillPasswords '<integer>0</integer>'
-          IOS_ACCEPTANCE_AUTOFILL=$(xcrun simctl spawn "$SIM_UDID" defaults read com.apple.WebUI AutoFillPasswords)
-          printf 'simulator=%s\ncom.apple.WebUI.AutoFillPasswords=%s\n' "$SIM_UDID" "$IOS_ACCEPTANCE_AUTOFILL" | tee /tmp/ios-simulator-preferences.txt
-          test "$IOS_ACCEPTANCE_AUTOFILL" = "0"
+          # The helper has a shared 60-second deadline, including child cleanup.
+          # The existing two-minute step also covers observed runner dispatch overhead.
+          python frontend_mobile/scripts/configure_ios_simulator_preferences.py "$SIM_UDID" /tmp/ios-simulator-preferences.txt 2>&1 | tee /tmp/ios-simulator-preferences.log
 
       - name: Build native iOS system-share assertion runner
         shell: bash
@@ -1284,6 +1304,7 @@ jobs:
             /tmp/chemisttasker-ios.log
             /tmp/ios-entitlements.txt
             /tmp/ios-simulator-preferences.txt
+            /tmp/ios-simulator-preferences.log
             /tmp/native-ios-build.log
             /tmp/ios-ccache-restore.txt
             /tmp/ios-ccache-environment.txt
