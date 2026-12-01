@@ -473,6 +473,7 @@ export default function DashboardSideNav({
               aria-label="ChemistTasker home"
               sx={{
                 borderRadius: "10px",
+                bgcolor: isDark ? "#fff" : "transparent",
                 "&:hover": { opacity: 0.88 },
                 "&:focus-visible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: 3 },
               }}

@@ -8,7 +8,7 @@ import DashboardSideNav, { useActiveDashboardPageLabel } from "./DashboardSideNa
 import menuLogo from "../assets/clipsnap-edit-6-1-2026.png";
 import { dashboardTitleForRole } from "../utils/roleLabels";
 import { publicSiteHomeUrl } from "../components/PublicRouteBridge";
-import { accentForScope } from "./dashboardShell/shellModel";
+import { accentForScope, DNA } from "./dashboardShell/shellModel";
 import DashboardMegaMenu from "./dashboardShell/DashboardMegaMenu";
 import DashboardPharmacySelector from "./dashboardShell/DashboardPharmacySelector";
 import DashboardPersonaSwitcher from "./dashboardShell/DashboardPersonaSwitcher";
@@ -222,8 +222,13 @@ export default function DashboardTopShell({
           </Stack>
 
           <Box
+            data-ct-tokens
             sx={{
               gridArea: "title",
+              // This header stays pale in both themes; own its foregrounds
+              // instead of inheriting the surrounding dark page's light text.
+              "--ct-dashboard-accent": accent.text,
+              "--ct-text-primary": DNA.ink,
               minWidth: 0,
               display: { xs: "none", lg: "block" },
               textAlign: "left",
