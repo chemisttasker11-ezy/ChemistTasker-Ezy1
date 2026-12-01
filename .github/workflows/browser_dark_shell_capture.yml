@@ -39,6 +39,10 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or ($actual -join "`n") -cne ($expected -join "`n")) { throw 'Correction scope changed' }
           $baseRoot = Join-Path $env:RUNNER_TEMP 'dark-shell-before'
           $visualRoot = Join-Path $env:RUNNER_TEMP 'dark-shell-after'
+          # Preserve the Git blob bytes required by the immutable spec hash.
+          # Windows runner defaults otherwise convert LF source to CRLF.
+          git config --local core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git worktree add --detach $baseRoot $env:BASE_SOURCE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git worktree add --detach $visualRoot $env:VISUAL_SOURCE

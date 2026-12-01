@@ -19,7 +19,7 @@ const boundPaths = [
 if (git('diff', '--name-only', 'HEAD', '--', 'frontend_web/src', 'shared-core/src', ...boundPaths)) throw new Error('Tracked capture source is dirty.');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const original = readFileSync(path.join(root, 'frontend_web/e2e/frontend-appearance.spec.mjs'), 'utf8');
-if (digest(original) !== 'aeadc4fd9afcab0169282e40b74f4d5831479f1bd94e28d5b0b7a900121716a5') throw new Error('Appearance fixture changed; review the capture harness again.');
+if (digest(original) !== 'aeadc4fd9afcab0169282e40b74f4d5831479f1bd94e28d5b0b7a900121716a5') throw new Error(`Appearance fixture changed (${digest(original)}); review the capture harness again.`);
 const start = original.indexOf('    const snapshotName = ');
 if (start < 0 || start !== original.lastIndexOf('    const snapshotName = ')) throw new Error('Expected one screenshot boundary.');
 const capture = `    const snapshotName = \`\${name}-\${mode}-\${width}.png\`;
