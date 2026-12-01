@@ -7,7 +7,7 @@
   "local_reviewed_head": "49002814cbd7f712d233c137640f3d3984a74311",
   "published_reviewed_head": "feb494fc299d2a1df660079788dbadc264db53ad",
   "verified_reviewed_tree": "7e2784bc0faac129dfc01c97e0611723e18aeac7",
-  "publication_method": "Connected GitHub Git Data API; local CLI lacks write credentials. Each reconstructed commit's complete tree SHA equals its original local commit's tree. Original local commits remain in the original local branch. A separate original-history bundle is retained locally and is excluded from public publication.",
+  "publication_method": "Connected GitHub Git Data API; local CLI lacks write credentials. Each reconstructed commit's complete tree SHA equals its original local commit's tree. Original local commits remain in the original local branch. The verified original-history bundle is included following the owner\u2019s explicit public-publication approval.",
   "ref_update_policy": "No ref was changed during reconstruction. Final update must use force:false and expected_sha d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1. This manifest's enclosing documentation commit is additional and must be verified separately after publication.",
   "authorization_check": "Auto-review initially rejected one tree creation because it did not see explicit publication authority. Read-only checks established the user-provided continuation instruction sections 2.6, 7.8, and 9 authorize the named destination, the repository is public, and the connected account has push access. The identical operation then passed review. No alternate destination, payload substitution or permission bypass was used.",
   "commits": [
@@ -144,11 +144,14 @@
       "message": "Bind Phase 1 evidence to reviewed native continuation controls"
     }
   ],
-  "local_history_preserved": {
-    "branch": "grill/phase1-targeted-20261201",
-    "original_reviewed_tip": "49002814cbd7f712d233c137640f3d3984a74311",
-    "private_bundle_sha256": "17a888b67f0f28dd4d4c1860fdc24e6b7d1102991dc40dda0a39753fbfd3c07b",
-    "public_bundle_upload": false,
-    "reason": "Automatic review rejected public upload of the additional local-history archive as broader than authorization for reviewed implementation and tests. It was excluded rather than uploaded through another route."
+  "original_local_history": {
+    "file": "evidence/phase1-integrated-20261201/original-local-history.bundle",
+    "sha256": "17a888b67f0f28dd4d4c1860fdc24e6b7d1102991dc40dda0a39753fbfd3c07b",
+    "bytes": 250614,
+    "prerequisite": "d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1",
+    "retained_local_ref": "refs/heads/grill/phase1-targeted-20261201",
+    "verified": "git bundle verify passed",
+    "explicit_owner_authorization": "Owner requested an authorization prompt in chat and selected Include original history archive, explicitly authorizing public upload of the verified Git bundle containing the 22 original local commits and metadata to this repository/candidate while retaining draft PR #281.",
+    "prior_review_disposition": "Initial archive upload was rejected as beyond reviewed-files authorization. No archive was uploaded before the owner supplied explicit additional authorization."
   }
 }
