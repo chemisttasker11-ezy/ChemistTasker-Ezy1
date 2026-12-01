@@ -98,6 +98,7 @@ jobs:
           python -m unittest discover -s frontend_mobile/scripts -p test_native_engine_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_profile_qr_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_invoice_transition.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -546,6 +547,7 @@ jobs:
           python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
           maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+          maestro --device "$ANDROID_SERIAL" test frontend_mobile/.maestro/native-invoice-return-android.yaml
           python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location()"
           maestro --device "$ANDROID_SERIAL" test /tmp/native-location-attendance.yaml
           python backend/manage.py shell -c "from testing.native_location_fixture import verify_native_location; verify_native_location()"
@@ -587,6 +589,7 @@ jobs:
             /tmp/native-engine-http.jsonl
             /tmp/native-engine-reminder-markers.jsonl
             /tmp/native-location-baseline.json
+            frontend_mobile/.maestro/native-invoice-return-android.yaml
             /tmp/native-location-attendance.yaml
             /tmp/native-location-http.jsonl
             /tmp/native-profile-qr-baseline.json
@@ -650,7 +653,7 @@ jobs:
         run: |
           python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_ios_bootstrap_browser.py -v
-          python -m unittest discover -s frontend_mobile/scripts -p test_ios_share_transition.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_invoice_transition.py -v
 
       - name: Verify native acceptance selector and toolchain contracts
         shell: bash

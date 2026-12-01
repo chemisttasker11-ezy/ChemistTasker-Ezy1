@@ -47,7 +47,7 @@ final class NativeShareDismissal: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        recordState("after-system-share-dismissal")
+        recordState("after-system-share-and-invoice-dismissal")
         try super.tearDownWithError()
     }
 
@@ -79,6 +79,26 @@ final class NativeShareDismissal: XCTestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [dismissed], timeout: 30), .completed,
             "The PDF sheet must close and the existing invoice screen must be usable before the next journey."
+        )
+        recordState("after-system-share-before-invoice-dismissal")
+        // FinanceWorkspace keeps its selected invoice in a native Modal across
+        // route changes. Close it with the same observed user control before
+        // opening the next route, without changing product lifecycle behavior.
+        application.buttons["Back to invoices"].tap()
+        let returnedToInvoices = XCTNSPredicateExpectation(
+            predicate: NSPredicate { [self] _, _ in
+                application.state == .runningForeground
+                    && !application.buttons["Back to invoices"].exists
+                    && element(application, label: "Invoices & finances").isHittable
+                    && !dismissRegion.exists
+                    && !document(application).exists
+                    && (!isRunning(sharingService) || !document(sharingService).exists)
+            },
+            object: nil
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [returnedToInvoices], timeout: 30), .completed,
+            "The invoice detail must close and the invoice list must be usable before the next journey."
         )
     }
 }

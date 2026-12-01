@@ -40,24 +40,40 @@ class accidentally or depend on XCTest discovery order.
 The transition requires the real revision-2 sheet, actionable Copy / Save to
 Files, and the observed OS dismissal control. It taps that control and requires
 the PDF and dismiss region to disappear, with the original invoice screen
-foreground and its Back to invoices control usable. Failure remains a failed
+foreground and its Back to invoices control usable. The retained hierarchy
+identifies Back to invoices as a `Button` at `{{20.0, 82.0}, {362.0, 38.3}}`,
+visible in the final screenshot. The transition then taps that existing control
+and requires it to disappear while Invoices & finances becomes usable. This
+closes the selected-invoice native Modal that `FinanceWorkspace` retains across
+route changes; its product lifecycle is unchanged. Failure remains a failed
 gate. No app launch, process termination, share replacement, permission change,
 data reset, repeated attempt, or assertion relaxation is introduced. Before and
-after screenshots and native hierarchies are retained in a separate result
+intermediate and final screenshots and native hierarchies are retained in a
+separate result
 bundle, alongside the unchanged original PDF proof.
+
+Android has the same selected-invoice Modal beneath its chooser. Its separate
+`native-invoice-return-android.yaml` flow runs after the original share assertion
+and invoice saved-data verifier. It reobserves the actual chooser, presses Back
+once, requires the original invoice identity, taps Back to invoices and observes
+the list with the detail modal gone. The return flow and screenshots are retained
+in Android diagnostics. All original invoice commands remain unchanged.
 
 ## Local evidence and remaining runtime proof
 
-Two executable shell controls passed with zero skips. They execute the actual
+Four executable shell controls passed with zero skips. They execute the actual
 workflow phase bodies with inert process stand-ins and confirm exact test
-selection and proof → saved-data → dismissal → GPS → QR order. Negative controls
-at each of the first three gates confirm that the following journeys cannot run
-after failure. Workflow YAML parses and `git diff --check` passes. Every Maestro
-flow remains unchanged from the integrated `f477c620` source.
+selection and proof → saved-data → dismissal → GPS → QR order on both platforms.
+Negative controls at each of the first three gates confirm that the following
+journeys cannot run after failure. Workflow YAML parses and `git diff --check`
+passes. Every preexisting Maestro flow remains unchanged from the integrated
+`f477c620` source.
 
 An independent reviewer inspected the retained screenshot and hierarchy, the
-exact source and workflow ordering, and reran only these two focused shell
-controls (two passed, zero skips). No blocking finding remained.
+exact source and workflow ordering, and reran the initial two focused iOS shell
+controls (two passed, zero skips). That reviewer separately approved the later
+explicit invoice-modal return. The new Android flow also received independent
+source review. No blocking finding remained.
 
 This Linux environment cannot compile or execute Apple's XCTest. Fresh native
 CI must establish compilation and actual dismissal on the selected simulator;
