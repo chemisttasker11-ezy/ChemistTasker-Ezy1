@@ -19,6 +19,7 @@ from attendance.shift_evidence import _booked_bounds
 from attendance.models import AttendanceEvent, AttendanceSession, LocationClockReceipt
 from attendance.transitions import clock_in, clock_out, get_active_session_status
 from organizations.models import Pharmacy
+from organizations.timezone import get_booking_timezone
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 
 
@@ -83,7 +84,7 @@ def _assignment_row(assignment):
     return {'assignment_id': assignment.pk, 'shift_id': assignment.shift_id, 'slot_id': assignment.slot_id,
         'work_date': str(assignment.slot_date or assignment.slot.date),
         'pharmacy_id': assignment.shift.pharmacy_id, 'pharmacy_name': assignment.shift.pharmacy.name,
-        'starts_at': start.isoformat(), 'ends_at': end.isoformat()}
+        'starts_at': start.isoformat(), 'ends_at': end.isoformat(), 'timezone': start.tzinfo.key}
 
 
 def location_status(user, assignment_id=None):
@@ -124,12 +125,14 @@ def location_status(user, assignment_id=None):
             rows.append(row)
         except LocationAttendanceError:
             continue
-    sessions = AttendanceSession.objects.filter(user=user).select_related('pharmacy')
+    sessions = AttendanceSession.objects.filter(user=user).select_related('pharmacy', 'assignment')
     if assignment_id is not None:
         sessions = sessions.filter(assignment_id=assignment_id)
     history = [{'session_id': row.pk, 'assignment_id': row.assignment_id,
         'pharmacy_id': row.pharmacy_id, 'pharmacy_name': row.pharmacy.name,
         'started_at': row.started_at, 'ended_at': row.ended_at,
+        'timezone': get_booking_timezone(row.pharmacy,
+            row.assignment.engagement_terms_snapshot if row.assignment else None).key,
         'timeline': get_effective_session_timeline(row)} for row in sessions.order_by('-started_at', '-pk')[:20]]
     return {'enabled': policy is not None, 'code': code, 'detail': detail, 'policy': policy,
         'assignments': rows, 'active_session': active, 'history': history}

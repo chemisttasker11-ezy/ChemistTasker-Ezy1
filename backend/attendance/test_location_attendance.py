@@ -100,6 +100,8 @@ class LocationAttendanceTests(LocationFixture, TestCase):
         self.assertNotEqual(event.occurred_at.isoformat(), payload['observed_at'])
         status = self.status().data
         self.assertEqual(status['active_session']['assignment_id'], self.assignment.pk)
+        self.assertEqual(status['assignments'][0]['timezone'], 'Australia/Brisbane')
+        self.assertEqual(status['history'][0]['timezone'], 'Australia/Brisbane')
         self.assertEqual(status['history'][0]['timeline'][0]['source'], 'MOBILE_GPS')
 
     def test_breaks_clockout_notes_and_manager_corrections_share_existing_ledger(self):
@@ -281,6 +283,20 @@ class LocationAttendanceTests(LocationFixture, TestCase):
             'observed_at': self.now.isoformat(), 'confirm_opposite': True})
         self.assertEqual(response.data['code'], 'LOCATION_CHALLENGE_INVALID')
         self.assertEqual(AttendanceSession.objects.count(), 1)
+
+    def test_booking_snapshot_timezone_is_preserved_for_border_work_and_history(self):
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(engagement_terms_snapshot={
+            'booking_site': {'timezone': 'Australia/Sydney', 'state': 'NSW'},
+        })
+        self.start = datetime.combine(self.day, self.slot.start_time, ZoneInfo('Australia/Sydney'))
+        self.now = self.start + timedelta(minutes=30)
+        self.clock_in()
+        self.pharmacy.state = 'WA'
+        self.pharmacy.save(update_fields=['state'])
+        result = self.status().data
+        self.assertEqual(result['assignments'][0]['timezone'], 'Australia/Sydney')
+        self.assertEqual(result['assignments'][0]['starts_at'], self.start.isoformat())
+        self.assertEqual(result['history'][0]['timezone'], 'Australia/Sydney')
 
     def test_location_receipt_erasure_preserves_canonical_attendance(self):
         from attendance.account_cleanup import delete_private_shift_evidence

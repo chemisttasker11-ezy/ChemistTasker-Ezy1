@@ -319,12 +319,14 @@ export interface LocationAttendanceAssignment {
   pharmacy_name: string;
   starts_at: string;
   ends_at: string;
+  timezone: string;
   available: boolean;
   code: string | null;
   detail: string;
 }
 
 export interface LocationAttendanceHistory {
+  timezone: string;
   session_id: number;
   assignment_id: number | null;
   pharmacy_id: number;
