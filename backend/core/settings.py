@@ -851,3 +851,13 @@ if not USE_REDIS_CHANNEL_LAYER:
 # production deployments still require an explicit opt-in.
 PUBLIC_COMMUNITY_ENABLED = env.bool("PUBLIC_COMMUNITY_ENABLED", default=DEBUG)
 
+
+# Optional foreground locum attendance. Owner-approved numeric limits must be
+# explicitly configured before enabling; no distance/privacy policy is implied.
+ATTENDANCE_LOCATION_POLICY = {
+    "enabled": env.bool("ATTENDANCE_LOCATION_ENABLED", default=False),
+    "radius_m": env.float("ATTENDANCE_LOCATION_RADIUS_M", default=None),
+    "max_accuracy_m": env.float("ATTENDANCE_LOCATION_MAX_ACCURACY_M", default=None),
+    "max_age_seconds": env.float("ATTENDANCE_LOCATION_MAX_AGE_SECONDS", default=None),
+    "challenge_max_age_seconds": env.float("ATTENDANCE_LOCATION_CHALLENGE_MAX_AGE_SECONDS", default=None),
+}

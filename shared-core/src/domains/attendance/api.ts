@@ -1,5 +1,10 @@
 import type {
     AttendanceWorkerStatus,
+    LocationAttendanceStatus,
+    LocationAttendanceChallengePayload,
+    LocationAttendanceChallenge,
+    LocationAttendanceClockPayload,
+    LocationAttendanceClockResult,
     AttendanceClockResult,
     AttendanceClockOptions,
     AttendanceBreakResult,
@@ -27,6 +32,13 @@ export function listWorkerShiftEvidence() {
     return operationalRequest<WorkerShiftEvidence[]>('/attendance/worker/shift-evidence/');
 }
 export const attendance = {
+    getLocationStatus: (assignmentId?: number) => operationalRequest<LocationAttendanceStatus>(
+        API_ENDPOINTS.attendance.workerLocationStatus,
+        { query: assignmentId === undefined ? {} : { assignment_id: assignmentId } }),
+    createLocationChallenge: (payload: LocationAttendanceChallengePayload) => operationalRequest<LocationAttendanceChallenge>(
+        API_ENDPOINTS.attendance.workerLocationChallenge, { method: 'POST', body: payload }),
+    clockByLocation: (payload: LocationAttendanceClockPayload) => operationalRequest<LocationAttendanceClockResult>(
+        API_ENDPOINTS.attendance.workerLocationClock, { method: 'POST', body: payload }),
     getNoticeCode: (kind: 'pairing' | 'pin', authorizationId?: string) => operationalRequest<{
         code: string; client_kind?: 'NATIVE_OFFLINE' | 'WEB_ONLINE'; pharmacy_id: number; device_name?: string; expires_at?: string;
     }>(API_ENDPOINTS.attendance.kioskNoticeCode, { query: { kind, ...(authorizationId ? { authorization_id: authorizationId } : {}) } }),

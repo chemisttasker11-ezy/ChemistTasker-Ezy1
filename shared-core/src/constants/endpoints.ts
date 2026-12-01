@@ -216,6 +216,9 @@ export const API_ENDPOINTS = {
     attendance: {
         kioskNoticeCode: '/attendance/kiosk/notice-code/',
         workerStatus: '/attendance/worker/status/',
+        workerLocationStatus: '/attendance/worker/location-status/',
+        workerLocationChallenge: '/attendance/worker/location-challenge/',
+        workerLocationClock: '/attendance/worker/location-clock/',
         workerClockIn: '/attendance/worker/clock-in/',
         workerBreakStart: '/attendance/worker/break-start/',
         workerBreakEnd: '/attendance/worker/break-end/',

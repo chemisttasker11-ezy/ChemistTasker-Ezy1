@@ -366,6 +366,7 @@ class AttendanceEvent(models.Model):
     class Source(models.TextChoices):
         QR_KIOSK = "QR_KIOSK", "QR Kiosk"
         MOBILE_QR = "MOBILE_QR", "Mobile QR"
+        MOBILE_GPS = "MOBILE_GPS", "Mobile location"
         KIOSK_PIN = "KIOSK_PIN", "Kiosk PIN"
         IN_APP = "IN_APP", "In-App"
         MANAGER = "MANAGER", "Manager"
@@ -652,3 +653,34 @@ class AttendanceCorrection(models.Model):
             f"Correction on event {self.original_event_id} "
             f"by {self.corrected_by} at {self.corrected_at}"
         )
+
+
+class LocationClockReceiptQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Location attendance receipts cannot be changed.")
+
+
+class LocationClockReceipt(models.Model):
+    """Idempotency and minimal verification evidence for a canonical attendance event.
+
+    Coordinates and signed challenges are never retained. This supplementary
+    evidence follows the existing private phone-evidence account-erasure hook;
+    the canonical attendance event remains in the attendance audit ledger.
+    """
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    challenge_id = models.CharField(max_length=36, unique=True)
+    fingerprint = models.CharField(max_length=64)
+    event = models.OneToOneField(AttendanceEvent, on_delete=models.PROTECT, related_name="location_receipt")
+    verification = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = LocationClockReceiptQuerySet.as_manager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "request_id"], name="attendance_location_request_unique")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Location attendance receipts cannot be changed.")
+        return super().save(*args, **kwargs)
