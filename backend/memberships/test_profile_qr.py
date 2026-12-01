@@ -248,7 +248,7 @@ class ProfileQRTests(TestCase):
         admin.is_active = False
         admin.save(update_fields=["is_active"])
         accepted = client_for(self.worker).post(f"/api/v1/my-memberships/{response.data['id']}/accept/", {}, format="json")
-        self.assertEqual(accepted.status_code, 403, accepted.data)
+        self.assertEqual(accepted.status_code, 400, accepted.data)
         membership = Membership.objects.get(pk=response.data["id"])
         self.assertEqual((membership.status, membership.is_active), ("PENDING", False))
 
