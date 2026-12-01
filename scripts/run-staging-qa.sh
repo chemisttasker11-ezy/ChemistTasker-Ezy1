@@ -282,7 +282,7 @@ backend_run python manage.py test users.test_current_user_newcomer_contract shif
 backend_run python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings
 backend_run python manage.py test public_hub.tests --settings=public_hub.test_settings
 backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_referee_acceptance_fixture testing.test_native_engine_fixture --settings=core.contract_test_settings
-backend_run python manage.py test shifts.test_locum_commercial_rates shifts.test_recruitment_terms shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings
+backend_run python manage.py test shifts.test_locum_commercial_rates shifts.test_recruitment_terms shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes shifts.test_booking_reminders shifts.test_booking_reminder_dispatch --settings=core.contract_test_settings
 backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
 # workforce.tests discovers leave administration, standalone authority, accrual
 # jobs and receipt identity; real PostgreSQL companions remain mandatory below.
@@ -432,6 +432,8 @@ docker run --rm \
     workforce.tests.test_member_removal \
     shifts.test_clashing_intents \
     shifts.test_unfilled_reminders \
+    shifts.test_booking_reminders \
+    shifts.test_booking_reminder_dispatch \
     shifts.test_next_24_hours \
     shifts.test_applicant_ordering \
     talent.test_availability_review \

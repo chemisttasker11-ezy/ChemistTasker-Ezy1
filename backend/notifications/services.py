@@ -160,7 +160,7 @@ def _deliver_notification(notification: Notification) -> None:
     notification = _current_notification_for_delivery(notification)
     if notification is None:
         return
-    if not notification_is_authorized(notification):
+    if not notification_is_authorized(notification, dispatch=True):
         return
     payload = {"notification": _serialize_notification(notification)}
     try:
@@ -173,7 +173,7 @@ def _deliver_notification(notification: Notification) -> None:
         _broadcast(notification.user_id, "notification.counter", {"unread": unread})
     except Exception:
         logger.exception("Notification %s counter delivery failed", notification.pk)
-    if push_allowed_for_notification(notification) and notification_is_authorized(notification):
+    if push_allowed_for_notification(notification) and notification_is_authorized(notification, dispatch=True):
         tokens = list(
             DeviceToken.objects.filter(user_id=notification.user_id, active=True).values_list("token", flat=True)
         )
@@ -220,7 +220,7 @@ ALERT_OPTIONAL_CATEGORIES = ('offers', 'roster', 'reminders', 'hub_tags')
 ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security', 'marketplace')
 
 
-def notification_is_authorized(notification):
+def notification_is_authorized(notification, *, dispatch=False):
     if not get_user_model().objects.filter(pk=notification.user_id, is_active=True, deleted_at__isnull=True).exists():
         return False
     event = AlertEvent.objects.filter(notification_id=notification.pk).first()
@@ -231,7 +231,7 @@ def notification_is_authorized(notification):
             or event.action_url != notification.action_url):
         return False
     try:
-        return authorize_alert_delivery(event)
+        return authorize_alert_delivery(event, dispatch=dispatch)
     except Exception:
         logger.exception('Notification %s current recipient check unavailable', notification.pk)
         return False

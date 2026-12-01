@@ -212,7 +212,7 @@ def _deliver_current_alert_email(event):
         AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
         return
     try:
-        authorized = authorize_alert_delivery(event)
+        authorized = authorize_alert_delivery(event, dispatch=True)
     except Exception:
         # No provider call has started. A transient access-check failure is safe
         # to retry through the existing pending-event recovery task.

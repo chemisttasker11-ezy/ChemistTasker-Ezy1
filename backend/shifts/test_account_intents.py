@@ -44,13 +44,14 @@ class AccountIntentFixture(LifecycleTestBindings, AgreementFixture):
             # The assembled parent owns composition; exercise its exact domain
             # provider contracts here with real M14 receipts and delivery checks.
             patch.dict(content_port._providers, {KIND: account_intent_alert_content}),
-            patch.dict(delivery_port._policies, {KIND: authorize_account_intent_alert}),
+            patch.dict(delivery_port._policies, {}),
             patch('notifications.alerts.queue_alert_email'),
             patch('notifications.alerts.deliver_created_notification'),
         ]
         for item in patches:
             item.start()
             self.addCleanup(item.stop)
+        delivery_port.configure_alert_delivery_policy(KIND, authorize_account_intent_alert)
 
     def pending(self, user=None):
         user = user or self.worker

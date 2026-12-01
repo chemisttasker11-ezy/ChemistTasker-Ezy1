@@ -45,7 +45,7 @@ from shifts import opportunity_delivery
 from shifts import offer_withdrawals
 from shifts import offer_requirements
 from shifts import booking_notes, booking_note_alerts
-from shifts import unfilled_reminders
+from shifts import reminders, unfilled_reminders
 from shifts import clashing_intents, post_lifecycle_alerts
 from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
@@ -169,6 +169,10 @@ def configure_foundation_services():
     configure_alert_delivery_policy('offer_withdrawn', _live(offer_withdrawals, 'authorize_withdrawal_alert'))
     configure_alert_content(unfilled_reminders.KIND, _live(unfilled_reminders, 'unfilled_alert_content'))
     configure_alert_delivery_policy(unfilled_reminders.KIND, _live(unfilled_reminders, 'authorize_unfilled_alert'))
+    booking_reminder_policy = _live(reminders, 'authorize_booking_reminder')
+    for kind in reminders.KINDS:
+        configure_alert_delivery_policy(kind, booking_reminder_policy,
+            dispatch_policy=partial(booking_reminder_policy, dispatch=True))
     configure_alert_content(clashing_intents.KIND, _live(clashing_intents, 'closure_alert_content'))
     configure_alert_delivery_policy(clashing_intents.KIND, _live(clashing_intents, 'authorize_closure_alert'))
     configure_private_block_policy(PrivateBlockPolicy(
