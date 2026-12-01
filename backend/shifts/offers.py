@@ -192,6 +192,9 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         if status_param:
             qs = qs.filter(status=status_param)
 
+        if self.action == 'propose_reduced_dates':
+            return qs.filter(shift__pharmacy__in=managed_pharmacies_for(user))
+
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
             allowed = filter_shift_opportunities(Shift.objects.all(), user, preserve_existing=True)
             return qs.filter(user=user).filter(Q(shift__in=allowed) | ~Q(status=ShiftOffer.Status.PENDING))

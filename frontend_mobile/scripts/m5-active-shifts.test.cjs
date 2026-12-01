@@ -887,13 +887,19 @@ test('M6 a changed server fee opens another review without automatically chargin
   assert.equal(h.calls.checkout[1][1].quotedAmountCents, 3000);
 });
 
-test('M1 pending reduced-date consent prevents accidental confirmation of the original bundle', () => {
+test('M1 pending reduced-date consent still permits explicit confirmation of all accepted dates', () => {
   const option = { ...bookingOption(81, 34, '2026-11-20', 'trial'),
     occurrences: [bookingOption(81, 34, '2026-11-20').occurrences[0], bookingOption(81, 35, '2026-11-21').occurrences[0]],
     reducedDateProposal: { version: 'proposal', occurrenceIds: ['34:2026-11-20'], expiresAt: '2026-12-01T10:00:00Z' } };
-  const h = mountedActive({ shifts: [linkedShift({ paymentOptions: [option] })] });
+  const h = mountedActive({ shifts: [linkedShift({ paymentOptions: [option] })], checkout: () => ({ free: true }) });
   h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
   const tree = h.render();
-  assert.equal(touchableWith(tree, /Confirm accepted dates/)[0].props.disabled, true);
+  const action = touchableWith(tree, /Book original dates/)[0];
+  assert.equal(action.props.disabled, false);
+  action.props.onPress();
   assert.equal(h.calls.checkout.length, 0);
+  const dialog = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Confirm booking');
+  dialog.props.onConfirm();
+  assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81],
+    occurrenceIds: { 81: ['34:2026-11-20', '35:2026-11-21'] }, confirmationMethod: 'trial', mixed: false, platform: 'mobile' }]);
 });

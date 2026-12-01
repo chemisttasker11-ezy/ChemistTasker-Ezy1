@@ -307,7 +307,7 @@ export default function ActiveShiftCard({
         const effectivePaymentOfferIds = selectedPaymentOfferIds;
         const paymentUnitCount = effectivePaymentOfferIds.length;
         const bookingSelection = postedBookingSelection(shift, effectivePaymentOfferIds);
-        const waitingForRevisedDates = effectivePaymentOfferIds.some((id) => Boolean(bookingOptions.get(id)?.reducedDateProposal));
+        const includesPendingReduction = effectivePaymentOfferIds.some((id) => Boolean(bookingOptions.get(id)?.reducedDateProposal));
         const showPaymentRequired = paymentRequiredOffers.length > 0;
         const candidatesCount = countUniquePeople([
             ...dedupeMembers(allMembers),
@@ -652,28 +652,31 @@ export default function ActiveShiftCard({
                                         );
                                     })}
                                     <BookingAgreements shiftId={shift.id} />
-                                    {waitingForRevisedDates && <Typography role="status" variant="body2">Wait for the worker to respond to the revised dates, or select an independent accepted offer.</Typography>}
+                                    {includesPendingReduction && <Typography role="status" variant="body2">These actions book all accepted dates shown for the selected offers. The worker must agree to the proposed dates before you can book fewer dates.</Typography>}
                                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="flex-end" sx={{ pt: 0.5 }}>
                                         <Button
                                             variant="contained"
-                                            disabled={waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed}
+                                            disabled={paymentUnitCount === 0 || bookingSelection.mixed}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 void handlePayWithStripe(shift, effectivePaymentOfferIds);
                                             }}
                                         >
-                                            {bookingSelection.confirmationMethod ? 'Confirm accepted dates' : 'Pay by card'}
+                                            {bookingSelection.confirmationMethod
+                                                ? (includesPendingReduction ? 'Book original dates' : 'Confirm accepted dates')
+                                                : (includesPendingReduction ? 'Book original dates by card' : 'Pay by card')}
                                         </Button>
                                         {!bookingSelection.confirmationMethod && (
                                         <Button
                                             variant="outlined"
-                                            disabled={waitingForRevisedDates || paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
+                                            disabled={paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 void handlePayWithPills(shift, effectivePaymentOfferIds);
                                             }}
                                         >
-                                            {pillPayingShiftId === shift.id ? 'Paying…' : isSingleUserShift ? 'Pay with Pills' : 'Pay selected with Pills'}
+                                            {pillPayingShiftId === shift.id ? 'Paying…' : includesPendingReduction
+                                                ? 'Book original dates with Pills' : isSingleUserShift ? 'Pay with Pills' : 'Pay selected with Pills'}
                                         </Button>
                                         )}
                                     </Stack>
