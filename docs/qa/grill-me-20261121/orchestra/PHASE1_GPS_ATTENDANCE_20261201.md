@@ -37,7 +37,7 @@ The independent calendar/parity reviewer inspected serializers, scope, lock orde
 
 The owner answers authorize optional location attendance but contain no approved numeric radius, GPS accuracy or freshness limits. **The feature therefore remains disabled by default.** All four numeric limits must be explicitly configured together with activation:
 
-| Environment variable | Required meaning | Proposal for owner/device review only |
+| Environment variable | Required meaning | Synthetic test values (not recommendations) |
 | --- | --- | --- |
 | `ATTENDANCE_LOCATION_ENABLED` | Explicit activation | Keep `false` until approved configuration and device checks |
 | `ATTENDANCE_LOCATION_RADIUS_M` | Pharmacy verification radius | 100 metres |
@@ -45,7 +45,7 @@ The owner answers authorize optional location attendance but contain no approved
 | `ATTENDANCE_LOCATION_MAX_AGE_SECONDS` | Oldest usable foreground fix | 60 seconds |
 | `ATTENDANCE_LOCATION_CHALLENGE_MAX_AGE_SECONDS` | Signed action-check lifetime | 120 seconds |
 
-These values are synthetic test inputs and a discussion proposal, not production defaults or owner-approved policy. The distance check requires the distance plus reported accuracy to fit inside the configured radius; poor accuracy cannot expand the permitted area. Existing kiosk or manager review remains available if location cannot be verified. Clock-in uses the established attendance time window; clock-out of an established session remains possible after the scheduled window.
+These values are synthetic test inputs only, not recommendations, production defaults or owner-approved policy. The distance check requires the distance plus reported accuracy to fit inside the configured radius; poor accuracy cannot expand the permitted area. Existing kiosk or manager review remains available if location cannot be verified. Clock-in uses the established attendance time window; clock-out of an established session remains possible after the scheduled window.
 
 Foreground GPS remains device-supplied evidence. The server rejects known simulated fixes, stale captures, malformed coordinates and challenge reuse, but a compromised client or concealed location spoofing can fabricate sensor facts. This implementation does not claim tamper-proof presence, continuous tracking or an authorization credential derived from GPS. No background watch, GPS history trail or raw-coordinate persistence is introduced.
 
