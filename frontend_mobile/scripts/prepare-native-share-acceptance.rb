@@ -8,8 +8,10 @@ destination = File.expand_path(ARGV.fetch(0))
 FileUtils.mkdir_p(destination)
 project = Xcodeproj::Project.new(File.join(destination, 'NativeShareAcceptance.xcodeproj'))
 target = project.new_target(:ui_test_bundle, 'NativeShareAcceptance', :ios, '15.1')
-source = project.main_group.new_file(File.expand_path('native-share-acceptance.swift', __dir__))
-target.source_build_phase.add_file_reference(source)
+%w[native-share-acceptance.swift native-share-dismissal.swift].each do |filename|
+  source = project.main_group.new_file(File.expand_path(filename, __dir__))
+  target.source_build_phase.add_file_reference(source)
+end
 target.build_configurations.each do |configuration|
   configuration.build_settings.merge!(
     'PRODUCT_BUNDLE_IDENTIFIER' => 'com.chemisttasker.native-share-acceptance',

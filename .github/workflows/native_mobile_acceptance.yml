@@ -650,6 +650,7 @@ jobs:
         run: |
           python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_ios_bootstrap_browser.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_ios_share_transition.py -v
 
       - name: Verify native acceptance selector and toolchain contracts
         shell: bash
@@ -1184,8 +1185,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild test-without-building -project /tmp/native-share-acceptance/NativeShareAcceptance.xcodeproj -scheme NativeShareAcceptance -configuration Debug -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-share-derived -resultBundlePath /tmp/native-share-acceptance.xcresult -parallel-testing-enabled NO -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/native-share-test.log
+          xcodebuild test-without-building -project /tmp/native-share-acceptance/NativeShareAcceptance.xcodeproj -scheme NativeShareAcceptance -configuration Debug -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-share-derived -resultBundlePath /tmp/native-share-acceptance.xcresult -only-testing:NativeShareAcceptance/NativeShareAcceptance/testRevisionTwoPDFIsPresentedInSystemShareSheet -parallel-testing-enabled NO -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/native-share-test.log
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+
+      - name: Dismiss verified iOS PDF sheet before the next journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild test-without-building -project /tmp/native-share-acceptance/NativeShareAcceptance.xcodeproj -scheme NativeShareAcceptance -configuration Debug -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-share-derived -resultBundlePath /tmp/native-share-dismissal.xcresult -only-testing:NativeShareAcceptance/NativeShareDismissal/testDismissesPreviouslyVerifiedRevisionTwoShareSheet -parallel-testing-enabled NO -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/native-share-dismissal.log
 
       - name: Verify optional location and profile networking in the installed app
         shell: bash
@@ -1248,6 +1255,8 @@ jobs:
             /tmp/native-share-acceptance.xcresult
             /tmp/native-share-build.log
             /tmp/native-share-test.log
+            /tmp/native-share-dismissal.xcresult
+            /tmp/native-share-dismissal.log
             ~/.maestro/tests
           if-no-files-found: ignore
 
