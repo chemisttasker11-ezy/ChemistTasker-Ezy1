@@ -107,6 +107,7 @@
         }
       ],
       "./plugins/withAndroidManifestFixes",
+      "./plugins/withAndroidIncomingIntent",
       [
         "expo-splash-screen",
         {

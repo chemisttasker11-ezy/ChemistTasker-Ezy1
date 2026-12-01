@@ -281,6 +281,10 @@ jobs:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
           log-accepted-android-sdk-licenses: "false"
 
+      - name: Verify incoming links survive Android startup
+        working-directory: frontend_mobile
+        run: node --test scripts/android-incoming-intent-plugin.test.cjs
+
       - name: Prebuild and compile Android acceptance build with embedded JavaScript
         shell: bash
         run: |
