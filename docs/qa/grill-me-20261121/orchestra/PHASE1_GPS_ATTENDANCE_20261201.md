@@ -70,3 +70,31 @@ Two initial PostgreSQL attempts failed before test execution because a service i
 The runtime source ledger needs regeneration on the final joined source because source references/line positions changed; its allowed-cycle baseline must remain unchanged. Root owns central CI registration and final candidate verification.
 
 Actual Android/iPhone permission prompts, approximate-location behavior, location acquisition at a pharmacy, app/background/route focus transitions, network-loss recovery and screenshots remain installed-device obligations. The reviewer specifically identified route blur while a navigation stack screen remains mounted; root added a focus-epoch guard and reported 18 passing component checks including blur and timezone display. Component tests do not replace those device observations. Production activation, the six deferred commercial/leave decisions and complete Phase 3 acceptance remain separate.
+
+## Additive installed-app fixture and observable outcomes
+
+`testing.native_location_fixture` and `.maestro/native-location-attendance.yaml` prepare a separate native journey after the existing invoice/PDF verification, preserving the original mandatory flows. On iOS, the original share step stays immediately after the invoice journey; this new journey follows the PDF verifier. QR acceptance follows location acceptance and uses the same original synthetic worker account.
+
+The fixture calls the existing native engine guard and network fence. It additionally requires `NATIVE_LOCATION_ACCEPTANCE is True` and the exact explicitly synthetic location policy. The guard rejects a production environment, a different settings module, non-local/non-test databases, uncaptured mail, disabled native flags and changed location thresholds. It seeds a separate synthetic pharmacy and a confirmed source-offer assignment relative to the current Brisbane time, including an overnight occurrence when necessary. Seeded completed history uses `MANAGER` provenance and contains an explicit synthetic-history note; it is not a GPS success or device event.
+
+The installed app reads the actual scoped booking/history endpoint, displays those records and requests its normal foreground fix. The Maestro device-coordinate command is synthetic input to the operating system. It does not replace the Expo location module, turn off its simulated-location guard, inject attendance state or submit an API request outside the app. The mandatory final observation accepts exactly one of two outcomes:
+
+- **Mocked location refusal: negative native evidence.** The app displays its simulated-location refusal and keeps the clock-in control available. The server must show only authenticated status reads and no challenge, clock request, new session, event or receipt. This outcome cannot be reported as successful GPS clocking.
+- **Simulator canonical clock pair.** If the device does not flag the synthetic fix as mocked, the app must obtain the challenge, record actual canonical clock-in and clock-out events, explicitly confirm the recent opposite action if required, and reread the new history. Exactly one completed session and two `MOBILE_GPS` events/receipts must result. This is simulator execution, not physical pharmacy-location proof.
+
+Both outcomes require actual installed-app screenshots; a timeout, inaccurate fix, stale fix, permission failure or out-of-area refusal cannot silently pass the flow. The verifier checks the materialized flow hash, response-only HTTP metadata, unchanged existing attendance, and exact finance/membership/booking fingerprints. It never logs raw coordinates, timestamps from the device, signed challenges, tokens or request bodies. Run the mandatory Maestro flow together with the verifier; calling the verifier or API contract tests alone is not installed-device evidence.
+
+Executed fixture checks: **7 PostgreSQL contract tests passed, zero skips, 2.189 seconds**; **2 structural native-flow controls passed, 0.001 seconds**. The latter reject missing final outcomes/screenshots and optional/script bypasses. YAML parsed successfully into 19 top-level commands. These are preparation and server controls; no installed screenshot is claimed by this lane at this checkpoint.
+
+Command support was verified separately from YAML parsing. The official [setPermissions reference](https://docs.maestro.dev/reference/commands-available/setpermissions) supports the nested permission map on Android and iOS. The pinned [CLI 2.13.0 declaration](https://github.com/mobile-dev-inc/Maestro/blob/cli-2.13.0/maestro-orchestra/src/main/java/maestro/orchestra/yaml/YamlSetPermissions.kt) and [command conversion](https://github.com/mobile-dev-inc/Maestro/blob/cli-2.13.0/maestro-orchestra/src/main/java/maestro/orchestra/yaml/YamlFluentCommand.kt) were read from GitHub; the declaration has the same blob `19590ec96e6c7af58eb6db483b2633e604176e74` at Android's CLI 2.11.0 pin. The official [setLocation reference](https://docs.maestro.dev/reference/commands-available/setlocation) describes its mocked OS location and Android API 31 minimum.
+
+Root owns both generated `native_smoke_settings` sections and workflow wiring:
+
+```python
+from testing.native_location_fixture import SYNTHETIC_LOCATION_POLICY
+NATIVE_LOCATION_ACCEPTANCE = True
+ATTENDANCE_LOCATION_POLICY = dict(SYNTHETIC_LOCATION_POLICY)
+MIDDLEWARE = [*MIDDLEWARE, 'testing.native_location_fixture.NativeLocationAcceptanceMiddleware']
+```
+
+Run `seed_native_location()`, the materialized `/tmp/native-location-attendance.yaml` on the existing installed app, then `verify_native_location()`. Retain `/tmp/native-location-baseline.json`, `/tmp/native-location-http.jsonl`, the materialized flow and Maestro's `native-location-*` screenshots. Register `testing.test_native_location_fixture` and `python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v` in the appropriate existing contract/native gates. All these settings exist only in the generated disposable backend; production activation remains disabled.
