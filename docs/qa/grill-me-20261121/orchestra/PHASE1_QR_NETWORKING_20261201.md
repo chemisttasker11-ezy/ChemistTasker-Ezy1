@@ -88,7 +88,7 @@ The original disabled/deleted inviter checks, lifecycle pause fence, invitation 
 
 The parent checkout's new `features/profileQr/pending.ts` saves the exact pending request, including its cryptographic request UUID and only the submitted application fields, in Expo SecureStore with device-only keychain accessibility. The record is partitioned by API environment, account ID, and the native JWT `sid`. The session ID survives refresh rotation but changes with a fresh login. Auth credentials and scanned profile display data are not copied into the record; application phone/date-of-birth values are never stored in plaintext AsyncStorage.
 
-The connection component verifies durable persistence before sending. Leaving the screen, losing connectivity, or receiving a timeout/server error retains the same request. Remount/restart can render a generic recovery view and explicitly retry that request without fetching or displaying the previous person's private profile. A definitive response clears only the matching request after verifying cleanup. Logout/login generation invalidation synchronously fences pending work and serializes secure deletion; a new account or session cannot recover or replay the old request even if deletion fails.
+The connection component verifies durable persistence before sending. Leaving the screen, losing connectivity, or receiving a timeout/server error retains the same request. Remount/restart can render a generic recovery view and explicitly retry that request without fetching or displaying the previous person's private profile. A definitive response clears only the matching request after verifying its result kind, result identity, pharmacy, status, and cleanup. Malformed or mismatched success responses retain the saved request. Logout/login generation invalidation synchronously fences pending work and serializes secure deletion; a new account or session cannot recover or replay the old request even if deletion fails.
 
 The component checks both current session and interaction eligibility before sending, including after a storage wait. It may safely accept an already-sent result while blurred, but does not initiate a new mutation from a stale handler. Parent route focus and AppState guards control scanner visibility and permission completion. These tests exercise production TypeScript/components with mocked native capabilities; they do not claim physical camera decoding or device keychain execution.
 
@@ -103,9 +103,15 @@ Additional completed lane checks:
 - `makemigrations --check --dry-run`: no model changes missing from migrations.
 - Strict module-import graph, all-cycle check, and approved-edge baseline: pass; no new domain cycle or ownership exception.
 - Independent post-lock approval regressions: 38 passing PostgreSQL tests, with fail-before controls demonstrating the stale readiness/default defect.
-- Durable native store, full connection-component recovery, existing auth startup, and auth-client cohorts: 54 passing tests, zero skips.
+- Durable native store, full connection-component recovery, existing auth startup, and auth-client cohorts: 55 passing tests, zero skips.
 - Native TypeScript compilation after durable recovery changes: pass.
 
 The parent integration lane regenerates the runtime import ledger once all lanes are combined, adds the explicit PostgreSQL CI labels, and supplies final source-bound consolidated evidence. No architecture baseline is weakened. The required PostgreSQL labels are `memberships.test_profile_qr`, `memberships.test_profile_qr_postgres`, and `memberships.test_profile_qr_approval_freshness_postgres`.
 
 Android/iPhone runtime screenshots and any hardware limitations belong to the parent native acceptance evidence. This backend lane does not claim camera hardware, physical device, deployment, merge, or production acceptance.
+
+## Original CI regression repaired
+
+The original base's Shared Core CI run `46565567657`, backend job `142363492503`, failed one of 1,732 tests in the “Promoted domain app and architecture contracts” step (166 PostgreSQL-only skips in that SQLite cohort). `FoundationDependencyTests.test_only_exact_compatibility_facades_import_feature_owners` correctly identified three forbidden imports of `shifts.models` from `core/recovery_engine_fixture.py`. This was a disposable, guarded synthetic recovery harness placed in the operational foundation package.
+
+The helper moved unchanged to the existing `backend/testing` package. Only the candidate recovery fixture and its test-module import paths changed. The original architecture assertions, compatibility exception set, and recovery invariants remain unchanged. The original failing guard, backend ownership checks, and real PostgreSQL recovery omission/corruption controls now pass together: 37 tests, zero skips, 59.607 seconds. The strict import graph reports 132 module-level edges, 66 delayed edges, zero mutual pairs, and zero unapproved edges. The original failure excerpt, repaired test log, graph result, and source hashes are recorded beside `acceptance.json`.

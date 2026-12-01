@@ -40,8 +40,8 @@
     "note": "One test has two readiness/terms subtests. Prior-source control restores unpatched applications.py only, then restores patched source."
   },
   "native_pending": {
-    "tests": 54,
-    "passed": 54,
+    "tests": 55,
+    "passed": 55,
     "failed": 0,
     "skipped": 0,
     "command": "env -u NODE_PATH node --test scripts/profile-qr-pending.test.cjs scripts/auth-startup.test.cjs scripts/gm01-auth-clients.test.cjs",
@@ -51,20 +51,24 @@
     "source_location": "Parent integration checkout (uncommitted source at test time)",
     "source_sha256": {
       "frontend_mobile/features/profileQr/pending.ts": "09d8b4058ce1ea3ae22be95a9b192ae4570699cb08377ae7accfec0188a2e67a",
-      "frontend_mobile/features/profileQr/ProfileQrConnection.tsx": "5f73764e36266565f28606327dc767dc0ae0cf459fffb0b8fba5e54b6d60ea76",
+      "frontend_mobile/features/profileQr/ProfileQrConnection.tsx": "d802a2537dc713ce0f5317cb8d8995aa4cfc577090384c8ec022ff0edd925f1b",
       "frontend_mobile/features/profileQr/code.ts": "0bbb552d90d2d44dd9043875fab7b9002312fe23291d3ac461d14cf7f523e843",
       "frontend_mobile/utils/authSession.ts": "13100f0af3963546c32695c0160363746bf7e118bbbb85572d2ea55f163ed884",
-      "frontend_mobile/scripts/profile-qr-pending.test.cjs": "bbc8349a9b66e5e88ec35aa6dc240f44f9aed02757af1e112c76429211b87cbd",
+      "frontend_mobile/scripts/profile-qr-pending.test.cjs": "bee382423cd18d6d7b8636f29a8d80dd96929fe0c7e7c863aedc37a4120d312d",
       "frontend_mobile/scripts/auth-startup.test.cjs": "f85da7db6247debb9327188371882fd6109adc364f56994fbf370dbe0556d964",
       "frontend_mobile/scripts/gm01-auth-clients.test.cjs": "852c507c1c2d5028d599bc53f2d4696dee84f62ee796d0553b53178e36b4c0a4",
       "frontend_mobile/scripts/m4-notification-harness.cjs": "f84258c41d38758bc61e7f284b2894630143cc5fb9ea5d5785e15535d12056c6"
-    }
+    },
+    "source_unchanged_during_run": true
   },
   "log_sha256": {
     "backend-postgres.txt": "c2884a8b8a2b85b914020da48426c0186d62b243286977f9a8395ae92e413588",
     "approval-freshness-postgres.txt": "d220155e6e3777dee76d9bbd18ecb85aef1bc26ddefe3b875543f14855d1e280",
     "approval-freshness-before.txt": "996b1a3db3ea2cfc0e6157214c283db0f47935da68627d8c1b4f664dbea32a0a",
-    "native-pending-and-auth.txt": "f67751c3634076155118055fe5dd698662a0d2e3ca3c3b2889f46b4e3a1034b3"
+    "native-pending-and-auth.txt": "4c7a77e923b69bcbd038aae174a1de583d5eb97b1a21f3b572557ddce4f010bb",
+    "original-ci-foundation-failure.txt": "0cf0a1ee7ac2c8c85b3064f622af0a124d812c24436494b678b69aab8d6aa3a0",
+    "original-ci-foundation-fix-postgres.txt": "eb35ceb50df4219ac6fffac7c44ebb68e5bb483fa32da66cc507a1f5295f9cb2",
+    "original-ci-foundation-graph.txt": "05de111d886e3f1663347f1f8bb5903ebbdf12987b8deb1dc90232c1afac0faf"
   },
   "limitations": [
     "Parent integration source must be reverified after all lane cherry-picks.",
@@ -73,5 +77,40 @@
   ],
   "log_transform": {
     "approval-freshness-before.txt": "Trailing line whitespace removed only; test output and failures unchanged."
+  },
+  "original_ci_fix": {
+    "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+    "run_id": 46565567657,
+    "job_id": 142363492503,
+    "original_base": "d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1",
+    "original_merge": "5d4e307",
+    "original_step": "Promoted domain app and architecture contracts",
+    "original_tests": 1732,
+    "original_failures": 1,
+    "original_skipped": 166,
+    "failure": "core.test_foundation_dependencies.FoundationDependencyTests.test_only_exact_compatibility_facades_import_feature_owners",
+    "fix": "Relocate the unchanged guarded recovery-engine fixture from core to existing testing package; update candidate fixture/test imports. No assertion, compatibility exception, runtime setting or architecture baseline change.",
+    "tests": 37,
+    "passed": 37,
+    "failed": 0,
+    "skipped": 0,
+    "duration_seconds": 59.607,
+    "labels": [
+      "core.test_foundation_dependencies",
+      "core.test_backend_ownership_boundaries",
+      "core.test_recovery_engines",
+      "core.test_recovery_package_c"
+    ],
+    "source_sha256": {
+      "backend/testing/recovery_engine_fixture.py": "ef9d0d24cbdb4e275701d11810d4e8fdd2475d1b250db64c0ab1e86917f36155",
+      "backend/core/test_recovery_fixture.py": "5a95735374df78f2740b47a20e38ef91606eceeefceaecf3983f9e79fdc383f3",
+      "backend/core/test_recovery_engines.py": "3c9a4eac2fc2c9984e9485ceedcc4c8659c07e8d8ffd019186445f583f580c2e"
+    },
+    "strict_import_graph": {
+      "module_level_edges": 132,
+      "delayed_edges": 66,
+      "mutual_pairs": 0,
+      "unapproved": 0
+    }
   }
 }

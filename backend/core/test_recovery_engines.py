@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from billing.models import PostingPurchase, PostingPurchaseAttempt, PostingPurchaseRequest
-from core import recovery_engine_fixture as engines
+from testing import recovery_engine_fixture as engines
 from core import test_recovery_fixture as fixture
 from core.test_recovery_package_c import disposable_test_database
 from workforce.leave_balance_models import LeaveBalanceEntry, LeaveBalanceImport, LeaveBalanceScope
