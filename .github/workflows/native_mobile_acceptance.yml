@@ -96,6 +96,8 @@ jobs:
           python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_engine_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_profile_qr_config.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -124,13 +126,19 @@ jobs:
           # Explicit synthetic engine policy exists only in this disposable native backend.
           from testing.native_engine_fixture import INVOICE_CONFIG as NATIVE_SYNTHETIC_INVOICE_CONFIG
           NATIVE_ENGINE_ACCEPTANCE = True
+          from testing.native_location_fixture import SYNTHETIC_LOCATION_POLICY
+          NATIVE_LOCATION_ACCEPTANCE = True
+          ATTENDANCE_LOCATION_POLICY = dict(SYNTHETIC_LOCATION_POLICY)
+          NATIVE_PROFILE_QR_ACCEPTANCE = True
           BILLING_POSTING_PURCHASE_ENABLED = True
           BILLING_POSTING_PURCHASE_POLICY_RESOLVER = 'testing.native_engine_fixture.synthetic_policy'
           BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = 'testing.native_engine_fixture.synthetic_operation'
           BILLING_PLATFORM_INVOICE_CONFIG = dict(NATIVE_SYNTHETIC_INVOICE_CONFIG)
           LEAVE_BALANCE_AUTHORITY_ADAPTER = 'testing.native_engine_fixture.synthetic_authority'
           LEAVE_BALANCE_WORK_EVIDENCE_ADAPTER = 'testing.native_engine_fixture.synthetic_work'
-          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware']
+          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware',
+              'testing.native_location_fixture.NativeLocationAcceptanceMiddleware',
+              'testing.native_profile_qr_fixture.NativeProfileQrMiddleware']
           PY
           rm -f /tmp/chemisttasker-native-smoke.sqlite3
           (
@@ -538,6 +546,12 @@ jobs:
           python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
           maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
+          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/native-location-attendance.yaml
+          python backend/manage.py shell -c "from testing.native_location_fixture import verify_native_location; verify_native_location()"
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/native-profile-qr-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import verify_native_profile_qr; verify_native_profile_qr()"
           # A disconnected collector must not silently certify a partial run.
           kill -0 "$ANDROID_NATIVE_FLAGS_PID"
 
@@ -572,6 +586,12 @@ jobs:
             /tmp/native-engine-invoice-preflight.jsonl
             /tmp/native-engine-http.jsonl
             /tmp/native-engine-reminder-markers.jsonl
+            /tmp/native-location-baseline.json
+            /tmp/native-location-attendance.yaml
+            /tmp/native-location-http.jsonl
+            /tmp/native-profile-qr-baseline.json
+            /tmp/native-profile-qr-acceptance.yaml
+            /tmp/native-profile-qr-http.jsonl
             /tmp/native-npm-install-*.log
             /tmp/android-emulator.log
             /tmp/android-emulator.pid
@@ -635,6 +655,8 @@ jobs:
           python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_engine_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_profile_qr_config.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -663,13 +685,19 @@ jobs:
           # Explicit synthetic engine policy exists only in this disposable native backend.
           from testing.native_engine_fixture import INVOICE_CONFIG as NATIVE_SYNTHETIC_INVOICE_CONFIG
           NATIVE_ENGINE_ACCEPTANCE = True
+          from testing.native_location_fixture import SYNTHETIC_LOCATION_POLICY
+          NATIVE_LOCATION_ACCEPTANCE = True
+          ATTENDANCE_LOCATION_POLICY = dict(SYNTHETIC_LOCATION_POLICY)
+          NATIVE_PROFILE_QR_ACCEPTANCE = True
           BILLING_POSTING_PURCHASE_ENABLED = True
           BILLING_POSTING_PURCHASE_POLICY_RESOLVER = 'testing.native_engine_fixture.synthetic_policy'
           BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = 'testing.native_engine_fixture.synthetic_operation'
           BILLING_PLATFORM_INVOICE_CONFIG = dict(NATIVE_SYNTHETIC_INVOICE_CONFIG)
           LEAVE_BALANCE_AUTHORITY_ADAPTER = 'testing.native_engine_fixture.synthetic_authority'
           LEAVE_BALANCE_WORK_EVIDENCE_ADAPTER = 'testing.native_engine_fixture.synthetic_work'
-          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware']
+          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware',
+              'testing.native_location_fixture.NativeLocationAcceptanceMiddleware',
+              'testing.native_profile_qr_fixture.NativeProfileQrMiddleware']
           PY
           rm -f /tmp/chemisttasker-native-smoke.sqlite3
           (
@@ -1153,6 +1181,17 @@ jobs:
           xcodebuild test-without-building -project /tmp/native-share-acceptance/NativeShareAcceptance.xcodeproj -scheme NativeShareAcceptance -configuration Debug -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath /tmp/native-share-derived -resultBundlePath /tmp/native-share-acceptance.xcresult -parallel-testing-enabled NO -maximum-test-execution-time-allowance 90 CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/native-share-test.log
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
 
+      - name: Verify optional location and profile networking in the installed app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location()"
+          maestro --device "$SIM_UDID" test /tmp/native-location-attendance.yaml
+          python backend/manage.py shell -c "from testing.native_location_fixture import verify_native_location; verify_native_location()"
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"
+          maestro --device "$SIM_UDID" test /tmp/native-profile-qr-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_profile_qr_fixture import verify_native_profile_qr; verify_native_profile_qr()"
+
       - name: Capture iOS diagnostics
         if: always()
         shell: bash
@@ -1178,6 +1217,12 @@ jobs:
             /tmp/native-engine-invoice-preflight.jsonl
             /tmp/native-engine-http.jsonl
             /tmp/native-engine-reminder-markers.jsonl
+            /tmp/native-location-baseline.json
+            /tmp/native-location-attendance.yaml
+            /tmp/native-location-http.jsonl
+            /tmp/native-profile-qr-baseline.json
+            /tmp/native-profile-qr-acceptance.yaml
+            /tmp/native-profile-qr-http.jsonl
             /tmp/native-npm-install-*.log
             /tmp/maestro-version-ios.txt
             /tmp/ios-maestro-bootstrap-*.log

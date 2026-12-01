@@ -118,6 +118,10 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/referee-notification-routing.test.cjs \
       app/kiosk-link.test.mjs \
       scripts/personal-calendar*.test.cjs \
+      scripts/location-attendance.test.cjs \
+      scripts/profile-qr*.test.cjs \
+      scripts/legacy-interests-routing.test.cjs \
+      scripts/membership-review-scope.test.cjs \
       scripts/leave-pay-treatment.test.cjs \
       scripts/leave-balance-presentation.test.cjs \
       scripts/posting-purchase-clients.test.cjs \
@@ -318,6 +322,8 @@ docker run --rm \
     core.test_recovery_package_c \
     core.test_recovery_engines \
     testing.test_package_c_native_fixture \
+    testing.test_native_profile_qr_fixture \
+    testing.test_native_location_fixture \
     worker_finance.test_error_privacy \
     organizations.test_proprietor_verification \
     users.test_email_log_privacy \
@@ -327,6 +333,11 @@ docker run --rm \
     shifts.test_cancellation_accepted_breaks \
     shifts.test_cancellation_replacements \
     memberships.test_account_lifecycle_fences \
+    memberships.test_profile_qr \
+    memberships.test_profile_qr_postgres \
+    memberships.test_profile_qr_approval_freshness_postgres \
+    attendance.test_location_attendance \
+    attendance.test_location_attendance_postgres \
     onboarding.test_account_erasure_fences \
     onboarding.test_admin_erasure_postgres \
     onboarding.test_referee_requests \
