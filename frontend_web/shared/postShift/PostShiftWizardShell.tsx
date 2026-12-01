@@ -21,6 +21,8 @@ type Props = {
   slotsLength: number;
   onSubmit: () => void | Promise<void>;
   submitting: boolean;
+  submitLabel?: string;
+  submitDisabled?: boolean;
   children: React.ReactNode;
 };
 
@@ -118,7 +120,7 @@ export function StepProgress({ steps, activeStep, onSelect, canSelect, compact, 
 }
 
 export default function PostShiftWizardShell({
-  steps, activeStep, setActiveStep, isMobile, isEmbedded, isEditing, slotsLength, onSubmit, submitting, children,
+  steps, activeStep, setActiveStep, isMobile, isEmbedded, isEditing, slotsLength, onSubmit, submitting, submitLabel, submitDisabled=false, children,
 }: Props) {
   const [blocked, setBlocked] = useState('');
   const go = (index: number) => { setBlocked(''); setActiveStep(index); };
@@ -170,11 +172,11 @@ export default function PostShiftWizardShell({
             variant="contained"
             color="success"
             onClick={onSubmit}
-            disabled={submitting}
+            disabled={submitting||submitDisabled}
             fullWidth={isMobile}
             sx={{ minWidth: isMobile ? '100%' : 160, borderRadius: 2 }}
           >
-            {submitting ? 'Submitting...' : (isEditing ? 'Update Shift' : 'Post Shift')}
+            {submitting ? 'Submitting...' : (submitLabel ?? (isEditing ? 'Update Shift' : 'Post Shift'))}
           </Button>
         )}
       </Stack>

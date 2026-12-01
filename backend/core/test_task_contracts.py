@@ -211,6 +211,7 @@ class TaskIdentityContractTests(SimpleTestCase):
             "cancellation-support-deadlines-every-five-minutes": ("shifts.tasks.send_due_cancellation_support_reminders", {"queue": "notifications"}),
             "retry-booking-cancellation-refunds": ("billing.tasks.retry_booking_cancellation_refunds", {}),
             "settle-booking-cancellation-reposts": ("billing.tasks.settle_booking_cancellation_reposts", {}),
+            "recover-paid-posting-purchases": ("billing.tasks.recover_paid_posting_purchases", {}),
             "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
@@ -239,6 +240,8 @@ class TaskIdentityContractTests(SimpleTestCase):
         self.assertIn("workforce.tasks.send_due_employment_expiry_reminders", celery_app().tasks)
         self.assertIn("workforce.tasks.send_award_update_notices", celery_app().tasks)
         self.assertEqual(beat['award-source-update-notices-hourly']['schedule'], 3600.0)
+        self.assertEqual(beat['recover-paid-posting-purchases']['schedule'], 300.0)
+        self.assertIn('billing.tasks.recover_paid_posting_purchases', celery_app().tasks)
         self.assertIn("talent.tasks.send_due_talent_reminders", celery_app().tasks)
         self.assertEqual(beat["retry-recorded-gov-id-deletions"]["schedule"], crontab(minute="*/15"))
         self.assertIn("onboarding.tasks.retry_gov_id_deletions", celery_app().tasks)

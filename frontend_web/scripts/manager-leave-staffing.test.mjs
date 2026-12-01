@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 
+const hasCapability = () => true;
+const balanceHelpers = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../../shared-core/src/domains/workforce/leaveBalance.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: balanceHelpers });
+
 function harness() {
   const state = [], cleanup = [], effects = [];
   let cursor = 0;
@@ -37,13 +41,16 @@ test('real manager leave component enforces explicit staffing, online commit, re
     exports, module: { exports }, navigator, window: { setTimeout, clearTimeout }, Date, console,
     require(name) {
       if (name === 'react') return hooks.react;
+      if (name === 'react-router-dom') return { useSearchParams: () => [new URLSearchParams('?pharmacy_id=7'), () => {}] };
       if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
-      if (name === '@chemisttasker/shared-core') return {};
+      if (name === '@chemisttasker/shared-core') return balanceHelpers;
       if (name === './LeaveCoverActions') return { default: 'LeaveCoverActions' };
       if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
-      if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
+      if (name === './LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
+      if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 }, hasCapability }) };
       if (name === './api') return {
+        listWorkforceLeaveBalances: async () => [],
         listWorkforceLeave: async () => [{ id: 9, status: 'PENDING', leave_type: 'ANNUAL', start_at: occurrence.start_at, end_at: occurrence.end_at, affected_assignments: [occurrence] }],
         decideWorkforceLeave: (...args) => { calls.push(args); return new Promise((_, reject) => { rejectSave = reject; }); },
       };
@@ -70,7 +77,8 @@ test('real manager leave component enforces explicit staffing, online commit, re
   navigator.onLine = true;
   approve.onClick(); approve.onClick();
   assert.equal(calls.length, 1, 'Repeated clicks are fenced before rerender');
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0])), [9, 'APPROVED', '', [{ assignment_id: 11, start_at: occurrence.start_at, end_at: occurrence.end_at, action: 'NEEDS_COVER' }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].slice(0, 4))), [9, 'APPROVED', '', [{ assignment_id: 11, start_at: occurrence.start_at, end_at: occurrence.end_at, action: 'NEEDS_COVER' }]]);
+  assert.equal(calls[0][4], undefined, 'Unconfigured historical leave sends no invented balance token');
   rejectSave(new Error('Try again'));
   await new Promise(setImmediate);
   tree = render();
@@ -94,12 +102,15 @@ test('pharmacy selection exposes loading, failed retry and empty results before 
     window: { setTimeout, clearTimeout, location: { search: '?pharmacy_id=7' } },
     require(name) {
       if (name === 'react') return hooks.react;
+      if (name === 'react-router-dom') return { useSearchParams: () => [new URLSearchParams('?pharmacy_id=7'), () => {}] };
       if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
       if (name === '@chemisttasker/shared-core') return { fetchPharmaciesService: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) };
       if (name === './LeaveCoverActions') return { default: 'LeaveCoverActions' };
       if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
-      if (name === '../../contexts/AuthContext' || name === './api') return {};
+      if (name === './LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
+      if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 }, hasCapability }) };
+      if (name === './api') return {};
       throw new Error(`Unmocked dependency ${name}`);
     },
   });

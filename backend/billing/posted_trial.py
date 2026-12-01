@@ -90,6 +90,8 @@ def posted_confirmation_method(shift, offers):
 def claim_free_confirmation(shift, offers, expected_method):
     """Check under the common shift lock and serialize quota across pharmacy posts."""
     Pharmacy.objects.select_for_update(no_key=True).only('pk').get(pk=shift.pharmacy_id)
+    from .posting_purchase_operations import require_posting_operation
+    require_posting_operation(shift, 'booking_confirmation', locked=True)
     method = posted_confirmation_method(shift, offers)
     if method not in ('trial', 'own_staff', 'pre_live', 'suspension_repost') or (expected_method and expected_method != method):
         raise ValidationError({'code': 'booking_payment_required', 'detail': 'The free confirmation is unavailable. Refresh the booking.'})

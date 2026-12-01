@@ -32,6 +32,7 @@ export * from './contracts/offlineActions';
 export * from './contracts/workforce';
 export * from './domains/workforce/correctionRequests';
 export * from './domains/workforce/leavePayTreatment';
+export * from './domains/workforce/leaveBalance';
 
 // Re-export all types
 export * from './types';
@@ -91,6 +92,10 @@ export * from './domains/shifts/skillPresets';
 export * from './domains/shifts/visibility';
 export * from './domains/shifts/postingDraft';
 export * from './domains/shifts/privateDrafts';
+export * from './domains/billing/postingPurchases';
+export * from './domains/billing/postingPurchaseRecovery';
+export * from './domains/billing/postingPurchaseController';
+export * from './domains/billing/postingPurchasePresentation';
 export * from './domains/shifts/agreements';
 export * from './domains/shifts/offerWithdrawals';
 export * from './domains/shifts/offerRequirements';

@@ -107,6 +107,32 @@ jobs:
         run: node scripts/apply-reviewed-shift-appearance.mjs
       - name: Apply inspected cancellation navigation references
         run: node scripts/apply-reviewed-cancellation-navigation-appearance.mjs
+      - name: Reproduce the six reviewed dark desktop references from fixed source
+        shell: pwsh
+        run: |
+          $referenceRoot = Join-Path $env:RUNNER_TEMP 'reviewed-dark-shell-source'
+          $referenceReport = Join-Path $env:RUNNER_TEMP 'reviewed-dark-shell-reference.json'
+          git config --local core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git worktree add --detach $referenceRoot 82bdd4c1c2bda55204a7a10141bd16cd02e284b3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix (Join-Path $referenceRoot 'frontend_web')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix (Join-Path $referenceRoot 'frontend_web/e2e')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/reviewed-dark-shell-reference.mjs prepare $referenceRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PLAYWRIGHT_JSON_OUTPUT_NAME = $referenceReport
+          Push-Location (Join-Path $referenceRoot 'frontend_web/e2e')
+          try {
+            npm test -- frontend-dark-shell-reference.capture.spec.mjs --grep ' dark 1440px ' --workers=2 --retries=0 --update-snapshots --reporter=line,json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+            Remove-Item Env:PLAYWRIGHT_JSON_OUTPUT_NAME
+          }
+          node scripts/reviewed-dark-shell-reference.mjs apply $referenceRoot $referenceReport
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e

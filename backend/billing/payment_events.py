@@ -224,7 +224,7 @@ def handle_charge_refunded(event):
         # Retry only shift checkout refunds that beat checkout; other charges (e.g. invoices) are not ours.
         sessions = stripe.checkout.Session.list(payment_intent=payment_intent_id, limit=1)
         session = next(iter(_stripe_object_value(sessions, 'data', None) or []), None)
-        if _stripe_object_value(_stripe_object_value(session, 'metadata', None) or {}, 'type') in ('fulfillment', 'cancellation'):
+        if _stripe_object_value(_stripe_object_value(session, 'metadata', None) or {}, 'type') in ('fulfillment', 'cancellation', 'posting_purchase'):
             raise ValueError('Stripe refund payment is not recorded yet.')
         logger.info('Ignoring refund for a charge without a shift payment.')
         return

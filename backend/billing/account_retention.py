@@ -9,10 +9,11 @@ from django.core.exceptions import ValidationError
 from django.db import connection
 from django.db.models import Q
 
-from billing.models import AccountFinancialIdentity, FulfillmentCheckout, OwnerSubscription, ShiftPayment
+from billing.models import AccountFinancialIdentity, FulfillmentCheckout, OwnerSubscription, PostingPurchase, ShiftPayment
 
 RECORD_CLASSES = frozenset({
     'billing.ShiftPayment', 'billing.FulfillmentCheckout', 'billing.OwnerSubscription',
+    'billing.PostingPurchase',
     'invoicing.Invoice', 'worker_finance.Expense', 'workforce.EmploymentEngagement',
     'workforce.Timesheet', 'client_profile.ShiftSlotAssignment',
 })
@@ -24,6 +25,9 @@ def financial_identity_requirements(user):
         records.append('billing.ShiftPayment')
     if FulfillmentCheckout.objects.filter(actor_id=user.pk).exists():
         records.append('billing.FulfillmentCheckout')
+    if PostingPurchase.objects.filter(Q(original_actor_id=user.pk) | Q(billing_contact_id=user.pk)
+                                      | Q(billing_owner_id_snapshot=user.pk)).exists():
+        records.append('billing.PostingPurchase')
     if OwnerSubscription.objects.filter(owner_id=user.pk).filter(
             Q(payment_receipts__isnull=False) | Q(purchases__isnull=False)).exists():
         records.append('billing.OwnerSubscription')

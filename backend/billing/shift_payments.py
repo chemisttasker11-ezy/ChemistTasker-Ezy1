@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 
 def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data, *, preview_only=False):
+    from .posting_purchase_operations import require_posting_operation
+    require_posting_operation(shift, 'booking_confirmation', actor=user)
     platform = data.get('platform', 'web')
 
     candidate_id = data.get('candidate_id')
@@ -107,20 +109,26 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
             shift = Shift.objects.select_for_update().get(pk=shift.pk)
             if not user_can_pay_shift_charge_for_pharmacy(user, shift.pharmacy):
                 raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
-            if modern:
+            from .models import PostingPurchase
+            purchased = PostingPurchase.objects.filter(original_published_shift_id=shift.pk).exists()
+            if modern or purchased:
                 from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 
+                all_locked_offers = lock_booking_offers(shift, offer_ids=offer_ids)
                 locked_offers = [
-                    offer for offer in lock_booking_offers(shift, offer_ids=offer_ids)
+                    offer for offer in all_locked_offers
                     if offer.pk in offer_ids and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
                 ]
-                if not locked_offers or len(locked_offers) != len(offer_ids):
+                if modern and (not locked_offers or len(locked_offers) != len(offer_ids)):
                     raise ValidationError({'detail': 'One or more selected offers are unavailable.'})
-                lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in locked_offers)})
+                participants = all_locked_offers if purchased else locked_offers
+                lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in participants)})
                 user = type(user).objects.get(pk=user.pk)
                 require_booking_accounts_active(shift, user)
                 if not user_can_pay_shift_charge_for_pharmacy(user, shift.pharmacy):
                     raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
+            require_posting_operation(shift, 'booking_confirmation', actor=user, locked=True)
+            if modern:
                 validate_full_booking_selection(locked_offers, occurrence_ids)
                 method = claim_free_confirmation(shift, locked_offers, confirmation_method)
             finalized_count, finalized_offers = _finalize_pending_offers_for_shift(

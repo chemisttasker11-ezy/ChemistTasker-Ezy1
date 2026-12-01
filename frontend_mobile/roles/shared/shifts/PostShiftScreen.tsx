@@ -1,5 +1,7 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
-import { restorePrivatePostingDraft, type PrivatePostingDraft } from '@chemisttasker/shared-core';
+import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { usePostingPurchase } from './usePostingPurchase';
+import PostingPurchasePanel from './PostingPurchasePanel';
 import { ApiError, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { getApiConfig } from '@chemisttasker/shared-core';
 import { isTerminalIntentError, mobilePendingIntentStore } from '../talent-board/pendingPitch';
@@ -81,7 +83,7 @@ import PostShiftFeePreview from './PostShiftFeePreview';
 
 export default function PostShiftScreen() {
     const router = useRouter();
-    const params = useLocalSearchParams<PostShiftRawParams>();
+    const params = useLocalSearchParams<PostShiftRawParams & {posting_purchase_id?:string|string[];posting_checkout?:string|string[]}>();
     const surface = useShiftSurface();
     const { user, hasCapability } = useAuth();
     const paramsKey = useMemo(() => getStablePostShiftParamsKey(params), [
@@ -1282,6 +1284,36 @@ export default function PostShiftScreen() {
     };
 
     const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility: initialAudience, editingShiftId: editingId, postAnonymously: hideName, escalationDates: { LOCUM_CASUAL: escalationDates.locum_casual, OWNER_CHAIN: escalationDates.owner_chain, ORG_CHAIN: escalationDates.org_chain, PLATFORM: escalationDates.platform }, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
+    const purchaseDraftRef=React.useRef<PrivatePostingDraft|null>(null);
+    const purchaseDraftScope=`${user?.id}:${surface.scopeKey}:${pharmacyId}`;
+    const purchaseDraftScopeRef=React.useRef(purchaseDraftScope);
+    if(purchaseDraftScopeRef.current!==purchaseDraftScope){purchaseDraftRef.current=null;purchaseDraftScopeRef.current=purchaseDraftScope;}
+    const formSignature=postingPurchaseDraftSignature(buildShiftPostingPayload(postingDraft()));
+    const isNewFtpt=!editingId&&['FULL_TIME','PART_TIME'].includes(employmentType);
+    const postingSurface=surface.persona&&['owner','organization','admin'].includes(surface.persona)?surface.persona as PostingPurchaseSurface:null;
+    const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&hasAccess&&!hydrating,
+      applicable:isNewFtpt,params,scopeKey:surface.scopeKey,formSignature,onDraftSaved:row=>{purchaseDraftRef.current=row;}});
+    const reviewPurchase=async()=>{
+        const validation=validateShiftPostingDraft(postingDraft());if(validation){setError(validation);return;}
+        const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before reviewing this posting purchase.');return;}
+        const scope=postingScopeRef.current;
+        try {
+            const legacy=user?.id!=null?await mobilePendingIntentStore(getApiConfig().baseURL,user.id,'shift.create').load():null;
+            if(postingScopeRef.current!==scope||!controller.canAct())return;
+            if(legacy&&!(legacy as typeof legacy & {rejected?:boolean}).rejected){setError('Recover the earlier shift request before reviewing a new posting purchase.');return;}
+            await controller.review(postingDraft(),buildShiftPostingPayload(postingDraft()),formSignature,purchaseDraftRef.current);
+        } catch(cause) {
+            if(postingScopeRef.current===scope&&controller.canAct())setError(cause instanceof Error?cause.message:'The saved shift request could not be checked. Keep your form and try again.');
+        }
+    };
+    const startNewPurchasePosting=async()=>{
+      const selected=purchaseRecovery.view.purchase,controller=purchaseRecovery.controller;
+      if(!selected||!controller)return;
+      if(await controller.startAnother(postingPurchaseSelection(selected))){
+        purchaseDraftRef.current=null;resetForm();recoveredShiftRef.current=null;postSuccessDestinationRef.current=null;setError('');setToast('');
+        router.setParams({posting_purchase_id:undefined,posting_checkout:undefined});
+      }
+    };
 
     const restoreSavedDraft = async (row: PrivatePostingDraft) => {
         if (row.pharmacy_id !== pharmacyId || editingId || user?.id == null) return;
@@ -1292,6 +1324,7 @@ export default function PostShiftScreen() {
         if (intent && !(intent as typeof intent & { rejected?: boolean }).rejected) {
             throw new Error('Recover your previous post before loading another draft. Your current form has been kept.');
         }
+        purchaseDraftRef.current=row;
         touchedRef.current = true;
         manualRateEdits.current = { pharmacyId, fields: new Set(['rateType', 'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight']) };
         recoverySoftwarePharmacy.current = Number(pharmacyId);
@@ -1323,6 +1356,7 @@ export default function PostShiftScreen() {
     if (recoveredShiftRef.current?.scope !== postingScopeRef.current) recoveredShiftRef.current = null;
 
     const anotherPost = async () => {
+        if(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none') {setError('Review the saved posting purchase before starting another post.');return;}
         if (user?.id == null) return;
         const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user?.id, 'shift.create');
         const actionScope = postingScopeRef.current;
@@ -1355,7 +1389,8 @@ export default function PostShiftScreen() {
         if (postingScopeRef.current !== callbackScope) return;
         // State alone cannot prevent two taps before React renders the loading flag.
         // A second create POST may publish a duplicate shift, so lock synchronously.
-        if (postingBusyRef.current || postSuccessDestinationRef.current || !hasAccess || hydrating) return;
+        if (postingBusyRef.current || postSuccessDestinationRef.current || !hasAccess || hydrating || purchaseRecovery.view.busy) return;
+        if(!editingId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {await purchaseRecovery.controller?.refresh();return;}
         setError('');
         const scope = postingScopeRef.current;
         const stillCurrent = () => scope === postingScopeRef.current;
@@ -1408,6 +1443,15 @@ export default function PostShiftScreen() {
                 }
             }
             const payload = buildShiftPostingPayload(draft);
+            if(isNewFtpt&&!pending&&!recoveredShiftRef.current){
+                const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before continuing.');return;}
+                const legacy=await controller.allowLegacy();
+                if(!stillCurrent()||!controller.canAct())return;
+                if(!legacy){
+                    if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,payload,formSignature,purchaseDraftRef.current);
+                    return;
+                }
+            }
             if (recoveredShiftRef.current) {
                 const recovered = recoveredShiftRef.current;
                 const edit = buildShiftPostingPayload({ ...draft, editingShiftId: recovered.id, slotsModified: true, ratesModified: true });
@@ -1654,9 +1698,9 @@ export default function PostShiftScreen() {
                             This is how your shift appears on the job board. Go back to change anything.
                         </Text>
                         <NativeShiftBoardPreview shift={buildShiftPostingPreview(postingDraft(), selectedPharmacy) as any} />
-                        <PostShiftFeePreview pharmacyId={pharmacyId} employmentType={employmentType}
+                        {(!isNewFtpt||purchaseRecovery.view.capability==='disabled')&&<PostShiftFeePreview pharmacyId={pharmacyId} employmentType={employmentType}
                             dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingId}
-                            scopeKey={`${user?.id ?? 'anonymous'}:${surface.scopeKey}`} />
+                            scopeKey={`${user?.id ?? 'anonymous'}:${surface.scopeKey}`} />}
                     </View>
                 );
             default: return null;
@@ -1735,7 +1779,9 @@ export default function PostShiftScreen() {
                 ) : null}
 
                 {!editingId && pharmacyId && <PrivatePostingDrafts key={`${user?.id}:${surface.scopeKey}:${pharmacyId}`}
-                    pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={loading || hydrating} />}
+                    pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={loading || hydrating || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery} />}
+                {purchaseRecovery.visible&&<PostingPurchasePanel controller={purchaseRecovery.controller} view={purchaseRecovery.view}
+                    formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} disabled={loading||hydrating}/>}
                 <PostShiftProgress steps={stepOrder} active={activeStep}
                     onSelect={(step) => { if (editingId || stepOrder.indexOf(step) < stepOrder.indexOf(activeStep)) setActiveStep(step); }} />
 
@@ -1775,13 +1821,13 @@ export default function PostShiftScreen() {
                         <Button
                             mode="contained"
                             onPress={handleSubmit}
-                            disabled={!canSubmit || loading || showingPostSuccess}
+                            disabled={!canSubmit || loading || showingPostSuccess || purchaseRecovery.view.busy || (!editingId&&purchaseRecovery.view.hasRecovery)}
                             loading={loading}
                             style={[styles.primaryBtn, styles.navBtnPrimary]}
                             contentStyle={styles.navBtnContent}
                             labelStyle={styles.primaryBtnText}
                         >
-                            {editingId ? 'Update Shift' : (isEmbedded ? 'Send Booking Request' : 'Post Shift')}
+                            {editingId ? 'Update Shift' : isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':(isEmbedded ? 'Send Booking Request' : 'Post Shift')}
                         </Button>
                     )}
                 </View>

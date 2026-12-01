@@ -281,8 +281,9 @@ test('R: DST spring-forward and fall-back preserve next calendar day 06:00, not 
 test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract', () => {
   const jsx = (type, props) => ({ type, props });
   const hostImports = {
+    react: { useState: value => [value, () => {}] },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-router-dom': { useNavigate:()=>() => {}, useLocation:()=>({search:'?date=2026-07-10'}) },
+    'react-router-dom': { useNavigate:()=>() => {}, useLocation:()=>({search:'?date=2026-07-10',pathname:'/dashboard/owner/post-shift'}) },
     '../../../contexts/AuthContext': { useAuth:()=>({user:{id:22,role:'OWNER'},activePersona:'owner'}) },
     '../../../theme/sleekTheme': { useColorMode:()=>({mode:'light'}) },
     '../../../utils/apiClient': { default: {} },
@@ -363,6 +364,7 @@ function realPostShiftHost(persona) {
   const uiComponents = Object.fromEntries('Container Alert Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
   const shared = {
     ...core, ...posting,
+    postingPurchaseDraftSignature: value => JSON.stringify(value),
     buildShiftPostingPayload: posting.buildShiftPostingPayload,
     buildShiftPostingPreview: posting.buildShiftPostingPreview,
     haveShiftPostingSlotRatesChanged: posting.haveShiftPostingSlotRatesChanged,
@@ -398,14 +400,19 @@ function realPostShiftHost(persona) {
     './PostShiftPayStep': display('PostShiftPayStep'),
     './PostShiftTimetableStep': display('PostShiftTimetableStep'),
     './PostShiftFeePreview': display('PostShiftFeePreview'),
+    './PostingPurchasePanel': display('PostingPurchasePanel'),
+    // Existing calendar/submission contracts explicitly keep purchase capability off.
+    './usePostingPurchase': { usePostingPurchase: () => ({controller:{allowLegacy:async()=>true,canAct:()=>true},
+      view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false}) },
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
     './helpers': helpers,
   });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
     activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null };
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
+    react: fullReact,
     'react/jsx-runtime': { jsx, jsxs:jsx },
-    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ search }) },
+    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ search,pathname:persona==='admin'?'/dashboard/admin/4/post-shift':'/dashboard/owner/post-shift' }) },
     '../../../contexts/AuthContext': { useAuth: () => auth },
     '../../../theme/sleekTheme': { useColorMode: () => ({ mode:'light' }) },
     '../../../utils/apiClient': { __esModule:true, default:{} },

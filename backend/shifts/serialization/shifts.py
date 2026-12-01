@@ -346,6 +346,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             notify_favorite_staff=notify_favorite_staff,
             notify_chain_members=notify_chain_members,
             apply_rates_to_pharmacy=apply_rates_to_pharmacy,
+            posting_purchase_id=self.context.get('posting_purchase_id'),
         )
 
     def update(self, instance, validated_data):
@@ -359,6 +360,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             slots_payload=self._initial_slots_payload(),
             rate_request_data=getattr(self.context.get('request'), 'data', {}),
             apply_rates_to_pharmacy=apply_rates_to_pharmacy,
+            actor=getattr(self.context.get('request'), 'user', None),
         )
 
     def get_slots(self, obj): # NEW METHOD

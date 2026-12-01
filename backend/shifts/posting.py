@@ -104,6 +104,7 @@ def post_shift(
     notify_favorite_staff=False,
     notify_chain_members=False,
     apply_rates_to_pharmacy=False,
+    posting_purchase_id=None,
 ):
     """Create a validated shift with its slots. Fills rate and payment defaults, counts a platform shift against the
     pharmacy's daily limit, offers a dedicated shift to its worker, optionally copies the rates to the pharmacy, and
@@ -148,6 +149,9 @@ def post_shift(
     validated_data['created_by']       = created_by
 
     with transaction.atomic():
+        from billing.posting_purchase_publication import require_paid_posting_purchase
+        require_paid_posting_purchase(purchase_id=posting_purchase_id, actor=created_by,
+            pharmacy=pharmacy, posting_payload=request_data, employment_type=employment_type)
         shift = Shift.objects.create(**validated_data)
         dedicated_user = getattr(shift, 'dedicated_user', None)
         if dedicated_user:
@@ -190,6 +194,7 @@ def revise_shift(
     slots_payload=None,
     rate_request_data=None,
     apply_rates_to_pharmacy=False,
+    actor=None,
 ):
     """Apply a validated edit: recalculate the escalation level using the resulting pharmacy when needed,
     replace the slots when `slots_payload` is given, optionally copy the rates to the pharmacy, and
@@ -199,6 +204,8 @@ def revise_shift(
     slots_data = normalize_slots_payload(slots_payload) if slots_payload is not None else None
     with transaction.atomic():
         instance = Shift.objects.select_for_update().get(pk=instance.pk)
+        from billing.posting_purchase_operations import require_posting_edit
+        require_posting_edit(instance, validated_data, actor=actor, slots_payload=slots_payload)
         target = validated_data.get('pharmacy')
         moving = target is not None and target.pk != instance.pharmacy_id
         if moving and (

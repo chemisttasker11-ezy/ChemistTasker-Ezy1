@@ -95,6 +95,7 @@ jobs:
         run: |
           python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_engine_config.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -120,6 +121,16 @@ jobs:
           # Captured test mail must not depend on external runner hostname DNS.
           from django.core.mail.utils import DNS_NAME
           DNS_NAME._fqdn = "native-smoke.localhost"
+          # Explicit synthetic engine policy exists only in this disposable native backend.
+          from testing.native_engine_fixture import INVOICE_CONFIG as NATIVE_SYNTHETIC_INVOICE_CONFIG
+          NATIVE_ENGINE_ACCEPTANCE = True
+          BILLING_POSTING_PURCHASE_ENABLED = True
+          BILLING_POSTING_PURCHASE_POLICY_RESOLVER = 'testing.native_engine_fixture.synthetic_policy'
+          BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = 'testing.native_engine_fixture.synthetic_operation'
+          BILLING_PLATFORM_INVOICE_CONFIG = dict(NATIVE_SYNTHETIC_INVOICE_CONFIG)
+          LEAVE_BALANCE_AUTHORITY_ADAPTER = 'testing.native_engine_fixture.synthetic_authority'
+          LEAVE_BALANCE_WORK_EVIDENCE_ADAPTER = 'testing.native_engine_fixture.synthetic_work'
+          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware']
           PY
           rm -f /tmp/chemisttasker-native-smoke.sqlite3
           (
@@ -517,6 +528,10 @@ jobs:
           ANDROID_NATIVE_FLAGS_PID=$!
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
           python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          # Preserve the C no-finance assertion before introducing engine fixtures.
+          python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
+          maestro --device "$ANDROID_SERIAL" test /tmp/native-engine-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
           maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
           # A disconnected collector must not silently certify a partial run.
@@ -547,6 +562,12 @@ jobs:
           path: |
             /tmp/native-backend.log
             /tmp/package-c-native-baseline.json
+            /tmp/native-engine-baseline.json
+            /tmp/native-engine-acceptance.yaml
+            /tmp/native-engine-network-attempts.jsonl
+            /tmp/native-engine-invoice-preflight.jsonl
+            /tmp/native-engine-http.jsonl
+            /tmp/native-engine-reminder-markers.jsonl
             /tmp/native-npm-install-*.log
             /tmp/android-emulator.log
             /tmp/android-emulator.pid
@@ -609,6 +630,7 @@ jobs:
         run: |
           python -m unittest discover -s frontend_mobile/scripts -p test_native_acceptance_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_package_c_native_config.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_engine_config.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -634,6 +656,16 @@ jobs:
           # Captured test mail must not depend on external runner hostname DNS.
           from django.core.mail.utils import DNS_NAME
           DNS_NAME._fqdn = "native-smoke.localhost"
+          # Explicit synthetic engine policy exists only in this disposable native backend.
+          from testing.native_engine_fixture import INVOICE_CONFIG as NATIVE_SYNTHETIC_INVOICE_CONFIG
+          NATIVE_ENGINE_ACCEPTANCE = True
+          BILLING_POSTING_PURCHASE_ENABLED = True
+          BILLING_POSTING_PURCHASE_POLICY_RESOLVER = 'testing.native_engine_fixture.synthetic_policy'
+          BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = 'testing.native_engine_fixture.synthetic_operation'
+          BILLING_PLATFORM_INVOICE_CONFIG = dict(NATIVE_SYNTHETIC_INVOICE_CONFIG)
+          LEAVE_BALANCE_AUTHORITY_ADAPTER = 'testing.native_engine_fixture.synthetic_authority'
+          LEAVE_BALANCE_WORK_EVIDENCE_ADAPTER = 'testing.native_engine_fixture.synthetic_work'
+          MIDDLEWARE = [*MIDDLEWARE, 'testing.native_engine_fixture.NativeEngineAcceptanceMiddleware']
           PY
           rm -f /tmp/chemisttasker-native-smoke.sqlite3
           (
@@ -1100,6 +1132,10 @@ jobs:
           # transitions through Apple's supported simulator privacy command.
           python frontend_mobile/scripts/run_ios_native_acceptance.py "$SIM_UDID" /tmp/native-acceptance.yaml /tmp/package-c-acceptance.yaml /tmp/ios-native-acceptance
           python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          # Preserve the C no-finance assertion before introducing engine fixtures.
+          python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
+          maestro --device "$SIM_UDID" test /tmp/native-engine-acceptance.yaml
+          python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
           maestro --device "$SIM_UDID" test /tmp/invoice-acceptance.yaml
 
       - name: Verify revision-2 PDF in actual iOS system share sheet
@@ -1128,6 +1164,12 @@ jobs:
           path: |
             /tmp/native-backend.log
             /tmp/package-c-native-baseline.json
+            /tmp/native-engine-baseline.json
+            /tmp/native-engine-acceptance.yaml
+            /tmp/native-engine-network-attempts.jsonl
+            /tmp/native-engine-invoice-preflight.jsonl
+            /tmp/native-engine-http.jsonl
+            /tmp/native-engine-reminder-markers.jsonl
             /tmp/native-npm-install-*.log
             /tmp/maestro-version-ios.txt
             /tmp/ios-maestro-bootstrap-*.log

@@ -2,6 +2,7 @@ from django.urls import path
 from .payroll_export import TimesheetPayrollExportView
 from .rostered_recovery import TimesheetRosteredRecoveryView
 from .correction_request_views import TimesheetCorrectionRequestsView, TimesheetCorrectionDecisionView
+from .leave_balance_views import LeaveBalanceListView
 
 from .views import (
     CoverageRequirementDetailView,
@@ -47,6 +48,7 @@ urlpatterns = [
     path("coverage-requirements/", CoverageRequirementListCreateView.as_view(), name="coverage-requirements"),
     path("coverage-requirements/<int:pk>/", CoverageRequirementDetailView.as_view(), name="coverage-requirement-detail"),
     path("leave/", WorkforceLeaveListCreateView.as_view(), name="leave-list-create"),
+    path("leave-balances/", LeaveBalanceListView.as_view(), name="leave-balances"),
     path("leave/<int:pk>/decision/", WorkforceLeaveDecisionView.as_view(), name="leave-decision"),
     path("timesheet-periods/", TimesheetPeriodListCreateView.as_view(), name="timesheet-period-list-create"),
     path("timesheet-periods/<int:pk>/summary/", TimesheetPeriodSummaryView.as_view(), name="timesheet-period-summary"),

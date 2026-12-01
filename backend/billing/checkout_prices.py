@@ -41,6 +41,8 @@ def fulfillment_line_items(shift, offers, *, is_subscriber):
     """
     from shifts.occurrences import accepted_occurrences, uses_posted_booking_policy
     from shifts.pricing import expand_shift_slots
+    from .posting_purchase_operations import require_posting_operation
+    require_posting_operation(shift, 'booking_confirmation')
 
     is_locum = shift.employment_type == 'LOCUM'
     if is_locum and not is_subscriber and not shift.is_roster_container and all(

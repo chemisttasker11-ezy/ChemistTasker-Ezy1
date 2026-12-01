@@ -279,6 +279,10 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'recover-paid-posting-purchases': {
+        'task': 'billing.tasks.recover_paid_posting_purchases',
+        'schedule': 300.0,
+    },
     'optional-availability-review-reminders': {
         'task': 'talent.tasks.send_due_availability_reviews',
         'schedule': 3600.0,
@@ -794,6 +798,10 @@ STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY', default='')
 BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED = env.bool("BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED", default=False)
 BILLING_PLATFORM_INVOICE_CONFIG = env.json("BILLING_PLATFORM_INVOICE_CONFIG", default={})
 BILLING_LIVE_SHIFT_PENALTY_ENABLED = env.bool("BILLING_LIVE_SHIFT_PENALTY_ENABLED", default=False)
+BILLING_POSTING_PURCHASE_ENABLED = env.bool("BILLING_POSTING_PURCHASE_ENABLED", default=False)
+BILLING_LIVE_POSTING_PURCHASE_ENABLED = env.bool("BILLING_LIVE_POSTING_PURCHASE_ENABLED", default=False)
+BILLING_POSTING_PURCHASE_POLICY_RESOLVER = env("BILLING_POSTING_PURCHASE_POLICY_RESOLVER", default="")
+BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = env("BILLING_POSTING_PURCHASE_OPERATION_RESOLVER", default="")
 STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='')
 
 # Billing Honeymoon & Free Trial

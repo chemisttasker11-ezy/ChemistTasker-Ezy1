@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, View } from 'react-native';
 import { Button, Dialog, Menu, Portal } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput, GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
-import { leaveRequestMemberships, workforce, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveType } from '@chemisttasker/shared-core';
+import { leaveRequestMemberships, workforce, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveType, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
 import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
+import { LeaveBalanceAccounts, LeaveBalanceEstimate } from '@/features/workforce/LeaveBalanceSummary';
 import {
   ChoiceChips,
   DataRow,
@@ -52,6 +53,7 @@ export default function MyLeaveScreen() {
 function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: any }) {
   const memberships = useMemo(() => leaveRequestMemberships((user as any)?.memberships), [user]);
   const [rows, setRows] = useState<any[]>([]);
+  const [balances, setBalances] = useState<WorkforceLeaveBalanceAccount[]>([]);
   const [visible, setVisible] = useState(false);
   const [membershipId, setMembershipId] = useState<number | null>(() => validateMembershipSelection(memberships, null));
   const [type, setType] = useState<WorkforceLeaveType>('ANNUAL');
@@ -72,13 +74,16 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
   const loadSequence = useRef(0);
   const submitSequence = useRef(0);
   const accountRef = useRef(accountKey);
+  const mounted = useRef(true);
 
   useEffect(() => {
     setMembershipId((current) => validateMembershipSelection(memberships, current));
   }, [memberships]);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       loadSequence.current += 1;
       submitSequence.current += 1;
       submitRef.current = false;
@@ -86,21 +91,26 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
   }, []);
 
   const load = useCallback(async () => {
+    if (!mounted.current) return;
     if (!accountKey) {
       setRows([]);
+      setBalances([]);
       setLoading(false);
       return;
     }
     const seq = ++loadSequence.current;
     const currentAccount = accountKey;
-    const isCurrent = () => seq === loadSequence.current && accountRef.current === currentAccount;
-    setError('');
+    const isCurrent = () => mounted.current && seq === loadSequence.current && accountRef.current === currentAccount;
+    setError(''); setLoading(true);
     try {
-      const result = await workforce.listLeave();
+      const [result, nextBalances] = await Promise.all([workforce.listLeave(), workforce.listLeaveBalances()]);
+      if (!Array.isArray(result) || !Array.isArray(nextBalances)) throw new Error('Unable to read the current leave requests and balances. Refresh to try again.');
       if (!isCurrent()) return;
-      setRows(Array.isArray(result) ? result : []);
+      setRows(result); setBalances(nextBalances);
     } catch (e: any) {
-      if (isCurrent()) setError(e?.payload?.error || e?.message || 'Unable to load leave requests.');
+      if (isCurrent()) {
+        setRows([]); setBalances([]); setError(e?.response?.data?.error || e?.payload?.error || e?.message || 'Unable to load leave requests and balances.');
+      }
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -112,6 +122,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
   const end = combine(endDate, endTime);
 
   const submit = async () => {
+    if (!mounted.current || !accountKey) return;
     if (busy || submitRef.current || !membershipId || !start || !end || end <= start) {
       if (!membershipId || !start || !end || end <= start) {
         setError('Enter a valid start and end date/time.');
@@ -120,7 +131,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
     }
     const seq = ++submitSequence.current;
     const currentAccount = accountKey;
-    const isCurrent = () => seq === submitSequence.current && accountRef.current === currentAccount;
+    const isCurrent = () => mounted.current && seq === submitSequence.current && accountRef.current === currentAccount;
     submitRef.current = true;
     setBusy(true);
     setError('');
@@ -147,10 +158,10 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
   };
 
   const cancel = async (id: number) => {
-    if (busy || submitRef.current) return;
+    if (!mounted.current || !accountKey || busy || submitRef.current) return;
     const seq = ++submitSequence.current;
     const currentAccount = accountKey;
-    const isCurrent = () => seq === submitSequence.current && accountRef.current === currentAccount;
+    const isCurrent = () => mounted.current && seq === submitSequence.current && accountRef.current === currentAccount;
     submitRef.current = true;
     setBusy(true);
     setError('');
@@ -191,6 +202,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
         All leave uses the same workforce leave record. Use My Roster when the request is for an existing assigned shift so that record is also linked to the roster assignment.
       </InfoNote>
 
+      <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />
+
       <Section title="Leave requests">
         {rows.length ? rows.map((row) => (
           <View key={row.id} style={{ gap: 6 }}>
@@ -200,6 +213,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
               status={String(row.status || '').replaceAll('_', ' ')}
             />
             {row.note ? <InfoNote title="Note">{row.note}</InfoNote> : null}
+            <LeaveBalanceEstimate value={row.leave_balance} />
             {row.status === 'APPROVED' ? <LeavePayTreatment value={row.pay_treatment} /> : null}
             {String(row.status || '').toUpperCase() === 'PENDING' ? (
               <Button compact textColor="#C53B47" disabled={busy} onPress={() => void cancel(Number(row.id))}>

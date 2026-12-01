@@ -80,6 +80,9 @@ def seed_candidate():
     payload['lines'][0]['quantity'] = '7.50'
     save_draft(user, payload, record.pk)
     seed_package_c(user, owner, pharmacy)
+    # Candidate-only imports: the baseline checkout receives this file alone.
+    from core.recovery_engine_fixture import seed_engines
+    seed_engines()
     verify_candidate()
 
 
@@ -98,6 +101,8 @@ def verify_candidate():
     for revision in record.revisions.all():
         assert render_document_pdf(serialize_revision(record, revision)).startswith(b'%PDF-')
     verify_package_c()
+    from core.recovery_engine_fixture import verify_engines
+    verify_engines()
 
 
 def seed_package_c(user, owner, pharmacy):

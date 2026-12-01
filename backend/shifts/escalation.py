@@ -69,6 +69,9 @@ def resolve_current_index(shift, allowed_tiers):
 
 def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True, timestamp=None):
     target_visibility = allowed_tiers[target_index]
+    from billing.posting_purchase_operations import require_posting_operation
+    require_posting_operation(shift, 'audience', changes={'visibility': target_visibility},
+                             locked=transaction.get_connection().in_atomic_block)
     update_fields = ['visibility', 'escalation_level']
     shift.visibility = target_visibility
     shift.escalation_level = target_index
@@ -151,7 +154,12 @@ def auto_escalate_due_shifts(now, tiers_for=allowed_tiers):
                         continue
                 target_index = idx
             if target_index > current_index:
-                apply_escalation(shift, tiers, target_index, stamp_missing=False)
+                from billing.posting_purchase_policy import PostingPurchaseUnavailable
+                from billing.posting_purchases import PostingPurchaseConflict
+                try:
+                    apply_escalation(shift, tiers, target_index, stamp_missing=False)
+                except (PostingPurchaseUnavailable, PostingPurchaseConflict):
+                    continue  # Keep this audience unchanged; do not break unrelated posts/read paths.
 
 
 def escalate_shift(shift, *, allowed_tiers, target_visibility=None):

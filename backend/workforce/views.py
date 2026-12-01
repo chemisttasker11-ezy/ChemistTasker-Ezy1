@@ -37,6 +37,7 @@ from .employment_engagement_service import (
 )
 
 from .leave_service import create_leave, decide_leave, serialize_leave
+from .leave_balance_policy import LeaveBalanceConflict
 from .models import (
     CoverageRequirement,
     EmploymentEngagement,
@@ -650,8 +651,11 @@ class WorkforceLeaveDecisionView(APIView):
                 request.data.get("decision"),
                 request.data.get("manager_note") or "",
                 staffing_decisions=request.data.get("staffing_decisions"),
+                balance_token=request.data.get("balance_token"),
             )
             return Response({"id": row.pk, "status": row.status})
+        except LeaveBalanceConflict as exc:
+            return Response({'error': '; '.join(exc.messages), 'code': exc.code}, status=status.HTTP_409_CONFLICT)
         except DjangoPermissionDenied as exc:
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         except DjangoValidationError as exc:

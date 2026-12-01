@@ -78,6 +78,9 @@ function runtime(w, h) {
   const cache = new Map();
   const shared = {
     ApiError: Error,
+    // This legacy replay cohort runs with the optional purchase feature off.
+    // Its new enabled/failed-capability path is exercised by the purchase suite.
+    postingPurchaseDraftSignature: value => JSON.stringify(value),
     createOwnerShiftService: (payload, key) => w.send('shift.create', payload, key),
     updateOwnerShiftService: async (id, payload) => {
       w.edits.push({ id, payload: clone(payload), stored: [...w.data] });
@@ -110,7 +113,7 @@ function runtime(w, h) {
       source = source.slice(0, source.indexOf('    const chipStyle =')) + `
         return { handleSubmit, dismissToast, setDescription, setSlots, setPharmacyId, markTouched, description, slots, pharmacyId,
           setPharmacies, setPharmaciesLoaded, initialSlotsJsonRef, setInitialAudience, setEscalationDates, setRateWeekday, setNiceToHave, error, toast,
-          explicitActions: { ${actions.join(',')} } };
+          setEmploymentType, setMinHourly, setMaxHourly, explicitActions: { ${actions.join(',')} } };
       }`;
     }
     const exports = {};
@@ -129,6 +132,13 @@ function runtime(w, h) {
         if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => ({}), useFocusEffect() {} };
         if (name === 'react-native') return { Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
         if (name === './useShiftSurface') return { useShiftSurface: () => ({ scopeKey: `owner:${w.env.userId}`, userId: w.env.userId, persona: 'owner', scopedPharmacyId: 7 }) };
+        if (name === './usePostingPurchase') return { usePostingPurchase: () => {
+          const userId=w.env.userId,enabled=w.env.purchaseCapability??false;
+          const view={capability:enabled===false?'disabled':enabled===true?'enabled':'unavailable',busy:false,hasRecovery:false,error:enabled==='error'?'Capability unavailable':''};
+          return {controller:{allowLegacy:async()=>{w.env.purchaseChecks=(w.env.purchaseChecks||0)+1;if(w.env.purchaseGate)await w.env.purchaseGate.promise;return enabled===false;},
+            canAct:()=>w.env.userId===userId,getState:()=>view,review:async(...args)=>{(w.env.purchaseReviews??=[]).push(clone(args));}},
+            view,locator:{kind:'none'},visible:enabled!==false};
+        } };
         if (name === './shiftSurface') return { shiftRoute: () => '/shifts' };
         if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(...args) { w.env.cleanCalls.push(args); } }) };
         if (name.endsWith('PostShiftScreen.styles')) return { styles: {} };

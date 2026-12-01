@@ -4,6 +4,13 @@ on:
   pull_request:
     paths:
       - 'backend/requirements*.txt'
+      - 'backend/chat/test_attachment_security.py'
+      - 'backend/chat/attachment_security.py'
+      - 'backend/infrastructure/file_validation.py'
+      - 'backend/core/settings.py'
+      - 'backend/core/contract_test_settings.py'
+      - 'backend/chat/fixtures/scanner_clean.pdf'
+      - 'backend/chat/fixtures/scanner_encrypted.pdf'
       - 'backend/Dockerfile*'
       - 'scripts/collect_backend_runtime_releases.py'
       - 'scripts/test_backend_runtime_releases.py'
@@ -13,6 +20,13 @@ on:
     branches: [main]
     paths:
       - 'backend/requirements*.txt'
+      - 'backend/chat/test_attachment_security.py'
+      - 'backend/chat/attachment_security.py'
+      - 'backend/infrastructure/file_validation.py'
+      - 'backend/core/settings.py'
+      - 'backend/core/contract_test_settings.py'
+      - 'backend/chat/fixtures/scanner_clean.pdf'
+      - 'backend/chat/fixtures/scanner_encrypted.pdf'
       - 'backend/Dockerfile*'
       - 'scripts/collect_backend_runtime_releases.py'
       - 'scripts/test_backend_runtime_releases.py'
@@ -143,3 +157,382 @@ jobs:
                 onboarding.test_scrapling_adapter.ScraplingBrowserRuntimeTests \
                 --settings=core.contract_test_settings --verbosity=2 --noinput
             '
+
+  live-clamav-protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      CT_EXPECTED_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+      CT_CLAMAV_IMAGE: docker.io/clamav/clamav@sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
+      CT_EXPECTED_IMAGE_MANIFEST: sha256:7daf24180de4d2d21449ccce9ae852e7dd6cee32f8d40e2612096ac70eeba144
+      CT_EXPECTED_IMAGE_CONFIG: sha256:4157a36a7d8e6c75920bca95385e64d021769e6a8c804488f6c6ff1ae844d965
+      APP_ENV: test
+      DJANGO_ENV_FILE: /dev/null
+      PYTHONDONTWRITEBYTECODE: '1'
+      SECRET_KEY: ci-only-shared-core-contract-key
+      ADMIN_URL: admin/
+      EMAIL_HOST_USER: ci@example.test
+      EMAIL_HOST_PASSWORD: ci-placeholder
+      DEFAULT_FROM_EMAIL: ci@example.test
+      RECAPTCHA_SECRET_KEY: ci-placeholder
+      AZURE_OCR_ENDPOINT: https://example.test
+      AZURE_OCR_KEY: ci-placeholder
+      SCRAPINGBEE_API_KEY: ci-placeholder
+      MOBILEMESSAGE_USERNAME: ci-placeholder
+      MOBILEMESSAGE_PASSWORD: ci-placeholder
+      MOBILEMESSAGE_SENDER: ChemistTasker
+    steps:
+    - name: Initialize disposable paths
+      run: |
+        set -euo pipefail
+        CT_CLAMAV_DIR="$(mktemp -d "$RUNNER_TEMP/ct-live-clamav-XXXXXX")"
+        CT_CLAMAV_CONTAINER="ct-live-clamav-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        printf '::add-mask::%s\n' "$CT_CLAMAV_DIR"
+        printf '::add-mask::%s\n' "$CT_CLAMAV_CONTAINER"
+        mkdir -p "$CT_CLAMAV_DIR/private" "$CT_CLAMAV_DIR/publish"
+        {
+          printf 'CT_CLAMAV_DIR=%s\n' "$CT_CLAMAV_DIR"
+          printf 'CT_CLAMAV_CONTAINER=%s\n' "$CT_CLAMAV_CONTAINER"
+        } >> "$GITHUB_ENV"
+    - name: Checkout immutable acceptance source
+      id: checkout
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: ${{ env.CT_EXPECTED_SOURCE }}
+        fetch-depth: 1
+        persist-credentials: false
+        path: source
+    - name: Verify exact source and fixture bytes
+      run: |
+        set -euo pipefail
+        python - <<'PY'
+        from pathlib import Path
+        import hashlib, json, os, re, subprocess
+        root = Path.cwd()
+        actual = subprocess.check_output(['git','show','-s','--format=%H %T','HEAD'], text=True).strip()
+        source_sha, source_tree = actual.split()
+        assert source_sha == os.environ['CT_EXPECTED_SOURCE'], 'Unexpected candidate commit'
+        assert re.fullmatch(r'[a-f0-9]{40}', source_tree), 'Invalid committed tree identity'
+        # The verified immutable commit binds its tree; retain it for all later steps.
+        with open(os.environ['GITHUB_ENV'], 'a') as handle:
+            handle.write('CT_EXPECTED_TREE=' + source_tree + '\n')
+        assert not subprocess.check_output(['git','status','--porcelain'], text=True)
+        paths = ['backend/chat/test_attachment_security.py','backend/chat/attachment_security.py',
+                 'backend/infrastructure/file_validation.py','backend/core/settings.py',
+                 'backend/core/contract_test_settings.py','backend/requirements.txt',
+                 'backend/chat/fixtures/scanner_clean.pdf','backend/chat/fixtures/scanner_encrypted.pdf']
+        receipt = {'source':os.environ['CT_EXPECTED_SOURCE'],'tree':source_tree,
+                   'workflow_commit':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],
+                   'run_attempt':os.environ['GITHUB_RUN_ATTEMPT'],'clean':True,
+                   'files':{p:hashlib.sha256((root/p).read_bytes()).hexdigest() for p in paths}}
+        p = Path(os.environ['CT_CLAMAV_DIR'])/'private/source-before.json'
+        p.write_text(json.dumps(receipt,indent=2)+'\n')
+        print('Verified source-bound receipt.')
+        PY
+      id: source
+      working-directory: source
+    - name: Set up Python
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: '3.12'
+    - name: Install the source-pinned Python requirements
+      run: |
+        set -euo pipefail
+        python --version > "$CT_CLAMAV_DIR/private/python-version.txt" 2>&1
+        python -m pip install -r backend/requirements.txt > "$CT_CLAMAV_DIR/private/python-install.log" 2>&1
+        python -m pip freeze > "$CT_CLAMAV_DIR/private/python-installed.txt"
+      working-directory: source
+      timeout-minutes: 5
+    - name: Verify pinned daemon and signed bundled definitions
+      run: |
+        set -euo pipefail
+        docker pull --platform linux/amd64 "$CT_CLAMAV_IMAGE" > "$CT_CLAMAV_DIR/private/image-pull.log" 2>&1
+        docker image inspect "$CT_CLAMAV_IMAGE" > "$CT_CLAMAV_DIR/private/image-inspect.json" 2> "$CT_CLAMAV_DIR/private/image-inspect-error.log"
+        python - <<'PY'
+        import json, os
+        from pathlib import Path
+        p = Path(os.environ['CT_CLAMAV_DIR'])/'private/image-inspect.json'
+        items = json.loads(p.read_text())
+        assert len(items)==1
+        image = items[0]
+        assert image['Id']==os.environ['CT_EXPECTED_IMAGE_CONFIG'], 'Pinned image identity mismatch'
+        assert image['Os']=='linux' and image['Architecture']=='amd64'
+        assert any(x.endswith('@'+os.environ['CT_EXPECTED_IMAGE_MANIFEST']) for x in image['RepoDigests'])
+        PY
+        docker run --rm --platform linux/amd64 --network none --entrypoint clamd \
+          "$CT_CLAMAV_IMAGE" --version > "$CT_CLAMAV_DIR/private/clamav-version.txt" 2>&1
+        # Direct entrypoints bypass the image's automatic FreshClam service. The image
+        # and its bundled definition bytes remain pinned; this is not a freshness claim.
+        docker run --rm --platform linux/amd64 --network none --entrypoint /bin/sh \
+          "$CT_CLAMAV_IMAGE" -eu -c '
+            for name in main daily bytecode; do
+              database="/var/lib/clamav/${name}.cvd"
+              test -s "$database"
+              printf "DATABASE %s\n" "$database"
+              sigtool --info="$database"
+              sha256sum "$database"
+            done
+          ' > "$CT_CLAMAV_DIR/private/signature-verification.txt" 2>&1
+        python - <<'PY'
+        import os,re
+        from pathlib import Path
+        p=Path(os.environ['CT_CLAMAV_DIR'])/'private'
+        version=(p/'clamav-version.txt').read_text().strip()
+        assert re.match(r'^ClamAV 1\.4\.6(?:/|\s|$)',version), 'Pinned scanner version mismatch'
+        proof=(p/'signature-verification.txt').read_text()
+        assert proof.count('Verification OK.')==3, 'Bundled definition signature verification failed'
+        for name in ['main','daily','bytecode']:
+            assert re.search(r'^[a-f0-9]{64}\s+/var/lib/clamav/'+name+r'\.cvd$',proof,re.M),name
+        PY
+      timeout-minutes: 5
+    - name: Start private daemon and require readiness
+      run: |
+        set -euo pipefail
+        cat > "$CT_CLAMAV_DIR/clamd.conf" <<'CLAMD'
+        Foreground yes
+        DatabaseDirectory /var/lib/clamav
+        TCPSocket 3310
+        TCPAddr 0.0.0.0
+        LogFile /tmp/clamav-acceptance.log
+        LogTime yes
+        LogClean yes
+        LogVerbose yes
+        ScanPDF yes
+        AlertEncrypted yes
+        AlertExceedsMax yes
+        # Retain the pinned engine's standard limits, all at least the app's 15 MiB cap.
+        StreamMaxLength 100M
+        MaxFileSize 100M
+        MaxScanSize 400M
+        CLAMD
+        cp "$CT_CLAMAV_DIR/clamd.conf" "$CT_CLAMAV_DIR/private/clamd.conf"
+        docker run -d --name "$CT_CLAMAV_CONTAINER" --platform linux/amd64 \
+          --memory 4g --cpus 2 --no-healthcheck \
+          --publish 127.0.0.1:13310:3310 \
+          --mount "type=bind,src=$CT_CLAMAV_DIR/clamd.conf,dst=/etc/clamav/acceptance.conf,readonly" \
+          --entrypoint clamd "$CT_CLAMAV_IMAGE" --config-file=/etc/clamav/acceptance.conf \
+          > "$CT_CLAMAV_DIR/private/container-id.txt" 2> "$CT_CLAMAV_DIR/private/container-start.log"
+        python - <<'PY'
+        import json,os,socket,subprocess,time
+        from pathlib import Path
+        started=time.monotonic()
+        last_error='daemon has not answered'
+        def request(command):
+            with socket.create_connection(('127.0.0.1',13310),timeout=2) as connection:
+                connection.settimeout(2)
+                connection.sendall(b'z'+command+b'\0')
+                answer=b''
+                while not answer.endswith(b'\0'):
+                    chunk=connection.recv(1024)
+                    if not chunk or len(answer)+len(chunk)>4096:
+                        raise RuntimeError('Incomplete or oversized daemon readiness reply')
+                    answer+=chunk
+                return answer
+        while time.monotonic()-started<180:
+            inspected=subprocess.run(['docker','inspect','-f','{{.State.Running}}',os.environ['CT_CLAMAV_CONTAINER']],capture_output=True,text=True)
+            if inspected.returncode:
+                raise RuntimeError('Unable to inspect the owned scanner for readiness')
+            state=inspected.stdout.strip()
+            if state!='true':
+                raise RuntimeError('The disposable daemon stopped before readiness')
+            try:
+                if request(b'PING')!=b'PONG\0':
+                    raise RuntimeError('Unexpected PING reply')
+                version=request(b'VERSION').removesuffix(b'\0').decode('ascii')
+                if not version.startswith('ClamAV 1.4.6/'):
+                    raise RuntimeError('Unexpected running daemon version')
+                receipt={'ready':True,'address':'127.0.0.1:13310','version':version,
+                         'elapsed_seconds':round(time.monotonic()-started,3),
+                         'source':os.environ['CT_EXPECTED_SOURCE'],'image':os.environ['CT_CLAMAV_IMAGE']}
+                (Path(os.environ['CT_CLAMAV_DIR'])/'private/readiness.json').write_text(json.dumps(receipt,indent=2)+'\n')
+                print('Real scanner readiness confirmed.')
+                break
+            except (OSError,RuntimeError) as exc:
+                last_error=str(exc)
+                time.sleep(2)
+        else:
+            raise RuntimeError('No real ClamAV readiness within 180 seconds; raw diagnostics remain local')
+        PY
+      timeout-minutes: 5
+    - name: Run only the unchanged real scanner test
+      id: live_test
+      run: |
+        set -euo pipefail
+        python backend/manage.py test \
+          chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured \
+          --settings=core.contract_test_settings --verbosity=2 --noinput \
+          > "$CT_CLAMAV_DIR/private/live-test.log" 2>&1
+        python - <<'PY'
+        import json,os,re
+        from pathlib import Path
+        p=Path(os.environ['CT_CLAMAV_DIR'])/'private'
+        text=(p/'live-test.log').read_text()
+        method='test_live_scanner_when_explicitly_configured'
+        test_id='chat.test_attachment_security.ClamdProtocolTests.'+method
+        assert f'{method} ({test_id}) ... ok' in text, 'The actual live method did not pass'
+        results=re.findall(r'^Ran (\d+) tests? in ([\d.]+)s$',text,re.M)
+        assert len(results)==1 and results[0][0]=='1', 'Unexpected live test count'
+        assert re.search(r'^OK\s*$',text,re.M), 'Skipped or failed execution is not acceptance'
+        assert not re.search(r'^(OK \(|FAILED|ERROR:|FAIL:|Creating test database)',text,re.M), 'The live test was skipped, failed, or used a database'
+        assert 'Skipping setup of unused database(s): default.' in text, 'Unexpected database scope'
+        receipt={'source':os.environ['CT_EXPECTED_SOURCE'],'tree':os.environ['CT_EXPECTED_TREE'],
+                 'workflow_commit':os.environ['GITHUB_SHA'],'test_id':test_id,
+                 'settings':'core.contract_test_settings','ran':1,'passed':1,'failed':0,'errors':0,'skipped':0,
+                 'duration_seconds':float(results[0][1]),'database_created':False,
+                 'test_timeout_seconds':5,'assertions_unchanged':True}
+        (p/'live-test-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        print(json.dumps(receipt,indent=2))
+        PY
+      working-directory: source
+      timeout-minutes: 2
+      env:
+        CHAT_CLAMD_LIVE_TEST: '1'
+        CHAT_CLAMD_HOST: 127.0.0.1
+        CHAT_CLAMD_PORT: '13310'
+        CHAT_CLAMD_UNIX_SOCKET: ''
+    - name: Always remove the owned daemon and retain private diagnostics locally
+      id: cleanup
+      if: always()
+      run: |
+        set -euo pipefail
+        python - <<'PY'
+        import json, os, re, subprocess
+        from pathlib import Path
+        root_value=os.environ.get('CT_CLAMAV_DIR')
+        if not root_value:
+            raise SystemExit('Disposable scanner paths were not initialized')
+        root=Path(root_value)
+        private=root/'private'
+        publish=root/'publish'
+        publish.mkdir(exist_ok=True)
+        name=os.environ.get('CT_CLAMAV_CONTAINER','')
+        if not re.fullmatch(r'ct-live-clamav-[0-9]+-[0-9]+',name):
+            raise SystemExit('Owned scanner identity is invalid')
+        def names():
+            result=subprocess.run(['docker','container','ls','-a','--format','{{.Names}}'],
+                                  capture_output=True,text=True)
+            if result.returncode:
+                raise SystemExit('Cannot verify owned-container cleanup')
+            return result.stdout.splitlines()
+        existed=name in names()
+        removal_ok=None
+        if existed:
+            try:
+                with (private/'daemon-console.log').open('wb') as log:
+                    subprocess.run(['docker','logs',name],stdout=log,stderr=subprocess.STDOUT)
+                with (private/'daemon-log-copy.log').open('wb') as log:
+                    subprocess.run(['docker','cp',name+':/tmp/clamav-acceptance.log',
+                                    str(private/'daemon-scan.log')],stdout=log,stderr=subprocess.STDOUT)
+            finally:
+                with (private/'cleanup.log').open('wb') as log:
+                    result=subprocess.run(['docker','rm','-f',name],stdout=log,stderr=subprocess.STDOUT)
+                removal_ok=result.returncode==0
+                if not removal_ok:
+                    raise SystemExit('Owned scanner removal failed')
+        absent=name not in names()
+        receipt={'owned_container_existed':existed,'removal_command_succeeded':removal_ok,
+                 'owned_container_absent_after_cleanup':absent}
+        (publish/'cleanup.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        if not absent:
+            raise SystemExit('Owned scanner still exists after cleanup')
+        print('Owned scanner cleanup verified.')
+        PY
+    - name: Verify source unchanged and emit only allowlisted acceptance facts
+      if: always() && steps.source.outcome == 'success'
+      working-directory: source
+      run: |
+        set -euo pipefail
+        python - <<'PY'
+        from pathlib import Path
+        from datetime import datetime, timezone
+        from collections import Counter
+        import hashlib,json,os,re,subprocess
+        root=Path(os.environ['CT_CLAMAV_DIR'])
+        private=root/'private'
+        publish=root/'publish'
+        before=json.loads((private/'source-before.json').read_text())
+        actual=subprocess.check_output(['git','show','-s','--format=%H %T','HEAD'],text=True).strip()
+        assert actual==os.environ['CT_EXPECTED_SOURCE']+' '+os.environ['CT_EXPECTED_TREE']
+        assert actual==before['source']+' '+before['tree']
+        assert not subprocess.check_output(['git','status','--porcelain'],text=True)
+        paths=['backend/chat/test_attachment_security.py','backend/chat/attachment_security.py',
+               'backend/infrastructure/file_validation.py','backend/core/settings.py',
+               'backend/core/contract_test_settings.py','backend/requirements.txt',
+               'backend/chat/fixtures/scanner_clean.pdf','backend/chat/fixtures/scanner_encrypted.pdf']
+        assert set(before['files'])==set(paths)
+        after={path:hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in paths}
+        assert after==before['files']
+        source={'source':before['source'],'tree':before['tree'],'workflow_commit':os.environ['GITHUB_SHA'],
+                'clean':True,'files':after}
+        for key in ('source','tree','workflow_commit'):
+            assert re.fullmatch('[a-f0-9]{40}',source[key])
+        (publish/'source-before.json').write_text(json.dumps(source,indent=2)+'\n')
+        (publish/'source-after.json').write_text(json.dumps({**source,'source_unchanged':True},indent=2)+'\n')
+        live=json.loads((private/'live-test-receipt.json').read_text())
+        test_id='chat.test_attachment_security.ClamdProtocolTests.test_live_scanner_when_explicitly_configured'
+        assert live['source']==source['source'] and live['tree']==source['tree']
+        assert live['test_id']==test_id and live['settings']=='core.contract_test_settings'
+        assert [live[k] for k in ('ran','passed','failed','errors','skipped')]==[1,1,0,0,0]
+        assert live['database_created'] is False and live['assertions_unchanged'] is True
+        duration=live['duration_seconds']
+        assert isinstance(duration,(int,float)) and 0<=duration<120
+        clean_live={**{k:source[k] for k in ('source','tree','workflow_commit')},'test_id':test_id,
+                    'settings':'core.contract_test_settings','ran':1,'passed':1,'failed':0,'errors':0,
+                    'skipped':0,'duration_seconds':duration,'database_created':False,
+                    'test_timeout_seconds':5,'assertions_unchanged':True}
+        (publish/'live-test-receipt.json').write_text(json.dumps(clean_live,indent=2)+'\n')
+        proof=(private/'signature-verification.txt').read_text()
+        definitions=[]
+        for name in ('main','daily','bytecode'):
+            block=proof.split('DATABASE /var/lib/clamav/'+name+'.cvd\n',1)[1].split('DATABASE ',1)[0]
+            assert block.count('Verification OK.')==1
+            digest=re.search(r'^([a-f0-9]{64})\s+/var/lib/clamav/'+name+r'[.]cvd$',block,re.M).group(1)
+            version=int(re.search(r'^Version: ([0-9]+)$',block,re.M).group(1))
+            signatures=int(re.search(r'^Signatures: ([0-9]+)$',block,re.M).group(1))
+            built=datetime.strptime(re.search(r'^Build time: (.+)$',block,re.M).group(1),'%d %b %Y %H:%M %z')
+            definitions.append({'name':name,'sha256':digest,'version':version,'signatures':signatures,
+                                'built_at_utc':built.astimezone(timezone.utc).isoformat(),'signature_verified':True})
+        assert proof.count('Verification OK.')==3
+        scanner_version=(private/'clamav-version.txt').read_text().strip()
+        assert re.match(r'^ClamAV 1[.]4[.]6(?:/|\s|$)',scanner_version)
+        ready=json.loads((private/'readiness.json').read_text())
+        assert ready['ready'] is True and ready['version'].startswith('ClamAV 1.4.6/')
+        assert ready['source']==source['source'] and ready['image']==os.environ['CT_CLAMAV_IMAGE']
+        scan=(private/'daemon-scan.log').read_text()
+        outcomes=re.findall(r'instream[(][^)]*[)]: (OK|Heuristics[.]Encrypted[.]PDF FOUND|Eicar-Test-Signature FOUND)$',scan,re.M)
+        assert Counter(outcomes)==Counter({'OK':1,'Heuristics.Encrypted.PDF FOUND':1,'Eicar-Test-Signature FOUND':1})
+        cleanup=json.loads((publish/'cleanup.json').read_text())
+        assert cleanup=={'owned_container_existed':True,'removal_command_succeeded':True,
+                         'owned_container_absent_after_cleanup':True}
+        summary={'source':source['source'],'tree':source['tree'],'image_manifest':os.environ['CT_EXPECTED_IMAGE_MANIFEST'],
+                 'image_config':os.environ['CT_EXPECTED_IMAGE_CONFIG'],'engine_version':'1.4.6','ready':True,
+                 'definitions':definitions,'definitions_older_than_seven_days_warning':'older than 7 days' in proof,
+                 'definition_freshness_claimed':False,
+                 'daemon_observations':{'clean_pdf':'OK','encrypted_pdf':'Heuristics.Encrypted.PDF FOUND',
+                                        'harmless_antivirus_fixture':'Eicar-Test-Signature FOUND'},
+                 'owned_container_cleanup_verified':True,'raw_diagnostics_uploaded':False}
+        (publish/'scanner-summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+        allowed={'source-before.json','source-after.json','live-test-receipt.json','scanner-summary.json','cleanup.json'}
+        assert {p.name for p in publish.iterdir()}==allowed
+        manifest=[{'path':name,'bytes':(publish/name).stat().st_size,
+                   'sha256':hashlib.sha256((publish/name).read_bytes()).hexdigest()} for name in sorted(allowed)]
+        (publish/'evidence-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+        print('LIVE_CLAMAV_EXACT_SOURCE_CLEAN_ENCRYPTED_EICAR_CLEANUP=PASS')
+        PY
+    - name: Retain only sanitized live-scanner acceptance receipts
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: backend-live-clamav-${{ github.event.pull_request.head.sha || github.sha }}
+        path: |
+          ${{ env.CT_CLAMAV_DIR }}/publish/source-before.json
+          ${{ env.CT_CLAMAV_DIR }}/publish/source-after.json
+          ${{ env.CT_CLAMAV_DIR }}/publish/live-test-receipt.json
+          ${{ env.CT_CLAMAV_DIR }}/publish/scanner-summary.json
+          ${{ env.CT_CLAMAV_DIR }}/publish/cleanup.json
+          ${{ env.CT_CLAMAV_DIR }}/publish/evidence-manifest.json
+        if-no-files-found: error
+        retention-days: 7

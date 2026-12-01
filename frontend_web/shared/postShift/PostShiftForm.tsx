@@ -1,5 +1,7 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
-import { restorePrivatePostingDraft, type PrivatePostingDraft } from '@chemisttasker/shared-core';
+import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { usePostingPurchase } from './usePostingPurchase';
+import PostingPurchasePanel from './PostingPurchasePanel';
 import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
 import { buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { useShiftPricing } from './useShiftPricing';
@@ -56,6 +58,8 @@ export type PostShiftFormProps = {
   user: { id?: number | string; memberships?: any[] } | null | undefined;
   activePersona?: string | null;
   activeAdminPharmacyId?: number | null;
+  postingSurface?: PostingPurchaseSurface | null;
+  onStartNewPosting?: () => void;
   navigate: (to: string | number) => void;
   search: string;
   isDarkMode: boolean;
@@ -68,7 +72,7 @@ export type PostShiftFormProps = {
 
 /** The whole Post shift wizard, shared by Vite and Next; the hosts only supply routing, auth, API and header. */
 const PostShiftForm: React.FC<PostShiftFormProps> = ({
-  onCompleted, user, activePersona, activeAdminPharmacyId, navigate, search, isDarkMode, renderHeader, renderPreview,
+  onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, onStartNewPosting, navigate, search, isDarkMode, renderHeader, renderPreview,
 }) => {
 
 
@@ -494,8 +498,17 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   };
 
   const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility, escalationDates, editingShiftId, postAnonymously, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
+  const purchaseDraftRef = useRef<PrivatePostingDraft | null>(null);
+  const purchaseDraftScope = `${user?.id}:${postingSurface}:${pharmacyId}`;
+  const purchaseDraftScopeRef = useRef(purchaseDraftScope);
+  if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
+  const formSignature = postingPurchaseDraftSignature(buildShiftPostingPayload(postingDraft()));
+  const isNewFtpt = !editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(employmentType);
+  const purchaseRecovery = usePostingPurchase({ userId:user?.id, pharmacyId, surface:postingSurface, enabled:!editingShiftId,
+    applicable:isNewFtpt, search, formSignature, onDraftSaved:row=>{purchaseDraftRef.current=row;} });
   const restoreSavedDraft = (row: PrivatePostingDraft) => {
     if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
+    purchaseDraftRef.current = row;
     restoredSoftwareScope.current = `${pharmacyId}:${row.payload.roleNeeded}`;
     setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
     restorePrivatePostingDraft(row.payload, {
@@ -520,7 +533,25 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
   const previewShift = (): Shift => buildShiftPostingPreview(postingDraft(), selectedPharmacy) as Shift;
 
+  const reviewPurchase = async () => {
+    const validation=validateShiftPostingDraft(postingDraft());
+    if(validation){showSnackbar(validation,'error');return;}
+    if(!purchaseRecovery.controller){showSnackbar('Choose an authorized pharmacy workspace before reviewing this posting purchase.','error');return;}
+    await purchaseRecovery.controller.review(postingDraft(),buildPayload(),formSignature,purchaseDraftRef.current);
+  };
+  const startNewPurchasePosting = async () => {
+    const selected=purchaseRecovery.view.purchase;
+    if(!selected||!purchaseRecovery.controller||!onStartNewPosting)return;
+    if(await purchaseRecovery.controller.startAnother(postingPurchaseSelection(selected))) {
+      purchaseDraftRef.current=null;onStartNewPosting();
+    }
+  };
+
   const handleSubmit = async () => {
+    if(submitting||purchaseRecovery.view.busy)return;
+    if(!editingShiftId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {
+      await purchaseRecovery.controller?.refresh();return;
+    }
     const validation = validateShiftPostingDraft(postingDraft());
     if (validation) return showSnackbar(validation, 'error');
 
@@ -528,11 +559,23 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     const payload = buildPayload();
 
     try {
+      if(isNewFtpt) {
+        const controller=purchaseRecovery.controller;
+        if(!controller){showSnackbar('Choose an authorized pharmacy workspace before continuing.','error');return;}
+        const legacy=await controller.allowLegacy();
+        if(!legacy) {
+          if(controller.getState().capability==='enabled'&&!controller.getState().error)await reviewPurchase();
+          document.querySelector('[data-testid="posting-purchase-panel"]')?.scrollIntoView({block:'start'});
+          return;
+        }
+        if(!controller.canAct())return;
+      }
       if (editingShiftId) {
         await updateOwnerShiftService(Number(editingShiftId), payload);
         showSnackbar('Shift updated successfully!');
       } else {
         await createOwnerShiftService(payload);
+        if(isNewFtpt&&!purchaseRecovery.controller?.canAct())return;
         showSnackbar('Shift posted successfully!');
       }
       if (onCompleted) {
@@ -781,7 +824,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         >
 
           {!editingShiftId && pharmacyId && <PrivatePostingDrafts key={`${user.id}:${activePersona}:${pharmacyId}`}
-            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={submitting} />}
+            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={submitting||purchaseRecovery.view.busy||purchaseRecovery.view.hasRecovery} />}
+          {purchaseRecovery.visible&&<PostingPurchasePanel controller={purchaseRecovery.controller} view={purchaseRecovery.view}
+            formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} disabled={submitting}/>}
           <PostShiftWizardShell
             steps={steps}
             activeStep={activeStep}
@@ -792,9 +837,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             slotsLength={slots.length}
             onSubmit={handleSubmit}
             submitting={submitting}
+            submitDisabled={purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
+            submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
             {renderStepContent(activeStep)}
-            {activeStep === steps.length - 1 && <PostShiftFeePreview pharmacyId={pharmacyId}
+            {activeStep === steps.length - 1 && (!isNewFtpt||purchaseRecovery.view.capability==='disabled') && <PostShiftFeePreview pharmacyId={pharmacyId}
               employmentType={employmentType} dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingShiftId}
               scopeKey={`${user?.id ?? 'anonymous'}:${activePersona ?? ''}:${scopedPharmacyId ?? ''}`} />}
           </PostShiftWizardShell>

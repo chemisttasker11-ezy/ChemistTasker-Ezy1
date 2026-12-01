@@ -119,6 +119,8 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       app/kiosk-link.test.mjs \
       scripts/personal-calendar*.test.cjs \
       scripts/leave-pay-treatment.test.cjs \
+      scripts/leave-balance-presentation.test.cjs \
+      scripts/posting-purchase-clients.test.cjs \
       scripts/workforce-request-isolation.test.cjs \
       scripts/roster-hours-warning.test.cjs \
       scripts/m4-attendance.test.cjs \
@@ -196,6 +198,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       features/nextShift/offlineShiftMarkers.test.mjs \
       features/nextShift/offlineActions.test.mjs \
       scripts/offline-banner.test.cjs \
+      scripts/brand-status-strip.test.cjs \
       scripts/gm01-auth-clients.test.cjs \
       scripts/auth-startup.test.cjs scripts/login-biometric-prompt.test.cjs \
       scripts/availability-unsaved-guard.test.cjs \
@@ -253,12 +256,14 @@ common_env=(
 
 backend_run() {
   # Architecture contracts read the checked-in review ledgers beside /app.
-  docker run --rm -v "$ROOT_DIR/docs:/docs:ro" "${common_env[@]}" "$backend_image" "$@"
+  docker run --rm -v "$ROOT_DIR/docs:/docs:ro" \
+    -v "$ROOT_DIR/frontend_mobile/.maestro/native-engine-acceptance.yaml:/frontend_mobile/.maestro/native-engine-acceptance.yaml:ro" \
+    "${common_env[@]}" "$backend_image" "$@"
 }
 
 backend_run python manage.py check --settings=core.contract_test_settings
 backend_run python manage.py makemigrations --check --dry-run --settings=core.contract_test_settings
-backend_run python manage.py test users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings
+backend_run python manage.py test users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_posting_purchases billing.test_posting_purchase_lifecycle billing.test_posting_purchase_recovery billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings
 backend_run python manage.py test shifts.test_dependency_boundary core.test_task_dispatch_registration core.test_task_contracts --settings=core.contract_test_settings
 backend_run python manage.py test chat.test_api.ChatAttachmentTests core.test_client_profile_api_composition core.test_serializer_values_boundary core.test_encrypted_field_boundary core.test_runtime_ownership_cleanup core.test_serializer_runtime_boundary users.test_cross_client_authority_contract users.test_worker_organization_boundary --settings=core.contract_test_settings
 backend_run python manage.py test organizations memberships client_profile.test_admin_invitations client_profile.test_characterization_chains client_profile.test_characterization_claims --settings=core.contract_test_settings
@@ -267,7 +272,7 @@ backend_run python manage.py test organizations memberships client_profile.test_
 backend_run python manage.py test users.test_current_user_newcomer_contract shifts.test_shift_listing_contract.AssignedProfileTests --settings=core.contract_test_settings
 backend_run python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings
 backend_run python manage.py test public_hub.tests --settings=public_hub.test_settings
-backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture --settings=core.contract_test_settings
+backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_native_engine_fixture --settings=core.contract_test_settings
 backend_run python manage.py test shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings
 backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
 backend_run python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings
@@ -291,6 +296,7 @@ docker run --rm \
 
 docker run --rm \
   --network host \
+  -v "$ROOT_DIR/scripts:/scripts:ro" \
   "${common_env[@]}" \
   -e USE_PROD_DB=False \
   -e LOCAL_DB_NAME=chemisttasker_ci \
@@ -300,9 +306,17 @@ docker run --rm \
   -e LOCAL_DB_PORT=5432 \
   "$backend_image" \
   python manage.py test \
+    billing.test_posting_purchases \
+    billing.test_posting_purchase_lifecycle \
+    billing.test_posting_purchase_recovery \
+    billing.test_posting_purchases_postgres \
+    billing.test_posting_purchase_recovery_postgres \
+    workforce.tests.test_leave_balances \
+    workforce.tests.test_leave_balances_postgres \
     billing.test_cancellation_finance \
     core.test_referee_log_privacy \
     core.test_recovery_package_c \
+    core.test_recovery_engines \
     testing.test_package_c_native_fixture \
     worker_finance.test_error_privacy \
     organizations.test_proprietor_verification \

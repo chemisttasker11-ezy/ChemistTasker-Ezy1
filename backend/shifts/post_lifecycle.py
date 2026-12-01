@@ -131,6 +131,8 @@ def change_post(*, shift_id, actor, action, expected_revision, request_id, reaso
     _payment_clear(shift, list(shift.offers.values_list("pk", flat=True)))
     snapshot = source_snapshot(shift)
     if action == 'reopen':
+        from billing.posting_purchase_operations import require_posting_operation
+        require_posting_operation(shift, 'reopen', actor=actor, locked=True)
         from shifts.escalation import allowed_tiers, validate_visibility
         from shifts.limits import enforce_public_shift_daily_limit
 

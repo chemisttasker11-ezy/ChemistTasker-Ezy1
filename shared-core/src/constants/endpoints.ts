@@ -311,6 +311,7 @@ export const API_ENDPOINTS = {
         coverageRequirements: '/workforce/coverage-requirements/',
         coverageRequirement: (id: number | string) => `/workforce/coverage-requirements/${id}/`,
         leave: '/workforce/leave/',
+        leaveBalances: '/workforce/leave-balances/',
         leaveDecision: (id: number | string) => `/workforce/leave/${id}/decision/`,
         timesheetPeriods: '/workforce/timesheet-periods/',
         timesheetPeriodSummary: (id: number | string) => `/workforce/timesheet-periods/${id}/summary/`,

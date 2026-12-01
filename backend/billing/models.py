@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth import get_user_model
 import uuid
 from billing.retention_models import AccountFinancialIdentity  # noqa: F401
+from billing.posting_purchase_models import PostingPurchase, PostingPurchaseAttempt, PostingPurchaseRequest  # noqa: F401
 
 User = get_user_model()
 
@@ -150,6 +151,7 @@ class ShiftPayment(models.Model):
         ('fulfillment', 'Shift Fulfillment Fee'),
         ('cancellation', 'Cancellation Penalty'),
         ('subscription', 'Subscription'),
+        ('posting', 'Upfront Posting Purchase'),
     )
     
     PAYMENT_METHOD_CHOICES = (

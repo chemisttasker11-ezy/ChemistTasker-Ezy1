@@ -829,3 +829,6 @@ class RosterActionAudit(models.Model):
 
 
 from .cover_models import RosterCoverVacancy  # noqa: E402,F401
+from .leave_balance_models import (  # noqa: E402,F401
+    LeaveBalanceScope, LeaveBalancePolicy, LeaveBalanceAccount, LeaveBalanceEntry, LeaveBalanceImport,
+)

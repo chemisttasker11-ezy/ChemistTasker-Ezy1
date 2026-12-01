@@ -93,6 +93,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
     fingerprint = sha256(json.dumps(parameters, sort_keys=True, default=str).encode()).hexdigest()
     with transaction.atomic(durable=True):
         shift = Shift.objects.select_for_update().get(pk=shift_id)
+        from .posting_purchase_operations import require_posting_operation
         if not user_can_pay_shift_charge_for_pharmacy(actor, shift.pharmacy):
             raise ValidationError('You no longer have permission to confirm this booking.')
         release_cancelled_paid_work(shift.pk)
@@ -104,6 +105,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         require_booking_accounts_active(shift, actor)
         if not user_can_pay_shift_charge_for_pharmacy(actor, shift.pharmacy):
             raise ValidationError('You no longer have permission to confirm this booking.')
+        # Existing participant authority locks precede purchase/payment locks.
+        require_posting_operation(shift, 'booking_confirmation', actor=actor, locked=True)
         if len(offers) != len(offer_ids):
             raise ValidationError("The selected offers changed. Refresh before checkout.")
         now = timezone.now()

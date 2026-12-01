@@ -127,6 +127,9 @@ export async function installApiFixture(page, user, extra) {
       if (handled !== undefined) return handled;
     }
     if (path.endsWith('/users/me/')) return json(route, user);
+    // Legacy posting fixtures explicitly disable the optional upfront-purchase
+    // feature; an empty/malformed response must never mean "disabled".
+    if (method === 'GET' && path.endsWith('/billing/posting-purchases/capability/')) return json(route, { enabled: false });
     if (path.endsWith('/users/csrf/')) return json(route, { csrfToken: 'breadth-csrf' });
     if (isRefreshPath(path)) return json(route, { access: 'breadth-access', refresh: '' });
     if (method === 'GET' && path.endsWith('/users/legal/documents/')) return json(route, legalDocuments);
@@ -159,6 +162,7 @@ export async function installApiFixture(page, user, extra) {
       });
     }
     if (path.endsWith('/workforce/leave/')) return json(route, []);
+    if (path.endsWith('/workforce/leave-balances/')) return json(route, []);
     if (path.endsWith('/workforce/timesheet-periods/')) return json(route, []);
     if (path.endsWith('/workforce/timesheets/')) return json(route, []);
     if (path.includes('/onboarding/')) {

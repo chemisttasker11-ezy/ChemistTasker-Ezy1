@@ -1,9 +1,19 @@
 from django.urls import path
 from . import views
+from . import posting_purchase_views
 
 app_name = 'billing'
 
 urlpatterns = [
+    path('posting-purchases/capability/', posting_purchase_views.capability, name='posting_purchase_capability'),
+    path('posting-purchases/quote/', posting_purchase_views.quote, name='posting_purchase_quote'),
+    path('posting-purchases/', posting_purchase_views.create, name='posting_purchase_create'),
+    path('posting-purchases/requests/<uuid:request_key>/', posting_purchase_views.request_status, name='posting_purchase_request'),
+    path('posting-purchases/requests/<uuid:request_key>/resolve/', posting_purchase_views.resolve_request, name='posting_purchase_request_resolve'),
+    path('posting-purchases/<uuid:purchase_id>/', posting_purchase_views.status, name='posting_purchase_status'),
+    path('posting-purchases/<uuid:purchase_id>/resume/', posting_purchase_views.resume, name='posting_purchase_resume'),
+    path('posting-purchases/<uuid:purchase_id>/expire/', posting_purchase_views.expire, name='posting_purchase_expire'),
+    path('posting-purchases/<uuid:purchase_id>/attempts/', posting_purchase_views.replace_attempt, name='posting_purchase_replace'),
     path('subscription/', views.current_subscription, name='current_subscription'),
     path('subscribe/', views.create_subscription_checkout, name='subscribe'),
     path('subscription/seats/', views.update_subscription_seats, name='update_subscription_seats'),

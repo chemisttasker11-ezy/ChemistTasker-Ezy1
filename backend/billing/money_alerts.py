@@ -32,6 +32,17 @@ Legacy payment rows retain their actual payer's private receipt when no work
 survives; they never expose another account or manufacture a booking.
 """
     from users.models import OrganizationMembership
+    if payment.payment_type == 'posting':
+        from .models import PostingPurchaseAttempt
+        posting = PostingPurchaseAttempt.objects.select_related('purchase').filter(payment=payment).first()
+        if posting is None:
+            return []
+        purchase = posting.purchase
+        if purchase.billing_scope == 'organization':
+            return list(OrganizationMembership.objects.filter(organization_id=purchase.billing_organization_id_snapshot,
+                role='ORG_ADMIN', user__is_active=True, user__deleted_at__isnull=True).values_list('user_id', flat=True))
+        owner = _active_user(purchase.billing_owner_id_snapshot)
+        return [owner.pk] if owner else []
     attempt = FulfillmentCheckout.objects.filter(payment=payment).first()
     metadata = (attempt.parameters.get('metadata') or {}) if attempt else {}
     if metadata.get('billing_scope') == 'organization':

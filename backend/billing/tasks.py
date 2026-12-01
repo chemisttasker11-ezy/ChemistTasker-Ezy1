@@ -52,3 +52,9 @@ def settle_booking_cancellation_reposts():
     for case_id in ids:
         settle_due_repost(case_id)
     return len(ids)
+
+
+@shared_task(name='billing.tasks.recover_paid_posting_purchases')
+def recover_paid_posting_purchases():
+    from .posting_purchase_publication import recover_paid_postings
+    return recover_paid_postings(limit=100)
