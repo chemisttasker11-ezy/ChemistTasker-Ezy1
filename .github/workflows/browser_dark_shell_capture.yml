@@ -1,0 +1,106 @@
+name: Bounded Windows dark shell proposals
+
+on:
+  push:
+    branches: [grill/browser-dark-windows-82bdd4c1]
+
+permissions:
+  contents: read
+
+jobs:
+  capture-and-compare:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      BASE_SOURCE: 823eef17c923f11494e24af638bfaf00ff2a4988
+      BASE_TREE: 9e2f72173df26454212fe03f04c08958e9c5957b
+      VISUAL_SOURCE: 82bdd4c1c2bda55204a7a10141bd16cd02e284b3
+      VISUAL_TREE: cdb7a238b45b48078ec74cd9e8a6eb1e811fc9d4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify the immutable three-file correction and create separate sources
+        shell: pwsh
+        run: |
+          $baseTree = (git rev-parse "$($env:BASE_SOURCE)^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $baseTree -cne $env:BASE_TREE) { throw 'Baseline tree mismatch' }
+          $visualTree = (git rev-parse "$($env:VISUAL_SOURCE)^{tree}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $visualTree -cne $env:VISUAL_TREE) { throw 'Visual tree mismatch' }
+          $visualParent = (git rev-parse "$($env:VISUAL_SOURCE)^").Trim()
+          if ($LASTEXITCODE -ne 0 -or $visualParent -cne $env:BASE_SOURCE) { throw 'Visual parent mismatch' }
+          $expected = @('frontend_web/e2e/frontend-dashboard-contrast.spec.mjs', 'frontend_web/src/layouts/DashboardSideNav.tsx', 'frontend_web/src/layouts/DashboardTopShell.tsx') | Sort-Object
+          $actual = @(git diff --name-only $env:BASE_SOURCE $env:VISUAL_SOURCE | Sort-Object)
+          if ($LASTEXITCODE -ne 0 -or ($actual -join "`n") -cne ($expected -join "`n")) { throw 'Correction scope changed' }
+          $baseRoot = Join-Path $env:RUNNER_TEMP 'dark-shell-before'
+          $visualRoot = Join-Path $env:RUNNER_TEMP 'dark-shell-after'
+          git worktree add --detach $baseRoot $env:BASE_SOURCE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git worktree add --detach $visualRoot $env:VISUAL_SOURCE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "DARK_SHELL_BEFORE=$($env:BASE_SOURCE) TREE=$baseTree"
+          "DARK_SHELL_AFTER=$($env:VISUAL_SOURCE) TREE=$visualTree"
+      - name: Capture 24 unchanged and 24 corrected Windows views without changing goldens
+        shell: pwsh
+        run: |
+          $wrapperRoot = $env:GITHUB_WORKSPACE
+          $output = Join-Path $env:RUNNER_TEMP 'dark-shell-proposals'
+          foreach ($phase in @('before', 'after')) {
+            $sourceRoot = Join-Path $env:RUNNER_TEMP "dark-shell-$phase"
+            $source = if ($phase -eq 'before') { $env:BASE_SOURCE } else { $env:VISUAL_SOURCE }
+            $phaseOutput = Join-Path $output $phase
+            npm ci --prefix (Join-Path $sourceRoot 'frontend_web')
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            npm ci --prefix (Join-Path $sourceRoot 'frontend_web/e2e')
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            node (Join-Path $wrapperRoot 'scripts/prepare-dark-shell-proposals.mjs') $sourceRoot $phaseOutput $source
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Push-Location (Join-Path $sourceRoot 'frontend_web/e2e')
+            try {
+              npx playwright install chromium
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $env:PLAYWRIGHT_JSON_OUTPUT_NAME = Join-Path $phaseOutput 'playwright.json'
+              npm test -- frontend-dark-shell-proposal.capture.spec.mjs --workers=2 --retries=0 --reporter=line,json
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally { Pop-Location }
+          }
+      - name: Run corrected contrast and keyboard controls on Windows with no retries
+        shell: pwsh
+        run: |
+          $visualRoot = Join-Path $env:RUNNER_TEMP 'dark-shell-after'
+          $env:PLAYWRIGHT_JSON_OUTPUT_NAME = Join-Path $env:RUNNER_TEMP 'dark-shell-proposals/contrast-regression.json'
+          Push-Location (Join-Path $visualRoot 'frontend_web/e2e')
+          try {
+            npm test -- frontend-dashboard-contrast.spec.mjs --workers=1 --retries=0 --reporter=line,json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
+      - name: Require six bounded changes and eighteen identical views
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'dark-shell-proposals'
+          $visualRoot = Join-Path $env:RUNNER_TEMP 'dark-shell-after'
+          node scripts/verify-dark-shell-proposals.mjs $output $visualRoot $env:BASE_SOURCE $env:VISUAL_SOURCE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain only the synthetic proposal PNGs and source/comparison receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-dark-windows-proposals-82bdd4c1
+          path: |
+            ${{ runner.temp }}/dark-shell-proposals/before/*.png
+            ${{ runner.temp }}/dark-shell-proposals/before/*.png.json
+            ${{ runner.temp }}/dark-shell-proposals/before/source.json
+            ${{ runner.temp }}/dark-shell-proposals/before/playwright.json
+            ${{ runner.temp }}/dark-shell-proposals/after/*.png
+            ${{ runner.temp }}/dark-shell-proposals/after/*.png.json
+            ${{ runner.temp }}/dark-shell-proposals/after/source.json
+            ${{ runner.temp }}/dark-shell-proposals/after/playwright.json
+            ${{ runner.temp }}/dark-shell-proposals/contrast-regression.json
+            ${{ runner.temp }}/dark-shell-proposals/comparison.json
+          if-no-files-found: error
+          retention-days: 7
