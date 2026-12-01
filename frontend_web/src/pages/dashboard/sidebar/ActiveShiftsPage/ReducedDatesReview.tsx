@@ -7,10 +7,10 @@ export function ReducedDatesReview({ option, onSaved }: {
     option: ShiftBookingOption;
     onSaved: () => Promise<unknown>;
 }) {
-    const [selected, setSelected] = useState(option.occurrences.map((row) => row.occurrenceId));
+    const proposed = option.reducedDateProposal;
+    const [selected, setSelected] = useState(proposed?.occurrenceIds ?? option.occurrences.map((row) => row.occurrenceId));
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
-    const proposed = option.reducedDateProposal;
 
     async function submit() {
         setSaving(true);
@@ -27,7 +27,9 @@ export function ReducedDatesReview({ option, onSaved }: {
 
     return (
         <Stack component="fieldset" spacing={0.5} sx={{ border: 0, p: 0, m: 0 }}>
-            <Typography component="legend" variant="body2">Ask {option.candidateName} to work fewer dates</Typography>
+            <Typography component="legend" variant="body2" fontWeight={600}>
+                {proposed ? 'Revise the date proposal' : `Ask ${option.candidateName} to work fewer dates`}
+            </Typography>
             {option.occurrences.map((row) => (
                 <FormControlLabel key={row.occurrenceId} label={formatAuSlotDateTime(row)} control={
                     <Checkbox checked={selected.includes(row.occurrenceId)} disabled={saving} onChange={(_, checked) => {
@@ -35,7 +37,13 @@ export function ReducedDatesReview({ option, onSaved }: {
                     }} />
                 } />
             ))}
-            {proposed && <Typography role="status" variant="body2">Waiting for the worker to agree to the revised dates. Respond by {new Date(proposed.expiresAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })} (your local time).</Typography>}
+            {proposed && <Stack role="status" spacing={0.25}>
+                <Typography variant="body2" fontWeight={600}>Proposed dates awaiting worker agreement</Typography>
+                {proposed.occurrences.map((row) => (
+                    <Typography key={`${row.slotId}:${row.date}`} variant="body2">{formatAuSlotDateTime(row)}</Typography>
+                ))}
+                <Typography variant="body2">Respond by {new Date(proposed.expiresAt).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' })} (your local time).</Typography>
+            </Stack>}
             {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
             <Button onClick={() => void submit()} disabled={saving || selected.length === 0 || selected.length >= option.occurrences.length}>
                 {saving ? 'Sending…' : 'Send revised dates'}
