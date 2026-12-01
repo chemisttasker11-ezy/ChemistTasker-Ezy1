@@ -379,6 +379,8 @@ for _tier in TIERS:
 
 class CoverTermsExistingControls(CoverTermsFixture, TestCase):
     def seed_existing_accepted_assignment(self):
+        self.pharmacy.rate_weekday = Decimal("73.50")
+        self.pharmacy.save(update_fields=["rate_weekday"])
         assignment = self.cover().backfill_assignment
         assignment.engagement_terms_accepted_at = self.now
         assignment.engagement_terms_snapshot = {
@@ -433,6 +435,8 @@ class CoverTermsExistingControls(CoverTermsFixture, TestCase):
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=True)
     def test_booked_abn_offer_acceptance_still_records_consent_and_invoice_sources(self):
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         shift, slot, assignment = make_assignment(self.pharmacy, self.owner, self.worker, self.now.date() + timedelta(days=2))
         assignment.delete()
         shift.role_needed = "PHARMACIST"

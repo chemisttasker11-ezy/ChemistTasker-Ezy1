@@ -30,8 +30,10 @@ from attendance.models import AttendanceEvent, AttendanceSession
 from workforce.attendance_edits import append_missing_punch
 from workforce.leave_service import create_leave, decide_leave
 from workforce.models import (
-    ManagerAttendanceEventAudit, Timesheet, TimesheetCheckDecision, TimesheetPeriod, WorkforceLeaveRequest
+    EmploymentEngagement, ManagerAttendanceEventAudit, Timesheet, TimesheetCheckDecision,
+    TimesheetPeriod, WorkforceLeaveRequest,
 )
+from workforce.tests.leave_classification_support import classification_balance_token
 from workforce.timesheets import build_timesheet, decide_check
 from workforce.views import WorkforceLeaveListCreateView
 from shifts.leave import LeaveRequestViewSet
@@ -66,6 +68,8 @@ class TimesheetProjectionTests(TestCase):
         )
         self.assignment = ShiftSlotAssignment.objects.create(
             shift=shift, slot=slot, slot_date=self.work_date, user=self.worker, is_rostered=True,
+            engagement_kind='STAFF_EMPLOYMENT', settlement_channel='TIMESHEET_ONLY',
+            payment_preference_snapshot='TFN',
         )
         self.roster_period.status = RosterPeriod.Status.PUBLISHED
         self.roster_period.save(update_fields=["status"])
@@ -189,13 +193,24 @@ class TimesheetProjectionTests(TestCase):
         self.assertEqual(view(request).data, [])
 
     def test_canonical_approved_leave_blocks_roster_eligibility(self):
+        self.member = self.membership
+        EmploymentEngagement.objects.create(membership=self.member, employment_type='FULL_TIME',
+            effective_from=self.work_date - timedelta(days=1), role='PHARMACIST',
+            pay_basis='ABOVE_AWARD', rate_weekday='50', rate_saturday='60',
+            rate_sunday='70', rate_public_holiday='100', created_by=self.owner, updated_by=self.owner)
         leave = create_leave(self.worker, {
             "slot_assignment": self.assignment.pk, "leave_type": "ANNUAL",
         })
         from workforce.leave_staffing import staffing_preview
         choices = [{"assignment_id": row["assignment_id"], "start_at": row["start_at"],
                     "end_at": row["end_at"], "action": "KEEP"} for row in staffing_preview(leave)]
-        decide_leave(self.owner, leave.pk, "APPROVED", staffing_decisions=choices)
+        with self.assertRaises(ValidationError) as refused:
+            decide_leave(self.owner, leave.pk, "APPROVED", staffing_decisions=choices)
+        self.assertEqual(refused.exception.code, 'LEAVE_BALANCE_SOURCE_REQUIRED')
+        leave.refresh_from_db()
+        self.assertEqual((leave.status, leave.staffing_decisions), ('PENDING', []))
+        decide_leave(self.owner, leave.pk, "APPROVED", staffing_decisions=choices,
+                     balance_token=classification_balance_token(self, leave))
         errors, _warnings = worker_issues(
             self.pharmacy, self.worker, self.work_date,
             time(8, 0), time(16, 0), "PHARMACIST",
@@ -501,10 +516,25 @@ class LeaveOverlapFixture:
     def setUp(self):
         from client_profile.characterization_support import make_owner_with_pharmacy, make_staff_member
         self.owner, self.pharmacy = make_owner_with_pharmacy("Leave Overlap")
+        self.pharmacy.timezone = 'Australia/Brisbane'
+        self.pharmacy.save(update_fields=['timezone'])
         self.worker, self.membership = make_staff_member(self.pharmacy, role="ASSISTANT")
+        self.member = self.membership
+        self.member.employment_type = 'FULL_TIME'
+        self.member.is_active = True
+        self.member.save(update_fields=['employment_type', 'is_active'])
+        EmploymentEngagement.objects.create(membership=self.member, employment_type='FULL_TIME',
+            effective_from=timezone.now().date() - timedelta(days=1), role='ASSISTANT',
+            pay_basis='ABOVE_AWARD', rate_weekday='50', rate_saturday='60',
+            rate_sunday='70', rate_public_holiday='100', created_by=self.owner, updated_by=self.owner)
         start = timezone.now() + timedelta(days=10)
         self.first = self.leave(start, start + timedelta(hours=8))
         self.second = self.leave(start + timedelta(hours=4), start + timedelta(hours=12))
+        # Review both requests before either approval, including the two real
+        # PostgreSQL transactions. A loser must fail for overlap, not missing
+        # balance evidence or a newly generated stale balance token.
+        self.balance_tokens = {row.pk: classification_balance_token(self, row)
+                               for row in (self.first, self.second)}
 
     def leave(self, start, end):
         return WorkforceLeaveRequest.objects.create(
@@ -514,11 +544,12 @@ class LeaveOverlapFixture:
 
 class LeaveOverlapApprovalTests(LeaveOverlapFixture, TestCase):
     def test_overlapping_second_approval_is_refused_and_separate_leave_is_approved(self):
-        decide_leave(self.owner, self.first.pk, "APPROVED")
-        with self.assertRaises(ValidationError):
-            decide_leave(self.owner, self.second.pk, "APPROVED")
+        decide_leave(self.owner, self.first.pk, "APPROVED", balance_token=self.balance_tokens[self.first.pk])
+        with self.assertRaisesMessage(ValidationError, 'overlaps another approved leave request'):
+            decide_leave(self.owner, self.second.pk, "APPROVED", balance_token=self.balance_tokens[self.second.pk])
         later = self.leave(self.first.end_at + timedelta(days=1), self.first.end_at + timedelta(days=2))
-        self.assertEqual(decide_leave(self.owner, later.pk, "APPROVED").status, "APPROVED")
+        self.assertEqual(decide_leave(self.owner, later.pk, "APPROVED",
+                         balance_token=classification_balance_token(self, later)).status, "APPROVED")
 
 
 @skipUnless(connection.vendor == "postgresql", "Requires independent PostgreSQL transactions and row locks.")
@@ -544,10 +575,11 @@ class LeaveOverlapApprovalPostgresTests(LeaveOverlapFixture, TransactionTestCase
             close_old_connections()
             try:
                 manager = get_user_model().objects.get(pk=self.owner.pk)
-                decide_leave(manager, leave_id, "APPROVED")
+                decide_leave(manager, leave_id, "APPROVED", balance_token=self.balance_tokens[leave_id])
                 results.put("approved")
-            except ValidationError:
-                results.put("refused")
+            except ValidationError as exc:
+                overlap = 'This leave request overlaps another approved leave request for the worker.'
+                results.put("refused" if exc.messages == [overlap] else repr(exc))
             except Exception as exc:
                 results.put(repr(exc))
             finally:

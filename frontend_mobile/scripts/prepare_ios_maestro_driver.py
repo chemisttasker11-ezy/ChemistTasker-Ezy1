@@ -29,18 +29,25 @@ OLD_GATE = """        let isRunning = safariWebService.state == .runningForegrou
             return nil
         }
 """
-NEW_GATE = """        // A closed password-saving service can remain runningBackground with no
-        // active accessibility window. Do not snapshot an absent process: that
-        // can block the app's hierarchy for a full XCTest timeout. Keep the
-        // original state predicate for visible hosted foreground/background UI.
+NEW_GATE = """        // A visible hosted Safari controller can be runningForeground while
+        // activeAppsInfo lists only its host app. A closed password-saving
+        // service can instead remain runningBackground without an active AX
+        // window, where snapshotting blocks for a full XCTest timeout.
+        // Sample state once: allow foreground or AX-active hosted UI, then
+        // retain the upstream foreground/background running-state predicate.
+        let safariState = safariWebService.state
         let safariIsActive = XCUIApplication.activeAppsInfo().contains {
             ($0["bundleId"] as? String) == "com.apple.SafariViewService"
         }
-        NSLog("[CT_SAFARI_GATE] active=\\(safariIsActive)")
-        guard safariIsActive else {
+        NSLog("[CT_SAFARI_GATE] state=\\(safariState.rawValue) active=\\(safariIsActive)")
+        guard safariState == .runningForeground || safariIsActive else {
             return nil
         }
-""" + OLD_GATE
+        let isRunning = safariState == .runningForeground || safariState == .runningBackground
+        guard isRunning else {
+            return nil
+        }
+"""
 
 
 def sha256(path):

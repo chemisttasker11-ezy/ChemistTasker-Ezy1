@@ -39,13 +39,13 @@
       "sources": [
         {
           "path": "attendance/approvals.py",
-          "line": 33,
+          "line": 34,
           "import": "shifts.models",
           "kind": "module"
         },
         {
           "path": "attendance/cover_terms.py",
-          "line": 17,
+          "line": 18,
           "import": "shifts.models",
           "kind": "module"
         },
@@ -93,25 +93,31 @@
         },
         {
           "path": "attendance/approvals.py",
-          "line": 69,
+          "line": 70,
           "import": "shifts.engagement",
           "kind": "delayed"
         },
         {
           "path": "attendance/cover_terms.py",
-          "line": 35,
+          "line": 36,
           "import": "shifts.pricing",
           "kind": "delayed"
         },
         {
           "path": "attendance/cover_terms.py",
-          "line": 44,
+          "line": 45,
           "import": "shifts.engagement",
           "kind": "delayed"
         },
         {
           "path": "attendance/cover_terms.py",
-          "line": 163,
+          "line": 49,
+          "import": "shifts.commercial_rates",
+          "kind": "delayed"
+        },
+        {
+          "path": "attendance/cover_terms.py",
+          "line": 182,
           "import": "shifts.engagement",
           "kind": "delayed"
         }
@@ -123,7 +129,7 @@
       "sources": [
         {
           "path": "attendance/approvals.py",
-          "line": 42,
+          "line": 43,
           "import": "workforce.roster.permissions",
           "kind": "delayed"
         },
@@ -1995,7 +2001,7 @@
         },
         {
           "path": "shifts/engagement.py",
-          "line": 773,
+          "line": 777,
           "import": "billing.recruitment_policy",
           "kind": "delayed"
         },

@@ -44,7 +44,7 @@ test('worker sees recorded zero and uninitialized balance before the first reque
   await expect(page.getByText('Certified opening balance not yet recorded.', { exact: true })).toBeVisible();
   await expect(page.getByText('As of: Not recorded', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Show balance history', exact: true }).click();
-  await expect(page.getByText('OPENING · 0 hours', { exact: true })).toBeVisible();
+  await expect(page.getByText('#21 · OPENING · 0 hours', { exact: true })).toBeVisible();
   await expect(page.getByText('Source: CERTIFIED_OPENING · synthetic-opening', { exact: true })).toBeVisible();
   await capture(page, testInfo, 'worker-balances-desktop.png');
   await page.setViewportSize({ width: 390, height: 844 });

@@ -54,6 +54,8 @@ class AhpraAccessTests(TestCase):
                              }, **kwargs)
 
     def open_public_shift(self, pharmacy, owner):
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(pharmacy, owner)
         shift, _, assignment = make_assignment(pharmacy, owner, self.user, timezone.localdate() + timedelta(days=2))
         assignment.delete()
         shift.role_needed = 'PHARMACIST'

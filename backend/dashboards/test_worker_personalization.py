@@ -17,6 +17,8 @@ API = "/api/v1/dashboard/pharmacist/"
 class WorkerDashboardPersonalizationTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy("Dashboard Match Pharmacy")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.pharmacy.state = "QLD"
         self.pharmacy.save(update_fields=["state"])
         self.worker = make_user("PHARMACIST")

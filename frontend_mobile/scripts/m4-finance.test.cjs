@@ -891,6 +891,7 @@ for (const role of ['owner', 'organization']) {
         './billing': { __esModule: true, default: () => { throw Error('Referral profile must not mount billing.'); } },
         // Native lifecycle interactions run against the real panel in frontend_web/scripts/account-lifecycle.test.mjs.
         '../shared/AccountLifecyclePanel': { __esModule: true, default: 'AccountLifecyclePanel' },
+        '../shared/pharmacies/RegionalEscalationPolicy': { __esModule: true, default: 'RegionalEscalationPolicy' },
       });
       return { h, render: () => h.settled(page.default, {}) };
     }

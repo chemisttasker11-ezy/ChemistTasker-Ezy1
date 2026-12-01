@@ -6,6 +6,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('../node_modules/typescript');
 const root = path.resolve(__dirname, '..');
+const rates = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(root,
+ '../shared-core/src/domains/shifts/commercialRates.ts'), 'utf8'), {
+ compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { module: rates, exports: rates.exports });
 const jsx = (type, props) => ({ type, props: props || {} });
 const palette = { textPrimary: '#111', textSecondary: '#555', status: { red: { fg: '#a00' } }, surfaceBg: '#fff', primary: '#6610aa',
  accentStrong:'#6622aa',tone:{blue:{fg:'#000'},cyan:{fg:'#000'},magenta:{fg:'#000'}},border:'#ccc' };
@@ -30,6 +35,7 @@ function load(relative){
   'react-native':{View:component('View'),TouchableOpacity:component('TouchableOpacity'),
     Pressable:component('Pressable'),Linking:{openURL(){}},StyleSheet:{create:x=>x}},
   'react-native-paper':paper,
+  '@chemisttasker/shared-core':rates.exports,
   'lucide-react-native':icons,
   '@/constants/tokens':tokens,
   './PostShiftScreen.styles':{styles},
@@ -65,7 +71,7 @@ const detailsProps={
  handleDeleteDescriptionTemplate:blank,description:'',setDescription:blank,
  workloadTags:[],setWorkloadTags:blank,supportOnShift:[],setSupportOnShift:blank
 };
-const payProps={isLocumLike:true,roleNeeded:'PHARMACIST',ftptPayMode:'HOURLY',
+const payProps={isLocumLike:true,employmentType:'LOCUM',roleNeeded:'PHARMACIST',ftptPayMode:'HOURLY',
  rateType:'FIXED',paymentPreference:'ABN',locumSuperIncluded:false,
  hasOutsidePharmacyMemberAudience:false,expandedSlots:[{date:'2026-11-10',startTime:'09:00',endTime:'17:00'}],
  slotRateRows:[{rate:'60',status:'idle'}],ownerBonus:'0',pharmacyId:1,savingPharmacyRates:false,
@@ -103,7 +109,7 @@ test('M5-05 R pay_headings for fixed pharmacist locum and per-date rates',()=>{
 });
 test('M5-05 R pay_headings for salaried and award-based roles',()=>{
  const Pay=load('roles/shared/shifts/PostShiftPayRateStep.tsx');
- const salary=walk(Pay({...payProps,isLocumLike:false})).join(' ');
+ const salary=walk(Pay({...payProps,isLocumLike:false,employmentType:'FULL_TIME'})).join(' ');
  assert.match(salary,/Pay/);
  assert.match(salary,/Shown to applicants as a range\./);
  const award=walk(Pay({...payProps,roleNeeded:'TECHNICIAN'})).join(' ');

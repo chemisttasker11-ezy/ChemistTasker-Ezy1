@@ -1,3 +1,5 @@
+> **Current recovery continuation — 1 December 2026:** [RECOVERY_COMPLETION_20261201.md](RECOVERY_COMPLETION_20261201.md) records the recovered implementation, subsequent corrections, exact-source evidence and remaining acceptance. The six owner policies are approved in [OWNER_APPROVED_POLICIES_20261201.md](OWNER_APPROVED_POLICIES_20261201.md). Earlier status and HOLD entries below describe their historical checkpoints.
+
 > Historical checkpoint: see [Continuation checkpoint 05](CONTINUATION_CHECKPOINT_05_20261130.md) and [owner-answer delta](OWNER_TRACE_DELTA_20261130.md) for the current integration and remaining work. The original evidence below is retained.
 
 # Detailed Package A+B engineering handover — 30 November 2026

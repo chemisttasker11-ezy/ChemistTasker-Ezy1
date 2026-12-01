@@ -28,6 +28,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError as ApiValidationError
 
 from organizations.models import Pharmacy, PharmacyAdmin
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
@@ -74,14 +75,18 @@ def _apply_worker_payment_terms(assignment, shift, user):
         SETTLEMENT_TIMESHEET_ONLY,
         build_shift_engagement_terms,
         worker_onboarding,
+        worker_payment_profile_status,
     )
 
     try:
         terms = build_shift_engagement_terms(shift=shift, user=user)
-    except ValidationError as exc:
+    except (ValidationError, ApiValidationError) as exc:
         # The cover is real work; an incomplete payment/rate profile must not block approval. Preserve the worker's
         # explicit TFN/ABN choice so payroll/invoicing follow-up knows which settlement path they intended.
         onboarding = worker_onboarding(user)
+        pricing_missing = isinstance(exc, ApiValidationError)
+        profile_incomplete = (bool(worker_payment_profile_status(user)["missing_fields"])
+                              if pricing_missing else True)
         preference = str(getattr(onboarding, "payment_preference", "") or "").upper()
         engagement_kind = (
             KIND_INDEPENDENT_CONTRACTOR if preference == PAYMENT_ABN
@@ -93,9 +98,15 @@ def _apply_worker_payment_terms(assignment, shift, user):
             "settlement_channel": SETTLEMENT_TIMESHEET_ONLY,
             "payment_preference": preference if preference in {PAYMENT_TFN, PAYMENT_ABN} else "",
             "engagement_kind": engagement_kind,
-            "payment_profile_incomplete": True,
-            "notice": "Worker payment details are incomplete; settle this emergency cover once they are completed.",
-            "missing": getattr(exc, "message_dict", None) or list(getattr(exc, "messages", [])),
+            "payment_profile_incomplete": profile_incomplete,
+            "notice": (
+                "The hourly rate needs review before settlement terms can be accepted for this recorded emergency cover."
+                if pricing_missing else
+                "Worker payment details are incomplete; settle this emergency cover once they are completed."
+            ),
+            "missing": (getattr(exc, "detail", None) or getattr(exc, "message_dict", None)
+                        or list(getattr(exc, "messages", []))),
+            **({"pricing_missing": True} if pricing_missing else {}),
         }
     terms = {**terms, "source": "FAVOURITE_COVER_APPROVAL"}
     assignment.payment_preference_snapshot = terms.get("payment_preference") or ""

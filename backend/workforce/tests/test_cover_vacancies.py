@@ -11,6 +11,8 @@ from rest_framework.exceptions import ValidationError as ApiValidationError
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
 from onboarding.models import PharmacistOnboarding
+from organizations.proprietor_publication import ProprietorPublicationRequired
+from organizations.proprietor_test_support import verified_publication_proprietor
 from shifts.engagement import open_posted_occurrences
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment, WorkerShiftRequest
 from shifts.pricing import expand_shift_slots
@@ -27,6 +29,7 @@ class RosterCoverVacancyTests(TestCase):
         self.pharmacy.abn_verified = True
         self.pharmacy.timezone = 'Australia/Brisbane'
         self.pharmacy.save(update_fields=['abn_verified', 'timezone'])
+        self.proprietor = verified_publication_proprietor(self.pharmacy, self.owner)
         self.worker = make_user('PHARMACIST')
         self.membership = Membership.objects.create(
             user=self.worker, pharmacy=self.pharmacy, role='PHARMACIST', employment_type='FULL_TIME',
@@ -122,6 +125,23 @@ class RosterCoverVacancyTests(TestCase):
         self.assertIsNone(self.original.cover_released_at)
         self.assertFalse(RosterCoverVacancy.objects.exists())
         self.assertEqual(self.original.source_offer_id, offer.pk)
+
+    def test_public_cover_rechecks_current_proprietor_and_refuses_atomically(self):
+        vacancy = self.open()
+        self.proprietor.ahpra_registration_status = 'Suspended'
+        self.proprietor.save(update_fields=['ahpra_registration_status'])
+        with self.assertRaises(ProprietorPublicationRequired) as refused:
+            self.publish()
+        self.assertEqual(refused.exception.detail['proprietor_state'], 'REVOKED')
+        self.period.refresh_from_db()
+        self.slot.refresh_from_db()
+        self.shift.refresh_from_db()
+        vacancy.refresh_from_db()
+        self.assertEqual(self.period.status, 'DRAFT')
+        self.assertIsNotNone(self.slot.unpublished_at)
+        self.assertIsNone(self.shift.marketplace_posted_at)
+        self.assertEqual(vacancy.status, 'OPEN')
+        self.assertEqual(self.slot.assignments.count(), 1)
 
     def test_cover_announces_only_after_publication_and_trial_uses_actual_posted_date(self):
         from billing.posted_trial import qualifies_by_publication

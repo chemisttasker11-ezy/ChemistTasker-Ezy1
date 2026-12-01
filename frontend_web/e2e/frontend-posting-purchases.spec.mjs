@@ -15,7 +15,7 @@ const status=()=>({id:id(2),pharmacy_id:101,draft_id:id(1),draft_revision:1,payl
 
 async function fixture(page,persona='owner',options={}) {
   const state={capability:true,purchase:null,denied:false,lost:false,...options};
-  const calls={create:[],legacy:[],quote:[],resume:[],expire:[],replace:[],sequence:[],persisted:[]};
+  const calls={create:[],legacy:[],eligibility:[],quote:[],resume:[],expire:[],replace:[],sequence:[],persisted:[]};
   const drafts=new Map(),requests=new Map();
   await installApiFixture(page,roleUsers[persona],async(route,{path,method})=>{
     if(path.endsWith('/pharmacies/'))return json(route,[{id:101,name:'Synthetic Posting Pharmacy',timezone:'Australia/Brisbane',software:[],has_chain:false,claimed:false}]);
@@ -30,8 +30,15 @@ async function fixture(page,persona='owner',options={}) {
       if(state.capability==='error')return json(route,{detail:'Synthetic unavailable'},503);
       return json(route,{enabled:state.capability});
     }
+    if(path==='/api/v1/billing/posting-purchases/eligibility/'&&method==='POST') {
+      const body=route.request().postDataJSON();calls.eligibility.push(body);
+      expect(body).toMatchObject({pharmacy_id:101,posting_payload:{pharmacy:101,employment_type:'FULL_TIME',
+        role_needed:'PHARMACIST',visibility:'FULL_PART_TIME',vacancy_count:1,min_hourly_rate:'50',max_hourly_rate:'60'}});
+      return json(route,{pharmacy_id:101,enabled:true,purchase_required:true,reason:'external_advertising'});
+    }
     if(path.endsWith('/billing/posting-purchases/quote/')) {
       const body=route.request().postDataJSON();calls.quote.push(body);expect(drafts.get(body.draft_id)?.revision).toBe(body.draft_revision);
+      expect(calls.eligibility.at(-1)).toEqual({pharmacy_id:body.pharmacy_id,posting_payload:body.posting_payload});
       return json(route,{quote_token:'synthetic-reviewed-quote',expires_at:'2099-01-01T00:00:00Z',pharmacy_id:101,draft_id:body.draft_id,
         draft_revision:body.draft_revision,payload_hash:'a'.repeat(64),billing_account:status().billing_account,policy,posting_payload:clone(body.posting_payload)});
     }

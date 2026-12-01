@@ -107,6 +107,8 @@ jobs:
         run: node scripts/apply-reviewed-shift-appearance.mjs
       - name: Apply inspected cancellation navigation references
         run: node scripts/apply-reviewed-cancellation-navigation-appearance.mjs
+      - name: Verify bounded leave navigation reference controls
+        run: node --test scripts/reviewed-leave-navigation-reference.test.mjs
       - name: Reproduce the six reviewed dark desktop references from fixed source
         shell: pwsh
         run: |
@@ -132,6 +134,26 @@ jobs:
             Remove-Item Env:PLAYWRIGHT_JSON_OUTPUT_NAME
           }
           node scripts/reviewed-dark-shell-reference.mjs apply $referenceRoot $referenceReport
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Rebuild desktop references with only the reviewed leave navigation
+        shell: pwsh
+        run: |
+          $referenceRoot = Join-Path $env:RUNNER_TEMP 'reviewed-dark-shell-source'
+          $referenceReport = Join-Path $env:RUNNER_TEMP 'reviewed-leave-navigation-reference.json'
+          node scripts/reviewed-leave-navigation-reference.mjs prepare $referenceRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PLAYWRIGHT_JSON_OUTPUT_NAME = $referenceReport
+          $env:PLAYWRIGHT_APP_ROOT = Join-Path $referenceRoot 'frontend_web'
+          Push-Location (Join-Path $referenceRoot 'frontend_web/e2e')
+          try {
+            npm test -- frontend-leave-navigation-reference.capture.spec.mjs --grep ' 1440px ' --workers=2 --retries=0 --update-snapshots=all --reporter=line,json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+            Remove-Item Env:PLAYWRIGHT_JSON_OUTPUT_NAME
+            Remove-Item Env:PLAYWRIGHT_APP_ROOT
+          }
+          node scripts/reviewed-leave-navigation-reference.mjs apply $referenceRoot $referenceReport
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
@@ -172,6 +194,7 @@ jobs:
             frontend_web/e2e/playwright-report
             frontend_web/e2e/test-results
             ci-artifacts/reviewed-dark-shell-reference
+            ci-artifacts/reviewed-leave-navigation-reference
           if-no-files-found: ignore
           retention-days: 7
 

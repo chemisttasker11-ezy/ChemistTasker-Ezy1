@@ -161,6 +161,7 @@ function runtime(w, h) {
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/talent/pendingPitch.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/organizations/regionalEscalation.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingWindow.ts')));
+  Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/commercialRates.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingDraft.ts')));
   shared.expandShiftDraftSlots = slots => slots;
   shared.reconcileShiftDraftRateRows = (_slots, rows) => rows || [];
@@ -227,7 +228,8 @@ export async function offerHook(w, userId = w.env.userId, handler) {
   const render = () => { h.begin(); current = useCounterOffers(params); return current; };
   render(); await h.effects(); render();
   const open = async (id = 42, slotId = 17) => {
-    await current.openCounterOffer({ id, slots: [{ id: slotId, date: '2026-12-01', startTime: '09:00', endTime: '17:00' }] });
+    await current.openCounterOffer({ id, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM',
+      slots: [{ id: slotId, date: '2026-12-01', startTime: '09:00', endTime: '17:00' }] });
     return render();
   };
   return { render, open, params, unmount: h.unmount, get current() { return current; } };

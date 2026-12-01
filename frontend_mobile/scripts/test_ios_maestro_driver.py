@@ -37,15 +37,18 @@ class DriverPackageTests(unittest.TestCase):
                 patch.object(driver, "HANDLER_SHA256", hashlib.sha256(source.encode()).hexdigest()):
             return driver.extract_and_patch(archive, destination)
 
-    def test_patch_preserves_all_source_except_one_exact_guard_and_original_state_predicate(self):
+    def test_patch_preserves_all_other_source_and_samples_one_state_for_both_guards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             archive, source = self.make_source(root)
             result = self.extract_fixture(archive, root / "output", source)
             patched = (root / "output" / driver.HANDLER_PATH).read_text()
             self.assertEqual(patched.replace(driver.NEW_GATE, driver.OLD_GATE), source)
-            self.assertEqual(patched.count(driver.OLD_GATE), 1)
-            self.assertLess(patched.index("guard safariIsActive"), patched.index("let isRunning"))
+            self.assertEqual(patched.count("safariWebService.state"), 1)
+            self.assertIn("let safariState = safariWebService.state", patched)
+            self.assertIn("guard safariState == .runningForeground || safariIsActive else {", patched)
+            self.assertIn("let isRunning = safariState == .runningForeground || safariState == .runningBackground", patched)
+            self.assertLess(patched.index("guard safariState"), patched.index("let isRunning"))
             self.assertIn('($0["bundleId"] as? String) == "com.apple.SafariViewService"', patched)
             self.assertEqual(result["patched_handler_sha256"], driver.sha256(root / "output" / driver.HANDLER_PATH))
 

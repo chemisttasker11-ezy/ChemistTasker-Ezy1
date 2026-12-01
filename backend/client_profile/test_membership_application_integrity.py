@@ -479,6 +479,7 @@ class ExternalShiftSettlementRoutingTests(TestCase):
             id=401,
             pharmacy=pharmacy,
             role_needed="PHARMACIST",
+            employment_type="LOCUM",
             visibility="PUBLIC",
             is_roster_container=False,
             payment_preference=payment_preference,

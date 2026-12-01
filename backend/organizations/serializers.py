@@ -569,17 +569,24 @@ class PharmacyWithEditSerializer(PharmacySerializer):
     def get_public_pharmacist_advertising(self, obj):
         from organizations.models import PharmacyProprietor
         from organizations.proprietor_publication import publication_status
-        request = self.context.get('request')
-        if not request or not user_can_manage_pharmacy(request.user, obj):
+        if not self._can_view_management_policy(obj):
             return None
         return publication_status(PharmacyProprietor.objects.filter(pharmacy=obj).first())
 
     def get_regional_escalation(self, obj):
         from organizations.regional_escalation import pharmacy_region_policy
-        request = self.context.get('request')
-        if not request or not user_can_manage_pharmacy(request.user, obj):
+        if not self._can_view_management_policy(obj):
             return None
         return pharmacy_region_policy(obj)
+
+    def _can_view_management_policy(self, obj):
+        request = self.context.get('request')
+        if request is None:
+            return False
+        # Owners and organization-wide admins already have current edit authority.
+        # Reuse its request-scoped organization lookup; scoped roster managers
+        # still pass through the canonical, broader management permission check.
+        return self.get_can_edit(obj) or user_can_manage_pharmacy(request.user, obj)
 
     def create(self, validated_data):
         from organizations.proprietors import save_nomination

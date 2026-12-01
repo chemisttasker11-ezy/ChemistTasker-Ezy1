@@ -531,6 +531,8 @@ class AhpraSuspensionAcceptRacePostgresTests(TransactionTestCase):
             profile.verified = profile.ahpra_verified = True
             profile.save(update_fields=["verified", "ahpra_verified"])
             owner, pharmacy = make_owner_with_pharmacy()
+            from organizations.proprietor_test_support import verified_publication_proprietor
+            verified_publication_proprietor(pharmacy, owner)
             shift, slot, assignment = make_assignment(pharmacy, owner, user, timezone.localdate() + timedelta(days=5))
             shift.role_needed = "PHARMACIST"
             shift.save(update_fields=["role_needed"])

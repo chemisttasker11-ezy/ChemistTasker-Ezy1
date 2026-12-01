@@ -345,6 +345,8 @@ class AccountLifecycleParticipationTests(LifecycleTestBindings, TestCase):
         from datetime import date, time
         from shifts.models import Shift, ShiftSlot
         owner, pharmacy = make_owner_with_pharmacy()
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(pharmacy, owner)
         shift = Shift.objects.create(pharmacy=pharmacy, created_by=owner, role_needed='PHARMACIST', employment_type='LOCUM', visibility='PLATFORM')
         ShiftSlot.objects.create(shift=shift, date=date.today() + timedelta(days=5), start_time=time(9), end_time=time(17))
         path = f'/api/v1/view-shared-shift/?token={shift.share_token}'

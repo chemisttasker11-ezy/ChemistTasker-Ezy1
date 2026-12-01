@@ -1,3 +1,5 @@
+> **1 December 2026 continuation:** The owner has authorized completing cumulative A+B+C. All six policy decisions are approved in [OWNER_APPROVED_POLICIES_20261201.md](OWNER_APPROVED_POLICIES_20261201.md). Earlier HOLD, unresolved-decision and environment statements below are historical. The active recovery and acceptance record is [RECOVERY_COMPLETION_20261201.md](RECOVERY_COMPLETION_20261201.md). Implementation, current-source acceptance and production authorization remain separate.
+
 # Phase 1 — recovery, targeted implementation and verification
 
 Prepared 1 December 2026, Australia/Brisbane. Repository: `chemisttasker11-ezy/ChemistTasker-Ezy1`. Delivery branch: `grill/orchestra-package-c-candidate`, draft PR **#281**. No merge, deployment, live financial operation, app-store release or production policy activation is authorized by this report.

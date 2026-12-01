@@ -18,6 +18,7 @@ from billing.models import FulfillmentCheckout, FulfillmentReservation
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_verified_pharmacist
 from onboarding.models import AhpraCheck, PharmacistOnboarding
 from onboarding.verification.state import apply_state_transition
+from organizations.proprietor_test_support import verified_publication_proprietor
 from shifts import cancellation
 from shifts.finalize import finalize_shift_offer
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
@@ -114,6 +115,7 @@ class CheckoutReservationConcurrencyTests(TransactionTestCase):
 class BookingLockOrderTests(TransactionTestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy()
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.worker = make_verified_pharmacist()
         self.profile = PharmacistOnboarding.objects.get(user=self.worker)
         self.day = timezone.localdate() + timedelta(days=2)

@@ -709,11 +709,15 @@ def validate_accepted_shift_commercial_rates(offer):
                                        occurrences=offer_occurrence_terms(offer.shift, offer))
 
 
-def build_shift_engagement_terms(*, shift, user, offer=None):
+def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=None):
     from shifts.requirement_evidence import requirement_terms
     requested_conditions = requirement_terms(offer)
     staff_membership = direct_pharmacy_staff_membership(user=user, pharmacy=shift.pharmacy)
-    occurrences = offer_occurrence_terms(shift, offer)
+    # Completed cover supplies its canonical assignment occurrence and agreed
+    # rate. It still passes every commercial/Award check below; later provider
+    # defaults must not replace the manager's recorded assignment rate.
+    occurrences = (offer_occurrence_terms(shift, offer) if agreed_occurrences is None
+                   else [dict(row) for row in agreed_occurrences])
     pharmacy = shift.pharmacy
 
     if staff_membership:
@@ -779,7 +783,10 @@ def build_shift_engagement_terms(*, shift, user, offer=None):
 
     onboarding, pref = _external_payment_profile(user)
     from shifts.commercial_rates import commercial_rate_policy, is_locum_pharmacist
-    occurrences = resolve_commercial_occurrences(shift=shift, user=user, offer=offer, occurrences=occurrences)
+    occurrences = resolve_commercial_occurrences(
+        shift=shift, user=user, offer=offer, occurrences=occurrences,
+        frozen=agreed_occurrences is not None,
+    )
     posted_pref = str(getattr(shift, "payment_preference", "") or "").upper()
     if posted_pref in {PAYMENT_TFN, PAYMENT_ABN} and posted_pref != pref:
         raise ValidationError({
