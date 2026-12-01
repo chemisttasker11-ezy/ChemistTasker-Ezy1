@@ -81,52 +81,8 @@ def approve_application(app, *, decided_by, data):
     if not user_can_decide_applications(decided_by, app.pharmacy):
         raise ApplicationRefused({'detail': 'Not allowed to approve for this pharmacy.'}, 403)
 
-    allowed_ftpt = {'FULL_TIME', 'PART_TIME', 'CASUAL'}
-    allowed_fav = {'LOCUM', 'SHIFT_HERO'}
-    raw_employment_type = data.get('employment_type')
-    req_emp = str(raw_employment_type or '').strip().upper()
-    if app.category == 'FULL_PART_TIME':
-        if raw_employment_type not in (None, '') and req_emp not in allowed_ftpt:
-            raise ApplicationRefused({'employment_type': ['Choose FULL_TIME, PART_TIME or CASUAL.']}, 400)
-        employment_type = req_emp or 'CASUAL'
-    else:
-        if raw_employment_type not in (None, '') and req_emp not in allowed_fav:
-            raise ApplicationRefused({'employment_type': ['Choose LOCUM or SHIFT_HERO.']}, 400)
-        employment_type = req_emp or (
-            'LOCUM' if app.role == 'PHARMACIST' else 'SHIFT_HERO'
-        )
-
-    payroll_terms = data.get('employment_engagement')
-    payroll_required = bool(
-        app.category == 'FULL_PART_TIME'
-        and app.pharmacy.use_chemisttasker_payroll
-    )
-
-    if app.category == 'FULL_PART_TIME':
-        from memberships.serializers import _application_payment_profile_status
-        payment_profile = _application_payment_profile_status(app)
-        if payment_profile.get('payment_preference') != 'TFN':
-            raise ApplicationRefused({
-                    'payment_profile': [
-                        'Pharmacy staff are employees and must use the TFN pathway in their private ChemistTasker worker profile before approval.'
-                    ],
-                    'payment_profile_status': payment_profile,
-                }, 400)
-        if payroll_required and not payment_profile.get('payroll_ready'):
-            raise ApplicationRefused({
-                    'payment_profile': [
-                        'ChemistTasker Payroll is enabled. The worker must complete TFN and super setup in their private profile before final approval.'
-                    ],
-                    'payment_profile_status': payment_profile,
-                }, 400)
-
-    if payroll_required and not isinstance(payroll_terms, dict):
-        raise ApplicationRefused({
-                'employment_engagement': [
-                    'ChemistTasker Payroll is enabled. Add the initial employment terms before approving this staff application.'
-                ]
-            }, 400)
-
+    # This immutable submitted identifier locates the account mutex only. All
+    # approval policy and mutable review fields are resolved after the locks.
     email = clean_email((app.email or '').strip().lower())
     if not email:
         raise ApplicationRefused({'email': ['Application email is required.']}, 400)
@@ -151,6 +107,59 @@ def approve_application(app, *, decided_by, data):
             )
             if app.status != 'PENDING':
                 raise ApplicationRefused({'detail': f'Already {app.status.lower()}.'}, 400)
+
+            current_email = clean_email((app.email or '').strip().lower())
+            current_applicant_id = app.submitted_by_id or User.objects.filter(
+                email__iexact=current_email).values_list('pk', flat=True).first()
+            if app.pharmacy_id != pharmacy.pk or current_email != email or current_applicant_id != applicant_id:
+                raise ApplicationRefused({'detail': 'Application identity changed. Refresh before approving.'}, 400)
+            email = current_email
+
+            allowed_ftpt = {'FULL_TIME', 'PART_TIME', 'CASUAL'}
+            allowed_fav = {'LOCUM', 'SHIFT_HERO'}
+            raw_employment_type = data.get('employment_type')
+            req_emp = str(raw_employment_type or '').strip().upper()
+            if app.category == 'FULL_PART_TIME':
+                if raw_employment_type not in (None, '') and req_emp not in allowed_ftpt:
+                    raise ApplicationRefused({'employment_type': ['Choose FULL_TIME, PART_TIME or CASUAL.']}, 400)
+                employment_type = req_emp or 'CASUAL'
+            else:
+                if raw_employment_type not in (None, '') and req_emp not in allowed_fav:
+                    raise ApplicationRefused({'employment_type': ['Choose LOCUM or SHIFT_HERO.']}, 400)
+                employment_type = req_emp or (
+                    'LOCUM' if app.role == 'PHARMACIST' else 'SHIFT_HERO'
+                )
+
+            payroll_terms = data.get('employment_engagement')
+            payroll_required = bool(
+                app.category == 'FULL_PART_TIME'
+                and pharmacy.use_chemisttasker_payroll
+            )
+
+            if app.category == 'FULL_PART_TIME':
+                from memberships.serializers import _application_payment_profile_status
+                payment_profile = _application_payment_profile_status(app)
+                if payment_profile.get('payment_preference') != 'TFN':
+                    raise ApplicationRefused({
+                            'payment_profile': [
+                                'Pharmacy staff are employees and must use the TFN pathway in their private ChemistTasker worker profile before approval.'
+                            ],
+                            'payment_profile_status': payment_profile,
+                        }, 400)
+                if payroll_required and not payment_profile.get('payroll_ready'):
+                    raise ApplicationRefused({
+                            'payment_profile': [
+                                'ChemistTasker Payroll is enabled. The worker must complete TFN and super setup in their private profile before final approval.'
+                            ],
+                            'payment_profile_status': payment_profile,
+                        }, 400)
+
+            if payroll_required and not isinstance(payroll_terms, dict):
+                raise ApplicationRefused({
+                        'employment_engagement': [
+                            'ChemistTasker Payroll is enabled. Add the initial employment terms before approving this staff application.'
+                        ]
+                    }, 400)
 
             # An authenticated submission belongs to its original account,
             # even if that account later changes email or the address is reused.

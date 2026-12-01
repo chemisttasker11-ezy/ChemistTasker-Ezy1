@@ -449,8 +449,6 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
             current_inviter = parties.get(membership.invited_by_id)
             if current_inviter is not None and (not current_inviter.is_active or current_inviter.deleted_at):
                 return Response({'detail': 'The inviter no longer has permission to connect this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
-            if current_inviter is not None and not user_can_invite_members_to_pharmacy(current_inviter, membership.pharmacy):
-                return Response({'detail': 'The inviter no longer has permission to connect this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
             for party in parties.values():
                 require_current_account_participation(party)
             membership.user = parties[request.user.pk]

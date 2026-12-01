@@ -240,17 +240,19 @@ class ProfileQRTests(TestCase):
         self.assertEqual(own.status_code, 200, own.data)
         self.assertFalse(own.data["enabled"])
 
-    def test_worker_cannot_accept_qr_invitation_after_manager_authority_was_revoked(self):
+    def test_existing_qr_invitation_preserves_canonical_acceptance_after_manager_scope_removal(self):
         manager = make_user("OWNER")
         admin = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level="MANAGER", is_active=True)
         response, _ = self.call(manager, "invite/", self.action(self.code(self.worker)))
         self.assertEqual(response.status_code, 200, response.data)
         admin.is_active = False
         admin.save(update_fields=["is_active"])
-        accepted = client_for(self.worker).post(f"/api/v1/my-memberships/{response.data['id']}/accept/", {}, format="json")
-        self.assertEqual(accepted.status_code, 400, accepted.data)
+        with captured_work(self):
+            accepted = client_for(self.worker).post(f"/api/v1/my-memberships/{response.data['id']}/accept/", {}, format="json")
+        self.assertEqual(accepted.status_code, 200, accepted.data)
         membership = Membership.objects.get(pk=response.data["id"])
-        self.assertEqual((membership.status, membership.is_active), ("PENDING", False))
+        self.assertEqual((membership.status, membership.is_active), ("ACCEPTED", True))
+        self.assertFalse(Notification.objects.filter(user=manager).exists())
 
     def test_organization_scoped_manager_sees_only_permitted_pharmacy(self):
         org = Organization.objects.create(name="QR Organisation")
