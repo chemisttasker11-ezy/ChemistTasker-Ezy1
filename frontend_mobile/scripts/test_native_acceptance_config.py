@@ -26,6 +26,7 @@ def require_ios_login_input_observations(workflow):
     sequence = '\n'.join((
         '- tapOn:', 'id: "login-email-input(-focused)?"',
         '- assertVisible:', 'id: "login-email-input-focused"',
+        '- takeScreenshot: "ios-login-focused-before-credentials"',
         '- inputText: "native-smoke@example.test"',
         '- assertVisible:', 'id: "login-email-input-focused"', 'text: "native-smoke@example[.]test"',
         '- pressKey: Enter',
@@ -35,6 +36,62 @@ def require_ios_login_input_observations(workflow):
     ))
     assert 'focused: true' not in normalized, 'XCUI hasFocus is not native keyboard-focus evidence on this iOS runtime.'
     assert sequence in normalized, 'Observe the actual credential inputs and native Next focus before typing the password.'
+
+
+class IOSMaestroVersionTests(unittest.TestCase):
+    """Run the actual version gate without installing or mutating a tool binary."""
+
+    def run_version_gate(self, *, version_output="2.13.0\n", exit_status=0):
+        ios = WORKFLOW.read_text(encoding="utf-8").split("\n  ios-native:\n", 1)[1]
+        install = ios.split("      - name: Install pinned Maestro\n", 1)[1]
+        install = install.split("      - name:", 1)[0]
+        version_gate = install[install.index('          "$HOME/.maestro/bin/maestro" --version'):]
+        pin = re.search(r"(?m)^\s*export MAESTRO_VERSION=(\S+)$", install).group(1)
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "maestro"
+            executable.write_text(
+                f"#!{sys.executable}\n"
+                "import os, sys\n"
+                "assert sys.argv[1:] == ['--version']\n"
+                "sys.stdout.write(os.environ['CT_VERSION_OUTPUT'])\n"
+                "sys.exit(int(os.environ['CT_VERSION_EXIT']))\n"
+            )
+            executable.chmod(0o755)
+            receipt = Path(directory) / "version.txt"
+            commands = textwrap.dedent(version_gate).replace(
+                '"$HOME/.maestro/bin/maestro"', f'"{executable}"'
+            ).replace("/tmp/maestro-version-ios.txt", str(receipt))
+            result = subprocess.run(
+                ["bash", "-c", "set -euo pipefail\n" + commands],
+                env={**os.environ, "MAESTRO_VERSION": pin,
+                     "CT_VERSION_OUTPUT": version_output, "CT_VERSION_EXIT": str(exit_status)},
+                capture_output=True, text=True, timeout=5,
+            )
+            return result, receipt.read_text() if receipt.exists() else None
+
+    def test_ios_uses_the_official_snapshot_fix_while_android_keeps_its_pin(self):
+        android, ios = WORKFLOW.read_text(encoding="utf-8").split("\n  ios-native:\n", 1)
+        self.assertEqual(re.findall(r"export MAESTRO_VERSION=(\S+)", android), ["2.11.0"])
+        self.assertEqual(re.findall(r"export MAESTRO_VERSION=(\S+)", ios), ["2.13.0"])
+
+    def test_installed_version_matches_the_pin_and_is_retained(self):
+        for output in ("2.13.0\n", "Anonymous analytics enabled.\n\n2.13.0\n"):
+            with self.subTest(output=output):
+                result, receipt = self.run_version_gate(version_output=output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(receipt, output)
+
+    def test_old_missing_or_nonrelease_version_is_rejected(self):
+        for output in ("2.11.0\n", "", "2.13.0-canary\n", "2.13.0\n2.11.0\n"):
+            with self.subTest(output=output):
+                result, receipt = self.run_version_gate(version_output=output)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(receipt, output)
+
+    def test_cli_failure_is_not_hidden_by_a_correct_version_line(self):
+        result, receipt = self.run_version_gate(exit_status=17)
+        self.assertEqual(result.returncode, 17)
+        self.assertEqual(receipt, "2.13.0\n")
 
 
 
@@ -114,6 +171,17 @@ xcrun() {
 class NativeAcceptanceConfigurationTests(unittest.TestCase):
     def test_ios_observes_input_focus_before_typing_credentials(self):
         require_ios_login_input_observations(WORKFLOW.read_text(encoding="utf-8"))
+
+    def test_login_visual_receipt_must_precede_all_credential_entry(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        screenshot = '          - takeScreenshot: "ios-login-focused-before-credentials"\n'
+        self.assertEqual(workflow.count(screenshot), 1)
+        without = workflow.replace(screenshot, '', 1)
+        for changed in (without, without.replace(
+                '          - inputText: "native-smoke@example.test"\n',
+                '          - inputText: "native-smoke@example.test"\n' + screenshot, 1)):
+            with self.subTest(changed=changed == without), self.assertRaises(AssertionError):
+                require_ios_login_input_observations(changed)
 
     def test_missing_native_focus_blur_or_email_value_cannot_pass_as_completed_input(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")

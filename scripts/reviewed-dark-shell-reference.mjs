@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -74,6 +74,8 @@ if (phase === 'prepare') {
   assert.deepEqual(readdirSync(snapshots).sort(), all, 'The complete existing 24-image reference is required.');
   const untouched = all.filter(name => !selected.includes(name));
   const before = Object.fromEntries(untouched.map(name => [name, digest(readFileSync(path.join(snapshots, name)))]));
+  const retained = path.join(candidate, 'ci-artifacts/reviewed-dark-shell-reference');
+  assert.ok(!existsSync(retained), 'Use a fresh reference evidence directory.');
   for (const name of selected) {
     const input = path.join(proposals, name), bytes = readFileSync(input);
     assert.ok(lstatSync(input).isFile() && !lstatSync(input).isSymbolicLink() && bytes.length >= 33 && bytes.length <= 2 * 1024 * 1024);
@@ -85,7 +87,24 @@ if (phase === 'prepare') {
   for (const name of selected) copyFileSync(path.join(proposals, name), path.join(snapshots, name));
   const after = Object.fromEntries(untouched.map(name => [name, digest(readFileSync(path.join(snapshots, name)))]));
   assert.deepEqual(after, before, 'A reference outside the reviewed six-image scope changed.');
-  console.log(JSON.stringify({ reviewed_source: source, reviewed_tree: tree, applied: selected,
+  mkdirSync(retained, { recursive: true });
+  const appliedHashes = {};
+  for (const name of selected) {
+    copyFileSync(path.join(snapshots, name), path.join(retained, name));
+    appliedHashes[name] = digest(readFileSync(path.join(retained, name)));
+    assert.equal(appliedHashes[name], digest(readFileSync(path.join(proposals, name))));
+  }
+  const receipt = { schema_version: 1,
+    candidate_source: execFileSync('git', ['-C', candidate, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+    candidate_tree: execFileSync('git', ['-C', candidate, 'rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim(),
+    reviewed_source: source, reviewed_tree: tree, reviewed_parent: parent,
+    appearance_spec_sha256: digest(original), capture_spec_sha256: digest(capture),
+    applied: selected, applied_reference_hashes: appliedHashes,
+    reference_execution: { expected: 6, unexpected: 0, skipped: 0, flaky: 0, errors: 0,
+      tests: observed.map(title => ({ title, project: 'chromium', status: 'passed', attempts: 1, retry: 0 })) },
     untouched_reference_hashes: after, execution_report_sha256: digest(readFileSync(reportArg)),
-    acceptance: 'The unchanged 24-case candidate comparison must run next.' }));
+    acceptance: 'The unchanged 24-case candidate comparison must run next.' };
+  writeFileSync(path.join(retained, 'reference-receipt.json'), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
+  assert.deepEqual(readdirSync(retained).sort(), [...selected, 'reference-receipt.json'].sort());
+  console.log(JSON.stringify(receipt));
 }

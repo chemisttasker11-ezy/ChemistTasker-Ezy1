@@ -5,7 +5,7 @@ from django.db import connection
 from .models import PostingPurchase, PostingPurchaseAttempt, ShiftPayment
 from .posting_purchase_policy import authorize_policy_operation
 from .posting_purchase_validation import account_identity, purchase_account_identity, same_account
-from .posting_purchases import PostingPurchaseConflict
+from .posting_purchase_errors import PostingPurchaseConflict
 from .utils import resolve_billing_account
 
 

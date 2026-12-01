@@ -10,7 +10,7 @@ from .models import PostingPurchase, ShiftPayment
 from .posting_purchase_policy import policy_fingerprint, authorize_policy_operation
 from .posting_purchase_operations import require_one_eligible_payment
 from .posting_purchase_validation import require_purchase_scope, validate_posting_payload
-from .posting_purchases import PostingPurchaseConflict
+from .posting_purchase_errors import PostingPurchaseConflict
 
 log = logging.getLogger(__name__)
 

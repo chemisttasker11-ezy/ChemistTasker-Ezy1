@@ -98,6 +98,20 @@ export function buildShiftPostingPayload(draft: ShiftPostingDraft): Record<strin
   return payload;
 }
 
+/** New FT/PT purchases retain posting terms, not the legacy pharmacy-rate update envelope.
+ * The ordinary posting/edit builder and already saved request bodies keep their exact shape.
+ * Server validation still rejects every unsupported field and canonicalizes the retained terms.
+ */
+export function buildPostingPurchasePayload(draft: ShiftPostingDraft): Record<string, unknown> {
+  const payload = buildShiftPostingPayload(draft);
+  if (!draft.editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(draft.employmentType)) {
+    for (const period of ['weekday', 'saturday', 'sunday', 'public_holiday', 'early_morning', 'late_night']) {
+      delete payload[`rate_${period}`];
+    }
+  }
+  return payload;
+}
+
 /** Review card for an unsaved draft: the submitted payload, shown with one slot per concrete date as workers see it. */
 export function buildShiftPostingPreview(draft: ShiftPostingDraft, pharmacyDetail: unknown) {
   return mapShift({

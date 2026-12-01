@@ -122,6 +122,23 @@ describe('durable posting purchase commands',()=>{
     h.api.request.mockRejectedValueOnce({status:404});await h.controller.refresh();expect(h.controller.getState().hasPendingRequest).toBe(true);
     h.setSignature('different mutable form');await h.controller.retryPending();expect(h.api.create.mock.calls[1]).toEqual(h.api.create.mock.calls[0]);expect(h.open).not.toHaveBeenCalled();
   });
+  it('never projects pharmacy-rate fields out of an already saved create retry or resolution',async()=>{
+    const h=harness();await h.controller.activate();await h.review();h.api.create.mockRejectedValueOnce(new Error('lost'));await h.confirm();
+    await h.store.update(()=>true,record=>{
+      const pending=record.pending!;if(pending.kind!=='create')throw Error('Expected saved create');
+      return {...record,pending:{...pending,body:{...pending.body,posting_payload:{...pending.body.posting_payload,
+        rate_weekday:'65',rate_saturday:'70',rate_sunday:'80',rate_public_holiday:'100',rate_early_morning:null,rate_late_night:null}}}};
+    });
+    const original=(await h.store.load()).pending!;expect(original.kind).toBe('create');
+    const exact=JSON.stringify(original.body);
+    h.api.request.mockRejectedValueOnce({status:404});await h.controller.refresh();h.setSignature('fresh projected form');
+    h.api.create.mockRejectedValueOnce({status:400});await h.controller.retryPending();
+    expect(JSON.stringify(h.api.create.mock.calls[1][0])).toBe(exact);
+    h.api.resolve.mockRejectedValueOnce({status:400});await h.controller.resolvePending();
+    expect(JSON.stringify(h.api.resolve.mock.calls[0][0])).toBe(exact);
+    expect(JSON.stringify((await h.store.load()).pending!.body)).toBe(exact);
+    expect(h.api.quote).toHaveBeenCalledOnce();expect(h.open).not.toHaveBeenCalled();
+  });
   it('blocks provider and create requests when storage write/readback fails',async()=>{
     const h=harness();await h.controller.activate();await h.review();h.storage.setItem.mockRejectedValueOnce(new Error('quota'));
     await h.confirm();expect(h.api.create).not.toHaveBeenCalled();expect(h.open).not.toHaveBeenCalled();

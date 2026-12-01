@@ -12,7 +12,7 @@ from .posting_purchase_policy import (authorize_policy_operation, policy_fingerp
                                       resolve_posting_purchase_policy)
 from .posting_purchase_validation import (publication_actor_scope, require_purchase_scope,
                                           validate_posting_payload)
-from .posting_purchases import PostingPurchaseConflict, PostingPurchaseUncertain
+from .posting_purchase_errors import PostingPurchaseConflict, PostingPurchaseUncertain
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value as value
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, SUPER_GUARANTEE_PERCENT, type ShiftPostingDraft } from './postingDraft';
+import { readFileSync } from 'node:fs';
+import { buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, SUPER_GUARANTEE_PERCENT, type ShiftPostingDraft } from './postingDraft';
 import { expandShiftDraftSlots } from './draftSlots';
 import { mapShift } from './mappers';
 import type { ShiftApi } from '../../types';
@@ -16,6 +17,36 @@ const draft = (): ShiftPostingDraft => ({
   minHourly:'', maxHourly:'', minAnnual:'', maxAnnual:'', superPercent:'',
   showNotifyPharmacyStaff:true, showNotifyFavoriteStaff:true, showNotifyChainMembers:true,
   notifyPharmacyStaff:true, notifyFavoriteStaff:true, notifyChainMembers:true,
+});
+const purchaseContracts = JSON.parse(readFileSync(new URL('../../../../backend/testing/fixtures/posting_purchase_payload_contract.json', import.meta.url), 'utf8')) as {
+  cases: { name: string; draft: ShiftPostingDraft; legacy_payload: Record<string, unknown>; purchase_payload: Record<string, unknown> }[];
+};
+describe('posting purchase payload boundary', () => {
+  it.each(purchaseContracts.cases)('binds the real $name builder to the strict backend quote/prepare fixture', ({ draft: input, legacy_payload, purchase_payload }) => {
+    const before = JSON.stringify(input);
+    expect(buildShiftPostingPayload(input)).toEqual(legacy_payload);
+    expect(buildPostingPurchasePayload(input)).toEqual(purchase_payload);
+    expect(Object.keys(legacy_payload).filter(key => !(key in purchase_payload)).sort()).toEqual([
+      'rate_early_morning', 'rate_late_night', 'rate_public_holiday', 'rate_saturday', 'rate_sunday', 'rate_weekday',
+    ]);
+    expect(JSON.stringify(input)).toBe(before);
+    expect(buildShiftPostingPayload(input)).toEqual(legacy_payload);
+  });
+  it.each(['LOCUM', 'CASUAL'])('keeps every %s legacy posting/default-rate field unchanged', employmentType => {
+    const input = { ...draft(), employmentType };
+    expect(buildPostingPurchasePayload(input)).toEqual(buildShiftPostingPayload(input));
+    expect(buildShiftPostingPayload(input).rate_weekday).toBe('65');
+  });
+  it.each(['FULL_TIME', 'PART_TIME'])('keeps every existing %s edit field unchanged', employmentType => {
+    const input = { ...draft(), employmentType, editingShiftId: 42 };
+    expect(buildPostingPurchasePayload(input)).toEqual(buildShiftPostingPayload(input));
+    expect(buildShiftPostingPayload(input).rate_weekday).toBe('65');
+  });
+  it('preserves non-pharmacist posting terms and the original hourly/annual values', () => {
+    const input = { ...draft(), roleNeeded: 'ASSISTANT', employmentType: 'PART_TIME', ownerBonus: '7.50', minHourly: '25', maxHourly: '30' };
+    expect(buildPostingPurchasePayload(input)).toEqual(buildShiftPostingPayload(input));
+    expect(buildPostingPurchasePayload(input)).toMatchObject({ owner_adjusted_rate: 7.5, min_hourly_rate: '25', max_hourly_rate: '30' });
+  });
 });
 describe('getShiftPostingOwnerAdjustedRate', () => {
   it.each(['ownerAdjustedRate', 'owner_adjusted_rate', 'ownerBonus', 'owner_bonus'] as const)('reads %s', (field) => {

@@ -14,13 +14,14 @@ from django.core import signing
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework.exceptions import APIException, NotFound, ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 
 from shifts.models import ShiftPostingDraft
 from .checkout_context import _shift_dashboard_context
 from .checkout_urls import frontend_base_url, mobile_bridge_url
 from .models import PostingPurchase, PostingPurchaseAttempt, PostingPurchaseRequest
 from .platform_invoices import add_invoice_parameters, configured_invoice, verified_invoice_configuration
+from .posting_purchase_errors import PostingPurchaseConflict, PostingPurchaseUncertain
 from .posting_purchase_policy import authorize_policy_operation, policy_fingerprint, resolve_posting_purchase_policy
 from .posting_purchase_validation import (account_identity, current_scope, pharmacy_id_value,
     publication_actor_scope, purchase_account_identity, require_purchase_scope,
@@ -31,23 +32,6 @@ QUOTE_SECONDS = 600
 QUOTE_SALT = 'billing.posting-purchase.quote.v1'
 PURPOSE = 'posting_purchase'
 INVOICE_PURPOSE = 'platform_posting_purchase'
-
-
-class PostingPurchaseConflict(APIException):
-    status_code = 409
-    default_code = 'posting_purchase_conflict'
-
-    def __init__(self, detail='The posting purchase changed. Reload it before continuing.', code='POSTING_PURCHASE_CHANGED'):
-        super().__init__({'code': code, 'detail': detail})
-
-
-class PostingPurchaseUncertain(APIException):
-    status_code = 503
-    default_code = 'posting_purchase_uncertain'
-
-    def __init__(self):
-        super().__init__({'code': 'POSTING_PURCHASE_UNCERTAIN',
-            'detail': 'The payment provider outcome is uncertain. Check this purchase before trying another payment.'})
 
 
 def _draft(actor, pharmacy, draft_id, revision):

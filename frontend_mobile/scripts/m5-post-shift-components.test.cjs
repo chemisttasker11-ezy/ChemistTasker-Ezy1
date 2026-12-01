@@ -137,10 +137,31 @@ const paper = { Button: 'Button', Checkbox: 'Checkbox', Chip: 'Chip', Surface: '
 const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView: 'ScrollView',
   KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: {}, Alert: {},
   StyleSheet: { create: styles => styles } };
+const purchaseCore = load('shared-core/src/domains/billing/postingPurchaseController.ts', {
+  '../shifts/privateDrafts': { capturePrivatePostingDraft() { throw Error('No purchase draft writes in the disabled-feature wizard fixture'); } },
+}, true);
+const signatureSlots = load('shared-core/src/domains/shifts/draftSlots.ts', {}, true);
+const signatureVisibility = load('shared-core/src/domains/shifts/visibility.ts', {
+  './context': { autoEscalationDates: () => ({}) },
+}, true);
+const { buildShiftPostingPayload, buildPostingPurchasePayload } = load('shared-core/src/domains/shifts/postingDraft.ts', {
+  './draftSlots': signatureSlots, './visibility': signatureVisibility, './mappers': { mapShift: row => row },
+}, true);
+// This legacy wizard suite models the explicit server capability enabled:false.
+// Its synchronous form-state fixtures do not model purchase storage/focus effects.
+// Enabled purchase ordering, recovery, consent and scope use the real hook/panel
+// in posting-purchase-clients.test.cjs; keep those controls in the same cohort.
+const disabledPurchaseBoundary = () => ({
+  controller: { canAct: () => true, allowLegacy: async () => true },
+  view: { ...purchaseCore.emptyPostingPurchaseView(), capability: 'disabled' },
+  locator: { kind: 'none' }, visible: false,
+});
 const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () => ({ load: async () => null }) }, react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
   'react-native': native, 'react-native-paper': paper, '@/constants/tokens': tokens,
   'lucide-react-native': {}, './PostShiftScreen.styles': { styles: {} },
   './PrivatePostingDrafts': { __esModule: true, default: 'PrivatePostingDrafts' },
+  './usePostingPurchase': { usePostingPurchase: disabledPurchaseBoundary },
+  './PostingPurchasePanel': { __esModule: true, default: 'PostingPurchasePanel' },
   './PostShiftScreen.helpers': { formatAuDate: x => x, formatLongSlotDate: x => x } };
 
 test('R window_range: timetable disables boundary arrows and out-of-window cells', () => {
@@ -188,7 +209,8 @@ test('R window_range: mounted posting screen passes the window to its multiple p
     static now() { return new Date('2026-11-07T12:00:00+11:00').getTime(); }
   }
   const policy = load('shared-core/src/domains/shifts/postingWindow.ts', {}, true);
-  const core = { ...policy, isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
+  const core = { ...policy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
+    isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
     getPharmacyHoursForDate: () => null, pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
     canNotifyShiftChainMembers: () => false };
   const helpers = load('frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts', { '@chemisttasker/shared-core': core });
@@ -229,7 +251,8 @@ test('R midnight rollover: mounted Post Shift picker must advance its minimum da
     static now() { return new Date(now).getTime(); }
   }
   const policy = load('shared-core/src/domains/shifts/postingWindow.ts', {}, true);
-  const core = { ...policy, isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
+  const core = { ...policy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
+    isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
     getPharmacyHoursForDate: () => null, pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
     canNotifyShiftChainMembers: () => false };
   const helpers = load('frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts', { '@chemisttasker/shared-core': core });
@@ -336,6 +359,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
   });
   const window = load('shared-core/src/domains/shifts/postingWindow.ts', {});
   const core = { ...posting, ...window, ...draftSlots, ...visibility,
+    postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     getPharmacyHoursForDate: (_pharmacy, _date, fallback) => opts.effects ? { ...fallback, closed: false } : null,
     pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
     canNotifyShiftChainMembers: () => false };
@@ -366,6 +390,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
   const store = { load: async () => intent, acquire: async payload => intent ??= { key: 'test-key', exactPayload: payload }, settle: async (_key, id) => { intent.resultId = id; }, clear: async () => { intent = null; } };
   const imports = { ...common, ...components, react: hooks,
     '../talent-board/pendingPitch': { mobilePendingIntentStore: () => store },
+    './usePostingPurchase': { usePostingPurchase: opts.purchaseBoundary ?? disabledPurchaseBoundary },
     'react-native': { ...native, Platform: opts.platform ?? native.Platform, Alert: { alert: (...args) => alerts.push(args) } },
     '@chemisttasker/shared-core': api,
     '@chemisttasker/shared-core/skills_registry.json': { default: {} },
@@ -433,6 +458,50 @@ function hydrateReview(slots, date) {
     isRecurring: false, recurringDays: [], recurringEndDate: '',
   }];
   slots[45] = 'review';
+}
+
+for (const action of ['explicit review', 'enabled submit fallback']) {
+  test(`actual mounted native ${action} sends the purchase projection and its matching signature`, async () => {
+    const reviewed = [];
+    let currentSignature;
+    const controller = {
+      canAct: () => true, allowLegacy: async () => false,
+      getState: () => ({ capability: 'enabled', error: null }),
+      review: async (...args) => reviewed.push(args),
+    };
+    const { slots, render, submissions } = mountPostShift(Date, {
+      api: { getApiConfig: () => ({ baseURL: 'https://synthetic.invalid/api/v1' }) },
+      purchaseBoundary: options => {
+        currentSignature = options.formSignature;
+        return { controller, view: { ...purchaseCore.emptyPostingPurchaseView(), capability: 'enabled' },
+          locator: { kind: 'none' }, visible: true };
+      },
+    });
+    render();
+    slots[1] = [{ id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'] }];
+    slots[2] = 7; slots[3] = true;
+    const details = render().find(node => node.type?.default === 'PostShiftDetailsStep').props;
+    details.setEmploymentType('FULL_TIME'); details.setDescription('Retained purchase terms');
+    slots[45] = 'payrate';
+    const pay = render().find(node => node.type?.default === 'PostShiftPayRateStep').props;
+    pay.setMinHourly('50'); pay.setMaxHourly('60');
+    slots[45] = 'review';
+    const tree = render();
+    if (action === 'explicit review') await tree.find(node => node.type === 'PostingPurchasePanel').props.onReview();
+    else await tree.find(node => node.type === 'Button' && node.props.children === 'Review purchase').props.onPress();
+    assert.equal(reviewed.length, 1);
+    const [draft, payload, signature] = reviewed[0];
+    assert.deepEqual(JSON.parse(JSON.stringify(payload)), JSON.parse(JSON.stringify(buildPostingPurchasePayload(draft))));
+    assert.equal(signature, purchaseCore.postingPurchaseDraftSignature(payload));
+    assert.equal(signature, currentSignature);
+    assert.equal(payload.employment_type, 'FULL_TIME');
+    assert.equal(payload.min_hourly_rate, '50');
+    for (const period of ['weekday', 'saturday', 'sunday', 'public_holiday', 'early_morning', 'late_night']) {
+      assert.ok(!Object.prototype.hasOwnProperty.call(payload, `rate_${period}`));
+      assert.ok(Object.prototype.hasOwnProperty.call(buildShiftPostingPayload(draft), `rate_${period}`));
+    }
+    assert.equal(submissions.length, 0);
+  });
 }
 
 test('R success_destination: actual mounted Post Shift keeps confirmation visible before navigation', async () => {

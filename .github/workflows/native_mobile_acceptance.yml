@@ -989,10 +989,13 @@ jobs:
           set -euo pipefail
           export JAVA_HOME=$(/usr/libexec/java_home -v 17 2>/dev/null || /usr/libexec/java_home)
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          export MAESTRO_VERSION=2.11.0
+          # 2.13.0 includes upstream #3773: a Safari webViews.count query can
+          # terminate the XCTest server during an otherwise valid app snapshot.
+          export MAESTRO_VERSION=2.13.0
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           "$HOME/.maestro/bin/maestro" --version | tee /tmp/maestro-version-ios.txt
+          test "$(tail -n 1 /tmp/maestro-version-ios.txt)" = "$MAESTRO_VERSION"
 
       - name: Run iOS restart, persona, deep-link and camera smoke
         shell: bash
@@ -1058,6 +1061,7 @@ jobs:
               id: "login-email-input(-focused)?"
           - assertVisible:
               id: "login-email-input-focused"
+          - takeScreenshot: "ios-login-focused-before-credentials"
           - inputText: "native-smoke@example.test"
           - assertVisible:
               id: "login-email-input-focused"

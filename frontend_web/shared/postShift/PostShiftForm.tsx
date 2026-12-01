@@ -3,7 +3,7 @@ import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivate
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
-import { buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, type ShiftPostingDraft } from '@chemisttasker/shared-core';
+import { buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { useShiftPricing } from './useShiftPricing';
 import { useShiftTimetable } from './useShiftTimetable';
 import { normalizeWorkloadTags, pharmacySoftwareDefaults, mergeSoftwareDefaults, type SupportEntry } from '@chemisttasker/shared-core';
@@ -502,7 +502,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const purchaseDraftScope = `${user?.id}:${postingSurface}:${pharmacyId}`;
   const purchaseDraftScopeRef = useRef(purchaseDraftScope);
   if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
-  const formSignature = postingPurchaseDraftSignature(buildShiftPostingPayload(postingDraft()));
+  const formSignature = postingPurchaseDraftSignature(buildPostingPurchasePayload(postingDraft()));
   const isNewFtpt = !editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(employmentType);
   const purchaseRecovery = usePostingPurchase({ userId:user?.id, pharmacyId, surface:postingSurface, enabled:!editingShiftId,
     applicable:isNewFtpt, search, formSignature, onDraftSaved:row=>{purchaseDraftRef.current=row;} });
@@ -537,7 +537,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     const validation=validateShiftPostingDraft(postingDraft());
     if(validation){showSnackbar(validation,'error');return;}
     if(!purchaseRecovery.controller){showSnackbar('Choose an authorized pharmacy workspace before reviewing this posting purchase.','error');return;}
-    await purchaseRecovery.controller.review(postingDraft(),buildPayload(),formSignature,purchaseDraftRef.current);
+    await purchaseRecovery.controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
   };
   const startNewPurchasePosting = async () => {
     const selected=purchaseRecovery.view.purchase;

@@ -14,6 +14,8 @@ from django.conf import settings
 from django.utils.module_loading import import_string
 from rest_framework.exceptions import APIException
 
+from .posting_purchase_errors import PostingPurchaseConflict
+
 
 class PostingPurchaseUnavailable(APIException):
     status_code = 503
@@ -107,7 +109,6 @@ def authorize_policy_operation(policy, operation, *, actor=None, pharmacy=None,
             or decision.get('policy_hash') != policy_fingerprint(policy)):
         raise PostingPurchaseUnavailable()
     if decision.get('allowed') is not True:
-        from .posting_purchases import PostingPurchaseConflict
         raise PostingPurchaseConflict('The posting terms need review before this action.',
                                       'POSTING_POLICY_ACTION_REQUIRED')
     if operation == 'booking_confirmation':

@@ -2,7 +2,7 @@ import PrivatePostingDrafts from './PrivatePostingDrafts';
 import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
-import { ApiError, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
+import { ApiError, buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { getApiConfig } from '@chemisttasker/shared-core';
 import { isTerminalIntentError, mobilePendingIntentStore } from '../talent-board/pendingPitch';
 import NativeShiftBoardPreview from './NativeShiftBoardPreview';
@@ -1288,7 +1288,7 @@ export default function PostShiftScreen() {
     const purchaseDraftScope=`${user?.id}:${surface.scopeKey}:${pharmacyId}`;
     const purchaseDraftScopeRef=React.useRef(purchaseDraftScope);
     if(purchaseDraftScopeRef.current!==purchaseDraftScope){purchaseDraftRef.current=null;purchaseDraftScopeRef.current=purchaseDraftScope;}
-    const formSignature=postingPurchaseDraftSignature(buildShiftPostingPayload(postingDraft()));
+    const formSignature=postingPurchaseDraftSignature(buildPostingPurchasePayload(postingDraft()));
     const isNewFtpt=!editingId&&['FULL_TIME','PART_TIME'].includes(employmentType);
     const postingSurface=surface.persona&&['owner','organization','admin'].includes(surface.persona)?surface.persona as PostingPurchaseSurface:null;
     const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&hasAccess&&!hydrating,
@@ -1301,7 +1301,7 @@ export default function PostShiftScreen() {
             const legacy=user?.id!=null?await mobilePendingIntentStore(getApiConfig().baseURL,user.id,'shift.create').load():null;
             if(postingScopeRef.current!==scope||!controller.canAct())return;
             if(legacy&&!(legacy as typeof legacy & {rejected?:boolean}).rejected){setError('Recover the earlier shift request before reviewing a new posting purchase.');return;}
-            await controller.review(postingDraft(),buildShiftPostingPayload(postingDraft()),formSignature,purchaseDraftRef.current);
+            await controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
         } catch(cause) {
             if(postingScopeRef.current===scope&&controller.canAct())setError(cause instanceof Error?cause.message:'The saved shift request could not be checked. Keep your form and try again.');
         }
@@ -1448,7 +1448,7 @@ export default function PostShiftScreen() {
                 const legacy=await controller.allowLegacy();
                 if(!stillCurrent()||!controller.canAct())return;
                 if(!legacy){
-                    if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,payload,formSignature,purchaseDraftRef.current);
+                    if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,buildPostingPurchasePayload(draft),formSignature,purchaseDraftRef.current);
                     return;
                 }
             }

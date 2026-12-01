@@ -171,6 +171,7 @@ jobs:
           path: |
             frontend_web/e2e/playwright-report
             frontend_web/e2e/test-results
+            ci-artifacts/reviewed-dark-shell-reference
           if-no-files-found: ignore
           retention-days: 7
 

@@ -23,6 +23,12 @@ from testing import native_engine_fixture as fixture
 from testing.invoice_acceptance_fixture import seed_invoice_work
 from workforce.models import WorkforceLeaveRequest
 
+PAYLOAD_CONTRACTS = {
+    row['name']: row for row in json.loads(
+        (Path(__file__).parent / 'fixtures' / 'posting_purchase_payload_contract.json').read_text()
+    )['cases']
+}
+
 
 class NativeEngineFixtureContracts(TestCase):
     def setUp(self):
@@ -65,16 +71,20 @@ class NativeEngineFixtureContracts(TestCase):
         fixture.seed_native_engine(baseline_path=self.baseline, flow_path=self.flow)
         self.data = json.loads(self.baseline.read_text())
 
-    def prepare(self):
+    def prepare(self, contract='full-time-hourly'):
         from shifts.models import ShiftPostingDraft
+        from shifts.posting_drafts import FIELDS
+        case = PAYLOAD_CONTRACTS[contract]
         draft = ShiftPostingDraft.objects.get(pk=fixture.DRAFT_ID)
         saved = self.api.post('/api/v1/shift-posting-drafts/', {'id': str(draft.pk),
-            'pharmacy_id': draft.pharmacy_id, 'expected_revision': draft.revision, 'payload': draft.payload}, format='json')
+            'pharmacy_id': draft.pharmacy_id, 'expected_revision': draft.revision,
+            'payload': {key: value for key, value in case['draft'].items() if key in FIELDS}}, format='json')
         self.assertEqual(saved.status_code, 200, saved.data)
+        # This exact emitted payload is independently bound to the shipping
+        # TypeScript builder by shared-core's postingDraft.test.ts. Only the
+        # authorized fixture pharmacy identifier changes here.
         quote_data = {'pharmacy_id': draft.pharmacy_id, 'draft_id': str(draft.pk), 'draft_revision': saved.data['revision'],
-            'posting_payload': {'pharmacy': draft.pharmacy_id, 'role_needed': 'PHARMACIST', 'employment_type': 'FULL_TIME',
-                'description': fixture.DESCRIPTION, 'visibility': 'LOCUM_CASUAL', 'slots': [],
-                'min_hourly_rate': '50', 'max_hourly_rate': '60'}}
+            'posting_payload': {**case['purchase_payload'], 'pharmacy': draft.pharmacy_id}}
         quote = self.api.post('/api/v1/billing/posting-purchases/quote/', quote_data, format='json')
         self.assertEqual(quote.status_code, 200, quote.data)
         self.request_body = {**quote_data, 'quote_token': quote.data['quote_token'],
@@ -82,6 +92,19 @@ class NativeEngineFixtureContracts(TestCase):
         response = self.api.post('/api/v1/billing/posting-purchases/', self.request_body, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.purchase = PostingPurchase.objects.get()
+        self.assertEqual(response.data['posting_payload'], quote.data['posting_payload'])
+        self.assertEqual(self.purchase.posting_payload, quote.data['posting_payload'])
+        self.assertEqual(response.data['payment_state'], 'unpaid')
+        self.assertEqual(response.data['publication_state'], 'pending')
+        self.assertIsNone(self.purchase.payment_id)
+        self.assertIsNone(self.purchase.published_shift_id)
+        attempt = self.purchase.attempts.get()
+        self.assertEqual(attempt.state, 'prepared')
+        self.assertFalse(attempt.stripe_session_id)
+        self.assertFalse(attempt.checkout_url)
+        self.assertIsNone(attempt.payment_id)
+        self.assertEqual(fixture._unchanged_snapshot(), self.data['unchanged'])
+        self.assertEqual(fixture._records(self.network), [])
         return response
 
     def recover(self):
@@ -127,6 +150,37 @@ class NativeEngineFixtureContracts(TestCase):
         self.seed()
         with self.assertRaises(AssertionError):
             self.verify()
+
+    def test_actual_shared_annual_payload_quotes_and_prepares_the_canonical_snapshot_without_money(self):
+        self.seed()
+        self.prepare('part-time-annual')
+        self.assertEqual(self.purchase.posting_payload['employment_type'], 'PART_TIME')
+        self.assertEqual(self.purchase.posting_payload['min_annual_salary'], '80000.00')
+        self.assertEqual(self.purchase.posting_payload['max_annual_salary'], '100000.00')
+        self.assertEqual(self.purchase.posting_payload['super_percent'], '12.00')
+        # ShiftSerializer's existing DecimalField representation uses an empty
+        # string for these absent alternative pay amounts in the snapshot.
+        self.assertEqual(self.purchase.posting_payload['min_hourly_rate'], '')
+        self.assertEqual(self.purchase.posting_payload['max_hourly_rate'], '')
+
+    def test_strict_purchase_quote_rejects_raw_pharmacy_rate_envelope_and_arbitrary_fields(self):
+        from shifts.models import ShiftPostingDraft
+        self.seed()
+        draft = ShiftPostingDraft.objects.get(pk=fixture.DRAFT_ID)
+        base = {'pharmacy_id': draft.pharmacy_id, 'draft_id': str(draft.pk), 'draft_revision': draft.revision}
+        case = PAYLOAD_CONTRACTS['full-time-hourly']
+        payloads = [case['legacy_payload'], {**case['purchase_payload'], 'unsupported_posting_field': None}]
+        payloads.extend({**case['purchase_payload'], key: None} for key in case['legacy_payload'] if key not in case['purchase_payload'])
+        for payload in payloads:
+            with self.subTest(keys=sorted(set(payload) - set(case['purchase_payload']))):
+                response = self.api.post('/api/v1/billing/posting-purchases/quote/',
+                    {**base, 'posting_payload': {**payload, 'pharmacy': draft.pharmacy_id}}, format='json')
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertEqual(str(response.data['posting_payload']), 'Use supported posting fields only.')
+        self.assertFalse(PostingPurchase.objects.exists())
+        self.assertFalse(PostingPurchaseAttempt.objects.exists())
+        self.assertEqual(fixture._unchanged_snapshot(), self.data['unchanged'])
+        self.assertEqual(fixture._records(self.network), [])
 
     def test_original_c_verifier_passes_before_additive_seed_under_native_fences(self):
         from testing import package_c_native_fixture as original
