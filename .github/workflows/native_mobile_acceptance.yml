@@ -647,7 +647,9 @@ jobs:
 
       - name: Verify iOS driver bootstrap recovery contracts
         shell: bash
-        run: python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.py -v
+        run: |
+          python -m unittest discover -s frontend_mobile/scripts -p test_ios_link_consent.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_ios_bootstrap_browser.py -v
 
       - name: Verify native acceptance selector and toolchain contracts
         shell: bash
@@ -1065,6 +1067,10 @@ jobs:
           # Dismiss it in another short session, then let its URL delivery finish.
           bash frontend_mobile/scripts/run-ios-link-consent.sh "$SIM_UDID" frontend_mobile/.maestro/ios-link-consent-finish.yaml /tmp/ios-maestro-consent-finish
           sleep 5
+          # A background SafariViewService can stall Maestro's app hierarchy
+          # snapshot beyond an assertion's budget. Observe its termination
+          # before the journey; retain every app assertion and original timeout.
+          python frontend_mobile/scripts/stop_ios_bootstrap_browser.py "$SIM_UDID" /tmp/ios-bootstrap-browser.jsonl
 
           cp frontend_mobile/.maestro/invoice-acceptance.yaml /tmp/invoice-acceptance.yaml
           cp frontend_mobile/.maestro/package-c-acceptance.yaml /tmp/package-c-acceptance.yaml
@@ -1227,6 +1233,7 @@ jobs:
             /tmp/maestro-version-ios.txt
             /tmp/ios-maestro-bootstrap-*.log
             /tmp/ios-maestro-consent-finish-*.log
+            /tmp/ios-bootstrap-browser.jsonl
             /tmp/ios-simulator.png
             /tmp/chemisttasker-ios.log
             /tmp/ios-entitlements.txt
