@@ -298,11 +298,14 @@ class SubmitMembershipApplication(APIView):
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
-        with transaction.atomic():
-            # Serialize direct invites and link applications for the same pharmacy
-            # so both paths cannot pass duplicate checks concurrently.
-            Pharmacy.objects.select_for_update().get(pk=link.pharmacy_id)
-            app = submit_application(request, link)
+        try:
+            with transaction.atomic():
+                # Serialize direct invites and link applications for the same pharmacy
+                # so both paths cannot pass duplicate checks concurrently.
+                Pharmacy.objects.select_for_update().get(pk=link.pharmacy_id)
+                app = submit_application(request, link)
+        except ApplicationRefused as refusal:
+            return Response(refusal.body, status=refusal.status)
         return Response(MembershipApplicationSerializer(app).data, status=201)
 
 
@@ -436,6 +439,8 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
         with transaction.atomic():
             from users.lifecycle_policy import require_current_account_participation
             offered = self._get_owned_membership(pk)
+            if offered.pharmacy_id is not None:
+                Pharmacy.objects.select_for_update().get(pk=offered.pharmacy_id)
             party_ids = {request.user.pk, offered.invited_by_id} - {None}
             parties = {user.pk: user for user in User.objects.select_for_update().filter(pk__in=party_ids).order_by('pk')}
             membership = self._get_owned_membership(pk, for_update=True)
@@ -444,6 +449,8 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
             current_inviter = parties.get(membership.invited_by_id)
             if current_inviter is not None and (not current_inviter.is_active or current_inviter.deleted_at):
                 return Response({'detail': 'The inviter no longer has permission to connect this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
+            if current_inviter is not None and not user_can_invite_members_to_pharmacy(current_inviter, membership.pharmacy):
+                return Response({'detail': 'The inviter no longer has permission to connect this pharmacy.'}, status=status.HTTP_403_FORBIDDEN)
             for party in parties.values():
                 require_current_account_participation(party)
             membership.user = parties[request.user.pk]

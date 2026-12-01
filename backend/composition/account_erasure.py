@@ -4,6 +4,7 @@ from invoicing import account_retention as invoice_retention
 from notifications import account_erasure as notification_erasure
 from onboarding.services import account_erasure as profile_erasure
 from onboarding.services.referees import erase_account_reference_requests
+from memberships.profile_qr import erase_profile_qr_data
 from shifts import account_retention as assignment_retention
 from talent import account_cleanup as talent_erasure
 from users.contact_delivery import erase_account_contacts
@@ -20,6 +21,7 @@ def preserve_financial_records(user):
 
 
 def erase_feature_data(user):
+    erase_profile_qr_data(user)
     erase_account_reference_requests(user)
     profile_erasure.erase_profile_personal_data(user)
     erase_account_contacts(user)

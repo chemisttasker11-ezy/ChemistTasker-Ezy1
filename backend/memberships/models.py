@@ -358,3 +358,4 @@ class MembershipApplication(models.Model):
 
 
 from memberships.explorer_upgrade import ExplorerUpgradeConsent  # noqa: E402,F401
+from memberships.profile_qr_models import ProfileQRCode, ProfileQRActionReceipt  # noqa: E402,F401

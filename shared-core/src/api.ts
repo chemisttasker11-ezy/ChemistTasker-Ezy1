@@ -272,6 +272,14 @@ export {
   rejectMembershipApplicationService,
 } from './domains/memberships/api';
 export {
+  getProfileQr, createProfileQr, updateProfileQr, rotateProfileQr,
+  resolveProfileQr, inviteProfileQr, applyProfileQr,
+} from './domains/memberships/profileQr';
+export type {
+  ProfileQrKind, ProfileQrPharmacy, ProfileQrOwn, ProfileQrResolution,
+  ProfileQrApplicationInput, ProfileQrRequest, ProfileQrActionResult,
+} from './domains/memberships/profileQr';
+export {
   getLeaveRequests,
   createLeaveRequest,
   updateLeaveRequest,

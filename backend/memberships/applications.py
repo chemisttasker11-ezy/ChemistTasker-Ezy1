@@ -15,6 +15,8 @@ from memberships.serializers import MAX_ACTIVE_PHARMACY_MEMBERSHIPS, MembershipA
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
 from organizations.models import Pharmacy
 from users.models import User
+from users.authority_lock import current_authority_actor, lock_authority_users
+from users.lifecycle_policy import require_current_account_participation
 from users.normalization import sanitize_email_text as clean_email
 
 
@@ -27,11 +29,15 @@ class ApplicationRefused(Exception):
         self.status = status
 
 
-def submit_application(request, link, *, expired_invite_id=None):
-    payload = request.data.copy()
+def submit_application(request, link, *, expired_invite_id=None, application_data=None):
+    payload = (request.data if application_data is None else application_data).copy()
     payload['invite_link'] = link.pk
     if payload.get('email'):
         payload['email'] = clean_email(payload['email'].strip().lower())
+    applicant = (request.user if request.user.is_authenticated
+                 else User.objects.filter(email__iexact=payload.get('email', '')).first())
+    if applicant and _count_active_memberships(applicant) >= MAX_ACTIVE_PHARMACY_MEMBERSHIPS:
+        raise ApplicationRefused({'detail': f'You already belong to {MAX_ACTIVE_PHARMACY_MEMBERSHIPS} pharmacies.'}, 400)
     serializer = MembershipApplicationSerializer(
         data=payload, context={'request': request, 'expired_invite_id': expired_invite_id},
     )
@@ -128,16 +134,34 @@ def approve_application(app, *, decided_by, data):
     employment_engagement_public_id = None
     try:
         with transaction.atomic():
+            # All intake/invitation writers serialize pharmacy -> accounts ->
+            # membership/application. Approval must not invert that order.
+            pharmacy = Pharmacy.objects.select_for_update().get(pk=app.pharmacy_id)
+            applicant_id = app.submitted_by_id or User.objects.filter(email__iexact=email).values_list('pk', flat=True).first()
+            parties = lock_authority_users([decided_by.pk, applicant_id])
+            decided_by = current_authority_actor(parties, decided_by)
+            require_current_account_participation(decided_by)
+            if not user_can_decide_applications(decided_by, pharmacy):
+                raise ApplicationRefused({'detail': 'Not allowed to approve for this pharmacy.'}, 403)
             app = (
                 MembershipApplication.objects
-                .select_for_update()
+                .select_for_update(of=('self',))
                 .select_related('pharmacy')
                 .get(pk=app.pk)
             )
             if app.status != 'PENDING':
                 raise ApplicationRefused({'detail': f'Already {app.status.lower()}.'}, 400)
 
-            existing_worker = User.objects.filter(email__iexact=email).first()
+            # An authenticated submission belongs to its original account,
+            # even if that account later changes email or the address is reused.
+            # The canonical invitation helper repeats this identity/email check
+            # while holding the participating User locks before any writes.
+            existing_worker = (User.objects.filter(pk=app.submitted_by_id).first()
+                               if app.submitted_by_id else User.objects.filter(email__iexact=email).first())
+            if app.submitted_by_id and (existing_worker is None or existing_worker.email.casefold() != email.casefold()):
+                raise DjangoValidationError({"detail": [
+                    "The applicant account details have changed. Ask the worker to submit an updated application."
+                ]})
             user_existed_before_approval = existing_worker is not None
             if existing_worker:
                 onboarding = (
@@ -169,6 +193,7 @@ def approve_application(app, *, decided_by, data):
                 invite_data,
                 inviter=decided_by,
                 source_application_id=app.pk,
+                target_user_id=app.submitted_by_id,
             )
             if error:
                 raise DjangoValidationError({'detail': [error]})
@@ -265,6 +290,11 @@ def reject_application(visible_app, *, decided_by):
         raise ApplicationRefused({'detail': 'Not allowed to reject for this pharmacy.'}, 403)
 
     with transaction.atomic():
+        pharmacy = Pharmacy.objects.select_for_update().get(pk=visible_app.pharmacy_id)
+        decided_by = current_authority_actor(lock_authority_users([decided_by.pk]), decided_by)
+        require_current_account_participation(decided_by)
+        if not user_can_decide_applications(decided_by, pharmacy):
+            raise ApplicationRefused({'detail': 'Not allowed to reject for this pharmacy.'}, 403)
         app = MembershipApplication.objects.select_for_update().get(pk=visible_app.pk)
         if app.status != 'PENDING':
             raise ApplicationRefused({'detail': f'Already {app.status.lower()}.'}, 400)

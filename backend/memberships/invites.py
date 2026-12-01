@@ -107,7 +107,7 @@ def activate_first_password_invites(user):
 
 
 @transaction.atomic
-def create_membership_invite(data, inviter, *, request=None, source_application_id=None):
+def create_membership_invite(data, inviter, *, request=None, source_application_id=None, target_user_id=None):
     """
     Helper to create or invite a user as a membership and send emails.
     Returns: (membership_instance, None) if successful, (None, error_message) if not.
@@ -156,11 +156,16 @@ def create_membership_invite(data, inviter, *, request=None, source_application_
         # Both parties can pause while the request waits for pharmacy scope.
         # Sorted User locks also preserve the cross-pharmacy membership cap and
         # prevent reciprocal invitations from taking those locks in reverse.
-        parties = list(User.objects.select_for_update().filter(Q(pk=inviter.pk) | Q(email__iexact=email)).order_by('pk'))
+        target_query = Q(pk=target_user_id) if target_user_id is not None else Q(email__iexact=email)
+        parties = list(User.objects.select_for_update().filter(Q(pk=inviter.pk) | target_query).order_by('pk'))
         inviter = next((party for party in parties if party.pk == inviter.pk), None)
         if inviter is None or not current_account_can_participate(inviter.pk):
             return None, 'Resume your account before inviting someone to a new connection.'
-        user = next((party for party in parties if party.email.casefold() == email.casefold()), None)
+        user = next((party for party in parties if (
+            party.pk == target_user_id if target_user_id is not None else party.email.casefold() == email.casefold()
+        )), None)
+        if target_user_id is not None and (user is None or user.email.casefold() != email.casefold()):
+            return None, 'The addressed worker account is no longer available.'
         if not user:
             try:
                 if role == "PHARMACIST":
