@@ -1,0 +1,133 @@
+{
+  "source_sha256": "8ee32ee6bad62e3be834538ffe47f09f9472cf8872808da86809690e81060089",
+  "source_date": "2026-12-01",
+  "timezone": "Australia/Brisbane",
+  "original_answer_rows": 379,
+  "preserve_unrelated_decisions": true,
+  "decisions": [
+    {
+      "decision_id": "OP-20261201-01",
+      "title": "Proprietor verification",
+      "state": "APPROVED",
+      "implementation": "IN_PROGRESS",
+      "acceptance": "EVIDENCE_OPEN",
+      "legacy_reference": "D18",
+      "milestones": "M3",
+      "original_answers": [
+        {
+          "ordinal": 53,
+          "original_id": "GM-03-Q07"
+        }
+      ],
+      "approved_policy": "Before public pharmacist advertising only: current proprietor nomination, approved SMS mobile verification and AHPRA where applicable; self-nomination supported. Setup, private drafts, internal rosters and unrelated management remain available. Recheck current authority and pending, rejected, revoked or expired evidence at every canonical publication/escalation path."
+    },
+    {
+      "decision_id": "OP-20261201-02",
+      "title": "Optional regional audience",
+      "state": "APPROVED",
+      "implementation": "IN_PROGRESS",
+      "acceptance": "EVIDENCE_OPEN",
+      "legacy_reference": "D17 / E01 / E03",
+      "milestones": "M5",
+      "original_answers": [
+        {
+          "ordinal": 59,
+          "original_id": "GM-04-Q02"
+        },
+        {
+          "ordinal": 62,
+          "original_id": "GM-04-Q07"
+        },
+        {
+          "ordinal": 65,
+          "original_id": "GM-04-Q10"
+        }
+      ],
+      "approved_policy": "An authorized organization administrator may enable regional escalation; it is disabled unless explicitly configured. Insert the assigned eligible region between owner group and wider organization, using existing organization/pharmacy relationships, cumulative earlier access, timing and recipient deduplication. Preserve organization-broadcast restrictions and anonymous/paid-reveal privacy."
+    },
+    {
+      "decision_id": "OP-20261201-03",
+      "title": "Locum pharmacist commercial minimum",
+      "state": "APPROVED",
+      "implementation": "IN_PROGRESS",
+      "acceptance": "EVIDENCE_OPEN",
+      "legacy_reference": "D15",
+      "milestones": "M1 / M6",
+      "original_answers": [
+        {
+          "ordinal": 68,
+          "original_id": "GM-10-Q02"
+        },
+        {
+          "ordinal": 69,
+          "original_id": "GM-10-Q03"
+        }
+      ],
+      "approved_policy": "Fixed platform minimum AUD 50/hour for locum pharmacists, including applicable ABN and TFN arrangements. It is not organization-configurable and does not apply indiscriminately to interns, assistants, technicians, students or permanent employees. Higher applicable legal/employment entitlements remain binding. Preserve approved rate modes, exact monetary arithmetic, GST/super composition and existing confirmed terms."
+    },
+    {
+      "decision_id": "OP-20261201-04",
+      "title": "Subscriber booked-day schedule",
+      "state": "APPROVED",
+      "implementation": "IN_PROGRESS",
+      "acceptance": "EVIDENCE_OPEN",
+      "legacy_reference": "D14",
+      "milestones": "M6",
+      "original_answers": [
+        {
+          "ordinal": 113,
+          "original_id": "GM16-Q01"
+        },
+        {
+          "ordinal": 117,
+          "original_id": "GM16-Q09"
+        }
+      ],
+      "approved_policy": "Standard gross AUD fee per worker/post:30 for one booked day,50 for two, then20 per additional day. Subscribers pay exactly half:15,25,then10. Aggregate eligible dates across split offers and charge only the appropriate increment; preserve frozen historical facts, paid-period/grace, two-month/ten-total-day trial and existing internal/own-staff/refund/replacement treatment."
+    },
+    {
+      "decision_id": "OP-20261201-05",
+      "title": "FT/PT recruitment purchase",
+      "state": "APPROVED",
+      "implementation": "IN_PROGRESS",
+      "acceptance": "EVIDENCE_OPEN",
+      "legacy_reference": "Row115",
+      "milestones": "M6 / M12",
+      "original_answers": [
+        {
+          "ordinal": 115,
+          "original_id": "GM16-Q06"
+        }
+      ],
+      "approved_policy": "Gross AUD80 standard or40 subscriber upfront per advertised vacancy;30 days from first successful publication. No additional successful-hire platform fee. Charge each additional vacancy individually. Permitted edits, withdrawal and reopening are free only within the original validity; none resets expiry or adds entitlement. No automatic refund merely for no suitable candidate. Recover failed publication after payment, or reconcile an authorized appropriate refund if recovery cannot resolve it. Locum trial does not automatically apply. Internal recruitment without external advertising is free."
+    },
+    {
+      "decision_id": "OP-20261201-06",
+      "title": "Standalone leave balances and accrual",
+      "state": "APPROVED",
+      "implementation": "IN_PROGRESS",
+      "acceptance": "EVIDENCE_OPEN",
+      "legacy_reference": "D26 launch deferral superseded",
+      "milestones": "M10 / M11",
+      "original_answers": [
+        {
+          "ordinal": 206,
+          "original_id": "GM-06-Q03"
+        },
+        {
+          "ordinal": 207,
+          "original_id": "GM-06-Q04"
+        },
+        {
+          "ordinal": 208,
+          "original_id": "GM-06-Q05"
+        },
+        {
+          "ordinal": 209,
+          "original_id": "GM-06-Q06"
+        }
+      ],
+      "approved_policy": "Standalone operational leave accounts and append-only ledger from launch, with payroll entirely optional. Authorized owner/designated leave administrator certifies manual/bulk openings and dates; uninitialized is not zero. Use applicable NES/Awards/agreements and verified employment terms with effective dates, authoritative ordinary hours and eligible future accrual. Track commitments, taken leave, available/projected balances, carry-over and auditable corrections. Protect statutory/unpaid/advance exceptions; no unrestricted balance override. External reconciliation must not overwrite history or double-accrue."
+    }
+  ]
+}
