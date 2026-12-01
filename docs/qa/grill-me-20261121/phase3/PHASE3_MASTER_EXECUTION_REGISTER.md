@@ -1,0 +1,45 @@
+# Phase 3 master execution register
+
+## Source and recovery boundary
+
+- Package A / PR 279: `5caa191befb3c66bf08d99a98f4a941d1c735bb2`.
+- Package B / PR 280: `f3496d2f0acd4ef89edf6661ce0cbeff53a5a982`.
+- Package C / PR 281: `3b33d6a6154ca0e4a10f70ac6431d2f306fec53c`.
+- Baseline C source tree: `210efa199a0f3f61145d54d5a4181e404531a17e`.
+- GitHub comparison identified A as the A/B merge base and B as the B/C merge base. Each successor is zero behind its predecessor.
+- The prior engineering handover reports examining 63 worktrees and 79 branch tips, matching 5,640 tracked entries, and leaving no further ready implementation unpublished at that point. This is historical handover evidence. The original engineering workspace is not mounted in the present environment; post-handover local edits and retained historical worktrees cannot be independently inspected. This acceptance work starts from a separate clean clone.
+- M14 queued booking reminder authorization and the accompanying tests are already present. Do not recreate the correction.
+
+## Initial exact-source gate
+
+At the baseline, 12 of 13 hosted PR workflows concluded successfully. Native Full QA failed on both installed platforms; the results do not certify changes made after the baseline. Evidence: [PR checks](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/281/checks), [native run](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46656051009).
+
+| Lane | Initial scope | Evidence status |
+|---|---|---|
+| Decision authority | Owner precedence, catalogue and saved answer join, known prior audit errors | Pinned source census; card-by-card and live-answers comparison open |
+| Booking and finance | Disclosure, checkout, refunds, trial and fees | Source/test inspection; real provider acceptance open |
+| Workforce | Optional payroll, leave, roster, attendance | Source/test inspection; rendered multi-role and hardware acceptance open |
+| Design architecture and web | Route inventory and actual screens | Source inventory does not count as rendered evidence |
+| Expo and kiosk UX | Native behavior, Hub fallback, kiosk | Source inspection started; installed/native and physical device work open |
+| Security and privacy | Server-side role boundaries, retention and isolation | Initial source/contract evaluation; claims must reference executed controls or be labelled unresolved |
+| Marketplace, talent and communication | Eligibility, lifecycle, authority, cross-platform use | Initial source/decision reconciliation |
+| Controlled multi-account trial | Five fictional pharmacies, 35 synthetic accounts | Design only until exact release, operator authorization, synthetic provenance and outbound sandboxes are verified |
+| Native and release engineering | Installed Android/iOS, migrations, staging, rollback | Exact failure artifacts established; baseline native acceptance open |
+| Independent review | Review diffs and evidence separate from authorship | Required for each candidate fix before publication |
+
+## Decision order and release boundary
+
+Apply latest explicit owner authorization, then complete saved answer notes, then earlier decided requirements, then non-binding engineering recommendations. Never classify a missing piece of evidence as a missing implementation. Keep source, hosted CI, rendered UX, physical devices, staging, providers, pilot and production verdicts separate. No merge, deployment, production interaction, or staging trial is authorized by this register.
+
+## First implementation batch
+
+Three independently reviewed corrections: iOS Maestro GPS permission materialization; marketplace enquiry replay binding to the requested listing; Expo accepted-shift invoice loads with independent recovery. No owner policy, deployment, notification recipient, migration, money or provider configuration changes. Preserve M14.
+
+Local results for the changed source:
+- 58 native harness Python controls passed.
+- 30 Django marketplace and native fixture tests passed using hermetic SQLite.
+- 12 PostgreSQL tests passed on a disposable loopback PostgreSQL server: marketplace replay and concurrency, plus native location server fixture.
+- 45 Expo finance component/default tests and Expo TypeScript completed successfully, with no device behavior implied.
+- Clean mobile dependency install passed after disabling host-global module resolution. The original attempt resolved unrelated preinstalled host modules, rather than copies from the app dependency tree. No project guard was removed or altered.
+
+The successor must still run hosted CI and installed Android/iOS. Seeded browser testing, full 430-card source/test dispositions, complete viewport/role/platform states, staging/operator preflight and hardware/provider acceptance remain open. This is a reviewed first checkpoint, not full Phase 3 sign-off.

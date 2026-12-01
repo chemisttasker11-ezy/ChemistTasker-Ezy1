@@ -1271,7 +1271,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location()"
+          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location(platform='ios')"
           maestro --device "$SIM_UDID" test /tmp/native-location-attendance.yaml
           python backend/manage.py shell -c "from testing.native_location_fixture import verify_native_location; verify_native_location()"
           python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"

@@ -88,21 +88,27 @@ def _unchanged_snapshot():
     return result
 
 
-def _materialize_flow(baseline, path):
+def _materialize_flow(baseline, path, location_permission):
     template = Path(settings.BASE_DIR).parent / 'frontend_mobile/.maestro/native-location-attendance.yaml'
     flow = template.read_text()
     for name, value in {'ASSIGNMENT': baseline['assignment_id'], 'HISTORY': baseline['history_session_id']}.items():
         token = f'__NATIVE_LOCATION_{name}__'
         assert type(value) is int and value > 0 and token in flow, 'Invalid native location fixture identifier.'
         flow = flow.replace(token, str(value))
+    permission_token = '__NATIVE_LOCATION_PERMISSION__'
+    assert flow.count(permission_token) == 1, 'Expected one native location permission placeholder.'
+    flow = flow.replace(permission_token, location_permission)
     assert '__NATIVE_LOCATION_' not in flow, 'Unresolved location fixture placeholder.'
     Path(path).write_text(flow)
     return hashlib.sha256(flow.encode()).hexdigest()
 
 
 @transaction.atomic
-def seed_native_location(*, baseline_path=BASELINE, flow_path=FLOW):
+def seed_native_location(*, baseline_path=BASELINE, flow_path=FLOW, platform='android'):
     guard()
+    location_permission = {'android': 'allow', 'ios': 'inuse'}.get(platform)
+    if location_permission is None:
+        raise ValueError('Unsupported native location fixture platform.')
     from attendance.models import AttendanceEvent, AttendanceSession, LocationClockReceipt
     from organizations.models import Pharmacy
     from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
@@ -143,7 +149,7 @@ def seed_native_location(*, baseline_path=BASELINE, flow_path=FLOW):
         baseline[model.__name__] = {'ids': list(model.objects.order_by('pk').values_list('pk', flat=True)),
             'snapshot': _snapshot(model.objects.all())}
     baseline['http_start'] = len(native._records(_http_path()))
-    baseline['flow_sha256'] = _materialize_flow(baseline, flow_path)
+    baseline['flow_sha256'] = _materialize_flow(baseline, flow_path, location_permission)
     Path(baseline_path).write_text(json.dumps(baseline, sort_keys=True, indent=2) + '\n')
     print('NATIVE_LOCATION_SYNTHETIC_BOOKING_AND_NON_GPS_HISTORY=READY')
 

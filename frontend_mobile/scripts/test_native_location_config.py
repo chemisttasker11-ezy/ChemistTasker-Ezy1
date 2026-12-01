@@ -21,7 +21,7 @@ def require_flow(flow):
     assert set(commands) <= {'setPermissions', 'setLocation', 'openLink', 'runFlow', 'extendedWaitUntil',
         'scrollUntilVisible', 'assertVisible', 'tapOn', 'takeScreenshot'}
     assert flow.count('- setLocation:\n    latitude: -27.4698\n    longitude: 153.0251\n') == 1
-    assert flow.count('- setPermissions:\n    permissions:\n      location: allow\n') == 1
+    assert flow.count('- setPermissions:\n    permissions:\n      location: __NATIVE_LOCATION_PERMISSION__\n') == 1
     assert flow.count('- runFlow:') == 4, 'Only the OS link, two explicit sensor outcomes and opposite-action confirmation may branch.'
     assert flow.count('when:\n') == 4
     assert flow.count('id: "location-clock-confirm"') == 1

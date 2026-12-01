@@ -27,8 +27,9 @@ def require_flow(text):
 def require_workflow(text):
     android, ios = text.split('\n  ios-native:\n', 1)
     for body, device in ((android, 'ANDROID_SERIAL'), (ios, 'SIM_UDID')):
+        location_args = "(platform='ios')" if device == 'SIM_UDID' else '()'
         ordered = ('from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()',
-            'from testing.native_location_fixture import seed_native_location; seed_native_location()',
+            f'from testing.native_location_fixture import seed_native_location; seed_native_location{location_args}',
             'from testing.native_location_fixture import verify_native_location; verify_native_location()',
             'from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()',
             f'maestro --device "${device}" test /tmp/native-profile-qr-acceptance.yaml',

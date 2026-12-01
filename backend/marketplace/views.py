@@ -452,6 +452,8 @@ class Enquiries(APIView):
             raise ValidationError({"client_request_id": "Required."})
         existing, payload_hash = request_receipt(request.user, "ENQUIRY_CREATE", request_id, request.data)
         if existing:
+            if not listing.exchanges.filter(pk=existing.outcome.get("id"), buyer=request.user).exists():
+                raise ValidationError({"client_request_id": "REQUEST_ID_REUSED_WITH_DIFFERENT_LISTING"})
             return Response(existing.outcome)
         terms = (validate_terms(request.data["terms"], listing) if "terms" in request.data
                  else listing_terms(listing) or {})

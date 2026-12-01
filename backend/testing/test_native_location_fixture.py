@@ -1,5 +1,6 @@
 """Fixture and server controls only; these tests are not installed-device proof."""
 from datetime import datetime, timedelta
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -47,8 +48,8 @@ class NativeLocationFixtureContracts(TestCase):
         self.api = APIClient()
         self.api.force_authenticate(user=self.worker)
 
-    def seed(self):
-        fixture.seed_native_location(baseline_path=self.baseline, flow_path=self.flow)
+    def seed(self, **kwargs):
+        fixture.seed_native_location(baseline_path=self.baseline, flow_path=self.flow, **kwargs)
         self.data = json.loads(self.baseline.read_text())
 
     def status(self):
@@ -108,10 +109,29 @@ class NativeLocationFixtureContracts(TestCase):
         booking = ShiftSlotAssignment.objects.get(pk=self.data['assignment_id'])
         self.assertEqual((booking.user_id, booking.source_offer.status), (self.worker.pk, 'ACCEPTED'))
         self.assertNotIn('__NATIVE_LOCATION_', self.flow.read_text())
+        self.assertIn('      location: allow\n', self.flow.read_text())
+        self.assertEqual(hashlib.sha256(self.flow.read_bytes()).hexdigest(), self.data['flow_sha256'])
         self.assertNotIn('latitude', self.http.read_text())
         self.assertNotIn('longitude', self.http.read_text())
         with self.assertRaises(RuntimeError):
             self.seed()
+
+    def test_ios_permission_only_changes_permission_command_and_is_hashed(self):
+        self.seed(platform='ios')
+        ios_flow = self.flow.read_text()
+        self.assertIn('      location: inuse\n', ios_flow)
+        self.assertNotIn('__NATIVE_LOCATION_', ios_flow)
+        self.assertEqual(hashlib.sha256(self.flow.read_bytes()).hexdigest(), self.data['flow_sha256'])
+        android_flow = self.directory / 'android-comparison.yaml'
+        fixture._materialize_flow(self.data, android_flow, 'allow')
+        self.assertEqual(ios_flow.replace('      location: inuse\n', '      location: allow\n'), android_flow.read_text())
+
+    def test_unrecognized_platform_does_not_create_a_location_fixture(self):
+        with self.assertRaisesRegex(ValueError, 'Unsupported native location fixture platform'):
+            self.seed(platform='unsupported')
+        self.assertFalse(Pharmacy.objects.filter(name=fixture.PHARMACY_NAME).exists())
+        self.assertFalse(self.flow.exists())
+        self.assertFalse(self.baseline.exists())
 
     def test_server_contract_pair_creates_real_canonical_events_and_keeps_response_audit_private(self):
         self.seed()
