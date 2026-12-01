@@ -81,7 +81,7 @@ export function RefereeRequestContent({ token, mode, baseUrl, generation, naviga
     const focus = () => { focused.current = true; void load(); };
     window.addEventListener('online', connectivity); window.addEventListener('offline', connectivity);
     window.addEventListener('blur', blur); window.addEventListener('focus', focus);
-    return () => { mounted.current = false; request.current++; pending.current = null; clearTimeout(timer.current);
+    return () => { mounted.current = false; request.current++; busyRef.current = false; pending.current = null; clearTimeout(timer.current);
       window.removeEventListener('online', connectivity); window.removeEventListener('offline', connectivity);
       window.removeEventListener('blur', blur); window.removeEventListener('focus', focus); };
   }, [load]);

@@ -21,6 +21,7 @@ import yaml
 APP_ID = "com.chemisttasker.app"
 DENY = {"setPermissions": {"permissions": {"calendar": "deny"}}}
 ALLOW = {"setPermissions": {"permissions": {"calendar": "allow"}}}
+PERSONA_SETTLE = {"waitForAnimationToEnd": {"timeout": 5000}}
 PHASE_NAMES = ("common-c-dispute", "calendar-denied", "calendar-regranted-c-restored")
 FORBIDDEN = {"clearState", "clearKeychain", "evalScript", "runScript"}
 # New command containers require review rather than hiding mutations inside an
@@ -28,7 +29,7 @@ FORBIDDEN = {"clearState", "clearKeychain", "evalScript", "runScript"}
 SUPPORTED = {"assertNotVisible", "assertVisible", "eraseText", "extendedWaitUntil",
              "hideKeyboard", "inputText", "launchApp", "openLink", "pressKey",
              "runFlow", "scrollUntilVisible", "setPermissions", "stopApp",
-             "takeScreenshot", "tapOn"}
+             "takeScreenshot", "tapOn", "waitForAnimationToEnd"}
 
 
 class FlowShapeError(ValueError):
@@ -56,7 +57,7 @@ def read_flow(path):
 
 
 def validate_commands(commands, *, package_c=False, nested=False):
-    for command in commands:
+    for index, command in enumerate(commands):
         if isinstance(command, str):
             name, value = command, None
         elif isinstance(command, dict) and len(command) == 1:
@@ -67,6 +68,19 @@ def validate_commands(commands, *, package_c=False, nested=False):
             raise FlowShapeError("State reset, script execution, or C permission regrant is not permitted.")
         if name not in SUPPORTED:
             raise FlowShapeError("An unreviewed command or nested command container was added.")
+        if name == "waitForAnimationToEnd":
+            # This one visual-stability check is reviewed only for the opened
+            # persona picker. Do not admit an unbounded wait or a new container.
+            if (package_c or nested or command != PERSONA_SETTLE
+                    or not isinstance(value, dict) or type(value.get("timeout")) is not int
+                    or sum(isinstance(item, dict) and "waitForAnimationToEnd" in item
+                           for item in commands) != 1
+                    or index == 0 or index + 2 >= len(commands)
+                    or commands[index - 1] != {"tapOn": "Switch workspace. Current: Admin"}
+                    or commands[index + 1] != {"tapOn": "Pharmacist"}
+                    or commands[index + 2] != {"extendedWaitUntil": {
+                        "visible": "Switch workspace. Current: Pharmacist", "timeout": 30000}}):
+                raise FlowShapeError("Only the reviewed bounded persona-picker visual wait is supported.")
         if name == "setPermissions" and (not package_c or nested or value is None):
             raise FlowShapeError("Only the two top-level C permission boundaries are supported.")
         if name == "runFlow":

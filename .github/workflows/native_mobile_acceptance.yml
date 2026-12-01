@@ -1190,6 +1190,9 @@ jobs:
               visible: "Administering pharmacy. Current: Native Pharmacy B"
               timeout: 30000
           - tapOn: "Switch workspace. Current: Admin"
+          # Wait for the just-opened native picker to reach visual stability.
+          - waitForAnimationToEnd:
+              timeout: 5000
           - tapOn: "Pharmacist"
           - extendedWaitUntil:
               visible: "Switch workspace. Current: Pharmacist"

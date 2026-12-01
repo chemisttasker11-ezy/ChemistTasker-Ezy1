@@ -90,7 +90,7 @@ test('real marketplace enquiry snapshots goods terms and seller acceptance prote
   await buyer.goto(`${next()}/marketplace/items/${listing.id}/${listing.slug}`);
   await expect(buyer.getByRole('heading', { name: listing.title, exact: true })).toBeVisible();
   await buyer.getByRole('button', { name: 'Check eligibility and enquire', exact: true }).click();
-  await buyer.getByLabel('Buying context, if this is a pharmacy asset', { exact: true }).selectOption({ label: 'Acceptance marketplace buyer' });
+  await buyer.getByRole('combobox', { name: 'Buying context, if this is a pharmacy asset', exact: true }).selectOption({ label: 'Acceptance marketplace buyer' });
   await buyer.getByLabel('Message', { exact: true }).fill('Please arrange collection of the cabinet.');
   const enquiry = await clickMutation(buyer, `listings/${listing.id}/enquiries/`, buyer.getByRole('button', { name: 'Send gated enquiry', exact: true }), 201);
   expect(enquiry.payload).not.toHaveProperty('terms');
@@ -179,7 +179,7 @@ test('real receiving manager approves and receives while source dispatch and unr
   const seller = await actor('seller', '/marketplace/mine');
   const listing = await ownedListing(seller, 'Acceptance transfer trolley');
   const row = article(seller, listing.title);
-  await row.getByLabel('Transfer to an owned pharmacy', { exact: true }).selectOption({ label: 'Acceptance marketplace receiving' });
+  await row.getByRole('combobox', { name: 'Transfer to an owned pharmacy', exact: true }).selectOption({ label: 'Acceptance marketplace receiving' });
   await row.getByLabel('Transport instructions', { exact: true }).fill('Synthetic receiving desk handover.');
   const proposed = await clickMutation(seller, `listings/${listing.id}/internal-transfers/`, row.getByRole('button', { name: 'Propose internal transfer', exact: true }), 201);
   expect(proposed.body.state).toBe('PROPOSED');

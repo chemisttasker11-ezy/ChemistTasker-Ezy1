@@ -16,7 +16,7 @@ import unittest
 
 import yaml
 
-from run_ios_native_acceptance import ALLOW, DENY, FlowShapeError, read_flow, split_journey
+from run_ios_native_acceptance import ALLOW, DENY, PERSONA_SETTLE, FlowShapeError, read_flow, split_journey
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +61,41 @@ class IOSNativePhaseTests(unittest.TestCase):
         self.assertNotIn("launchApp", json.dumps(phases[1:]))
         self.assertIn({"assertVisible": {"id": "personal-calendar-save", "enabled": False}}, phases[1])
         self.assertIn({"assertVisible": {"id": "personal-calendar-save", "enabled": True}}, phases[2])
+
+    def test_persona_visual_wait_rejects_missing_altered_or_extra_options(self):
+        original = read_flow(self.common)
+        index = original.index(PERSONA_SETTLE)
+        for value in (None, {}, {"timeout": 0}, {"timeout": -1}, {"timeout": 5001},
+                      {"timeout": 60000}, {"timeout": "5000"}, {"timeout": 5000.0},
+                      {"timeout": 5000, "optional": True},
+                      {"timeout": 5000, "commands": ["clearState"]}):
+            with self.subTest(value=value):
+                changed = copy.deepcopy(original)
+                changed[index] = {"waitForAnimationToEnd": value}
+                write_flow(self.common, changed)
+                with self.assertRaises(FlowShapeError):
+                    split_journey(self.common, self.package_c)
+
+    def test_persona_visual_wait_rejects_replay_nesting_and_changed_scope(self):
+        original = read_flow(self.common)
+        index = original.index(PERSONA_SETTLE)
+        duplicated = copy.deepcopy(original)
+        duplicated.insert(index, copy.deepcopy(PERSONA_SETTLE))
+        moved = copy.deepcopy(original)
+        moved.insert(index - 1, moved.pop(index))
+        nested = copy.deepcopy(original)
+        nested[index] = {"runFlow": {"when": {"platform": "iOS"}, "commands": [PERSONA_SETTLE]}}
+        altered_assertion = copy.deepcopy(original)
+        altered_assertion[index + 2]["extendedWaitUntil"]["visible"] = "Admin|Pharmacist"
+        for changed in (duplicated, moved, nested, altered_assertion):
+            with self.subTest(changed=changed[index]):
+                write_flow(self.common, changed)
+                with self.assertRaises(FlowShapeError):
+                    split_journey(self.common, self.package_c)
+        write_flow(self.common, original)
+        write_flow(self.package_c, read_flow(self.package_c) + [PERSONA_SETTLE])
+        with self.assertRaises(FlowShapeError):
+            split_journey(self.common, self.package_c)
 
     def test_header_or_common_subflow_drift_is_rejected(self):
         commands = read_flow(self.common)

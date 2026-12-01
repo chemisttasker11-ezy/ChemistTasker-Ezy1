@@ -5,6 +5,24 @@ const recommendation = 'Would you re-employ or recommend this candidate? (requir
 async function open(platform, options) { const h = harness(platform, options); await h.settle(); await h.resolve(0, context()); return h; }
 const posts = h => h.calls.filter(row => row.request.method === 'POST');
 for (const platform of ['vite', 'next']) {
+  for (const mode of ['questionnaire', 'decline']) {
+    test(`${platform}: ${mode} effect replay loads a fresh request and ignores the cleaned-up read`, async () => {
+      const h = harness(platform, { mode, user: null });
+      await h.settle(); assert.equal(h.calls.length, 1);
+      h.engine.replayEffects(); await h.settle();
+      assert.equal(h.calls.length, 2);
+      assert.equal(h.calls[1].path, h.calls[0].path);
+      assert.equal(h.calls[1].request.credentials, 'omit');
+      await h.resolve(0, context({ candidate_name: 'Stale private candidate' }));
+      assert.doesNotMatch(h.text, /Stale private candidate/);
+      assert.match(h.text, /Loading the current request/);
+      await h.resolve(1, context());
+      assert.match(h.text, /Synthetic Candidate/);
+      assert.doesNotMatch(h.text, /Loading the current request|Stale private candidate/);
+      assert.equal(Boolean(h.button(mode === 'decline' ? 'Decline to provide a reference' : 'Review response').props.disabled), false);
+      assert.equal(posts(h).length, 0); h.engine.unmount();
+    });
+  }
   test(`${platform}: a late decline acknowledges an already-submitted reference without claiming it was declined`, async () => {
     const h = await open(platform, { mode: 'decline' });
     await h.click('Decline to provide a reference'); await h.click('Confirm decline');
@@ -122,3 +140,30 @@ for (const platform of ['vite', 'next']) {
     await h.click('Retry same response'); assert.equal(h.calls[3].path, h.calls[1].path); assert.equal(h.calls[3].request.body, h.calls[1].request.body); h.engine.unmount();
   });
 }
+
+for (const mode of ['questionnaire', 'decline']) {
+  test(`next: ${mode} decodes one signed route segment before canonical transport`, async () => {
+    const h = harness('next', { mode, user: null, token: encodeURIComponent(signed) });
+    await h.settle(); assert.equal(h.calls.length, 1);
+    assert.equal(h.calls[0].path, `https://synthetic.example.test/api/v1/onboarding/submit-reference/${encodeURIComponent(signed)}/`);
+    assert.equal(h.calls[0].request.credentials, 'omit');
+    await h.resolve(0, context()); assert.match(h.text, /Synthetic Candidate/);
+    assert.doesNotMatch(h.text, /link is invalid/);
+    assert.equal(posts(h).length, 0); h.engine.unmount();
+  });
+}
+
+test('next: route normalization keeps malformed, escaped-delimiter and double-encoded tokens unavailable', async () => {
+  for (const token of [encodeURIComponent(encodeURIComponent(signed)), 'a%2fb', 'a%5cb', 'a%00b', '%ZZ', '%', 'a'.repeat(769)]) {
+    const h = harness('next', { token, user: null }); await h.settle();
+    assert.equal(h.calls.length, 0, token); assert.match(h.text, /link is invalid/); h.engine.unmount();
+  }
+});
+
+test('next: an encoded UUID still requires the invited account before any request', async () => {
+  const h = harness('next', { token: uuid.replaceAll('-', '%2D'), user: null }); await h.settle();
+  assert.equal(h.calls.length, 0); assert.match(h.text, /Sign in with the account/);
+  await h.click('Sign in to continue');
+  assert.deepEqual(h.navigations, [`/login?next=${encodeURIComponent(`/referee/questionnaire/${uuid}`)}`]);
+  h.engine.unmount();
+});

@@ -49,8 +49,10 @@ test('seeded alert preferences persist after a browser reload without changing m
 
   for (const [channel, checkbox] of [['app_enabled', inApp], ['email_enabled', email]]) {
     await expect(checkbox).toBeEnabled();
+    await expect(checkbox).toBeChecked();
     const changed = preferenceResponse('PATCH');
-    await checkbox.uncheck();
+    // The controlled input commits its state after the server acknowledges it.
+    await checkbox.click();
     const saved = await changed;
     expect(saved.status()).toBe(200);
     expect(saved.request().postDataJSON()).toEqual({ category: 'offers', [channel]: false });
@@ -84,8 +86,9 @@ test('seeded alert preferences persist after a browser reload without changing m
   // Leave the shared seeded owner at its original defaults for later journeys.
   for (const [channel, checkbox] of [['app_enabled', inApp], ['email_enabled', email]]) {
     await expect(checkbox).toBeEnabled();
+    await expect(checkbox).not.toBeChecked();
     const restored = preferenceResponse('PATCH');
-    await checkbox.check();
+    await checkbox.click();
     const saved = await restored;
     expect(saved.status()).toBe(200);
     expect(saved.request().postDataJSON()).toEqual({ category: 'offers', [channel]: true });
