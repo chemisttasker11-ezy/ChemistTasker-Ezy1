@@ -55,7 +55,11 @@ test('emailed referee decline URLs have a single signed-token route in both web 
       assert.ok(imported, `${page} must use the common reference controller`);
       assert.equal(resolve(dirname(resolve(process.cwd(), page)), `${imported[1]}.tsx`),
         resolve(process.cwd(), 'shared/referees/RefereeRequest.tsx'));
-      assert.match(source, /<RefereeRequest token=\{token\} mode="decline" baseUrl=\{API_BASE_URL\}/);
+      if (page.startsWith('migrated/')) {
+        assert.match(source, /<RefereeRequest token=\{decodeRefereeRouteToken\(token\)\} mode="decline" baseUrl=\{API_BASE_URL\}/);
+      } else {
+        assert.match(source, /<RefereeRequest token=\{token\} mode="decline" baseUrl=\{API_BASE_URL\}/);
+      }
       assert.doesNotMatch(source, /refIndex/);
     }
     assert.match(sourceFor('shared/referees/RefereeRequest.tsx'), /browserRejectReferee\(transport\(id\), token\)/);
@@ -67,7 +71,8 @@ test('emailed referee decline URLs have a single signed-token route in both web 
   for (const [path, before, after] of [
     ['../../backend/onboarding/referee_delivery.py', '/onboarding/referee-reject/{token}', '/onboarding/referee-reject/{token}/1'],
     ['../src/main.tsx', 'onboarding/referee-reject/:token', 'onboarding/referee-reject/:token/:refIndex'],
-    ['migrated/pages/onboarding/RefereeRejectPage.tsx', 'token={token}', 'token={undefined}'],
+    ['migrated/pages/onboarding/RefereeRejectPage.tsx', 'token={decodeRefereeRouteToken(token)}', 'token={undefined}'],
+    ['migrated/pages/onboarding/RefereeRejectPage.tsx', 'token={decodeRefereeRouteToken(token)}', 'token={token}'],
     ['shared/referees/RefereeRequest.tsx', 'browserRejectReferee(transport(id), token)', "browserRejectReferee(transport(id), 'other-token')"],
   ]) {
     const original = read(path);
