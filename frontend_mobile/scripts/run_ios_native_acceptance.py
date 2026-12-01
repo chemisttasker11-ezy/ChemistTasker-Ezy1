@@ -22,6 +22,12 @@ APP_ID = "com.chemisttasker.app"
 DENY = {"setPermissions": {"permissions": {"calendar": "deny"}}}
 ALLOW = {"setPermissions": {"permissions": {"calendar": "allow"}}}
 PERSONA_SETTLE = {"waitForAnimationToEnd": {"timeout": 5000}}
+CAMERA_SCROLL = {"scrollUntilVisible": {
+    "element": {"text": "^Centre the kiosk QR inside the frame$"},
+    "direction": "DOWN", "timeout": 30000, "centerElement": True}}
+OPEN_CAMERA_SCROLL = {"scrollUntilVisible": {
+    "element": {"text": "^Open camera$"},
+    "direction": "DOWN", "timeout": 30000, "centerElement": True}}
 PHASE_NAMES = ("common-c-dispute", "calendar-denied", "calendar-regranted-c-restored")
 FORBIDDEN = {"clearState", "clearKeychain", "evalScript", "runScript"}
 # New command containers require review rather than hiding mutations inside an
@@ -57,6 +63,10 @@ def read_flow(path):
 
 
 def validate_commands(commands, *, package_c=False, nested=False):
+    if (not package_c and not nested
+            and sum(isinstance(item, dict) and "scrollUntilVisible" in item
+                    for item in commands) != 1):
+        raise FlowShapeError("The common journey requires its one bounded camera-instruction scroll.")
     for index, command in enumerate(commands):
         if isinstance(command, str):
             name, value = command, None
@@ -81,6 +91,24 @@ def validate_commands(commands, *, package_c=False, nested=False):
                     or commands[index + 2] != {"extendedWaitUntil": {
                         "visible": "Switch workspace. Current: Pharmacist", "timeout": 30000}}):
                 raise FlowShapeError("Only the reviewed bounded persona-picker visual wait is supported.")
+        if name == "scrollUntilVisible":
+            if package_c:
+                element = value.get("element") if isinstance(value, dict) else None
+                if (isinstance(element, dict)
+                        and element.get("text") == CAMERA_SCROLL["scrollUntilVisible"]["element"]["text"]):
+                    raise FlowShapeError("The camera-instruction scroll belongs only to the common journey.")
+            elif nested:
+                # Preserve the existing conditional reveal of the camera button;
+                # the new instruction scroll must not hide inside a container.
+                if command != OPEN_CAMERA_SCROLL:
+                    raise FlowShapeError("Only the existing camera-button scroll may be nested in common.")
+            elif (command != CAMERA_SCROLL or type(value.get("timeout")) is not int
+                    or value.get("centerElement") is not True
+                    or index == 0 or index + 2 != len(commands)
+                    or commands[index - 1] != {"tapOn": "Open camera"}
+                    or commands[index + 1] != {"extendedWaitUntil": {
+                        "visible": "Centre the kiosk QR inside the frame", "timeout": 30000}}):
+                raise FlowShapeError("Only the reviewed camera scroll before its unchanged assertion is supported.")
         if name == "setPermissions" and (not package_c or nested or value is None):
             raise FlowShapeError("Only the two top-level C permission boundaries are supported.")
         if name == "runFlow":

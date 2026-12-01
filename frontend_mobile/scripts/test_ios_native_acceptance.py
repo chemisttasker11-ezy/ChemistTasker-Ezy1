@@ -16,7 +16,7 @@ import unittest
 
 import yaml
 
-from run_ios_native_acceptance import ALLOW, DENY, PERSONA_SETTLE, FlowShapeError, read_flow, split_journey
+from run_ios_native_acceptance import ALLOW, CAMERA_SCROLL, DENY, PERSONA_SETTLE, FlowShapeError, read_flow, split_journey
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -96,6 +96,70 @@ class IOSNativePhaseTests(unittest.TestCase):
         write_flow(self.package_c, read_flow(self.package_c) + [PERSONA_SETTLE])
         with self.assertRaises(FlowShapeError):
             split_journey(self.common, self.package_c)
+
+    def test_camera_instruction_scroll_requires_exact_selector_and_options(self):
+        original = read_flow(self.common)
+        index = original.index(CAMERA_SCROLL)
+        values = [None, {}]
+        for key, value in (("element", {"text": ".*kiosk.*"}),
+                           ("element", {"text": "^Centre the kiosk QR inside the frame$", "optional": True}),
+                           ("direction", "UP"), ("timeout", 0), ("timeout", 60000),
+                           ("timeout", "30000"), ("timeout", 30000.0),
+                           ("centerElement", False), ("centerElement", 1),
+                           ("optional", True), ("commands", ["clearState"])):
+            changed = copy.deepcopy(CAMERA_SCROLL["scrollUntilVisible"])
+            changed[key] = value
+            values.append(changed)
+        for value in values:
+            with self.subTest(value=value):
+                changed = copy.deepcopy(original)
+                changed[index] = {"scrollUntilVisible": value}
+                write_flow(self.common, changed)
+                with self.assertRaises(FlowShapeError):
+                    split_journey(self.common, self.package_c)
+
+    def test_camera_instruction_scroll_rejects_removal_replay_nesting_or_c_scope(self):
+        original = read_flow(self.common)
+        index = original.index(CAMERA_SCROLL)
+        missing = copy.deepcopy(original)
+        missing.pop(index)
+        duplicated = copy.deepcopy(original)
+        duplicated.insert(index, copy.deepcopy(CAMERA_SCROLL))
+        moved = copy.deepcopy(original)
+        moved.insert(index - 1, moved.pop(index))
+        nested = copy.deepcopy(original)
+        nested[index] = {"runFlow": {"when": {"platform": "iOS"}, "commands": [CAMERA_SCROLL]}}
+        nested_duplicate = copy.deepcopy(original)
+        nested_duplicate.insert(index, {"runFlow": {
+            "when": {"platform": "iOS"}, "commands": [CAMERA_SCROLL]}})
+        for changed in (missing, duplicated, moved, nested, nested_duplicate):
+            with self.subTest(changed=changed[index]):
+                write_flow(self.common, changed)
+                with self.assertRaises(FlowShapeError):
+                    split_journey(self.common, self.package_c)
+        write_flow(self.common, original)
+        write_flow(self.package_c, read_flow(self.package_c) + [CAMERA_SCROLL])
+        with self.assertRaises(FlowShapeError):
+            split_journey(self.common, self.package_c)
+
+    def test_camera_instruction_scroll_retains_original_tap_and_required_assertion(self):
+        original = read_flow(self.common)
+        index = original.index(CAMERA_SCROLL)
+        wrong_tap = copy.deepcopy(original)
+        wrong_tap[index - 1] = {"tapOn": "Cancel scanner"}
+        broad_assertion = copy.deepcopy(original)
+        broad_assertion[index + 1]["extendedWaitUntil"]["visible"] = ".*QR.*"
+        long_assertion = copy.deepcopy(original)
+        long_assertion[index + 1]["extendedWaitUntil"]["timeout"] = 60000
+        optional_assertion = copy.deepcopy(original)
+        optional_assertion[index + 1]["extendedWaitUntil"]["optional"] = True
+        extra_action = copy.deepcopy(original)
+        extra_action.insert(index + 2, {"tapOn": "Cancel scanner"})
+        for changed in (wrong_tap, broad_assertion, long_assertion, optional_assertion, extra_action):
+            with self.subTest(changed=changed[index - 1:index + 3]):
+                write_flow(self.common, changed)
+                with self.assertRaises(FlowShapeError):
+                    split_journey(self.common, self.package_c)
 
     def test_header_or_common_subflow_drift_is_rejected(self):
         commands = read_flow(self.common)

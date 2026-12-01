@@ -1233,6 +1233,12 @@ jobs:
                     timeout: 30000
                     centerElement: true
           - tapOn: "Open camera"
+          - scrollUntilVisible:
+              element:
+                text: "^Centre the kiosk QR inside the frame$"
+              direction: DOWN
+              timeout: 30000
+              centerElement: true
           - extendedWaitUntil:
               visible: "Centre the kiosk QR inside the frame"
               timeout: 30000
