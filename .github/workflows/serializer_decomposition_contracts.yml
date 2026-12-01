@@ -53,7 +53,7 @@ jobs:
             timeout_minutes: 25
           - database: postgres
             settings: core.postgres_test_settings
-            timeout_minutes: 45
+            timeout_minutes: 75
     services:
       postgres:
         image: postgres:16

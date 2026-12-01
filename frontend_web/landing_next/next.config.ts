@@ -11,6 +11,7 @@ const isDev=process.env.NODE_ENV==='development';
 const viteOwnedPrefixes=['onboarding','setup','membership'];
 const viteAttendancePages=['kiosk','kiosk-link','attendance-pin'];
 const viteDashboardPrefixes=[
+ 'alerts',
  'booking-cancellations',
  'booking-cancellation-referral',
  'booking-cancellation-invoice',

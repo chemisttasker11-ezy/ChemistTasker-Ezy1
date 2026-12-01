@@ -5,9 +5,12 @@ test('seeded alert preferences persist after a browser reload without changing m
   test.setTimeout(120_000);
 
   const destination = '/dashboard/alerts/settings';
-  const preferenceResponse = method => page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/v1/alert-preferences/'
-      && response.request().method() === method);
+  const preferenceResponse = method => page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.origin === process.env.CT_SEEDED_VITE_ORIGIN
+      && url.pathname === '/api/v1/alert-preferences/'
+      && response.request().method() === method;
+  });
   const expected = {
     categories: {
       offers: { app_enabled: true, email_enabled: true },
@@ -21,9 +24,12 @@ test('seeded alert preferences persist after a browser reload without changing m
   await page.goto(`${process.env.CT_SEEDED_NEXT_ORIGIN}/login?next=${encodeURIComponent(destination)}`);
   await page.getByLabel('Email', { exact: true }).fill(process.env.CT_SEEDED_EMAIL);
   await page.getByLabel('Password', { exact: true }).fill(process.env.CT_SEEDED_PASSWORD);
-  const login = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/v1/users/login/'
-      && response.request().method() === 'POST');
+  const login = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.origin === process.env.CT_SEEDED_NEXT_ORIGIN
+      && url.pathname === '/api/platform/users/login/'
+      && response.request().method() === 'POST';
+  });
   const initialPreferences = preferenceResponse('GET');
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   expect((await login).status()).toBe(200);

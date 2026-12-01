@@ -18,7 +18,8 @@ const test = base.extend({
         await page.goto(`${next()}/login?next=${encodeURIComponent(path)}`);
         await page.getByLabel('Email', { exact: true }).fill(`ratings-${role}@browser-acceptance.example.test`);
         await page.getByLabel('Password', { exact: true }).fill(process.env.CT_SEEDED_PASSWORD);
-        const login = page.waitForResponse(response => new URL(response.url()).pathname === API + 'users/login/' && response.request().method() === 'POST');
+        const login = page.waitForResponse(response => new URL(response.url()).origin === next()
+          && new URL(response.url()).pathname === '/api/platform/users/login/' && response.request().method() === 'POST');
         await page.getByRole('button', { name: 'Login', exact: true }).click();
         expect((await login).status()).toBe(200);
         await page.waitForURL(url => url.origin === vite() && url.pathname === path.split('?')[0]);

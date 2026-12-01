@@ -1219,6 +1219,16 @@ jobs:
           - extendedWaitUntil:
               visible: "Clock & breaks"
               timeout: 30000
+          - runFlow:
+              when:
+                notVisible: "^Open camera$"
+              commands:
+                - scrollUntilVisible:
+                    element:
+                      text: "^Open camera$"
+                    direction: DOWN
+                    timeout: 30000
+                    centerElement: true
           - tapOn: "Open camera"
           - extendedWaitUntil:
               visible: "Centre the kiosk QR inside the frame"

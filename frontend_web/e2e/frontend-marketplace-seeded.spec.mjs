@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 
-const API = '/api/v1/marketplace/';
+const API = '/api/platform/marketplace/';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const next = () => process.env.CT_SEEDED_NEXT_ORIGIN;
 const test = base.extend({
@@ -13,7 +13,8 @@ const test = base.extend({
         await page.goto(`${next()}/login?next=${encodeURIComponent(destination)}`);
         await page.getByLabel('Email', { exact: true }).fill(`marketplace-${name}@browser-acceptance.example.test`);
         await page.getByLabel('Password', { exact: true }).fill(process.env.CT_SEEDED_PASSWORD);
-        const login = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/users/login/' && response.request().method() === 'POST');
+        const login = page.waitForResponse(response => new URL(response.url()).origin === next()
+          && new URL(response.url()).pathname === '/api/platform/users/login/' && response.request().method() === 'POST');
         await page.getByRole('button', { name: 'Login', exact: true }).click();
         expect((await login).status()).toBe(200);
         await page.waitForURL(url => url.origin === next() && url.pathname === destination);
@@ -45,7 +46,7 @@ async function read(page, path, expected = 200) {
 
 async function postControl(page, path, body, expected, headers = {}) {
   const result = await page.evaluate(async ({ path, body, headers }) => {
-    const csrf = await fetch('/api/v1/users/csrf/', { credentials: 'include' });
+    const csrf = await fetch('/api/platform/users/csrf/', { credentials: 'include' });
     if (csrf.status !== 200) throw new Error(`CSRF setup failed: ${csrf.status}`);
     const { csrfToken } = await csrf.json();
     const response = await fetch(path, { method: 'POST', credentials: 'include',
@@ -58,7 +59,8 @@ async function postControl(page, path, body, expected, headers = {}) {
 }
 
 async function clickMutation(page, path, button, status = 200, method = 'POST') {
-  const pending = page.waitForResponse(response => new URL(response.url()).pathname === API + path && response.request().method() === method);
+  const pending = page.waitForResponse(response => new URL(response.url()).origin === next()
+    && new URL(response.url()).pathname === API + path && response.request().method() === method);
   await button.click();
   const response = await pending;
   expect(response.status()).toBe(status);

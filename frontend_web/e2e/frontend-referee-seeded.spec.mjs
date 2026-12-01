@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
 
 const next = () => process.env.CT_SEEDED_NEXT_ORIGIN;
+const vite = () => process.env.CT_SEEDED_VITE_ORIGIN;
 const recommendation = 'Would you re-employ or recommend this candidate? (required)';
 const candidate = 'Referee Browser Candidate';
 const expectedContext = (name, state = 'OPEN') => ({ state, candidate_name: candidate,
@@ -36,12 +37,14 @@ function capturedRequest(action) {
   expect(questionnaire.pathname).toBe(`/referee/questionnaire/${token}`);
   expect(decline.pathname).toBe(`/onboarding/referee-reject/${token}`);
   expect(token).toMatch(new RegExp(`^${row.request_id}:[A-Za-z0-9]+:[A-Za-z0-9_-]+$`));
-  return { ...row, manifestPath: file, contextPath: `/api/v1/onboarding/submit-reference/${encodeURIComponent(token)}/`,
-    declinePath: `/api/v1/onboarding/referee-reject/${encodeURIComponent(token)}/` };
+  const contextPath = `/onboarding/submit-reference/${encodeURIComponent(token)}/`;
+  const declinePath = `/onboarding/referee-reject/${encodeURIComponent(token)}/`;
+  return { ...row, manifestPath: file, contextPath: `/api/platform${contextPath}`, declinePath: `/api/platform${declinePath}`,
+    viteContextPath: `/api/v1${contextPath}`, viteDeclinePath: `/api/v1${declinePath}` };
 }
 
-const responseFor = (page, path, method = 'GET') => page.waitForResponse(response =>
-  new URL(response.url()).pathname === path && response.request().method() === method);
+const responseFor = (page, path, method = 'GET', origin = next()) => page.waitForResponse(response =>
+  new URL(response.url()).origin === origin && new URL(response.url()).pathname === path && response.request().method() === method);
 async function noSessionHeaders(response) {
   const headers = await response.request().allHeaders();
   expect(headers).not.toHaveProperty('authorization');
@@ -67,23 +70,25 @@ test('captured signed mail submits the real questionnaire without ambient accoun
   await page.goto(`${next()}/login?next=${encodeURIComponent('/marketplace')}`);
   await page.getByLabel('Email', { exact: true }).fill(process.env.CT_SEEDED_EMAIL);
   await page.getByLabel('Password', { exact: true }).fill(process.env.CT_SEEDED_PASSWORD);
-  const login = responseFor(page, '/api/v1/users/login/', 'POST');
+  const login = responseFor(page, '/api/platform/users/login/', 'POST');
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   expect((await login).status()).toBe(200);
   await page.waitForURL(url => url.origin === next() && url.pathname === '/marketplace');
   expect((await page.context().cookies()).find(cookie => cookie.name === 'ct_refresh')?.httpOnly).toBe(true);
 
-  const unsigned = await realRequest(page, `/api/v1/onboarding/submit-reference/${invitation.request_id}/`, { credentials: 'include' });
+  const unsigned = await realRequest(page, `/api/platform/onboarding/submit-reference/${invitation.request_id}/`, { credentials: 'include' });
   expect(unsigned.status).toBe(403);
   expect(unsigned.body.detail).toBe('This request belongs to a different account.');
   expect(unsigned.body).not.toHaveProperty('candidate_name');
 
   const context = responseFor(page, invitation.contextPath);
   await page.goto(invitation.questionnaire_url + '?candidate_name=Forged&position_applied_for=Forged');
+  await page.waitForURL(url => url.origin === next()
+    && decodeURIComponent(url.pathname) === decodeURIComponent(new URL(invitation.questionnaire_url).pathname));
   const loaded = await context;
   expect(loaded.status()).toBe(200);
   expect(await loaded.json()).toEqual(expectedContext('Browser Submission Referee'));
-  expect(loaded.headers()['cache-control']).toBe('no-store');
+  expect(loaded.headers()['cache-control']).toBe('private, no-store');
   await noSessionHeaders(loaded);
   // The existing auth shell and questionnaire both carry this title.
   await expect(page.getByRole('heading', { name: 'Reference questionnaire', exact: true }).last()).toBeVisible();
@@ -162,8 +167,10 @@ test('captured signed decline mail records one terminal decision and refuses a l
   await page.setViewportSize({ width: 390, height: 844 });
   const invitation = capturedRequest('decline');
   expect(invitation.referee_name).toBe('Browser Decline Referee');
-  const context = responseFor(page, invitation.contextPath);
+  const context = responseFor(page, invitation.viteContextPath, 'GET', vite());
   await page.goto(invitation.decline_url);
+  await page.waitForURL(url => url.origin === vite()
+    && decodeURIComponent(url.pathname) === decodeURIComponent(new URL(invitation.decline_url).pathname));
   const loaded = await context;
   expect(loaded.status()).toBe(200);
   expect(await loaded.json()).toEqual(expectedContext('Browser Decline Referee'));
@@ -172,7 +179,7 @@ test('captured signed decline mail records one terminal decision and refuses a l
   await expect(page.getByRole('heading', { name: candidate, exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Decline to provide a reference', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Confirm your decision', exact: true })).toBeVisible();
-  const pending = responseFor(page, invitation.declinePath, 'POST');
+  const pending = responseFor(page, invitation.viteDeclinePath, 'POST', vite());
   await page.getByRole('button', { name: 'Confirm decline', exact: true }).click();
   const declined = await pending;
   expect(declined.status()).toBe(200);
@@ -185,6 +192,8 @@ test('captured signed decline mail records one terminal decision and refuses a l
     .toContainText('This request has already been answered. No further response is needed.');
   await expect(page.getByRole('button', { name: 'Confirm decline', exact: true })).toHaveCount(0);
   await page.goto(invitation.questionnaire_url);
+  await page.waitForURL(url => url.origin === next()
+    && decodeURIComponent(url.pathname) === decodeURIComponent(new URL(invitation.questionnaire_url).pathname));
   await expect(page.getByRole('heading', { name: 'Reference declined', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review response', exact: true })).toHaveCount(0);
   const late = await realRequest(page, invitation.contextPath, { method: 'POST', body: { would_rehire: 'yes' } });
