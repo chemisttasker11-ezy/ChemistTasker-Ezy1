@@ -71,7 +71,11 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
     )
     assignments_list = list(assignments_qs)
     from workforce.member_removal import removed_member_roster_work
-    removed_member_work = removed_member_roster_work(pharmacy, assignments_list)
+    from workforce.roster.cover_review import roster_cover_review_rows
+    cover_rows = roster_cover_review_rows(pharmacy, assignments_list)
+    removed_member_work = removed_member_roster_work(pharmacy, assignments_list, review_rows=cover_rows)
+    removed_ids = {row['assignment_id'] for row in removed_member_work}
+    cover_by_id = {row['assignment_id']: row for row in cover_rows if row['assignment_id'] not in removed_ids}
     occurrence_by_id = {row.pk: assignment_occurrence(row, pharmacy) for row in assignments_list}
     breaks_by_id = {row.pk: planned_break_summary(row.slot, work_date=row.slot_date or row.slot.date,
                                                 terms=row.engagement_terms_snapshot) for row in assignments_list}
@@ -115,6 +119,7 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
             "is_rostered": a.is_rostered,
             "editable": a.is_rostered and not a.cover_released_at and not a.source_offer_id,
             "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
+            "cover_review": cover_by_id.get(a.pk),
             **breaks_by_id[a.pk],
             "is_unpublished": a.slot.unpublished_at is not None,
         }

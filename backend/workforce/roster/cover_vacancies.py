@@ -50,7 +50,12 @@ def _require_editable(assignment):
         raise ValidationError('Unpublish this shift or its roster week before opening cover, then republish the change.')
 
 
-def _open_locked(assignment, actor, *, visibility=None, fixed_rate=None, expected_start_at=None, expected_end_at=None, expected_worker_id=None):
+def _open_locked(assignment, actor, *, visibility=None, fixed_rate=None, expected_start_at=None,
+                 expected_end_at=None, expected_worker_id=None, expected_pharmacy_id=None,
+                 expected_role=None, escalation_region=None):
+    if ((expected_pharmacy_id is not None and assignment.shift.pharmacy_id != expected_pharmacy_id)
+            or (expected_role is not None and assignment.shift.role_needed != expected_role)):
+        raise ValidationError('The roster assignment changed since review. Refresh before opening cover.')
     if expected_worker_id is not None and assignment.user_id != expected_worker_id:
         raise ValidationError('The requesting worker is no longer assigned to this occurrence.')
     existing = RosterCoverVacancy.objects.select_for_update().filter(original_assignment=assignment).first()
@@ -63,7 +68,8 @@ def _open_locked(assignment, actor, *, visibility=None, fixed_rate=None, expecte
             _require_editable(assignment)
             _validate_review(assignment, expected_start_at, expected_end_at)
             from shifts.roster_cover import prepare_roster_cover
-            prepare_roster_cover(assignment.shift, assignment.slot, visibility=visibility, fixed_rate=fixed_rate)
+            prepare_roster_cover(assignment.shift, assignment.slot, visibility=visibility, fixed_rate=fixed_rate,
+                                 escalation_region=escalation_region)
             existing.audience = visibility
             existing.save(update_fields=['audience'])
             RosterActionAudit.objects.create(
@@ -71,6 +77,23 @@ def _open_locked(assignment, actor, *, visibility=None, fixed_rate=None, expecte
                 action_type=RosterActionAudit.ActionType.COVER_REQUESTED, performed_by=actor,
                 details={'vacancy_id': existing.pk, 'audience': visibility, 'opened_outside': True},
             )
+        elif visibility and expected_worker_id is not None:
+            # A replay is safe only for the same reviewed outside-cover terms.
+            start, end = assignment_interval(assignment)
+            if expected_start_at != start.isoformat() or expected_end_at != end.isoformat():
+                raise ValidationError('The shift changed since review. Refresh before opening cover.')
+            if assignment.shift.role_needed == 'PHARMACIST':
+                from shifts.posting import normalize_money_value
+                from rest_framework.exceptions import ValidationError as ApiValidationError
+                try:
+                    rate = normalize_money_value(fixed_rate, field_name='fixed_rate', slot_index=1)
+                except ApiValidationError as exc:
+                    raise ValidationError(str(exc.detail)) from exc
+                if rate != assignment.shift.fixed_rate:
+                    raise ValidationError('Cover is already prepared at a different rate. Review the posted shift.')
+            if visibility == 'REGION' and (not isinstance(escalation_region, str)
+                    or escalation_region.strip().lower() != assignment.shift.escalation_region):
+                raise ValidationError('Cover is already prepared for a different region. Review the posted shift.')
         return existing
     # This service owns the period/worker/shift/slot transaction. Never run the
     # booking guard from an unlocked HTTP preflight (PostgreSQL requires a TX).
@@ -89,7 +112,8 @@ def _open_locked(assignment, actor, *, visibility=None, fixed_rate=None, expecte
         leave = None
     if visibility:
         from shifts.roster_cover import prepare_roster_cover
-        prepare_roster_cover(assignment.shift, assignment.slot, visibility=visibility, fixed_rate=fixed_rate)
+        prepare_roster_cover(assignment.shift, assignment.slot, visibility=visibility, fixed_rate=fixed_rate,
+                                 escalation_region=escalation_region)
     else:
         assignment.shift.is_roster_container = True
         assignment.shift.visibility = 'FULL_PART_TIME'

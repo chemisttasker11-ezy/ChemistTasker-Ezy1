@@ -132,6 +132,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE  
       scripts/leave-balance-presentation.test.cjs \
       scripts/posting-purchase-clients.test.cjs \
       scripts/workforce-request-isolation.test.cjs \
+      scripts/roster-outside-cover.test.cjs \
       scripts/roster-hours-warning.test.cjs \
       scripts/m4-attendance.test.cjs \
       scripts/my-roster-global-scope.test.cjs \
@@ -437,6 +438,7 @@ docker run --rm \
     workforce.tests.test_award_updates \
     ratings.test_completion_reviews \
     workforce.tests.test_member_removal \
+    workforce.tests.test_cover_vacancies \
     shifts.test_clashing_intents \
     shifts.test_unfilled_reminders \
     shifts.test_booking_reminders \
