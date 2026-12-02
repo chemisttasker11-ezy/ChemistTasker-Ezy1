@@ -233,3 +233,42 @@ test('referee capability validation cannot accept a final line terminator', () =
   }
   assert.equal(authReturnExports.refereeToken('referee-v2:valid'), 'referee-v2:valid');
 });
+
+test('unmatched paths are never restored after session expiry; valid routes still preserve query context', () => {
+  const { updateSessionReturnRoute, getSessionReturnRoute } = authReturnExports;
+  updateSessionReturnRoute('/owner/shifts/7', { id: '7', tab: 'active' }, ['owner', 'shifts', '[id]']);
+  assert.equal(getSessionReturnRoute(), '/owner/shifts/7?tab=active');
+  updateSessionReturnRoute('/explore/old-notification', { token: 'synthetic' }, ['+not-found']);
+  assert.equal(getSessionReturnRoute(), null);
+  updateSessionReturnRoute('/personal-calendar', {}, ['personal-calendar']);
+  assert.equal(getSessionReturnRoute(), '/personal-calendar');
+});
+
+test('actual not-found screen has a loading state and explicit guarded canonical recovery for every persona', () => {
+  for (const role of [null, 'OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'ORG_ADMIN', 'PHARMACY_MANAGER']) {
+    let loading = true;
+    let guarded = 0;
+    const modules = {
+      'react-native': { ScrollView: 'ScrollView', StyleSheet: { create: x => x } },
+      'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+      'expo-router': {},
+      '@/components/ui/ContentState': { ContentState: 'ContentState' },
+      '@/constants/tokens': { colors: { pageBg: '#fff' }, space: { xl: 20 } },
+      '@/roles/shared/forms/UnsavedChangesRegistryProvider': { useGuardedNavigation: () => action => { guarded++; action(); } },
+      '../context/AuthContext': { useAuth: () => ({ user: role ? { role } : null, isLoading: loading }) },
+    };
+    const h = loadHarness('../app/+not-found.tsx', modules);
+    const state = () => h.find(h.getTree(), node => node.type === 'ContentState').props;
+    assert.equal(state().kind, 'loading');
+    assert.equal(state().onAction, undefined);
+    loading = false;
+    h.render();
+    assert.equal(state().title, 'Page not found');
+    assert.equal(state().kind, 'error');
+    assert.equal(state().actionLabel, role ? 'Return to my workspace' : 'Return to home');
+    assert.deepEqual(h.replaced, []);
+    state().onAction();
+    assert.equal(guarded, 1);
+    assert.deepEqual(h.replaced, ['/']);
+  }
+});

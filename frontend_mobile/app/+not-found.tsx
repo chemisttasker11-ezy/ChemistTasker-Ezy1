@@ -1,25 +1,36 @@
-import { View } from 'react-native';
-import { BrandLoader } from '@/components/ui/BrandLoader';
-import { Redirect } from 'expo-router';
-import { hasOrganizationAccess } from '@chemisttasker/shared-core';
+import { ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { ContentState } from '@/components/ui/ContentState';
+import { colors, space } from '@/constants/tokens';
+import { useGuardedNavigation } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 import { useAuth } from '../context/AuthContext';
 
-function getHomeRoute(user: any) {
-  const role = String(user?.role || '').toUpperCase();
-  if (hasOrganizationAccess(user)) return '/organization/dashboard';
-  if (role === 'OWNER') return '/owner/dashboard';
-  if (role === 'PHARMACIST') return '/pharmacist/dashboard';
-  if (role === 'OTHER_STAFF') return '/otherstaff/dashboard';
-  if (role === 'EXPLORER') return '/explorer/dashboard';
-  return '/login';
-}
-
-export default function NotFoundRedirect() {
+export default function NotFoundScreen() {
+  const router = useRouter();
   const { user, isLoading } = useAuth();
+  const guardedNavigation = useGuardedNavigation();
 
-  if (isLoading) {
-    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><BrandLoader size={44} accessibilityLabel="Restoring session" /></View>;
-  }
-
-  return <Redirect href={getHomeRoute(user) as any} />;
+  return (
+    <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {isLoading ? (
+          <ContentState kind="loading" title="Restoring session" />
+        ) : (
+          <ContentState
+            kind="error"
+            title="Page not found"
+            description="This link may be outdated or the address may be incorrect. Return to the app home to find the page you need."
+            actionLabel={user ? 'Return to my workspace' : 'Return to home'}
+            onAction={() => guardedNavigation(() => router.replace('/'))}
+          />
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.pageBg },
+  content: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
+});

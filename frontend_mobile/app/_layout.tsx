@@ -295,6 +295,7 @@ function AuthGate() {
   const segments = useSegments();
   // Typed Expo routes can infer a narrow tuple; deep-link matching needs a read-only path array.
   const routeSegments: readonly string[] = segments;
+  const onUnmatchedRoute = routeSegments[0] === '+not-found';
   const { user, isLoading, hasCapability, expiredSession } = useAuth();
   const routedExpiry = useRef<typeof expiredSession>(null);
   useLayoutEffect(() => {
@@ -308,7 +309,7 @@ function AuthGate() {
     || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
     || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
   const onExistingWorkTools = routeSegments[0] === 'personal-calendar' || (routeSegments[0] === 'booking-cancellations' && routeSegments[1] !== 'referral');
-  const reference = refereeEntry(pathname);
+  const reference = onUnmatchedRoute ? null : refereeEntry(pathname);
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
     || (routeSegments[0] === 'profile' && routeSegments[1] === 'network')
@@ -317,9 +318,11 @@ function AuthGate() {
   useEffect(() => {
     if (!user && expiredSession && routedExpiry.current !== expiredSession && (!reference || reference.requiresAccount)) {
       routedExpiry.current = expiredSession;
+      const returnTo = expiredSession.returnTo;
+      const validReturn = returnTo && (!onUnmatchedRoute || returnTo.split('?')[0] !== pathname);
       if (pathname !== '/login' || localParams.sessionEnded !== '1') {
         router.replace({ pathname: '/login', params: {
-          sessionEnded: '1', ...(expiredSession.returnTo ? { returnTo: expiredSession.returnTo } : {}),
+          sessionEnded: '1', ...(validReturn ? { returnTo } : {}),
         } });
       }
       return;
@@ -392,6 +395,17 @@ function AuthGate() {
       if (user && !user.is_mobile_verified && !user.mobile_check_skipped) {
         if (top !== 'mobile-verify') {
           router.replace((loginReturn ? { pathname: '/mobile-verify', params: { returnTo: loginReturn } } : '/mobile-verify') as any);
+        }
+        return;
+      }
+
+      // A router-confirmed unmatched route has no protected content. Keep the
+      // expiry, AHPRA and phone-verification gates above, and owner setup here.
+      // The fallback itself offers an explicit return through the canonical root.
+      if (onUnmatchedRoute) {
+        if (normalizedRole === 'OWNER') {
+          const status = await getOwnerSetupStatus(user);
+          if (active && status.nextPath) router.replace(status.nextPath as any);
         }
         return;
       }

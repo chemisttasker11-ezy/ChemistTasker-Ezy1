@@ -517,3 +517,34 @@ test('GM27-Q04 verification or skip completed after account handoff or unmount c
   assert.deepEqual(mobile.routes, []);
   mobile.unmount();
 });
+
+test('actual root gate keeps router-confirmed invalid links on the recovery screen, not login or an access denial', async () => {
+  const route = { pathname: '/outdated-link', segments: ['+not-found'], params: {} };
+  for (const role of [null, 'OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'ORG_ADMIN', 'PHARMACY_MANAGER']) {
+    const h = runAuthGateInVM(extractAuthGateBundle(), {
+      route, user: role ? { id: 31, role, is_mobile_verified: true } : null,
+    });
+    const result = await h.flush();
+    assert.deepEqual(result.routerCalls, [], String(role));
+  }
+});
+
+test('unmatched route does not override regulatory, owner setup or expired-session recovery', async () => {
+  const route = { pathname: '/outdated-link', segments: ['+not-found'], params: {} };
+  const scenarios = [
+    { options: { user: { role: 'PHARMACIST', is_mobile_verified: true },
+      ahpra: { summary: { state: 'active', frozen: true }, loading: false, refusal: null, clearRefusal() {} } },
+      expected: '/pharmacist/profile-basic-info' },
+    { options: { user: { role: 'PHARMACIST', is_mobile_verified: false } }, expected: '/mobile-verify' },
+    { options: { user: { role: 'OWNER', is_mobile_verified: true }, ownerNextPath: '/setup/owner/pharmacy' }, expected: '/setup/owner/pharmacy' },
+    { options: { user: null, expiredSession: { returnTo: '/outdated-link?source=notice' } },
+      expected: { pathname: '/login', params: { sessionEnded: '1' } } },
+    { options: { user: null, expiredSession: { returnTo: '/personal-calendar' } },
+      expected: { pathname: '/login', params: { sessionEnded: '1', returnTo: '/personal-calendar' } } },
+  ];
+  for (const { options, expected } of scenarios) {
+    const h = runAuthGateInVM(extractAuthGateBundle(), { route, ...options });
+    const result = await h.flush();
+    assert.deepEqual(result.routerCalls, [{ action: 'replace', target: expected }]);
+  }
+});
