@@ -14,6 +14,7 @@ export * from './finance';
 export * from './financePresentation';
 export * from './api';
 export { getMembershipErrorMessage } from './domains/memberships/errors';
+export { chainPharmacyUpdateMessage, settleChainPharmacyBatch } from './domains/organizations/chainPharmacyUpdates';
 export * from './talent';
 export * from './domains/talent/pendingPitch';
 export { getApiConfig } from './transport/application';

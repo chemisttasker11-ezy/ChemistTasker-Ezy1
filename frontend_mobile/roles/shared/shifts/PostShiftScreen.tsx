@@ -111,6 +111,9 @@ export default function PostShiftScreen() {
     const parsedParams = useMemo(() => parsePostShiftSearchParams(params), [paramsKey]);
     const { editingId, routePharmacyId, isEmbedded } = parsedParams;
     const hasAccess = canAccessPostShift(surface, routePharmacyId, hasCapability);
+    const roleEditScope = JSON.stringify([user?.id, surface.scopeKey, surface.scopedPharmacyId, routePharmacyId, editingId]);
+    const roleEditScopeRef = React.useRef(roleEditScope);
+    roleEditScopeRef.current = roleEditScope;
 
     const loadedVisibilityRef = React.useRef<string | null>(null);
     const loadGenRef = React.useRef(0);
@@ -120,7 +123,7 @@ export default function PostShiftScreen() {
         return () => {
             loadGenRef.current += 1;
         };
-    }, [editingId, surface.scopedPharmacyId]);
+    }, [roleEditScope]);
     const [loadError, setLoadError] = useState<{ kind: 'pharmacies' | 'shift' | 'access'; message: string } | null>(null);
 
     const [pharmacies, setPharmacies] = useState<PharmacyOption[]>([]);
@@ -216,6 +219,8 @@ export default function PostShiftScreen() {
     const [escalationPlan, setEscalationPlan] = useState<ShiftEscalationPlan>({ mode: 'off', everyHours: 24 });
     const [escalationRegion, setEscalationRegion] = useState('');
     const [vacancyCount, setVacancyCount] = useState('1');
+    const [lockedRoleScope, setLockedRoleScope] = useState<string | null>(null);
+    const roleLocked = editingId != null && lockedRoleScope === roleEditScope;
 
     const isLocumLike = useMemo(
         () => employmentType === 'LOCUM' || employmentType === 'CASUAL',
@@ -493,6 +498,11 @@ export default function PostShiftScreen() {
         }
         if (gen !== loadGenRef.current) return;
         setPharmacyId(pharmacyValue);
+        if (editingId != null && Number(data.id) === editingId && data.roleChangeRequiresNewPost === true) {
+            setLockedRoleScope(roleEditScope);
+        } else {
+            setLockedRoleScope(null);
+        }
         setRoleNeeded(data.role_needed ?? data.roleNeeded ?? data.role ?? 'PHARMACIST');
         setEmploymentType(data.employment_type ?? data.employmentType ?? 'LOCUM');
         const vis = data.visibility ?? '';
@@ -588,7 +598,7 @@ export default function PostShiftScreen() {
             ownerBonus: initOwnerBonus,
             slotRates: initialSlotRateRows.map((r) => r.rate),
         });
-    }, [router, surface.persona, surface.scopedPharmacyId]);
+    }, [editingId, roleEditScope, router, surface.persona, surface.scopedPharmacyId]);
 
     const applyBookingPrefillFromParams = useCallback(() => {
         const plan = computePrefillPlan(appliedPrefillsRef.current, parsedParams, Boolean(editingId));
@@ -645,14 +655,16 @@ export default function PostShiftScreen() {
 
     const runInitLoad = useCallback(async (preserveDraft = false) => {
         const gen = ++loadGenRef.current;
+        const isCurrent = () => gen === loadGenRef.current && roleEditScopeRef.current === roleEditScope;
         setLoadError(null);
         setLoading(true);
+        if (!preserveDraft) setLockedRoleScope(null);
         if (!editingId && !preserveDraft) {
             resetForm({ preservePrefills: true });
         }
 
         const result = await runPostShiftInitChain({
-            isCurrent: () => gen === loadGenRef.current,
+            isCurrent,
             loadPharmacies: async () => {
                 const data = await fetchPharmaciesService({});
                 const list = Array.isArray((data as any)?.results)
@@ -670,7 +682,7 @@ export default function PostShiftScreen() {
                 : undefined,
         });
 
-        if (gen !== loadGenRef.current || result.status === 'aborted') {
+        if (!isCurrent() || result.status === 'aborted') {
             return;
         }
 
@@ -737,7 +749,7 @@ export default function PostShiftScreen() {
             hydrateShift(result.shift, pharmacyList, gen);
             setLoading(false);
         }
-    }, [applyBookingPrefillFromParams, editingId, hydrateShift, resetForm, routePharmacyId, surface.scopedPharmacyId, user?.id]);
+    }, [applyBookingPrefillFromParams, editingId, hydrateShift, resetForm, roleEditScope, routePharmacyId, surface.scopedPharmacyId, user?.id]);
 
     const currentInitScope = useMemo<PostShiftInitScope>(() => ({
         editingId,
@@ -746,13 +758,15 @@ export default function PostShiftScreen() {
     }), [editingId, routePharmacyId, surface.scopedPharmacyId]);
 
     const prevInitScopeRef = React.useRef<PostShiftInitScope | null>(null);
+    const prevRoleEditScopeRef = React.useRef<string | null>(null);
 
     useEffect(() => {
-        if (shouldTriggerPostShiftInit(prevInitScopeRef.current, currentInitScope)) {
+        if (prevRoleEditScopeRef.current !== roleEditScope || shouldTriggerPostShiftInit(prevInitScopeRef.current, currentInitScope)) {
+            prevRoleEditScopeRef.current = roleEditScope;
             prevInitScopeRef.current = currentInitScope;
             void runInitLoad();
         }
-    }, [currentInitScope, runInitLoad]);
+    }, [currentInitScope, roleEditScope, runInitLoad]);
 
     const retryInitialLoad = useCallback(() => {
         // Retrying the same scope must not erase the user's unsaved form edits or replay URL prefills.
@@ -1558,6 +1572,7 @@ export default function PostShiftScreen() {
                         setPharmacyId={edited(setPharmacyId)}
                         roleNeeded={roleNeeded}
                         setRoleNeeded={edited(setRoleNeeded)}
+                        roleLocked={roleLocked}
                         employmentType={employmentType}
                         setEmploymentType={edited(setEmploymentType)}
                         getEmploymentLabel={getEmploymentLabel}

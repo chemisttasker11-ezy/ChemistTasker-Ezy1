@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useId, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -216,6 +216,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
     return processedShifts;
   }, [fallbackToAllShiftsWhenEmpty, loading, processedShifts, shifts]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const filtersTitleId = useId();
   const [expandedCards, setExpandedCards] = useState<Record<number, boolean>>({});
   const [selectedSlotIds, setSelectedSlotIds] = useState<Record<number, Set<number>>>({});
   const [pharmacyRatings, setPharmacyRatings] = useState<Record<number, { average: number; count: number }>>({});
@@ -563,6 +564,26 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
     />
   );
 
+  const currentPage = page ?? 1;
+  const pageCount = useServerFiltering && slotFilterMode === 'all'
+    && typeof totalCount === 'number' && typeof pageSize === 'number' && pageSize > 0
+    ? Math.ceil(totalCount / pageSize)
+    : null;
+  const pageIsOutOfRange = pageCount !== null && currentPage > 1 && currentPage > pageCount;
+  const emptyState = activeTab === 'saved'
+    ? savedShiftIds.size > 0 && pageCount !== null && (pageCount > 1 || currentPage > 1)
+      ? { title: 'No saved shifts on this page', description: 'Look on another page for saved shifts.' }
+      : { title: 'No saved shifts', description: 'Tap the heart on a shift to keep it here.' }
+    : slotFilterMode === 'interested'
+      ? { title: 'No interest shown yet', description: 'Shifts you apply for or counter show here.' }
+      : slotFilterMode === 'rejected'
+        ? { title: 'Nothing rejected', description: 'Shifts and dates you turn down show here.' }
+        : pageCount !== null && (pageCount > 1 || currentPage > 1)
+          ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
+          : activeFilterCount > 0 && !hideFiltersAndSort
+            ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Reset filters', onAction: clearAllFilters }
+            : { title: 'No open shifts right now', description: 'New shifts show here as pharmacies post them.' };
+
   return (
     <Box sx={{ px: { xs: 0, lg: 2 }, py: 2 }}>
       <GlobalStyles styles={{ '.pac-container': { zIndex: 1400 } }} />
@@ -624,12 +645,13 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
                 Saved ({savedShiftIds.size})
               </Button>
             )}
-            {isMobile && !hideFiltersAndSort && (
-              <IconButton onClick={() => setIsSidebarOpen(true)}>
-                <TuneIcon />
-              </IconButton>
-            )}
           </Stack>
+        )}
+        {isMobile && !hideFiltersAndSort && (
+          <Button variant="outlined" aria-label="Open shift filters" aria-haspopup="dialog"
+            startIcon={<TuneIcon />} sx={{ minHeight: 44 }} onClick={() => setIsSidebarOpen(true)}>
+            Filters
+          </Button>
         )}
       </Box>
 
@@ -670,9 +692,11 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
               {filterConfig.timeOfDay.map((time) => (
                 <Chip key={time} label={time.charAt(0).toUpperCase() + time.slice(1)} onDelete={() => toggleFilter('timeOfDay', time)} size="small" />
               ))}
-              <Button size="small" onClick={clearAllFilters} startIcon={<CloseIcon fontSize="small" />}>
-                Clear all
-              </Button>
+              {(loading || displayShifts.length > 0 || !emptyState.actionLabel) && (
+                <Button size="small" onClick={clearAllFilters} startIcon={<CloseIcon fontSize="small" />}>
+                  Clear all
+                </Button>
+              )}
             </Stack>
           )}
 
@@ -710,20 +734,18 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
             </Stack>
           )}
 
-          {useServerFiltering && slotFilterMode === 'all' && typeof totalCount === 'number' && pageSize && onPageChange && (
-            <Stack alignItems="center" sx={{ mt: 2, mb: 2 }}>
-              <Pagination
-                count={Math.max(1, Math.ceil(totalCount / pageSize))}
-                page={page ?? 1}
-                onChange={(_: React.ChangeEvent<unknown>, value: number) => onPageChange(value)}
-              />
+          {!loading && pageCount !== null && onPageChange && (pageIsOutOfRange || pageCount > 1) && (
+            <Stack alignItems="center" sx={{ my: 2 }}>
+              {pageIsOutOfRange
+                ? <Button onClick={() => onPageChange(1)}>Back to first page</Button>
+                : <Pagination count={pageCount} page={currentPage} onChange={(_, value) => onPageChange(value)} />}
             </Stack>
           )}
 
           <ShiftList
             loading={loading}
             processedShifts={displayShifts}
-            clearAllFilters={clearAllFilters}
+            emptyState={emptyState}
             hideCounterOffer={hideCounterOffer}
             onSubmitCounterOffer={onSubmitCounterOffer}
             onRejectShift={onRejectShift}
@@ -769,11 +791,12 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
           anchor="left"
           open={isSidebarOpen}
           onClose={() => setIsSidebarOpen(false)}
+          slotProps={{ paper: { role: 'dialog', 'aria-labelledby': filtersTitleId } }}
         >
-          <Box sx={{ width: 320 }}>
+          <Box sx={{ width: 'min(320px, 100vw)' }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', p: 2 }}>
-              <Typography variant="h6">Filters</Typography>
-              <IconButton onClick={() => setIsSidebarOpen(false)}>
+              <Typography variant="h6" id={filtersTitleId}>Shift filters</Typography>
+              <IconButton aria-label="Close shift filters" sx={{ minWidth: 44, minHeight: 44 }} onClick={() => setIsSidebarOpen(false)}>
                 <CloseIcon />
               </IconButton>
             </Box>

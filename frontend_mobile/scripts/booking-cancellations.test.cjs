@@ -380,3 +380,36 @@ test('native remaining-work form refuses missing, fractional and work-length unp
   }
   assert.equal(h.calls.filter(row => row.method === 'POST').length, 0); h.scheduler.unmount();
 });
+
+test('native case keeps the platform refund quote separate from worker pay and retries without an amount', async () => {
+  const eligible = record({ initiator: 'pharmacy', can_request_remedy: true, available_remedies: ['refund'],
+    platform_booking_fee_refund_amount_cents: 2000, fee_amount: '48.00',
+    snapshot: { ...preview, party: 'pharmacy', fee_amount: '48.00', fee_recipient: 'worker' } });
+  const owner = { id: 12, role: 'OWNER' };
+  const h = harness({ cases: [eligible] }); h.change(owner);
+  let nodes = await h.settle();
+  assert.ok(nodes.some(node => /Worker cancellation pay\s*:\s*\$48\.00/.test(text(node))));
+  click(nodes, 'Request platform refund'); nodes = await h.settle();
+  assert.ok(nodes.some(node => /\$20\.00\s*AUD is a partial refund of the platform booking fee/.test(text(node))));
+  assert.ok(nodes.some(node => text(node).includes('does not change any worker cancellation pay or invoice')));
+  assert.equal(h.calls.some(row => row.method === 'POST'), false);
+  h.write(() => Promise.reject(new Error('uncertain connection')));
+  click(nodes, 'Confirm this action'); nodes = await h.settle();
+  const request = h.calls.at(-1).body;
+  assert.deepEqual(request, { action: 'refund', request_key: 'uuid-1' });
+  h.write(() => Promise.resolve({ ...eligible, can_request_remedy: false, available_remedies: [],
+    platform_booking_fee_refund_amount_cents: undefined, platform_remedy: 'refund_pending' }));
+  click(nodes, 'Confirm this action'); nodes = await h.settle();
+  assert.deepEqual(h.calls.at(-1).body, request);
+  assert.ok(nodes.some(node => text(node).includes('refund pending')));
+  assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Request platform refund'), false);
+  h.scheduler.unmount();
+  for (const changes of [{ platform_booking_fee_refund_amount_cents: undefined },
+    { platform_booking_fee_refund_amount_cents: 0 }, { platform_booking_fee_refund_amount_cents: '2000' },
+    { can_request_remedy: false }, { available_remedies: [] }]) {
+    const read = harness({ cases: [{ ...eligible, ...changes }] }); read.change(owner);
+    const current = await read.settle();
+    assert.equal(current.some(node => node.type === 'Button' && text(node) === 'Request platform refund'), false);
+    read.scheduler.unmount();
+  }
+});

@@ -380,6 +380,7 @@ function realPostShiftHost(persona, options = {}) {
     canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
     automaticShiftEscalationDates: () => ({}),
     fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
+    fetchWorkerShiftDetailService: async id => options.shiftDetail?.(id),
     createOwnerShiftService: async payload => { submitted.push(payload); return { id: 900 }; },
     updateOwnerShiftService: async (_id, payload) => { submitted.push(payload); return { id: 900 }; },
   };
@@ -460,7 +461,8 @@ function realPostShiftHost(persona, options = {}) {
   }
   return { render, settle, submitted, completed, scrolled,
     changeCallback(fn) { callback=fn; },
-    changeContext(value) { search=value; } };
+    changeContext(value) { search=value; },
+    changeUser(id) { auth.user = { ...auth.user, id }; } };
 }
 
 test('real web PostShiftForm preserves an explicitly selected current region in its publication payload', async () => {
@@ -488,6 +490,69 @@ test('real web PostShiftForm preserves an explicitly selected current region in 
   assert.equal(host.submitted.length, 1);
   assert.equal(host.submitted[0].visibility, 'REGION');
   assert.equal(host.submitted[0].escalation_region, 'south');
+});
+
+test('web role lock follows only the authoritative detail in the current edit route', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const shift = (id, locked) => ({ id, pharmacy: 4, roleNeeded: 'ASSISTANT', employmentType: 'CASUAL',
+    visibility: 'LOCUM_CASUAL', slots: [], roleChangeRequiresNewPost: locked });
+  const host = realPostShiftHost('owner', { shiftDetail: id => id === 72 ? pending : shift(id, id === 71 ? true : undefined) });
+  const details = tree => tree.find(node => node.type === 'PostShiftDetailsStep').props;
+  host.changeContext('?edit=71');
+  assert.equal(details(await host.settle()).roleLocked, true);
+  host.changeContext('?edit=72');
+  assert.equal(details(await host.settle()).roleLocked, false);
+  host.changeContext('?edit=73');
+  assert.equal(details(await host.settle()).roleLocked, false);
+  release(shift(72, true));
+  assert.equal(details(await host.settle()).roleLocked, false);
+  host.changeContext('?context=new');
+  assert.equal(details(await host.settle()).roleLocked, false);
+});
+
+test('web role lock does not cross a signed-in user change on the same edit route', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const shift = { id: 75, pharmacy: 4, roleNeeded: 'ASSISTANT', employmentType: 'CASUAL',
+    visibility: 'LOCUM_CASUAL', slots: [] };
+  let firstUser = true;
+  const host = realPostShiftHost('owner', { shiftDetail: () => firstUser ? pending : shift });
+  host.changeContext('?edit=75');
+  const details = tree => tree.find(node => node.type === 'PostShiftDetailsStep').props;
+  assert.equal(details(await host.settle()).roleLocked, false);
+  firstUser = false;
+  host.changeUser(80);
+  assert.equal(details(await host.settle()).roleLocked, false);
+  release({ ...shift, roleChangeRequiresNewPost: true });
+  assert.equal(details(await host.settle()).roleLocked, false);
+});
+
+test('web details render the locked role and guidance without an edit radio group', () => {
+  const jsx = (type, props) => ({ type, props: props || {} });
+  const fields = 'Box Button ButtonBase MenuItem Stack Switch TextField ToggleButton ToggleButtonGroup Typography'.split(' ');
+  const Details = execute('./PostShiftDetailsStep.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    '@mui/material': Object.fromEntries(fields.map(name => [name, name])),
+    'lucide-react': { BedDouble: 'BedDouble', Car: 'Car', Siren: 'Siren' },
+    '../RoleTile': { RoleTile: 'RoleTile' },
+    '../PharmacyProfileFields': { ShiftContextFields: 'ShiftContextFields' },
+  }).default;
+  const props = { pharmacies: [{ id: 4, name: 'Site A' }], pharmacyId: 4, roleNeeded: 'ASSISTANT',
+    employmentType: 'CASUAL', description: '', workloadTags: [], supportOnShift: [] };
+  const collect = (node, out = []) => {
+    if (Array.isArray(node)) node.forEach(child => collect(child, out));
+    else if (node && typeof node === 'object') {
+      if (typeof node.type === 'function') collect(node.type(node.props), out);
+      else { out.push(node); collect(node.props?.children, out); }
+    } else if (typeof node === 'string') out.push(node);
+    return out;
+  };
+  const locked = collect(Details({ ...props, roleLocked: true }));
+  assert.ok(locked.includes('To advertise a different role, create a new post.'));
+  assert.ok(locked.includes('Assistant'));
+  assert.ok(!locked.some(node => node?.props?.['aria-label'] === 'Role needed'));
+  assert.ok(collect(Details(props)).some(node => node?.props?.['aria-label'] === 'Role needed'));
 });
 
 for (const persona of ['owner', 'admin']) for (const action of ['explicit review', 'enabled submit fallback']) {

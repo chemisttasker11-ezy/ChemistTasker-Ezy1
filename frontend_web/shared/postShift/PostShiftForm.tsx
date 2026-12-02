@@ -85,6 +85,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const params = new URLSearchParams(search);
   const adminRedirectBase = scopedPharmacyId != null ? `/dashboard/admin/${scopedPharmacyId}` : null;
   const editingShiftId = params.get('edit');
+  const roleEditScope = JSON.stringify([user?.id, activePersona, scopedPharmacyId, editingShiftId]);
+  const roleEditScopeRef = useRef(roleEditScope);
+  roleEditScopeRef.current = roleEditScope;
+  const [lockedRoleScope, setLockedRoleScope] = useState<string | null>(null);
+  const roleLocked = editingShiftId != null && lockedRoleScope === roleEditScope;
   const isEmbedded = params.get('embedded') === '1';
   const {
     pharmacyId: prefillPharmacyId,
@@ -186,6 +191,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       if (editingShiftId) {
         try {
           const detail = await fetchWorkerShiftDetailService(Number(editingShiftId));
+          if (cancelled || roleEditScopeRef.current !== roleEditScope) return;
           const detailPharmacyId =
             detail.pharmacy ?? detail.pharmacyId ?? detail.pharmacyDetail?.id ?? null;
           if (scopedPharmacyId != null && detailPharmacyId !== scopedPharmacyId) {
@@ -193,9 +199,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             navigate(-1);
             return;
           }
-          if (cancelled) {
-            return;
-          }
+          setLockedRoleScope(Number(detail.id) === Number(editingShiftId)
+            && detail.roleChangeRequiresNewPost === true ? roleEditScope : null);
           setPharmacyId(scopedPharmacyId ?? detailPharmacyId ?? '');
           const pharmacyDefaults = loadedPharmacies.find((item: PharmacyOption) => Number(item.id) === Number(detailPharmacyId));
           setEmploymentType(detail.employmentType ?? '');
@@ -295,7 +300,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [editingShiftId, scopedPharmacyId, navigate]);
+  }, [editingShiftId, scopedPharmacyId, roleEditScope, navigate]);
 
   useEffect(() => {
     const prefillSignature = [
@@ -626,6 +631,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             scopedPharmacyId={scopedPharmacyId}
             roleNeeded={roleNeeded}
             setRoleNeeded={setRoleNeeded}
+            roleLocked={roleLocked}
             employmentType={employmentType}
             setEmploymentType={setEmploymentType}
             descriptionTemplateLoading={descriptionTemplateLoading}

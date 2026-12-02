@@ -12,6 +12,11 @@ from rest_framework.exceptions import APIException
 
 from access_control.admin_roles import can_use_admin_authority
 from onboarding.models import OwnerOnboarding
+from organizations.chains import (
+    OWNER_CHAIN_LIMIT,
+    has_other_active_owner_chain,
+    would_activate_conflicting_owner_chains,
+)
 from organizations.feature_port import pharmacy_features
 from organizations.foundation_facts import foundation_snapshot, foundation_subjects
 from organizations.identity_reads import lock_admin_foundations
@@ -147,6 +152,8 @@ class FoundationHistoryAdminMixin(ReasonedHistoryAdminMixin):
         if isinstance(obj, Pharmacy):
             if current is not None:
                 membership_operations().validate_foundation_owner_change(current, obj)
+                if changed_owner and would_activate_conflicting_owner_chains(current.pk, obj.owner_id):
+                    raise ValidationError(OWNER_CHAIN_LIMIT)
                 if obj.organization_id != current.organization_id and PharmacyClaim.objects.filter(
                         pharmacy=current, status__in=[PharmacyClaim.Status.PENDING, PharmacyClaim.Status.ACCEPTED]).exists():
                     raise ValidationError("Resolve the pending or accepted organization claim through claim review before changing this pharmacy's organization.")
@@ -163,6 +170,12 @@ class FoundationHistoryAdminMixin(ReasonedHistoryAdminMixin):
                 if obj.owner_id is None and obj.organization_id and pharmacy.organization_id == obj.organization_id:
                     continue
                 raise ValidationError("Every selected pharmacy must belong to this chain's current owner or, for an organization-owned chain, its organization.")
+            # Admin holds the same pharmacy rows before taking the Chain lock.
+            # A change of owner or reactivation can grant authority without a new M2M row.
+            existing_ids = set(current.pharmacies.values_list("pk", flat=True)) if current else set()
+            newly_authoritative = desired_ids if changed_owner or reactivating else desired_ids - existing_ids
+            if has_other_active_owner_chain(obj, newly_authoritative):
+                raise ValidationError(OWNER_CHAIN_LIMIT)
         obj.full_clean()
 
     def save_model(self, request, obj, form, change):

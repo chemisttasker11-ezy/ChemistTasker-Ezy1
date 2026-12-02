@@ -187,7 +187,7 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("no retry", result.stdout)
 
-    def controlled_preferences(self, operation, *, always=False, total_deadline=45):
+    def controlled_preferences(self, operation, *, always=False, total_deadline=45, denied_signals=()):
         """Use real subprocesses to exercise timeout, process-group cleanup and retry."""
         simulator = "12345678-1234-1234-1234-123456789abc"
         with tempfile.TemporaryDirectory() as directory:
@@ -226,6 +226,12 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
                    "CT_HANG_OPERATION": operation, "CT_ALWAYS_HANG": "1" if always else "0"}
             children = []
             real_popen = subprocess.Popen
+            real_killpg = os.killpg
+
+            def signal_group(pid, sig):
+                if sig in denied_signals:
+                    raise PermissionError(1, "Operation not permitted")
+                real_killpg(pid, sig)
 
             def start(*args, **kwargs):
                 self.assertTrue(kwargs.get("start_new_session"), "Never signal the test/CI process group.")
@@ -248,12 +254,19 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
             failure = None
             started = time.monotonic()
             with mock.patch.dict(os.environ, env), mock.patch.object(simulator_preferences.subprocess, "Popen", side_effect=start), \
+                    mock.patch.object(simulator_preferences.os, "killpg", side_effect=signal_group), \
                     redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 try:
                     simulator_preferences.configure(simulator, output, total_deadline=total_deadline,
                                                     command_timeout=0.2, cleanup_timeout=1)
                 except simulator_preferences.PreferenceFailure as error:
                     failure = error
+                except BaseException:
+                    for child in children:
+                        if child.poll() is None:
+                            child.kill()
+                            child.communicate(timeout=1)
+                    raise
             self.assertTrue(all(child.returncode is not None for child in children))
             observed = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
             return failure, observed, [child.returncode for child in children], output.read_text() if output.exists() else None, time.monotonic() - started
@@ -274,6 +287,23 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
         self.assertEqual(failure.code, 124)
         self.assertEqual([call[4] for call in calls], ["write", "write"])
         self.assertEqual(exits, [-signal.SIGKILL, -signal.SIGKILL])
+        self.assertIsNone(evidence)
+
+    def test_denied_group_kill_retries_only_after_the_owned_child_and_group_are_gone(self):
+        failure, calls, exits, evidence, _elapsed = self.controlled_preferences(
+            "write", denied_signals=(signal.SIGKILL,))
+        self.assertIsNone(failure)
+        self.assertEqual([call[4] for call in calls], ["write", "write", "read"])
+        self.assertEqual(calls[0], calls[1])
+        self.assertIn(-signal.SIGKILL, exits)
+        self.assertIn("com.apple.WebUI.AutoFillPasswords=0", evidence)
+
+    def test_denied_group_probe_refuses_retry_even_if_the_owned_child_was_reaped(self):
+        failure, calls, exits, evidence, _elapsed = self.controlled_preferences(
+            "write", denied_signals=(signal.SIGKILL, 0))
+        self.assertIn("refusing to retry", str(failure))
+        self.assertEqual([call[4] for call in calls], ["write"])
+        self.assertEqual(exits, [-signal.SIGKILL])
         self.assertIsNone(evidence)
 
     def test_exhausted_shared_deadline_refuses_to_start_another_child(self):

@@ -26,9 +26,12 @@ for (const width of [390, 1440]) for (const mode of ['light', 'dark']) for (cons
     await page.addInitScript(mode => localStorage.setItem('ct-theme-mode', mode), mode);
     await installApiFixture(page, user, reviewApi());
     await page.goto(url);
-    const readyText = name === 'shift-filters' && width === 390 ? 'No shifts match your search' : ready;
+    // This first capture renders the immutable older source using this same test.
+    const shiftEmptyTitle = process.env.CT_CAPTURE_APPROVED_SOURCE_BASELINE === '1'
+      ? 'No shifts match your search' : 'No open shifts right now';
+    const readyText = name === 'shift-filters' && width === 390 ? shiftEmptyTitle : ready;
     await expect(page.getByText(readyText, { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    if (name === 'shift-filters') await expect(page.getByText('No shifts match your search', { exact: true })).toBeVisible();
+    if (name === 'shift-filters') await expect(page.getByText(shiftEmptyTitle, { exact: true })).toBeVisible();
     if (name === 'shift-filters' && width === 390) {
       // PR171 intentionally added two navigation rows. Verify the five-item row
       // remains readable rather than silently accepting an overlapping baseline.

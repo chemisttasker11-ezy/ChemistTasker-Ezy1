@@ -176,3 +176,70 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
     scheduler.unmount();
   });
 }
+
+test('Expo board distinguishes open, filtered and stale-page empty states with working recovery', async () => {
+  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [];
+  const base = 'roles/shared/shifts/ShiftsBoard';
+  const emptyIds = new Set();
+  const shiftUtils = load(base + '/utils/shift.ts', { 'date-fns': {} });
+  const state = load(base + '/hooks/useFilterSort.ts', {
+    react: scheduler.react, 'date-fns': {}, '@chemisttasker/shared-core': {},
+    '../utils/rates': {}, '../utils/shift': shiftUtils,
+  });
+  const Board = load(base + '/index.tsx', {
+    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Text: 'Text', View: 'View', ScrollView: 'ScrollView', StyleSheet: { create: x => x } },
+    'lucide-react-native': widgets, '@chemisttasker/shared-core': {}, '@/components/ui': widgets,
+    '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: 17, role: 'TECHNICIAN' } }) },
+    '@/roles/shared/dashboard/managerHomeLogic': { plural: (n, word) => `${n} ${word}` },
+    '../useShiftSurface': { useShiftSurface: () => ({ scopeKey: 'worker17' }) },
+    './components/ShiftList': 'ShiftList', './components/FiltersSidebar': 'FiltersSidebar',
+    './components/CounterOfferDialog': 'CounterOfferDialog', './components/ReviewCounterOfferDialog': 'ReviewCounterOfferDialog',
+    './hooks/useCounterOffers': { useCounterOffers: () => ({ counterOffers: {}, reviewOfferShiftId: null }) },
+    './hooks/useFilterSort': state,
+    './hooks/useShiftPersistence': { useShiftPersistence: () => ({
+      savedShiftIds: emptyIds, appliedShiftIds: emptyIds, appliedSlotIds: emptyIds,
+      rejectedShiftIds: emptyIds, rejectedSlotIds: emptyIds,
+    }) },
+    './utils/shift': shiftUtils,
+  }).default;
+  const props = { title: 'Community shifts', shifts: [], useServerFiltering: true, totalCount: 0,
+    page: 1, pageSize: 10, filters: defaults, onPageChange: page => pageChanges.push(page),
+    onFiltersChange: filters => filterChanges.push(filters) };
+  const App = () => jsx(Board, props);
+  const empty = nodes => nodes.find(node => node.type === 'ShiftList').props.emptyState;
+  const button = (nodes, label) => nodes.find(node => node.type === 'Button' && node.props.label === label);
+  let nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).title, 'No open shifts right now');
+  assert.equal(empty(nodes).onAction, undefined);
+  assert.equal(button(nodes, 'Next'), undefined);
+  assert.equal(button(nodes, 'Previous'), undefined);
+
+  props.filters = { ...defaults, search: 'Unknown suburb' };
+  nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).title, 'No shifts match your filters');
+  empty(nodes).onAction();
+  assert.equal(filterChanges.at(-1).search, '');
+
+  props.filters = defaults;
+  props.totalCount = 1;
+  props.shifts = [{ id: 71, slots: [] }];
+  nodes = await scheduler.settle(App);
+  assert.equal(nodes.find(node => node.type === 'ShiftList').props.processedShifts.length, 1);
+  assert.equal(button(nodes, 'Next'), undefined);
+  props.totalCount = 21;
+  nodes = await scheduler.settle(App);
+  button(nodes, 'Next').props.onPress();
+  assert.deepEqual(pageChanges, [2]);
+
+  props.page = 2;
+  props.totalCount = 1;
+  props.shifts = [];
+  nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).title, 'No open shifts on this page');
+  assert.equal(button(nodes, 'Next'), undefined);
+  button(nodes, 'Back to first page').props.onPress();
+  assert.deepEqual(pageChanges, [2, 1]);
+  scheduler.unmount();
+});

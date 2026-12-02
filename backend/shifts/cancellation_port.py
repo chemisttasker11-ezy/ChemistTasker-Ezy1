@@ -18,6 +18,7 @@ class CancellationServices:
     # Bound to M13's canonical current-audience resolver during integration.
     # A signed referral token is never permission by itself.
     referral_visible: Callable = lambda shift, actor: False
+    pharmacy_bundle_refund_preview: Callable = lambda case, *, actor: None
 
 
 _services = None

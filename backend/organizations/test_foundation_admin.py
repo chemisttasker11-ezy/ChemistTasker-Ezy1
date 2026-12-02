@@ -114,14 +114,44 @@ class FoundationHistoryRouteTests(FoundationRouteFixture, TestCase):
         url = reverse("otpadmin:client_profile_chain_add")
         self.assertEqual(client.get(url).status_code, 200)
         self.assertEqual(self.pharmacy.owner.role, "MANAGER")
+        third = Pharmacy.objects.create(name="Additional owner site", owner=self.pharmacy.owner,
+                                        organization=self.organization)
         response = client.post(url, {"name": "New private chain", "owner": self.pharmacy.owner_id,
             "organization": self.organization.pk, "primary_contact_email": "new-chain@example.test", "subscription_plan": "Basic",
-            "pharmacies": [self.pharmacy.pk, self.second.pk], "is_active": "on", "history_reason": "USER_REQUEST", "history_version": "",
+            "pharmacies": [self.second.pk, third.pk], "is_active": "on", "history_reason": "USER_REQUEST", "history_version": "",
             "csrfmiddlewaretoken": client.cookies["csrftoken"].value, "_save": "Save"})
         self.assert_saved(response)
         row = DomainAction.objects.get(category="foundation")
         self.assertEqual(row.before, {})
-        self.assertEqual(row.after["pharmacy_references"], [str(self.pharmacy.pk), str(self.second.pk)])
+        self.assertEqual(row.after["pharmacy_references"], [str(self.second.pk), str(third.pk)])
+
+    def test_reactivating_owner_chain_never_grants_a_conflicting_pharmacy_link(self):
+        client = self.verified_client()
+        inactive = Chain.objects.create(owner=self.pharmacy.owner, name="Archived link",
+                                        primary_contact_email="archive@example.test", is_active=False)
+        inactive.pharmacies.add(self.pharmacy)
+        response = client.post(self.url(inactive), self.foundation_data(client, inactive, is_active="on"))
+        self.assertContains(response, "only one active owner chain", status_code=400)
+        inactive.refresh_from_db()
+        self.assertFalse(inactive.is_active)
+        self.assertQuerySetEqual(inactive.pharmacies.all(), [self.pharmacy])
+        self.assertQuerySetEqual(self.chain.pharmacies.all(), [self.pharmacy])
+        self.assertFalse(DomainAction.objects.filter(category="foundation").exists())
+
+    def test_pharmacy_owner_correction_does_not_activate_two_stale_chain_links(self):
+        client = self.verified_client()
+        stale = [Chain.objects.create(owner=self.other_pharmacy.owner, name=f"Stale chain {num}")
+                 for num in range(2)]
+        for chain in stale:
+            chain.pharmacies.add(self.pharmacy)
+        response = client.post(self.url(self.pharmacy), self.foundation_data(
+            client, self.pharmacy, owner=self.other_pharmacy.owner_id))
+        self.assertContains(response, "only one active owner chain", status_code=400)
+        self.pharmacy.refresh_from_db()
+        self.assertEqual(self.pharmacy.owner.user_id, self.owner.pk)
+        self.assertEqual(set(self.pharmacy.chains.values_list("pk", flat=True)),
+                         {self.chain.pk, *(chain.pk for chain in stale)})
+        self.assertFalse(DomainAction.objects.filter(category="foundation").exists())
 
     def test_actual_organization_and_pharmacy_adds_record_the_created_foundation(self):
         client = self.verified_client()

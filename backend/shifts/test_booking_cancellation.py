@@ -72,6 +72,20 @@ class CancellationTests(CancellationFixture, TestCase):
             with self.subTest(hours=hours):
                 self.assertEqual(fee_percent(start, start - timedelta(hours=hours)), expected)
 
+    def test_reviewable_public_incident_counts_only_inside_72_hours(self):
+        for notice, eligible, worker_fee_band in [
+            (timedelta(hours=72), False, 0),
+            (timedelta(hours=72) - timedelta(seconds=1), True, 5),
+        ]:
+            with self.subTest(notice=notice):
+                assignment = self.book(self.now + notice)
+                preview = cancellation_preview(self.owner, shift_id=self.shift.pk,
+                    assignment_ids=[assignment.pk], now=self.now)
+                self.assertEqual(preview['occurrences'][0]['fee_percent'], worker_fee_band)
+                case = self.cancel(assignment=assignment)
+                self.assertIs(case.snapshot['occurrences'][0]['within_72_hours'], eligible)
+                self.assertEqual(case.incident_state, 'pending' if eligible else 'none')
+
     def test_dst_cutoff_compares_elapsed_instants_and_request_zone_does_not_change_fee(self):
         start = datetime(2027, 10, 4, 9, tzinfo=ZoneInfo('Australia/Sydney'))
         now = start.astimezone(utc.utc) - timedelta(hours=48)

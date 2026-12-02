@@ -35,6 +35,7 @@ export interface BookingCancellationCase {
   can_request_remedy: boolean; can_release_no_show: boolean; can_waive_replacement: boolean; can_decline_replacement: boolean;
   can_review_worker_request?: boolean; can_withdraw_worker_request?: boolean; approval_requires_attestation?: boolean;
   available_remedies: Array<'refund' | 'repost'>; repost_audiences: string[]; invoice_id: number | null;
+  platform_booking_fee_refund_amount_cents?: number;
   invoice_workspace?: 'issued' | 'received' | null;
   referral_url: string | null; replacement_worker_id: number | null; replacement_review_url: string | null;
   actions: Array<{ id: number; kind: string; summary: string; before: Record<string, unknown>; after: Record<string, unknown>; created_at: string }>;

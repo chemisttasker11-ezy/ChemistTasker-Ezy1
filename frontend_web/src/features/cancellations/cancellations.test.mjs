@@ -465,3 +465,28 @@ test('remaining-work confirmation rechecks the clock and refuses an old-session 
   assert.match(ui.text, /Choose a future start/); assert.deepEqual(actions, []);
   ui.env.generation++; confirm(); assert.deepEqual(actions, []);
 });
+
+test('pharmacy refund quotes are separate from worker pay and require a current server action', () => {
+  const allowed = { initiator: 'pharmacy', platform_remedy: 'not_requested', can_request_remedy: true,
+    available_remedies: ['refund'], platform_booking_fee_refund_amount_cents: 2000, fee_amount: '48.00',
+    snapshot: preview({ party: 'pharmacy', fee_amount: '48.00', fee_recipient: 'worker' }) };
+  const hasRefund = ui => ui.nodes('Button').some(node => textOf(node.children) === 'Request platform refund');
+  const { ui, actions, props } = cardUi(allowed);
+  assert.match(ui.text, /Worker cancellation pay\s*:\s*\$48\.00/);
+  ui.press('Request platform refund');
+  assert.match(ui.text, /\$20\.00\s*AUD is a partial refund of the platform booking fee/);
+  assert.match(ui.text, /does not change any worker cancellation pay or invoice/);
+  assert.equal(actions.length, 0);
+  const staleConfirmation = ui.button('Confirm this action');
+  props.item = item({ ...allowed, can_request_remedy: false, available_remedies: [], platform_booking_fee_refund_amount_cents: undefined });
+  ui.render(); staleConfirmation.onClick();
+  assert.equal(hasRefund(ui), false); assert.equal(actions.length, 0);
+  for (const invalid of [undefined, 0, 2000.5, '2000']) {
+    const fixture = cardUi({ ...allowed, platform_booking_fee_refund_amount_cents: invalid });
+    assert.equal(hasRefund(fixture.ui), false);
+  }
+  assert.equal(hasRefund(cardUi({ ...allowed, available_remedies: [] }).ui), false);
+  const eligible = cardUi(allowed);
+  eligible.ui.press('Request platform refund'); eligible.ui.press('Confirm this action');
+  assert.deepEqual(eligible.actions[0][1], { action: 'refund' });
+});

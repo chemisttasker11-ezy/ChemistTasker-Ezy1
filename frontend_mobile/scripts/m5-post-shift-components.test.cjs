@@ -408,7 +408,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
       useRouter: () => router,
     },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 1 }, hasCapability: opts.hasCapability ?? (() => true) }) },
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: opts.userId ?? 1 }, hasCapability: opts.hasCapability ?? (() => true) }) },
     '@/components/ui': { ContentState: 'ContentState' },
     './useShiftSurface': {
       useShiftSurface: () => ({
@@ -688,6 +688,40 @@ test('C admin_edit_scope: Dee editing an A shift and Tom editing his own shift h
     assert.equal(screen.updates.length, 1, name + ' patches once');
     assert.equal(screen.updates[0][0], 56, name);
   }
+});
+
+test('native post role lock follows authoritative detail and ignores a late stale edit route', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const shift = (id, locked) => ({ ...editShift(id, pharmacyA, 'Synthetic notes'), roleChangeRequiresNewPost: locked });
+  const opts = { effects: true, params: { edit: '71' }, pharmacies: [pharmacyA],
+    shift: id => id === 72 ? pending : shift(id, id === 71 ? true : undefined) };
+  const screen = mountPostShift(Date, opts);
+  screen.render();
+  assert.equal(detailsStep(await screen.flush()).roleLocked, true);
+  opts.params = { edit: '72' };
+  screen.render();
+  opts.params = { edit: '73' };
+  assert.equal(detailsStep(await screen.flush()).roleLocked, false);
+  release(shift(72, true));
+  assert.equal(detailsStep(await screen.flush()).roleLocked, false);
+  opts.params = {};
+  assert.equal(detailsStep(await screen.flush()).roleLocked, false);
+});
+
+test('native post role lock does not cross a signed-in user change on the same route', async () => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const shift = editShift(75, pharmacyA, 'Current actor notes');
+  const opts = { effects: true, params: { edit: '75' }, pharmacies: [pharmacyA], userId: 1 };
+  opts.shift = () => opts.userId === 1 ? pending : shift;
+  const screen = mountPostShift(Date, opts);
+  screen.render();
+  await screen.flush();
+  opts.userId = 2;
+  assert.equal(detailsStep(await screen.flush()).roleLocked, false);
+  release({ ...shift, roleChangeRequiresNewPost: true });
+  assert.equal(detailsStep(await screen.flush()).roleLocked, false);
 });
 
 test('C templates: per pharmacy+role list, auto-fill once, use, upsert save and delete with stale-scope guards', async () => {

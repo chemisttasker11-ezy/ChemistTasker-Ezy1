@@ -578,6 +578,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
         ? `${displayShifts.length} saved`
         : `${plural(visibleTotal, 'shift')}${!showTotal && useServerFiltering && (pageCount === null || pageCount > 1) ? ' on this page' : ''}`;
     const currentPage = page ?? 1;
+    const pageIsOutOfRange = pageCount !== null && currentPage > 1 && currentPage > pageCount;
     const goToPage = (next: number) => {
         onPageChange?.(next);
         scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -600,14 +601,16 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
         ),
     ];
 
-    // One next step on every empty list (humanise 3.4.2); the board's tab picks the words.
-    const emptyState =
-        activeTab === 'saved'
-            ? { title: 'No saved shifts', description: 'Tap the heart on a shift to keep it here.' }
-            : effectiveSlotFilterMode === 'interested'
-                ? { title: 'No interest shown yet', description: 'Shifts you apply for or counter show here.' }
-                : effectiveSlotFilterMode === 'rejected'
-                    ? { title: 'Nothing rejected', description: 'Shifts and dates you turn down show here.' }
+    const emptyState = activeTab === 'saved'
+        ? savedShiftIds.size > 0 && pageCount !== null && (pageCount > 1 || currentPage > 1)
+            ? { title: 'No saved shifts on this page', description: 'Look on another page for saved shifts.' }
+            : { title: 'No saved shifts', description: 'Tap the heart on a shift to keep it here.' }
+        : effectiveSlotFilterMode === 'interested'
+            ? { title: 'No interest shown yet', description: 'Shifts you apply for or counter show here.' }
+            : effectiveSlotFilterMode === 'rejected'
+                ? { title: 'Nothing rejected', description: 'Shifts and dates you turn down show here.' }
+                : pageCount !== null && (pageCount > 1 || currentPage > 1)
+                    ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
                     : activeFilterCount > 0
                         ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Clear filters', onAction: clearAllFilters }
                         : {
@@ -752,7 +755,10 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
                     disableActionGuards={disableActionGuards}
                 />
 
-                {useServerFiltering && effectiveSlotFilterMode === 'all' && pageCount && pageCount > 1 && onPageChange && !loading ? (
+                {effectiveSlotFilterMode === 'all' && pageCount !== null && onPageChange && !loading && pageIsOutOfRange ? (
+                    <Button label="Back to first page" variant="outlined" onPress={() => goToPage(1)} />
+                ) : null}
+                {effectiveSlotFilterMode === 'all' && pageCount !== null && pageCount > 1 && onPageChange && !loading && !pageIsOutOfRange ? (
                     <View style={styles.paginationRow}>
                         <Button
                             label="Previous"

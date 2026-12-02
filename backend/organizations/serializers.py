@@ -10,7 +10,12 @@ from access_control.admin_roles import validate_admin_user_for_api
 from users.serializers import UserProfileSerializer
 from django.db import transaction
 from organizations.access import org_wide_admin_organization_ids, user_can_edit_pharmacy_record, user_can_manage_pharmacy
-from organizations.chains import active_owner_chains_for_pharmacy
+from organizations.chains import (
+    OWNER_CHAIN_LIMIT,
+    active_owner_chains_for_pharmacy,
+    has_other_active_owner_chain,
+    lock_chain_pharmacies,
+)
 from users.task_dispatch import async_task
 from infrastructure.serializer_lifecycle import RemoveOldFilesMixin
 from infrastructure.serializer_mixins import UploadValidationMixin
@@ -733,6 +738,11 @@ class ChainSerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers.Mo
                 ).first()
             chain = Chain(owner=owner, organization=org_mem.organization if org_mem else None)
 
+        self._validate_pharmacy_scope(chain, pharmacies)
+        return pharmacies
+
+    @staticmethod
+    def _validate_pharmacy_scope(chain, pharmacies):
         for pharmacy in pharmacies:
             if chain.owner_id:
                 if pharmacy.owner_id != chain.owner_id:
@@ -742,13 +752,65 @@ class ChainSerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers.Mo
                     raise PermissionDenied("That pharmacy isn't in your organization.")
             else:
                 raise PermissionDenied("Chain has no owner or organization.")
-        return pharmacies
 
+    def _lock_current_chain(self, chain_id):
+        chain = Chain.objects.select_for_update().filter(pk=chain_id).first()
+        view = self.context.get("view")
+        if chain is None or (view is not None and not view.get_queryset().filter(pk=chain_id).exists()):
+            raise PermissionDenied("This chain is no longer available.")
+        return chain
+
+    @staticmethod
+    def _validate_new_owner_chain_links(chain, pharmacy_ids):
+        if has_other_active_owner_chain(chain, pharmacy_ids):
+            raise serializers.ValidationError({"pharmacy_ids": OWNER_CHAIN_LIMIT})
+
+    @transaction.atomic
+    def create(self, validated_data):
+        if "pharmacies" in validated_data:
+            selected = lock_chain_pharmacies(row.pk for row in validated_data["pharmacies"])
+            chain = Chain(owner=validated_data.get("owner"), organization=validated_data.get("organization"))
+            self._validate_pharmacy_scope(chain, selected.values())
+            self._validate_new_owner_chain_links(chain, selected)
+            validated_data["pharmacies"] = list(selected.values())
+        return super().create(validated_data)
+
+    @transaction.atomic
     def update(self, instance, validated_data):
         # Multipart PUT represents an omitted many-valued field as an empty list.
         if 'pharmacy_ids' not in self.initial_data:
             validated_data.pop('pharmacies', None)
+        if "pharmacies" in validated_data:
+            desired = {row.pk for row in validated_data["pharmacies"]}
+            original = set(instance.pharmacies.values_list("pk", flat=True))
+            locked = lock_chain_pharmacies(desired | original)
+            instance = self._lock_current_chain(instance.pk)
+            current = set(instance.pharmacies.values_list("pk", flat=True))
+            if not current <= locked.keys():
+                raise serializers.ValidationError("The chain's pharmacy links changed. Reload and try again.")
+            selected = [locked[pk] for pk in sorted(desired)]
+            self._validate_pharmacy_scope(instance, selected)
+            self._validate_new_owner_chain_links(instance, desired - current)
+            validated_data["pharmacies"] = selected
+        else:
+            instance = self._lock_current_chain(instance.pk)
         return super().update(instance, validated_data)
+
+    @transaction.atomic
+    def attach_pharmacy(self, pharmacy):
+        locked = lock_chain_pharmacies([pharmacy.pk])[pharmacy.pk]
+        chain = self._lock_current_chain(self.instance.pk)
+        self._validate_pharmacy_scope(chain, [locked])
+        if not chain.pharmacies.filter(pk=locked.pk).exists():
+            self._validate_new_owner_chain_links(chain, [locked.pk])
+            chain.pharmacies.add(locked)
+
+    @transaction.atomic
+    def detach_pharmacy(self, pharmacy):
+        locked = lock_chain_pharmacies([pharmacy.pk])[pharmacy.pk]
+        chain = self._lock_current_chain(self.instance.pk)
+        # Detachment is a valid repair even if the owner link is no longer current.
+        chain.pharmacies.remove(locked)
 
     class Meta:
         model = Chain

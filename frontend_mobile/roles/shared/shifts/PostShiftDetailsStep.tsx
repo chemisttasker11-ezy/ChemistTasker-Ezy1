@@ -34,6 +34,7 @@ type Props = {
   setPharmacyId: Setter<number | ''>;
   roleNeeded: string;
   setRoleNeeded: Setter<string>;
+  roleLocked?: boolean;
   employmentType: string;
   setEmploymentType: Setter<string>;
   getEmploymentLabel: (value: string) => string;
@@ -55,6 +56,7 @@ type Props = {
 
 const ROLE_LABELS: Record<string, string> = {
   PHARMACIST: 'Pharmacist', INTERN: 'Intern pharmacist', TECHNICIAN: 'Dispensary technician', ASSISTANT: 'Assistant', STUDENT: 'Pharmacy student',
+  EXPLORER: 'New to pharmacy',
 };
 
 export default function PostShiftDetailsStep({
@@ -66,6 +68,7 @@ export default function PostShiftDetailsStep({
   setPharmacyId,
   roleNeeded,
   setRoleNeeded,
+  roleLocked,
   employmentType,
   setEmploymentType,
   getEmploymentLabel,
@@ -88,7 +91,14 @@ export default function PostShiftDetailsStep({
   return (
     <Surface style={styles.card} elevation={1}>
       <Text style={styles.label}>Who do you need?</Text>
-      <ResponsiveSegmentedButtons accessibilityLabel="Who do you need?" value={roleNeeded} onValueChange={setRoleNeeded} buttons={ROLE_OPTIONS.map(role => ({ value: role, label: ROLE_LABELS[role] ?? role }))} />
+      {roleLocked ? (
+        <View>
+          <Text>Role: {ROLE_LABELS[roleNeeded] ?? roleNeeded}</Text>
+          <Text style={styles.hint}>To advertise a different role, create a new post.</Text>
+        </View>
+      ) : (
+        <ResponsiveSegmentedButtons accessibilityLabel="Who do you need?" value={roleNeeded} onValueChange={setRoleNeeded} buttons={ROLE_OPTIONS.map(role => ({ value: role, label: ROLE_LABELS[role] ?? role }))} />
+      )}
 
       <Text style={styles.label}>Type of work</Text>
       <ResponsiveSegmentedButtons accessibilityLabel="Type of work" value={employmentType === 'CASUAL' ? 'LOCUM' : employmentType} onValueChange={setEmploymentType} buttons={EMPLOYMENT_TYPES.map(employment => ({ value: employment, label: getEmploymentLabel(employment) }))} />

@@ -41,6 +41,7 @@ CATALOGUE = {
     'booking_cancellation_support_due': ('moderation', True, 'A cancellation case needs a support response'),
     'booking_reliability_warning': ('confirmations', True, 'Your public booking reliability needs attention'),
     'urgent_replacement_match': ('offers', False, 'An urgent replacement shift matches your availability'),
+    'public_shift_availability_match': ('offers', False, 'A shift that matches your availability is now public'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
     'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
     'clashing_intent_closed': ('offers', False, 'Overlapping pending work was closed'),
@@ -91,6 +92,9 @@ APP_ONLY_KINDS = frozenset({'referee_request', 'referee_declined', 'pill_balance
 
 class AlertRecipientUnavailable(ValueError):
     """A domain resolver found that this recipient no longer has its audience."""
+
+
+EMAIL_ONLY_KINDS = frozenset({'public_shift_availability_match'})
 
 
 def emit_alert_for_current_recipients(*, recipient_ids, **kwargs):
@@ -155,7 +159,9 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                     raise ValueError('Event key already used for another alert kind')
                 continue
             pref = AlertPreference.objects.filter(user=user, category=category).first()
-            app_enabled = mandatory or kind in APP_ONLY_KINDS or category == 'hub_tags' or pref is None or pref.app_enabled
+            app_enabled = kind not in EMAIL_ONLY_KINDS and (
+                mandatory or kind in APP_ONLY_KINDS or category == 'hub_tags' or pref is None or pref.app_enabled
+            )
             email_enabled = kind not in APP_ONLY_KINDS and (mandatory or pref is None or pref.email_enabled)
             if app_enabled:
                 event.notification = Notification.objects.create(
@@ -240,7 +246,7 @@ def _deliver_current_alert_email(event):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
+        if event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

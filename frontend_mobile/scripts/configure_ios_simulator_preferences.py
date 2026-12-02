@@ -36,16 +36,40 @@ def _signal_group(process, sig):
 def _terminate_and_reap(process, cleanup_timeout):
     # A separate process group keeps cleanup away from the CI shell. Kill any
     # remaining host descendants even if their leader exits during TERM grace.
-    _signal_group(process, signal.SIGTERM)
+    group_signal_denied = False
+    try:
+        _signal_group(process, signal.SIGTERM)
+    except PermissionError:
+        # A denied group TERM does not prevent attempting bounded KILL cleanup.
+        group_signal_denied = True
     try:
         process.communicate(timeout=cleanup_timeout)
     except subprocess.TimeoutExpired:
         pass
-    _signal_group(process, signal.SIGKILL)
+    try:
+        _signal_group(process, signal.SIGKILL)
+    except PermissionError:
+        group_signal_denied = True
+        # Only use normal Popen control of the child we created. This does not
+        # authorize signalling any protected members of its host process group.
+        try:
+            process.kill()
+        except PermissionError as error:
+            raise PreferenceFailure("Timed-out simctl child could not be killed; refusing to retry.") from error
     try:
         process.communicate(timeout=cleanup_timeout)
     except subprocess.TimeoutExpired as error:
         raise PreferenceFailure("Timed-out simctl process could not be reaped; refusing to retry.") from error
+    if group_signal_denied:
+        # A signal-zero probe does not deliver a signal. Only ESRCH proves no
+        # host group remains; EPERM or a surviving group must block any retry.
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return
+        except PermissionError as error:
+            raise PreferenceFailure("Timed-out simctl group could not be verified; refusing to retry.") from error
+        raise PreferenceFailure("Timed-out simctl group still exists; refusing to retry.")
 
 
 def _run_once(command, timeout, cleanup_timeout, deadline):

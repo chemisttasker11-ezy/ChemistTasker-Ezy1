@@ -76,7 +76,8 @@ def occurrence_financial_facts(assignment, now, *, fee_applies=True):
     start_at, end_at = datetime.fromisoformat(row['start_at']), datetime.fromisoformat(row['end_at'])
     source = {**row, 'shift_id': assignment.shift_id, 'source_offer_id': assignment.source_offer_id,
               'source_visibility': terms.get('source_visibility'), 'booking_source': terms.get('booking_source'),
-              'within_72_hours': start_at.astimezone(utc.utc) - now.astimezone(utc.utc) <= timedelta(hours=72),
+              # GM15-26: 'inside 72h'; the boundary itself is not a reliability incident.
+              'within_72_hours': start_at.astimezone(utc.utc) - now.astimezone(utc.utc) < timedelta(hours=72),
               'terms_accepted_at': assignment.engagement_terms_accepted_at.isoformat()
                   if assignment.engagement_terms_accepted_at else None}
     own_team = own_team_post_assignment(assignment)

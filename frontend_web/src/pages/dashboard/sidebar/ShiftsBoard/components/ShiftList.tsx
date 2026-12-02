@@ -78,7 +78,7 @@ const openMapWindow = (address: string) => {
 type ShiftListProps = {
   loading?: boolean;
   processedShifts: Shift[];
-  clearAllFilters: () => void;
+  emptyState: { title: string; description: string; actionLabel?: string; onAction?: () => void };
   hideCounterOffer?: boolean;
   onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload) => Promise<void> | void;
   onRejectShift?: (shift: Shift) => Promise<void> | void;
@@ -120,7 +120,7 @@ type ShiftListProps = {
 const ShiftList: React.FC<ShiftListProps> = ({
   loading,
   processedShifts,
-  clearAllFilters,
+  emptyState,
   hideCounterOffer,
   onSubmitCounterOffer,
   onRejectShift,
@@ -163,13 +163,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
       <DashboardContentState kind="loading" title="Loading available shifts" />
     )}
     {!loading && processedShifts.length === 0 && (
-      <DashboardContentState
-        kind="empty"
-        title="No shifts match your search"
-        description="Try another location, role, date or rate to discover more opportunities."
-        actionLabel="Reset filters"
-        onAction={clearAllFilters}
-      />
+      <DashboardContentState kind="empty" {...emptyState} />
     )}
 
     {processedShifts.map((shift) => {

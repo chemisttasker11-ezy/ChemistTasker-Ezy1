@@ -7,6 +7,7 @@ from billing.posting_purchase_models import (  # noqa: F401
     RecruitmentVacancyClaim, PostingPublicationRefund,
 )
 from billing.locum_fee_models import LocumFeeConfirmation  # noqa: F401
+from billing.cancellation_refund_models import BookingCancellationRefund  # noqa: F401
 
 User = get_user_model()
 

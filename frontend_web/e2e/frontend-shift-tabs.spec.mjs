@@ -69,3 +69,68 @@ test('public worker reviews a newly detected overlap before accepting without a 
     terms_version: 'test-exact-offer-review',
   } }]);
 });
+
+for (const area of ['public', 'community']) {
+  test(`${area} browse separates an empty board from filtered results at 390px`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 960 });
+    const fallback = reviewApi();
+    // A worker with no internal memberships genuinely stays in the public workspace.
+    const user = area === 'public' ? { ...roleUsers.pharmacist, memberships: [] } : roleUsers.pharmacist;
+    await installApiFixture(page, user, (route, ctx) =>
+      /\/(public|community)-shifts\/$/.test(ctx.path)
+        ? json(route, { results: [], count: 0, next: null, previous: null })
+        : fallback(route, ctx));
+    await page.goto(`/dashboard/pharmacist/shifts/${area}`);
+    await page.getByRole('tab', { name: area === 'public' ? 'Public' : 'Community', exact: true }).click();
+    const empty = page.getByText('No open shifts right now', { exact: true });
+    const clear = page.getByRole('button', { name: 'Reset filters', exact: true });
+    await expect(empty).toBeVisible();
+    await expect(clear).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'pagination navigation' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Open shift filters' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Shift filters' });
+    await expect(drawer).toBeVisible();
+    const confirmedSearch = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith(`/${area}-shifts/`) && url.searchParams.get('search') === 'No such suburb';
+    }, { timeout: 8_000 });
+    await drawer.getByRole('textbox', { name: 'Search shifts' }).fill('No such suburb');
+    await drawer.getByRole('button', { name: 'Close shift filters' }).click();
+    await confirmedSearch;
+    await expect(page.getByText('No shifts match your filters', { exact: true })).toBeVisible();
+    await expect(empty).toHaveCount(0);
+    await clear.click();
+    await expect(empty).toBeVisible();
+    await expect(clear).toHaveCount(0);
+  });
+}
+
+test('community browse hides single-page controls and preserves recovery when a later page disappears', async ({ page }) => {
+  let count = 1;
+  const fallback = reviewApi();
+  await installApiFixture(page, roleUsers.pharmacist, (route, ctx) => {
+    if (!ctx.path.endsWith('/community-shifts/')) return fallback(route, ctx);
+    const pageNumber = ctx.url.searchParams.get('page');
+    const results = pageNumber === '2' ? [] : [{ id: 901, role_needed: 'PHARMACIST', visibility: 'LOCUM_CASUAL',
+      employment_type: 'LOCUM', pharmacy_detail: { id: 900, name: 'Fictional Pagination Pharmacy' },
+      slots: [{ id: 902, date: '2028-01-15', start_time: '09:00:00', end_time: '15:00:00', rate: '65.00' }],
+    }];
+    return json(route, { results, count: pageNumber === '2' ? 1 : count, next: null, previous: null });
+  });
+  const route = '/dashboard/pharmacist/shifts/community';
+  const pagination = page.getByRole('navigation', { name: 'pagination navigation' });
+  const shift = page.getByText('Fictional Pagination Pharmacy', { exact: true }).first();
+  await page.goto(route);
+  await expect(shift).toBeVisible();
+  await expect(pagination).toHaveCount(0);
+  count = 100;
+  await page.reload();
+  await pagination.getByRole('button', { name: 'Go to page 2', exact: true }).click();
+  await expect(page.getByText('No open shifts on this page', { exact: true })).toBeVisible();
+  await expect(pagination).toHaveCount(0);
+  count = 1;
+  await page.getByRole('button', { name: 'Back to first page' }).click();
+  await expect(shift).toBeVisible();
+  await expect(pagination).toHaveCount(0);
+});

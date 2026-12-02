@@ -256,6 +256,7 @@ ETHICAL_NEW_TRANSFERS_ENABLED = env.bool("ETHICAL_NEW_TRANSFERS_ENABLED", defaul
 ETHICAL_ESCALATION_ENABLED = env.bool("ETHICAL_ESCALATION_ENABLED", default=False)
 ETHICAL_S8_ENABLED = env.bool("ETHICAL_S8_ENABLED", default=False)
 BILLING_CANCELLATION_REFUNDS_ENABLED = env.bool("BILLING_CANCELLATION_REFUNDS_ENABLED", default=False)
+BILLING_BUNDLE_CANCELLATION_REFUNDS_ENABLED = env.bool("BILLING_BUNDLE_CANCELLATION_REFUNDS_ENABLED", default=False)
 CELERY_TASK_ROUTES = {
     "users.tasks.send_email_task": {"queue": "email"},
     "pharmacy_hub.tasks.deliver_tag_email": {"queue": "email"},
@@ -265,6 +266,7 @@ CELERY_TASK_ROUTES = {
     "client_profile.tasks.final_evaluation": {"queue": "default"},
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
+    "shifts.tasks.process_due_audience_escalations": {"queue": "notifications"},
     "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_cancellation_support_reminders": {"queue": "notifications"},
     "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},
@@ -380,6 +382,11 @@ CELERY_BEAT_SCHEDULE = {
     },
     "booking-reminders-every-five-minutes": {
         "task": "shifts.tasks.send_due_booking_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "shift-audience-escalations-every-five-minutes": {
+        "task": "shifts.tasks.process_due_audience_escalations",
         "schedule": 300.0,
         "options": {"queue": "notifications"},
     },

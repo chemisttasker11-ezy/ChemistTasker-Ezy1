@@ -464,27 +464,17 @@ def announce_posted_shift(
             notification=notification_payload,
         )
 
-def announce_availability_matches(shift):
-    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
-    if shift is None:
-        return
-    if getattr(shift, 'dedicated_user_id', None):
-        return
-    if shift.visibility != "PLATFORM":
-        return
+def _availability_match_slots(shift):
     slot_entries = open_posted_occurrences(shift, expand_shift_slots(shift))
+    return sorted(slot_entries, key=lambda entry: (
+        entry.get("date") or date.max, entry.get("start_time") or time.min,
+    ))[:180]
+
+
+def _matching_availability_recipients(shift, slot_entries):
+    """Use the same opted-in availability and travel audience for all public postings."""
     if not slot_entries:
         return
-
-    slot_entries = sorted(
-        slot_entries,
-        key=lambda entry: (entry.get("date") or date.max, entry.get("start_time") or time.min),
-    )
-
-    max_entries = 180
-    if len(slot_entries) > max_entries:
-        slot_entries = slot_entries[:max_entries]
-
     user_availabilities = (
         UserAvailability.objects.filter(Q(notify_new_shifts=True) | Q(is_unavailable=True), user__is_active=True)
         .select_related("user")
@@ -513,28 +503,11 @@ def announce_availability_matches(shift):
         {role: list(ids) for role, ids in user_ids_by_role.items() if ids}
     )
 
-    slot_meta_entries = [
-        {
-            "date": entry.get("date"),
-            "start_time": entry.get("start_time"),
-            "end_time": entry.get("end_time"),
-            "rate": getattr(entry.get("slot"), "rate", None) if entry.get("slot") else None,
-        }
-        for entry in slot_entries
-    ]
     sent_count = 0
-    skipped_by_cap = 0
     for user_id, availabilities in sorted(user_availability_map.items()):
-        if sent_count >= SHIFT_EMAIL_RECIPIENT_CAP:
-            skipped_by_cap += 1
-            continue
         user = availabilities[0].user
-        if not user or not user.email:
+        if not user or not user.email or not _user_can_travel_to_shift(prefs.get(user_id), shift):
             continue
-        pref_row = prefs.get(user_id)
-        if not _user_can_travel_to_shift(pref_row, shift):
-            continue
-
         matched_entries = [
             entry for entry in slot_entries
             if saved_availability_allows(availabilities, entry.get("date"),
@@ -542,7 +515,67 @@ def announce_availability_matches(shift):
         ]
         if not unbooked_shift_occurrences(user, shift, matched_entries):
             continue
+        if sent_count >= SHIFT_EMAIL_RECIPIENT_CAP:
+            logger.warning("Shift %s availability notification recipient cap reached.", shift.pk)
+            break
+        yield user
+        sent_count += 1
 
+
+PUBLIC_AVAILABILITY_MATCH = 'public_shift_availability_match'
+PUBLIC_AVAILABILITY_EVENT_PREFIX = 'public-shift-match:'
+
+
+def public_availability_shift(shift_id):
+    from organizations.proprietor_publication import public_advertising_q
+
+    return Shift.objects.select_related('pharmacy').filter(
+        public_advertising_q(), pk=shift_id, visibility='PLATFORM', public_hidden_at__isnull=True,
+        withdrawn_at__isnull=True, dedicated_user__isnull=True, is_roster_container=False,
+        pharmacy__abn_verified=True,
+    ).first()
+
+
+def availability_match_path(shift, user):
+    from shifts.events import local_path
+
+    return local_path(build_shift_email_context(shift, user=user)['shift_link'])
+
+
+def record_public_availability_matches(shift_id):
+    """Persist the new audience with the visibility change, before any transport."""
+    from notifications.alerts import emit_alert
+
+    shift = public_availability_shift(shift_id)
+    if shift is None:
+        return
+    slots = _availability_match_slots(shift)
+    for worker in _matching_availability_recipients(shift, slots):
+        emit_alert(
+            event_key=f'{PUBLIC_AVAILABILITY_EVENT_PREFIX}{shift_id}', kind=PUBLIC_AVAILABILITY_MATCH,
+            recipient_ids=[worker.pk], action_url=availability_match_path(shift, worker),
+        )
+
+
+def announce_availability_matches(shift):
+    # A delayed callback from an originally private post is not the public
+    # transition producer. That transition records its own durable receipt.
+    if shift.visibility != 'PLATFORM':
+        return
+    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    if shift is None or shift.dedicated_user_id or shift.visibility != 'PLATFORM':
+        return
+    slots = _availability_match_slots(shift)
+    slot_meta_entries = [
+        {
+            "date": entry.get("date"),
+            "start_time": entry.get("start_time"),
+            "end_time": entry.get("end_time"),
+            "rate": getattr(entry.get("slot"), "rate", None) if entry.get("slot") else None,
+        }
+        for entry in slots
+    ]
+    for user in _matching_availability_recipients(shift, slots):
         ctx = build_shift_email_context(shift, user=user, role=user.role.lower())
         pharmacy_display_name = _get_pharmacy_display_name(shift, user)
         slot_meta = _build_shift_email_slot_meta(shift, slot_meta_entries, user=user)
@@ -569,12 +602,4 @@ def announce_availability_matches(shift):
             context=ctx,
             text_template="emails/shift_availability_match.txt",
             notification=notification_payload,
-        )
-        sent_count += 1
-
-    if skipped_by_cap:
-        logger.warning(
-            "Shift %s availability notification recipient cap hit: skipped at least %s matching users.",
-            shift.id,
-            skipped_by_cap,
         )

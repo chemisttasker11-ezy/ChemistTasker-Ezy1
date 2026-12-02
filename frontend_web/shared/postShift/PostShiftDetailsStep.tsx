@@ -17,6 +17,7 @@ type Props = {
   scopedPharmacyId: number | null;
   roleNeeded: string;
   setRoleNeeded: Setter<string>;
+  roleLocked?: boolean;
   employmentType: string;
   setEmploymentType: Setter<string>;
   descriptionTemplateLoading: boolean;
@@ -61,7 +62,7 @@ export function StepSection({ title, hint, children }: { title: string; hint?: s
 
 /** Details: who you need first, then what the shift involves, then extras. */
 export default function PostShiftDetailsStep({
-  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, employmentType, setEmploymentType,
+  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, roleLocked, employmentType, setEmploymentType,
   descriptionTemplateLoading, descriptionTemplate, descriptionTemplateSaving, handleUseDescriptionTemplate,
   handleSaveDescriptionTemplate, description, setDescription, hasTravel, setHasTravel, hasAccommodation,
   setHasAccommodation, isUrgent, setIsUrgent, workloadTags, setWorkloadTags, supportOnShift, setSupportOnShift,
@@ -88,7 +89,14 @@ export default function PostShiftDetailsStep({
             </TextField>
           )}
 
-          <Box role="radiogroup" aria-label="Role needed"
+          {roleLocked ? (
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                Role: {ROLES.find(role => role.value === roleNeeded)?.label ?? roleNeeded}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">To advertise a different role, create a new post.</Typography>
+            </Box>
+          ) : <Box role="radiogroup" aria-label="Role needed"
             sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1 }}>
             {ROLES.map(role => {
               const on = roleNeeded === role.value;
@@ -106,7 +114,7 @@ export default function PostShiftDetailsStep({
                 </ButtonBase>
               );
             })}
-          </Box>
+          </Box>}
 
           <Box>
             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.75 }}>Type of work</Typography>

@@ -28,6 +28,8 @@ import {
   fetchMembershipsByPharmacy,
   addPharmacyToChain,
   removePharmacyFromChain,
+  chainPharmacyUpdateMessage,
+  settleChainPharmacyBatch,
 } from '@chemisttasker/shared-core';
 
 const sectionTitleSx = { fontFamily: 'var(--ct-font-display)', fontWeight: 500, lineHeight: 1.2, color: 'var(--ct-text-primary)' };
@@ -212,14 +214,14 @@ export default function ChainPage() {
 
     setBusy(true);
     try {
-      await Promise.all(toAdd.map(p => addPharmacyToChain(chain.id, p.id)));
-      await Promise.all(toRem.map(p => removePharmacyFromChain(chain.id, p.id)));
+      await settleChainPharmacyBatch(toAdd.map(p => addPharmacyToChain(chain.id, p.id)));
+      await settleChainPharmacyBatch(toRem.map(p => removePharmacyFromChain(chain.id, p.id)));
       setOpenPharmDlg(false);
       setSnack({ open: true, msg: 'Pharmacies updated' });
       setChain(c => (c ? { ...c } : c)); // trigger reload
-    } catch (err: any) {
-      console.error(err);
-      setSnack({ open: true, msg: err?.message || 'Failed to update pharmacies.' });
+    } catch (error) {
+      setSnack({ open: true, msg: chainPharmacyUpdateMessage(error) ?? 'Failed to update pharmacies. Review the current links and try again.' });
+      setChain(c => (c ? { ...c } : c)); // A different request in this batch may have committed.
     } finally {
       setBusy(false);
     }

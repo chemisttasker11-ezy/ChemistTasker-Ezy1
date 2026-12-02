@@ -35,6 +35,10 @@ def case_projection(case, actor):
     remedies = (['refund'] if case.platform_remedy == 'choice_required' else []) \
         + (['repost'] if audiences and case.platform_remedy in ('choice_required', 'pills_returned', 'no_show_pending') else []) \
         if remedy_eligible else []
+    bundle_refund = cancellation_services().pharmacy_bundle_refund_preview(case, actor=actor) \
+        if pharmacy_actor and case.initiator == 'pharmacy' and case.kind == 'cancel' else None
+    if bundle_refund is not None:
+        remedies.append('refund')
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     remaining = remaining_work_context(case, now=now)
@@ -71,6 +75,7 @@ def case_projection(case, actor):
             'can_withdraw_worker_request': pending_worker_request and actor.pk == case.worker_id,
             'approval_requires_attestation': pending_worker_request and service.worker_request_requires_attestation(case, now=now),
             'can_request_remedy': bool(remedies), 'available_remedies': remedies,
+            **({'platform_booking_fee_refund_amount_cents': bundle_refund} if bundle_refund is not None else {}),
             'can_invoice': beneficiary and service.approved_pharmacy_cancellation_pay(case)
                            and case.cancelled_at is not None and case.fee_amount > 0
                            and case.fee_state == 'assessed' and case.state != 'disputed' and case.invoice_id is None,

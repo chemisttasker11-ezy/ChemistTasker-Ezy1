@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from shifts.announcements import announce_availability_matches, announce_posted_shift
+from shifts.announcements import announce_availability_matches, announce_posted_shift, record_public_availability_matches
 from shifts.assignment import check_shift_offer_credentials, offer_dedicated_shift
 from shifts.booking import lock_booking_profiles, lock_booking_participants, require_current_booking_manager
 from shifts.emails import send_shift_updated_notifications
@@ -213,6 +213,16 @@ def post_shift(
     return shift
 
 
+def role_change_requires_new_post(shift):
+    """Once an ordinary vacancy has been advertised, its role is immutable."""
+    if shift.is_roster_container or shift.dedicated_user_id is not None:
+        return False
+    # Withdrawal or preparing another slot does not erase an advertisement's
+    # original identity. Private prepared cover has only unpublished slots.
+    return (shift.withdrawn_at is not None or shift.marketplace_posted_at is not None
+            or shift.slots.filter(unpublished_at__isnull=True).exists() or not shift.slots.exists())
+
+
 def revise_shift(
     instance,
     validated_data,
@@ -310,6 +320,9 @@ def revise_shift(
             require_current_booking_manager(instance, actor)
             if moving:
                 require_current_booking_manager(target_scope, actor)
+        if (validated_data.get('role_needed', instance.role_needed) != instance.role_needed
+                and role_change_requires_new_post(instance)):
+            raise serializers.ValidationError({'role_needed': 'Create a new post to advertise a different role.'})
         validate_region_selection(current_pharmacy, validated_data, instance=instance)
         if new_vis == 'REGION' or validated_data.get('escalate_to_region'):
             lock_region_authorities(current_pharmacy)
@@ -321,6 +334,7 @@ def revise_shift(
                 current_pharmacy,
                 validated_data.get('role_needed', instance.role_needed), new_vis,
             )
+        became_public = instance.visibility != 'PLATFORM' and new_vis == 'PLATFORM'
         if moving or new_vis != instance.visibility:
             pharmacy = current_pharmacy
             allowed_tiers = pharmacy_allowed_tiers(pharmacy)
@@ -353,6 +367,8 @@ def revise_shift(
                 request_data=rate_request_data,
             )
 
+        if became_public and _has_open_posted_work(instance, timezone.now()):
+            record_public_availability_matches(instance.pk)
         transaction.on_commit(lambda: send_shift_updated_notifications(instance), robust=True)
     return instance
 

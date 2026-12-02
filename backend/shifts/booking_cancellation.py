@@ -690,7 +690,9 @@ def choose_platform_remedy(actor, *, case_id, remedy, request_key, target_visibi
         if not _has_open_posted_work(case.shift, timezone.now()):
             raise ValidationError({'remedy': 'There is no future open occurrence to repost. Review a refund or contact support.'})
         if target_visibility and target_visibility != case.shift.visibility:
-            escalate_shift(case.shift, allowed_tiers=allowed_tiers(case.pharmacy), target_visibility=target_visibility)
+            # This flow has its own explicit choice and occurrence-bound audience.
+            escalate_shift(case.shift, allowed_tiers=allowed_tiers(case.pharmacy),
+                           target_visibility=target_visibility, notify_public_matches=False)
             case.shift.refresh_from_db()
         case.shift.is_urgent = True
         case.shift.save(update_fields=['is_urgent'])

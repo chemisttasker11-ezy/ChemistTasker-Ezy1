@@ -21,8 +21,14 @@ describe('versioned post lifecycle transport', () => {
   it('maps the readonly nested shift state through the canonical mapper', () => {
     const value = mapShift({ id: 17, role_needed: 'PHARMACIST', visibility: 'PLATFORM',
       posting_state: { shift_id: 17, revision: 2, state: 'WITHDRAWN', withdrawn_at: '2026-11-30T12:00:00Z' },
+      role_change_requires_new_post: true,
     } as ShiftApi);
     expect(value.postingState).toEqual({ shiftId: 17, revision: 2, state: 'WITHDRAWN', withdrawnAt: '2026-11-30T12:00:00Z' });
+    expect(value.roleChangeRequiresNewPost).toBe(true);
+    const withoutAuthority = mapShift({ id: 17, role_needed: 'PHARMACIST', visibility: 'PLATFORM',
+      posting_state: { shift_id: 17, revision: 2, state: 'OPEN', withdrawn_at: null },
+    } as ShiftApi);
+    expect(withoutAuthority.roleChangeRequiresNewPost).toBeUndefined();
   });
   it('permits an omitted note but bounds supplied notes without control characters', () => {
     expect(postLifecycleReasonValid('')).toBe(true); expect(postLifecycleReasonValid('A note\nwith lines.')).toBe(true);

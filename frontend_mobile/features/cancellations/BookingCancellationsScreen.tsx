@@ -99,11 +99,17 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
       if (current()) setReviewing(false);
     }
   };
+  const isPharmacyCancellation = item.initiator === 'pharmacy' && item.kind === 'cancel';
+  const cents = item.platform_booking_fee_refund_amount_cents;
+  const refundAmount = isPharmacyCancellation && item.can_request_remedy && item.available_remedies.includes('refund')
+    && typeof cents === 'number' && Number.isSafeInteger(cents) && cents > 0 ? money((cents / 100).toFixed(2)) : null;
+  const remedies = item.available_remedies.filter(remedy => remedy !== 'refund' || !isPharmacyCancellation || refundAmount !== null);
   const needsEvidence = action === 'dispute' || action === 'appeal';
   const needsMessage = needsEvidence || action === 'response' || action === 'approve_worker' || action === 'decline_worker' || action === 'withdraw_worker';
   const needsAttestation = action === 'prepare_remaining' || action === 'release_no_show' || (action === 'approve_worker' && item.approval_requires_attestation);
   const ready = !!action && !busy && (pending ? pending.action === action : (!needsMessage || !!message.trim())
     && (!needsAttestation || attested) && (action !== 'repost' || item.repost_audiences.includes(audience))
+    && (action !== 'refund' || !isPharmacyCancellation || refundAmount !== null)
     && (action !== 'prepare_remaining' || (item.can_prepare_remaining && !remaining.error)));
   const choose = (next: CancellationActionInput['action']) => {
     if (!editable()) return;
@@ -130,7 +136,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
   return <Card mode="outlined"><Card.Content style={styles.group}>
     <Text variant="titleLarge">{named.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Text>
     {named.worker_name ? <Text>{named.worker_name}</Text> : null}
-    <Text testID={`cancellation-status-${item.id}`}>Status: {humanize(item.state)} · Fee: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
+    <Text testID={`cancellation-status-${item.id}`}>Status: {humanize(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
     {item.state === 'awaiting_approval' ? <Text accessibilityRole="alert">The cancellation request is awaiting the pharmacy manager’s decision. The booking remains confirmed until approval; waiting does not release the work.{item.snapshot.approval_mode === 'urgent' ? ' This is urgent. Contact the pharmacy promptly.' : ''}</Text> : null}
     {item.snapshot.requested_at ? <Text>Cancellation requested: {instant(item.snapshot.requested_at)}</Text> : null}
     {item.snapshot.manager_approved_at ? <Text>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Text> : null}
@@ -155,7 +161,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {item.can_release_no_show ? <Button disabled={blocked} onPress={() => choose('release_no_show')}>{actionLabels.release_no_show}</Button> : null}
     {item.can_invoice ? <Button disabled={blocked} onPress={() => choose('invoice')}>{actionLabels.invoice}</Button> : null}
     {invoiceRoute ? <Button disabled={blocked} onPress={() => { if (current()) router.push(invoiceRoute as any); }}>Review cancellation invoice</Button> : null}
-    {item.can_request_remedy ? item.available_remedies.map(remedy => <Button key={remedy} disabled={blocked} onPress={() => choose(remedy)}>{actionLabels[remedy]}</Button>) : null}
+    {item.can_request_remedy ? remedies.map(remedy => <Button key={remedy} disabled={blocked} onPress={() => choose(remedy)}>{actionLabels[remedy]}</Button>) : null}
     {item.can_waive_replacement ? <Button disabled={blocked} onPress={() => choose('waive_replacement')}>{actionLabels.waive_replacement}</Button> : null}
     {item.can_decline_replacement ? <Button disabled={blocked} onPress={() => choose('decline_replacement')}>{actionLabels.decline_replacement}</Button> : null}
     {item.replacement_review_url && replacementTarget
@@ -198,7 +204,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
       {action === 'withdraw_worker' ? <Text>Withdrawing your undecided request keeps the booking confirmed.</Text> : null}
       {action === 'agree' ? <Text>Both parties must explicitly agree. Confirming records your agreement to cancel these occurrences without a cancellation fee.</Text> : null}
       {action === 'invoice' ? <Text>This creates a draft in your invoice workspace. Review its details and delivery there.</Text> : null}
-      {action === 'refund' ? <Text>Request the approved platform remedy for this booking. The case will show whether the provider has confirmed it or support must review it.</Text> : null}
+      {action === 'refund' ? <Text>{refundAmount !== null ? <>{refundAmount} AUD is a partial refund of the platform booking fee to the original payment method. It does not change any worker cancellation pay or invoice.</> : 'Request the approved platform remedy for this booking.'} The case will show whether the provider has confirmed it or support must review it.</Text> : null}
       {action === 'waive_replacement' ? <Text>Only a colleague already confirmed for every cancelled occurrence can qualify. An existing invoice still requires financial reconciliation.</Text> : null}
       {action === 'release_no_show' ? <><Text>Release for cover is separate from deciding the incident. The 48-hour response window remains open; reliability requires adjudication and workers do not pay a monetary cancellation penalty. Already-started work may need a revised future offer before replacement booking.</Text>
         <Checkbox.Item label="I confirm the booked worker has not arrived and this work needs cover" status={attested ? 'checked' : 'unchecked'} disabled={blocked} onPress={() => { if (editable()) setAttested(value => !value); }}/></> : null}
@@ -267,7 +273,7 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
       {state.preview ? <View style={styles.form}>
         <Text variant="titleMedium">Review before confirming</Text>
         {state.preview.occurrences.map(row => <Text key={row.assignment_id}>{occurrence(row)} · {row.fee_percent}% · {money(row.fee_amount)}</Text>)}
-        <Text>Total cancellation fee: {money(state.preview.fee_amount)}.{Number(state.preview.fee_amount) > 0 ? ` Recipient: ${state.preview.fee_recipient === 'worker' ? 'booked worker' : 'pharmacy'}.` : ''}</Text>
+        <Text>Total cancellation pay: {money(state.preview.fee_amount)}.{Number(state.preview.fee_amount) > 0 ? ` Recipient: ${state.preview.fee_recipient === 'worker' ? 'booked worker' : 'pharmacy'}.` : ''} Platform booking-fee refunds are separate.</Text>
         {state.party === 'worker' || state.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty. The applicable incident, response and appeal rules remain separate.</Text> : null}
         {Number(state.preview.super_amount) > 0 ? <Text>Recorded superannuation component: {money(state.preview.super_amount)}</Text> : null}
         {state.kind === 'mutual' ? <Text>This sends a proposal. The booking stays confirmed until the other party explicitly agrees.</Text> : null}

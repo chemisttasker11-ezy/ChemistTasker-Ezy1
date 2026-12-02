@@ -13,7 +13,10 @@ from organizations.access import user_can_manage_pharmacy
 from organizations.timezone import get_pharmacy_timezone
 from organizations.serializers import PharmacySerializer, user_can_view_full_pharmacy
 from shifts.pharmacy_visibility import project_shift_pharmacy, should_mask_shift_pharmacy
-from shifts.posting import ensure_escalation_stamps, normalize_money_value, normalize_slots_payload, post_shift, revise_shift
+from shifts.posting import (
+    ensure_escalation_stamps, normalize_money_value, normalize_slots_payload, post_shift,
+    revise_shift, role_change_requires_new_post,
+)
 from shifts.travel import haversine_km
 from shifts.rate_visibility import project_published_rates, published_rates_visible
 from .slots import ShiftSlotSerializer
@@ -229,6 +232,8 @@ class ShiftSerializer(serializers.ModelSerializer):
         data['pharmacy_detail'] = project_shift_pharmacy(instance, user, data.get('pharmacy_detail'))
         if not user_can_manage_pharmacy(user, instance.pharmacy):
             data.pop('escalation_region', None)
+        elif getattr(self.context.get('view'), 'action', None) == 'retrieve':
+            data['role_change_requires_new_post'] = role_change_requires_new_post(instance)
         if not user_can_view_full_pharmacy(user, instance.pharmacy):
             for field in PharmacySerializer.file_fields:
                 data.get('pharmacy_detail', {}).pop(field, None)

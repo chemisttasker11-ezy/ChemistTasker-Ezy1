@@ -17,3 +17,9 @@ Sites: P01 and P02 QLD share a direct owner, but not organisation membership. P0
 | 7 | End-to-end ledger reconciliation, test recovery and scoped cleanup | Record actual results with run ID, commit, role, UI, test IDs, expected/actual and pass/fail/blocked/not-tested. Verify pre-cleanup evidence and owned-fixture cleanup only. |
 
 Track browser widths and keyboard/accessibility checks independently for Vite/Next, native Android/iOS and Windows. Before installed/device/provider sign-off, record hardware or sandbox identity and failure evidence. Fixture runner, approved staging environment and actual seven-day run remain outstanding.
+
+### Local plan preflight (not staging readiness)
+
+Run `python scripts/phase3_synthetic_trial_preflight.py` to validate the five-site topology and 35 identities in the checked-in manifest. A35 is a true registration journey and is excluded from initial provisioning. A07–A09 are delegated pharmacy roles, not literal `User` roles; A33/A34 require existing test-only Django staff/admin grants scoped as specified. The optional `--print-runtime-template` and `--runtime-contract` switches validate only a declaration of synthetic memory-backed tests with fake or disabled outbound integrations. The script never seeds, connects or verifies runtime settings. Six offline tests cover manifest and contract rejection paths.
+
+For P03 standalone leave test the independent cases separately: a configured standalone category with unknown certified opening or missing applicable policy must refuse paid approval; an explicitly unconfigured category must not gain an invented balance gate. The isolated PostgreSQL workforce cohort and targeted browser/component acceptance do not substitute for a staged deployment attestation, actual five-site provisioning or the seven-day programme.
