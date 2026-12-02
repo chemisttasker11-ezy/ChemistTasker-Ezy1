@@ -761,7 +761,6 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
             expandedCards={expandedCards}
             selectedSlotIds={selectedSlotIds}
             toggleSlotSelection={toggleSlotSelection}
-            clearSelection={clearSelection}
             appliedShiftIds={appliedShiftIds}
             appliedSlotIds={appliedSlotIds}
             rejectedShiftIds={rejectedShiftIds}

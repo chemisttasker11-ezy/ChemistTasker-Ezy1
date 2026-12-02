@@ -94,7 +94,6 @@ type ShiftListProps = {
   expandedCards: Record<number, boolean>;
   selectedSlotIds: Record<number, Set<number>>;
   toggleSlotSelection: (shiftId: number, slotId: number) => void;
-  clearSelection: (shiftId: number) => void;
   appliedShiftIds: Set<number>;
   appliedSlotIds: Set<number>;
   rejectedShiftIds: Set<number>;
@@ -136,7 +135,6 @@ const ShiftList: React.FC<ShiftListProps> = ({
   expandedCards,
   selectedSlotIds,
   toggleSlotSelection,
-  clearSelection,
   appliedShiftIds,
   appliedSlotIds,
   rejectedShiftIds,
@@ -644,7 +642,6 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                             onClick={async () => {
                               const selectedIds = Array.from(selection);
                               await handleApplySlots(shift, selectedIds);
-                              clearSelection(shift.id);
                             }}
                           >
                             {isOffersMode ? `Confirm ${selection.size} Selected` : 'Apply for selected slots'}
