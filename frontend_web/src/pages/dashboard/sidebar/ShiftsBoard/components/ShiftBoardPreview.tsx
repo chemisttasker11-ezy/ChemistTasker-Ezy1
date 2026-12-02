@@ -40,7 +40,6 @@ export default function ShiftBoardPreview({ shift }: { shift: Shift }) {
         expandedCards={expanded}
         selectedSlotIds={{}}
         toggleSlotSelection={noop}
-        clearSelection={noop}
         appliedShiftIds={none}
         appliedSlotIds={none}
         rejectedShiftIds={none}
