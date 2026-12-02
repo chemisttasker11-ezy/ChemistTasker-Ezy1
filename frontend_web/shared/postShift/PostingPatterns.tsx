@@ -123,7 +123,7 @@ export default function PostingPatterns(props: Props) {
               <Stack component="li" key={row.id} spacing={0.75} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1 }}>
                 <Typography sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</Typography>
                 <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                  <Button href={blocked ? undefined : hrefFor(row.id)} target="_blank" rel="noopener noreferrer"
+                  <Button component="a" href={blocked ? undefined : hrefFor(row.id)} target="_blank" rel="noopener noreferrer"
                     aria-label={`Use ${row.name} in a new draft (opens in a new tab)`}
                     aria-disabled={blocked || undefined} onClick={event => { if (!allowed() || inFlight.current) event.preventDefault(); }}>
                     Use in a new draft (new tab)

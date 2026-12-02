@@ -275,11 +275,30 @@ test('closed Vite requirement controls do not register an unsaved form blocker',
 });
 
 for (const platform of ['web', 'mobile']) {
+  test(`${platform}: pre-acceptance pay summaries distinguish estimated base from unconfirmed GST and super`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview.incomeEstimate = {
+      currency: 'AUD', scheduledBaseCents: 68508, gstStatus: 'UNCONFIRMED', superStatus: 'UNCONFIRMED', status: 'ESTIMATED',
+    };
+    h.state.offers[0].engagementTermsPreview = { incomeEstimate: {
+      currency: 'AUD', scheduledBaseCents: null, gstStatus: 'NOT_APPLICABLE', superStatus: 'UNCONFIRMED', status: 'UNAVAILABLE',
+    } };
+    await h.mount();
+    const shown = h.display().replace(/\s+/g, ' ');
+    assert.match(shown, /Offer #17 · Pay summary.*Estimated scheduled base pay is unavailable.*GST: Not applicable/);
+    assert.match(shown, /Offer #82 · Pay summary.*Estimated scheduled base pay \(AUD\): \$685\.08.*GST: Not confirmed.*Super: Amount not confirmed/);
+    assert.doesNotMatch(shown, /\$0\.00|12%/);
+    assert.equal(h.button('Accept & confirm').disabled, true);
+    h.unmount();
+  });
   test(`${platform}: permanent vacancy terms show employment and advertised pay before explicit consent`, async () => {
     const h = app(platform, { terms: true });
     h.state.offers[1].engagementTermsPreview = {
       acceptanceRequired: true, engagementKind: 'SHIFT_EMPLOYMENT', employmentType: 'PART_TIME',
-      payBasis: 'ANNUAL', recruitmentTerms: { version: 1, currency: 'AUD', laterHireFeeCents: 0 },
+      payBasis: 'ANNUAL', recruitmentTerms: { version: 1, currency: 'AUD', laterHireFeeCents: 0, superPercent: '11.50' },
+      incomeEstimate: {
+        currency: 'AUD', scheduledBaseCents: null, gstStatus: 'NOT_APPLICABLE', superStatus: 'ADVERTISED_RATE', status: 'NOT_SCHEDULED',
+      },
       relationshipNotice: 'Part-time employment vacancy. Advertised annual salary: AUD90000.00–AUD110000.00/year. No additional successful-hire platform fee applies to this purchased vacancy. Employment and payroll setup are separate.',
       occurrences: [],
     };
@@ -288,6 +307,8 @@ for (const platform of ['web', 'mobile']) {
     assert.match(h.display(), /Part-time employment vacancy/);
     assert.match(h.display(), /AUD90000.00–AUD110000.00\/year/);
     assert.match(h.display(), /No additional successful-hire platform fee/);
+    assert.match(h.display(), /No shift total: this vacancy has no scheduled shift/);
+    assert.match(h.display().replace(/\s+/g, ' '), /Super: 11\.50% advertised/);
     assert.match(h.display(), /reviewed and accept.*vacancy.*advertised pay/);
     assert.doesNotMatch(h.display(), /casual employee|independent-services arrangement/);
     assert.equal(h.button('Accept & confirm').disabled, true);

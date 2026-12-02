@@ -5,6 +5,8 @@ import { Typography, Box, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import ShiftsBoard from './ShiftsBoard';
+import DatedWorkerOffers from './ShiftsBoard/components/DatedWorkerOffers';
+import { isSameWorkerOfferOccurrence, splitWorkerPendingOffers, type WorkerOfferOccurrence } from './ShiftsBoard/utils/recurringWorkerOffers';
 import {
   Shift,
   ShiftCounterOfferPayload,
@@ -112,13 +114,19 @@ export default function CommunityShiftsPage({
   const [awaitingBookings, setAwaitingBookings] = useState<ShiftOffer[]>([]);
   const [offersLoading, setOffersLoading] = useState(false);
   const [termsOffers, setTermsOffers] = useState<ShiftOffer[]>([]);
+  const [termsOccurrence, setTermsOccurrence] = useState<WorkerOfferOccurrence | null>(null);
+  const clearTerms = () => {
+    setTermsOffers([]);
+    setTermsOccurrence(null);
+  };
   const [termsConfirming, setTermsConfirming] = useState(false);
   const pendingOfferReview = useRef<AbortController | null>(null);
   useEffect(() => {
     setTermsOffers([]);
+    setTermsOccurrence(null);
     setTermsConfirming(false);
     return () => pendingOfferReview.current?.abort();
-  }, [user?.id]);
+  }, [user?.id, boardTab]);
   const showError = (message: string) =>
     setError(message && message.trim().length > 0 ? message : 'Something went wrong. Please try again.');
   const errorMessage = (err: unknown, fallback: string) =>
@@ -127,7 +135,7 @@ export default function CommunityShiftsPage({
   const offersByShift = useMemo(() => {
     const map = new Map<number, ShiftOffer[]>();
     offers.forEach((offer) => {
-      if (String(offer.status ?? '').toUpperCase() !== 'PENDING') return;
+      if (String(offer.status ?? '').toUpperCase() !== 'PENDING' || offer.user !== Number(user?.id)) return;
       const shift = offer.shiftDetail;
       if (!shift) return;
       const list = map.get(shift.id) ?? [];
@@ -135,11 +143,12 @@ export default function CommunityShiftsPage({
       map.set(shift.id, list);
     });
     return map;
-  }, [offers]);
+  }, [offers, user?.id]);
+  const { dated, legacy } = useMemo(() => splitWorkerPendingOffers(offersByShift), [offersByShift]);
 
   const offerShifts = useMemo(
     () =>
-      Array.from(offersByShift.entries())
+      Array.from(legacy.entries())
         .map(([, shiftOffers]) => {
           const shift = shiftOffers[0]?.shiftDetail as Shift | undefined;
           if (!shift) return null;
@@ -171,7 +180,7 @@ export default function CommunityShiftsPage({
           } as Shift);
         })
         .filter(Boolean) as Shift[],
-    [offersByShift]
+    [legacy]
   );
 
   useEffect(() => {
@@ -458,9 +467,10 @@ export default function CommunityShiftsPage({
     }
   }, [boardTab, loadOffers]);
 
-  const acceptOffers = async (list: ShiftOffer[], payload?: ShiftOfferAcceptancePayload) => {
+  const acceptOffers = async (list: ShiftOffer[], payload?: ShiftOfferAcceptancePayload, expected?: WorkerOfferOccurrence) => {
     if (list.length === 0) return;
-    if (!payload) {
+    if (!payload || expected) {
+      const reviewedVersion = expected && payload ? list[0]?.engagementTermsPreview?.termsVersion : undefined;
       if (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted) return;
       const request = new AbortController();
       pendingOfferReview.current = request;
@@ -477,6 +487,19 @@ export default function CommunityShiftsPage({
           if (!request.signal.aborted) setTermsConfirming(false);
         }
       }
+      if (expected && (list.length !== 1 || list[0].user !== Number(user?.id) ||
+          !isSameWorkerOfferOccurrence(expected, list[0]))) {
+        clearTerms();
+        showError('The offered date, time or rate changed. Refresh Offers and check the new details before confirming.');
+        await loadOffers();
+        return;
+      }
+      if (expected && payload && (!reviewedVersion || list[0].engagementTermsPreview?.termsVersion !== reviewedVersion)) {
+        clearTerms();
+        showError('The shift terms changed. Reopen this offer and review the updated details.');
+        await loadOffers();
+        return;
+      }
       const blocked = list.some((offer) => Boolean(offer.engagementTermsPreview?.blocked));
       if (blocked) {
         showError('This offer cannot be confirmed until the required onboarding/payment details are completed.');
@@ -485,21 +508,22 @@ export default function CommunityShiftsPage({
       const requiresReview = list.some((offer) =>
         offer.engagementTermsPreview?.acceptanceRequired || offer.engagementTermsPreview?.scheduleOverlapWarning === true
       );
-      if (requiresReview) {
+      if (!payload && requiresReview) {
         setTermsOffers(list);
+        setTermsOccurrence(expected ?? null);
         return;
       }
     }
     setTermsConfirming(true);
     try {
       await Promise.all(list.map((offer) => acceptShiftOfferService(offer.id, { ...payload, termsVersion: offer.engagementTermsPreview?.termsVersion })));
-      setTermsOffers([]);
+      clearTerms();
       await loadOffers();
     } catch (err) {
       const errorCode = (err as any)?.payload?.code ?? (err as any)?.response?.data?.code ?? (err as any)?.code;
       if (errorCode === 'TERMS_CHANGED') {
         // Never leave a stale consent sheet open. Re-open from freshly fetched previews.
-        setTermsOffers([]);
+        clearTerms();
         await loadOffers();
         showError('Shift engagement terms changed. Please reopen the offer and review the updated terms.');
         return;
@@ -511,15 +535,59 @@ export default function CommunityShiftsPage({
     }
   };
 
+  const handleConfirmDated = async (expected: WorkerOfferOccurrence) => {
+    if (boardTab !== 'accepted' || termsConfirming) return;
+    const selected = dated.find(row => isSameWorkerOfferOccurrence(expected, row.offer));
+    if (!selected) {
+      showError('This offer is no longer available. Refresh Offers.');
+      return;
+    }
+    try {
+      await acceptOffers([selected.offer], undefined, expected);
+    } catch {
+      // acceptOffers has already displayed the failure.
+    }
+  };
+
+  const handleDeclineDated = async (expected: WorkerOfferOccurrence) => {
+    if (boardTab !== 'accepted' || termsConfirming ||
+        (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted)) return;
+    if (!dated.some(row => isSameWorkerOfferOccurrence(expected, row.offer))) {
+      showError('This offer is no longer available. Refresh Offers.');
+      return;
+    }
+    const request = new AbortController();
+    pendingOfferReview.current = request;
+    setTermsConfirming(true);
+    try {
+      const list = await fetchShiftOffersService({ status: 'PENDING', offerIds: [expected.offerId], signal: request.signal });
+      if (request.signal.aborted) return;
+      if (list.length !== 1 || list[0].user !== Number(user?.id) || !isSameWorkerOfferOccurrence(expected, list[0])) {
+        showError('The offered date, time or rate changed. Refresh Offers and check the new details before declining.');
+        await loadOffers();
+        return;
+      }
+      await declineShiftOfferService(expected.offerId);
+      if (!request.signal.aborted) await loadOffers();
+    } catch (err) {
+      if (!request.signal.aborted) showError(errorMessage(err, 'Could not decline this offer.'));
+    } finally {
+      if (pendingOfferReview.current === request) {
+        pendingOfferReview.current = null;
+        if (!request.signal.aborted) setTermsConfirming(false);
+      }
+    }
+  };
+
   const handleConfirmOfferShift = async (targetShift: Shift) => {
-    const list = (offersByShift.get(targetShift.id) ?? []).filter(
+    const list = (legacy.get(targetShift.id) ?? []).filter(
       (offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'
     );
     await acceptOffers(list);
   };
 
   const handleDeclineOfferShift = async (targetShift: Shift) => {
-    const list = (offersByShift.get(targetShift.id) ?? []).filter(
+    const list = (legacy.get(targetShift.id) ?? []).filter(
       (offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'
     );
     if (list.length === 0) return;
@@ -588,9 +656,11 @@ export default function CommunityShiftsPage({
             >
               <WorkerOfferRequirementsInbox />
               {!offersLoading && <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />}
+              {!offersLoading && <DatedWorkerOffers rows={dated} busy={termsConfirming}
+                onConfirm={selection => void handleConfirmDated(selection)} onDecline={selection => void handleDeclineDated(selection)} />}
               {offersLoading ? (
                 <Typography color="text.secondary">Loading offers...</Typography>
-              ) : offerShifts.length === 0 ? (
+              ) : offerShifts.length === 0 ? dated.length === 0 && (
                 <>
                   <Typography variant="h6" gutterBottom>
                     Offers
@@ -617,7 +687,7 @@ export default function CommunityShiftsPage({
                     disableSlotActions
                     disableActionGuards
                     actionDisabledGuard={(shift) =>
-                      termsConfirming || !(offersByShift.get(shift.id) ?? []).some(
+                      termsConfirming || !(legacy.get(shift.id) ?? []).some(
                         (offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'
                       )
                     }
@@ -673,8 +743,8 @@ export default function CommunityShiftsPage({
         open={termsOffers.length > 0}
         offers={termsOffers}
         loading={termsConfirming}
-        onClose={() => setTermsOffers([])}
-        onConfirm={(payload) => acceptOffers(termsOffers, payload)}
+        onClose={clearTerms}
+        onConfirm={(payload) => acceptOffers(termsOffers, payload, termsOccurrence ?? undefined)}
       />
     </Box>
   );

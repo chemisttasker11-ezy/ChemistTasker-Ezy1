@@ -451,6 +451,38 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         self.assertEqual(2, invoice.count(ios_dismiss))
         self.assertNotIn("hideKeyboard", invoice.replace(android_dismiss, ""))
 
+    def test_invoice_creation_proves_the_editor_opened_before_source_readiness(self):
+        workspace = (ROOT / "frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx").read_text(encoding="utf-8")
+        invoice = (ROOT / "frontend_mobile/.maestro/invoice-acceptance.yaml").read_text(encoding="utf-8")
+        # The hosted iOS hierarchy stayed on the list after a reported toolbar
+        # tap. Bind that control among two same-label actions and distinguish
+        # successful editor entry from data readiness in future diagnostics.
+        self.assertEqual(workspace.count('testID="invoice-create-toolbar"'), 1)
+        self.assertIn(
+            '<IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" '
+            'disabled={loading || busy} onPress={() => setEditor({ key: key() })}',
+            workspace,
+        )
+        self.assertIn('<Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button>', workspace)
+        self.assertIn(
+            '- extendedWaitUntil:\n'
+            '    visible:\n'
+            '      id: "^invoice-create-toolbar$"\n'
+            '      enabled: true\n'
+            '    timeout: 30000\n'
+            '- assertVisible: "Invoices & finances"\n'
+            '- tapOn:\n'
+            '    id: "^invoice-create-toolbar$"\n'
+            '    enabled: true\n'
+            '- assertVisible: "^New invoice$"\n'
+            '- extendedWaitUntil:\n'
+            '    visible: "Choose accepted shift"\n'
+            '    timeout: 30000\n'
+            '- tapOn: "Choose accepted shift"\n',
+            invoice,
+        )
+        self.assertNotIn('- tapOn: "Create invoice"', invoice)
+
     def test_invoice_edits_center_the_quantity_and_assert_its_value(self):
         invoice = (ROOT / "frontend_mobile/.maestro/invoice-acceptance.yaml").read_text(encoding="utf-8")
         for value in ("7.5", "8"):

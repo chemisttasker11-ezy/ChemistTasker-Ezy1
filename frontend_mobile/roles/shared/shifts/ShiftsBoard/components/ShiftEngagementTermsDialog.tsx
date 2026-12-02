@@ -25,6 +25,7 @@ type Props = {
 
 const termsFor = (offer: ShiftOffer): ShiftEngagementTerms | null =>
   (offer.engagementTermsPreview as ShiftEngagementTerms | null | undefined) ?? null;
+const aud = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
 
 export default function ShiftEngagementTermsDialog({
   visible,
@@ -184,6 +185,25 @@ export default function ShiftEngagementTermsDialog({
                   </Text>)}
                   <Text style={styles.notice}>Accepting acknowledges these conditions. Missing evidence can be completed in your profile before the pharmacy’s final confirmation. You can review updated requirements or decline the offer from Offers.</Text>
                 </View> : null; })}
+                {isFresh && offers.map((offer) => {
+                  const item = termsFor(offer);
+                  const review = item?.incomeEstimate;
+                  if (!review) return null;
+                  return <View key={`pay-review-${offer.id}`} style={styles.callout}>
+                    <Text style={styles.heading} accessibilityRole="header">{offers.length > 1 ? `Offer #${offer.id} · Pay summary` : 'Pay summary'}</Text>
+                    <Text style={styles.row}>
+                      {review.status === 'NOT_SCHEDULED' ? 'No shift total: this vacancy has no scheduled shift.' :
+                        review.status === 'ESTIMATED' && review.scheduledBaseCents != null
+                          ? `Estimated scheduled base pay (AUD): ${aud.format(review.scheduledBaseCents / 100)}`
+                          : 'Estimated scheduled base pay is unavailable.'}
+                    </Text>
+                    <Text style={styles.notice}>GST: {review.gstStatus === 'NOT_APPLICABLE' ? 'Not applicable' : 'Not confirmed'}</Text>
+                    <Text style={styles.notice}>Super: {review.superStatus === 'ADVERTISED_RATE' && item?.recruitmentTerms?.superPercent != null ? `${item.recruitmentTerms.superPercent}% advertised` : 'Amount not confirmed'}</Text>
+                    {review.status === 'ESTIMATED' && <Text style={styles.notice}>
+                      Uses the quoted rates and scheduled time less unpaid breaks. It does not calculate GST, super or final pay.
+                    </Text>}
+                  </View>;
+                })}
                 {primary.invoiceNotice ? <Text style={styles.notice}>{primary.invoiceNotice}</Text> : null}
                 {primary.superNotice ? <Text style={styles.warning}>{primary.superNotice}</Text> : null}
                 {primary.legalReviewNotice ? <Text style={styles.caption}>{primary.legalReviewNotice}</Text> : null}

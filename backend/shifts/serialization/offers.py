@@ -311,9 +311,19 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
         except Exception:
             logger.exception("Engagement terms preview failed: offer_id=%s", obj.pk)
             return {'blocked': True, 'error': 'Engagement terms are unavailable.'}
-        if (getattr(self.context.get('view'), 'action', None) == 'retrieve'
-                and request.user.pk == obj.user_id and obj.status == ShiftOffer.Status.PENDING
-                and not obj.shift.is_roster_container and terms.get('occurrences')):
+        if (getattr(self.context.get('view'), 'action', None) != 'retrieve'
+                or request.user.pk != obj.user_id or obj.status != ShiftOffer.Status.PENDING
+                or obj.shift.is_roster_container):
+            return preview
+        from organizations.timezone import get_booking_timezone
+        from shifts.pay_review import estimate_offer_pay
+
+        estimate = estimate_offer_pay(
+            terms, get_booking_timezone(obj.shift.pharmacy, terms), employment_type=obj.shift.employment_type,
+        )
+        if estimate is not None:
+            preview['income_estimate'] = estimate
+        if terms.get('occurrences'):
             from shifts.booking import has_worker_schedule_overlap
 
             try:

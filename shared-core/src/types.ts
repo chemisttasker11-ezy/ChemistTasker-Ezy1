@@ -1035,6 +1035,14 @@ export interface ShiftEngagementTermsApi {
     requirements?: Array<import('./domains/shifts/offerRequirements').OfferRequirementChoice & { label: string }>;
     /** Worker-only advisory in a pending offer preview; it is not part of the agreement. */
     schedule_overlap_warning?: boolean;
+    /** Private pre-acceptance estimate, not part of the agreed or frozen terms. */
+    income_estimate?: {
+        currency: 'AUD';
+        scheduled_base_cents: number | null;
+        gst_status: 'UNCONFIRMED' | 'NOT_APPLICABLE';
+        super_status: 'UNCONFIRMED' | 'ADVERTISED_RATE';
+        status: 'ESTIMATED' | 'UNAVAILABLE' | 'NOT_SCHEDULED';
+    };
     /** Hash of the exact server-built terms; must be echoed when accepting. */
     terms_version?: string;
     blocked?: boolean;
