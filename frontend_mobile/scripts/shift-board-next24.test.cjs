@@ -91,6 +91,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
       './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17' }) },
       './ShiftsBoard': 'ShiftsBoard', './dashboard/sidebar/ShiftsBoard': 'ShiftsBoard',
+      './publicApplicationEligibility': load('roles/shared/shifts/publicApplicationEligibility.ts', {}),
       './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
       './ShiftsBoard/components/BoardTabs': { BoardTabs: 'BoardTabs' },
       './ShiftsBoard/components/ShiftEngagementTermsDialog': 'TermsDialog',
@@ -248,4 +249,110 @@ test('Expo board distinguishes open, filtered and stale-page empty states with w
   button(nodes, 'Back to first page').props.onPress();
   assert.deepEqual(pageChanges, [2, 1]);
   scheduler.unmount();
+});
+
+function mountExplorerDiscovery(user, request) {
+  const scheduler = createHookScheduler(), requests = [], navigation = [], timers = new Map();
+  let generation = 1, timer = 0, handoff = async ({ shiftId }) => '/explorer/shifts/' + shiftId;
+  const auth = { user, hasCapability: () => false };
+  const router = { push: value => navigation.push(value), back() {} };
+  const route = load('roles/shared/shifts/publicShiftRoute.ts', {
+    '@chemisttasker/shared-core': {}, './shiftSurface': {}, '@/utils/mobilePersona': {},
+  });
+  const { AnonymousShiftBoardScreen: Screen } = load('roles/shared/shifts/AnonymousShiftBoardScreen.tsx', {
+    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react-native': widgets,
+    'react-native': { FlatList: 'FlatList', Text: 'Text', View: 'View', TextInput: 'TextInput',
+      StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 390 }) },
+    '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
+    'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({}) },
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 1 }) },
+    '@chemisttasker/shared-core': { getPublicJobBoard: async (params, options) => { requests.push({ params, options }); return request(params, options); } },
+    '@/context/AuthContext': { useAuth: () => auth }, '@/utils/authSession': { getSessionGeneration: () => generation },
+    '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false }) },
+    '@/components/ui': widgets,
+    '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'ios' } } }),
+    './ShiftSummary': { ShiftSummary: 'ShiftSummary' },
+    '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
+    './publicShiftRoute': { ...route, resolvePublicShiftHandoffRoute: options => handoff(options) },
+  }, { setTimeout: fn => { timers.set(++timer, fn); return timer; }, clearTimeout: key => timers.delete(key) });
+  const settle = () => scheduler.settle(Screen);
+  const loadCurrent = async () => {
+    await settle();
+    for (const [key, fn] of [...timers]) { timers.delete(key); fn(); }
+    return settle();
+  };
+  const list = nodes => nodes.find(n => n.type === 'FlatList').props;
+  const card = (nodes, id) => list(nodes).renderItem({ item: list(nodes).data.find(row => row.id === id) }).props.children.props;
+  return { auth, requests, navigation, settle, loadCurrent, list, card,
+    newSession(user) { generation++; auth.user = user; },
+    setHandoff(fn) { handoff = fn; }, unmount: scheduler.unmount };
+}
+
+test('Expo Explorer can see other public roles, with read-only detail on explicit denial and normal eligible handoff', async () => {
+  const ui = mountExplorerDiscovery({ id: 42, role: 'EXPLORER' }, async () => ({
+    count: 2, next: null, results: [
+      { id: 801, role_needed: 'PHARMACIST', can_apply: false, slots: [] },
+      { id: 802, role_needed: 'EXPLORER', can_apply: true, slots: [] },
+    ],
+  }));
+  let nodes = await ui.loadCurrent();
+  assert.equal(ui.requests[0].options.viewerEligibility, true);
+  assert.deepEqual(Array.from(ui.list(nodes).data, row => row.id), [801, 802]);
+  const blocked = ui.card(nodes, 801);
+  assert.match(JSON.stringify(blocked.footer), /You can apply for shifts marked New to Pharmacy/);
+  let resolveOld;
+  ui.setHandoff(() => new Promise(resolve => { resolveOld = resolve; }));
+  const oldAllowedTap = ui.card(nodes, 802).onPress();
+  await blocked.onPress();
+  resolveOld('/explorer/shifts/802');
+  await oldAllowedTap;
+  nodes = await ui.settle();
+  const sheet = nodes.find(n => n.type === 'BottomSheet');
+  assert.equal(sheet.props.open, true);
+  assert.match(JSON.stringify(sheet.props.children), /You can apply for shifts marked New to Pharmacy/);
+  assert.deepEqual(ui.navigation, [], 'no route from explicit denial or earlier unresolved tap');
+  sheet.props.onClose();
+  ui.setHandoff(async ({ shiftId }) => '/explorer/shifts/' + shiftId);
+  nodes = await ui.settle();
+  await ui.card(nodes, 802).onPress();
+  assert.deepEqual(ui.navigation, ['/explorer/shifts/802']);
+  ui.unmount();
+});
+
+test('Expo public discovery drops pending Explorer results on account change and other viewers stay anonymous', async () => {
+  const old = deferred();
+  const ui = mountExplorerDiscovery({ id: 42, role: 'EXPLORER' }, (_, options) => options.viewerEligibility
+    ? old.promise : Promise.resolve({ results: [{ id: 802, can_apply: null, slots: [] }], next: null }));
+  await ui.loadCurrent();
+  ui.newSession({ id: 99, role: 'PHARMACIST' });
+  const after = await ui.loadCurrent();
+  assert.equal(ui.requests.at(-1).options.viewerEligibility, false);
+  assert.deepEqual(Array.from(ui.list(after).data, row => row.id), [802]);
+  old.resolve({ results: [{ id: 801, can_apply: false, slots: [] }], next: null });
+  const final = await ui.settle();
+  assert.deepEqual(Array.from(ui.list(final).data, row => row.id), [802]);
+  assert.doesNotMatch(JSON.stringify(ui.card(final, 802).footer), /New to Pharmacy/);
+  ui.unmount();
+});
+
+
+test('Expo Explorer can retry unknown eligibility without using the eligible detail route', async () => {
+  let reads = 0;
+  const ui = mountExplorerDiscovery({ id: 42, role: 'EXPLORER' }, async () => ({
+    results: [{ id: 801, role_needed: 'EXPLORER', can_apply: ++reads === 1 ? null : true, slots: [] }], next: null,
+  }));
+  let nodes = await ui.loadCurrent();
+  await ui.card(nodes, 801).onPress();
+  nodes = await ui.settle();
+  const sheet = nodes.find(n => n.type === 'BottomSheet');
+  assert.equal(sheet.props.open, true);
+  assert.match(JSON.stringify(sheet.props.children), /Refresh the board to check if you can apply/);
+  assert.deepEqual(ui.navigation, []);
+  const refresh = nodes.find(n => n.type === 'Button' && n.props.label === 'Refresh shifts');
+  assert.ok(refresh);
+  refresh.props.onPress();
+  nodes = await ui.settle();
+  await ui.card(nodes, 801).onPress();
+  assert.deepEqual(ui.navigation, ['/explorer/shifts/801']);
+  ui.unmount();
 });

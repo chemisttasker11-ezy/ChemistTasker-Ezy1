@@ -28,6 +28,7 @@ import { useAuth } from '@/context/AuthContext';
 import { Button as KitButton, ContentState, Pill } from '@/components/ui';
 import { colors, font, radius, space, type } from '@/constants/tokens';
 import { useShiftSurface } from './useShiftSurface';
+import { PUBLIC_APPLICATION_ROLE_REASON, PUBLIC_COUNTER_OFFER_ROLE_REASON, publicApplicationRoleReason } from './publicApplicationEligibility';
 import ShiftsBoard from './ShiftsBoard';
 import { BoardTabs } from './ShiftsBoard/components/BoardTabs';
 import type { FilterConfig } from './ShiftsBoard/types';
@@ -71,6 +72,11 @@ const DEFAULT_FILTERS: FilterConfig = {
     bulkShiftsOnly: false,
 };
 
+const rememberRoleEligibility = (denials: Set<number>, shift: Shift | undefined) => {
+    if (shift?.canApply === false) denials.add(shift.id);
+    else if (shift?.canApply === true) denials.delete(shift.id);
+};
+
 const coerceVerified = (value: any) => {
     if (value === true || value === 'true' || value === 'True') return true;
     if (value === 1 || value === '1') return true;
@@ -103,6 +109,9 @@ function PublicShiftsBoard({
     // Only the latest request writes state: a slow page or filter response never replaces a newer one.
     const generation = useRef(0);
     const offersGeneration = useRef(0);
+    // Keep the latest explicit eligibility across pages for a counter offer already open.
+    const ineligibleShiftIds = useRef(new Set<number>());
+    const ineligibleOfferShiftIds = useRef(new Set<number>());
 
     const initialVerified =
         coerceVerified((user as any)?.verified) ||
@@ -206,7 +215,9 @@ function PublicShiftsBoard({
                 ]);
                 if (request !== generation.current) return;
 
-                const available = (publicShifts.results ?? []).filter((shift: Shift) => {
+                const results = publicShifts.results ?? [];
+                results.forEach((shift) => rememberRoleEligibility(ineligibleShiftIds.current, shift));
+                const available = results.filter((shift: Shift) => {
                     const slots = shift.slots ?? [];
                     if (slots.length === 0) return true;
                     const assignedSlotCount = shift.slotAssignments?.length ?? 0;
@@ -215,7 +226,7 @@ function PublicShiftsBoard({
 
                 setShifts((prev) => (prev.length === 0 && available.length === 0 ? prev : available));
                 setTotalCount(publicShifts.count);
-                setPageExclusions((publicShifts.results ?? []).length - available.length);
+                setPageExclusions(results.length - available.length);
 
                 const nextShiftIds = new Set<number>();
                 const nextSlotIds = new Set<number>();
@@ -291,7 +302,18 @@ function PublicShiftsBoard({
         return false;
     };
 
+    const hasRoleDenial = (shiftId: number) =>
+        ineligibleShiftIds.current.has(shiftId) || ineligibleOfferShiftIds.current.has(shiftId);
+    const applicationUnavailableReason = (shift: Shift) =>
+        hasRoleDenial(shift.id) ? PUBLIC_APPLICATION_ROLE_REASON : publicApplicationRoleReason(shift);
+    const requireApplicationRole = (reason: string | undefined) => {
+        if (!reason) return;
+        showError(reason);
+        throw new Error(reason);
+    };
+
     const handleApplyAll = async (shift: Shift) => {
+        requireApplicationRole(applicationUnavailableReason(shift));
         if (!guardVerified()) {
             throw new Error('Not verified');
         }
@@ -313,6 +335,7 @@ function PublicShiftsBoard({
     };
 
     const handleApplySlot = async (shift: Shift, slotId: number) => {
+        requireApplicationRole(applicationUnavailableReason(shift));
         if (!guardVerified()) {
             throw new Error('Not verified');
         }
@@ -336,6 +359,17 @@ function PublicShiftsBoard({
             console.error('Failed to submit counter offer', err);
             throw err;
         }
+    };
+
+    const offerCounterUnavailableReason = (shift: Shift) =>
+        hasRoleDenial(shift.id) || publicApplicationRoleReason(shift) ? PUBLIC_COUNTER_OFFER_ROLE_REASON : undefined;
+    const handleSubmitPublicCounterOffer = async (payload: ShiftCounterOfferPayload, key?: string) => {
+        requireApplicationRole(hasRoleDenial(payload.shiftId) ? PUBLIC_APPLICATION_ROLE_REASON : undefined);
+        return handleSubmitCounterOffer(payload, key);
+    };
+    const handleSubmitOfferTabCounterOffer = async (payload: ShiftCounterOfferPayload, key?: string) => {
+        requireApplicationRole(hasRoleDenial(payload.shiftId) ? PUBLIC_COUNTER_OFFER_ROLE_REASON : undefined);
+        return handleSubmitCounterOffer(payload, key);
     };
 
     const handleToggleSave = async (shiftId: number) => {
@@ -390,6 +424,7 @@ function PublicShiftsBoard({
                 fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT' }),
             ]);
             if (request !== offersGeneration.current) return;
+            pending.forEach((offer) => rememberRoleEligibility(ineligibleOfferShiftIds.current, offer.shiftDetail));
             setAwaitingBookings(awaiting.filter((offer) => offer.shiftDetail?.visibility === 'PLATFORM'));
         setOffers((pending as ShiftOffer[]).filter(
                 (offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'
@@ -481,6 +516,7 @@ function PublicShiftsBoard({
         setTermsState((prev) => transitionReloadStart(prev, selected));
         try {
             const freshPending = await fetchShiftOffersService({ status: 'PENDING', offerIds: selected.map(offer => offer.id) });
+            freshPending.forEach((offer) => rememberRoleEligibility(ineligibleOfferShiftIds.current, offer.shiftDetail));
             setOffers((prev) => prev.map((offer) => freshPending.find((fresh) => fresh.id === offer.id) ?? offer));
             setTermsState((prev) => {
                 const next = transitionReloadSuccess(prev, freshPending);
@@ -578,6 +614,7 @@ function PublicShiftsBoard({
     };
 
     const handleApplySlots = async (shift: Shift, slotIds: number[]) => {
+        requireApplicationRole(applicationUnavailableReason(shift));
         if (!guardVerified()) {
             throw new Error('Not verified');
         }
@@ -722,8 +759,9 @@ function PublicShiftsBoard({
                                     loading={offersLoading}
                                     onApplyAll={handleConfirmOfferShift}
                                     onApplySlot={handleConfirmOfferSlot}
-                                    onSubmitCounterOffer={handleSubmitCounterOffer}
+                                    onSubmitCounterOffer={handleSubmitOfferTabCounterOffer}
                                     counterOfferGuard={guardVerified}
+                                    applicationUnavailableReason={offerCounterUnavailableReason}
                                     onRejectShift={handleDeclineOfferShift}
                                     onRejectSlot={undefined}
                                     enableSaved={false}
@@ -773,8 +811,9 @@ function PublicShiftsBoard({
                     onApplyAll={handleApplyAll}
                     onApplySlot={handleApplySlot}
                     onApplySlots={handleApplySlots}
-                    onSubmitCounterOffer={handleSubmitCounterOffer}
+                    onSubmitCounterOffer={handleSubmitPublicCounterOffer}
                     counterOfferGuard={guardVerified}
+                    applicationUnavailableReason={applicationUnavailableReason}
                     savedShiftIds={Array.from(savedShiftIds)}
                     onToggleSave={handleToggleSave}
                     initialAppliedShiftIds={appliedShiftIds}

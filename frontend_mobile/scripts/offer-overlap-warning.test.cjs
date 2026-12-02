@@ -10,13 +10,13 @@ const mobile = 'roles/shared/shifts';
 const web = '../frontend_web/src/pages/dashboard/sidebar';
 const termsFile = '/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
 
-function mount({ native, community, detail, warning = true, consent = false, blocked = false, reviewFails = false, reviewGate }) {
+function mount({ native, community, detail, warning = true, consent = false, blocked = false, reviewFails = false, reviewGate, canApply }) {
   const scheduler = createHookScheduler();
-  const shift = { id: 71, visibility: community ? 'COMMUNITY' : 'PLATFORM', slots: [] };
+  const shift = { id: 71, visibility: community ? 'COMMUNITY' : 'PLATFORM', slots: [], canApply };
   const offer = { id: 32, user: 17, status: 'PENDING', shiftDetail: shift, shift: shift.id, engagementTermsPreview: {
     acceptanceRequired: consent, blocked, termsVersion: 'reviewed-terms', scheduleOverlapWarning: warning,
   } };
-  const posts = [], exactReads = [], reviewSignals = [];
+  const posts = [], exactReads = [], reviewSignals = [], applications = [];
   let listedOffer = offer, targetOffer;
   const user = { id: 17, role: 'PHARMACIST', verified: true };
   const surface = { ready: true, scopeKey: 'worker17', persona: 'pharmacist' };
@@ -51,6 +51,8 @@ function mount({ native, community, detail, warning = true, consent = false, blo
       fetchShiftInterests: async () => [], fetchShiftRejections: async () => [], fetchSavedShifts: async () => [],
       fetchPublicShifts: async () => [], fetchCommunityShifts: async () => [], getOnboardingDetail: async () => ({ verified: true }),
       fetchWorkerShiftDetailService: async () => shift,
+      expressInterestInShiftService: async payload => applications.push(['apply', payload.shiftId]),
+      submitShiftCounterOfferService: async (payload, key) => { applications.push(['counter', payload.shiftId, key]); return { id: 99 }; },
       acceptShiftOfferService: async (offerId, payload) => { posts.push({ offerId, payload }); return { status: 'ACCEPTED_AWAITING_PAYMENT' }; },
     },
     '../../../contexts/AuthContext': { useAuth: () => ({ user }) },
@@ -82,6 +84,9 @@ function mount({ native, community, detail, warning = true, consent = false, blo
   const name = community ? 'CommunityShifts' : 'PublicShifts';
   const file = detail ? 'roles/pharmacist/shifts/[id].tsx' : native ? mobile + '/' + name + 'View.tsx' : web + '/' + name + 'Page.tsx';
   let timer = 0;
+  const eligibility = load('roles/shared/shifts/publicApplicationEligibility.ts', {});
+  imports['./publicApplicationEligibility'] = eligibility;
+  imports['@/roles/shared/shifts/publicApplicationEligibility'] = eligibility;
   const Screen = load(file, imports, {
     setTimeout: () => ++timer, clearTimeout() {},
     AbortController, window: { location: { origin: 'https://example.test' } },
@@ -108,7 +113,7 @@ function mount({ native, community, detail, warning = true, consent = false, blo
   const findConfirm = nodes => native
     ? nodes.find(n => n.type === 'BottomSheet' && n.props.open)?.props.footer.props.children.find(n => n.props.label === 'Accept offer')
     : nodes.find(n => n.type === 'Button' && n.props.children === 'Accept offer');
-  return { posts, exactReads, reviewSignals, settle, openReader, isOpen, findAlert, findConfirm, scheduler,
+  return { posts, applications, exactReads, reviewSignals, settle, openReader, isOpen, findAlert, findConfirm, scheduler,
     replaceListedOffer: (id, termsVersion) => { listedOffer = { ...offer, id, engagementTermsPreview: { ...offer.engagementTermsPreview, termsVersion } }; },
     changeDetailTarget: id => { targetOffer = String(id); },
   };
@@ -200,5 +205,52 @@ test('Expo same-shift deep-link retarget aborts any outstanding review and never
   const result = await app.settle();
   assert.ok(!result.some(n => app.isOpen(n) || n.type === 'ConfirmDialog' && n.props.open));
   assert.equal(app.posts.length, 0);
+  app.scheduler.unmount();
+});
+
+
+for (const canApply of [false, true, undefined]) {
+  test(`Expo direct public detail respects explicit application eligibility without hiding an existing offer (${canApply})`, async () => {
+    const app = mount({ native: true, detail: true, canApply, warning: false });
+    const nodes = await app.settle();
+    const board = nodes.find(n => n.type === 'ShiftsBoard').props;
+    const shift = board.shifts[0];
+    const payload = { shiftId: shift.id, slots: [] };
+    const submit = () => board.onSubmitCounterOffer(payload, 'intent-fixture');
+    if (canApply === false) {
+      assert.match(board.applicationUnavailableReason(shift), /account isn't eligible for this role/i);
+      for (const action of [() => board.onApplyAll(shift), () => board.onApplySlot(shift, 81),
+        () => board.onApplySlots(shift, [81, 82]), submit]) {
+        await assert.rejects(action, /account isn't eligible for this role/i);
+      }
+      assert.deepEqual(app.applications, []);
+    } else {
+      assert.equal(board.applicationUnavailableReason(shift), undefined);
+      await board.onApplyAll(shift);
+      await submit();
+      assert.deepEqual(app.applications, [['apply', 71], ['counter', 71, 'intent-fixture']]);
+    }
+    const offer = await app.openReader();
+    const confirm = offer.find(n => n.type === 'ConfirmDialog' && n.props.open);
+    assert.ok(confirm, 'an existing addressed offer keeps its own review');
+    assert.equal(app.posts.length, 0);
+    await confirm.props.onConfirm();
+    assert.equal(app.posts[0].offerId, 32);
+    app.scheduler.unmount();
+  });
+}
+
+test('Expo Offers denies a generic new counter for an explicit mismatch and still submits the exact addressed offer', async () => {
+  const app = mount({ native: true, canApply: false, warning: false });
+  const nodes = await app.settle();
+  const board = nodes.find(n => n.type === 'ShiftsBoard' && n.props.title === 'Offers').props;
+  assert.match(board.applicationUnavailableReason(board.shifts[0]), /review the offer.*can't send a new counter offer/i);
+  await assert.rejects(() => board.onSubmitCounterOffer({ shiftId: 71, slots: [] }, 'ineligible'),
+    /can't send a new counter offer/i);
+  assert.deepEqual(app.applications, []);
+  assert.ok(board.onRejectShift, 'the addressed offer still supports decline');
+  await app.openReader();
+  assert.equal(app.posts.length, 1);
+  assert.equal(app.posts[0].offerId, 32, 'separate confirmed action uses the addressed offer ID');
   app.scheduler.unmount();
 });

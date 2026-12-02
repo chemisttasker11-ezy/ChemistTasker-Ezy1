@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Lock, Sparkles } from 'lucide-react-native';
 import {
     Shift,
+    ShiftCounterOfferPayload,
     ShiftOffer,
     ShiftOfferAcceptancePayload,
     acceptShiftOfferService as acceptWorkerShiftOfferService,
@@ -23,6 +24,7 @@ import { triggerHaptic } from '@/components/ui/ScalePressable';
 import { colors, font, radius, space, type } from '@/constants/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { useShiftSurface } from '@/roles/shared/shifts/useShiftSurface';
+import { publicApplicationRoleReason } from '@/roles/shared/shifts/publicApplicationEligibility';
 import ShiftsBoard from '@/roles/shared/shifts/ShiftsBoard';
 import ShiftEngagementTermsDialog from '@/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog';
 import { getShiftPharmacyName } from '@/roles/shared/shifts/ShiftsBoard/utils/shift';
@@ -106,6 +108,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const { user } = useAuth();
     const requestGen = useRef(0);
     const [shift, setShift] = useState<Shift | null>(null);
+    const latestShift = useRef<Shift | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [restrictedStatus, setRestrictedStatus] = useState<number | null>(null);
@@ -164,6 +167,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             const pendingList = (pendingOffers || []).filter((offer) =>
                 String(offer.status ?? '').toUpperCase() === 'PENDING' && offer.id !== reviewedOfferId
             ).concat(reviewedOffers);
+            latestShift.current = detail as Shift;
             setShift(detail as Shift);
             setOffers(keepEmpty(pendingList));
             setTermsState((prev) => transitionReloadSuccess(prev, pendingList));
@@ -235,8 +239,22 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         [activeOffer],
     );
 
+    const applicationUnavailableReason = (targetShift: Shift) => {
+        const current = latestShift.current;
+        if (current?.id === targetShift.id && current.visibility === 'PLATFORM' && current.canApply === false) {
+            return publicApplicationRoleReason(current);
+        }
+        return targetShift.visibility === 'PLATFORM' ? publicApplicationRoleReason(targetShift) : undefined;
+    };
+
+    const requireApplicationRole = (targetShift: Shift) => {
+        const reason = applicationUnavailableReason(targetShift);
+        if (reason) throw new Error(reason);
+    };
+
     const handleApplyAll = async (targetShift: Shift) => {
         try {
+            requireApplicationRole(targetShift);
             const shiftSlots = targetShift.slots ?? [];
             if (targetShift.singleUserOnly || shiftSlots.length === 0) {
                 await expressInterestInShiftService({ shiftId: targetShift.id, slotId: null });
@@ -256,6 +274,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
 
     const handleApplySlot = async (targetShift: Shift, slotId: number) => {
         try {
+            requireApplicationRole(targetShift);
             await expressInterestInShiftService({ shiftId: targetShift.id, slotId });
             setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
         } catch (err) {
@@ -295,6 +314,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
 
     const handleApplySlots = async (targetShift: Shift, slotIds: number[]) => {
         try {
+            requireApplicationRole(targetShift);
             const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
             if (uniqueSlotIds.length === 0) return;
             await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: uniqueSlotIds } as any);
@@ -321,8 +341,10 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         }
     };
 
-    const handleSubmitCounterOffer = async (payload: any, key?: string) => {
+    const handleSubmitCounterOffer = async (payload: ShiftCounterOfferPayload, key?: string) => {
         try {
+            const current = latestShift.current;
+            if (current?.id === payload.shiftId) requireApplicationRole(current);
             return await submitShiftCounterOfferService(payload, key);
         } catch (err) {
             setSnackbar({
@@ -488,6 +510,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 onApplySlot={handleApplySlot}
                 onApplySlots={handleApplySlots}
                 onSubmitCounterOffer={handleSubmitCounterOffer}
+                applicationUnavailableReason={applicationUnavailableReason}
                 onRejectShift={handleRejectShift}
                 onRejectSlot={handleRejectSlot}
                 onRejectSlots={handleRejectSlots}

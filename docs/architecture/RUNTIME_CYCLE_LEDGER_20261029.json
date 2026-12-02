@@ -1336,6 +1336,12 @@
         {
           "path": "notifications/views.py",
           "line": 17,
+          "import": "users.authentication",
+          "kind": "module"
+        },
+        {
+          "path": "notifications/views.py",
+          "line": 18,
           "import": "users.models",
           "kind": "module"
         }
@@ -2409,7 +2415,7 @@
         },
         {
           "path": "users/api_otp.py",
-          "line": 413,
+          "line": 417,
           "import": "onboarding.models",
           "kind": "delayed"
         },

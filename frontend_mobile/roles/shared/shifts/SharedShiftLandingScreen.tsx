@@ -10,6 +10,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { Button, ContentState, ScalePressable } from '@/components/ui';
 import { colors, font, radius, space, type } from '@/constants/tokens';
 import { ShiftSummary } from './ShiftSummary';
+import { publicApplicationRoleReason } from './publicApplicationEligibility';
 import {
   type RouteDecision,
   type RouteDecisionInput,
@@ -105,12 +106,14 @@ export function SharedShiftLandingScreen() {
     let active = true;
     if (!authLoading && !workspaceLoading && user && shift?.id && loadedScope === requestScope) {
       const management = sharedShiftManagementContext(shift);
+      const readOnlyPublic = shift.visibility === 'PLATFORM' && Boolean(publicApplicationRoleReason(shift));
       void resolvePublicShiftHandoffRoute({
         user,
         shiftId: shift.id,
         targetPharmacyId: management?.pharmacyId,
         canManageShift: Boolean(management),
         managementPersona: management?.persona,
+        allowWorkerHandoff: !readOnlyPublic,
         isCurrent: () => active,
         isHydrated: !workspaceLoading,
         selectedPharmacyId,
@@ -164,6 +167,8 @@ export function SharedShiftLandingScreen() {
   }
 
   const roleName = shift.roleNeeded || shift.roleLabel || 'Pharmacy Shift';
+  const eligibilityNotice = user && shift.visibility === 'PLATFORM'
+    ? publicApplicationRoleReason(shift) : undefined;
   const locationLabel = [shift.uiLocationCity, shift.uiLocationState].filter(Boolean).join(', ');
 
   return (
@@ -198,7 +203,7 @@ export function SharedShiftLandingScreen() {
 
         <View style={styles.actionCard}>
           <Text style={styles.actionHeading}>{user ? 'Shared opportunity' : 'Ready to apply?'}</Text>
-          <Text style={styles.actionBody}>{user ? 'You can review this shared opportunity. Applications require an eligible worker account.' : 'Sign in or create a ChemistTasker account to apply, submit counter-offers, and access verified roster details.'}</Text>
+          <Text style={styles.actionBody}>{eligibilityNotice ?? (user ? 'You can review this shared opportunity. Applications require an eligible worker account.' : 'Sign in or create a ChemistTasker account to apply, submit counter-offers, and access verified roster details.')}</Text>
           <View style={styles.buttonStack}>
             {!user && <>
               <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => router.push({ pathname: '/register', params: authParams })} variant="primary" />

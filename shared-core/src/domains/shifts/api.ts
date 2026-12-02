@@ -255,9 +255,9 @@ export function updateOwnerShift(id: number | string, data: unknown) {
 }
 export function getPublicJobBoard(params?: Record<string, unknown> & {
     organization?: number | string;
-}) {
+}, options: { viewerEligibility?: boolean } = {}) {
     const query = buildQuery(params);
-    return fetchApi<Collection<ShiftApi>>(`/public-job-board/${query}`, { skipAuth: true });
+    return fetchApi<Collection<ShiftApi>>(`/public-job-board/${query}`, { skipAuth: options.viewerEligibility !== true });
 }
 export function getViewSharedShift(params: Record<string, string>) {
     const query = new URLSearchParams(params).toString();

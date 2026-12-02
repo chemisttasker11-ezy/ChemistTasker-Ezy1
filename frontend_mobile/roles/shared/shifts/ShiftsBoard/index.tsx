@@ -91,6 +91,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
     roleOptionsOverride,
     slotFilterMode: slotFilterModeProp,
     actionDisabledGuard,
+    applicationUnavailableReason,
     onScroll,
     applyLabel,
     disableSlotActions,
@@ -282,6 +283,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
         hideCounterOffer,
         onSubmitCounterOffer,
         counterOfferGuard,
+        applicationUnavailableReason,
         onPageChange,
         page,
         clearSelection,
@@ -747,6 +749,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
                     openCounterOffer={openCounterOffer}
                     rejectActionGuard={rejectActionGuard}
                     actionDisabledGuard={actionDisabledGuard}
+                    applicationUnavailableReason={applicationUnavailableReason}
                     userRatePreference={pharmacistRatePref}
                     pharmacyRatings={pharmacyRatings}
                     slotFilterMode={effectiveSlotFilterMode}
