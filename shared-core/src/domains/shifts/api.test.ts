@@ -5,6 +5,7 @@ import { createPendingIntentStore } from '../talent/pendingPitch';
 import { createOwnerShift, createOwnerShiftService, createShiftCounterOffer, submitShiftCounterOfferService, getViewSharedShift } from './api';
 import { configureApi } from '../../transport/application';
 import { deleteShiftDescriptionTemplate } from './descriptionTemplates';
+import { fetchPostingCopySeed, shiftPostingPatterns } from './api';
 import { getActiveShiftDetail, getCommunityShiftDetail, getPublicShiftDetail, getActiveShiftsPage, getConfirmedShiftsPage, fetchAllActiveShifts, fetchAllConfirmedShifts, acceptShiftOfferService, fetchDeferredPayrollOffersService } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -181,4 +182,108 @@ it('paginates both deferred payroll offer states without mobile deep transport i
     expect(offers.map((row) => row.id).sort((a,b) => a-b)).toEqual([11,12,21,22]);
     expect(offers[0]).toMatchObject({paymentPreferenceSnapshot: 'TFN'});
     expect(requested.sort()).toEqual(['ACCEPTED:1','ACCEPTED:2','ACCEPTED_AWAITING_PAYMENT:1','ACCEPTED_AWAITING_PAYMENT:2']);
+});
+
+it('copies a shift using the exact private read and does not project prior money or identities', async () => {
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
+        pharmacy_id: 7, booking_id: 77, draft: {
+            roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: 'Local dispensary',
+            supportOnShift: [{ role: 'TECHNICIAN', count: 1, worker: 912 }, { role: 'INTERN', count: 1.5 }],
+            slotRateRows: [{ rate: '100.00' }], hasTravel: true, visibility: 'PLATFORM', dedicatedUserId: 12,
+        },
+        clock_windows: [{ start_time: '22:00', end_time: '06:00', date: '2025-01-10' }, { start_time: '32:00', end_time: '10:00' }],
+    }), { headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => null, fetchImpl });
+    const seed = await fetchPostingCopySeed(81, 7);
+    const requests = vi.mocked(fetchImpl).mock.calls;
+    expect(requests).toHaveLength(1);
+    const [url, init] = requests[0];
+    expect(String(url)).toBe('https://example.test/api/v1/shifts/81/copy-seed/?pharmacy_id=7');
+    expect(init?.method ?? 'GET').toBe('GET');
+    expect(init?.body).toBeUndefined();
+    expect(init?.cache).toBe('no-store');
+    expect(seed).toEqual({ pharmacyId: 7, job: {
+        roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: 'Local dispensary', workloadTags: [],
+        supportOnShift: [{ role: 'TECHNICIAN', count: 1 }], mustHave: [], niceToHave: [],
+        singleUserOnly: false, flexibleTiming: false,
+    }, clockWindows: [{ startTime: '22:00', endTime: '06:00' }] });
+});
+
+it.each([
+    [8, { start_time: '09:00', end_time: '17:00' }],
+    [7, { start_time: '25:00', end_time: '17:00' }],
+])('refuses an out-of-scope pharmacy or malformed clock data (%s)', async (pharmacy, window) => {
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => null,
+        fetchImpl: (async () => new Response(JSON.stringify({
+            pharmacy_id: pharmacy, draft: { roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: '' },
+            clock_windows: [window],
+        }), { headers: { 'content-type': 'application/json' } })) as typeof fetch });
+    await expect(fetchPostingCopySeed(81, 7)).rejects.toThrow();
+});
+
+it('posts only reusable pattern data, returns exact owned projections and revision guards', async () => {
+    const id='3e00a4cf-254a-4207-b39c-9d35d2b6dc09';
+    const summary={id,pharmacy_id:17,name:'Friday evening',revision:3};
+    const job={roleNeeded:'PHARMACIST',employmentType:'PART_TIME',description:'Dispensary and counselling',workloadTags:['busy'],
+        supportOnShift:[{role:'TECHNICIAN',count:1}],mustHave:[],niceToHave:[],singleUserOnly:false,flexibleTiming:true};
+    const calls:{url:string;method:string;cache?:RequestCache;body?:unknown}[]=[];
+    let foreign=false;
+    configureApi({baseURL:'https://example.test/api/v1',getToken:async()=>null,fetchImpl:(async(url,options)=>{
+        const method=options?.method??'GET', address=String(url);
+        calls.push({url:address,method,cache:options?.cache,body:options?.body?JSON.parse(String(options.body)):undefined});
+        if(method==='DELETE')return new Response(null,{status:204});
+        const row={...summary,pharmacy_id:foreign?99:17,name:method==='PATCH'?'New name':summary.name,
+            revision:method==='PATCH'?4:3,draft:{...job,visibility:'PUBLIC',current_rate:999,worker_id:4},clock_windows:[]};
+        return new Response(JSON.stringify(address.endsWith('templates/?pharmacy_id=17')?[row]:row),{headers:{'Content-Type':'application/json'}});
+    }) as typeof fetch});
+    expect(await shiftPostingPatterns.list(17)).toEqual([{id,pharmacyId:17,name:'Friday evening',revision:3}]);
+    expect(await shiftPostingPatterns.get(17,id)).toEqual({id,pharmacyId:17,name:'Friday evening',revision:3,job,clockWindows:[]});
+    const extras={name:'Friday evening',job:{...job,posting_purchase_id:'must-not-send',supportOnShift:[{role:'TECHNICIAN',count:1,user_id:42}]},
+        clockWindows:[{startTime:'22:00',endTime:'06:00',date:'2027-01-03',rate:95}]};
+    await shiftPostingPatterns.create(17,extras);
+    expect((await shiftPostingPatterns.rename(17,id,'New name',3)).revision).toBe(4);
+    await shiftPostingPatterns.remove(17,id,4);
+    expect(calls.map(call=>[new URL(call.url).pathname+new URL(call.url).search,call.method])).toEqual([
+        ['/api/v1/shift-posting-templates/?pharmacy_id=17','GET'],[`/api/v1/shift-posting-templates/${id}/?pharmacy_id=17`,'GET'],
+        ['/api/v1/shift-posting-templates/','POST'],[`/api/v1/shift-posting-templates/${id}/`,'PATCH'],[`/api/v1/shift-posting-templates/${id}/`,'DELETE'],
+    ]);
+    expect(calls.slice(0,2).map(call=>call.cache)).toEqual(['no-store','no-store']);
+    expect(calls[2].body).toEqual({name:'Friday evening',pharmacy_id:17,draft:job,clock_windows:[{start_time:'22:00',end_time:'06:00'}]});
+    expect(calls[3].body).toEqual({pharmacy_id:17,name:'New name',expected_revision:3});
+    expect(calls[4].body).toEqual({pharmacy_id:17,expected_revision:4});
+    await expect(shiftPostingPatterns.get(17,'../route')).rejects.toThrow('Invalid shift pattern scope');
+    expect(calls).toHaveLength(5);
+    foreign=true;
+    await expect(shiftPostingPatterns.get(17,id)).rejects.toThrow('Invalid shift pattern response');
+});
+
+it('retains named pay, audience and relative auto widening without any old recipients or timestamps', async () => {
+    const id = '3e00a4cf-254a-4207-b39c-9d35d2b6dc09';
+    const job = { roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: 'Review rate and audience',
+        workloadTags: [], supportOnShift: [], mustHave: [], niceToHave: [], singleUserOnly: false, flexibleTiming: false };
+    const safe = {
+        pay: { rateWeekday: '65.25', locumSuperIncluded: false },
+        audience: { visibility: 'LOCUM_CASUAL', notifyFavoriteStaff: false },
+        automaticEscalation: { everyHours: 12 },
+    };
+    const withExtra = {
+        pay: { ...safe.pay, receiptId: 'not reusable' },
+        audience: { ...safe.audience, dedicated_user: 77 },
+        automaticEscalation: { ...safe.automaticEscalation, scheduled: '2030-01-01T00:00:00Z' },
+        old_stamp: '2030-01-01T00:00:00Z',
+    };
+    const posted: any[] = [];
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => null,
+        fetchImpl: (async (_url: unknown, opts: RequestInit) => {
+            if (opts.body) posted.push(JSON.parse(String(opts.body)));
+            return new Response(JSON.stringify({ id, pharmacy_id: 17, revision: 1, name: 'Evening',
+                draft: job, clock_windows: [], settings: withExtra, eligible_audience: ['FULL_PART_TIME', 'LOCUM_CASUAL', 'PLATFORM', 'OTHER', 'PLATFORM'] }), { headers: { 'Content-Type': 'application/json' } });
+        }) as typeof fetch });
+    expect((await shiftPostingPatterns.get(17, id)).settings).toEqual(safe);
+    expect((await shiftPostingPatterns.get(17, id)).eligibleAudience).toEqual(['FULL_PART_TIME', 'LOCUM_CASUAL', 'PLATFORM']);
+    await shiftPostingPatterns.create(17, { name: 'Evening', job, clockWindows: [], settings: withExtra });
+    await shiftPostingPatterns.create(17, { name: 'Simple', job, clockWindows: [],
+        settings: { pay: {}, audience: {}, automaticEscalation: null } });
+    expect(posted[0].settings).toEqual(safe);
+    expect(posted[1].settings).toEqual({ pay: {}, audience: {}, automaticEscalation: null });
 });

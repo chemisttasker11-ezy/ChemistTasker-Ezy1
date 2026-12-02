@@ -142,6 +142,9 @@ const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView:
   StyleSheet: { create: styles => styles } };
 const purchaseCore = load('shared-core/src/domains/billing/postingPurchaseController.ts', {
   '../shifts/privateDrafts': { capturePrivatePostingDraft() { throw Error('No purchase draft writes in the disabled-feature wizard fixture'); } },
+  './postingPurchases': load('shared-core/src/domains/billing/postingPurchases.ts', {
+    '../../transport/application': { fetchApi() { throw Error('No purchase requests in the disabled-feature wizard fixture'); } },
+  }, true),
 }, true);
 const signatureSlots = load('shared-core/src/domains/shifts/draftSlots.ts', {}, true);
 const signatureVisibility = load('shared-core/src/domains/shifts/visibility.ts', {

@@ -141,6 +141,8 @@ describe('source-backed wire/domain contracts after extraction',()=>{
     } as const;
     const newValueExports = {
       bookingNotes: 'domains/shifts/api.ts',
+      fetchPostingCopySeed: 'domains/shifts/api.ts',
+      shiftPostingPatterns: 'domains/shifts/api.ts',
       offerRequirements: 'domains/shifts/api.ts',
       postLifecycle: 'domains/shifts/api.ts',
       // Owner decision 54: own work export and explicit private busy-time import.

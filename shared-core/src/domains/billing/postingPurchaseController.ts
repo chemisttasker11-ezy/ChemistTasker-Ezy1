@@ -1,5 +1,6 @@
 import { capturePrivatePostingDraft, type PrivatePostingDraft, type PrivatePostingDraftWrite } from '../shifts/privateDrafts';
 import type { ShiftPostingDraft } from '../shifts/postingDraft';
+import { isPostingPurchaseId } from './postingPurchases';
 import type { PostingPurchaseApi, PostingPurchaseListItem, PostingPurchasePolicy, PostingPurchaseQuote, PostingPurchaseReturn, PostingPurchaseStatus } from './postingPurchases';
 import type { PendingPostingPurchase, PostingPurchaseRecovery, PostingPurchaseRecoveryStore, PostingPurchaseScope } from './postingPurchaseRecovery';
 
@@ -39,22 +40,62 @@ export function createPostingPurchaseController(options:{
   newKey:()=>string; isCurrent:()=>boolean; isApplicable:()=>boolean; getReturn:()=>PostingPurchaseReturn;
   getFormSignature:()=>string;
   openCheckout:(url:string)=>Promise<unknown>|void; onDraftSaved?:(draft:PrivatePostingDraft)=>void;
+  freshCopyDraftId?:string;
 }) {
-  const {scope,api,store}=options;
+  const {scope,api,store,freshCopyDraftId}=options;
+  const isFreshCopy=freshCopyDraftId!==undefined;
   let state=blank(), active=false, epoch=0, busy=false;
   let record:PostingPurchaseRecovery|null=null;
+  let copySavedDraft:PrivatePostingDraft|null=null, copyManualDraft:PrivatePostingDraft|null=null, copyPurchaseId:string|null=null;
+  let copyDraftConflict=false;
   let quotedRequest:Record<string,unknown>|null=null;
   const listeners=new Set<(next:PostingPurchaseView)=>void>();
   const publish=(patch:Partial<PostingPurchaseView>)=>{state={...state,...patch};for(const listener of listeners) listener(state);};
   const scoped=(value:PostingPurchaseStatus)=>{
     if(value.pharmacy_id!==scope.pharmacyId) throw new Error('The purchase belongs to a different pharmacy. Select its authorized workspace.');
+    if(isFreshCopy&&value.draft_id!==freshCopyDraftId)throw reviewEarlier();
     return withoutUrl(value);
   };
-  const showRecord=()=>publish({hasPendingRequest:!!record?.pending,hasRecovery:!!(record?.pending||record?.purchaseId),
-    ...(!record?.pending?{pendingReview:null}:{})});
+  const ownsPending=(pending:PendingPostingPurchase)=>pending.kind==='create'
+    ? pending.body.draft_id===freshCopyDraftId : pending.purchaseId===copyPurchaseId;
+  const foreignRecovery=(retained:PostingPurchaseRecovery)=>isFreshCopy && (
+    !!retained.pending&&!ownsPending(retained.pending) || !!retained.purchaseId&&retained.purchaseId!==copyPurchaseId
+    || !!retained.draftWrite&&retained.draftWrite.id!==freshCopyDraftId
+  );
+  const reviewEarlier=()=>new Error('Review your earlier posting purchase or unresolved draft outside this fresh copy before continuing.');
+  const checkCopyRecovery=(retained:PostingPurchaseRecovery)=>{
+    if(isFreshCopy&&!isPostingPurchaseId(freshCopyDraftId))throw new Error('Start the copy again to create a new private draft.');
+    if(foreignRecovery(retained))throw reviewEarlier();
+  };
+  const showRecord=()=>{
+    const pending=record?.pending, isForeign=!!record&&foreignRecovery(record);
+    const showPending=!!pending&&(!isFreshCopy||(!isForeign&&ownsPending(pending)));
+    publish({hasPendingRequest:showPending,
+      hasRecovery:!!record&&(!!(record.pending||record.purchaseId)||isForeign||copyDraftConflict),
+      ...(!showPending?{pendingReview:null}:{})});
+  };
+  const checkCopyWrite=(latest:PostingPurchaseRecovery,observed:PostingPurchaseRecovery,write:PrivatePostingDraftWrite|null)=>{
+    if(!isFreshCopy)return;
+    if(latest.pending||latest.purchaseId||!same(latest.savedDraft,observed.savedDraft)||!same(latest.draftWrite,write))throw reviewEarlier();
+  };
   const showPendingReview=(pending:PendingPostingPurchase)=>{
     if(pending.kind==='create')publish({pendingReview:{policy:clone(pending.quote.policy),postingPayload:clone(pending.quote.posting_payload)}});
   };
+  async function requireCopyPendingAuthority(pending:PendingPostingPurchase,step:<R>(operation:()=>Promise<R>)=>Promise<R>) {
+    if(!isFreshCopy)return;
+    publish({hasPendingRequest:false,pendingReview:null});
+    if(!ownsPending(pending))throw reviewEarlier();
+    if(pending.kind==='create') {
+      const row=await step(()=>options.drafts.get(pending.body.draft_id));
+      if(row.id!==freshCopyDraftId||row.pharmacy_id!==scope.pharmacyId||row.revision!==pending.body.draft_revision
+          ||(copySavedDraft&&!same(copySavedDraft,row)))throw reviewEarlier();
+    } else {
+      const purchase=scoped(await step(()=>api.get(pending.purchaseId)));
+      if(purchase.id!==pending.purchaseId)throw reviewEarlier();
+    }
+    publish({hasPendingRequest:true});
+    showPendingReview(pending);
+  }
   async function run<T>(action:(current:()=>boolean,step:<R>(operation:()=>Promise<R>)=>Promise<R>)=>Promise<T>):Promise<T|undefined> {
     if(!active || !options.isCurrent() || busy) return;
     const generation=epoch, current=()=>active&&epoch===generation&&options.isCurrent();
@@ -107,6 +148,21 @@ export function createPostingPurchaseController(options:{
         throw new Error(locator.kind==='invalid'?locator.message:'Choose the pharmacy named in the posting payment link.');
       }
       record=await step(()=>store.load());showRecord();
+      if(isFreshCopy) {
+        // Opening a fresh copy is not permission to resolve another form's
+        // retained commands or discover its purchases.
+        checkCopyRecovery(record);
+        if(copyDraftConflict)throw reviewEarlier();
+        if(locator.kind==='purchase'&&locator.purchaseId!==copyPurchaseId) {
+          publish({hasRecovery:true});throw reviewEarlier();
+        }
+        if(record.pending)await requireCopyPendingAuthority(record.pending,step);
+        if(record.purchaseId) {
+          const purchase=scoped(await step(()=>api.get(record!.purchaseId!)));
+          publish({purchase,capability:'enabled'});
+        }
+        return;
+      }
       if(!options.isApplicable()&&!record.pending&&!record.purchaseId&&locator.kind==='none') {publish({capability:'not_needed'});return;}
       publish({capability:'checking'});
       try {const capability=await step(()=>api.capability());publish({capability:capability.enabled?'enabled':'disabled'});}
@@ -140,6 +196,7 @@ export function createPostingPurchaseController(options:{
       }
     });},
     discover(more=false){return run(async(_current,step)=>{
+      if(isFreshCopy)throw reviewEarlier();
       const before=more?state.nextBefore:null;
       if(more&&!before)return;
       const page=await step(()=>api.list(scope.pharmacyId,before?{before}:{}));
@@ -147,6 +204,7 @@ export function createPostingPurchaseController(options:{
       publish({purchases:[...new Map(rows.map(row=>[row.id,row])).values()],nextBefore:page.next_before,discoveryLoaded:true});
     });},
     select(id:string){return run(async(current,step)=>{
+      if(isFreshCopy)throw reviewEarlier();
       record=await step(()=>store.load());showRecord();
       if(record.pending)throw new Error('Resolve the exact saved request before selecting another purchase.');
       publish({quote:null,reviewedPayload:null,formSignature:null,purchase:null});
@@ -157,14 +215,21 @@ export function createPostingPurchaseController(options:{
     async allowLegacy(payload?:Record<string,unknown>):Promise<boolean> {
       const result=await run(async(_current,step)=>{
         record=await step(()=>store.load());showRecord();
+        checkCopyRecovery(record);
         if(record.pending||record.purchaseId||options.getReturn().kind!=='none') throw new Error('Recover the existing posting purchase before submitting another post.');
         publish({capability:'checking'});
         try{
           const capability=await step(()=>api.capability());publish({capability:capability.enabled?'enabled':'disabled'});
-          if(!capability.enabled)return true;
+          if(!capability.enabled){
+            if(isFreshCopy&&record.draftWrite)throw reviewEarlier();
+            return true;
+          }
           if(!payload)return false;
           const eligibility=await step(()=>api.eligibility(scope.pharmacyId,payload));
-          if(!eligibility.purchase_required)publish({notice:'Internal staff recruitment is free. The server will recheck the exact audience when you post.'});
+          if(!eligibility.purchase_required){
+            if(isFreshCopy&&record.draftWrite)throw reviewEarlier();
+            publish({notice:'Internal staff recruitment is free. The server will recheck the exact audience when you post.'});
+          }
           return !eligibility.purchase_required;
         }
         catch(cause){publish({capability:'unavailable'});throw cause;}
@@ -174,8 +239,11 @@ export function createPostingPurchaseController(options:{
     review(draft:ShiftPostingDraft,payload:Record<string,unknown>,signature:string,saved?:PrivatePostingDraft|null){return run(async(current,step)=>{
       quotedRequest=null;
       publish({quote:null,reviewedPayload:null,formSignature:null});
+      if(isFreshCopy&&copyDraftConflict)throw reviewEarlier();
       record=await step(()=>store.load());showRecord();
+      checkCopyRecovery(record);
       if(record.pending||record.purchaseId||options.getReturn().kind!=='none') throw new Error('Recover the existing purchase before reviewing another posting.');
+      const observed=record;
       if(!options.isApplicable()||signature!==options.getFormSignature())throw new Error('The posting changed. Review it again.');
       let capability:{enabled:boolean};
       try{capability=await step(()=>api.capability());publish({capability:capability.enabled?'enabled':'disabled'});}
@@ -187,10 +255,35 @@ export function createPostingPurchaseController(options:{
         return;
       }
       const privatePayload=capturePrivatePostingDraft(draft);
-      const previous=saved ?? record.savedDraft ?? null;
-      const body=record.draftWrite ?? {id:previous?.id??options.newKey(),pharmacy_id:scope.pharmacyId,
-        expected_revision:previous?.revision??0,payload:privatePayload};
+      let body:PrivatePostingDraftWrite;
+      if(isFreshCopy) {
+        // A harmless old saved draft stays a distinct server row. Only a
+        // revision already verified by this copy can be updated.
+        let previousCopy=copySavedDraft;
+        // A lost response may already have advanced the server revision.
+        // Retry the exact body from the previously verified manual revision.
+        if(copyManualDraft&&observed.draftWrite?.expected_revision===copyManualDraft.revision)previousCopy=copyManualDraft;
+        if(saved&&saved.id===freshCopyDraftId&&!same(saved,previousCopy)) {
+          if(saved.pharmacy_id!==scope.pharmacyId||!Number.isSafeInteger(saved.revision)||saved.revision<1
+              ||(copySavedDraft&&saved.revision<copySavedDraft.revision)||observed.draftWrite)throw reviewEarlier();
+          const serverDraft=await step(()=>options.drafts.get(freshCopyDraftId));
+          if(!same(serverDraft,saved))throw reviewEarlier();
+          copyManualDraft=clone(serverDraft);
+          previousCopy=copyManualDraft;
+        }
+        if((copySavedDraft||observed.savedDraft?.id===freshCopyDraftId)
+            &&!same(observed.savedDraft,copySavedDraft)&&!same(observed.savedDraft,previousCopy))throw reviewEarlier();
+        const proposed={id:freshCopyDraftId,pharmacy_id:scope.pharmacyId,
+          expected_revision:previousCopy?.revision??0,payload:privatePayload};
+        if(observed.draftWrite&&!same(observed.draftWrite,proposed))throw reviewEarlier();
+        body=observed.draftWrite??proposed;
+      } else {
+        const previous=saved ?? observed.savedDraft ?? null;
+        body=observed.draftWrite ?? {id:previous?.id??options.newKey(),pharmacy_id:scope.pharmacyId,
+          expected_revision:previous?.revision??0,payload:privatePayload};
+      }
       await step(()=>persist(current,latest=>{
+        checkCopyWrite(latest,observed,observed.draftWrite);
         if(latest.pending||latest.purchaseId)throw new Error('Another view has an existing purchase. Recover it first.');
         if(latest.draftWrite&&!same(latest.draftWrite,body))throw new Error('A different draft save is still unresolved. Retry its saved request.');
         return {...latest,draftWrite:body};
@@ -199,6 +292,23 @@ export function createPostingPurchaseController(options:{
       try{row=await step(()=>options.drafts.save(body));}
       catch(cause){
         if(code(cause)!==409)throw cause;
+        if(isFreshCopy){
+          // An exact retry already replays server success. A 409 means the
+          // competing revision must not become authority for this form.
+          copyDraftConflict=true;
+          showRecord();
+          // The drafts API's definitive DRAFT_CHANGED branch makes no write.
+          // Only clear that exact rejected command, never a replacement from
+          // another view or any other/uncertain transport response.
+          if(cause&&typeof cause==='object'&&'payload' in cause&&cause.payload
+              &&typeof cause.payload==='object'&&'code' in cause.payload&&cause.payload.code==='DRAFT_CHANGED'){
+            await step(()=>persist(current,latest=>{
+              checkCopyWrite(latest,observed,body);
+              return {...latest,draftWrite:null};
+            }));
+          }
+          throw reviewEarlier();
+        }
         const latest=await step(()=>options.drafts.get(body.id));
         if(latest.id!==body.id||latest.pharmacy_id!==scope.pharmacyId||!Number.isSafeInteger(latest.revision)||latest.revision<1)throw cause;
         await step(()=>persist(current,previous=>{
@@ -209,7 +319,12 @@ export function createPostingPurchaseController(options:{
         throw new Error('The saved private draft changed. Your visible form is kept. Review again to save it against the current draft revision.');
       }
       if(row.id!==body.id||row.pharmacy_id!==scope.pharmacyId||!Number.isSafeInteger(row.revision)||row.revision<1||!same(row.payload,body.payload)) throw new Error('The saved draft could not be verified. No purchase was created.');
-      await step(()=>persist(current,latest=>({...latest,draftWrite:null,savedDraft:row})));
+      if(isFreshCopy&&row.revision!==body.expected_revision+1)throw new Error('The copy draft revision could not be verified. No purchase was created.');
+      await step(()=>persist(current,latest=>{
+        checkCopyWrite(latest,observed,body);
+        return {...latest,draftWrite:null,savedDraft:row};
+      }));
+      if(isFreshCopy)copySavedDraft=row;
       options.onDraftSaved?.(row);
       if(!same(body.payload,privatePayload))throw new Error('Your earlier draft was recovered. Review again to save the newer form before checking its price.');
       const currentDraft=await step(()=>options.drafts.get(row.id));
@@ -227,6 +342,8 @@ export function createPostingPurchaseController(options:{
         request_key:options.newKey(),platform:scope.platform,surface:scope.surface}};
       await step(()=>persist(current,previous=>{
         if(previous.pending||previous.purchaseId)throw new Error('A saved purchase already exists. Recover it before continuing.');
+        if(isFreshCopy&&(quote.draft_id!==freshCopyDraftId||quote.draft_revision!==copySavedDraft?.revision
+            ||!same(previous.savedDraft,copySavedDraft)||previous.draftWrite))throw reviewEarlier();
         return {...previous,pending};
       }));
       showPendingReview(pending);
@@ -234,6 +351,7 @@ export function createPostingPurchaseController(options:{
       // A committed create receipt never opens a provider URL. Opening payment
       // is a separate explicit action after an authorized GET below.
       const purchase=await step(()=>api.create(pending.body));verifyPending(pending,purchase);
+      if(isFreshCopy)copyPurchaseId=purchase.id;
       await step(()=>persist(current,previous=>{
         if(previous.pending?.body.request_key!==pending.body.request_key)throw new Error('The saved request changed. Refresh it.');
         return {...previous,pending:null,purchaseId:purchase.id};
@@ -242,9 +360,12 @@ export function createPostingPurchaseController(options:{
     });},
     retryPending(){return run(async(current,step)=>{
       record=await step(()=>store.load());showRecord();const pending=record.pending;
+      checkCopyRecovery(record);
       if(!pending)throw new Error('There is no saved request to retry. Refresh the purchase.');
+      await requireCopyPendingAuthority(pending,step);
       const result=await step(()=>pending.kind==='create'?api.create(pending.body):api.replace(pending.purchaseId,pending.body));
       verifyPending(pending,result);
+      if(isFreshCopy)copyPurchaseId=result.id;
       await step(()=>persist(current,previous=>{
         if(previous.pending?.body.request_key!==pending.body.request_key)throw new Error('The saved request changed. Refresh it.');
         return {...previous,pending:null,purchaseId:result.id};
@@ -253,12 +374,15 @@ export function createPostingPurchaseController(options:{
     });},
     resolvePending(){return run(async(current,step)=>{
       record=await step(()=>store.load());showRecord();const pending=record.pending;
+      checkCopyRecovery(record);
       if(!pending||pending.kind!=='create')throw new Error('Check the existing purchase status to resolve this payment attempt.');
+      await requireCopyPendingAuthority(pending,step);
       const resolution=await step(()=>api.resolve(pending.body));
       if(resolution.request_key!==pending.body.request_key)throw new Error('The resolution belongs to a different request. Keep the saved request.');
       if(resolution.resolution==='committed')verifyPending(pending,resolution.purchase);
       else if(resolution.reason!=='POSTING_QUOTE_EXPIRED'||Date.parse(resolution.expires_at)!==Date.parse(pending.quote.expires_at))
         throw new Error('The saved request could not be conclusively resolved. Keep it and check again.');
+      if(isFreshCopy&&resolution.resolution==='committed')copyPurchaseId=resolution.purchase.id;
       await step(()=>persist(current,previous=>{
         if(previous.pending?.kind!=='create'||!same(previous.pending,pending))throw new Error('The saved request changed. Refresh it before continuing.');
         return {...previous,pending:null,purchaseId:resolution.resolution==='committed'?resolution.purchase.id:null};
@@ -336,6 +460,7 @@ export function createPostingPurchaseController(options:{
           ||(fresh.payment_state==='unpaid'&&fresh.publication_state==='pending'&&fresh.attempt?.state==='expired')))throw new Error('Finish or verify expiry of this purchase before starting another post.');
       await step(()=>persist(current,previous=>{
         if(previous.pending||previous.purchaseId!==fresh.id)throw new Error('The saved purchase changed. Refresh it.');
+        if(isFreshCopy&&(previous.draftWrite||!same(previous.savedDraft,copySavedDraft)))throw reviewEarlier();
         return {...previous,purchaseId:null,pending:null,draftWrite:null,savedDraft:null};
       }));
       publish({purchase:null,quote:null,reviewedPayload:null,formSignature:null,hasRecovery:false});return true;

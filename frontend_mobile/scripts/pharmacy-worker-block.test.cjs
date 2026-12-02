@@ -107,14 +107,16 @@ function fixture(platform) {
         }),
       }).default;
     } else {
+      const browserNavigation = { useNavigate: () => () => {}, useLocation: () => ({ pathname: '/dashboard/owner/shifts/history' }) };
       profile = load('../frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Dialogs/WorkerProfileDialog.tsx', {
         ...shared, '@chemisttasker/shared-core': core, 'lucide-react': icons,
-        'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ pathname: '/dashboard/owner/shifts/history' }) },
+        'react-router-dom': browserNavigation,
         './CandidateProfile': { CandidateProfile: 'CandidateProfile' },
       });
       Parent = load('../frontend_web/src/pages/dashboard/sidebar/HistoryShiftsPage.tsx', {
         ...shared, '@chemisttasker/shared-core': core, '@mui/utils': { visuallyHidden: {} },
         '@mui/icons-material/Close': { default: 'CloseIcon' }, '../../../contexts/AuthContext': auth,
+        'react-router-dom': browserNavigation,
         '../../../../landing_next/shared/browser-session': session,
         './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },
         './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog': profile,

@@ -8,7 +8,9 @@ const text=tree=>tree.map(words).join(' ');
 const apiModule=load('../shared-core/src/domains/billing/postingPurchases.ts',{'../../transport/application':{fetchApi:async()=>{throw Error('No real network in this test');}}});
 const draftsModule=load('../shared-core/src/domains/shifts/privateDrafts.ts',{'../../transport/operational':{operationalRequest:async()=>{throw Error('No real network in this test');}}});
 const storeModule=load('../shared-core/src/domains/billing/postingPurchaseRecovery.ts',{'./postingPurchases':apiModule});
-const commandModule=load('../shared-core/src/domains/billing/postingPurchaseController.ts',{'../shifts/privateDrafts':draftsModule});
+const commandModule=load('../shared-core/src/domains/billing/postingPurchaseController.ts',{
+  '../shifts/privateDrafts':draftsModule,'./postingPurchases':apiModule,
+});
 const presentation=load('../shared-core/src/domains/billing/postingPurchasePresentation.ts',{
   '../../constants/roles':load('../shared-core/src/constants/roles.ts',{}),
   '../shifts/audience':load('../shared-core/src/domains/shifts/audience.ts',{}),

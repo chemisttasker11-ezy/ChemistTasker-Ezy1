@@ -866,6 +866,7 @@ export interface ShiftPostingStateApi {
 }
 
 export interface ShiftApi {
+    can_copy_for_new_post?: boolean;
     /** Readonly lifecycle projection; mutations use the versioned posting-state operation. */
     posting_state?: ShiftPostingStateApi;
     /** Readonly paid-advertisement terms; successful hires consume vacancies once. */

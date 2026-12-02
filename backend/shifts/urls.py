@@ -24,6 +24,8 @@ from shifts.offers import (
 )
 from shifts.holiday_views import PublicHolidayRegionsView
 from shifts.worker_requests import WorkerShiftRequestViewSet
+from shifts.posting_copy import PostingCopySeedView
+from shifts.posting_templates import PostingTemplateDetailView, PostingTemplateListView
 from shifts.posting_drafts import PostingDraftDetailView, PostingDraftListView
 from shifts.agreement_views import BookingAgreementListView, BookingAgreementPdfView
 from shifts.withdrawal_views import WithdrawableOffersView
@@ -87,6 +89,9 @@ urlpatterns = [
     path('shifts/<int:shift_id>/withdrawable-offers/', WithdrawableOffersView.as_view(), name='withdrawable-offers'),
     path('shifts/<int:shift_id>/agreements/', BookingAgreementListView.as_view(), name='booking-agreements'),
     path('shift-agreements/<uuid:pk>/pdf/', BookingAgreementPdfView.as_view(), name='booking-agreement-pdf'),
+    path('shifts/<int:shift_id>/copy-seed/', PostingCopySeedView.as_view(), name='shift-posting-copy-seed'),
+    path('shift-posting-templates/', PostingTemplateListView.as_view(), name='shift-posting-template-list'),
+    path('shift-posting-templates/<uuid:pk>/', PostingTemplateDetailView.as_view(), name='shift-posting-template-detail'),
     path('shift-posting-drafts/', PostingDraftListView.as_view(), name='shift-posting-draft-list'),
     path('shift-posting-drafts/<uuid:pk>/', PostingDraftDetailView.as_view(), name='shift-posting-draft-detail'),
     path("holidays/regions/", PublicHolidayRegionsView.as_view(), name="holiday-region-choices"),

@@ -28,6 +28,7 @@ type Props = {
   notifyChainMembers: boolean;
   setNotifyChainMembers: Setter<boolean>;
   escalationDates: Record<string, string>;
+  automaticReviewPending?: boolean;
   setEscalationDates: Setter<Record<string, string>>;
   regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
   proprietorMessage?: string | null;
@@ -43,6 +44,7 @@ const AUDIENCE: Record<string, { label: string; hint: string }> = {
   PLATFORM: { label: 'Everyone on ChemistTasker', hint: 'All matching people on the platform.' },
 };
 const audience = (code: string) => AUDIENCE[code] ?? { label: code, hint: '' };
+export const postingAudienceLabel = (code: string) => audience(code).label;
 const AUTO_STEPS = [12, 24, 48];
 type EscalationMode = 'auto' | 'custom' | 'off';
 const formatWhen = (value: string) => dayjs(value).format('ddd D MMM, h:mm A');
@@ -65,7 +67,7 @@ export default function PostShiftVisibilityStep({
   isEmbedded, visibility, setVisibility, allowedVis, canPostAnonymously, postAnonymously, setPostAnonymously,
   escalationPlan, setEscalationPlan,
   showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, setNotifyPharmacyStaff,
-  notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates,
+  notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates, automaticReviewPending = false,
   regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage,
 }: Props) {
   const startIdx = allowedVis.indexOf(visibility);
@@ -129,7 +131,7 @@ export default function PostShiftVisibilityStep({
         </StepSection>
       )}
 
-      {later.length > 0 && (
+      {(later.length > 0 || automaticReviewPending) && (
         <StepSection title="Still not filled? Open it up later" hint="The audience widens one group at a time, and only while nobody has shown interest.">
           <Stack spacing={2}>
             <ToggleButtonGroup exclusive fullWidth value={mode} aria-label="How to open it up"
@@ -171,7 +173,7 @@ export default function PostShiftVisibilityStep({
                           <Box>
                             <Typography sx={{ fontSize: 14.5, fontWeight: 700 }}>{audience(code).label}</Typography>
                             <Typography variant="body2" color="text.secondary">
-                              {first ? 'As soon as you post' : when ? formatWhen(when) : 'Not scheduled'}
+                              {first ? 'As soon as you post' : when ? formatWhen(when) : automaticReviewPending && mode === 'auto' ? 'Calculated during Review' : 'Not scheduled'}
                             </Typography>
                           </Box>
                           {!first && mode === 'custom' && (

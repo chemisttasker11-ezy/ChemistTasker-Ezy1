@@ -86,10 +86,12 @@ def snapshot_assignment_filters(now, assignments):
     return saved, upcoming
 
 
-def _future_or_current_slot_q(now, today, prefix=''):
+def _future_or_current_slot_q(now, today, prefix='', pharmacies=None):
     result = Q(pk__in=[])
     pharmacy_ids_by_zone = {}
-    for pharmacy in Pharmacy.objects.only('pk', 'timezone', 'state', 'postcode'):
+    if pharmacies is None:
+        pharmacies = Pharmacy.objects.all()
+    for pharmacy in pharmacies.only('pk', 'timezone', 'state', 'postcode'):
         zone = get_pharmacy_timezone(pharmacy)
         pharmacy_ids_by_zone.setdefault(zone, []).append(pharmacy.pk)
     for zone, pharmacy_ids in pharmacy_ids_by_zone.items():
@@ -107,6 +109,10 @@ def _future_or_current_slot_q(now, today, prefix=''):
 
 def _past_slot_q(now, today):
     return ~_future_or_current_slot_q(now, today)
+
+
+def current_or_future_slots(*, now, today, pharmacies):
+    return ShiftSlot.objects.filter(_future_or_current_slot_q(now, today, pharmacies=pharmacies))
 
 
 def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='active'):

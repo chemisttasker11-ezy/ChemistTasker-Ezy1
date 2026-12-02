@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
-import { capturePrivatePostingDraft, getApiConfig, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
+import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 
-export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled }: {
+export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh }: {
   pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => void; disabled: boolean;
+  freshDraftId?: string;
+  latestFreshDraft?: PrivatePostingDraft | null;
+  onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
+  onFreshWriteBlocked?: (blocked: boolean) => void;
+  canSaveFresh?: () => boolean;
 }) {
   const [rows, setRows] = useState<PrivatePostingDraft[]>([]);
   const [open, setOpen] = useState(false);
@@ -11,6 +16,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const [message, setMessage] = useState('');
   const [laterEdits, setLaterEdits] = useState(false);
   const [error, setError] = useState('');
+  const [freshConflict, setFreshConflict] = useState(false);
+  const conflictRef = useRef(false);
   const selected = useRef<PrivatePostingDraft | null>(null);
   const pending = useRef<PrivatePostingDraftWrite | null>(null);
   const currentDraft = useRef(draft);
@@ -18,16 +25,29 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const running = useRef(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const run = async (action: (current: () => boolean) => Promise<void>) => {
-    if (running.current || disabled) return;
+    if (running.current || disabled || (freshDraftId && (conflictRef.current || (canSaveFresh && !canSaveFresh())))) return;
     running.current = true; setBusy(true); setError(''); setMessage(''); setLaterEdits(false);
+    if (freshDraftId) onFreshWriteBlocked?.(true);
     const generation = getApiConfig().getSessionGeneration?.();
     const current = () => alive.current && getApiConfig().getSessionGeneration?.() === generation;
     try { await action(current); }
     catch (cause: any) { if (current()) {
       if ([401, 403].includes(cause?.status)) { setRows([]); setOpen(false); }
-      setError(cause?.payload?.detail || cause?.message || 'Unable to save the draft. Your form has been kept.');
+      if (freshDraftId && cause?.status === 409 && cause?.payload?.code === 'DRAFT_CHANGED') {
+        // This exact write was rejected. Do not adopt another editor's revision.
+        pending.current = null; conflictRef.current = true; setFreshConflict(true);
+        setError('This copy changed elsewhere. Your current edits are still visible. Open a fresh copy from Shift History before saving again.');
+      } else {
+        setError(cause?.payload?.detail || cause?.message || 'Unable to save the draft. Your form has been kept.');
+      }
     } }
-    finally { running.current = false; if (current()) setBusy(false); }
+    finally {
+      running.current = false;
+      if (current()) {
+        setBusy(false);
+        if (freshDraftId) onFreshWriteBlocked?.(pending.current !== null || conflictRef.current);
+      }
+    }
   };
   const browse = () => run(async current => {
     const next = await privatePostingDrafts.list(pharmacyId);
@@ -35,14 +55,22 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   });
   const save = (asNew = false) => run(async current => {
     if (asNew) { selected.current = null; pending.current = null; }
+    if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
+      && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
     pending.current ??= {
-      id: selected.current?.id ?? crypto.randomUUID(), pharmacy_id: pharmacyId,
+      id: selected.current?.id ?? freshDraftId ?? crypto.randomUUID(), pharmacy_id: pharmacyId,
       expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(draft()),
     };
     const submitted = pending.current;
     const result = await privatePostingDrafts.save(submitted);
     if (!current()) return;
+    if (freshDraftId && (result.id !== freshDraftId || result.pharmacy_id !== pharmacyId
+      || result.revision !== submitted.expected_revision + 1
+      || postingPurchaseDraftSignature(result.payload) !== postingPurchaseDraftSignature(submitted.payload))) {
+      throw new Error('The new draft could not be verified.');
+    }
     selected.current = result; pending.current = null;
+    if (freshDraftId) onFreshDraftSaved?.(result);
     const changed = JSON.stringify(capturePrivatePostingDraft(currentDraft.current())) !== JSON.stringify(submitted.payload);
     setLaterEdits(changed);
     setMessage(changed
@@ -66,9 +94,11 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   });
   return <Stack spacing={1} sx={{ mb: 2 }}>
     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-      <Button onClick={() => void save()} disabled={disabled || busy}>Save private draft</Button>
-      <Button onClick={() => void browse()} disabled={disabled || busy}>My saved drafts</Button>
-      <Button disabled={disabled || busy} onClick={() => void save(true)}>Save as new draft</Button>
+      <Button sx={freshDraftId ? { minHeight: 44 } : undefined} onClick={() => void save()} disabled={disabled || busy || freshConflict}>Save private draft</Button>
+      {!freshDraftId && <>
+        <Button onClick={() => void browse()} disabled={disabled || busy}>My saved drafts</Button>
+        <Button disabled={disabled || busy} onClick={() => void save(true)}>Save as new draft</Button>
+      </>}
     </Stack>
     {message && <Alert severity={laterEdits ? 'warning' : 'success'}>{message}</Alert>}
     {error && <Alert severity="error">{error}</Alert>}

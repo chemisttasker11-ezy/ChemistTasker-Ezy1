@@ -18,6 +18,7 @@ type Props = {
   roleNeeded: string;
   setRoleNeeded: Setter<string>;
   employmentType: string;
+  showCasualChoice?: boolean;
   setEmploymentType: Setter<string>;
   descriptionTemplateLoading: boolean;
   descriptionTemplate: ShiftDescriptionTemplate | null;
@@ -61,7 +62,7 @@ export function StepSection({ title, hint, children }: { title: string; hint?: s
 
 /** Details: who you need first, then what the shift involves, then extras. */
 export default function PostShiftDetailsStep({
-  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, employmentType, setEmploymentType,
+  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, employmentType, showCasualChoice, setEmploymentType,
   descriptionTemplateLoading, descriptionTemplate, descriptionTemplateSaving, handleUseDescriptionTemplate,
   handleSaveDescriptionTemplate, description, setDescription, hasTravel, setHasTravel, hasAccommodation,
   setHasAccommodation, isUrgent, setIsUrgent, workloadTags, setWorkloadTags, supportOnShift, setSupportOnShift,
@@ -112,7 +113,8 @@ export default function PostShiftDetailsStep({
             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.75 }}>Type of work</Typography>
             <ToggleButtonGroup exclusive value={employmentType} onChange={(_, next) => next && setEmploymentType(next)}
               aria-label="Type of work" sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 600, minHeight: 44, px: 2 } }}>
-              <ToggleButton value="LOCUM">{roleNeeded === 'PHARMACIST' ? 'Locum' : 'Casual'}</ToggleButton>
+              <ToggleButton value="LOCUM">{roleNeeded === 'PHARMACIST' || showCasualChoice ? 'Locum' : 'Casual'}</ToggleButton>
+              {showCasualChoice && <ToggleButton value="CASUAL">Casual</ToggleButton>}
               <ToggleButton value="PART_TIME">Part-time</ToggleButton>
               <ToggleButton value="FULL_TIME">Full-time</ToggleButton>
             </ToggleButtonGroup>
@@ -132,7 +134,7 @@ export default function PostShiftDetailsStep({
           <Button size="small" onClick={handleSaveDescriptionTemplate}
             disabled={descriptionTemplateLoading || descriptionTemplateSaving || !pharmacyId || !roleNeeded || !description.trim()}
             sx={{ textTransform: 'none', fontWeight: 600, minHeight: 36 }}>
-            {descriptionTemplateSaving ? 'Saving…' : 'Save for future shifts'}
+            {descriptionTemplateSaving ? 'Saving…' : 'Save description'}
           </Button>
         </Stack>
       </StepSection>

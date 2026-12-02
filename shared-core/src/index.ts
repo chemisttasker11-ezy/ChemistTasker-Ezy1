@@ -98,6 +98,7 @@ export * from './domains/shifts/skillPresets';
 export * from './domains/shifts/visibility';
 export * from './domains/shifts/postingDraft';
 export * from './domains/shifts/commercialRates';
+export * from './domains/shifts/namedPatterns';
 export * from './domains/billing/locumPricing';
 export * from './domains/shifts/privateDrafts';
 export * from './domains/billing/postingPurchases';

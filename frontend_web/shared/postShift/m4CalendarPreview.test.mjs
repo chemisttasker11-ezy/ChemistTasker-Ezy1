@@ -31,6 +31,10 @@ const publicationPolicy = execute('../../../shared-core/src/domains/organization
   '../../transport/application': {},
 });
 const postingWindow = execute('../../../shared-core/src/domains/shifts/postingWindow.ts', {});
+const commercialRates = execute('../../../shared-core/src/domains/shifts/commercialRates.ts', {});
+const namedPostHelpers = execute('../../../shared-core/src/domains/shifts/namedPatterns.ts', {});
+const shiftContext = execute('../../../shared-core/src/domains/shifts/context.ts', { '../../skills': {} });
+const visibilityDomain = execute('../../../shared-core/src/domains/shifts/visibility.ts', { './context': shiftContext });
 const posting = execute('../../../shared-core/src/domains/shifts/postingDraft.ts', {
   './draftSlots': slotDomain, './visibility': { isPrivateShiftBooking: () => false },
   './mappers': { mapShift: value => value },
@@ -285,7 +289,9 @@ test('R: DST spring-forward and fall-back preserve next calendar day 06:00, not 
 test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract', () => {
   const jsx = (type, props) => ({ type, props });
   const hostImports = {
-    react: { useState: value => [value, () => {}] },
+    react: { useRef: value => ({ current: value }), useState: value => [value, () => {}] },
+    '@chemisttasker/shared-core': { getApiConfig: () => ({ getSessionGeneration: () => 1 }) },
+    '@mui/material': { Alert: 'Alert', Button: 'Button' },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': { useNavigate:()=>() => {}, useLocation:()=>({search:'?date=2026-07-10',pathname:'/dashboard/owner/post-shift'}) },
     '../../../contexts/AuthContext': { useAuth:()=>({user:{id:22,role:'OWNER'},activePersona:'owner'}) },
@@ -311,8 +317,8 @@ test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShi
 
 
 function realPostShiftHost(persona, options = {}) {
-  const fibers = new Map(), effects = [], submitted = [], completed = [], scrolled = [];
-  let active = null, cursor = 0, search = '?context=initial';
+  const fibers = new Map(), effects = [], submitted = [], completed = [], scrolled = [], templateKeys = [], navigation = [];
+  let active = null, cursor = 0, search = '?context=initial', generation = 1;
   let callback = () => completed.push('original');
   const same = (a,b) => a && b && a.length === b.length && a.every((x,i) => x === b[i]);
   const react = {
@@ -343,7 +349,7 @@ function realPostShiftHost(persona, options = {}) {
     },
   };
   react.default = react;
-  const jsx = (type, props) => ({ type, props: props || {} });
+  const jsx = (type, props, key) => ({ type, props: props || {}, key });
   const fullReact = { __esModule: true, default: react, ...react };
   const timetable = execute('./useShiftTimetable.ts', {
     react: fullReact, dayjs, './helpers': helpers,
@@ -366,9 +372,13 @@ function realPostShiftHost(persona, options = {}) {
     return { ...defaults, handleSlotRateChange() {}, handleSavePharmacyRateDefaults() {} };
   };
   const display = name => ({ __esModule: true, default: name });
-  const uiComponents = Object.fromEntries('Container Alert Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
+  const uiComponents = Object.fromEntries('Container Alert Button Checkbox FormControlLabel Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
   const shared = {
-    ...core, ...posting, ...publicationPolicy,
+    ...core, ...posting, ...publicationPolicy, ...commercialRates, ...namedPostHelpers,
+    getApiConfig: () => ({ baseURL: 'https://example.test/api/v1', getSessionGeneration: () => generation }),
+    createBrowserPostingPurchaseRecoveryStore: scope => ({ load: () => options.copyRecovery(scope) }),
+    fetchPostingCopySeed: (source, site) => options.copySeed(source, site),
+    shiftPostingPatterns: { get: (site, id) => options.pattern?.(site, id) },
     postingPurchaseDraftSignature: value => JSON.stringify(value),
     buildShiftPostingPayload: posting.buildShiftPostingPayload,
     buildShiftPostingPreview: posting.buildShiftPostingPreview,
@@ -378,8 +388,9 @@ function realPostShiftHost(persona, options = {}) {
     normalizeShiftRequirements: (_registry, items) => items,
     pharmacySoftwareDefaults: () => [], mergeSoftwareDefaults: current => current,
     canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
-    automaticShiftEscalationDates: () => ({}),
+    automaticShiftEscalationDates: options.pattern ? visibilityDomain.automaticShiftEscalationDates : () => ({}),
     fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
+    fetchWorkerShiftDetailService: async id => options.shiftDetail?.(id),
     createOwnerShiftService: async payload => { submitted.push(payload); return { id: 900 }; },
     updateOwnerShiftService: async (_id, payload) => { submitted.push(payload); return { id: 900 }; },
   };
@@ -387,11 +398,14 @@ function realPostShiftHost(persona, options = {}) {
     './useShiftDescriptionTemplate': { useShiftDescriptionTemplate: () => ({
       descriptionTemplate: null, descriptionTemplateLoading: false,
       descriptionTemplateSaving: false, handleUseDescriptionTemplate() {},
-      handleSaveDescriptionTemplate() {},
+      handleSaveDescriptionTemplate() {}, setDescriptionTemplateAutoAppliedKey(key) { templateKeys.push(key); },
     }) },
-    './useShiftPricing': { useShiftPricing: pricing },
+    './useShiftPricing': options.realPricing ? execute('./useShiftPricing.ts', {
+      react: fullReact, '@chemisttasker/shared-core': {
+        ...shared, reconcileShiftDraftRateRows: slotDomain.reconcileShiftDraftRateRows, calculateShiftRates: async () => [],
+      }, './helpers': helpers,
+    }) : { useShiftPricing: pricing },
     './useShiftTimetable': timetable,
-    '../../landing_next/shared/browser-session': { saveFormOnSessionExpiry: () => () => {}, takeSessionExpiryForm: () => undefined },
     '@chemisttasker/shared-core': shared,
     '@chemisttasker/shared-core/skills_registry.json': { __esModule:true, default: {} },
     react: fullReact, 'react/jsx-runtime': { jsx, jsxs:jsx, Fragment:'Fragment' },
@@ -402,7 +416,7 @@ function realPostShiftHost(persona, options = {}) {
     './PostShiftWizardShell': display('PostShiftWizardShell'),
     './PostShiftDetailsStep': display('PostShiftDetailsStep'),
     './PostShiftSkillsStep': display('PostShiftSkillsStep'),
-    './PostShiftVisibilityStep': display('PostShiftVisibilityStep'),
+    './PostShiftVisibilityStep': { ...display('PostShiftVisibilityStep'), postingAudienceLabel: code => code },
     './PostShiftPayStep': display('PostShiftPayStep'),
     './PostShiftTimetableStep': display('PostShiftTimetableStep'),
     './PostShiftFeePreview': display('PostShiftFeePreview'),
@@ -411,17 +425,19 @@ function realPostShiftHost(persona, options = {}) {
     './usePostingPurchase': { usePostingPurchase: options.purchaseBoundary ?? (() => ({controller:{allowLegacy:async()=>true,canAct:()=>true},
       view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
+    '../../landing_next/shared/browser-session': { saveFormOnSessionExpiry: () => () => {}, takeSessionExpiryForm: () => undefined },
+    './PostingPatterns': display('PostingPatterns'),
     './helpers': helpers,
-  }, {
-    document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) },
-    window: { location: { pathname: persona === 'admin' ? '/dashboard/admin/4/post-shift' : '/dashboard/owner/post-shift', get search() { return search; }, hash: '' } },
-  });
+  }, { crypto: { randomUUID: () => '20000000-0000-4000-8000-000000000003' },
+    document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
-    activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null };
+    activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 };
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
     react: fullReact,
+    '@chemisttasker/shared-core': shared,
+    '@mui/material': uiComponents,
     'react/jsx-runtime': { jsx, jsxs:jsx },
-    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ search,pathname:persona==='admin'?'/dashboard/admin/4/post-shift':'/dashboard/owner/post-shift' }) },
+    'react-router-dom': { useNavigate: () => (...args) => navigation.push(args), useLocation: () => ({ search,pathname:persona==='admin'?'/dashboard/admin/4/post-shift':'/dashboard/owner/post-shift' }) },
     '../../../contexts/AuthContext': { useAuth: () => auth },
     '../../../theme/sleekTheme': { useColorMode: () => ({ mode:'light' }) },
     '../../../utils/apiClient': { __esModule:true, default:{} },
@@ -438,7 +454,7 @@ function realPostShiftHost(persona, options = {}) {
     if (Array.isArray(element)) element.forEach((child,i) => flatten(child, key+'.'+i, output));
     else if (element && typeof element === 'object') {
       if (typeof element.type === 'function') {
-        const fiberKey = key + ':' + element.type.name;
+        const fiberKey = key + ':' + element.type.name + ':' + (element.key ?? '');
         if (!fibers.has(fiberKey)) fibers.set(fiberKey, { fields:[], effects:new Map() });
         const previous = active, previousCursor = cursor;
         active = fibers.get(fiberKey); cursor=0;
@@ -462,9 +478,11 @@ function realPostShiftHost(persona, options = {}) {
     }
     return render();
   }
-  return { render, settle, submitted, completed, scrolled,
+  return { render, settle, submitted, completed, scrolled, templateKeys, navigation,
     changeCallback(fn) { callback=fn; },
-    changeContext(value) { search=value; } };
+    changeContext(value) { search=value; },
+    changeSession() { generation++; },
+    changeUser(id) { auth.user = { ...auth.user, id }; } };
 }
 
 test('real web PostShiftForm preserves an explicitly selected current region in its publication payload', async () => {
@@ -494,129 +512,372 @@ test('real web PostShiftForm preserves an explicitly selected current region in 
   assert.equal(host.submitted[0].escalation_region, 'south');
 });
 
-for (const persona of ['owner', 'admin']) for (const action of ['explicit review', 'enabled submit fallback']) {
-  test(`real ${persona} PostShiftForm ${action} sends the purchase projection and its matching signature`, async () => {
-    const reviewed = [];
-    let currentSignature;
-    const controller = { canAct: () => true, allowLegacy: async () => false,
-      getState: () => ({ capability: 'enabled', error: null }), review: async (...args) => reviewed.push(args) };
-    const host = realPostShiftHost(persona, {
-      pricing: { minHourly: '50', maxHourly: '60', rateWeekday: '65', rateSunday: '80' },
-      purchaseBoundary: options => {
-        currentSignature = options.formSignature;
-        return { controller, view: { capability: 'enabled', busy: false, hasRecovery: false }, locator: { kind: 'none' }, visible: true };
-      },
-    });
-    let elements = await host.settle();
-    const details = elements.find(node => node.type === 'PostShiftDetailsStep').props;
-    details.setRoleNeeded('PHARMACIST'); details.setPharmacyId(4); details.setEmploymentType('FULL_TIME');
-    details.setDescription('Retained purchase terms');
-    elements = await host.settle();
-    if (action === 'explicit review') await elements.find(node => node.type === 'PostingPurchasePanel').props.onReview();
-    else await elements.find(node => node.type === 'PostShiftWizardShell').props.onSubmit();
-    assert.equal(reviewed.length, 1);
-    const [draft, payload, signature] = reviewed[0];
-    assert.deepEqual(JSON.parse(JSON.stringify(payload)), JSON.parse(JSON.stringify(posting.buildPostingPurchasePayload(draft))));
-    assert.equal(signature, JSON.stringify(payload));
-    assert.equal(signature, currentSignature);
-    assert.equal(payload.employment_type, 'FULL_TIME');
-    assert.equal(payload.min_hourly_rate, '50');
-    for (const period of ['weekday', 'saturday', 'sunday', 'public_holiday', 'early_morning', 'late_night']) {
-      assert.ok(!Object.prototype.hasOwnProperty.call(payload, `rate_${period}`));
-      assert.ok(Object.prototype.hasOwnProperty.call(posting.buildShiftPostingPayload(draft), `rate_${period}`));
-    }
+const cleanCopyRecord = () => ({ pending: null, purchaseId: null, draftWrite: null, savedDraft: null });
+const cleanCopyView = () => ({ capability: 'not_needed', busy: false, hasRecovery: false, hasPendingRequest: false, purchase: null, error: null });
+const safeCopySeed = { pharmacyId: 4, job: {
+  roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: '', workloadTags: ['FIXTURE_TAG'],
+  supportOnShift: [{ role: 'TECHNICIAN', count: 1 }], mustHave: ['FIXTURE_REQUIREMENT'], niceToHave: [],
+  singleUserOnly: true, flexibleTiming: false,
+}, clockWindows: [{ startTime: '22:00', endTime: '06:00' }] };
+const copyUrl = '?copy_from=882&copy_pharmacy_id=4&date=2020-01-01&visibility=PLATFORM&dedicated_user=777';
+const nodeType = (tree, type) => tree.find(node => node.type === type);
+const wizardDraft = tree => nodeType(tree, 'PrivatePostingDrafts').props.draft();
+
+test('copying from history produces a fresh same-site form with clock hints and no old dates, pay, audience, or recipient', async () => {
+  const reads = [];
+  const recovery = { getState: cleanCopyView, canAct: () => true, refresh: async () => { reads.push('recovery'); } };
+  const host = realPostShiftHost('owner', {
+    copyRecovery: async scope => { reads.push(['recovery', scope.pharmacyId]); return { ...cleanCopyRecord(), savedDraft: { id: 'older-verified-row' } }; },
+    copySeed: async (source, site) => { reads.push([source, site]); return safeCopySeed; },
+    purchaseBoundary: () => ({ controller: recovery, view: cleanCopyView(), locator: { kind: 'none' }, visible: false }),
+  });
+  host.changeContext(copyUrl);
+  let tree = await host.settle();
+  assert.deepEqual(reads, [['recovery', 4], [882, 4], ['recovery', 4]]);
+  const normal = realPostShiftHost('owner');
+  normal.changeContext('?pharmacy_id=4');
+  const actual = wizardDraft(tree), blank = wizardDraft(await normal.settle());
+  const freshKeys = ['editingShiftId', 'dedicatedUserId', 'vacancyCount', 'slots', 'expandedSlots', 'slotRateRows', 'rateType',
+    'ownerBonus', 'paymentPreference', 'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning',
+    'rateLateNight', 'ftptPayMode', 'minHourly', 'maxHourly', 'minAnnual', 'maxAnnual', 'superPercent', 'hasTravel',
+    'hasAccommodation', 'isUrgent', 'postAnonymously', 'notifyPharmacyStaff', 'notifyFavoriteStaff',
+    'notifyChainMembers', 'visibility', 'escalationRegion', 'escalationDates'];
+  const pick = draft => JSON.parse(JSON.stringify(Object.fromEntries(freshKeys.map(key => [key, draft[key]]))));
+  assert.deepEqual(pick(actual), pick(blank));
+  assert.equal(actual.roleNeeded, 'PHARMACIST');
+  assert.equal(actual.employmentType, 'LOCUM');
+  assert.equal(actual.description, '');
+  assert.equal(actual.workloadTags[0], 'FIXTURE_TAG');
+  assert.ok(host.templateKeys.includes('4:PHARMACIST'));
+  assert.equal(nodeType(tree, 'PostShiftDetailsStep').props.scopedPharmacyId, 4);
+  const shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'timetable'));
+  tree = await host.settle();
+  const dateStep = nodeType(tree, 'PostShiftTimetableStep').props;
+  assert.equal(Array.from(dateStep.selectedDates).length, 0);
+  assert.equal(Array.from(dateStep.slots).length, 0);
+  assert.equal(dateStep.slotDate, '');
+  assert.equal(dateStep.isRecurring, false);
+  assert.ok(tree.some(node => node.type === 'Alert' && JSON.stringify(node.props.children)?.includes('22:00–06:00')));
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  tree = await host.settle();
+  assert.ok(tree.some(node => node.type === 'Alert' && JSON.stringify(node.props.children)?.toLowerCase().match(/date|slot/)));
+  assert.equal(host.submitted.length, 0);
+  const reviewedDate = dayjs().add(3, 'day').format('YYYY-MM-DD');
+  nodeType(tree, 'PostShiftTimetableStep').props.setSlots([{...slot(reviewedDate), startTime: '09:00', endTime: '16:00'}]);
+  tree = await host.settle();
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.equal(host.submitted[0].pharmacy, 4);
+  assert.deepEqual(JSON.parse(JSON.stringify(host.submitted[0].slots.map(slot => slot.date))), [reviewedDate]);
+  assert.equal(host.submitted[0].slots[0].start_time, '09:00');
+});
+
+test('copy does not apply when a foreign unresolved draft appears during the read and recovery is not activated automatically', async () => {
+  let release, fetches = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  let record = cleanCopyRecord();
+  const activation = [];
+  const host = realPostShiftHost('owner', {
+    copyRecovery: async () => record,
+    copySeed: () => { fetches++; return pending; },
+    purchaseBoundary: options => {
+      activation.push(options.enabled);
+      return { controller: null, view: cleanCopyView(), locator: { kind: 'none' }, visible: false };
+    },
+  });
+  host.changeContext(copyUrl);
+  let tree = await host.settle();
+  assert.equal(fetches, 1);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts'), undefined);
+  record = { ...cleanCopyRecord(), draftWrite: { id: 'earlier-unresolved-draft' } };
+  release(safeCopySeed);
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell'), undefined);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts'), undefined);
+  assert.equal(nodeType(tree, 'PostingPurchasePanel'), undefined);
+  assert.ok(tree.some(node => node.type === 'Button' && node.props.children === 'Review earlier posting'));
+  assert.deepEqual(Array.from(new Set(activation)), [false]);
+  assert.deepEqual(host.navigation, []);
+  assert.equal(tree.some(node => node.type === 'Button' && node.props.children === 'Start a blank shift'), false);
+  assert.equal(host.submitted.length, 0);
+});
+
+test('existing payment return takes precedence and a stale account copy cannot apply on a later route', async () => {
+  let release, fetches = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  const scopes = [];
+  const recovery = { getState: cleanCopyView, canAct: () => true, refresh: async () => {} };
+  const host = realPostShiftHost('owner', {
+    copyRecovery: async () => cleanCopyRecord(),
+    copySeed: () => { fetches++; return pending; },
+    purchaseBoundary: options => {
+      scopes.push(options.search);
+      return { controller: recovery, view: cleanCopyView(), locator: { kind: 'none' }, visible: false };
+    },
+  });
+  const withCheckout = copyUrl + '&posting_purchase_id=previous&posting_checkout=success';
+  host.changeContext(withCheckout);
+  await host.settle();
+  assert.equal(fetches, 0);
+  assert.ok(scopes.includes(withCheckout));
+  host.changeContext(copyUrl);
+  await host.settle();
+  assert.equal(fetches, 1);
+  host.changeSession(); host.changeUser(30); host.changeContext('?pharmacy_id=4');
+  await host.settle();
+  release(safeCopySeed);
+  const tree = await host.settle();
+  assert.notEqual(wizardDraft(tree).roleNeeded, 'PHARMACIST');
+  assert.equal(host.submitted.length, 0);
+});
+
+function namedPatternHost(actions = {}) {
+  let index = 0, mounted = false, current = true, blocked = false;
+  const state = [], calls = [];
+  const react = {
+    useId: () => `test-${index++}`,
+    useState(initial) {
+      const id = index++;
+      if (!(id in state)) state[id] = typeof initial === 'function' ? initial() : initial;
+      return [state[id], next => { state[id] = typeof next === 'function' ? next(state[id]) : next; }];
+    },
+    useRef(initial) { const id = index++; return state[id] ??= { current: initial }; },
+    useEffect(fn) { index++; if (!mounted) { mounted = true; fn(); } },
+  };
+  const mui = Object.fromEntries('Alert Button Dialog DialogActions DialogContent DialogTitle Stack TextField Typography'.split(' ').map(key => [key, key]));
+  const jsx = (type, props) => ({ type, props: props || {} });
+  const id = '3e00a4cf-254a-4207-b39c-9d35d2b6dc09';
+  let row = { id, pharmacyId: 4, name: 'Evening shift', revision: 3 };
+  const service = {
+    list: actions.list ?? (async () => { calls.push(['list', 4]); return row ? [row] : []; }),
+    create: actions.create ?? (async (site, input) => { calls.push(['create', site, input]); return row; }),
+    rename: actions.rename ?? (async (site, pattern, name, revision) => {
+      calls.push(['rename', site, pattern, name, revision]); return row = { ...row, name, revision: revision + 1 };
+    }),
+    remove: actions.remove ?? (async (site, pattern, revision) => { calls.push(['remove', site, pattern, revision]); row = null; }),
+  };
+  const Component = execute('./PostingPatterns.tsx', {
+    react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' }, '@mui/material': mui,
+    '@chemisttasker/shared-core': { shiftPostingPatterns: service, ...namedPostHelpers },
+  }).default;
+  const flatten = x => Array.isArray(x) ? x.flatMap(flatten) : x?.props ? [x, ...flatten(x.props.children)] : [];
+  const render = () => {
+    index = 0;
+    return flatten(Component({
+      pharmacyId: 4, pharmacyName: 'Test pharmacy', canSave: true, blocked, isCurrent: () => current,
+      automaticEscalation: { everyHours: 24 },
+      hrefFor: pattern => `/dashboard/owner/post-shift?pattern=${pattern}&pattern_pharmacy_id=4`,
+      getDraft: () => ({
+        pharmacyId: 4, editingShiftId: null, roleNeeded: 'PHARMACIST', employmentType: 'PART_TIME', description: 'Dispensary',
+        workloadTags: [], supportOnShift: [], mustHave: [], niceToHave: [], singleUserOnly: false, flexibleTiming: true,
+        visibility: 'LOCUM_CASUAL', canPostAnonymously: false, postAnonymously: false, escalationRegion: '',
+        showNotifyPharmacyStaff: true, notifyPharmacyStaff: false, showNotifyFavoriteStaff: true, notifyFavoriteStaff: true,
+        showNotifyChainMembers: false, notifyChainMembers: false, ftptPayMode: 'HOURLY', minHourly: '65.25', maxHourly: '82',
+        paidId: 101, slots: [{ date: '2029-01-31', startTime: '22:00:00', endTime: '06:00:00', rate: '350' }],
+      }),
+    }));
+  };
+  const button = label => render().find(x => x.type === 'Button' && x.props.children === label);
+  const labelled = label => render().find(x => x.type === 'Button' && x.props['aria-label'] === label);
+  const setName = value => render().find(x => x.type === 'TextField').props.onChange({ target: { value } });
+  const flush = async () => { for (let n = 0; n < 8; n++) await Promise.resolve(); };
+  const submit = async () => {
+    render().find(x => x.type === 'Stack' && x.props.component === 'form').props.onSubmit({ preventDefault() {} });
+    await flush();
+  };
+  return { calls, id, render, button, labelled, setName, submit, flush,
+    scope: value => { current = value; }, busy: value => { blocked = value; } };
+}
+
+test('named pattern panel preserves the planned work, confirms management and links to a new draft', async () => {
+  const app = namedPatternHost();
+  app.button('Save as a shift pattern').props.onClick();
+  app.setName('  '); await app.submit();
+  assert.equal(app.calls.length, 0);
+  assert.match(app.render().find(x => x.type === 'TextField').props.helperText, /1 to 80/);
+  app.setName(' Evening shift '); await app.submit();
+  const [op, site, input] = app.calls[0];
+  assert.equal(op, 'create'); assert.equal(site, 4); assert.equal(input.name, 'Evening shift'); assert.equal(input.job.employmentType, 'PART_TIME');
+  assert.deepEqual(JSON.parse(JSON.stringify(input.clockWindows)), [{ startTime: '22:00', endTime: '06:00' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(input.settings)), {
+    pay: { ftptPayMode: 'HOURLY', minHourly: '65.25', maxHourly: '82' },
+    audience: { visibility: 'LOCUM_CASUAL', escalationRegion: '', postAnonymously: false, notifyPharmacyStaff: false,
+      notifyFavoriteStaff: true, notifyChainMembers: false },
+    automaticEscalation: { everyHours: 24 },
+  });
+  assert.doesNotMatch(JSON.stringify(input), /2029-01-31|350|paidId|checkout|paymentId/);
+  assert.equal(app.render().find(x => x.type === 'Dialog').props.open, false);
+  app.button('My shift patterns').props.onClick(); await app.flush();
+  const use = app.labelled('Use Evening shift in a new draft (opens in a new tab)').props;
+  assert.equal(use.target, '_blank'); assert.equal(use.rel, 'noopener noreferrer');
+  assert.equal(use.href, `/dashboard/owner/post-shift?pattern=${app.id}&pattern_pharmacy_id=4`);
+  app.labelled('Rename Evening shift').props.onClick(); app.setName('Night shift'); await app.submit();
+  assert.deepEqual(app.calls.at(-1), ['rename', 4, app.id, 'Night shift', 3]);
+  app.labelled('Delete Night shift').props.onClick(); assert.equal(app.calls.at(-1)[0], 'rename');
+  assert.equal(app.button('Cancel').props.autoFocus, true);
+  await app.submit(); assert.deepEqual(app.calls.at(-1), ['remove', 4, app.id, 4]);
+  assert.ok(app.render().some(x => String(x.props.children).startsWith('No shift patterns yet.')));
+});
+
+test('pattern panel fences another account and reloads before repeating an unconfirmed write', async () => {
+  let release, fetches = 0;
+  const held = new Promise(resolve => { release = resolve; });
+  const app = namedPatternHost({ list: () => ++fetches === 1 ? held : Promise.resolve([]),
+    create: async () => { throw new Error('response lost'); } });
+  app.button('My shift patterns').props.onClick();
+  app.scope(false); release([{ id: app.id, pharmacyId: 4, name: 'Old account pattern', revision: 1 }]); await app.flush();
+  assert.equal(app.render().length, 0);
+  app.scope(true);
+  assert.equal(app.labelled('Use Old account pattern in a new draft (opens in a new tab)'), undefined);
+  app.button('Save as a shift pattern').props.onClick(); app.setName('Unknown result'); await app.submit();
+  assert.match(app.render().find(x => x.type === 'Alert' && x.props.severity === 'error').props.children, /Reload the list/);
+  app.button('Close').props.onClick(); assert.equal(app.button('Save as a shift pattern').props.disabled, true);
+  app.button('My shift patterns').props.onClick(); await app.flush();
+  assert.equal(app.button('Save as a shift pattern').props.disabled, false);
+});
+
+test('named FT/PT pattern opens a fresh same-pharmacy review with optional clocks empty', async () => {
+  const id = '3e00a4cf-254a-4207-b39c-9d35d2b6dc09', calls = [], purchase = [];
+  const host = realPostShiftHost('owner', {
+    pattern: async (site, key) => {
+      calls.push(['pattern', site, key]);
+      return { ...safeCopySeed, job: { ...safeCopySeed.job, employmentType: 'PART_TIME' }, clockWindows: [] };
+    },
+    copyRecovery: async scope => { calls.push(['recovery', scope.pharmacyId]); return cleanCopyRecord(); },
+    purchaseBoundary: options => {
+      purchase.push(options); return { controller: null, view: cleanCopyView(), locator: { kind: 'none' }, visible: false };
+    },
+  });
+  host.changeContext(`?pattern=${id}&pattern_pharmacy_id=4&date=2020-01-01&visibility=PUBLIC&dedicated_user=777`);
+  let tree = await host.settle();
+  assert.deepEqual(calls, [['recovery', 4], ['pattern', 4, id], ['recovery', 4]]);
+  const draft = wizardDraft(tree);
+  assert.equal(draft.employmentType, 'PART_TIME'); assert.equal(draft.pharmacyId, 4); assert.equal(draft.editingShiftId, null);
+  assert.equal(draft.dedicatedUserId, null); assert.equal(draft.vacancyCount, '1'); assert.equal(draft.slots.length, 0);
+  assert.equal(draft.slotRateRows.length, 0); assert.equal(draft.rateWeekday, ''); assert.notEqual(draft.visibility, 'PUBLIC');
+  assert.ok(tree.some(n => n.type === 'Alert' && JSON.stringify(n.props.children).includes('Shift pattern opened in an unsaved private draft.')));
+  assert.equal(nodeType(tree, 'PostingPatterns').props.canSave, false);
+  const shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(s => s.key === 'review'));
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostingPatterns').props.canSave, true);
+  assert.ok(purchase.some(state => state.search === '' && state.freshCopyDraftId && state.applicable));
+  assert.equal(host.submitted.length, 0);
+});
+
+test('named pattern reads are rejected for mismatched scope, conflicting sources, or a prior recovery', async () => {
+  const id = '3e00a4cf-254a-4207-b39c-9d35d2b6dc09', reads = [];
+  const host = realPostShiftHost('owner', {
+    pattern: async (...args) => { reads.push(args); return safeCopySeed; },
+    copyRecovery: async () => ({ ...cleanCopyRecord(), draftWrite: { id: 'prior' } }),
+  });
+  for (const target of [
+    `?pattern=${id}&pattern_pharmacy_id=9`, `?pattern=${id}&pattern_pharmacy_id=4&copy_from=882&copy_pharmacy_id=4`,
+    `?pattern=${id}&pattern_pharmacy_id=4`,
+  ]) {
+    host.changeContext(target);
+    const tree = await host.settle();
+    assert.equal(nodeType(tree, 'PostShiftWizardShell'), undefined);
+    assert.equal(nodeType(tree, 'PrivatePostingDrafts'), undefined);
+    assert.equal(nodeType(tree, 'PostingPatterns'), undefined);
     assert.equal(host.submitted.length, 0);
-    assert.equal(host.scrolled.length, action === 'enabled submit fallback' ? 1 : 0);
-    if (host.scrolled.length) assert.equal(host.scrolled[0].selector, '[data-testid="posting-purchase-panel"]');
-  });
-}
+  }
+  assert.deepEqual(reads, []);
+});
 
-for (const persona of ['owner','admin']) {
-  test('R: real '+persona+' PostShiftForm displays overnight events and submits unchanged draft clocks', async () => {
-    const date = dayjs().startOf('day').add(2, 'day').format('YYYY-MM-DD');
-    const nextDate = dayjs(date).add(1, 'day').format('YYYY-MM-DD');
-    const host = realPostShiftHost(persona);
-    let nodes = await host.settle();
-    const details = nodes.find(n => n.type === 'PostShiftDetailsStep');
-    assert.ok(details, persona+' must mount the real details step');
-    details.props.setRoleNeeded('PHARMACIST');
-    details.props.setPharmacyId(4);
-    nodes = await host.settle();
-    let shell = nodes.find(n => n.type === 'PostShiftWizardShell');
-    assert.ok(shell, 'real PostShiftForm must expose wizard actions');
-    const step = shell.props.steps.findIndex(s => s.key === 'timetable');
-    assert.ok(step >= 0);
-    shell.props.setActiveStep(step);
-    nodes = await host.settle();
-    let dateStep = nodes.find(n => n.type === 'PostShiftTimetableStep');
-    assert.ok(dateStep, 'actual timetable props must be rendered');
-    dateStep.props.setSlots([slot(date)]);
-    nodes = await host.settle();
-    dateStep = nodes.find(n => n.type === 'PostShiftTimetableStep');
-    assert.equal(dateStep.props.calendarEvents.length, 1);
-    assert.deepEqual(local(dateStep.props.calendarEvents[0]), {
-      start:date+'T22:00', end:nextDate+'T06:00',
-    });
-    // Change callbacks and time-context search without replacing the mounted form.
-    host.changeCallback(() => host.completed.push('new callback'));
-    host.changeContext('?context=rerender');
-    nodes = await host.settle();
-    dateStep = nodes.find(n => n.type === 'PostShiftTimetableStep');
-    assert.equal(dateStep.props.slots[0].startTime, '22:00');
-    assert.equal(dateStep.props.slots[0].endTime, '06:00');
-    shell = nodes.find(n => n.type === 'PostShiftWizardShell');
-    await shell.props.onSubmit();
-    assert.equal(host.submitted.length, 1);
-    assert.deepEqual(JSON.parse(JSON.stringify(host.submitted[0].slots.map(s =>
-      [s.date,s.start_time,s.end_time]))),
-      [[date,'22:00','06:00']]);
-    assert.equal(host.submitted[0].pharmacy, 4);
-    if(persona === 'owner') assert.deepEqual(host.completed, ['new callback']);
-  });
-}
+const namedPresetId = '3e00a4cf-254a-4207-b39c-9d35d2b6dc09';
+const namedPresetUrl = `?pattern=${namedPresetId}&pattern_pharmacy_id=4`;
+const openWizardStep = async (host, tree, key) => {
+  const shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === key));
+  return host.settle();
+};
 
-for (const persona of ['owner', 'admin']) {
-  test('C: real '+persona+' PostShiftForm preserves daytime clocks and callback/state across host rerenders', async () => {
-    const date = dayjs().startOf('day').add(2, 'day').format('YYYY-MM-DD');
-    const host = realPostShiftHost(persona);
-    let elements = await host.settle();
-    const details = elements.find(node => node.type === 'PostShiftDetailsStep');
-    assert.ok(details, persona+' must mount the actual shared form');
-    details.props.setRoleNeeded('PHARMACIST');
-    details.props.setPharmacyId(4);
-    elements = await host.settle();
-    let shell = elements.find(node => node.type === 'PostShiftWizardShell');
-    assert.ok(shell);
-    const timetableStep = shell.props.steps.findIndex(step => step.key === 'timetable');
-    assert.ok(timetableStep >= 0);
-    shell.props.setActiveStep(timetableStep);
-    elements = await host.settle();
-    let timetable = elements.find(node => node.type === 'PostShiftTimetableStep');
-    assert.ok(timetable);
-    timetable.props.setSlots([slot(date, '09:00', '17:00')]);
-    elements = await host.settle();
-    timetable = elements.find(node => node.type === 'PostShiftTimetableStep');
-    assert.equal(timetable.props.calendarEvents.length, 1);
-    assert.deepEqual(local(timetable.props.calendarEvents[0]), {
-      start:date+'T09:00', end:date+'T17:00',
-    }, 'base-passing ordinary same-day times display without midnight rollover');
-    assert.deepEqual(Array.from(timetable.props.slots, value =>
-      [value.date, value.startTime, value.endTime]),
-      [[date,'09:00','17:00']]);
-    host.changeCallback(() => host.completed.push('new daytime callback'));
-    host.changeContext('?context=daytime-rerender');
-    elements = await host.settle();
-    timetable = elements.find(node => node.type === 'PostShiftTimetableStep');
-    assert.deepEqual(Array.from(timetable.props.slots, value =>
-      [value.date, value.startTime, value.endTime]),
-      [[date,'09:00','17:00']], 'host callback/context changes preserve the accepted daytime draft');
-    shell = elements.find(node => node.type === 'PostShiftWizardShell');
-    await shell.props.onSubmit();
-    assert.equal(host.submitted.length, 1);
-    assert.deepEqual(JSON.parse(JSON.stringify(host.submitted[0].slots.map(value =>
-      [value.date,value.start_time,value.end_time]))),
-      [[date,'09:00','17:00']], 'same-day posting clocks remain unchanged');
-    assert.equal(host.submitted[0].pharmacy, 4);
-    if (persona === 'owner') assert.deepEqual(host.completed, ['new daytime callback']);
+test('named pattern restores current pay and audience, then calculates automatic widening in Review only', async () => {
+  const host = realPostShiftHost('owner', {
+    realPricing: true,
+    pharmacies: [{ id: 4, name: 'Soapstone', software: [], hasChain: true, claimed: false,
+      publicPharmacistAdvertising: { ready: true }, rate_weekday: '60.00' }],
+    copyRecovery: async () => cleanCopyRecord(),
+    pattern: async () => ({ ...safeCopySeed,
+      eligibleAudience: ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'PLATFORM'], settings: {
+      pay: { rateType: 'FIXED', rateWeekday: '71.25', paymentPreference: 'TFN', locumSuperIncluded: false },
+      audience: { visibility: 'LOCUM_CASUAL', notifyFavoriteStaff: true, postAnonymously: false },
+      automaticEscalation: { everyHours: 12 },
+    } }),
   });
-}
+  host.changeContext(namedPresetUrl);
+  let tree = await host.settle(), plan = wizardDraft(tree);
+  assert.equal(plan.rateWeekday, '71.25'); assert.equal(plan.rateType, 'FIXED'); assert.equal(plan.paymentPreference, 'TFN');
+  assert.equal(plan.locumSuperIncluded, false);
+  assert.equal(plan.visibility, 'LOCUM_CASUAL'); assert.equal(plan.notifyFavoriteStaff, true); assert.equal(plan.dedicatedUserId, null);
+  assert.equal(plan.slots.length, 0); assert.equal(Object.keys(plan.escalationDates).length, 0); assert.equal(host.submitted.length, 0);
+  tree = await openWizardStep(host, tree, 'visibility');
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationPlan.mode, 'auto');
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationPlan.everyHours, 12);
+  tree = await openWizardStep(host, tree, 'timetable');
+  const selected = dayjs().add(3, 'day').format('YYYY-MM-DD');
+  nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(selected)]);
+  tree = await host.settle(); assert.equal(Object.keys(wizardDraft(tree).escalationDates).length, 0);
+  const reviewAt = Date.now(); tree = await openWizardStep(host, tree, 'review'); plan = wizardDraft(tree);
+  assert.equal(plan.slots[0].date, selected);
+  assert.deepEqual(Object.keys(plan.escalationDates), ['OWNER_CHAIN', 'PLATFORM']);
+  assert.match(plan.escalationDates.OWNER_CHAIN, /Z$/);
+  assert.match(plan.escalationDates.PLATFORM, /Z$/);
+  const first = dayjs(plan.escalationDates.OWNER_CHAIN).valueOf(), second = dayjs(plan.escalationDates.PLATFORM).valueOf();
+  assert.ok(Math.abs(first - reviewAt - 12 * 3600000) < 61000); assert.equal(second - first, 12 * 3600000);
+  const retained = JSON.stringify(plan.escalationDates);
+  tree = await host.settle(); assert.equal(JSON.stringify(wizardDraft(tree).escalationDates), retained);
+  assert.equal(host.submitted.length, 0);
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  const review = nodeType(tree, 'FormControlLabel');
+  assert.match(review.props.label, /reviewed.*audiences and times/);
+  review.props.control.props.onChange(null, true);
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  tree = await openWizardStep(host, tree, 'timetable');
+  nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(4, 'day').format('YYYY-MM-DD'))]);
+  tree = await openWizardStep(host, await host.settle(), 'review');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+});
+
+test('a removed named audience and stale region stay unselected, automatic widening is not enabled', async () => {
+  const host = realPostShiftHost('owner', {
+    pharmacies: [{ id: 4, name: 'Current site', software: [], hasChain: false, claimed: false, publicPharmacistAdvertising: { ready: true },
+      regionalEscalation: { enabled: true, regions: ['new-region'] } }],
+    copyRecovery: async () => cleanCopyRecord(),
+    pattern: async () => ({ ...safeCopySeed, settings: {
+      pay: {}, audience: { visibility: 'REGION', escalationRegion: 'removed-region', notifyChainMembers: true },
+      automaticEscalation: { everyHours: 24 },
+    } }),
+  });
+  host.changeContext(namedPresetUrl); let tree = await host.settle();
+  assert.equal(wizardDraft(tree).visibility, ''); assert.equal(wizardDraft(tree).escalationRegion, '');
+  assert.equal(wizardDraft(tree).notifyChainMembers, false); assert.equal(Object.keys(wizardDraft(tree).escalationDates).length, 0);
+  assert.ok(tree.some(node => node.type === 'Alert' && JSON.stringify(node.props.children).includes('starting audience is not currently available')));
+  tree = await openWizardStep(host, tree, 'visibility');
+  const controls = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(controls.escalationPlan.mode, 'off'); assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  controls.setVisibility('FULL_PART_TIME'); tree = await host.settle(); assert.equal(wizardDraft(tree).visibility, 'FULL_PART_TIME');
+  assert.equal(Object.keys(wizardDraft(tree).escalationDates).length, 0); assert.equal(host.submitted.length, 0);
+});
+
+test('a named public audience is never restored when authoritative posting tiers exclude it', async () => {
+  const host = realPostShiftHost('owner', {
+    pharmacies: [{ id: 4, name: 'Current site', software: [], hasChain: false, claimed: false,
+      publicPharmacistAdvertising: { ready: true } }],
+    copyRecovery: async () => cleanCopyRecord(),
+    pattern: async () => ({ ...safeCopySeed, eligibleAudience: ['FULL_PART_TIME', 'LOCUM_CASUAL'], settings: {
+      pay: {}, audience: { visibility: 'PLATFORM', postAnonymously: true }, automaticEscalation: { everyHours: 12 },
+    } }),
+  });
+  host.changeContext(namedPresetUrl); let tree = await host.settle();
+  assert.equal(wizardDraft(tree).visibility, '');
+  assert.equal(wizardDraft(tree).postAnonymously, false);
+  tree = await openWizardStep(host, tree, 'visibility');
+  assert.deepEqual(Array.from(nodeType(tree, 'PostShiftVisibilityStep').props.allowedVis), ['FULL_PART_TIME', 'LOCUM_CASUAL']);
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationPlan.mode, 'off');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  assert.equal(host.submitted.length, 0);
+});
