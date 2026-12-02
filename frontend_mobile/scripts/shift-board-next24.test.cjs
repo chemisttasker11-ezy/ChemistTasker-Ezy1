@@ -101,6 +101,11 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       '../utils/seo': { setCanonical() {}, setPageMeta() {}, setSocialMeta() {} },
     };
     if (surface === 'vite') {
+      imports['./ShiftsBoard/components/DatedWorkerOffers'] = 'DatedWorkerOffers';
+      imports['./ShiftsBoard/utils/recurringWorkerOffers'] = load(
+        '../frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/recurringWorkerOffers.ts',
+        { '@chemisttasker/shared-core': { showPublishedShiftRates: row => row.publishedRatesVisible !== false } },
+      );
       const events = { addEventListener() {}, removeEventListener() {} };
       const prefix = '../frontend_web/src/features/offers';
       const requirementApi = load('../shared-core/src/domains/shifts/offerRequirements.ts', {
@@ -212,6 +217,7 @@ test('Expo board distinguishes open, filtered and stale-page empty states with w
   const button = (nodes, label) => nodes.find(node => node.type === 'Button' && node.props.label === label);
   let nodes = await scheduler.settle(App);
   assert.equal(empty(nodes).title, 'No open shifts right now');
+  assert.equal(empty(nodes).description, 'Set your availability and turn on notifications to hear about new shifts.');
   assert.equal(empty(nodes).onAction, undefined);
   assert.equal(button(nodes, 'Next'), undefined);
   assert.equal(button(nodes, 'Previous'), undefined);

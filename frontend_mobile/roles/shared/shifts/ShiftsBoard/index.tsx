@@ -615,7 +615,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
                         ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Clear filters', onAction: clearAllFilters }
                         : {
                             title: 'No open shifts right now',
-                            description: 'New shifts show here as pharmacies post them.',
+                            description: 'Set your availability and turn on notifications to hear about new shifts.',
                             actionLabel: onRefresh ? 'Refresh' : undefined,
                             onAction: onRefresh ? () => void refreshShifts() : undefined,
                         };

@@ -582,7 +582,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
           ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
           : activeFilterCount > 0 && !hideFiltersAndSort
             ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Reset filters', onAction: clearAllFilters }
-            : { title: 'No open shifts right now', description: 'New shifts show here as pharmacies post them.' };
+            : { title: 'No open shifts right now', description: 'Set your availability and turn on notifications to hear about new shifts.' };
 
   return (
     <Box sx={{ px: { xs: 0, lg: 2 }, py: 2 }}>

@@ -89,6 +89,7 @@ for (const area of ['public', 'community']) {
     const empty = page.getByText('No open shifts right now', { exact: true });
     const clear = page.getByRole('button', { name: 'Reset filters', exact: true });
     await expect(empty).toBeVisible();
+    await expect(page.getByText('Set your availability and turn on notifications to hear about new shifts.', { exact: true })).toBeVisible();
     await expect(clear).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'pagination navigation' })).toHaveCount(0);
 
