@@ -323,7 +323,7 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
         def command(command, timeout, cleanup_timeout, deadline):
             calls.append((command[5], timeout, deadline))
             if len(calls) == 2:
-                clock[0] += 10
+                clock[0] += 25
                 return subprocess.CompletedProcess(command, 0, b"", b"")
             clock[0] += timeout + 2 * cleanup_timeout
             raise subprocess.TimeoutExpired(command, timeout)
@@ -337,9 +337,34 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
                 simulator_preferences.configure("12345678-1234-1234-1234-123456789abc", output)
             self.assertEqual(raised.exception.code, 124)
             self.assertIn("deadline exhausted before read", str(raised.exception))
-            self.assertEqual(calls, [("write", 30.0, 1060.0), ("write", 26.0, 1060.0), ("read", 16.0, 1060.0)])
-            self.assertEqual(clock[0], 1060.0)
+            self.assertEqual(calls, [("write", 40.0, 1073.0), ("write", 29.0, 1073.0), ("read", 26.0, 1095.0)])
+            self.assertEqual(clock[0], 1095.0)
             self.assertFalse(output.exists())
+
+
+    def test_slow_cold_guest_write_still_requires_exact_readback(self):
+        clock = [1000.0]
+        calls = []
+
+        def command(command, timeout, cleanup_timeout, deadline):
+            operation = command[5]
+            calls.append((operation, timeout, deadline))
+            delay = 35 if operation == "write" else 2
+            if delay > timeout:
+                clock[0] += timeout + 2 * cleanup_timeout
+                raise subprocess.TimeoutExpired(command, timeout)
+            clock[0] += delay
+            return subprocess.CompletedProcess(command, 0, b"0\n" if operation == "read" else b"", b"")
+
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(simulator_preferences.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(simulator_preferences, "_run_once", side_effect=command), \
+                redirect_stdout(io.StringIO()):
+            output = Path(directory) / "receipt.txt"
+            simulator_preferences.configure("12345678-1234-1234-1234-123456789abc", output)
+            self.assertEqual(calls, [("write", 40.0, 1073.0), ("read", 40.0, 1095.0)])
+            self.assertEqual(clock[0], 1037.0)
+            self.assertIn("AutoFillPasswords=0\n", output.read_text())
 
 
 class NativeAcceptanceConfigurationTests(unittest.TestCase):

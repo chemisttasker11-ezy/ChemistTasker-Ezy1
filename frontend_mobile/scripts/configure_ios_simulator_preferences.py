@@ -13,8 +13,9 @@ import sys
 import time
 
 
-TOTAL_DEADLINE_SECONDS = 60.0
-COMMAND_TIMEOUT_SECONDS = 30.0
+TOTAL_DEADLINE_SECONDS = 95.0
+COMMAND_TIMEOUT_SECONDS = 40.0
+READBACK_RESERVE_SECONDS = 22.0
 CLEANUP_TIMEOUT_SECONDS = 1.0
 MAX_ATTEMPTS = 2
 SIMULATOR_UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
@@ -96,10 +97,10 @@ def configure(simulator, receipt, *, total_deadline=TOTAL_DEADLINE_SECONDS,
     deadline = started + total_deadline
     print(f"iOS password preference deadline={total_deadline:g}s simulator={simulator}", flush=True)
 
-    def spawn(operation, arguments):
+    def spawn(operation, arguments, operation_deadline):
         for attempt in range(1, MAX_ATTEMPTS + 1):
             # Reserve both TERM and KILL cleanup waits inside the shared bound.
-            remaining = deadline - time.monotonic() - 2 * cleanup_timeout
+            remaining = operation_deadline - time.monotonic() - 2 * cleanup_timeout
             if remaining <= 0:
                 raise PreferenceFailure(f"Password preference deadline exhausted before {operation}.", 124)
             timeout = min(command_timeout, remaining)
@@ -107,7 +108,7 @@ def configure(simulator, receipt, *, total_deadline=TOTAL_DEADLINE_SECONDS,
                        "com.apple.WebUI", "AutoFillPasswords", *arguments]
             print(f"defaults {operation} attempt={attempt}/{MAX_ATTEMPTS} timeout={timeout:.3f}s", flush=True)
             try:
-                result = _run_once(command, timeout, cleanup_timeout, deadline)
+                result = _run_once(command, timeout, cleanup_timeout, operation_deadline)
             except subprocess.TimeoutExpired:
                 print(f"defaults {operation} attempt={attempt} timed out; host process group terminated and child reaped", flush=True)
                 if attempt == MAX_ATTEMPTS:
@@ -121,9 +122,10 @@ def configure(simulator, receipt, *, total_deadline=TOTAL_DEADLINE_SECONDS,
             return result.stdout
         raise AssertionError("The bounded preference loop must return or fail.")
 
-    spawn("write", ["<integer>0</integer>"])
+    # A cold guest write must not spend the entire budget needed to verify it.
+    spawn("write", ["<integer>0</integer>"], deadline - READBACK_RESERVE_SECONDS)
     # Match shell command substitution: remove trailing LF only, not spaces/CR.
-    value = spawn("read", []).decode("utf-8", errors="replace").rstrip("\n")
+    value = spawn("read", [], deadline).decode("utf-8", errors="replace").rstrip("\n")
     evidence = f"simulator={simulator}\ncom.apple.WebUI.AutoFillPasswords={value}\n"
     receipt.write_text(evidence, encoding="utf-8")
     print(evidence, end="", flush=True)
