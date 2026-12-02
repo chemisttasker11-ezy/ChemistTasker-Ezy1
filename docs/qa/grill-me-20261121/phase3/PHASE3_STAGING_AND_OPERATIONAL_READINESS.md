@@ -1,5 +1,7 @@
 # Phase 3 operational readiness
 
+This is engineering preparation and handoff evidence. Operational execution belongs to [Phase 4: Staging Trial and Release Acceptance](../phase4/PHASE4_STAGING_TRIAL_AND_RELEASE_ACCEPTANCE.md), as directed by the owner on 2 December 2026. Neither this handoff nor the Phase 4 name starts the trial or authorizes any release action.
+
 No deployment, provider action, staging account or production change performed.
 
 A successful GitHub workflow is not a release to staging. Use the staging operator's exact deployment SHA and actual backend/web/worker/beat image identities plus migration state. A frontend update alone is insufficient. The repository's staging guide documents a production-data restore option; a separate database is not proof of synthetic provenance. For this trial use a verified synthetic-only environment, sandbox payment, captured test email/SMS, no real push destinations, explicitly isolated storage, known scanner state and documented run-scoped cleanup. If runtime or provenance cannot be established, keep the trial blocked.

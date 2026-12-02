@@ -1,6 +1,6 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
 import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
-import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
@@ -14,6 +14,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Container,
   Alert,
+  Button,
   Paper,
   Snackbar,
   useTheme,
@@ -60,6 +61,7 @@ export type PostShiftFormProps = {
   activePersona?: string | null;
   activeAdminPharmacyId?: number | null;
   postingSurface?: PostingPurchaseSurface | null;
+  copy?: { pharmacyId: number; isCurrent: () => boolean; load: () => Promise<PostingCopySeed>; startBlank: () => void };
   onStartNewPosting?: () => void;
   navigate: (to: string | number) => void;
   search: string;
@@ -73,7 +75,7 @@ export type PostShiftFormProps = {
 
 /** The whole Post shift wizard, shared by Vite and Next; the hosts only supply routing, auth, API and header. */
 const PostShiftForm: React.FC<PostShiftFormProps> = ({
-  onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, onStartNewPosting, navigate, search, isDarkMode, renderHeader, renderPreview,
+  onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, copy, onStartNewPosting, navigate, search, isDarkMode, renderHeader, renderPreview,
 }) => {
 
 
@@ -85,6 +87,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const params = new URLSearchParams(search);
   const adminRedirectBase = scopedPharmacyId != null ? `/dashboard/admin/${scopedPharmacyId}` : null;
   const editingShiftId = params.get('edit');
+  const copySite = copy && !editingShiftId ? copy.pharmacyId : null;
+  const lockedPharmacyId = scopedPharmacyId ?? copySite;
   const roleEditScope = JSON.stringify([user?.id, activePersona, scopedPharmacyId, editingShiftId]);
   const roleEditScopeRef = useRef(roleEditScope);
   roleEditScopeRef.current = roleEditScope;
@@ -117,7 +121,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   // --- Form State ---
   const [pharmacies, setPharmacies] = useState<PharmacyOption[]>([]);
   const [pharmacyId, setPharmacyId] = useState<number | ''>(() =>
-    scopedPharmacyId ?? ''
+    lockedPharmacyId ?? ''
   );
   const [employmentType, setEmploymentType] = useState<string>('LOCUM');
   const [roleNeeded, setRoleNeeded] = useState<string>('');
@@ -163,6 +167,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
 
   const { descriptionTemplate, descriptionTemplateLoading, descriptionTemplateSaving, handleUseDescriptionTemplate, handleSaveDescriptionTemplate, setDescriptionTemplateAutoAppliedKey } = useShiftDescriptionTemplate({ pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar });
 
+  const [copySiteStatus, setCopySiteStatus] = useState<'checking' | 'matched' | 'missing'>('checking');
+
   // --- Data Loading ---
   useEffect(() => {
     let cancelled = false;
@@ -172,13 +178,13 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       try {
         const list = await fetchPharmaciesService({});
         loadedPharmacies = (
-          scopedPharmacyId != null
-            ? list.filter((item: PharmacyOption) => Number(item.id) === scopedPharmacyId)
+          lockedPharmacyId != null
+            ? list.filter((item: PharmacyOption) => Number(item.id) === lockedPharmacyId)
             : list
         ) as PharmacyOption[];
         if (!cancelled) {
           setPharmacies(loadedPharmacies);
-          if (!editingShiftId && !prefillPharmacyId && scopedPharmacyId == null && loadedPharmacies.length > 0) {
+          if (!editingShiftId && !prefillPharmacyId && lockedPharmacyId == null && loadedPharmacies.length > 0) {
             setPharmacyId((current) => current || Number(loadedPharmacies[0].id));
           }
         }
@@ -188,6 +194,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         }
       }
 
+      if (!cancelled && copySite !== null) {
+        setCopySiteStatus(loadedPharmacies.some(item => Number(item.id) === copySite) ? 'matched' : 'missing');
+      }
       if (editingShiftId) {
         try {
           const detail = await fetchWorkerShiftDetailService(Number(editingShiftId));
@@ -300,7 +309,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [editingShiftId, scopedPharmacyId, roleEditScope, navigate]);
+  }, [editingShiftId, scopedPharmacyId, lockedPharmacyId, copySite, roleEditScope, navigate]);
 
   useEffect(() => {
     const prefillSignature = [
@@ -316,7 +325,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       scopedPharmacyId,
     ].join('|');
 
-    if (!hasPrefill || editingShiftId || prefillAppliedFor === prefillSignature) {
+    if (copySite !== null || !hasPrefill || editingShiftId || prefillAppliedFor === prefillSignature) {
       return;
     }
 
@@ -404,7 +413,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     }
 
     setPrefillAppliedFor(prefillSignature);
-  }, [hasPrefill, editingShiftId, prefillAppliedFor, prefillPharmacyId, prefillRoleNeeded, prefillDate, prefillDatesParam, prefillStartTime, prefillEndTime, prefillVisibility, prefillEmploymentType, prefillDedicatedUser, scopedPharmacyId, slotStartTime, slotEndTime]);
+  }, [copySite, hasPrefill, editingShiftId, prefillAppliedFor, prefillPharmacyId, prefillRoleNeeded, prefillDate, prefillDatesParam, prefillStartTime, prefillEndTime, prefillVisibility, prefillEmploymentType, prefillDedicatedUser, scopedPharmacyId, slotStartTime, slotEndTime]);
 
   useEffect(() => {
     if (scopedPharmacyId != null) {
@@ -518,10 +527,105 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
   const formSignature = postingPurchaseDraftSignature(buildPostingPurchasePayload(postingDraft()));
   const isNewFtpt = !editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(employmentType);
-  const purchaseRecovery = usePostingPurchase({ userId:user?.id, pharmacyId, surface:postingSurface, enabled:!editingShiftId,
-    applicable:isNewFtpt, search, formSignature, onDraftSaved:row=>{purchaseDraftRef.current=row;} });
+  const [copyState, setCopyState] = useState<'waiting' | 'applied' | 'blocked'>('waiting');
+  const [copyError, setCopyError] = useState('');
+  const [canStartBlank, setCanStartBlank] = useState(false);
+  const [reviewEarlierPosting, setReviewEarlierPosting] = useState(false);
+  const [copyCasual, setCopyCasual] = useState(false);
+  const [freshSavedDraft, setFreshSavedDraft] = useState<PrivatePostingDraft | null>(null);
+  const [freshWriteBlocked, setFreshWriteBlocked] = useState(false);
+  const freshWriteBlockedRef = useRef(false);
+  const trackFreshWrite = (blocked: boolean) => {
+    freshWriteBlockedRef.current = blocked;
+    setFreshWriteBlocked(blocked);
+  };
+  const [freshCopyDraftId] = useState(() => copySite !== null ? globalThis.crypto?.randomUUID?.() : undefined);
+  const copyBlocked = copySite !== null && copyState !== 'applied';
+  const trackFreshDraft = (row: PrivatePostingDraft) => {
+    if (row.id === freshCopyDraftId && row.pharmacy_id === copySite && copy?.isCurrent()
+      && (purchaseDraftRef.current?.revision ?? 0) < row.revision) {
+      purchaseDraftRef.current = row;
+      setFreshSavedDraft(row);
+    }
+  };
+  const purchaseRecovery = usePostingPurchase({ userId:user?.id, pharmacyId, surface:postingSurface, enabled:!editingShiftId && !copyBlocked,
+    applicable:isNewFtpt, search, formSignature, freshCopyDraftId, onDraftSaved:row=>{
+      if (freshCopyDraftId) trackFreshDraft(row);
+      else purchaseDraftRef.current=row;
+    } });
+
+  const [priorClockWindows, setPriorClockWindows] = useState<PostingCopySeed['clockWindows']>([]);
+  const copyEpoch = useRef(0), copyRunning = useRef<number | null>(null);
+  useEffect(() => {
+    const epoch = ++copyEpoch.current;
+    return () => { if (copyEpoch.current === epoch) copyEpoch.current++; if (copyRunning.current === epoch) copyRunning.current = null; };
+  }, []);
+  useEffect(() => {
+    if (!copy || copySite === null || copyState !== 'waiting' || copySiteStatus === 'checking'
+      || copyRunning.current === copyEpoch.current || !copy.isCurrent()) return;
+    const epoch = copyEpoch.current;
+    const scopeCurrent = () => copyEpoch.current === epoch && copy.isCurrent();
+    const fail = (message: string) => {
+      if (scopeCurrent()) { setCopyError(message); setCopyState('blocked'); }
+    };
+    if (!freshCopyDraftId) { fail('This browser cannot safely open a new copy.'); return; }
+    if (copySiteStatus !== 'matched' || pharmacyId !== copySite || lockedPharmacyId !== copySite || !postingSurface || user?.id == null) {
+      fail('The selected pharmacy is not available for this new draft.'); return;
+    }
+    const recoveryMessage = 'Review the existing posting purchase or unresolved draft before copying another shift. Nothing has been changed.';
+    const readOnlyRecovery = createBrowserPostingPurchaseRecoveryStore({
+      environment: getApiConfig().baseURL, userId: user.id, pharmacyId: copySite, surface: postingSurface, platform: 'web',
+    });
+    const ensureAvailable = async () => {
+      const record = await readOnlyRecovery.load();
+      if (!scopeCurrent()) return false;
+      if (record.pending || record.purchaseId || record.draftWrite) {
+        setReviewEarlierPosting(true); fail(recoveryMessage); return false;
+      }
+      return true;
+    };
+    copyRunning.current = epoch;
+    void (async () => {
+      // This is inspection only: do not activate a recovery controller or
+      // reconcile a previous write just because someone opens a new draft.
+      try {
+        if (!await ensureAvailable() || !scopeCurrent()) return;
+        let seed: PostingCopySeed;
+        try { seed = await copy.load(); }
+        catch {
+          if (scopeCurrent() && await ensureAvailable()) {
+            setCanStartBlank(true);
+            fail('This shift cannot be copied here now. No old post or private draft was changed.');
+          }
+          return;
+        }
+        if (!scopeCurrent() || !await ensureAvailable() || !scopeCurrent()) return;
+        if (seed.pharmacyId !== copySite) { fail('This shift cannot be copied in the selected pharmacy.'); return; }
+        const job = seed.job;
+        setDescriptionTemplateAutoAppliedKey(`${copySite}:${job.roleNeeded}`);
+        setRoleNeeded(job.roleNeeded);
+        setEmploymentType(job.employmentType);
+        setCopyCasual(job.employmentType === 'CASUAL');
+        setDescription(job.description);
+        setWorkloadTags(normalizeWorkloadTags(skillsRegistry as any, job.workloadTags));
+        setSupportOnShift(job.supportOnShift);
+        setMustHave(normalizeShiftRequirements(skillsRegistry as any, job.mustHave));
+        setNiceToHave(normalizeShiftRequirements(skillsRegistry as any, job.niceToHave));
+        setSingleUserOnly(job.singleUserOnly);
+        setFlexibleTiming(job.flexibleTiming);
+        setPriorClockWindows(seed.clockWindows);
+        setCopyState('applied');
+      } catch {
+        fail('Could not safely check for earlier posting recovery. No draft was changed.');
+      } finally {
+        if (copyRunning.current === epoch) copyRunning.current = null;
+      }
+    })();
+  }, [copy, copySite, copySiteStatus, copyState, freshCopyDraftId, lockedPharmacyId, pharmacyId, postingSurface, user?.id]);
+
   const restoreSavedDraft = (row: PrivatePostingDraft) => {
     if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
+    setPriorClockWindows([]);
     purchaseDraftRef.current = row;
     restoredSoftwareScope.current = `${pharmacyId}:${row.payload.roleNeeded}`;
     setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
@@ -548,6 +652,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const previewShift = (): Shift => buildShiftPostingPreview(postingDraft(), selectedPharmacy) as Shift;
 
   const reviewPurchase = async () => {
+    if (copy && (!copy.isCurrent() || freshWriteBlockedRef.current)) return;
     const validation=validateShiftPostingDraft(postingDraft());
     if(validation){showSnackbar(validation,'error');return;}
     if(!purchaseRecovery.controller){showSnackbar('Choose an authorized pharmacy workspace before reviewing this posting purchase.','error');return;}
@@ -562,7 +667,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   };
 
   const handleSubmit = async () => {
-    if(submitting||purchaseRecovery.view.busy)return;
+    if(copyBlocked||(copy&&(!copy.isCurrent()||freshWriteBlockedRef.current))||submitting||purchaseRecovery.view.busy)return;
     if(!editingShiftId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {
       await purchaseRecovery.controller?.refresh();return;
     }
@@ -573,6 +678,17 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     const payload = buildPayload();
 
     try {
+      if (copy && !isNewFtpt && postingSurface && user?.id != null) {
+        const record = await createBrowserPostingPurchaseRecoveryStore({
+          environment: getApiConfig().baseURL, userId: user.id, pharmacyId: copy.pharmacyId, surface: postingSurface, platform: 'web',
+        }).load();
+        if (!copy.isCurrent()) return;
+        if (record.pending || record.purchaseId || record.draftWrite) {
+          showSnackbar('Review the earlier posting before submitting this new copy.', 'error');
+          await purchaseRecovery.controller?.refresh();
+          return;
+        }
+      }
       if(isNewFtpt) {
         const controller=purchaseRecovery.controller;
         if(!controller){showSnackbar('Choose an authorized pharmacy workspace before continuing.','error');return;}
@@ -628,11 +744,12 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             pharmacies={pharmacies}
             pharmacyId={pharmacyId}
             setPharmacyId={setPharmacyId}
-            scopedPharmacyId={scopedPharmacyId}
+            scopedPharmacyId={lockedPharmacyId}
             roleNeeded={roleNeeded}
             setRoleNeeded={setRoleNeeded}
             roleLocked={roleLocked}
             employmentType={employmentType}
+            showCasualChoice={copyCasual}
             setEmploymentType={setEmploymentType}
             descriptionTemplateLoading={descriptionTemplateLoading}
             descriptionTemplate={descriptionTemplate}
@@ -698,6 +815,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         );
       case 'timetable':
         return (
+          <>
+          {priorClockWindows.length > 0 && <Alert severity="info" sx={{ mb: 2 }}>
+            Previous clock windows: {priorClockWindows.map(w => `${w.startTime}–${w.endTime}`).join(', ')}. No dates or times were scheduled. Choose new dates and review their actual times.
+          </Alert>}
           <PostShiftTimetableStep
             isDarkMode={isDarkMode}
             isEmbedded={isEmbedded}
@@ -746,6 +867,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             error={timetableError}
             showError={setTimetableError}
           />
+          </>
         );
       case 'pay':
         return (
@@ -841,11 +963,33 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           }}
         >
 
-          {!editingShiftId && pharmacyId && <PrivatePostingDrafts key={`${user.id}:${activePersona}:${pharmacyId}`}
-            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={submitting||purchaseRecovery.view.busy||purchaseRecovery.view.hasRecovery} />}
+          {copy && copyBlocked && <Stack spacing={1} sx={{ mb: 2 }}>
+            <Alert severity={copyError ? 'warning' : 'info'} role={copyError ? 'alert' : 'status'}>
+              {copyError || 'Checking whether this completed shift can be copied…'}
+            </Alert>
+            {copyError && <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Button onClick={() => { setCopyError(''); setCanStartBlank(false); setReviewEarlierPosting(false); setCopyState('waiting'); }}>Retry check</Button>
+              {reviewEarlierPosting && <Button onClick={copy.startBlank}>Review earlier posting</Button>}
+              {canStartBlank && <Button onClick={copy.startBlank}>Start a blank shift</Button>}
+            </Stack>}
+          </Stack>}
+          {copy && copyState === 'applied' && priorClockWindows.length > 0 && <Alert severity="info" sx={{ mb: 2 }}>
+            Job details copied into a new draft. Add new dates and review pay, audience and fees before posting.
+          </Alert>}
+          {!copyBlocked && !editingShiftId && pharmacyId && <PrivatePostingDrafts key={`${user.id}:${activePersona}:${pharmacyId}`}
+            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
+            freshDraftId={freshCopyDraftId}
+            latestFreshDraft={freshSavedDraft}
+            onFreshDraftSaved={trackFreshDraft}
+            onFreshWriteBlocked={trackFreshWrite}
+            canSaveFresh={copy ? () => copy.isCurrent() && !purchaseRecovery.controller?.getState().busy : undefined}
+            disabled={submitting||purchaseRecovery.view.busy||purchaseRecovery.view.hasRecovery
+              ||(copySite!==null&&(purchaseRecovery.view.hasPendingRequest||Boolean(purchaseRecovery.view.error)))} />}
           {purchaseRecovery.visible&&<PostingPurchasePanel controller={purchaseRecovery.controller} view={purchaseRecovery.view}
-            formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} vacancyCount={vacancyCount} onVacancyCountChange={setVacancyCount} disabled={submitting}/>}
-          <PostShiftWizardShell
+            formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} onOpenEarlier={copy ? () => {
+              if (copy.isCurrent() && window.confirm('Leave this new draft to review the earlier posting? Unsaved edits will not be kept.')) copy.startBlank();
+            } : undefined} vacancyCount={vacancyCount} onVacancyCountChange={setVacancyCount} disabled={submitting||freshWriteBlocked}/>}
+          {!copyBlocked && <PostShiftWizardShell
             steps={steps}
             activeStep={activeStep}
             setActiveStep={setActiveStep}
@@ -855,14 +999,14 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             slotsLength={slots.length}
             onSubmit={handleSubmit}
             submitting={submitting}
-            submitDisabled={purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
+            submitDisabled={freshWriteBlocked||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
             submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
             {renderStepContent(activeStep)}
             {activeStep === steps.length - 1 && (!isNewFtpt||purchaseRecovery.view.capability==='disabled') && <PostShiftFeePreview pharmacyId={pharmacyId}
               employmentType={employmentType} dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingShiftId}
               scopeKey={`${user?.id ?? 'anonymous'}:${activePersona ?? ''}:${scopedPharmacyId ?? ''}`} />}
-          </PostShiftWizardShell>
+          </PostShiftWizardShell>}
         </Paper>
         <Snackbar open={snackbar.open} autoHideDuration={4000} onClose={() => setSnackbar(s => ({ ...s, open: false }))}>
           <Alert onClose={() => setSnackbar(s => ({ ...s, open: false }))} severity={snackbar.severity} sx={{ width: '100%' }}>{snackbar.message}</Alert>

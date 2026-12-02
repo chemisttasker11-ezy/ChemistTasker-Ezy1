@@ -24,6 +24,7 @@ from shifts.offers import (
 )
 from shifts.holiday_views import PublicHolidayRegionsView
 from shifts.worker_requests import WorkerShiftRequestViewSet
+from shifts.posting_copy import PostingCopySeedView
 from shifts.posting_drafts import PostingDraftDetailView, PostingDraftListView
 from shifts.agreement_views import BookingAgreementListView, BookingAgreementPdfView
 from shifts.withdrawal_views import WithdrawableOffersView
@@ -77,6 +78,7 @@ urlpatterns = [
     path('shift-offers/<int:offer_id>/requirements/', OfferRequirementsView.as_view(), name='offer-requirements'),
     path('shift-offers/<int:offer_id>/review-requirements/', OfferRequirementsReviewView.as_view(), name='review-offer-requirements'),
     path('shifts/<int:shift_id>/posting-state/', ShiftPostingStateView.as_view(), name='shift-posting-state'),
+    path('shifts/<int:shift_id>/copy-seed/', PostingCopySeedView.as_view(), name='shift-posting-copy-seed'),
     path('booking-cancellations/', BookingCancellationsView.as_view(), name='booking-cancellations'),
     path('booking-cancellation-referral/', CancellationReferralView.as_view(), name='booking-cancellation-referral'),
     path('booking-cancellations/<uuid:case_id>/', CancellationCaseView.as_view(), name='booking-cancellation-case'),

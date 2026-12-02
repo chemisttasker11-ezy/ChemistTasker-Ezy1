@@ -370,6 +370,23 @@ class UnbookedLocumAdmissionTests(LocumCoverFixture, TestCase):
 
 
 class UnbookedLocumReviewTests(LocumCoverFixture, TestCase):
+    def test_owner_confirmed_destination_roster_manager_can_approve_closed_unbooked_hours_without_staff_rights(self):
+        from workforce.permissions import can_manage_roster_pharmacy, can_manage_staff_pharmacy
+
+        delegate = make_user("PHARMACIST")
+        PharmacyAdmin.objects.create(user=delegate, pharmacy=self.pharmacy, admin_level="ROSTER_MANAGER")
+        self.assertTrue(can_manage_roster_pharmacy(delegate, self.pharmacy))
+        self.assertFalse(can_manage_staff_pharmacy(delegate, self.pharmacy))
+        review = self.seed_review()
+        raw = list(review.session.events.order_by("pk").values_list("pk", "occurred_at"))
+        result = self.decide_review(review, actor=delegate)
+        self.assertEqual(result.status_code, 200, result.data)
+        review.refresh_from_db()
+        self.assertEqual(review.decided_by_id, delegate.pk)
+        self.assertEqual(review.status, ProvisionalAttendance.Status.APPROVED)
+        self.assertEqual(review.backfill_assignment.shift.pharmacy_id, self.pharmacy.pk)
+        self.assertEqual(list(review.session.events.order_by("pk").values_list("pk", "occurred_at")), raw)
+
     def test_destination_queue_serializes_unbooked_cover_with_null_source(self):
         review = self.seed_review()
         response = self.api.get(BASE + "manager/pending/", {"pharmacy_id": self.pharmacy.pk})

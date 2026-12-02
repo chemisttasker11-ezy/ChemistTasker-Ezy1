@@ -8,12 +8,18 @@ rewritten. A separate installed Safari control must pass before app journeys.
 
 import argparse
 from datetime import datetime, timezone
+import errno
 import hashlib
+import http.client
 import json
 from pathlib import Path, PurePosixPath
 import shutil
+import socket
 import subprocess
 import tarfile
+import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -21,6 +27,9 @@ import zipfile
 UPSTREAM_COMMIT = "81492bbb1f57d4aa4745d4b985a422f2c738e211"
 ARCHIVE_SHA256 = "c1553705c12c88aff0c1750af9c5c389d7509ed0d1e3f1725ed1911b0c0089c5"
 HANDLER_SHA256 = "a76c72181f41ffe5746e1745e1641735ba7cdeb302049e7cfe221494da7d1723"
+RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
+RETRYABLE_TRANSPORT_ERRNO = {errno.ECONNRESET, errno.ECONNREFUSED, errno.ETIMEDOUT,
+                            errno.ENETUNREACH, errno.EHOSTUNREACH}
 SOURCE_PREFIX = f"Maestro-{UPSTREAM_COMMIT}/maestro-ios-xctest-runner/"
 RESOURCE_PREFIX = "driver-iPhoneSimulator/"
 HANDLER_PATH = "maestro-driver-iosUITests/Routes/Handlers/ViewHierarchyHandler.swift"
@@ -56,6 +65,48 @@ def sha256(path):
         for block in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def retryable_download_error(error):
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in RETRYABLE_HTTP_STATUS
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason
+    if isinstance(error, socket.gaierror):
+        # Hosted runner DNS can report EAI_NONAME during a transient outage.
+        return error.errno in {socket.EAI_AGAIN, socket.EAI_NONAME}
+    if isinstance(error, (TimeoutError, http.client.IncompleteRead, http.client.RemoteDisconnected)):
+        return True
+    return isinstance(error, OSError) and error.errno in RETRYABLE_TRANSPORT_ERRNO
+
+
+def download_source(archive):
+    url = f"https://codeload.github.com/mobile-dev-inc/Maestro/tar.gz/{UPSTREAM_COMMIT}"
+    for attempt, delay in enumerate((2, 4, None), start=1):
+        try:
+            # Don't append to a failed transfer or expose a partial archive.
+            with tempfile.TemporaryDirectory(prefix=".maestro-source-", dir=archive.parent) as directory:
+                partial = Path(directory) / archive.name
+                with urllib.request.urlopen(url, timeout=30) as response:
+                    if response.status != 200:
+                        raise ValueError(f"Expected HTTP 200 from pinned Maestro source, got {response.status}.")
+                    expected_bytes = response.length
+                    with partial.open("xb") as target:
+                        shutil.copyfileobj(response, target)
+                        # Buffered HTTP reads may return EOF on a shortened
+                        # Content-Length body without raising IncompleteRead.
+                        if expected_bytes is not None and target.tell() < expected_bytes:
+                            raise http.client.IncompleteRead(b"", expected_bytes - target.tell())
+                partial.replace(archive)
+            return
+        except (OSError, http.client.HTTPException) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()
+            if delay is None or not retryable_download_error(error):
+                raise
+            print(f"Pinned Maestro source download attempt {attempt} failed ({error}); retrying in {delay}s.",
+                  flush=True)
+            time.sleep(delay)
 
 
 def extract_and_patch(archive, destination):
@@ -151,10 +202,7 @@ def prepare(lib, output):
 
     save()
     archive = output / "upstream.tar.gz"
-    with urllib.request.urlopen(
-            f"https://codeload.github.com/mobile-dev-inc/Maestro/tar.gz/{UPSTREAM_COMMIT}", timeout=120) as response:
-        with archive.open("xb") as target:
-            shutil.copyfileobj(response, target)
+    download_source(archive)
     source = output / "source"
     receipt.update(extract_and_patch(archive, source))
     save()

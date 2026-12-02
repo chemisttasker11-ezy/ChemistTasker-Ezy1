@@ -12,7 +12,8 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from attendance.approvals import create_attendance_correction, get_effective_session_timeline
 from attendance.models import AttendanceCorrection, AttendanceEvent, AttendanceSession
-from client_profile.characterization_support import make_owner_with_pharmacy
+from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+from organizations.models import PharmacyAdmin
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 from users.models import OrganizationMembership
 from workforce.models import ManagerAttendanceEventAudit, RosterPeriod, Timesheet, TimesheetPeriod, WorkforceLeaveRequest
@@ -129,6 +130,40 @@ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
         self.assertEqual(event.occurred_at, self.target_moment(8, 20))
         self.assertEqual(event.corrections.get().corrected_timestamp, self.target_moment(8))
         self.assertEqual(session.events.get(event_type="CLOCK_OUT").manager_creation_audit.created_by, self.owner)
+
+    def test_owner_confirmed_site_roster_manager_can_append_missing_clock_out_without_staff_rights(self):
+        from workforce.permissions import can_manage_roster_pharmacy, can_manage_staff_pharmacy
+
+        delegate, outsider = make_user("PHARMACIST"), make_user("PHARMACIST")
+        _, other_site = make_owner_with_pharmacy("Outside missing clock-out")
+        PharmacyAdmin.objects.create(user=delegate, pharmacy=self.pharmacy, admin_level="ROSTER_MANAGER")
+        PharmacyAdmin.objects.create(user=outsider, pharmacy=other_site, admin_level="ROSTER_MANAGER")
+        self.assertTrue(can_manage_roster_pharmacy(delegate, self.pharmacy))
+        self.assertFalse(can_manage_staff_pharmacy(delegate, self.pharmacy))
+        started, finished = self.target_moment(8), self.target_moment(16, 17)
+        session = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, assignment=self.target, started_at=started,
+        )
+        raw = AttendanceEvent.objects.create(
+            session=session, event_type="CLOCK_IN", occurred_at=started, source="QR_KIOSK",
+        )
+        route = f"/api/v1/workforce/timesheets/{self.timesheet.pk}/missing-punch/"
+        payload = {"session_id": session.pk, "event_type": "CLOCK_OUT",
+                   "occurred_at": finished.isoformat(), "reason": "Verified staff departure."}
+        with mock.patch("django.utils.timezone.now", return_value=finished + timedelta(hours=1)):
+            denied = client_for(outsider).post(route, payload, format="json")
+            self.assertEqual(denied.status_code, 403, denied.data)
+            self.assertEqual(session.events.count(), 1)
+            accepted = client_for(delegate).post(route, payload, format="json")
+        self.assertEqual(accepted.status_code, 201, accepted.data)
+        created = session.events.get(pk=accepted.data["created_event_id"])
+        self.assertEqual(created.manager_creation_audit.created_by_id, delegate.pk)
+        self.assertEqual(created.occurred_at, finished)
+        self.assertEqual(created.manager_creation_audit.reason, payload["reason"])
+        session.refresh_from_db()
+        self.assertEqual(session.ended_at, finished)
+        raw.refresh_from_db()
+        self.assertEqual(raw.occurred_at, started)
 
     def test_missing_clock_in_is_appended_without_rewriting_existing_clock_out(self):
         session = AttendanceSession.objects.create(pharmacy=self.pharmacy, user=self.worker, assignment=self.target, started_at=self.target_moment(8), ended_at=self.target_moment(16, 20))

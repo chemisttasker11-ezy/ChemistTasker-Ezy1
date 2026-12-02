@@ -230,10 +230,14 @@ class ShiftSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         user = getattr(request, 'user', None) if request else None
         data['pharmacy_detail'] = project_shift_pharmacy(instance, user, data.get('pharmacy_detail'))
-        if not user_can_manage_pharmacy(user, instance.pharmacy):
+        can_manage = user_can_manage_pharmacy(user, instance.pharmacy)
+        if not can_manage:
             data.pop('escalation_region', None)
         elif getattr(self.context.get('view'), 'action', None) == 'retrieve':
             data['role_change_requires_new_post'] = role_change_requires_new_post(instance)
+        if (history_copy_as_of := self.context.get('history_copy_as_of')) is not None:
+            from shifts.posting_copy import copy_clock_windows
+            data['can_copy_for_new_post'] = can_manage and bool(copy_clock_windows(instance, now=history_copy_as_of))
         if not user_can_view_full_pharmacy(user, instance.pharmacy):
             for field in PharmacySerializer.file_fields:
                 data.get('pharmacy_detail', {}).pop(field, None)

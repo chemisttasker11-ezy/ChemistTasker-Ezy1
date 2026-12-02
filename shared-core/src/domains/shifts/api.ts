@@ -566,3 +566,58 @@ export async function createOwnerShiftService(payload: unknown, key?: string) {
 export async function updateOwnerShiftService(shiftId: number | string, payload: unknown) {
     await updateOwnerShift(shiftId, payload);
 }
+
+export type PostingCopySeed = {
+    pharmacyId: number;
+    job: {
+        roleNeeded: string;
+        employmentType: string;
+        description: string;
+        workloadTags: string[];
+        supportOnShift: { role: string; count: number }[];
+        mustHave: string[];
+        niceToHave: string[];
+        singleUserOnly: boolean;
+        flexibleTiming: boolean;
+    };
+    clockWindows: { startTime: string; endTime: string }[];
+};
+
+const copyRecord = (input: unknown): Record<string, unknown> =>
+    input != null && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};
+const copyStrings = (input: unknown): string[] =>
+    Array.isArray(input) ? input.filter((entry): entry is string => typeof entry === 'string') : [];
+const copyClock = (input: unknown): input is string =>
+    typeof input === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input);
+
+export async function fetchPostingCopySeed(sourceId: number, pharmacyId: number): Promise<PostingCopySeed> {
+    if (![sourceId, pharmacyId].every(id => Number.isSafeInteger(id) && id > 0)) {
+        throw new Error('Invalid shift copy selection.');
+    }
+    const suffix = `copy-seed/${buildQuery({ pharmacy_id: pharmacyId })}`;
+    const result = copyRecord(await fetchApi<unknown>(`${API_ENDPOINTS.getWorkerShiftDetail(sourceId)}${suffix}`, { cache: 'no-store' }));
+    const source = copyRecord(result.draft);
+    if (result.pharmacy_id !== pharmacyId ||
+        !['PHARMACIST', 'INTERN', 'TECHNICIAN', 'ASSISTANT', 'STUDENT', 'EXPLORER'].includes(String(source.roleNeeded)) ||
+        !['LOCUM', 'CASUAL', 'FULL_TIME', 'PART_TIME'].includes(String(source.employmentType)) ||
+        typeof source.description !== 'string') {
+        throw new Error('This shift cannot be copied in the selected pharmacy.');
+    }
+    const clockWindows = (Array.isArray(result.clock_windows) ? result.clock_windows : []).flatMap(entry => {
+        const { start_time, end_time } = copyRecord(entry);
+        return copyClock(start_time) && copyClock(end_time) && start_time !== end_time
+            ? [{ startTime: start_time, endTime: end_time }] : [];
+    });
+    if (!clockWindows.length) throw new Error('This shift has no reusable clock windows.');
+    const supportOnShift = (Array.isArray(source.supportOnShift) ? source.supportOnShift : []).flatMap(entry => {
+        const { role, count } = copyRecord(entry);
+        return typeof role === 'string' && typeof count === 'number' && Number.isSafeInteger(count) && count > 0
+            ? [{ role, count }] : [];
+    });
+    return { pharmacyId, job: {
+        roleNeeded: String(source.roleNeeded), employmentType: String(source.employmentType), description: source.description,
+        workloadTags: copyStrings(source.workloadTags), supportOnShift, mustHave: copyStrings(source.mustHave),
+        niceToHave: copyStrings(source.niceToHave), singleUserOnly: source.singleUserOnly === true,
+        flexibleTiming: source.flexibleTiming === true,
+    }, clockWindows };
+}

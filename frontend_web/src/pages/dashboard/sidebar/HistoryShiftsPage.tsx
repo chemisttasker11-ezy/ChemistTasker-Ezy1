@@ -1,5 +1,6 @@
 import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -51,7 +52,9 @@ function bookingPharmacyId(shift: Shift): number | null {
 }
 
 export default function HistoryShiftsPage() {
-  const { user, activePersona, activeAdminPharmacyId } = useAuth();
+  const { user, activePersona, activeAdminPharmacyId, hasCapability } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
@@ -87,6 +90,20 @@ export default function HistoryShiftsPage() {
   const ratingGeneration = useRef(0);
   const savingRef = useRef(false);
   const scopeCurrent = () => mounted.current && liveScope.current === scope && session === getSessionGeneration();
+  const postingBase = /^\/dashboard\/(?:owner|organization|admin\/[1-9]\d*)(?=\/|$)/.exec(pathname)?.[0];
+  const canCopyShift = (shift: Shift) => {
+    const pharmacyId = bookingPharmacyId(shift);
+    return Boolean(postingBase && pharmacyId && Number.isSafeInteger(shift.id) && shift.id > 0
+      && hasCapability('MANAGE_ROSTER', pharmacyId) && (activePersona !== 'admin' || scopedPharmacyId === pharmacyId)
+      && shift.canCopyForNewPost === true);
+  };
+  const copyShift = (shift: Shift) => {
+    const pharmacyId = bookingPharmacyId(shift);
+    if (!postingBase || !pharmacyId || !scopeCurrent() || !canCopyShift(shift)) return;
+    navigate({ pathname: `${postingBase}/post-shift`, search: new URLSearchParams({
+      copy_from: String(shift.id), copy_pharmacy_id: String(pharmacyId),
+    }).toString() });
+  };
   const closeRateWorker = () => { ratingGeneration.current++; setRateModalOpen(false); setRatingScope(null); setRepeatPrompt(null); };
   useEffect(() => { closeRateWorker(); savingRef.current = false; setSavingWorkerRating(false);
     return () => { ratingGeneration.current++; }; }, [scope]);
@@ -191,6 +208,8 @@ export default function HistoryShiftsPage() {
         loading={loading || shiftsScope !== scope}
         emptyText="Finished shifts show here, so you can check them and rate the team."
         mode="history"
+        canCopyShift={canCopyShift}
+        onCopyShift={copyShift}
         onViewAssigned={openProfile}
         onRateAssigned={openRateWorker}
       />

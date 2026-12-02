@@ -156,6 +156,8 @@ export {
   fetchMyHistoryShifts,
   fetchWorkerShiftDetailService,
   fetchPosterShiftDetailService,
+  fetchPostingCopySeed,
+  type PostingCopySeed,
   fetchShiftInterests,
   fetchShiftRejections,
   fetchSavedShifts,

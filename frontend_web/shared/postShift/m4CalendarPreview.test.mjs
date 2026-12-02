@@ -285,7 +285,9 @@ test('R: DST spring-forward and fall-back preserve next calendar day 06:00, not 
 test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract', () => {
   const jsx = (type, props) => ({ type, props });
   const hostImports = {
-    react: { useState: value => [value, () => {}] },
+    react: { useRef: value => ({ current: value }), useState: value => [value, () => {}] },
+    '@chemisttasker/shared-core': { getApiConfig: () => ({ getSessionGeneration: () => 1 }) },
+    '@mui/material': { Alert: 'Alert', Button: 'Button' },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': { useNavigate:()=>() => {}, useLocation:()=>({search:'?date=2026-07-10',pathname:'/dashboard/owner/post-shift'}) },
     '../../../contexts/AuthContext': { useAuth:()=>({user:{id:22,role:'OWNER'},activePersona:'owner'}) },
@@ -311,8 +313,8 @@ test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShi
 
 
 function realPostShiftHost(persona, options = {}) {
-  const fibers = new Map(), effects = [], submitted = [], completed = [], scrolled = [];
-  let active = null, cursor = 0, search = '?context=initial';
+  const fibers = new Map(), effects = [], submitted = [], completed = [], scrolled = [], templateKeys = [], navigation = [];
+  let active = null, cursor = 0, search = '?context=initial', generation = 1;
   let callback = () => completed.push('original');
   const same = (a,b) => a && b && a.length === b.length && a.every((x,i) => x === b[i]);
   const react = {
@@ -343,7 +345,7 @@ function realPostShiftHost(persona, options = {}) {
     },
   };
   react.default = react;
-  const jsx = (type, props) => ({ type, props: props || {} });
+  const jsx = (type, props, key) => ({ type, props: props || {}, key });
   const fullReact = { __esModule: true, default: react, ...react };
   const timetable = execute('./useShiftTimetable.ts', {
     react: fullReact, dayjs, './helpers': helpers,
@@ -366,9 +368,12 @@ function realPostShiftHost(persona, options = {}) {
     return { ...defaults, handleSlotRateChange() {}, handleSavePharmacyRateDefaults() {} };
   };
   const display = name => ({ __esModule: true, default: name });
-  const uiComponents = Object.fromEntries('Container Alert Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
+  const uiComponents = Object.fromEntries('Container Alert Button Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
   const shared = {
     ...core, ...posting, ...publicationPolicy,
+    getApiConfig: () => ({ baseURL: 'https://example.test/api/v1', getSessionGeneration: () => generation }),
+    createBrowserPostingPurchaseRecoveryStore: scope => ({ load: () => options.copyRecovery(scope) }),
+    fetchPostingCopySeed: (source, site) => options.copySeed(source, site),
     postingPurchaseDraftSignature: value => JSON.stringify(value),
     buildShiftPostingPayload: posting.buildShiftPostingPayload,
     buildShiftPostingPreview: posting.buildShiftPostingPreview,
@@ -388,7 +393,7 @@ function realPostShiftHost(persona, options = {}) {
     './useShiftDescriptionTemplate': { useShiftDescriptionTemplate: () => ({
       descriptionTemplate: null, descriptionTemplateLoading: false,
       descriptionTemplateSaving: false, handleUseDescriptionTemplate() {},
-      handleSaveDescriptionTemplate() {},
+      handleSaveDescriptionTemplate() {}, setDescriptionTemplateAutoAppliedKey(key) { templateKeys.push(key); },
     }) },
     './useShiftPricing': { useShiftPricing: pricing },
     './useShiftTimetable': timetable,
@@ -412,13 +417,16 @@ function realPostShiftHost(persona, options = {}) {
       view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
     './helpers': helpers,
-  }, { document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
+  }, { crypto: { randomUUID: () => '20000000-0000-4000-8000-000000000003' },
+    document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
-    activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null };
+    activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 };
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
     react: fullReact,
+    '@chemisttasker/shared-core': shared,
+    '@mui/material': uiComponents,
     'react/jsx-runtime': { jsx, jsxs:jsx },
-    'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ search,pathname:persona==='admin'?'/dashboard/admin/4/post-shift':'/dashboard/owner/post-shift' }) },
+    'react-router-dom': { useNavigate: () => (...args) => navigation.push(args), useLocation: () => ({ search,pathname:persona==='admin'?'/dashboard/admin/4/post-shift':'/dashboard/owner/post-shift' }) },
     '../../../contexts/AuthContext': { useAuth: () => auth },
     '../../../theme/sleekTheme': { useColorMode: () => ({ mode:'light' }) },
     '../../../utils/apiClient': { __esModule:true, default:{} },
@@ -435,7 +443,7 @@ function realPostShiftHost(persona, options = {}) {
     if (Array.isArray(element)) element.forEach((child,i) => flatten(child, key+'.'+i, output));
     else if (element && typeof element === 'object') {
       if (typeof element.type === 'function') {
-        const fiberKey = key + ':' + element.type.name;
+        const fiberKey = key + ':' + element.type.name + ':' + (element.key ?? '');
         if (!fibers.has(fiberKey)) fibers.set(fiberKey, { fields:[], effects:new Map() });
         const previous = active, previousCursor = cursor;
         active = fibers.get(fiberKey); cursor=0;
@@ -459,9 +467,10 @@ function realPostShiftHost(persona, options = {}) {
     }
     return render();
   }
-  return { render, settle, submitted, completed, scrolled,
+  return { render, settle, submitted, completed, scrolled, templateKeys, navigation,
     changeCallback(fn) { callback=fn; },
     changeContext(value) { search=value; },
+    changeSession() { generation++; },
     changeUser(id) { auth.user = { ...auth.user, id }; } };
 }
 
@@ -681,3 +690,123 @@ for (const persona of ['owner', 'admin']) {
     if (persona === 'owner') assert.deepEqual(host.completed, ['new daytime callback']);
   });
 }
+
+const cleanCopyRecord = () => ({ pending: null, purchaseId: null, draftWrite: null, savedDraft: null });
+const cleanCopyView = () => ({ capability: 'not_needed', busy: false, hasRecovery: false, hasPendingRequest: false, purchase: null, error: null });
+const safeCopySeed = { pharmacyId: 4, job: {
+  roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: '', workloadTags: ['FIXTURE_TAG'],
+  supportOnShift: [{ role: 'TECHNICIAN', count: 1 }], mustHave: ['FIXTURE_REQUIREMENT'], niceToHave: [],
+  singleUserOnly: true, flexibleTiming: false,
+}, clockWindows: [{ startTime: '22:00', endTime: '06:00' }] };
+const copyUrl = '?copy_from=882&copy_pharmacy_id=4&date=2020-01-01&visibility=PLATFORM&dedicated_user=777';
+const nodeType = (tree, type) => tree.find(node => node.type === type);
+const wizardDraft = tree => nodeType(tree, 'PrivatePostingDrafts').props.draft();
+
+test('copying from history produces a fresh same-site form with clock hints and no old dates, pay, audience, or recipient', async () => {
+  const reads = [];
+  const recovery = { getState: cleanCopyView, canAct: () => true, refresh: async () => { reads.push('recovery'); } };
+  const host = realPostShiftHost('owner', {
+    copyRecovery: async scope => { reads.push(['recovery', scope.pharmacyId]); return { ...cleanCopyRecord(), savedDraft: { id: 'older-verified-row' } }; },
+    copySeed: async (source, site) => { reads.push([source, site]); return safeCopySeed; },
+    purchaseBoundary: () => ({ controller: recovery, view: cleanCopyView(), locator: { kind: 'none' }, visible: false }),
+  });
+  host.changeContext(copyUrl);
+  let tree = await host.settle();
+  assert.deepEqual(reads, [['recovery', 4], [882, 4], ['recovery', 4]]);
+  const normal = realPostShiftHost('owner');
+  normal.changeContext('?pharmacy_id=4');
+  const actual = wizardDraft(tree), blank = wizardDraft(await normal.settle());
+  const freshKeys = ['editingShiftId', 'dedicatedUserId', 'vacancyCount', 'slots', 'expandedSlots', 'slotRateRows', 'rateType',
+    'ownerBonus', 'paymentPreference', 'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning',
+    'rateLateNight', 'ftptPayMode', 'minHourly', 'maxHourly', 'minAnnual', 'maxAnnual', 'superPercent', 'hasTravel',
+    'hasAccommodation', 'isUrgent', 'postAnonymously', 'notifyPharmacyStaff', 'notifyFavoriteStaff',
+    'notifyChainMembers', 'visibility', 'escalationRegion', 'escalationDates'];
+  const pick = draft => JSON.parse(JSON.stringify(Object.fromEntries(freshKeys.map(key => [key, draft[key]]))));
+  assert.deepEqual(pick(actual), pick(blank));
+  assert.equal(actual.roleNeeded, 'PHARMACIST');
+  assert.equal(actual.employmentType, 'LOCUM');
+  assert.equal(actual.description, '');
+  assert.equal(actual.workloadTags[0], 'FIXTURE_TAG');
+  assert.ok(host.templateKeys.includes('4:PHARMACIST'));
+  assert.equal(nodeType(tree, 'PostShiftDetailsStep').props.scopedPharmacyId, 4);
+  const shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'timetable'));
+  tree = await host.settle();
+  const dateStep = nodeType(tree, 'PostShiftTimetableStep').props;
+  assert.equal(Array.from(dateStep.selectedDates).length, 0);
+  assert.equal(Array.from(dateStep.slots).length, 0);
+  assert.equal(dateStep.slotDate, '');
+  assert.equal(dateStep.isRecurring, false);
+  assert.ok(tree.some(node => node.type === 'Alert' && JSON.stringify(node.props.children)?.includes('22:00–06:00')));
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  tree = await host.settle();
+  assert.ok(tree.some(node => node.type === 'Alert' && JSON.stringify(node.props.children)?.toLowerCase().match(/date|slot/)));
+  assert.equal(host.submitted.length, 0);
+  const reviewedDate = dayjs().add(3, 'day').format('YYYY-MM-DD');
+  nodeType(tree, 'PostShiftTimetableStep').props.setSlots([{...slot(reviewedDate), startTime: '09:00', endTime: '16:00'}]);
+  tree = await host.settle();
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.equal(host.submitted[0].pharmacy, 4);
+  assert.deepEqual(JSON.parse(JSON.stringify(host.submitted[0].slots.map(slot => slot.date))), [reviewedDate]);
+  assert.equal(host.submitted[0].slots[0].start_time, '09:00');
+});
+
+test('copy does not apply when a foreign unresolved draft appears during the read and recovery is not activated automatically', async () => {
+  let release, fetches = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  let record = cleanCopyRecord();
+  const activation = [];
+  const host = realPostShiftHost('owner', {
+    copyRecovery: async () => record,
+    copySeed: () => { fetches++; return pending; },
+    purchaseBoundary: options => {
+      activation.push(options.enabled);
+      return { controller: null, view: cleanCopyView(), locator: { kind: 'none' }, visible: false };
+    },
+  });
+  host.changeContext(copyUrl);
+  let tree = await host.settle();
+  assert.equal(fetches, 1);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts'), undefined);
+  record = { ...cleanCopyRecord(), draftWrite: { id: 'earlier-unresolved-draft' } };
+  release(safeCopySeed);
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell'), undefined);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts'), undefined);
+  assert.equal(nodeType(tree, 'PostingPurchasePanel'), undefined);
+  assert.ok(tree.some(node => node.type === 'Button' && node.props.children === 'Review earlier posting'));
+  assert.deepEqual(Array.from(new Set(activation)), [false]);
+  assert.deepEqual(host.navigation, []);
+  assert.equal(tree.some(node => node.type === 'Button' && node.props.children === 'Start a blank shift'), false);
+  assert.equal(host.submitted.length, 0);
+});
+
+test('existing payment return takes precedence and a stale account copy cannot apply on a later route', async () => {
+  let release, fetches = 0;
+  const pending = new Promise(resolve => { release = resolve; });
+  const scopes = [];
+  const recovery = { getState: cleanCopyView, canAct: () => true, refresh: async () => {} };
+  const host = realPostShiftHost('owner', {
+    copyRecovery: async () => cleanCopyRecord(),
+    copySeed: () => { fetches++; return pending; },
+    purchaseBoundary: options => {
+      scopes.push(options.search);
+      return { controller: recovery, view: cleanCopyView(), locator: { kind: 'none' }, visible: false };
+    },
+  });
+  const withCheckout = copyUrl + '&posting_purchase_id=previous&posting_checkout=success';
+  host.changeContext(withCheckout);
+  await host.settle();
+  assert.equal(fetches, 0);
+  assert.ok(scopes.includes(withCheckout));
+  host.changeContext(copyUrl);
+  await host.settle();
+  assert.equal(fetches, 1);
+  host.changeSession(); host.changeUser(30); host.changeContext('?pharmacy_id=4');
+  await host.settle();
+  release(safeCopySeed);
+  const tree = await host.settle();
+  assert.notEqual(wizardDraft(tree).roleNeeded, 'PHARMACIST');
+  assert.equal(host.submitted.length, 0);
+});

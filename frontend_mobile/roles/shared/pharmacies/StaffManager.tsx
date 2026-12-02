@@ -16,6 +16,7 @@ import {
   Portal,
   Modal,
   TextInput,
+  HelperText,
   Snackbar,
   IconButton,
   Menu,
@@ -248,6 +249,7 @@ export default function StaffManager({
     const [showInviteQr, setShowInviteQr] = useState(false);
     const [linkExpiry, setLinkExpiry] = useState('14');
     const [linkValue, setLinkValue] = useState('');
+    const [linkExpiryError, setLinkExpiryError] = useState('');
     const [linkSubmitting, setLinkSubmitting] = useState(false);
 
     // Delete state
@@ -361,6 +363,7 @@ export default function StaffManager({
 
     const openLinkDialog = () => {
         setLinkExpiry('14');
+        setLinkExpiryError('');
         setLinkValue('');
         setShowInviteQr(false);
         setLinkOpen(true);
@@ -492,9 +495,15 @@ export default function StaffManager({
 
     // Link generation
     const handleGenerateLink = async () => {
+        const rawDays = linkExpiry.trim();
+        const expires = Number(rawDays);
+        if (!/^\d+$/.test(rawDays) || !Number.isSafeInteger(expires) || expires < 1) {
+            setLinkExpiryError('Enter a whole number of at least 1 day.');
+            return;
+        }
+        setLinkExpiryError('');
         setLinkSubmitting(true);
         try {
-            const expires = Number(linkExpiry) || 14;
             const response = await createMembershipInviteLinkService({
                 pharmacy: pharmacyId,
                 category: 'FULL_PART_TIME',
@@ -808,11 +817,14 @@ export default function StaffManager({
                     <TextInput
                         label="Expiry (days)"
                         value={linkExpiry}
-                        onChangeText={setLinkExpiry}
+                        onChangeText={value => { setLinkExpiry(value); setLinkExpiryError(''); }}
+                        error={!!linkExpiryError}
+                        disabled={linkSubmitting}
                         keyboardType="numeric"
                         mode="outlined"
                         style={styles.input}
                     />
+                    {linkExpiryError && <HelperText type="error" visible accessibilityLiveRegion="polite">{linkExpiryError}</HelperText>}
                     {linkValue && (
                         <TextInput
                             label="Invite Link"

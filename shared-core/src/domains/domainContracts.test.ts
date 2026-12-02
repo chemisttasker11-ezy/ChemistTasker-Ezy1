@@ -38,6 +38,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       'acceptShiftApplicationService', 'rejectShiftApplicationService', 'refereeReject'];
     const checkoutRecoveryExports = ['resumeFulfillmentCheckout', 'expireFulfillmentCheckout'] as const;
     const newUtilityExports = {
+      fetchPostingCopySeed: 'domains/shifts/api.ts',
       // M13 / GM26-Q40 / decision 59: read and transition the canonical
       // pause/deletion lifecycle. Keep exact owner resolution for each export.
       getAccountLifecycle: 'domains/auth/api.ts',

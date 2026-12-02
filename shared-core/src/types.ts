@@ -868,6 +868,7 @@ export interface ShiftPostingStateApi {
 export interface ShiftApi {
     /** Readonly lifecycle projection; mutations use the versioned posting-state operation. */
     posting_state?: ShiftPostingStateApi;
+    can_copy_for_new_post?: boolean;
     /** Manager-only detail projection; ordinary advertised roles cannot be changed in place. */
     role_change_requires_new_post?: boolean;
     /** Readonly paid-advertisement terms; successful hires consume vacancies once. */

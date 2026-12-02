@@ -208,6 +208,7 @@ export default function StaffManager({
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkExpiry, setLinkExpiry] = useState("14");
   const [linkValue, setLinkValue] = useState("");
+  const [linkExpiryError, setLinkExpiryError] = useState('');
   const [linkSubmitting, setLinkSubmitting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<Staff | null>(null);
 
@@ -321,14 +322,21 @@ export default function StaffManager({
 
   const openLinkDialog = () => {
     setLinkExpiry("14");
+    setLinkExpiryError('');
     setLinkValue("");
     setLinkOpen(true);
   };
 
   const handleGenerateLink = async () => {
+    const rawDays = linkExpiry.trim();
+    const expires = Number(rawDays);
+    if (!/^\d+$/.test(rawDays) || !Number.isSafeInteger(expires) || expires < 1) {
+        setLinkExpiryError('Enter a whole number of at least 1 day.');
+        return;
+    }
+    setLinkExpiryError('');
     setLinkSubmitting(true);
     try {
-      const expires = Number(linkExpiry) || 14;
       const response = await createMembershipInviteLinkService({
         pharmacy: pharmacyId,
         category: "FULL_PART_TIME",
@@ -711,7 +719,8 @@ export default function StaffManager({
         title="Invite link for staff"
         audience={`Anyone with this link can apply to join ${pharmacyName || "this pharmacy"} as staff. You review every application before they join.`}
         expiry={linkExpiry}
-        onExpiry={setLinkExpiry}
+        expiryError={linkExpiryError}
+        onExpiry={value => { setLinkExpiry(value); setLinkExpiryError(''); }}
         link={linkValue}
         generating={linkSubmitting}
         onGenerate={handleGenerateLink}

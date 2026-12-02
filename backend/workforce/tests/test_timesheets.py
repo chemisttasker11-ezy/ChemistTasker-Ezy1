@@ -3,12 +3,12 @@ from importlib import import_module
 from queue import Queue
 from threading import Barrier, Thread, local
 from unittest import skipUnless
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
@@ -465,6 +465,82 @@ class TimesheetProjectionTests(TestCase):
         closed_day = next(day for day in updated.snapshot["days"] if day["date"] == work_date.isoformat())
         self.assertEqual(closed_day["worked_minutes"], 485)
         self.assertIsNotNone(closed_day["actual_end"])
+
+    def test_missing_clock_out_rechecks_roster_scope_after_the_session_lock(self):
+        manager = get_user_model().objects.create(
+            username="wf_roster_manager", email="wf-roster-manager@example.invalid", role="OWNER",
+        )
+        admin = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy,
+                                            admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
+        started = datetime.combine(self.period.start_date, time(9), tzinfo=ZoneInfo("Australia/Brisbane"))
+        finished = started + timedelta(hours=8)
+        session = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, source_membership=self.membership, started_at=started,
+        )
+        clock_in = AttendanceEvent.objects.create(session=session, event_type=AttendanceEvent.EventType.CLOCK_IN,
+                                                  occurred_at=started, source=AttendanceEvent.Source.QR_KIOSK)
+
+        select_for_update = AttendanceSession.objects.select_for_update
+
+        args = dict(timesheet=self.timesheet, manager=manager, session_id=session.pk,
+                    event_type=AttendanceEvent.EventType.CLOCK_OUT, occurred_at=finished, reason="Verified finish")
+        with patch("django.utils.timezone.now", return_value=finished + timedelta(minutes=1)):
+            for authority in (PharmacyAdmin.objects.filter(pk=admin.pk),
+                              get_user_model().objects.filter(pk=manager.pk)):
+                with self.subTest(authority=authority.model.__name__):
+                    def lock_after_authority_change(**options):
+                        # Simulate authority changing before obtaining the locked session.
+                        authority.update(is_active=False)
+                        return select_for_update(**options)
+
+                    with patch("workforce.attendance_edits.AttendanceSession.objects.select_for_update",
+                               side_effect=lock_after_authority_change) as lock:
+                        with self.assertRaises(PermissionDenied):
+                            append_missing_punch(**args)
+                        lock.assert_called_once_with(of=("self",))
+                    session.refresh_from_db()
+                    self.assertIsNone(session.ended_at)
+                    self.assertEqual(list(session.events.values_list("pk", flat=True)), [clock_in.pk])
+                    self.assertFalse(ManagerAttendanceEventAudit.objects.filter(event__session=session).exists())
+
+            # The simulated scope change was rolled back with the rejected operation.
+            event = append_missing_punch(**args)
+        self.assertEqual(event.source, AttendanceEvent.Source.MANAGER)
+        self.assertTrue(ManagerAttendanceEventAudit.objects.filter(event=event, created_by=manager).exists())
+        session.refresh_from_db()
+        self.assertEqual(session.ended_at, finished)
+
+    def test_missing_clock_out_uses_current_pharmacy_not_joined_snapshot(self):
+        replacement = OwnerOnboarding.objects.create(
+            user=get_user_model().objects.create(username="wf_owner_replacement",
+                                                 email="wf-owner-replacement@example.invalid", role="OWNER"),
+            role="PHARMACIST", phone_number="0400000000",
+        )
+        started = datetime.combine(self.period.start_date, time(9), tzinfo=ZoneInfo("Australia/Brisbane"))
+        finished = started + timedelta(hours=8)
+        open_session = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, source_membership=self.membership, started_at=started,
+        )
+        observed_before_transfer = AttendanceSession.objects.select_related("pharmacy__owner").get(pk=open_session.pk)
+        selection = Mock()
+        selection.select_related.return_value.prefetch_related.return_value.get.return_value = observed_before_transfer
+
+        def lock_after_owner_change(**_options):
+            Pharmacy.objects.filter(pk=self.pharmacy.pk).update(owner=replacement)
+            return selection
+
+        with (
+            patch("django.utils.timezone.now", return_value=finished + timedelta(minutes=1)),
+            patch("workforce.attendance_edits.AttendanceSession.objects.select_for_update",
+                  side_effect=lock_after_owner_change),
+            self.assertRaises(PermissionDenied),
+        ):
+            append_missing_punch(timesheet=self.timesheet, manager=self.owner, session_id=open_session.pk,
+                                 event_type=AttendanceEvent.EventType.CLOCK_OUT, occurred_at=finished,
+                                 reason="Verified finish")
+        open_session.refresh_from_db()
+        self.assertIsNone(open_session.ended_at)
+        self.assertFalse(ManagerAttendanceEventAudit.objects.filter(event__session=open_session).exists())
 
     def test_unscheduled_open_attendance_keeps_existing_unapproved_estimate(self):
         tz = ZoneInfo("Australia/Brisbane")
