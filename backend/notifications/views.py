@@ -13,7 +13,9 @@ from notifications.models import Notification, NotificationPushPreference
 from rest_framework.response import Response
 from rest_framework.exceptions import NotAuthenticated, ValidationError
 from rest_framework.decorators import action
-from notifications.services import alert_preferences, alert_queryset, mark_notifications_read, set_alert_preference
+from notifications.services import (
+    alert_preferences, alert_queryset, mark_notifications_read, set_alert_event_preference, set_alert_preference,
+)
 from users.models import DeviceToken
 from notifications.serializers import DeviceTokenSerializer, NotificationSerializer, NotificationPushPreferenceSerializer
 
@@ -141,4 +143,8 @@ class AlertPreferenceView(APIView):
     def patch(self, request):
         category = request.data.get('category')
         values = {key: request.data[key] for key in ('app_enabled', 'email_enabled') if key in request.data}
+        if 'kind' in request.data:
+            if 'category' in request.data:
+                raise ValidationError({'detail': 'Select either a category or an alert type.'})
+            return Response(set_alert_event_preference(request.user, request.data['kind'], values))
         return Response(set_alert_preference(request.user, category, values))

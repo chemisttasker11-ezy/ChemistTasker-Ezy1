@@ -373,6 +373,7 @@ export {
   markAlertsRead,
   getAlertPreferences,
   updateAlertPreferences,
+  updateAlertEventPreference,
   getNotifications,
   markNotificationsAsRead,
   fetchNotificationsPage,

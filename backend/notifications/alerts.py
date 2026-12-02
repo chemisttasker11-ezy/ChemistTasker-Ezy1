@@ -89,6 +89,25 @@ APP_ONLY_KINDS = frozenset({'referee_request', 'referee_declined', 'pill_balance
                             'repeat_feedback_received'})
 
 
+def configurable_alert_channels(kind):
+    category, mandatory, _ = CATALOGUE[kind]
+    if mandatory or kind in APP_ONLY_KINDS:
+        return ()
+    return ('email_enabled',) if category == 'hub_tags' else ('app_enabled', 'email_enabled')
+
+
+def alert_delivery_channels(kind, preference):
+    configurable = configurable_alert_channels(kind)
+    overrides = preference.event_overrides.get(kind, {}) if preference else {}
+    app_enabled = 'app_enabled' not in configurable or overrides.get(
+        'app_enabled', preference.app_enabled if preference else True,
+    )
+    email_enabled = kind not in APP_ONLY_KINDS and (
+        'email_enabled' not in configurable or overrides.get('email_enabled', preference.email_enabled if preference else True)
+    )
+    return app_enabled, email_enabled
+
+
 class AlertRecipientUnavailable(ValueError):
     """A domain resolver found that this recipient no longer has its audience."""
 
@@ -155,8 +174,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                     raise ValueError('Event key already used for another alert kind')
                 continue
             pref = AlertPreference.objects.filter(user=user, category=category).first()
-            app_enabled = mandatory or kind in APP_ONLY_KINDS or category == 'hub_tags' or pref is None or pref.app_enabled
-            email_enabled = kind not in APP_ONLY_KINDS and (mandatory or pref is None or pref.email_enabled)
+            app_enabled, email_enabled = alert_delivery_channels(kind, pref)
             if app_enabled:
                 event.notification = Notification.objects.create(
                     user=user, type=Notification.Type.ALERT, title=title,
@@ -204,11 +222,8 @@ def _deliver_current_alert_email(event):
     if definition is None:
         return  # Unknown historical kind remains uncertain; no delivery.
     category, mandatory, title = definition
-    if (event.kind in APP_ONLY_KINDS or not event.user.is_active or not event.user.email or (
-        not mandatory and AlertPreference.objects.filter(
-            user_id=event.user_id, category=category, email_enabled=False,
-        ).exists()
-    )):
+    preference = None if mandatory else AlertPreference.objects.filter(user_id=event.user_id, category=category).first()
+    if not event.user.is_active or not event.user.email or not alert_delivery_channels(event.kind, preference)[1]:
         AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
         return
     try:

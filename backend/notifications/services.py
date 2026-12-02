@@ -299,13 +299,22 @@ def alert_queryset(user):
 
 
 def alert_preferences(user):
+    from notifications.alerts import CATALOGUE, configurable_alert_channels
+
     existing = {p.category: p for p in AlertPreference.objects.filter(user=user)}
+    events = {}
+    for kind, (category, _, label) in CATALOGUE.items():
+        channels = configurable_alert_channels(kind)
+        if channels:
+            overrides = existing[category].event_overrides.get(kind, {}) if category in existing else {}
+            events[kind] = {'category': category, 'label': label, 'channels': {key: overrides.get(key) for key in channels}}
     return {
         'categories': {category: {
             'app_enabled': True if category == 'hub_tags' else (existing[category].app_enabled if category in existing else True),
             'email_enabled': existing[category].email_enabled if category in existing else True,
         } for category in ALERT_OPTIONAL_CATEGORIES},
         'mandatory': list(ALERT_MANDATORY_CATEGORIES),
+        'events': events,
     }
 
 
@@ -325,4 +334,31 @@ def set_alert_preference(user, category, values):
 
 
 def hub_tag_email_enabled(user_id):
-    return not AlertPreference.objects.filter(user_id=user_id, category='hub_tags', email_enabled=False).exists()
+    from notifications.alerts import alert_delivery_channels
+
+    preference = AlertPreference.objects.filter(user_id=user_id, category='hub_tags').first()
+    return alert_delivery_channels('hub_tag', preference)[1]
+
+
+@transaction.atomic
+def set_alert_event_preference(user, kind, values):
+    from notifications.alerts import CATALOGUE, configurable_alert_channels
+
+    if not isinstance(kind, str) or kind not in CATALOGUE:
+        raise ValidationError({'kind': 'Select a configurable alert type.'})
+    channels = configurable_alert_channels(kind)
+    if not values or any(key not in channels or (value is not None and type(value) is not bool)
+                         for key, value in values.items()):
+        raise ValidationError({'detail': 'Provide a configurable channel and choose on, off or the category default.'})
+
+    user = require_notification_recipient(user.pk)
+    category = CATALOGUE[kind][0]
+    preference, _ = AlertPreference.objects.select_for_update().get_or_create(user=user, category=category)
+    overrides = {**preference.event_overrides.get(kind, {}), **values}
+    overrides = {channel: value for channel, value in overrides.items() if value is not None}
+    if overrides:
+        preference.event_overrides[kind] = overrides
+    else:
+        preference.event_overrides.pop(kind, None)
+    preference.save(update_fields=['event_overrides'])
+    return alert_preferences(user)

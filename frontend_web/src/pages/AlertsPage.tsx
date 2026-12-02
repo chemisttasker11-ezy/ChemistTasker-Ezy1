@@ -1,8 +1,8 @@
 import React from 'react';
-import { Alert, Box, Button, Checkbox, FormControlLabel, List, ListItem, ListItemText, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemText, NativeSelect, Stack, Typography } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
+import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../landing_next/shared/browser-session';
 import { verifiedAccountAlertPath, verifiedAccountAlertFamily } from '../features/notifications/marketplaceNotification';
 
@@ -31,6 +31,7 @@ function AlertsContent() {
   const [more, setMore] = React.useState(false);
   const [savingPreferences, setSavingPreferences] = React.useState(false);
   const [preferences, setPreferences] = React.useState<Preferences | null>(null);
+  const [selectedKind, setSelectedKind] = React.useState('');
   const [error, setError] = React.useState('');
   const generation = React.useRef(0);
   const opening = React.useRef<number | null>(null);
@@ -64,13 +65,15 @@ function AlertsContent() {
     try { await markAlertsRead(ids); if (!active.current) return; await load(); if (active.current) window.dispatchEvent(new Event('chemisttasker-alert-changed')); }
     catch { if (active.current) setError('Read status could not be saved. Try again.'); }
   };
-  const change = async (category: string, key: 'app_enabled' | 'email_enabled', checked: boolean) => {
+  const savePreferences = async (save: () => Promise<Preferences>) => {
     if (savingPreferences) return;
     setSavingPreferences(true);
-    try { const result = await updateAlertPreferences(category, { [key]: checked }); if (active.current) setPreferences(result); }
+    try { const result = await save(); if (active.current) { setPreferences(result); setError(''); } }
     catch { if (active.current) setError('Alert preferences could not be saved. Try again.'); }
     finally { if (active.current) setSavingPreferences(false); }
   };
+  const events = Object.entries(preferences?.events ?? {});
+  const selectedEvent = preferences?.events?.[selectedKind];
   const openAlert = async (row: Row) => {
     const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
     if (marketplace === undefined) {
@@ -115,9 +118,39 @@ function AlertsContent() {
     <Typography variant="body2">Confirmations, money, and security alerts are mandatory.</Typography>
     {preferences && Object.entries(preferences.categories).map(([category, value]) => <Box key={category} sx={{ mt: 2 }}>
       <Typography sx={{ textTransform: 'capitalize' }}>{category === 'hub_tags' ? 'Hub tag emails' : category}</Typography>
-      {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={savingPreferences} checked={value.app_enabled} onChange={e => void change(category, 'app_enabled', e.target.checked)} />} />}
-      <FormControlLabel label="Email" control={<Checkbox disabled={savingPreferences} checked={value.email_enabled} onChange={e => void change(category, 'email_enabled', e.target.checked)} />} />
-    </Box>)}</>}
+      {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={savingPreferences} checked={value.app_enabled} onChange={e => void savePreferences(() => updateAlertPreferences(category, { app_enabled: e.target.checked }))} />} />}
+      <FormControlLabel label="Email" control={<Checkbox disabled={savingPreferences} checked={value.email_enabled} onChange={e => void savePreferences(() => updateAlertPreferences(category, { email_enabled: e.target.checked }))} />} />
+    </Box>)}
+    {events.length > 0 && <Stack spacing={2} sx={{ mt: 4, maxWidth: 460 }}>
+      <Typography variant="h6" component="h2">Individual alerts</Typography>
+      <FormControl fullWidth>
+        <InputLabel variant="standard" htmlFor="alert-type">Alert type</InputLabel>
+        <NativeSelect inputProps={{ id: 'alert-type' }} value={selectedKind} disabled={savingPreferences}
+          onChange={e => setSelectedKind(e.target.value)}>
+          <option value="">Choose an alert</option>
+          {events.map(([kind, value]) => <option key={kind} value={kind}>{value.label}</option>)}
+        </NativeSelect>
+      </FormControl>
+      {selectedEvent && (['app_enabled', 'email_enabled'] as const).map(channel => {
+        const override = selectedEvent.channels[channel];
+        if (override === undefined) return null;
+        const categoryDefault = preferences?.categories[selectedEvent.category]?.[channel] ?? true;
+        return <FormControl key={channel} fullWidth>
+          <InputLabel variant="standard" htmlFor={`alert-${channel}`}>{channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery'}</InputLabel>
+          <NativeSelect inputProps={{ id: `alert-${channel}` }} value={override === null ? 'default' : String(override)}
+            disabled={savingPreferences} onChange={e => {
+              const choice = e.target.value;
+              void savePreferences(() => updateAlertEventPreference(selectedKind, {
+                [channel]: choice === 'default' ? null : choice === 'true',
+              }));
+            }}>
+            <option value="default">Use category setting ({categoryDefault ? 'on' : 'off'})</option>
+            <option value="true">On</option>
+            <option value="false">Off</option>
+          </NativeSelect>
+        </FormControl>;
+      })}
+    </Stack>}</>}
   </Box>;
 }
 

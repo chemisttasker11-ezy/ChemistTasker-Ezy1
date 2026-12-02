@@ -124,6 +124,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       markAlertsRead: 'domains/notifications/api.ts',
       getAlertPreferences: 'domains/notifications/api.ts',
       updateAlertPreferences: 'domains/notifications/api.ts',
+      updateAlertEventPreference: 'domains/notifications/api.ts',
       registerPushDeviceToken: 'domains/notifications/api.ts',
       getPharmacyWorkerBlock: 'domains/ratings/api.ts',
       setPharmacyWorkerBlock: 'domains/ratings/api.ts',
