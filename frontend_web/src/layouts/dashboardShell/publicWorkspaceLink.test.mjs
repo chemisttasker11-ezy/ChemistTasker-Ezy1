@@ -7,13 +7,13 @@ import { createHookScheduler, deferred } from '../../../../frontend_mobile/scrip
 
 const source = readFileSync(new URL('./useDashboardWorkspaceScope.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspace=platform', workspace = 'platform' } = {}) {
-  const h = createHookScheduler(), reads = [], writes = [], listeners = new Set();
+function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspace=platform', workspace = 'platform', forceAdminScope = false } = {}) {
+  const h = createHookScheduler(), reads = [], writes = [], selectedWrites = [], listeners = new Set();
   const env = { user: { id: 4, role: 'PHARMACIST', memberships: [{ pharmacy_id: 101 }] }, persona: 'staff',
     pharmacies: [{ id: 101, name: 'Verified member pharmacy' }], workspace, online: true, generation: 1, path };
   let selected = workspace === 'internal' ? 101 : null, params = new URLSearchParams(query), current;
   const setWorkspace = value => { writes.push(['workspace', value]); env.workspace = value; };
-  const setSelectedPharmacyId = value => { selected = value; };
+  const setSelectedPharmacyId = value => { selectedWrites.push(value); selected = value; };
   const navigate = (path, options) => {
     writes.push(['navigate', path, options]);
     const at = new URL(path, 'https://fixture.invalid');
@@ -30,7 +30,8 @@ function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspac
       },
       useSearchParams: () => [params, setSearchParams],
     },
-    '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, activePersona: env.persona, adminAssignments: [] }) },
+    '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, activePersona: env.persona,
+      activeAdminPharmacyId: env.activeAdminPharmacyId, adminAssignments: [] }) },
     '../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: env.workspace, setWorkspace, selectedPharmacyId: selected, setSelectedPharmacyId, canUseInternal: true }) },
     '../dashboardRouteScope': { addDashboardScopeParams: (path, id) => `${path}?workspace=internal&pharmacy_id=${id}` },
     '../../../landing_next/shared/browser-session': {
@@ -51,11 +52,63 @@ function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspac
     navigator: { get onLine() { return env.online; } },
     require(name) { assert.ok(name in mocks, name); return mocks[name]; },
   });
-  const component = () => { current = exports.useDashboardWorkspaceScope(false); return null; };
-  return { env, reads, writes, render: async () => { await h.settle(component); return current; },
+  const component = () => { current = exports.useDashboardWorkspaceScope(forceAdminScope); return null; };
+  return { env, reads, writes, selectedWrites, selected: () => selected, flush: h.flush, render: async () => { await h.settle(component); return current; },
     go(path, query) { env.path = path; params = new URLSearchParams(query); },
     rotate: () => { env.generation++; for (const fn of listeners) fn('login', true); }, unmount: h.unmount,
   };
+}
+
+for (const workspace of ['platform', 'internal']) {
+  test(`a still-mounted personal overview does not rewrite its ${workspace} preference while delegated Admin loads`, async () => {
+    const query = workspace === 'internal' ? 'workspace=internal&pharmacy_id=101' : 'workspace=platform';
+    const h = mount({ path: '/dashboard/pharmacist/overview', query, workspace });
+    await h.render();
+    await h.flush();
+    h.writes.length = 0;
+    h.selectedWrites.length = 0;
+    // Context persona changes immediately; the lazy Admin route has not mounted.
+    h.env.activeAdminPharmacyId = 144;
+    h.env.persona = 'admin';
+    const retained = await h.render();
+    assert.equal(retained.showPharmacySelector, false);
+    assert.deepEqual(h.writes, [], 'do not normalize someone else’s route during the transition');
+    assert.deepEqual(h.selectedWrites, [], 'do not mirror delegated site to personal state');
+    assert.equal(h.env.workspace, workspace);
+    assert.equal(h.selected(), workspace === 'internal' ? 101 : null);
+    h.unmount();
+  });
+}
+
+test('the real forced Admin shell can still use the active exact delegated site', async () => {
+  const h = mount({ path: '/dashboard/admin/144/overview', query: 'workspace=internal&pharmacy_id=144',
+    workspace: 'internal', forceAdminScope: true });
+  h.env.persona = 'admin';
+  h.env.activeAdminPharmacyId = 144;
+  const view = await h.render();
+  assert.equal(view.selectedPharmacyId, 144);
+  assert.equal(view.showPharmacySelector, false);
+  assert.equal(h.selected(), 144);
+  assert.ok(h.selectedWrites.includes(144));
+  assert.deepEqual(h.writes, []);
+  h.unmount();
+});
+
+for (const [segment, role] of [['pharmacist','PHARMACIST'], ['otherstaff','OTHER_STAFF']]) {
+  test(`cold ${segment} Overview keeps an explicit own pharmacy rather than the first delegated choice`, async () => {
+    const h = mount({ path: `/dashboard/${segment}/overview`, workspace: 'platform',
+      query: 'workspace=internal&pharmacy_id=101' });
+    h.env.user = { ...h.env.user, role };
+    h.env.pharmacies = [{ id:144,name:'Earlier Delegated Pharmacy' },{ id:101,name:'My Pharmacy' }];
+    const view = await h.render();
+    assert.equal(h.env.workspace, 'internal');
+    assert.equal(view.selectedPharmacyId, 101);
+    assert.equal(h.selected(), 101);
+    assert.ok(h.selectedWrites.length > 0);
+    assert.ok(h.selectedWrites.every(id => id === 101), 'valid explicit scope must not be cleared or replaced during hydration');
+    assert.ok(h.writes.every(([operation]) => operation === 'workspace'));
+    h.unmount();
+  });
 }
 
 test('a valid cold Public destination waits, then outranks the current Internal workspace only when allowed', async () => {

@@ -17,3 +17,9 @@ An account role, a current pharmacy/org grant, a workforce relationship and plat
 | Windows kiosk operator and worker | Existing paired-device, PIN/QR, signed outbox and review contracts. | Physical Windows/QR/peripherals and prolonged offline test. Never trust expired authority to obtain a green test. |
 
 An accepted posted offer is not a booking; no client or device can override final authorization. The 35-persona/five-site trial has not started. Data provenance, exact staging release, outbound test sinks and owner authorization remain separate.
+
+## Scoped Web evidence: delegated role exit and personal pharmacy selection
+
+The prior source could display a worker's overview while the old Manager role or delegated pharmacy remained selected. A separate cold-entry case could replace a valid personal member site with a delegated site during startup. The correction keeps the exact Admin route isolated, prevents a departing layout from writing another role's workspace, and retains an explicit valid personal Overview site. Server permissions and configured authority are unchanged.
+
+At 390px, hermetic Chromium exercised the real profile menu with a delayed Admin page load. Personal public and personal Internal membership at site 101 both survived a round trip to delegated site 144. The return used the correct dashboard request scope, no delegated 144 read from the personal overview and no business write. Both journeys also verified an authorized direct Admin entry at site 101; mounted controls cover both pharmacist and other-staff cold Overview links. This is scoped Web acceptance, not all-role, installed or staging acceptance.

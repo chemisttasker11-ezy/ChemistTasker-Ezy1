@@ -173,6 +173,9 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   const platformWorker = isWorker && user?.id != null && activePersona !== "admin" && !forceAdminScope;
   const canUsePlatformWorkspace = platformWorker && sessionIsCurrent && (workerVerificationStatus === "allowed" || isFavoriteStaff);
   const hidePharmacyScope = forceAdminScope || activePersona === "admin";
+  // A role selection may land before the lazy delegated layout mounts. The
+  // departing personal shell still holds the personal workspace provider.
+  const waitingForDelegatedLayout = !forceAdminScope && activePersona === "admin";
   const showPharmacySelector = !hidePharmacyScope && (isOwner || isOrgUser || isWorker) && (pharmacies.length > 0 || canUsePlatformWorkspace);
   const selectedPharmacy = pharmacies.find((item) => item.id === selectedPharmacyId) ?? null;
   const communityPharmacies = useMemo(() => {
@@ -181,6 +184,14 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     return pharmacies.filter(pharmacy => memberSites.has(pharmacy.id));
   }, [user, pharmacies]);
   const eligibleSite = (id: number | null | undefined) => id != null && communityPharmacies.some(site => site.id === id) ? id : null;
+  const workerOverviewPath = user?.role === "PHARMACIST" ? "/dashboard/pharmacist/overview"
+    : user?.role === "OTHER_STAFF" ? "/dashboard/otherstaff/overview" : null;
+  // The explicit, eligible staff route already owns the scope. On cold
+  // entry the old default Platform render must not clear its selection.
+  const ownsWorkerOverviewScope = platformWorker && sessionIsCurrent
+    && location.pathname.replace(/\/$/, "") === workerOverviewPath
+    && workspaceParams.length === 1 && requestedMode === "internal"
+    && siteParams.length === 1 && Number.isSafeInteger(siteParam) && eligibleSite(siteParam) !== null;
   // Community without a site is a real server-scoped aggregate, not a blank
   // selection to fill: eligible chain, region and organisation shifts may be
   // posted at a different pharmacy from the worker's own membership.
@@ -264,14 +275,14 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   }, [hidePharmacyScope, workerShiftRoute, pharmacies, searchParams, setWorkspace, setWorkspacePharmacyId]);
 
   useEffect(() => {
-    if (hidePharmacyScope || workerShiftRoute || workspace === "platform") return;
+    if (ownsWorkerOverviewScope || hidePharmacyScope || workerShiftRoute || workspace === "platform") return;
     if (workspaceSelectedPharmacyId != null && workspaceSelectedPharmacyId !== selectedPharmacyId) {
       setSelectedPharmacyId(workspaceSelectedPharmacyId);
     }
-  }, [hidePharmacyScope, workerShiftRoute, selectedPharmacyId, workspace, workspaceSelectedPharmacyId]);
+  }, [ownsWorkerOverviewScope, hidePharmacyScope, workerShiftRoute, selectedPharmacyId, workspace, workspaceSelectedPharmacyId]);
 
   useEffect(() => {
-    if (canUsePlatformWorkspace || workspace !== "platform") return;
+    if (ownsWorkerOverviewScope || waitingForDelegatedLayout || canUsePlatformWorkspace || workspace !== "platform") return;
     if (workerShiftRoute || (platformWorker && (!sessionIsCurrent || workerVerificationStatus !== "denied" || !online()))) return;
     setWorkspace("internal");
     // Preserve an explicit requested scope while the authorised pharmacy list loads.
@@ -292,6 +303,8 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
       return nextParams;
     }, { replace: true });
   }, [
+    ownsWorkerOverviewScope,
+    waitingForDelegatedLayout,
     canUsePlatformWorkspace,
     isOrgUser,
     pharmacies,
@@ -309,7 +322,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   ]);
 
   useEffect(() => {
-    if (workerShiftRoute) return;
+    if (ownsWorkerOverviewScope || waitingForDelegatedLayout || workerShiftRoute) return;
     if (hidePharmacyScope) {
       setSelectedPharmacyId(activeAdminPharmacyId ?? null);
       setWorkspacePharmacyId(activeAdminPharmacyId ?? null);
@@ -324,7 +337,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
       setSelectedPharmacyId(pharmacies[0].id);
       setWorkspacePharmacyId(pharmacies[0].id);
     }
-  }, [activeAdminPharmacyId, workerShiftRoute, hidePharmacyScope, isOrgUser, pharmacies, selectedPharmacyId, setWorkspacePharmacyId, workspace]);
+  }, [activeAdminPharmacyId, ownsWorkerOverviewScope, waitingForDelegatedLayout, workerShiftRoute, hidePharmacyScope, isOrgUser, pharmacies, selectedPharmacyId, setWorkspacePharmacyId, workspace]);
 
   const applyScopeToCurrentUrl = (pharmacyId: number | null) => {
     setSearchParams((current) => {
