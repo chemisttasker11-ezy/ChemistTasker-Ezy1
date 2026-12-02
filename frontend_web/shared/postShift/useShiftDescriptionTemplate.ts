@@ -1,90 +1,118 @@
-import { useState, useEffect, type Dispatch, type SetStateAction } from 'react';
-import { listShiftDescriptionTemplates, saveShiftDescriptionTemplate, type ShiftDescriptionTemplateApi } from '@chemisttasker/shared-core';
+import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
+import { getApiConfig, listShiftDescriptionTemplates, saveShiftDescriptionTemplate, deleteShiftDescriptionTemplate, type ShiftDescriptionTemplateApi } from '@chemisttasker/shared-core';
+
 type ShiftDescriptionTemplate = ShiftDescriptionTemplateApi;
 interface DescriptionOptions {
-  pharmacyId: number | ''; roleNeeded: string; editingShiftId: string | null;
+  scopeKey: string; pharmacyId: number | ''; roleNeeded: string; editingShiftId: string | null;
   description: string; setDescription: Dispatch<SetStateAction<string>>;
   showSnackbar: (message: string, severity?: 'success' | 'error') => void;
 }
-/** Role-scoped template loading, cancellation and explicit reuse, independently of wizard rendering. */
-export function useShiftDescriptionTemplate({ pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar }: DescriptionOptions) {
-  const [descriptionTemplate, setDescriptionTemplate] = useState<ShiftDescriptionTemplate | null>(null);
-  const [descriptionTemplateLoading, setDescriptionTemplateLoading] = useState(false);
-  const [descriptionTemplateSaving, setDescriptionTemplateSaving] = useState(false);
-  const [descriptionTemplateAutoAppliedKey, setDescriptionTemplateAutoAppliedKey] = useState<string | null>(null);
+type Scope = { generation: number; active: boolean; busy: boolean };
+type Snapshot = {
+  scope: Scope; template: ShiftDescriptionTemplate | null; loading: boolean;
+  error: string; mutation: 'save' | 'delete' | null;
+};
+const empty = (scope: Scope, loading = false): Snapshot =>
+  ({ scope, template: null, loading, error: '', mutation: null });
+const loadError = (error: unknown) => {
+  const status = (error as { status?: number; response?: { status?: number } })?.status
+    ?? (error as { response?: { status?: number } })?.response?.status;
+  return status === 403 ? 'You do not have access to this saved description.'
+    : status === 401 ? 'Your session has expired. Sign in again to load the saved description.'
+    : 'Could not load the saved description.';
+};
+
+/** A pharmacy/role template is not the current shift description or a named posting pattern. */
+export function useShiftDescriptionTemplate({ scopeKey, pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar }: DescriptionOptions) {
+  const config = getApiConfig();
+  const session = config.getSessionGeneration?.();
+  const identity = JSON.stringify([scopeKey, config.baseURL, session, pharmacyId, roleNeeded, editingShiftId]);
+  const scope = useMemo<Scope>(() => ({ generation: 0, active: false, busy: false }), [identity]);
+  const live = useRef({ scope, description, setDescription, showSnackbar });
+  live.current = { scope, description, setDescription, showSnackbar };
+  const appliedKey = useRef<string | null>(null);
+  // Existing copy and private-draft restore paths use this to suppress automatic template insertion.
+  const setDescriptionTemplateAutoAppliedKey = (key: string | null) => { appliedKey.current = key; };
+  const templateKey = pharmacyId && roleNeeded ? `${pharmacyId}:${roleNeeded}` : null;
+  const [snapshot, setSnapshot] = useState<Snapshot>(() => empty(scope, Boolean(templateKey)));
+  const view = snapshot.scope === scope ? snapshot : empty(scope, Boolean(templateKey));
+  const [retry, setRetry] = useState(0);
+  const isCurrent = () => live.current.scope === scope && scope.active
+    && getApiConfig().getSessionGeneration?.() === session;
+
   useEffect(() => {
-    if (!pharmacyId || !roleNeeded) {
-      setDescriptionTemplate(null);
-      setDescriptionTemplateAutoAppliedKey(null);
+    scope.active = true;
+    return () => { scope.active = false; scope.generation++; };
+  }, [scope]);
+
+  useEffect(() => {
+    const ticket = ++scope.generation;
+    const current = () => isCurrent() && scope.generation === ticket;
+    setSnapshot(empty(scope, Boolean(templateKey)));
+    if (!templateKey) {
+      appliedKey.current = null;
       return;
     }
-
-    let cancelled = false;
-    const templateKey = `${pharmacyId}:${roleNeeded}`;
-
-    const loadDescriptionTemplate = async () => {
-      setDescriptionTemplateLoading(true);
+    void (async () => {
       try {
-        const data = await listShiftDescriptionTemplates(Number(pharmacyId), roleNeeded);
-        if (cancelled) {
-          return;
+        const list = await listShiftDescriptionTemplates(Number(pharmacyId), roleNeeded);
+        if (!current()) return;
+        const template = list[0] ?? null;
+        setSnapshot({ ...empty(scope), template });
+        if (template?.description && !editingShiftId && !live.current.description.trim()
+          && appliedKey.current !== templateKey) {
+          appliedKey.current = templateKey;
+          live.current.setDescription(previous => previous.trim() ? previous : template.description);
         }
-        const list = data;
-        const template = (list[0] ?? null) as ShiftDescriptionTemplate | null;
-        setDescriptionTemplate(template);
-        if (
-          template?.description &&
-          !editingShiftId &&
-          !description.trim() &&
-          descriptionTemplateAutoAppliedKey !== templateKey
-        ) {
-          setDescription(template.description);
-          setDescriptionTemplateAutoAppliedKey(templateKey);
-        }
-      } catch {
-        if (!cancelled) {
-          setDescriptionTemplate(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setDescriptionTemplateLoading(false);
-        }
+      } catch (error) {
+        if (current()) setSnapshot({ ...empty(scope), error: loadError(error) });
       }
-    };
+    })();
+    return () => { scope.generation++; };
+  }, [scope, retry]);
 
-    loadDescriptionTemplate();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [pharmacyId, roleNeeded, editingShiftId, description, descriptionTemplateAutoAppliedKey]);
-
+  const retryDescriptionTemplate = () => {
+    if (!isCurrent() || scope.busy || !templateKey) return;
+    // Invalidate an earlier read before a retry render.
+    scope.generation++;
+    setSnapshot(empty(scope, true));
+    setRetry(previous => previous + 1);
+  };
   const handleUseDescriptionTemplate = () => {
-    if (!descriptionTemplate?.description) return;
-    setDescription(descriptionTemplate.description);
+    if (!isCurrent() || scope.busy || !view.template?.description) return;
+    live.current.setDescription(view.template.description);
   };
-
-  const handleSaveDescriptionTemplate = async () => {
-    if (!pharmacyId || !roleNeeded) {
-      showSnackbar('Select a pharmacy and role before saving a description template', 'error');
-      return;
-    }
-    if (!description.trim()) {
-      showSnackbar('Enter a description before saving it as a template', 'error');
-      return;
-    }
-    setDescriptionTemplateSaving(true);
+  const mutate = async (kind: 'save' | 'delete', templateId?: number) => {
+    if (!isCurrent() || scope.busy || !templateKey || view.loading || view.error) return;
+    if (kind === 'delete' && (!templateId || view.template?.id !== templateId)) return;
+    const text = live.current.description;
+    if (kind === 'save' && !text.trim()) return;
+    scope.busy = true;
+    const ticket = ++scope.generation;
+    const current = () => isCurrent() && scope.generation === ticket;
+    setSnapshot({ ...view, mutation: kind });
     try {
-      const data = await saveShiftDescriptionTemplate(Number(pharmacyId), roleNeeded, description);
-      setDescriptionTemplate(data as ShiftDescriptionTemplate);
-      setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${roleNeeded}`);
-      showSnackbar('Description template saved for this role', 'success');
+      const template = kind === 'save'
+        ? await saveShiftDescriptionTemplate(Number(pharmacyId), roleNeeded, text)
+        : (await deleteShiftDescriptionTemplate(templateId!), null);
+      if (!current()) return;
+      appliedKey.current = templateKey;
+      setSnapshot({ ...empty(scope), template });
+      live.current.showSnackbar(kind === 'save' ? 'Description template saved for this role' : 'Description template removed', 'success');
     } catch {
-      showSnackbar('Unable to save description template', 'error');
+      if (current()) {
+        setSnapshot({ ...view, mutation: null });
+        live.current.showSnackbar(kind === 'save' ? 'Unable to save description template' : 'Unable to delete description template', 'error');
+      }
     } finally {
-      setDescriptionTemplateSaving(false);
+      scope.busy = false;
     }
   };
+  const handleSaveDescriptionTemplate = () => mutate('save');
+  const handleDeleteDescriptionTemplate = (templateId: number) => mutate('delete', templateId);
 
-  return { setDescriptionTemplateAutoAppliedKey, descriptionTemplate, descriptionTemplateLoading, descriptionTemplateSaving, handleUseDescriptionTemplate, handleSaveDescriptionTemplate };
+  return { setDescriptionTemplateAutoAppliedKey, descriptionTemplate: view.template,
+    descriptionTemplateLoading: view.loading, descriptionTemplateError: view.error,
+    descriptionTemplateSaving: view.mutation !== null, descriptionTemplateDeleting: view.mutation === 'delete',
+    retryDescriptionTemplate, handleUseDescriptionTemplate, handleSaveDescriptionTemplate, handleDeleteDescriptionTemplate };
 }
