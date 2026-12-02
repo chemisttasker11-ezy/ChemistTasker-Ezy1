@@ -68,7 +68,13 @@ async function openAuthenticatedRoute(page, user, path) {
     }
   });
   await page.goto(path);
-  await page.waitForLoadState('networkidle');
+  if (path.endsWith('/availability')) {
+    // Maps may retry externally. The availability controls can render independently.
+    await expect(page.getByRole('heading', { name: 'Set Your Availability' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save Location' })).toBeVisible();
+  } else {
+    await page.waitForLoadState('networkidle');
+  }
 
   const expectedPath =
     path.split('?')[0].endsWith('/pharmacy-hub')

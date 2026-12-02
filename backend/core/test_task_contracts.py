@@ -213,6 +213,8 @@ class TaskIdentityContractTests(SimpleTestCase):
             "settle-booking-cancellation-reposts": ("billing.tasks.settle_booking_cancellation_reposts", {}),
             "recover-paid-posting-purchases": ("billing.tasks.recover_paid_posting_purchases", {}),
             "completed-standalone-leave-service": ("workforce.tasks.post_due_standalone_leave_accruals", {}),
+            "recover-due-account-deletions": ("users.lifecycle_tasks.recover_account_deletions", {}),
+            "retry-profile-file-erasures": ("onboarding.tasks.retry_profile_file_erasures", {}),
             "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
             "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
@@ -248,6 +250,10 @@ class TaskIdentityContractTests(SimpleTestCase):
         self.assertIn("talent.tasks.send_due_talent_reminders", celery_app().tasks)
         self.assertEqual(beat["retry-recorded-gov-id-deletions"]["schedule"], crontab(minute="*/15"))
         self.assertIn("onboarding.tasks.retry_gov_id_deletions", celery_app().tasks)
+        self.assertEqual(beat["recover-due-account-deletions"]["schedule"], 300.0)
+        self.assertEqual(beat["retry-profile-file-erasures"]["schedule"], crontab(minute="*/15"))
+        for key in ("recover-due-account-deletions", "retry-profile-file-erasures"):
+            self.assertIn(beat[key]["task"], celery_app().tasks)
         self.assertEqual(beat["expire-shift-payment-reservations"]["schedule"], 60.0)
         self.assertIn("billing.tasks.expire_payment_reservations", celery_app().tasks)
         self.assertEqual(beat["booking-reminders-every-five-minutes"]["schedule"], 300.0)

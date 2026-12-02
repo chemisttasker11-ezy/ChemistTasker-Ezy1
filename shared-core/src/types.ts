@@ -1026,8 +1026,14 @@ export interface ShiftEngagementOccurrenceApi {
     award_floor_segments?: Array<Record<string, unknown>>;
 }
 
+export interface CancellationPayPolicyApi {
+    version: string;
+    bands: Array<{ notice: string; percent: number }>;
+}
+
 export interface ShiftEngagementTermsApi {
     version?: number;
+    cancellation_policy?: CancellationPayPolicyApi;
     requirements_version?: number;
     requirements?: Array<import('./domains/shifts/offerRequirements').OfferRequirementChoice & { label: string }>;
     /** Hash of the exact server-built terms; must be echoed when accepting. */
@@ -1122,6 +1128,7 @@ export interface ShiftBookingOptionApi {
     candidate_email?: string;
     occurrences: Array<{ occurrence_id: string; slot_id: number; date: string; start_time: string; end_time: string }>;
     confirmation_method?: BookingConfirmationMethod | null;
+    cancellation_policy?: CancellationPayPolicyApi | null;
     reduced_date_proposal?: ReducedDateProposalApi | null;
 }
 

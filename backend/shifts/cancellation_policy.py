@@ -16,19 +16,29 @@ from shifts.occurrences import assignment_occurrence
 
 POLICY_VERSION = 'grill-cancellation-20261130-nopen-r04d'
 OUTSIDE_SOURCES = ('FAVOURITE', 'CHAIN', 'ORGANISATION', 'PUBLIC')
+FEE_BANDS = (
+    (72, 0, '72 hours or more before start'),
+    (48, 5, '48 to under 72 hours before start'),
+    (24, 10, '24 to under 48 hours before start'),
+    (0, 15, 'Less than 24 hours before start'),
+    (None, 20, 'At or after start'),
+)
+
+
+def cancellation_terms():
+    return {
+        'version': POLICY_VERSION,
+        'bands': [{'notice': label, 'percent': percent} for _, percent, label in FEE_BANDS],
+    }
 
 
 def fee_percent(start_at, cancelled_at):
     if start_at.tzinfo is None or cancelled_at.tzinfo is None:
         raise ValueError('Cancellation instants must include a timezone.')
     notice = start_at.astimezone(utc.utc) - cancelled_at.astimezone(utc.utc)
-    if notice >= timedelta(hours=72):
-        return 0
-    if notice >= timedelta(hours=48):
-        return 5
-    if notice >= timedelta(hours=24):
-        return 10
-    return 15 if notice > timedelta(0) else 20
+    for hours, percent, _ in FEE_BANDS:
+        if hours is None or (notice > timedelta(0) if hours == 0 else notice >= timedelta(hours=hours)):
+            return percent
 
 
 def confirmed_outside_assignment(assignment):

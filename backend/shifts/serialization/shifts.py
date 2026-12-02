@@ -529,6 +529,7 @@ class ShiftSerializer(serializers.ModelSerializer):
                     'end_time': str(offer.offered_end_time or row['end_time']),
                 } for row in booking_occurrences(offer)],
                 'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),
+                'cancellation_policy': (offer.engagement_terms_snapshot or {}).get('cancellation_policy'),
                 'reduced_date_proposal': (
                     {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
                     if (proposal := active_reduced_date_proposal(offer)) else None

@@ -812,6 +812,9 @@ def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=
         "accepted_by_user_id": None,
         "legal_review_notice": "This electronic terms record captures the agreed shift details and routing; it is not a substitute for legal advice about employee/contractor classification.",
     }
+    if offer is not None and shift.employment_type == 'LOCUM' and not shift.is_roster_container:
+        from shifts.cancellation_policy import cancellation_terms
+        base['cancellation_policy'] = cancellation_terms()
 
     if pref == PAYMENT_TFN:
         payroll_enabled = bool(getattr(pharmacy, "use_chemisttasker_payroll", False))

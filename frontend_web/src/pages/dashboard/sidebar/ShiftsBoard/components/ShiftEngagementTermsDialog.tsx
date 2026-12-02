@@ -19,6 +19,7 @@ import type {
   ShiftEngagementTerms,
 } from '@chemisttasker/shared-core';
 import { requirementModeLabel } from '../../../../../features/offers/requirementPresentation';
+import { CancellationPayTerms } from '../../../../../features/shifts/CancellationPayTerms';
 
 type Props = {
   open: boolean;
@@ -159,6 +160,7 @@ export default function ShiftEngagementTermsDialog({
                 <Typography variant="body2">Accepting acknowledges these conditions. Missing evidence can be completed in your profile before the pharmacy’s final confirmation. You can review updated requirements or decline the offer from Offers.</Typography>
               </Alert> : null; })}
               {primary.invoiceNotice && <Alert severity="info">{primary.invoiceNotice}</Alert>}
+              {primary.cancellationPolicy && <CancellationPayTerms policy={primary.cancellationPolicy} />}
               {primary.superNotice && <Alert severity="warning">{primary.superNotice}</Alert>}
               {primary.legalReviewNotice && (
                 <Typography variant="caption" color="text.secondary">

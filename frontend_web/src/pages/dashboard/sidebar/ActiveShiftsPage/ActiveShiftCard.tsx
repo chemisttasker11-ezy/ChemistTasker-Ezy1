@@ -5,6 +5,7 @@ import { BookingNotes } from '../../../../features/booking-notes/BookingNotes';
 import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
 import { ManagerOfferRequirements } from '../../../../features/offers/OfferRequirements';
 import { PostLifecycleControl } from '../../../../features/shifts/PostLifecycle';
+import { CancellationPayTerms } from '../../../../features/shifts/CancellationPayTerms';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
     Box,
@@ -308,6 +309,10 @@ export default function ActiveShiftCard({
         const paymentUnitCount = effectivePaymentOfferIds.length;
         const bookingSelection = postedBookingSelection(shift, effectivePaymentOfferIds);
         const includesPendingReduction = effectivePaymentOfferIds.some((id) => Boolean(bookingOptions.get(id)?.reducedDateProposal));
+        const cancellationPolicies = new Map(effectivePaymentOfferIds.flatMap((id) => {
+            const policy = bookingOptions.get(id)?.cancellationPolicy;
+            return policy ? [[policy.version, policy] as const] : [];
+        }));
         const showPaymentRequired = paymentRequiredOffers.length > 0;
         const candidatesCount = countUniquePeople([
             ...dedupeMembers(allMembers),
@@ -653,6 +658,9 @@ export default function ActiveShiftCard({
                                         );
                                     })}
                                     <BookingAgreements shiftId={shift.id} />
+                                    {[...cancellationPolicies.values()].map((policy) => (
+                                        <CancellationPayTerms key={policy.version} policy={policy} />
+                                    ))}
                                     {includesPendingReduction && <Typography role="status" variant="body2">These actions book all accepted dates shown for the selected offers. The worker must agree to the proposed dates before you can book fewer dates.</Typography>}
                                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="flex-end" sx={{ pt: 0.5 }}>
                                         <Button
