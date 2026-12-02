@@ -80,6 +80,92 @@ class PharmacyProfileContractTests(SimpleTestCase):
 
 
 class PharmacyBookingChangeContractTests(TestCase):
+    def test_only_semantic_reviewed_owner_changes_pause_the_approved_site_once(self):
+        owner, site = make_owner_with_pharmacy("Synthetic Pharmacy")
+        other, peer = make_owner_with_pharmacy("Synthetic Peer")
+        site.verified, site.marketplace_review_status = True, "APPROVED"
+        site.marketplace_reviewed_by, site.marketplace_reviewed_at = other, timezone.now()
+        site.abn_verified, site.abn_entity_confirmed, site.abn_entity_name = True, True, "Previous Entity"
+        site.street_address, site.suburb, site.state, site.postcode = "Suite 2, 15 Main Road", "Brisbane", "QLD", "4000"
+        site.email, site.marketplace_business_phone = "shop@example.test", "0730000000"
+        site.save()
+        url = f"/api/v1/pharmacies/{site.pk}/"
+
+        with patch("notifications.services.notify_users") as notify:
+            with self.captureOnCommitCallbacks(execute=True):
+                unchanged = client_for(owner).patch(url, {
+                    "street_address": " SUITE 2,  15 Main Road ", "state": "Queensland",
+                    "abn": " 51 824 753 556 ", "email": "shop@EXAMPLE.TEST",
+                    "phone": "+61 (7) 3000-0000", "use_chemisttasker_payroll": True,
+                }, format="json")
+            self.assertEqual(unchanged.status_code, 200, unchanged.data)
+            site.refresh_from_db()
+            self.assertIsNone(site.marketplace_rereview_required_at)
+            self.assertTrue(site.abn_verified)
+            notify.assert_not_called()
+
+            with self.captureOnCommitCallbacks(execute=True):
+                wrong_account = client_for(other).patch(url, {"street_address": "Other premises"}, format="json")
+            self.assertIn(wrong_account.status_code, (403, 404))
+            site.refresh_from_db()
+            self.assertIsNone(site.marketplace_rereview_required_at)
+
+            with self.captureOnCommitCallbacks(execute=True):
+                moved = client_for(owner).patch(url, {"street_address": "Suite 8, 15 Main Road"}, format="json")
+            self.assertEqual(moved.status_code, 200, moved.data)
+            site.refresh_from_db()
+            pending = site.marketplace_rereview_required_at
+            self.assertIsNotNone(pending)
+            self.assertTrue(moved.data["marketplace_rereview_required_at"])
+            self.assertNotIn("marketplace_rereview_required_at", PharmacySerializer(site).data)
+            self.assertTrue(site.verified)
+            self.assertEqual((site.marketplace_review_status, site.marketplace_reviewed_by_id), ("APPROVED", other.pk))
+            notify.assert_called_once()
+            self.assertEqual(notify.call_args.args[0], [owner.pk])
+            self.assertEqual(notify.call_args.kwargs["title"], "Marketplace review required")
+
+            with self.captureOnCommitCallbacks(execute=True):
+                replaced = client_for(owner).patch(url, {"phone": "0730000001"}, format="json")
+            self.assertEqual(replaced.status_code, 200, replaced.data)
+            site.refresh_from_db()
+            self.assertEqual(site.marketplace_rereview_required_at, pending)
+            notify.assert_called_once()
+            peer.refresh_from_db()
+            self.assertIsNone(peer.marketplace_rereview_required_at)
+
+    def test_exact_abn_change_pauses_and_confirming_the_new_number_does_not_approve_trading(self):
+        owner, site = make_owner_with_pharmacy()
+        site.verified = site.abn_verified = site.abn_entity_confirmed = True
+        site.abn_entity_name = "Previous Entity"
+        site.marketplace_review_status = "APPROVED"
+        site.save()
+        url = f"/api/v1/pharmacies/{site.pk}/"
+        with patch("notifications.services.notify_users"), self.captureOnCommitCallbacks(execute=True):
+            locked = client_for(owner).patch(url, {"abn": "12 345 678 901"}, format="json")
+            self.assertEqual(locked.status_code, 400, locked.data)
+            site.refresh_from_db()
+            self.assertIsNone(site.marketplace_rereview_required_at)
+            # Verified legacy rows can lack owner confirmation; the accepted
+            # correction path must still invalidate the prior trading review.
+            site.abn_entity_confirmed = False
+            site.save(update_fields=["abn_entity_confirmed"])
+            response = client_for(owner).patch(url, {"abn": "12 345 678 901", "abn_entity_confirmed": True}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        site.refresh_from_db()
+        pending = site.marketplace_rereview_required_at
+        self.assertIsNotNone(pending)
+        self.assertFalse(site.abn_verified)
+        self.assertIsNone(site.abn_entity_name)
+        self.assertTrue(site.verified)
+        # Represents a completed lookup fixture, not a provider call.
+        site.abn_entity_name = "New Entity"
+        site.save(update_fields=["abn_entity_name"])
+        confirmed = client_for(owner).patch(url, {"abn_entity_confirmed": True}, format="json")
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        site.refresh_from_db()
+        self.assertTrue(site.abn_verified)
+        self.assertEqual(site.marketplace_rereview_required_at, pending)
+
     def test_pharmacy_edit_preserves_booked_address_and_timezone_and_tells_worker(self):
         owner, pharmacy = make_owner_with_pharmacy("Confirm Pharmacy")
         worker = make_user("PHARMACIST")

@@ -22,7 +22,10 @@ from organizations.foundation_facts import foundation_snapshot, foundation_subje
 from organizations.identity_reads import lock_admin_foundations
 from organizations.membership_port import membership_operations
 from organizations.models import Chain, Organization, Pharmacy, PharmacyClaim
-from organizations.pharmacy_profile import record_marketplace_review, validate_marketplace_review
+from organizations.pharmacy_profile import (
+    mark_marketplace_rereview_required, marketplace_review_inputs_changed, normalized_business_number,
+    record_marketplace_review, reset_business_number_verification, validate_marketplace_review,
+)
 from support.admin_history import AdminRecordChanged, ReasonedHistoryAdminMixin, model_version, require_admin_permission
 from support.domain_history import record_domain_action, validated_reason
 from users.authority_lock import lock_authority_users
@@ -157,7 +160,17 @@ class FoundationHistoryAdminMixin(ReasonedHistoryAdminMixin):
                 if obj.organization_id != current.organization_id and PharmacyClaim.objects.filter(
                         pharmacy=current, status__in=[PharmacyClaim.Status.PENDING, PharmacyClaim.Status.ACCEPTED]).exists():
                     raise ValidationError("Resolve the pending or accepted organization claim through claim review before changing this pharmacy's organization.")
-            if "marketplace_review_status" in form.changed_data or (changed_owner and obj.marketplace_review_status == "APPROVED"):
+            rereview = form.cleaned_data.get("confirm_marketplace_rereview")
+            if rereview:
+                if (current is None or not current.marketplace_rereview_required_at
+                        or obj.marketplace_review_status != "APPROVED"):
+                    raise ValidationError("Only an approved pharmacy awaiting marketplace re-review can be re-approved here.")
+            review_decision = rereview or "marketplace_review_status" in form.changed_data
+            if (review_decision and current is not None and current.marketplace_rereview_required_at
+                    and obj.marketplace_review_status == "APPROVED"):
+                if changed_owner or marketplace_review_inputs_changed(current, form.cleaned_data):
+                    raise ValidationError("Save the changed business details before reviewing them.")
+            if review_decision or (changed_owner and obj.marketplace_review_status == "APPROVED"):
                 validate_marketplace_review(current or obj, form.cleaned_data)
         else:
             desired_ids = {row.pk for row in form.cleaned_data.get("pharmacies", [])}
@@ -184,16 +197,26 @@ class FoundationHistoryAdminMixin(ReasonedHistoryAdminMixin):
         self._validate_foundation(obj, current, form, foundations)
         before = self.history_snapshot(current) if current is not None else {}
         subjects = set(self.history_subjects(current)) if current is not None else set()
+        changes = [name for name in form.changed_data if not name.startswith("history_")
+                   and name != "confirm_marketplace_rereview"]
         if isinstance(obj, Pharmacy):
             if current is not None:
                 pharmacy_features().preserve_pharmacy_bookings(current, form.cleaned_data)
-            if "marketplace_review_status" in form.changed_data:
+                if normalized_business_number(current.abn) != normalized_business_number(obj.abn):
+                    reset_business_number_verification(obj)
+            if "marketplace_review_status" in form.changed_data or form.cleaned_data.get("confirm_marketplace_rereview"):
                 record_marketplace_review(obj, actor)
+            elif current is not None and marketplace_review_inputs_changed(current, form.cleaned_data):
+                if mark_marketplace_rereview_required(obj):
+                    changes.append("marketplace_rereview_required_at")
+            if (current is not None and current.marketplace_rereview_required_at != obj.marketplace_rereview_required_at
+                    and "marketplace_rereview_required_at" not in changes):
+                changes.append("marketplace_rereview_required_at")
         admin.ModelAdmin.save_model(self, request, obj, form, change)
         request._foundation_history_pending = {
             "model": self.model, "pk": obj.pk, "actor": actor, "using": using, "reason": reason,
             "before": before, "subjects": subjects, "change": change,
-            "changed_fields": [name for name in form.changed_data if not name.startswith("history_")],
+            "changed_fields": changes,
         }
 
     def save_related(self, request, form, formsets, change):

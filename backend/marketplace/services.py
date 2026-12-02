@@ -10,7 +10,8 @@ from .models import (
     MarketplaceAuditEvent, MarketplaceExchange, MarketplaceImage, MarketplaceListing,
     MarketplaceRequestReceipt, MarketplaceReservation,
 )
-from .policy import evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker
+from .policy import (evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker,
+                     pharmacy_rereview_blocker, require_current_pharmacy_trade)
 from .notification_port import record_marketplace_update
 from .agreement_terms import acceptance_blocker, record_agreed_delivery, validate_terms
 
@@ -70,7 +71,8 @@ def allowed_listing_actions(user, listing):
     if listing_has_commitment(listing):
         return []
     actions = []
-    if settings.MARKETPLACE_ALL_WRITES_ENABLED and settings.MARKETPLACE_NEW_LISTINGS_ENABLED:
+    if (settings.MARKETPLACE_ALL_WRITES_ENABLED and settings.MARKETPLACE_NEW_LISTINGS_ENABLED
+            and not pharmacy_rereview_blocker(listing.pharmacy)):
         if listing.publication_status in ('DRAFT', 'REJECTED', 'PENDING_REVIEW'):
             actions.append('submit')
         if relistable_state(listing):
@@ -113,7 +115,8 @@ def public_listing_queryset():
     ).filter(
         Q(seller_context=MarketplaceListing.SellerContext.PERSONAL) |
         Q(seller_context=MarketplaceListing.SellerContext.PHARMACY,
-          pharmacy__verified=True, audience__current_circle__in=("OWNED_CHAIN", "ORGANISATION", "PLATFORM"))
+          pharmacy__verified=True, pharmacy__marketplace_rereview_required_at__isnull=True,
+          audience__current_circle__in=("OWNED_CHAIN", "ORGANISATION", "PLATFORM"))
     )
 
 
@@ -127,6 +130,8 @@ def buyer_can_contact(user, listing, buying_pharmacy=None):
         return False, {"code": "AUDIENCE_NOT_CONFIGURED", "message": "The listing audience is not configured."}
     if listing.pharmacy_id and not owns_pharmacy(listing.creator, listing.pharmacy):
         return False, {"code": "SELLER_UNAVAILABLE", "message": "This seller context is no longer eligible."}
+    if pharmacy_rereview_blocker(listing.pharmacy):
+        return False, {"code": "SELLER_UNAVAILABLE", "message": "This seller context is no longer eligible."}
     if evaluate_marketplace_access(listing.creator).blockers or pharmacy_trade_blocker(listing.pharmacy):
         return False, {"code": "SELLER_UNAVAILABLE", "message": "This seller context is no longer eligible."}
     decision = evaluate_marketplace_access(user)
@@ -135,7 +140,7 @@ def buyer_can_contact(user, listing, buying_pharmacy=None):
     if buying_pharmacy:
         if not owns_pharmacy(user, buying_pharmacy):
             return False, {"code": "OWNER_CONTEXT_REQUIRED", "message": "Use an eligible pharmacy you own."}
-        if blocker := pharmacy_trade_blocker(buying_pharmacy):
+        if blocker := pharmacy_rereview_blocker(buying_pharmacy) or pharmacy_trade_blocker(buying_pharmacy):
             return False, blocker
     if user.id == listing.creator_id:
         return False, {"code": "SELF_CONTACT", "message": "You cannot enquire on your own listing."}
@@ -203,6 +208,7 @@ def accept_exchange(exchange_id, user, expected_version, request_id, payload):
         raise ValidationError({"state": "Exchange cannot be accepted from its current state."})
     if MarketplaceReservation.objects.filter(listing=listing, active=True).exists():
         raise ValidationError({"listing": "ALREADY_RESERVED"})
+    require_current_pharmacy_trade(listing.pharmacy_id, exchange.buying_pharmacy_id, actor=user)
     allowed, blocker = buyer_can_contact(exchange.buyer, listing, exchange.buying_pharmacy)
     if not allowed:
         raise PermissionDenied(blocker)

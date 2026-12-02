@@ -9,7 +9,7 @@ from django.db import transaction
 from django.test import TestCase
 from django.urls import reverse
 
-from client_profile.characterization_support import make_assignment, make_owner_with_pharmacy, make_user
+from client_profile.characterization_support import client_for, make_assignment, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
 from organizations import foundation_history
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin, PharmacyClaim
@@ -330,6 +330,94 @@ class FoundationHistoryRouteTests(FoundationRouteFixture, TestCase):
         self.assertEqual(self.pharmacy.state, "NSW")
         self.assertEqual(self.pharmacy.marketplace_review_status, "")
         self.assertFalse(DomainAction.objects.filter(category="foundation").exists())
+
+    def test_marketplace_reviewer_must_approve_current_details_explicitly(self):
+        site = self.pharmacy
+        site.owner.gov_id_verified = True
+        site.owner.save(update_fields=["gov_id_verified"])
+        site.verified = site.abn_verified = True
+        site.marketplace_review_status = "APPROVED"
+        site.marketplace_reviewed_by = self.owner
+        site.street_address, site.suburb, site.postcode = "Suite 2, 15 Main Road", "Synthetic suburb", "2000"
+        site.email, site.marketplace_business_phone = "shop@example.test", "0730000000"
+        site.marketplace_approval_number = "synthetic-approval"
+        site.save()
+        client = self.verified_client()
+        url = self.url(site)
+        api_url = f"/api/v1/pharmacies/{site.pk}/"
+
+        with patch("notifications.services.notify_users") as notify:
+            with self.captureOnCommitCallbacks(execute=True):
+                move = client_for(self.owner).patch(api_url, {"street_address": "Suite 8, 15 Main Road"}, format="json")
+            self.assertEqual(move.status_code, 200, move.data)
+            site.refresh_from_db()
+            pending = site.marketplace_rereview_required_at
+            page = client.get(url)
+            self.assertContains(page, "Suite 8, 15 Main Road")
+            stale = self.foundation_data(client, site, confirm_marketplace_rereview="on")
+            later_contact = client_for(self.owner).patch(api_url, {"phone": "0730000001"}, format="json")
+            self.assertEqual(later_contact.status_code, 200, later_contact.data)
+            response = client.post(url, stale)
+            self.assertContains(response, "Reload", status_code=200)
+            self.assertTrue(response.context["adminform"].form.non_field_errors())
+            site.refresh_from_db()
+            self.assertEqual(site.marketplace_rereview_required_at, pending)
+            self.assertEqual(site.marketplace_reviewed_by_id, self.owner.pk)
+
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assert_saved(client.post(url, self.foundation_data(client, site, marketplace_review_note="No review yet")))
+            site.refresh_from_db()
+            self.assertEqual(site.marketplace_rereview_required_at, pending)
+
+            mixed = client.post(url, self.foundation_data(client, site, confirm_marketplace_rereview="on",
+                email="not-yet-reviewed@example.test"))
+            self.assertContains(mixed, "Save the changed business details", status_code=400)
+            site.refresh_from_db()
+            self.assertEqual(site.email, "shop@example.test")
+            self.assertEqual(site.marketplace_rereview_required_at, pending)
+
+            notify.reset_mock()
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assert_saved(client.post(url, self.foundation_data(client, site,
+                    confirm_marketplace_rereview="on", marketplace_review_note="Reviewed current details")))
+            site.refresh_from_db()
+            self.assertIsNone(site.marketplace_rereview_required_at)
+            self.assertTrue(site.verified)
+            self.assertEqual(site.marketplace_reviewed_by_id, self.staff.pk)
+            self.assertIsNotNone(site.marketplace_reviewed_at)
+            notify.assert_called_once()
+            self.assertEqual(notify.call_args.args[0], [self.owner.pk])
+            self.assertEqual(notify.call_args.kwargs["title"], "Marketplace review decision")
+            self.assertTrue(any("marketplace_rereview_required_at" in row.changed_fields
+                for row in DomainAction.objects.filter(category="foundation")))
+
+    def test_scoped_admin_abn_correction_keeps_prior_marketplace_decision_pending_fresh_review(self):
+        site = self.pharmacy
+        site.owner.gov_id_verified = True
+        site.owner.save(update_fields=["gov_id_verified"])
+        site.verified = site.abn_verified = site.abn_entity_confirmed = True
+        site.abn_entity_name = "Prior Entity"
+        site.marketplace_review_status = "APPROVED"
+        site.marketplace_reviewed_by = self.owner
+        site.street_address, site.suburb, site.postcode = "1 Main Road", "Synthetic suburb", "2000"
+        site.email, site.marketplace_business_phone = "shop@example.test", "0730000000"
+        site.marketplace_approval_number = "synthetic-approval"
+        site.save()
+        client = self.verified_client()
+        url = self.url(site)
+
+        with patch("notifications.services.notify_users") as notify, self.captureOnCommitCallbacks(execute=True):
+            self.assert_saved(client.post(url, self.foundation_data(client, site, abn="12345678901")))
+        site.refresh_from_db()
+        self.assertIsNotNone(site.marketplace_rereview_required_at)
+        self.assertEqual((site.abn, site.abn_verified, site.abn_entity_name), ("12345678901", False, None))
+        self.assertTrue(site.verified)
+        self.assertEqual(site.marketplace_reviewed_by_id, self.owner.pk)
+        notify.assert_called_once()
+        response = client.post(url, self.foundation_data(client, site, confirm_marketplace_rereview="on"))
+        self.assertContains(response, "confirmed business number", status_code=400)
+        site.refresh_from_db()
+        self.assertIsNotNone(site.marketplace_rereview_required_at)
 
     def test_generic_delete_remains_unavailable_for_all_foundations(self):
         client = self.verified_client()

@@ -1,8 +1,12 @@
 """Current identity and pharmacy restrictions gate new trade, preserving private records."""
 from datetime import timedelta
+from queue import Queue
+from threading import Event, Thread
+from unittest import skipUnless
 from uuid import uuid4
 
-from django.test import TestCase, override_settings
+from django.db import close_old_connections, connection, transaction
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
 from marketplace.models import (IdentityVerification, MarketplaceExchange, MarketplaceListing,
@@ -110,6 +114,80 @@ class CurrentTradePolicyTests(RestrictionFixture, AgreementFixture, TestCase):
             IdentityVerification.objects.filter(user=user).update(status='VERIFIED')
         self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 200)
 
+    def test_pending_reverification_pauses_only_new_trade_for_the_changed_pharmacy(self):
+        pending = self.published()
+        unaccepted = self.enquiry(pending)
+        committed_listing = self.published()
+        committed = self.enquiry(committed_listing)
+        self.assertEqual(self.exchange_action(self.tom, committed, 'accept').status_code, 200)
+        committed.refresh_from_db()
+        agreed = committed.agreed_terms
+        other = Pharmacy.objects.create(name='Other eligible pharmacy', owner=self.tom_profile, verified=True)
+        Pharmacy.objects.filter(pk=self.tom_site.pk).update(marketplace_rereview_required_at=timezone.now())
+
+        access = self.client_for(self.tom).get(API + 'me/access/').data
+        self.assertTrue(access['can_trade_personally'])
+        self.assertEqual([site['id'] for site in access['eligible_pharmacies']], [other.pk])
+        self.tom_site.refresh_from_db()
+        self.assertTrue(self.tom_site.verified, 'the historical reviewed flag is not cleared')
+        new = self.client_for(self.tom).post(API + 'listings/', self.create_payload(), format='json')
+        self.assertEqual(new.status_code, 403, new.data)
+        self.assertEqual(new.data['code'], 'PHARMACY_VERIFICATION_REQUIRED')
+        self.assertEqual(self.contact(pending).status_code, 404)
+        self.assertEqual(self.exchange_action(self.tom, unaccepted, 'accept').status_code, 403)
+        self.assertFalse(MarketplaceReservation.objects.filter(exchange=unaccepted).exists())
+        self.assertEqual(self.client_for(self.tom).get(API + f'exchanges/{committed.pk}/').status_code, 200)
+        message = self.client_for(self.nadia).post(API + f'exchanges/{committed.pk}/messages/',
+                                                  {'body': 'Keep the agreed pickup.'}, format='json')
+        self.assertEqual(message.status_code, 201, message.data)
+        for actor in (self.nadia, self.tom):
+            committed.refresh_from_db()
+            self.assertEqual(self.exchange_action(actor, committed, 'confirm-completion').status_code, 200)
+        committed.refresh_from_db()
+        self.assertEqual(committed.state, 'COMPLETED')
+        self.assertEqual(committed.agreed_terms, agreed)
+        self.assertEqual(self.listing_action(pending, 'withdraw').status_code, 200)
+
+    @override_settings(ETHICAL_ACCESS_APPLICATIONS_ENABLED=True)
+    def test_pending_ordinary_trade_does_not_change_separate_ethical_entry_hint(self):
+        endpoint = API + 'me/listing-options/'
+        before = self.client_for(self.tom).get(endpoint).data
+        self.assertTrue(before['ethical_entry_available'])
+        Pharmacy.objects.filter(pk=self.tom_site.pk).update(marketplace_rereview_required_at=timezone.now())
+        after = self.client_for(self.tom).get(endpoint).data
+        self.assertEqual(after['eligible_pharmacies'], [])
+        self.assertEqual(after['ethical_entry_available'], before['ethical_entry_available'])
+
+    def test_enquiry_receipt_remains_a_scoped_read_during_reverification(self):
+        listing = self.published()
+        client = self.client_for(self.nadia)
+        endpoint = API + f'listings/{listing.pk}/enquiries/'
+        payload = {'client_request_id': str(uuid4()), 'buying_pharmacy': self.nadia_site.pk}
+        created = client.post(endpoint, payload, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        Pharmacy.objects.filter(pk__in=(self.tom_site.pk, self.nadia_site.pk)).update(
+            marketplace_rereview_required_at=timezone.now())
+        replay = client.post(endpoint, payload, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data, created.data)
+        self.assertEqual(MarketplaceExchange.objects.filter(listing=listing).count(), 1)
+        other = Pharmacy.objects.create(name='New purchasing owner', owner=self.tom_profile, verified=True)
+        Pharmacy.objects.filter(pk=self.nadia_site.pk).update(owner=other.owner)
+        self.assertEqual(client.post(endpoint, payload, format='json').status_code, 404)
+
+    def test_pending_buyer_site_cannot_add_new_deals_but_keeps_existing_exchange(self):
+        listing = self.published()
+        exchange = self.enquiry(listing)
+        Pharmacy.objects.filter(pk=self.nadia_site.pk).update(marketplace_rereview_required_at=timezone.now())
+        self.assertEqual(self.contact(listing).status_code, 403)
+        self.assertEqual(self.proposed(exchange).status_code, 409)
+        denied = self.exchange_action(self.tom, exchange, 'accept')
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertEqual(denied.data['code'], 'TRADE_UNAVAILABLE')
+        self.assertNotIn('verify', str(denied.data).lower())
+        self.assertEqual(self.client_for(self.nadia).get(API + f'exchanges/{exchange.pk}/').status_code, 200)
+        self.assertEqual(self.exchange_action(self.nadia, exchange, 'cancel').status_code, 200)
+
     def test_future_expired_and_ended_restrictions_do_not_block_current_trade(self):
         now = timezone.now()
         self.restrict(pharmacy=self.tom_site, starts=now + timedelta(days=1))
@@ -214,8 +292,84 @@ class CurrentTransferPolicyTests(RestrictionFixture, TransferFixture, TestCase):
         self.assertEqual(self.client_for(self.tom).get(API + f'internal-transfers/{row["id"]}/').status_code, 200)
         self.assertEqual(self.client_for(self.manager).get(API + f'internal-transfers/{row["id"]}/').status_code, 200)
 
+    def test_existing_transfer_proposal_can_be_read_but_not_authorised_during_review(self):
+        endpoint = API + f'listings/{self.listing_id}/internal-transfers/'
+        client = self.client_for(self.tom)
+        payload = {'destination_pharmacy': self.destination.pk, 'transport_terms': {}}
+        created = client.post(endpoint, payload, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        Pharmacy.objects.filter(pk=self.destination.pk).update(marketplace_rereview_required_at=timezone.now())
+        replay = client.post(endpoint, payload, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data, created.data)
+        self.assertEqual(self.act(self.manager, created.data, 'authorise').status_code, 403)
+
+    def test_authorised_transfer_dispatch_and_receipt_are_not_new_trades(self):
+        row = self.propose()
+        result = self.act(self.manager, row, 'authorise')
+        self.assertEqual(result.status_code, 200, result.data)
+        row = result.data
+        Pharmacy.objects.filter(pk__in=(self.tom_site.pk, self.destination.pk)).update(
+            marketplace_rereview_required_at=timezone.now())
+        detail = self.client_for(self.tom).get(API + f'internal-transfers/{row["id"]}/')
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn('dispatch', detail.data['allowed_actions'])
+        result = self.act(self.tom, row, 'dispatch')
+        self.assertEqual(result.status_code, 200, result.data)
+        received = self.act(self.manager, result.data, 'receive')
+        self.assertEqual(received.status_code, 200, received.data)
+
     def test_restricted_receiving_actor_cannot_create_a_new_commitment_but_keeps_its_record(self):
         row = self.propose(); self.restrict(user=self.manager)
         self.assertEqual(self.client_for(self.manager).get(API + f'internal-transfers/{row["id"]}/').status_code, 200)
         self.assertEqual(self.act(self.manager, row, 'authorise').status_code, 403)
         self.assertEqual(self.act(self.manager, row, 'decline').status_code, 200)
+
+
+@skipUnless(connection.vendor == 'postgresql', 'PostgreSQL row lock required')
+@override_settings(MARKETPLACE_NEW_LISTINGS_ENABLED=True, MARKETPLACE_ALL_WRITES_ENABLED=True,
+                   MARKETPLACE_NEW_COMMITMENTS_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True, MARKETPLACE_READ_ENABLED=True)
+class MarketplaceRereviewLockTests(AgreementFixture, TransactionTestCase):
+    def test_pending_pharmacy_edit_cannot_race_an_unaccepted_deal_into_a_commitment(self):
+        listing = self.published()
+        exchange = self.enquiry(listing)
+        locked, release = Event(), Event()
+        failures = Queue()
+
+        def edit():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=self.tom_site.pk)
+                    pharmacy.marketplace_rereview_required_at = timezone.now()
+                    pharmacy.save(update_fields=['marketplace_rereview_required_at'])
+                    locked.set()
+                    if not release.wait(10):
+                        raise AssertionError('The test did not release the pharmacy writer.')
+            except BaseException as error:
+                failures.put(error)
+            finally:
+                close_old_connections()
+
+        writer = Thread(target=edit, daemon=True)
+        writer.start()
+        try:
+            self.assertTrue(locked.wait(5), 'The pharmacy writer did not acquire its lock.')
+            busy = self.exchange_action(self.tom, exchange, 'accept')
+            self.assertEqual(busy.status_code, 409, busy.data)
+            self.assertFalse(MarketplaceReservation.objects.filter(exchange=exchange).exists())
+        finally:
+            release.set()
+            writer.join(10)
+        self.assertFalse(writer.is_alive())
+        if not failures.empty():
+            raise failures.get()
+
+        denied = self.exchange_action(self.tom, exchange, 'accept')
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertEqual(denied.data['code'], 'PHARMACY_VERIFICATION_REQUIRED')
+        exchange.refresh_from_db()
+        self.assertEqual(exchange.state, 'ENQUIRY')
+        self.assertFalse(MarketplaceReservation.objects.filter(exchange=exchange).exists())
+        self.assertFalse(MarketplaceNotificationOutbox.objects.filter(
+            event_type='exchange_accepted', safe_payload__target_id=str(exchange.pk)).exists())

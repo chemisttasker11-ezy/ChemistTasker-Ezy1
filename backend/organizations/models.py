@@ -142,6 +142,7 @@ class Pharmacy(models.Model):
     )
     marketplace_review_note = models.TextField(blank=True)
     marketplace_reviewed_at = models.DateTimeField(null=True, blank=True)
+    marketplace_rereview_required_at = models.DateTimeField(null=True, blank=True)
     marketplace_reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
     )

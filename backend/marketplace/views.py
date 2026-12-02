@@ -26,7 +26,8 @@ from organizations.models import Pharmacy
 from .models import (ListingEscalationStep, MarketplaceAuditEvent, MarketplaceCategory, MarketplaceExchange,
                      MarketplaceCatalogueProduct, MarketplaceExchangeParticipant, MarketplaceImage, MarketplaceInternalTransfer, MarketplaceListing, MarketplaceMessage,
                      MarketplaceReport, MarketplaceRequestReceipt, MarketplaceSavedListing, MarketplaceTermsAcceptance)
-from .policy import pharmacy_trade_blocker, CURRENT_TERMS_VERSION, evaluate_marketplace_access, owns_pharmacy
+from .policy import (pharmacy_trade_blocker, CURRENT_TERMS_VERSION, evaluate_marketplace_access,
+                     owns_pharmacy, require_current_pharmacy_trade)
 from .listing_policy import can_list_category
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
 from .services import (accept_exchange, allowed_exchange_actions, assert_listing_manager, buyer_can_contact,
@@ -170,6 +171,7 @@ class Listings(APIView):
                 if not MarketplaceListing.objects.filter(pk=existing.outcome["id"]).exists():
                     return Response({"code": "LISTING_DELETED"}, status=410)
                 return Response(existing.outcome)
+        require_current_pharmacy_trade(pharmacy.pk if pharmacy else None, actor=request.user)
         serializer = ListingWriteSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         listing = serializer.save(creator=request.user, pharmacy=pharmacy, slug=data["slug"])
@@ -210,6 +212,7 @@ class ListingDetail(APIView):
             raise ValidationError({"publication_status": "This listing cannot be edited in its current state."})
         if request.data.get("expected_version") != listing.version:
             return Response({"code": "STALE_VERSION"}, status=409)
+        require_current_pharmacy_trade(listing.pharmacy_id, actor=request.user)
         serializer = ListingWriteSerializer(listing, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -282,6 +285,7 @@ class ListingAction(APIView):
         if action == "submit" and listing.publication_status in ("DRAFT", "REJECTED", "PENDING_REVIEW"):
             if not settings.MARKETPLACE_ALL_WRITES_ENABLED or not settings.MARKETPLACE_NEW_LISTINGS_ENABLED:
                 return Response({"code": "NEW_LISTINGS_DISABLED"}, status=503)
+            require_current_pharmacy_trade(listing.pharmacy_id, actor=request.user)
             decision = can_list_category(request.user, listing.category, listing.seller_context, listing.pharmacy)
             if not decision.allowed:
                 raise PermissionDenied({"code": decision.code, "detail": decision.message})
@@ -297,6 +301,7 @@ class ListingAction(APIView):
         elif action == 'relist' and relistable_state(listing):
             if not settings.MARKETPLACE_ALL_WRITES_ENABLED or not settings.MARKETPLACE_NEW_LISTINGS_ENABLED:
                 return Response({'code': 'NEW_LISTINGS_DISABLED'}, status=503)
+            require_current_pharmacy_trade(listing.pharmacy_id, actor=request.user)
             decision = can_list_category(request.user, listing.category, listing.seller_context, listing.pharmacy)
             if not decision.allowed:
                 raise PermissionDenied({'code': decision.code, 'detail': decision.message})
@@ -330,6 +335,7 @@ class ListingAudience(APIView):
         assert_listing_manager(request.user, listing)
         if request.data.get("expected_version") != listing.version:
             return Response({"code": "STALE_VERSION"}, status=409)
+        require_current_pharmacy_trade(listing.pharmacy_id, actor=request.user)
         circle = request.data.get("current_circle")
         valid = dict(listing.audience.Circle.choices)
         if circle not in valid:
@@ -389,6 +395,7 @@ class ListingImages(APIView):
     def post(self, request, pk):
         listing = get_object_or_404(MarketplaceListing.objects.select_related("pharmacy"), pk=pk)
         assert_listing_manager(request.user, listing)
+        require_current_pharmacy_trade(listing.pharmacy_id, actor=request.user)
         positions = set(listing.images.values_list("position", flat=True))
         if len(positions) >= 6:
             raise ValidationError({"image": "A listing can have at most six images."})
@@ -466,19 +473,25 @@ class Enquiries(APIView):
         # Do not contact a private/non-discoverable listing by guessing its UUID.
         request.user.__class__.objects.select_for_update(no_key=True).get(pk=request.user.pk)
         request.user.refresh_from_db()
-        listing = get_object_or_404(public_listing_queryset().select_for_update(of=("self",)).select_related("audience", "pharmacy", "pharmacy__owner"), pk=pk, availability_status="AVAILABLE")
-        buying = Pharmacy.objects.filter(pk=request.data.get("buying_pharmacy")).first()
-        allowed, blocker = buyer_can_contact(request.user, listing, buying)
-        if not allowed:
-            raise PermissionDenied(blocker)
         request_id = request.data.get("client_request_id")
         if not request_id:
             raise ValidationError({"client_request_id": "Required."})
         existing, payload_hash = request_receipt(request.user, "ENQUIRY_CREATE", request_id, request.data)
         if existing:
-            if not listing.exchanges.filter(pk=existing.outcome.get("id"), buyer=request.user).exists():
+            # A receipt is a read of an existing enquiry, never authority to start another one.
+            listing = get_object_or_404(MarketplaceListing.objects.select_for_update(of=("self",)), pk=pk)
+            exchange = listing.exchanges.filter(pk=existing.outcome.get("id"), buyer=request.user).first()
+            if exchange is None:
                 raise ValidationError({"client_request_id": "REQUEST_ID_REUSED_WITH_DIFFERENT_LISTING"})
+            if not can_read_exchange(request.user, exchange):
+                raise Http404
             return Response(existing.outcome)
+        listing = get_object_or_404(public_listing_queryset().select_for_update(of=("self",)).select_related("audience", "pharmacy", "pharmacy__owner"), pk=pk, availability_status="AVAILABLE")
+        buying = Pharmacy.objects.filter(pk=request.data.get("buying_pharmacy")).first()
+        allowed, blocker = buyer_can_contact(request.user, listing, buying)
+        if not allowed:
+            raise PermissionDenied(blocker)
+        require_current_pharmacy_trade(listing.pharmacy_id, buying.pk if buying else None, actor=request.user)
         terms = (validate_terms(request.data["terms"], listing) if "terms" in request.data
                  else listing_terms(listing) or {})
         exchange = MarketplaceExchange.objects.create(listing=listing, buyer=request.user, buying_pharmacy=buying, proposed_terms=terms)
@@ -579,6 +592,7 @@ class ExchangeAction(APIView):
         if action in transitions:
             exchange.state = transitions[action]
             if action == "propose-terms":
+                require_current_pharmacy_trade(exchange.listing.pharmacy_id, exchange.buying_pharmacy_id, actor=request.user)
                 exchange.proposed_terms = validate_terms(request.data.get("terms"), exchange.listing, quantity=exchange.quantity)
         elif action == "confirm-completion":
             if exchange.state not in (
@@ -657,6 +671,7 @@ class InternalTransfers(APIView):
             if existing.transport_terms != terms:
                 return Response({'code': 'TRANSFER_ALREADY_PROPOSED'}, status=409)
             return Response({'id': existing.pk, 'state': existing.state, 'version': existing.version})
+        require_current_pharmacy_trade(listing.pharmacy_id, destination.pk, actor=request.user)
         row = MarketplaceInternalTransfer.objects.create(listing=listing, source_pharmacy=listing.pharmacy, destination_pharmacy=destination, accountable_owner=request.user, transport_terms=request.data.get("transport_terms", {}))
         MarketplaceAuditEvent.objects.create(actor=request.user, acting_pharmacy=listing.pharmacy,
             action='TRANSFER_PROPOSED', target_type='internal_transfer', target_id=str(row.pk),

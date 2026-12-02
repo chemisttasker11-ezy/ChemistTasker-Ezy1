@@ -61,7 +61,7 @@ area,id,kind,answer_line,phase3_disposition
 "GM-03","GM-03-Q09","question","55","Implemented: reviewed impact, frozen confirmed details and scoped material-change notice; end-to-end acceptance outstanding"
 "GM-03","GM-03-Q10","question","56","Implemented: optional readiness documents and scoped confirmed-work handoff; storage and installed delivery acceptance outstanding"
 "GM-03","GM-03-Q11","question","57","Implemented optional payroll; role runtime acceptance open"
-"GM-03","GM-03-Q12","question","58","Partial: named marketplace review with owner notice; reviewed premises change and real verification unresolved"
+"GM-03","GM-03-Q12","question","58","Implemented in ordinary Marketplace: changed reviewed details pause new trades, existing commitments remain available while pending; provider and operational timing acceptance open"
 "GM-04","GM-04-Q02","question","59","Partially implemented: optional region and org scope traced; single active owner-chain guard in local QA"
 "GM-04","GM-04-Q05","question","60","Implemented: scoped roster and rate-write authority traced; rendered acceptance outstanding"
 "GM-04","GM-04-Q06","question","61","Implemented: pharmacy-local default rates traced; rendered store isolation outstanding"

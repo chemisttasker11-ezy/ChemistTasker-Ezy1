@@ -1551,13 +1551,13 @@
         },
         {
           "path": "onboarding/tasks.py",
-          "line": 603,
+          "line": 606,
           "import": "users.navigation",
           "kind": "delayed"
         },
         {
           "path": "onboarding/tasks.py",
-          "line": 605,
+          "line": 608,
           "import": "users.task_dispatch",
           "kind": "delayed"
         },
@@ -1599,7 +1599,13 @@
         },
         {
           "path": "organizations/pharmacy_profile.py",
-          "line": 67,
+          "line": 101,
+          "import": "notifications.services",
+          "kind": "delayed"
+        },
+        {
+          "path": "organizations/pharmacy_profile.py",
+          "line": 143,
           "import": "notifications.services",
           "kind": "delayed"
         }
@@ -1629,7 +1635,7 @@
         },
         {
           "path": "organizations/pharmacy_profile.py",
-          "line": 8,
+          "line": 10,
           "import": "onboarding.services.skill_identity",
           "kind": "module"
         },
@@ -1755,7 +1761,7 @@
         },
         {
           "path": "organizations/foundation_history.py",
-          "line": 28,
+          "line": 31,
           "import": "users.authority_lock",
           "kind": "module"
         },
@@ -1803,25 +1809,25 @@
         },
         {
           "path": "organizations/serializers.py",
-          "line": 10,
+          "line": 14,
           "import": "users.serializers",
           "kind": "module"
         },
         {
           "path": "organizations/serializers.py",
-          "line": 19,
+          "line": 23,
           "import": "users.task_dispatch",
           "kind": "module"
         },
         {
           "path": "organizations/serializers.py",
-          "line": 23,
+          "line": 27,
           "import": "users.models",
           "kind": "module"
         },
         {
           "path": "organizations/serializers.py",
-          "line": 24,
+          "line": 28,
           "import": "users.org_roles",
           "kind": "module"
         },

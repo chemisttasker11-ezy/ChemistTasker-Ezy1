@@ -148,7 +148,7 @@ jobs:
         run: node --test src/features/shifts/postLifecycle.test.mjs src/features/booking-notes/bookingNotes.test.mjs
         working-directory: frontend_web
       - name: M4 web contracts
-        run: node --test src/pages/marketplaceAlerts.test.mjs src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs scripts/post-shift-time-validation.test.mjs scripts/talent-storage.test.mjs shared/postShift/m4CalendarPreview.test.mjs shared/postShift/m4CalendarTimezoneIsolation.test.mjs src/layouts/m4TopBarAccountRace.test.mjs src/pages/attendance/m4Correction.test.mjs src/pages/dashboard/shiftCenter/m4Explorer.test.mjs src/pages/m4PublicDiscovery.test.mjs src/pages/finance/m4Finance.test.mjs src/pages/finance/m4WorksheetDownload.test.mjs
+        run: node --test src/features/pharmacies/marketplaceReviewStatus.test.mjs src/pages/marketplaceAlerts.test.mjs src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs scripts/post-shift-time-validation.test.mjs scripts/talent-storage.test.mjs shared/postShift/m4CalendarPreview.test.mjs shared/postShift/m4CalendarTimezoneIsolation.test.mjs src/layouts/m4TopBarAccountRace.test.mjs src/pages/attendance/m4Correction.test.mjs src/pages/dashboard/shiftCenter/m4Explorer.test.mjs src/pages/m4PublicDiscovery.test.mjs src/pages/finance/m4Finance.test.mjs src/pages/finance/m4WorksheetDownload.test.mjs
         working-directory: frontend_web
       - name: Build Vite app
         run: npx vite build

@@ -63,6 +63,11 @@ class ChainAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
 
 
 class PharmacyMarketplaceReviewForm(forms.ModelForm):
+    confirm_marketplace_rereview = forms.BooleanField(
+        required=False, label="Approve the updated marketplace details",
+        help_text="For an already approved pharmacy awaiting re-review. Check the current business identity, approval number, premises and contact details first.",
+    )
+
     class Meta:
         model = Pharmacy
         fields = "__all__"
@@ -79,7 +84,8 @@ class PharmacyMarketplaceReviewForm(forms.ModelForm):
 @admin.register(Pharmacy)
 class PharmacyModelAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
     form = PharmacyMarketplaceReviewForm
-    readonly_fields = ("verified", "marketplace_reviewed_by", "marketplace_reviewed_at", "proprietor_check")
+    readonly_fields = ("verified", "marketplace_reviewed_by", "marketplace_reviewed_at", "proprietor_check",
+                       "marketplace_rereview_required_at", "street_address", "suburb", "postcode")
     list_display = (
         'name',
         'owner',
@@ -91,6 +97,7 @@ class PharmacyModelAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
     )
     list_filter = (
         'verified',
+        'marketplace_rereview_required_at',
         'owner',
         'organization',
         'state',
@@ -106,7 +113,10 @@ class PharmacyModelAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
         (None, {
             'fields': (
                 'name',
+                'street_address',
+                'suburb',
                 'state',
+                'postcode',
                 'owner',
                 'organization',
                 'verified',
@@ -118,6 +128,7 @@ class PharmacyModelAdmin(FoundationHistoryAdminMixin, admin.ModelAdmin):
             "fields": (
                 "marketplace_approval_number", "marketplace_business_phone", "marketplace_review_status",
                 "marketplace_review_note", "marketplace_reviewed_by", "marketplace_reviewed_at",
+                "marketplace_rereview_required_at", "confirm_marketplace_rereview",
                 "proprietor_check",
             ),
         }),

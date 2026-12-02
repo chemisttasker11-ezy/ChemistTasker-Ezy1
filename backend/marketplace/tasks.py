@@ -4,8 +4,11 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
+from organizations.publication_scope import PublicationScopeChanged
+
 from .models import ListingEscalationStep, MarketplaceAuditEvent, MarketplaceListing
 from .services import assert_listing_manager
+from .policy import require_current_pharmacy_trade
 from .notification_port import record_marketplace_update
 from .notification_events import dispatch_marketplace_update, record_terms_changes, recover_marketplace_updates
 
@@ -30,6 +33,9 @@ def process_goods_escalations(limit=100):
                 continue
             try:
                 assert_listing_manager(actor, listing)
+                require_current_pharmacy_trade(listing.pharmacy_id)
+            except PublicationScopeChanged:
+                continue  # A concurrent site edit is a retry, not an authority decision.
             except Exception:
                 step.status, step.cancellation_reason = "PAUSED", "Authority or eligibility changed"
             else:
