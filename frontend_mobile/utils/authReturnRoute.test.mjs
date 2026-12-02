@@ -92,7 +92,7 @@ function loadHarness(sourcePath, modules = {}) {
   modules['expo-router'].useRouter = () => harness.router;
 
   const exports = {};
-  vm.runInNewContext(transpile(sourcePath), { exports, require: (id) => modules[id] || {}, console });
+  vm.runInNewContext(transpile(sourcePath), { exports, React: react, require: (id) => modules[id] || {}, console });
   harness = createComponentHarness(exports.default);
   harness.render();
   return harness;

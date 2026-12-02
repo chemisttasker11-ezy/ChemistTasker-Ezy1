@@ -26,19 +26,31 @@ const loadError = (error: unknown) => {
 export function useShiftDescriptionTemplate({ scopeKey, pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar }: DescriptionOptions) {
   const config = getApiConfig();
   const session = config.getSessionGeneration?.();
-  const identity = JSON.stringify([scopeKey, config.baseURL, session, pharmacyId, roleNeeded, editingShiftId]);
+  const baseURL = config.baseURL;
+  const ownerIdentity = JSON.stringify([scopeKey, baseURL, session]);
+  const identity = JSON.stringify([ownerIdentity, pharmacyId, roleNeeded, editingShiftId]);
   const scope = useMemo<Scope>(() => ({ generation: 0, active: false, busy: false }), [identity]);
-  const live = useRef({ scope, description, setDescription, showSnackbar });
-  live.current = { scope, description, setDescription, showSnackbar };
-  const appliedKey = useRef<string | null>(null);
+  const live = useRef({ scope, description, descriptionEdited: false, setDescription, showSnackbar });
+  const descriptionEdited = live.current.scope === scope && (live.current.descriptionEdited || live.current.description !== description);
+  live.current = { scope, description, descriptionEdited, setDescription, showSnackbar };
+  const applied = useRef<{ ownerIdentity: string; key: string | null }>({ ownerIdentity, key: null });
+  if (applied.current.ownerIdentity !== ownerIdentity) applied.current = { ownerIdentity, key: null };
   // Existing copy and private-draft restore paths use this to suppress automatic template insertion.
-  const setDescriptionTemplateAutoAppliedKey = (key: string | null) => { appliedKey.current = key; };
+  const setDescriptionTemplateAutoAppliedKey = (key: string | null) => {
+    if (applied.current.ownerIdentity === ownerIdentity && getApiConfig().getSessionGeneration?.() === session
+      && getApiConfig().baseURL === baseURL) applied.current.key = key;
+  };
   const templateKey = pharmacyId && roleNeeded ? `${pharmacyId}:${roleNeeded}` : null;
   const [snapshot, setSnapshot] = useState<Snapshot>(() => empty(scope, Boolean(templateKey)));
   const view = snapshot.scope === scope ? snapshot : empty(scope, Boolean(templateKey));
   const [retry, setRetry] = useState(0);
+  const liveView = useRef(view);
+  liveView.current = view;
+  const renderedGeneration = scope.generation;
   const isCurrent = () => live.current.scope === scope && scope.active
-    && getApiConfig().getSessionGeneration?.() === session;
+    && getApiConfig().getSessionGeneration?.() === session && getApiConfig().baseURL === baseURL;
+  const canAct = () => isCurrent() && scope.generation === renderedGeneration
+    && liveView.current === view && !scope.busy;
 
   useEffect(() => {
     scope.active = true;
@@ -50,7 +62,7 @@ export function useShiftDescriptionTemplate({ scopeKey, pharmacyId, roleNeeded, 
     const current = () => isCurrent() && scope.generation === ticket;
     setSnapshot(empty(scope, Boolean(templateKey)));
     if (!templateKey) {
-      appliedKey.current = null;
+      applied.current.key = null;
       return;
     }
     void (async () => {
@@ -59,10 +71,10 @@ export function useShiftDescriptionTemplate({ scopeKey, pharmacyId, roleNeeded, 
         if (!current()) return;
         const template = list[0] ?? null;
         setSnapshot({ ...empty(scope), template });
-        if (template?.description && !editingShiftId && !live.current.description.trim()
-          && appliedKey.current !== templateKey) {
-          appliedKey.current = templateKey;
-          live.current.setDescription(previous => previous.trim() ? previous : template.description);
+        if (template?.description && !editingShiftId && !live.current.descriptionEdited && !live.current.description.trim()
+          && applied.current.key !== templateKey) {
+          applied.current.key = templateKey;
+          live.current.setDescription(previous => !current() || live.current.descriptionEdited || previous.trim() ? previous : template.description);
         }
       } catch (error) {
         if (current()) setSnapshot({ ...empty(scope), error: loadError(error) });
@@ -72,18 +84,18 @@ export function useShiftDescriptionTemplate({ scopeKey, pharmacyId, roleNeeded, 
   }, [scope, retry]);
 
   const retryDescriptionTemplate = () => {
-    if (!isCurrent() || scope.busy || !templateKey) return;
+    if (!canAct() || !templateKey) return;
     // Invalidate an earlier read before a retry render.
     scope.generation++;
     setSnapshot(empty(scope, true));
     setRetry(previous => previous + 1);
   };
   const handleUseDescriptionTemplate = () => {
-    if (!isCurrent() || scope.busy || !view.template?.description) return;
+    if (!canAct() || view.loading || view.error || view.mutation || !view.template?.description) return;
     live.current.setDescription(view.template.description);
   };
   const mutate = async (kind: 'save' | 'delete', templateId?: number) => {
-    if (!isCurrent() || scope.busy || !templateKey || view.loading || view.error) return;
+    if (!canAct() || !templateKey || view.loading || view.error || view.mutation) return;
     if (kind === 'delete' && (!templateId || view.template?.id !== templateId)) return;
     const text = live.current.description;
     if (kind === 'save' && !text.trim()) return;
@@ -96,7 +108,7 @@ export function useShiftDescriptionTemplate({ scopeKey, pharmacyId, roleNeeded, 
         ? await saveShiftDescriptionTemplate(Number(pharmacyId), roleNeeded, text)
         : (await deleteShiftDescriptionTemplate(templateId!), null);
       if (!current()) return;
-      appliedKey.current = templateKey;
+      applied.current.key = templateKey;
       setSnapshot({ ...empty(scope), template });
       live.current.showSnackbar(kind === 'save' ? 'Description template saved for this role' : 'Description template removed', 'success');
     } catch {
