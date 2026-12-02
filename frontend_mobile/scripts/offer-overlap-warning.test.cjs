@@ -13,7 +13,7 @@ const termsFile = '/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
 function mount({ native, community, detail, warning = true, consent = false, blocked = false, reviewFails = false, reviewGate }) {
   const scheduler = createHookScheduler();
   const shift = { id: 71, visibility: community ? 'COMMUNITY' : 'PLATFORM', slots: [] };
-  const offer = { id: 32, status: 'PENDING', shiftDetail: shift, shift: shift.id, engagementTermsPreview: {
+  const offer = { id: 32, user: 17, status: 'PENDING', shiftDetail: shift, shift: shift.id, engagementTermsPreview: {
     acceptanceRequired: consent, blocked, termsVersion: 'reviewed-terms', scheduleOverlapWarning: warning,
   } };
   const posts = [], exactReads = [], reviewSignals = [];
@@ -62,6 +62,10 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     '@/features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'RequirementsInbox' },
     '../../../features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'RequirementsInbox' },
     './ShiftsBoard/components/BoardTabs': { BoardTabs: 'BoardTabs' }, './ShiftsBoard': 'ShiftsBoard',
+    './ShiftsBoard/components/DatedWorkerOffers': 'DatedWorkerOffers',
+    './ShiftsBoard/utils/recurringWorkerOffers': native ? {} : load(web + '/ShiftsBoard/utils/recurringWorkerOffers.ts', {
+      '@chemisttasker/shared-core': load('../shared-core/src/domains/shifts/visibility.ts', { './context': {} }),
+    }),
     './ShiftsBoard/components/ShiftEngagementTermsDialog': dialog,
     './ShiftsBoard/utils/submitCounterOffer': {},
     '../../../components/ui/PageHeader': 'PageHeader', '../../../components/ui/SegmentTabs': 'SegmentTabs',

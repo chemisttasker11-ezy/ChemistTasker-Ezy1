@@ -6,17 +6,22 @@ import ts from 'typescript';
 import { createHookScheduler, deferred, jsx } from '../../frontend_mobile/scripts/m4-notification-harness.cjs';
 const rawText=node=>typeof node==='string'||typeof node==='number'?String(node):Array.isArray(node)?node.map(rawText).join(' '):node&&typeof node==='object'?rawText(node.props?.children):'';
 const text=node=>rawText(node).replace(/\s+/g,' ').trim();
+const compilerOptions={module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX};
+const presentation={exports:{}};
+const presentationSource=fs.readFileSync(new URL('../../shared-core/src/domains/calendar/presentation.ts',import.meta.url),'utf8');
+vm.runInNewContext(ts.transpileModule(presentationSource,{compilerOptions}).outputText,{exports:presentation.exports});
+const displayedIntl={DateTimeFormat:()=>({resolvedOptions:()=>({timeZone:'Australia/Brisbane'})})};
 function harness(){
  const hooks=createHookScheduler(),pending=[];let user={id:7},session=0,focus;
  const request=kind=>(id,start,end)=>{const gate=deferred();pending.push({kind,id,start,end,...gate});return gate.promise;};
  const modules={react:hooks.react,'react/jsx-runtime':{jsx,jsxs:jsx},
   '@mui/material':Object.fromEntries(['Alert','Button','Paper','Stack','Typography'].map(name=>[name,name])),
-  '@chemisttasker/shared-core':{personalCalendar:{busy:request('busy'),work:request('work')}},
+  '@chemisttasker/shared-core':{calendarZonedTime:presentation.exports.calendarZonedTime,personalCalendar:{busy:request('busy'),work:request('work')}},
   '../../contexts/AuthContext':{useAuth:()=>({user})},'../../../landing_next/shared/browser-session':{getSessionGeneration:()=>session}};
  const module={exports:{}};
  const src=fs.readFileSync(new URL('../src/features/talent/PersonalCalendarBusyPanel.tsx',import.meta.url),'utf8');
- const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText;
- vm.runInNewContext(code,{module,exports:module.exports,Date,Promise,window:{addEventListener:(_,handler)=>{focus=handler;},removeEventListener:()=>{focus=null;}},require:name=>{assert.ok(name in modules,name);return modules[name];}});
+ const code=ts.transpileModule(src,{compilerOptions}).outputText;
+ vm.runInNewContext(code,{module,exports:module.exports,Date,Intl:displayedIntl,Promise,window:{addEventListener:(_,handler)=>{focus=handler;},removeEventListener:()=>{focus=null;}},require:name=>{assert.ok(name in modules,name);return modules[name];}});
  const component=module.exports.default,settle=()=>hooks.settle(component);
  const respond=(id=7,busy=[],work=[])=>{for(const row of pending.filter(row=>!row.done)){row.done=true;row.resolve(row.kind==='busy'?{account_id:id,busy}:{account_id:id,work});}};
  return{hooks,pending,settle,respond,switchAccount(id){user={id};session++;},focus:()=>focus?.(),unmount:hooks.unmount,
@@ -24,8 +29,8 @@ function harness(){
 }
 test('real web panel uses own account and displays private times with a separate confirmed-work warning',async()=>{
  const h=harness();assert.match(text(await h.settle()),/Loading private busy times/);assert.deepEqual(h.pending.map(row=>row.id),[7,7]);
- h.respond(7,[{start_at:'2026-12-04T00:00:00Z',end_at:'2026-12-04T01:00:00Z'}],[{busy_conflict:true}]);
- const tree=await h.settle();assert.match(text(tree),/Unavailable ·/);assert.match(text(tree),/1 confirmed work occurrence/);assert.match(text(tree),/separate from your manual availability/);
+ h.respond(7,[{start_at:'2026-12-04T14:30:00Z',end_at:'2026-12-04T15:30:00Z'}],[{busy_conflict:true}]);
+ const tree=await h.settle();assert.match(text(tree),/Unavailable · 5 Dec 2026,? 12:30\s*am – 5 Dec 2026,? 1:30\s*am/i);assert.match(text(tree),/1 confirmed work occurrence overlaps/);assert.match(text(tree),/separate from your manual availability/);
  assert.equal(tree.some(row=>row.type==='Button'&&/Delete|Cancel|Change/.test(text(row))),false);h.unmount();
 });
 test('foreign-account payload and failed transport never render personal times and retry recovers',async()=>{
