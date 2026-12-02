@@ -181,7 +181,7 @@ test('expiry forms are short-lived, route-bound and cleared by signing out', () 
   globalThis.localStorage = storage();
   globalThis.sessionStorage = storage();
   const pathname = '/dashboard/owner/post-shift';
-  window.location = { origin: 'https://example.test', pathname, search: '?pharmacy_id=13', replace() {} };
+  window.location = { origin: 'https://example.test', pathname, search: '?pharmacy_id=13', hash: '#form', replace() {} };
   const { claimUserBrowserStorage, saveFormOnSessionExpiry, expireBrowserSession, takeSessionExpiryForm, announceSession } = browserSession;
   const stop = saveFormOnSessionExpiry('13', () => ({ description: 'Synthetic posting' }));
   try {
@@ -189,6 +189,7 @@ test('expiry forms are short-lived, route-bound and cleared by signing out', () 
     expireBrowserSession();
     const interrupted = sessionStorage.getItem('ct:expired-form');
     assert.ok(interrupted);
+    assert.match(loginHref(pathname + '?pharmacy_id=13#form'), /&sessionEnded=1$/);
     assert.equal(takeSessionExpiryForm('13'), undefined);
     claimUserBrowserStorage(13);
     window.location.search = '?pharmacy_id=14';

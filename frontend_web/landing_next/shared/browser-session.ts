@@ -46,7 +46,8 @@ export function saveFormOnSessionExpiry(owner: string, capture: () => unknown) {
 
 export function takeSessionExpiryForm<T>(owner: string): T | undefined {
  const draft = readExpiryDraft();
- if (claimedUser !== owner || draft?.owner !== owner || draft.destination !== window.location.pathname + window.location.search) return;
+ const { pathname, search, hash } = window.location;
+ if (claimedUser !== owner || draft?.owner !== owner || draft.destination !== pathname + search + hash) return;
  try {
   sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
   return draft.payload as T;
@@ -112,7 +113,8 @@ export function expireBrowserSession(refreshError?:unknown) {
  if(typeof window==='undefined'||browserSessionIsSignedOut()||(refreshError!==undefined&&!isSessionRejection(refreshError)))return;
  const owner = claimedUser ?? localStorage.getItem(OWNER_KEY);
  if (!owner) return;
- const path=rememberDestination(window.location.pathname+window.location.search);
+ const { pathname, search, hash } = window.location;
+ const path=rememberDestination(pathname+search+hash);
  if (path) {
   // The protected route can redirect while auth listeners clear the current user.
   try { sessionStorage.setItem(EXPIRED_DESTINATION_KEY, path); } catch {}

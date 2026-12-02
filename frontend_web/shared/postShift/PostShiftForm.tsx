@@ -551,17 +551,27 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     setActiveStep(0);
   };
 
+  const pendingExpiryRestore = useRef<{ destination: string; draft: InterruptedPosting } | null>(null);
   useEffect(() => {
     if (user?.id == null || !postingSurface || onCompleted || isEmbedded || !pharmacies.length) return;
     if (editingShiftId && initialSlotsJsonRef.current === null) return;
     const owner = String(user.id);
     if (purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none') return;
 
-    const interrupted = takeSessionExpiryForm<InterruptedPosting>(owner);
+    const { pathname, search: query, hash } = window.location;
+    const destination = pathname + query + hash;
+    const pending = pendingExpiryRestore.current;
+    const interrupted = pending?.destination === destination ? pending.draft : takeSessionExpiryForm<InterruptedPosting>(owner);
+    pendingExpiryRestore.current = null;
     if (interrupted && pharmacies.some(site => site.id === interrupted.pharmacyId)
         && (!editingShiftId || interrupted.pharmacyId === pharmacyId)) {
       const { payload, pharmacyId: site, step, timetable } = interrupted;
-      setPharmacyId(site);
+      if (site !== pharmacyId) {
+        // Let the selected pharmacy load its defaults before restoring the poster's draft rates.
+        pendingExpiryRestore.current = { destination, draft: interrupted };
+        setPharmacyId(site);
+        return;
+      }
       restorePostingInputs(payload, site);
       setEscalationPlan(interrupted.escalationPlan);
       setActiveStep(step);

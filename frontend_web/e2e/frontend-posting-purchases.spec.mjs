@@ -257,6 +257,41 @@ for (const resumedAs of ['same account', 'different account', 'same account with
   });
 }
 
+test('expired posting retains a different authorized pharmacy and its edited locum rate', async ({ page }) => {
+  const date = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const destination = `/dashboard/owner/post-shift?pharmacy_id=101&employment_type=LOCUM&date=${date}&workspace=internal`;
+  const owner = roleUsers.owner;
+  let expired = false;
+  await installApiFixture(page, owner, (route, { path }) => {
+    if (path.endsWith('/users/login/')) { expired = false; return json(route, { access: 'synthetic-access', user: owner }); }
+    if (expired && /\/users\/(me|token\/refresh)\/$/.test(path)) return json(route, { detail: 'Token is invalid or expired.' }, 401);
+    if (path.endsWith('/pharmacies/')) return json(route, [
+      { id: 101, name: 'Original Pharmacy', timezone: 'Australia/Brisbane', default_rate_type: 'FLEXIBLE', rate_weekday: 60 },
+      { id: 102, name: 'Selected Pharmacy', timezone: 'Australia/Brisbane', default_rate_type: 'FLEXIBLE', rate_weekday: 65 },
+    ]);
+  });
+  await page.goto(destination);
+  await page.getByRole('combobox', { name: 'Pharmacy', exact: true }).click();
+  await page.getByRole('option', { name: 'Selected Pharmacy', exact: true }).click();
+  await page.getByRole('radio', { name: 'Pharmacist', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Synthetic locum draft');
+  for (let step = 0; step < 4; step++) await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('radio', { name: /Fixed rate/ }).click();
+  const weekday = page.getByRole('spinbutton', { name: 'Weekday', exact: true });
+  await weekday.fill('83');
+  expired = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('Your session ended. Sign in to carry on where you left off.')).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill(owner.email);
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-only');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname + url.search === destination);
+  await expect(weekday).toHaveValue('83');
+  await expect(page.getByRole('radio', { name: /Fixed rate/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Details, done', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: /^Pharmacy/ })).toHaveText('Selected Pharmacy');
+});
+
 test('paid and reconciliation receipts never offer another payment',async({page})=>{
   const {state,calls}=await fixture(page,'owner',{purchase:{...status(),payment_state:'paid',publication_state:'pending'}});
   await page.goto(`/dashboard/owner/post-shift?pharmacy_id=101&posting_purchase_id=${id(2)}&posting_checkout=returned`);
