@@ -15,7 +15,11 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]
 DATABASES = {"default": {
     "ENGINE": "django.db.backends.sqlite3", "NAME": str(_root / "database.sqlite3"),
     # Disposable data only: avoid durable journal writes through a Docker Desktop bind mount.
-    "OPTIONS": {"init_command": "PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;"},
+    "OPTIONS": {
+        "init_command": "PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;",
+        # Serialize test writes before they read so concurrent browser requests can wait.
+        "transaction_mode": "IMMEDIATE",
+    },
 }}
 CSRF_TRUSTED_ORIGINS = os.environ["E2E_TEST_ORIGINS"].split(",")
 CORS_ALLOWED_ORIGINS = CSRF_TRUSTED_ORIGINS

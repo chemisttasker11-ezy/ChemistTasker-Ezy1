@@ -124,7 +124,7 @@ function AlertsContent() {
     {events.length > 0 && <Stack spacing={2} sx={{ mt: 4, maxWidth: 460 }}>
       <Typography variant="h6" component="h2">Individual alerts</Typography>
       <FormControl fullWidth>
-        <InputLabel variant="standard" htmlFor="alert-type">Alert type</InputLabel>
+        <InputLabel variant="standard" htmlFor="alert-type" shrink>Alert type</InputLabel>
         <NativeSelect inputProps={{ id: 'alert-type' }} value={selectedKind} disabled={savingPreferences}
           onChange={e => setSelectedKind(e.target.value)}>
           <option value="">Choose an alert</option>

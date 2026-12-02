@@ -72,6 +72,10 @@ test('seeded alert preferences persist after a browser reload without changing m
 
   const notice = page.getByLabel('Alert type', { exact: true });
   const noticeEmail = page.getByLabel('Email delivery', { exact: true });
+  await expect(notice).toHaveValue('');
+  await expect.poll(() => notice.evaluate(input =>
+    input.labels[0].getBoundingClientRect().bottom <= input.getBoundingClientRect().top
+  )).toBe(true);
   await notice.selectOption('offer_declined');
   await expect(noticeEmail).toHaveValue('default');
   await expect(noticeEmail.locator('option:checked')).toHaveText('Use category setting (off)');
