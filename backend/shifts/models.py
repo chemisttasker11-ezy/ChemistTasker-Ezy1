@@ -802,6 +802,7 @@ class ShiftOffer(models.Model):
     )
     expires_at = models.DateTimeField(null=True, blank=True)
     pay_by_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    payment_due_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
     last_buzzed_at = models.DateTimeField(null=True, blank=True)
     payment_preference_snapshot = models.CharField(max_length=10, blank=True)
     settlement_channel = models.CharField(max_length=16, blank=True)

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BookingAgreements } from '../shiftCenter/BookingAgreements';
 import { Alert, Button, Stack, Typography } from '@mui/material';
-import { decideReducedShiftDates, type ShiftOffer } from '@chemisttasker/shared-core';
+import { decideReducedShiftDates, offerConfirmationDeadline, type ShiftOffer } from '@chemisttasker/shared-core';
 import { BookingPaymentClock, BookingPaymentCountdown } from './BookingPaymentCountdown';
 import { formatAuSlotDateTime } from './ActiveShiftsPage/utils/activeShiftRuntime';
 
@@ -11,7 +11,7 @@ export function AwaitingBookingReview({ offers, onChanged }: {
 }) {
     if (!offers.length) return null;
     return (
-        <BookingPaymentClock enabled={offers.some(offer => offer.status === 'ACCEPTED_AWAITING_PAYMENT' && Boolean(offer.payByAt))}>
+        <BookingPaymentClock enabled={offers.some(offer => Boolean(offerConfirmationDeadline(offer)))}>
             <Stack component="section" spacing={1.5} aria-label="Offers awaiting confirmation">
                 <Typography variant="h6">Awaiting confirmation</Typography>
                 {offers.map((offer) => <BookingReview key={offer.id} offer={offer} onChanged={onChanged} />)}

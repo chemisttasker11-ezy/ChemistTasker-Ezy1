@@ -6,10 +6,12 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 from django.utils.crypto import get_random_string
+from rest_framework.exceptions import ValidationError
 
 from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 from shifts.finalize import finalize_shift_offer
 from shifts.models import Shift, ShiftOffer
+from shifts.payment_deadlines import applicable_booking_deadline
 from rewards.models import PillLedgerEntry, PillReferralCode, PillReferralEvent, PillRewardRule
 
 User = get_user_model()
@@ -337,10 +339,14 @@ def finalize_offers_with_pills(*, user, shift, offers):
     """Debit and fulfill under the caller's shift, profile and offer locks."""
     lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in offers)})
     require_booking_accounts_active(shift, user)
+    now = timezone.now()
+    if any((deadline := applicable_booking_deadline(offer, paid=True)) and deadline <= now
+           for offer in offers):
+        raise ValidationError({'code': 'payment_deadline_passed', 'detail': 'The payment deadline has passed.'})
     entries = []
     for offer in offers:
         entries.append(spend_pills_for_shift_post(user=user, shift=shift, offer=offer))
-        finalize_shift_offer(offer)
+        finalize_shift_offer(offer, paid_with_pills=True)
     return entries
 
 

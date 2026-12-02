@@ -31,7 +31,7 @@ import type {
   ShiftInterest,
   ShiftMemberStatus,
 } from '@chemisttasker/shared-core';
-import { bookingOptionsOverlap, getShiftAudienceLevel, paymentCountdown, postedBookingSelection } from '@chemisttasker/shared-core';
+import { bookingOptionPaymentCountdown, bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../BookingAgreements';
 import { BookingNotes } from '@/features/booking-notes/BookingNotes';
@@ -590,7 +590,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                     {paymentRequiredOffers.map((item) => {
                                                         const checked = selectedPaymentOfferIds.includes(item.offerId);
                                                         const booking = bookingOptions.get(item.offerId);
-                                                        const countdown = data.paymentClock == null ? null : paymentCountdown(booking?.payByAt, data.paymentClock);
+                                                        const countdown = data.paymentClock == null ? null : bookingOptionPaymentCountdown(booking, data.paymentClock);
                                                         const bundleSlots = booking?.occurrences ?? [];
                                                         return (
                                                             <View key={`${shift.id}-${item.offerId}`}>

@@ -187,14 +187,17 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         notificationKey,
         enabled: surface.canManageShifts,
     });
-    const reviewedPaymentOptions = bookingConfirmation && shifts.find(
-        (shift) => shift.id === bookingConfirmation.shift.id)?.paymentOptions;
+    const reviewedBooking = bookingConfirmation?.context === paymentContext ? bookingConfirmation : null;
+    const reviewedPaymentOptions = reviewedBooking && shifts.find(
+        (shift) => shift.id === reviewedBooking.shift.id)?.paymentOptions;
     const paymentClock = useBookingPaymentClock(
-        Boolean(reviewedPaymentOptions?.some((option) => option.payByAt))
-        || shifts.some((shift) => expandedShifts.has(shift.id) && shift.paymentOptions?.some((option) => option.payByAt)),
+        Boolean(reviewedBooking?.quote?.dueAt)
+        || Boolean(reviewedPaymentOptions?.some((option) => option.payByAt || option.paymentDueAt))
+        || shifts.some((shift) => expandedShifts.has(shift.id)
+            && shift.paymentOptions?.some((option) => option.payByAt || option.paymentDueAt)),
     );
     const selectedCountdown = selectedBookingPaymentCountdown(
-        reviewedPaymentOptions || undefined, bookingConfirmation?.offerIds ?? [], paymentClock,
+        reviewedPaymentOptions || undefined, reviewedBooking?.offerIds ?? [], paymentClock, reviewedBooking?.quote,
     );
     const { setSelectedPharmacyId, setSelectedPharmacyName } = useWorkspace();
     // A notification can link a shift at another pharmacy (select it) or a shift that is now fully booked (Confirmed).

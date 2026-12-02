@@ -132,7 +132,7 @@ def _check_fulfillment_credentials(offer, occurrences):
     validate_posted_booking_credentials(offer, occurrences)
 
 
-def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_completed_at=None):
+def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_completed_at=None, paid_with_pills=False):
     """
     Finalize a worker-confirmed offer by creating slot assignments exactly once.
     Safe to call multiple times (idempotent for already assigned slots).
@@ -158,6 +158,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         list(ShiftSlot.objects.select_for_update().filter(shift=shift).order_by('pk'))
         before_fulfillment.send(
             sender=ShiftOffer, offer=offer, checkout_id=checkout_id, payment_completed_at=payment_completed_at,
+            paid_with_pills=paid_with_pills,
         )
         occurrences = list(accepted_occurrences(offer, expand_shift_slots(shift)))
         accepted_pairs = accepted_occurrence_pairs(offer)

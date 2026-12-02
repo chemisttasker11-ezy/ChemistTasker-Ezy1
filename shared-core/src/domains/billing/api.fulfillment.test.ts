@@ -74,6 +74,28 @@ describe('shift fulfillment payment contract', () => {
         }
     });
 
+    it('preserves authoritative applicable due times and explicit no-clock without reshaping a legacy quote', async () => {
+        const paid = { free: false, currency: 'AUD', amount_cents: 3000, confirmation_method: null };
+        const waived = { free: true, currency: 'AUD', amount_cents: 0, confirmation_method: 'trial' };
+        const due = '2026-12-02T11:45:00+10:00';
+        const bodies: unknown[] = [];
+        let response: unknown;
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: () => 'owner',
+            fetchImpl: vi.fn(async (_input, init) => {
+                bodies.push(JSON.parse(String(init?.body)));
+                return new Response(JSON.stringify(response), { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        response = { ...paid, due_at: due };
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).toMatchObject({ free: false, dueAt: due });
+        response = { ...waived, due_at: null };
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).toMatchObject({ free: true, dueAt: null });
+        response = paid;
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).not.toHaveProperty('dueAt');
+        response = { ...paid, due_at: 31 };
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).toMatchObject({ amountCents: 3000, dueAt: null });
+        expect(bodies).toEqual(Array(4).fill({ offer_ids: [9] }));
+    });
+
     it.each(['covered_days', 'posting_purchase', 'internal_recruitment'] as const)('uses the server-selected %s confirmation without payment', async method => {
         const bodies: unknown[] = [];
         configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner-token',

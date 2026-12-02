@@ -3,7 +3,7 @@ import { BookingAgreements } from './BookingAgreements';
 import { View } from 'react-native';
 import { Button, Card, Text } from 'react-native-paper';
 import { space } from '@/constants/tokens';
-import { decideReducedShiftDates, offerPaymentCountdown, type ShiftOffer } from '@chemisttasker/shared-core';
+import { decideReducedShiftDates, offerConfirmationDeadline, offerPaymentCountdown, type ShiftOffer } from '@chemisttasker/shared-core';
 import { formatAuSlotDateTime } from './ActiveShiftsPage/utils/activeShiftRuntime';
 import { useBookingPaymentClock } from './useBookingPaymentClock';
 
@@ -11,8 +11,7 @@ export function AwaitingBookingReview({ offers, onChanged }: {
     offers: ShiftOffer[];
     onChanged: () => Promise<unknown>;
 }) {
-    const now = useBookingPaymentClock(offers.some((offer) =>
-        offer.status === 'ACCEPTED_AWAITING_PAYMENT' && Boolean(offer.payByAt)));
+    const now = useBookingPaymentClock(offers.some((offer) => Boolean(offerConfirmationDeadline(offer))));
     if (!offers.length) return null;
     return (
         <View style={{ gap: space.sm, padding: space.md }}>

@@ -13,7 +13,10 @@ def expire_payment_reservations():
     open_checkouts = FulfillmentCheckout.objects.filter(original_shift_id=OuterRef('shift_id')).exclude(
         state__in=(FulfillmentCheckout.State.EXPIRED, FulfillmentCheckout.State.COMPLETE),
     )
-    due = Q(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT) & (Q(pay_by_at__lte=now) | Q(pay_by_at__isnull=True))
+    due = Q(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT) & (
+        Q(payment_due_at__lte=now)
+        | Q(payment_due_at__isnull=True) & (Q(pay_by_at__lte=now) | Q(pay_by_at__isnull=True))
+    )
     cancelled = Q(status=ShiftOffer.Status.DECLINED, pay_by_at__isnull=False) & Q(Exists(open_checkouts))
     for shift_id, offer_id in list(ShiftOffer.objects.filter(due | cancelled).values_list('shift_id', 'pk')):
         expire_payment_reservation(shift_id, offer_id, now=now)

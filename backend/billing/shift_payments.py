@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from shifts.assignment import check_shift_offer_credentials
 from shifts.finalize import offer_occurrence_key
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
+from shifts.payment_deadlines import applicable_booking_deadline
 
 from .checkout_context import _shift_checkout_return_urls
 from .fulfillment import _finalize_pending_offers_for_shift, _normalize_offer_ids, _normalize_slot_ids
@@ -138,18 +139,21 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
         from .checkout_reservations import assert_occurrences_open, CheckoutConflict
 
         validate_full_booking_selection(selected_offers, occurrence_ids)
-        if any(offer.pay_by_at and offer.pay_by_at <= timezone.now() for offer in selected_offers):
+        free = bool(method or (not modern and billing_state in (BILLING_STATE_PRE_LIVE, BILLING_STATE_FREE_TRIAL)))
+        due_at = min(filter(None, (applicable_booking_deadline(offer, paid=not free)
+                                  for offer in selected_offers)), default=None)
+        if due_at and due_at <= timezone.now():
             raise CheckoutConflict('The payment deadline has passed. Refresh the shift.')
         if modern:
             for offer in selected_offers:
                 validate_posted_booking_credentials(offer)
                 ensure_worker_booking_available(offer)
                 assert_occurrences_open(shift, offer)
-        free = bool(method or (not modern and billing_state in (BILLING_STATE_PRE_LIVE, BILLING_STATE_FREE_TRIAL)))
         lines = [] if free else fulfillment_line_items(shift, selected_offers,
             is_subscriber=subscription_is_active(_get_subscription_for_account(account)))
         return Response({'free': free, 'confirmation_method': method, 'currency': 'AUD',
-            'amount_cents': fulfillment_amount_cents(lines)})
+            'amount_cents': fulfillment_amount_cents(lines),
+            **({'due_at': due_at.isoformat()} if due_at and any(offer.payment_due_at for offer in selected_offers) else {})})
     if method and (modern or method in ('covered_days', 'posting_purchase', 'internal_recruitment')) and confirmation_method is None:
         raise ValidationError({
             'code': 'explicit_booking_confirmation_required',

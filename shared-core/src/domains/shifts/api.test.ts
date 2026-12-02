@@ -319,17 +319,18 @@ it('retains named pay, audience and relative auto widening without any old recip
 
 it('maps the authoritative booking deadline for both existing private reads without treating offer expiry as pay-by', async () => {
     const payByAt = '2026-12-02T12:00:00+10:00';
+    const paymentDueAt = '2026-12-02T10:00:00+10:00';
     const expiresAt = '2026-12-02T08:00:00+10:00';
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
         const path = new URL(String(input)).pathname;
         const payload = path.includes('/shift-offers/')
-            ? { id: 41, status: 'ACCEPTED_AWAITING_PAYMENT', pay_by_at: payByAt, expires_at: expiresAt }
-            : { id: 77, payment_options: [{ offer_id: 41, pay_by_at: payByAt }, { offer_id: 42, pay_by_at: null }] };
+            ? { id: 41, status: 'ACCEPTED_AWAITING_PAYMENT', pay_by_at: payByAt, payment_due_at: paymentDueAt, expires_at: expiresAt }
+            : { id: 77, payment_options: [{ offer_id: 41, pay_by_at: payByAt, payment_due_at: paymentDueAt }, { offer_id: 42, pay_by_at: null }] };
         return new Response(JSON.stringify(payload), { headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
     configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => null, fetchImpl });
     const workerRows = await fetchShiftOffersService({ offerIds: [41] });
-    expect(workerRows[0]).toMatchObject({ payByAt, expiresAt });
+    expect(workerRows[0]).toMatchObject({ payByAt, paymentDueAt, expiresAt });
     const managerShift = await fetchActiveShiftDetailService(77);
-    expect(managerShift.paymentOptions).toEqual([{ offerId: 41, payByAt }, { offerId: 42, payByAt: null }]);
+    expect(managerShift.paymentOptions).toEqual([{ offerId: 41, payByAt, paymentDueAt }, { offerId: 42, payByAt: null }]);
 });

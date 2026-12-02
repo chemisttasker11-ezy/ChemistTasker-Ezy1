@@ -682,3 +682,20 @@ Examined exact `0e737a03f9bdaf4b82ca5c3683d28579c843c194` and existing test asse
 | GM-14-W01 | Implemented; installed recovery open. Answer 159 keeps fresh review after stale cover terms. Server exact authority and code in both clients discard stale previews before applying changed consent; the existing mounted tests exercise recovery. No new changed-rate highlighting required. |
 
 46 catalogue records lack first evidence; this is neither a defect count nor a completion percentage.
+
+D02 follow-up: implemented the distinct positive card/Pills window on newly accepted exact dated work with immutable accepted terms and no backfill. Checked release/retention of safe unsent/uncertain checkout attempts and server-authoritative display. Existing first-wins, fee-free eligibility, past checkout and prior reviewed terms remain separate. Configured provider and installed journeys, full hosted acceptance and the separate D03 presentation/closure interpretation remain open; no Phase 4 operational authorization.
+
+### Six public route, session and receipt traces
+
+Examined exact `9c8356ec00a70904e555e1b5c84c0994099093fe` and named existing test assertions. No deployed route, device, archive or provider was exercised for these dispositions.
+
+| Card | Scope |
+|---|---|
+| GM-24-OD-16 | Implemented; installed OS link acceptance open. Answer 260 retains the existing Expo public share and signed-out board. The `SharedShiftLandingScreen` and signed-out Expo routes preserve the eligibility check and safe handoff. The mounted `shift-board-next24` and `public-shift-eligibility` tests cover route and eligibility boundaries. |
+| GM25-Q02 | Partially implemented. Answer 335 keeps the current work and refers back to Next as the public home. The registry and handoff tests show canonical Next destinations. Direct Vite compatibility routes still include public/legal/login paths. This is not evidence of deployed duplication; public origin routing, return and approved safe fallback remain to verify. |
+| GM25-Q07 | Implemented in approved scope; acceptance open. The earlier decisions define two hours unchecked, longer checked and preserving the safe destination. Backend session and native SecureStore controls, Next refresh wiring and existing authentication tests corroborate this. No website-biometric requirement or device 2FA acceptance inferred. |
+| GM25-Q15 | Partially implemented; remaining direct-route acceptance. “Already answered” relies on individual page decisions, not a global allow/hide rule. Current Expo Hub is live and has recovery, pharmacist interests redirect retains route params, and Explorer learning is distinct from authorized read-only opportunities. Other candidate routes still need launch inventory. |
+| GM-26-W02 | Operational owner disposition. Answer 377 reserves update decisions to the owner. Existing dependabot schedules and defensive fixes are not evidence of owner approval or closure of older dependency changes. No external issue/PR action undertaken. |
+| GM-26-OD-23 | Implemented; final retention/replay evidence open. Answer 378 keeps scoped resend-protection keys at launch. Existing unique keys and exact talent cleanup tests separate the retained key from an expired response body; account deletion remains separate. Do not infer the same cleanup policy or indefinite private payload retention for every surface. |
+
+40 catalogue records lack first evidence; this is neither a defect count nor a completion percentage.

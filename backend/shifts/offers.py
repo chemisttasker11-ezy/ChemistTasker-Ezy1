@@ -19,7 +19,7 @@ from shifts.pricing import expand_shift_slots
 from shifts.booking import ensure_worker_booking_available, lock_booking_participants, lock_offer_for_acceptance
 from shifts.finalize import finalize_shift_offer
 from shifts.events import payroll_activated, publish_booking_alert
-from shifts.payment_deadlines import offer_payment_deadline, posted_offer_deadline
+from shifts.payment_deadlines import dated_posted_payment_deadline, offer_payment_deadline, posted_offer_deadline
 from shifts.payroll import activation_work_dates
 from shifts.emails import (
     active_shift_url_for_user,
@@ -450,11 +450,19 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         billing_state = get_billing_state_for_pharmacy(shift.pharmacy, acting_user=request.user)
         requires_payment = billing_state == BILLING_STATE_PAYMENT_REQUIRED
         requires_manager_confirmation = requires_payment or not shift.is_roster_container
+        payment_due_at = None
         if not shift.is_roster_container:
             rows = accepted_terms.get('occurrences') or []
             if not rows and shift.slots.exists():
                 return Response({'detail': 'This offer has no open occurrences.'}, status=status.HTTP_409_CONFLICT)
-            accepted_terms['booking_occurrence_ids'] = [f"{row['slot_id']}:{row['date']}" for row in rows]
+            try:
+                accepted_terms['booking_occurrence_ids'] = [f"{row['slot_id']}:{row['date']}" for row in rows]
+                payment_due_at = dated_posted_payment_deadline(
+                    shift, accepted_terms, terms_accepted_at or timezone.now(),
+                )
+            except (KeyError, TypeError, ValueError, OverflowError):
+                return Response({'detail': 'The agreed start time is unavailable. Review the offer again.'},
+                                status=status.HTTP_409_CONFLICT)
 
         with transaction.atomic():
             notify_worker_credentials(shift, request.user, credentials)
@@ -484,7 +492,8 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                     deadline = posted_offer_deadline(shift, now, slot_id=offer.slot_id,
                         work_date=offer.offered_slot_date, start_time=offer.offered_start_time)
                     offer.pay_by_at = min(deadline, offer.expires_at or deadline)
-                offer.save(update_fields=['status', 'pay_by_at', 'updated_at'])
+                    offer.payment_due_at = payment_due_at
+                offer.save(update_fields=['status', 'pay_by_at', 'payment_due_at', 'updated_at'])
                 if not shift.is_roster_container:
                     from shifts.notifications import shift_manager_recipients
                     from shifts.events import publish_active_shift_alert

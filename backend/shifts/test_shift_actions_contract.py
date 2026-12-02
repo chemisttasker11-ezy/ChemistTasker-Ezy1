@@ -1811,6 +1811,7 @@ class BookingSafetyTests(ShiftActionFixture):
             "engagement_kind": "INDEPENDENT_CONTRACTOR",
             "settlement_channel": "INVOICE", "payment_preference": "ABN",
             "occurrences": [{"slot_id": offer.slot_id, "date": str(offer.offered_slot_date),
+                              "start_time": str(offer.slot.start_time), "end_time": str(offer.slot.end_time),
                               "agreed_rate": "60.00"}],
         }
         reviewed_version = shift_engagement_terms_version(terms)

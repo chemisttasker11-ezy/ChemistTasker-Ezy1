@@ -967,6 +967,55 @@ test('manager countdown uses the earliest of precisely the reviewed offers, with
   await h.flush();
 });
 
+test('manager D02 uses a tender-qualified row and the authoritative selected fee-preview deadline', async () => {
+  const option = { ...bookingOption(81, 34, '2026-11-20'), payByAt: '2026-11-19T10:18:00Z', paymentDueAt: '2026-11-19T10:03:00Z' };
+  const shift = linkedShift({ slots: [{ id: 34, date: '2026-11-20' }], paymentOptions: [option] });
+  const h = mountedActive({ shifts: [shift], effects: true, preview: () => ({
+    free: false, currency: 'AUD', amountCents: 3000, confirmationMethod: null, dueAt: '2026-11-19T10:02:00Z',
+  }) });
+  h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
+  const pre = h.render();
+  const [row] = touchableWith(pre, /Offer #81/);
+  const caption = collect(row.props.children, n => n.type === 'Text').map(n => n.props.children);
+  assert.ok(caption.includes('3 min left to pay by card or Pills.'));
+  assert.ok(!caption.includes('18 min left to confirm.'));
+  const [action] = touchableWith(pre, /Pay by card/);
+  assert.equal(action.props.disabled, false);
+  await action.props.onPress();
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+  assert.match(dialog().props.body, /AUD \$30\.00/);
+  assert.match(dialog().props.body, /2 min left to pay\./);
+  assert.doesNotMatch(dialog().props.body, /left to confirm|pay by card or Pills/);
+  assert.deepEqual(plain(h.calls.previews), [[12, { offerIds: [81], occurrenceIds: { 81: ['34:2026-11-20'] } }]]);
+  assert.equal(h.calls.checkout.length, 0, 'clock and review alone do not submit a charge');
+  h.displayClock.advance(2 * 60_000);
+  assert.match(dialog().props.body, /payment deadline has passed.*Check the booking options/);
+  dialog().props.onConfirm();
+  assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81], occurrenceIds: { 81: ['34:2026-11-20'] },
+    mixed: false, quotedAmountCents: 3000, platform: 'mobile' }]);
+  h.finishCheckout();
+  await h.flush();
+});
+
+test('authoritative explicit-null fee preview suppresses a stale manager countdown and leaves confirmation available', async () => {
+  const option = { ...bookingOption(81, 34, '2026-11-20'), payByAt: '2026-11-19T10:18:00Z' };
+  const h = mountedActive({
+    shifts: [linkedShift({ slots: [{ id: 34, date: '2026-11-20' }], paymentOptions: [option] })],
+    effects: true,
+    preview: () => ({ free: false, currency: 'AUD', amountCents: 3000, confirmationMethod: null, dueAt: null }),
+  });
+  h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
+  await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+  const dialog = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+  assert.ok(dialog.props.open);
+  assert.doesNotMatch(dialog.props.body, /left to confirm|left to pay|deadline has passed/);
+  assert.equal(h.calls.checkout.length, 0);
+  dialog.props.onConfirm();
+  assert.equal(h.calls.checkout.length, 1);
+  h.finishCheckout();
+  await h.flush();
+});
+
 test('manager does not forecast a bundled review deadline if any selected deadline is unknown', async () => {
   const paymentOptions = [
     { ...bookingOption(81, 34, '2026-11-20', 'trial'), payByAt: '2026-11-19T10:08:00Z' },
@@ -1034,6 +1083,14 @@ test('mounted worker waiting card uses only the fixed deadline, rechecks visual 
   await settle();
   assert.deepEqual(calls, [[54, 'v1', 'accept']]);
   assert.deepEqual(reloads, [true]);
+  offers = [{ id: 88, shift: 14, status: offer.status,
+    payByAt: '2026-11-19T10:30:00Z', paymentDueAt: '2026-11-19T10:05:00Z' }];
+  nodes = await settle();
+  assert.equal(clock.timers.size, 0, 'a modern positive date does not start a worker tender clock');
+  assert.equal(clock.listeners.size, 0);
+  assert.ok(text(nodes).includes('The pharmacy still needs to confirm the booking.'));
+  assert.ok(!text(nodes).some(value => typeof value === 'string' && /left to (pay|confirm)|deadline has passed/i.test(value)));
+  assert.deepEqual(calls, [[54, 'v1', 'accept']]);
   offers = [];
   await settle();
   assert.equal(clock.timers.size, 0);

@@ -1135,6 +1135,7 @@ export interface ReducedDateProposalApi {
 
 export interface ShiftBookingOptionApi {
     pay_by_at?: string | null;
+    payment_due_at?: string | null;
     offer_id: number;
     slot_id: number | null;
     slot_date?: string | null;
@@ -1196,6 +1197,7 @@ export interface ShiftOfferApi {
     payroll_activated_at?: string | null;
     expires_at?: string | null;
     pay_by_at?: string | null;
+    payment_due_at?: string | null;
     created_at?: string | null;
     updated_at?: string | null;
 }

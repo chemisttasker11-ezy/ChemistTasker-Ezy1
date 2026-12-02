@@ -37,7 +37,8 @@ test('worker waiting offer renders the saved deadline, not acceptance expiry or 
     const { AwaitingBookingReview } = load('./AwaitingBookingReview.tsx', {
         react: React, 'react/jsx-runtime': jsxRuntime,
         '@mui/material': Object.fromEntries(['Alert', 'Button', 'Stack', 'Typography'].map(key => [key, 'div'])),
-        '@chemisttasker/shared-core': { decideReducedShiftDates: () => assert.fail('render must not write') },
+        '@chemisttasker/shared-core': { offerConfirmationDeadline: shared.offerConfirmationDeadline,
+            decideReducedShiftDates: () => assert.fail('render must not write') },
         './BookingPaymentCountdown': display,
         '../shiftCenter/BookingAgreements': { BookingAgreements: () => h('div', null, 'Booking agreements') },
         './ActiveShiftsPage/utils/activeShiftRuntime': { formatAuSlotDateTime: () => '' },
@@ -49,6 +50,9 @@ test('worker waiting offer renders the saved deadline, not acceptance expiry or 
     assert.match(html, /Booking agreements/);
     assert.match(html, /25 min left to confirm/);
     assert.doesNotMatch(html, /aria-live|\b5 min left/);
+    const modern = renderToStaticMarkup(h(AwaitingBookingReview, { offers: [{ ...props, paymentDueAt: deadline(-1) }], onChanged: async () => {} }));
+    assert.match(modern, /The pharmacy still needs to confirm the booking/);
+    assert.doesNotMatch(modern, /deadline has passed|left to (confirm|pay)/);
     for (const offer of [{ ...props, payByAt: undefined }, { ...props, status: 'ACCEPTED' }]) {
         assert.equal(renderToStaticMarkup(h(display.BookingPaymentClock, { enabled: false }, h(display.BookingPaymentCountdown, { offer }))), '');
     }
@@ -56,9 +60,9 @@ test('worker waiting offer renders the saved deadline, not acceptance expiry or 
 
 test('manager review uses only exact selected rows and never labels an elapsed deadline as cancelled', () => {
     const options = [{ offerId: 7, payByAt: deadline(25) }, { offerId: 5, payByAt: deadline(40) }, { offerId: 9, payByAt: deadline(5) }];
-    function rendered(at, offerIds, selection = options) {
+    function rendered(at, offerIds, selection = options, quote = undefined) {
         const { BookingPaymentClock, SelectedBookingPaymentCountdown } = install(() => at);
-        return renderToStaticMarkup(h(BookingPaymentClock, { enabled: true }, h(SelectedBookingPaymentCountdown, { options: selection, offerIds })));
+        return renderToStaticMarkup(h(BookingPaymentClock, { enabled: true }, h(SelectedBookingPaymentCountdown, { options: selection, offerIds, quote })));
     }
     assert.match(rendered(epoch, [5, 7]), /Earliest selected deadline: 25 min/);
     assert.equal(rendered(epoch, [5, 7]), rendered(epoch, [7, 5]));
@@ -66,6 +70,24 @@ test('manager review uses only exact selected rows and never labels an elapsed d
     assert.equal(rendered(epoch, [5, 7], [{ offerId: 7, payByAt: 'unknown' }, options[1]]), '');
     assert.match(rendered(epoch + 25 * 60_000, [7]), /Check the booking status/);
     assert.doesNotMatch(rendered(epoch + 25 * 60_000, [7]), /cancelled|released|aria-live/);
+    assert.match(rendered(epoch, [5, 7], options, { free: false, dueAt: deadline(10) }), /10 min left to pay/);
+    assert.doesNotMatch(rendered(epoch, [5, 7], options, { free: false, dueAt: deadline(10) }), /25 min|Earliest selected/);
+    assert.match(rendered(epoch, [7], [], { free: true, dueAt: deadline(55) }), /55 min left to confirm/);
+    assert.equal(rendered(epoch, [7], options, { free: true, dueAt: null }), '');
+    assert.match(rendered(epoch, [7], options, { free: false }), /25 min left to confirm/);
+});
+
+test('a modern manager row describes the card/Pills deadline only until an exact fee mode is known', () => {
+    const option = { offerId: 7, payByAt: deadline(25), paymentDueAt: deadline(10) };
+    const render = (now, row) => {
+        const { BookingPaymentClock, BookingPaymentCountdown } = install(() => now);
+        return renderToStaticMarkup(h(BookingPaymentClock, { enabled: true }, h(BookingPaymentCountdown, { option: row })));
+    };
+    assert.match(render(epoch, option), /10 min left to pay by card or Pills/);
+    assert.match(render(epoch + 600_000, option), /card or Pills payment deadline has passed\. Check the booking options/);
+    assert.doesNotMatch(render(epoch + 600_000, option), /confirm|cancelled|released/);
+    assert.match(render(epoch, { ...option, confirmationMethod: 'trial' }), /25 min left to confirm/);
+    assert.equal(render(epoch, { ...option, paymentDueAt: '2026-12-02T12:00:00' }), '');
 });
 
 test('the clock creates no timer when disabled and uses the current time and cleans up when enabled', () => {

@@ -157,3 +157,9 @@ The updated Expo app shows existing plan status and seat counts but hands new pu
 Workers now see “Posted as employee” or “Posted as contractor” before applying in Expo when that preference is already in the authorized posting. A personal offer may have different terms; the existing offer review and consent remain separate. Missing or withheld preferences stay hidden. No data or permission is newly exposed.
 
 Both changes received independent source review and synthetic mounted checks; no native gate, real purchase or refund was run.
+
+### Dated positive-payment window
+
+For new dated posted offers, the worker's response deadline and the pharmacy's paid window are distinct. The paid window is frozen when the worker accepts and uses the approved urgency band and earliest accepted shift start. Card/Pills consume that deadline only for an exact positive fee; current authorized fee-free confirmation keeps its own window. Existing accepted intents are not backfilled or changed, no reduced-date review or retry restarts the paid clock, and the first committed verified payment still wins.
+
+A new positive checkout uses a durable first-dispatch claim. A reservation proven never sent can be cleared; uncertain or paid provider results stay protected and reconcile through existing controls. Vite and Expo show the applicable server quote deadline and distinguish it from legacy confirmation. On worker views, the modern paid deadline is not shown as the deadline for all ways of confirming. An expired paid window does not promise that a fee-free route is available or require the generic offer card to vanish immediately. See the coordinated [activation and rollback note](D02_DATED_PAYMENT_WINDOW_ACTIVATION.md). No real payment, deployment or native gate was run.

@@ -364,6 +364,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'payroll_activated_at',
             'expires_at',
             'pay_by_at',
+            'payment_due_at',
             'created_at',
             'updated_at',
         ]
@@ -391,6 +392,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'payroll_activated_at',
             'expires_at',
             'pay_by_at',
+            'payment_due_at',
             'created_at',
             'updated_at',
         ]

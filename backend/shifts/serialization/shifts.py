@@ -539,6 +539,7 @@ class ShiftSerializer(serializers.ModelSerializer):
                 } for row in booking_occurrences(offer)],
                 'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),
                 'pay_by_at': offer.pay_by_at.isoformat() if offer.pay_by_at else None,
+                'payment_due_at': offer.payment_due_at.isoformat() if offer.payment_due_at else None,
                 'reduced_date_proposal': (
                     {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
                     if (proposal := active_reduced_date_proposal(offer)) else None

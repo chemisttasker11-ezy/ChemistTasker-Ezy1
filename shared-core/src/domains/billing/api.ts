@@ -98,6 +98,7 @@ export interface FulfillmentFeePreview {
     currency: 'AUD';
     amountCents: number;
     confirmationMethod: BookingConfirmationMethod | null;
+    dueAt?: string | null;
 }
 export interface ShiftPostingFeePreview {
     currency: 'AUD';
@@ -132,7 +133,7 @@ export async function previewShiftFulfillment(shiftId: number | string, payload:
     offerIds: number[]; occurrenceIds?: BookingOccurrenceSelection;
 }): Promise<FulfillmentFeePreview> {
     const result = await fetchApi<{ free: boolean; currency: string; amount_cents: number;
-        confirmation_method: BookingConfirmationMethod | null }>(`/billing/charge-fulfillment/${shiftId}/preview/`, {
+        confirmation_method: BookingConfirmationMethod | null; due_at?: string | null }>(`/billing/charge-fulfillment/${shiftId}/preview/`, {
         method: 'POST', body: JSON.stringify({ offer_ids: payload.offerIds,
             ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}) }),
     });
@@ -144,7 +145,8 @@ export async function previewShiftFulfillment(shiftId: number | string, payload:
         throw new Error('The booking fee could not be verified. Refresh and review the booking again.');
     }
     return { free: result.free, currency: 'AUD', amountCents: result.amount_cents,
-        confirmationMethod: result.confirmation_method ?? null };
+        confirmationMethod: result.confirmation_method ?? null,
+        ...(result.due_at !== undefined ? { dueAt: typeof result.due_at === 'string' ? result.due_at : null } : {}) };
 }
 /** Explicit recovery actions preserve the server's original provider request. */
 export function resumeFulfillmentCheckout(shiftId: number | string, checkoutId: string) {

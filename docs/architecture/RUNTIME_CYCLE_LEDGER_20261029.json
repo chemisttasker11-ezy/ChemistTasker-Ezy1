@@ -195,55 +195,55 @@
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 14,
+          "line": 16,
           "import": "shifts.assignment",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 15,
+          "line": 17,
           "import": "shifts.booking",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 17,
+          "line": 19,
           "import": "shifts.engagement",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 18,
+          "line": 20,
           "import": "shifts.escalation",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 19,
+          "line": 21,
           "import": "shifts.models",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 20,
+          "line": 22,
           "import": "shifts.notifications",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 21,
+          "line": 23,
           "import": "shifts.payment_deadlines",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 22,
+          "line": 24,
           "import": "shifts.pricing",
           "kind": "module"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 23,
+          "line": 25,
           "import": "shifts.occurrences",
           "kind": "module"
         },
@@ -263,6 +263,12 @@
           "path": "billing/fulfillment.py",
           "line": 6,
           "import": "shifts.occurrences",
+          "kind": "module"
+        },
+        {
+          "path": "billing/fulfillment.py",
+          "line": 7,
+          "import": "shifts.payment_deadlines",
           "kind": "module"
         },
         {
@@ -335,6 +341,12 @@
           "path": "billing/shift_payments.py",
           "line": 10,
           "import": "shifts.models",
+          "kind": "module"
+        },
+        {
+          "path": "billing/shift_payments.py",
+          "line": 11,
+          "import": "shifts.payment_deadlines",
           "kind": "module"
         },
         {
@@ -429,25 +441,25 @@
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 385,
+          "line": 526,
           "import": "shifts.events",
           "kind": "delayed"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 387,
+          "line": 528,
           "import": "shifts.events",
           "kind": "delayed"
         },
         {
           "path": "billing/fulfillment.py",
-          "line": 49,
+          "line": 50,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "billing/fulfillment.py",
-          "line": 50,
+          "line": 51,
           "import": "shifts.finalize",
           "kind": "delayed"
         },
@@ -609,43 +621,43 @@
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 125,
+          "line": 126,
           "import": "shifts.occurrences",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 131,
+          "line": 132,
           "import": "shifts.engagement",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 137,
+          "line": 138,
           "import": "shifts.booking",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 166,
+          "line": 170,
           "import": "shifts.booking",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 219,
+          "line": 223,
           "import": "shifts.emails",
           "kind": "delayed"
         },
         {
           "path": "billing/tasks.py",
-          "line": 37,
+          "line": 40,
           "import": "shifts.cancellation_models",
           "kind": "delayed"
         },
         {
           "path": "billing/tasks.py",
-          "line": 49,
+          "line": 52,
           "import": "shifts.cancellation_models",
           "kind": "delayed"
         },
@@ -2103,7 +2115,7 @@
         },
         {
           "path": "shifts/finalize.py",
-          "line": 171,
+          "line": 172,
           "import": "billing.recruitment_entitlements",
           "kind": "delayed"
         },
