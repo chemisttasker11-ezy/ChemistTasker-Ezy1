@@ -42,6 +42,7 @@ export default function MyHoursScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [failedFirstPage, setFailedFirstPage] = useState(false);
   const [submitting, setSubmitting] = useState<number | null>(null);
 
   const load = useCallback(async (refresh = false, cursor?: string) => {
@@ -55,6 +56,7 @@ export default function MyHoursScreen() {
     pagePending.current = true;
     if (refresh) setRefreshing(true); else setLoading(true);
     setError('');
+    setFailedFirstPage(false);
     try {
       const response = await workforce.getMyHoursHistory(cursor ? { cursor } : undefined);
       if (current()) setSnapshot(previous => ({
@@ -63,8 +65,11 @@ export default function MyHoursScreen() {
           ? [...previous.rows, ...response.items.filter(item => !previous.rows.some(row => row.id === item.id))]
           : response.items,
       }));
-    } catch (err: any) {
-      if (current()) setError(err?.response?.data?.error || err?.message || 'Unable to load your hours.');
+    } catch {
+      if (current()) {
+        setFailedFirstPage(!cursor);
+        setError(cursor ? 'We couldn’t load earlier timesheets.' : 'We couldn’t load your hours.');
+      }
     } finally {
       if (current()) {
         pagePending.current = false;
@@ -81,6 +86,7 @@ export default function MyHoursScreen() {
     setSnapshot({ account: accountKey, rows: [], nextCursor: null });
     pagePending.current = false;
     setError('');
+    setFailedFirstPage(false);
     setSubmitting(null);
     setRefreshing(false);
     setLoading(Boolean(accountKey));
@@ -96,6 +102,7 @@ export default function MyHoursScreen() {
     submitRef.current = true;
     setSubmitting(row.id);
     setError('');
+    setFailedFirstPage(false);
     try {
       await workforce.submitTimesheet(row.id, row.revision_number);
       if (current()) await load();
@@ -115,9 +122,23 @@ export default function MyHoursScreen() {
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}>
         <Text variant="headlineMedium" style={styles.title}>My Hours</Text>
         <Text variant="bodyMedium" style={styles.subtitle}>Compare rostered and captured hours. Your manager must correct source attendance before approved time changes.</Text>
-        {!!error && <Card style={styles.errorCard}><Card.Content><Text style={styles.errorText}>{error}</Text></Card.Content></Card>}
+        {!!error && (
+          <Card style={styles.errorCard}>
+            <Card.Content>
+              <Text accessibilityLiveRegion="polite" style={styles.errorText}>{error}</Text>
+              {failedFirstPage && <Button mode="text" disabled={loading || refreshing || submitting != null} onPress={() => void load()}>Try again</Button>}
+            </Card.Content>
+          </Card>
+        )}
         {loading && <ActivityIndicator style={styles.loading} />}
-        {!error && !loading && rows.length === 0 && <Card><Card.Content><Text>No timesheet periods are available yet.</Text></Card.Content></Card>}
+        {!error && !loading && !refreshing && rows.length === 0 && (
+          <Card>
+            <Card.Content>
+              <Text>No timesheet periods are available yet.</Text>
+              <Text variant="bodySmall">If an invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</Text>
+            </Card.Content>
+          </Card>
+        )}
         {rows.map((row) => (
           <Card key={row.id} style={styles.card}>
             <Card.Content>

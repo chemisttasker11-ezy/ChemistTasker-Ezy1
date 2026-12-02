@@ -207,14 +207,9 @@ test('timesheets screen mounts RootPageHeader across loading and loaded states w
   assert.match(text, /edges=\{?\['bottom', 'left', 'right'\]\}?/);
 });
 
-test('worker My Hours loads earlier pages once and never attaches a stale page to another session', async () => {
-  const { createHookScheduler, load, jsx, deferred } = require('./m4-notification-harness.cjs');
-  const hooks = createHookScheduler(), calls = [];
-  let user = { id: 1 }, generation = 1;
-  const row = (id, name) => ({ id, pharmacy: { id: 20, name }, start_date: '2026-11-02', end_date: '2026-11-05',
-    status: 'APPROVED', blocking_checks: 0, warning_checks: 0 });
-  const before = row(30, 'First account first period'), after = row(31, 'Other session period'), held = deferred();
-  const Screen = load('app/my-hours.tsx', {
+function mountMyHours({ hooks, currentUser, currentGeneration, getMyHoursHistory }) {
+  const { load, jsx } = require('./m4-notification-harness.cjs');
+  return load('app/my-hours.tsx', {
     react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { RefreshControl: 'RefreshControl', ScrollView: 'ScrollView', StyleSheet: { create: value => value }, View: 'View' },
     'expo-router': { useRouter: () => ({ push() {} }) },
@@ -222,14 +217,27 @@ test('worker My Hours loads earlier pages once and never attaches a stale page t
     'react-native-paper': { Button: 'Button', Card: { Content: 'Content' }, Chip: 'Chip', Text: 'Text' },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     '@chemisttasker/shared-core': { formatAttendanceMinutes: () => '00',
-      workforce: { getMyHoursHistory: async query => {
-        calls.push(query?.cursor ?? 'first');
-        return query?.cursor ? held.promise : { items: [generation === 1 ? before : after], next_cursor: generation === 1 ? 'older' : null };
-      } } },
-    '@/context/AuthContext': { useAuth: () => ({ user }) },
-    '@/utils/authSession': { getSessionGeneration: () => generation },
+      workforce: { getMyHoursHistory } },
+    '@/context/AuthContext': { useAuth: () => ({ user: currentUser() }) },
+    '@/utils/authSession': { getSessionGeneration: currentGeneration },
     '@/components/RootPageHeader': { RootPageHeader: 'RootPageHeader' },
   }).default;
+}
+
+test('worker My Hours loads earlier pages once and never attaches a stale page to another session', async () => {
+  const { createHookScheduler, deferred } = require('./m4-notification-harness.cjs');
+  const hooks = createHookScheduler(), calls = [];
+  let user = { id: 1 }, generation = 1;
+  const row = (id, name) => ({ id, pharmacy: { id: 20, name }, start_date: '2026-11-02', end_date: '2026-11-05',
+    status: 'APPROVED', blocking_checks: 0, warning_checks: 0 });
+  const before = row(30, 'First account first period'), after = row(31, 'Other session period'), held = deferred();
+  const Screen = mountMyHours({
+    hooks, currentUser: () => user, currentGeneration: () => generation,
+    getMyHoursHistory: async query => {
+      calls.push(query?.cursor ?? 'first');
+      return query?.cursor ? held.promise : { items: [generation === 1 ? before : after], next_cursor: generation === 1 ? 'older' : null };
+    },
+  });
   const rows = await hooks.settle(Screen);
   const button = rows.find(node => node.type === 'Button' && node.props.children === 'Load earlier timesheets');
   button.props.onPress(); button.props.onPress();
@@ -240,5 +248,30 @@ test('worker My Hours loads earlier pages once and never attaches a stale page t
   const current = await hooks.settle(Screen);
   assert.ok(current.some(node => node.type === 'Text' && node.props.children === 'Other session period'));
   assert.equal(current.some(node => node.type === 'Text' && node.props.children === 'Old private history'), false);
+  hooks.unmount();
+});
+
+test('worker My Hours gives a safe first-load retry and explains invoice-track work after a successful empty result', async () => {
+  const { createHookScheduler } = require('./m4-notification-harness.cjs');
+  const hooks = createHookScheduler();
+  let calls = 0;
+  const Screen = mountMyHours({
+    hooks, currentUser: () => ({ id: 1 }), currentGeneration: () => 1,
+    getMyHoursHistory: async () => {
+      if (++calls === 1) throw new Error('Raw 503 test response');
+      return { items: [], next_cursor: null };
+    },
+  });
+  const failed = await hooks.settle(Screen);
+  assert.equal(failed.some(node => node.type === 'Text' && node.props.children === 'Raw 503 test response'), false);
+  assert.ok(failed.some(node => node.type === 'Text' && node.props.children === 'We couldn’t load your hours.'));
+  assert.equal(failed.some(node => node.type === 'Text' && node.props.children === 'No timesheet periods are available yet.'), false);
+  const retry = failed.find(node => node.type === 'Button' && node.props.children === 'Try again');
+  assert.ok(retry && !retry.props.disabled);
+  retry.props.onPress();
+  const recovered = await hooks.settle(Screen);
+  assert.equal(calls, 2);
+  assert.ok(recovered.some(node => node.type === 'Text' && node.props.children === 'No timesheet periods are available yet.'));
+  assert.ok(recovered.some(node => node.type === 'Text' && node.props.children.includes('Attendance is not required to invoice.')));
   hooks.unmount();
 });
