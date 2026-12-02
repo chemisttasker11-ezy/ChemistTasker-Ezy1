@@ -29,3 +29,9 @@ Actual Vite Playwright attachment images in artifact 15553256330:
 ### Local leave display follow-up
 
 The recorded phone images used ambiguous numeric January dates under a US browser locale and showed “1 hours.” Vite and Expo now display the audit time with an unambiguous Australian date in the existing local timezone (including seconds and the short zone) and apply the singular only to the known hours unit. Mounted controls retain precise decimal quantities, approval and permissions. Re-inspected worker and manager phone captures; seven real Chromium, 28 mounted Web/Expo and 13 shared tests passed. No server entitlement calculation or stored timestamp changed.
+
+### Public Marketplace report keyboard workflow
+
+The listing report action remains a stable disclosure. Opening it focuses the labelled reason; Escape or Cancel clears only an unsent draft and returns focus to the trigger. An in-flight report cannot be canceled or duplicated. A receipt or terminal uncertainty remains visible and receives focus without changing server permission, enquiry, or report-retry behaviour.
+
+The two new mounted regressions failed with the original controls; all 19 passed afterward, and an independent Next typecheck and review passed. Actual isolated Next/Chromium exercised anonymous 390px and signed-in 1440px listings: keyboard open, focus, Escape, clear-on-reopen, explicit cancel without a request, then one report with a focused opaque receipt. Reports used a loopback HTTP fixture; no third-party requests or real listings were used. Screenshot inspection and a viewport assertion found no horizontal overflow or obscured form in those cases. This does not certify mobile Safari, zoom/scaling, deployed moderation, or all public error states.

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 
 from shifts.models import ShiftSlotAssignment
 from workforce.models import RosterOperation, RosterPeriod, RosterRevisionState
@@ -226,7 +227,11 @@ def publish_period_command(*, user, period: RosterPeriod, expected_revision: int
                 roster_period=locked_period, published_by=user, revision_number=publication_revision,
                 total_assignments=validation['total_assignments'], validation_snapshot=validation,
             )
-            workers = list(get_roster_period_assignments(locked_period).values_list('user_id', flat=True).distinct())
+            # Confirmed external offers can be marked rostered for attendance,
+            # but are not part of the staff roster publication audience.
+            workers = list(get_roster_period_assignments(locked_period).filter(
+                Q(source_offer__isnull=True) | Q(engagement_kind='STAFF_EMPLOYMENT'),
+            ).values_list('user_id', flat=True).distinct())
             notify_roster_publication(locked_period.pk, workers, publication_revision)
         state.published_revision = state.draft_revision
         state.validated_revision = state.draft_revision

@@ -103,6 +103,54 @@ class PublicationHttpContracts(PublicationFixture, TestCase):
         self.assertEqual(RosterOperation.objects.count(), 1)
         self.assertEqual(RosterPublicationAudit.objects.count(), 1)
 
+    def test_live_week_reconciliation_uses_the_same_staff_audience_as_initial_publication(self):
+        from client_profile.characterization_support import make_user
+        from memberships.models import Membership
+        from shifts.models import ShiftOffer, ShiftSlotAssignment
+
+        staff = make_user('PHARMACIST')
+        offered_staff = make_user('PHARMACIST')
+        contractor = make_user('PHARMACIST')
+        external_employee = make_user('PHARMACIST')
+        for worker in (staff, offered_staff):
+            Membership.objects.create(user=worker, pharmacy=self.pharmacy, role='PHARMACIST',
+                                      employment_type='FULL_TIME', status=Membership.Status.ACCEPTED,
+                                      is_active=True)
+        for index, (worker, kind) in enumerate((
+            (staff, ''), (offered_staff, 'STAFF_EMPLOYMENT'),
+            (contractor, 'INDEPENDENT_CONTRACTOR'), (external_employee, 'SHIFT_EMPLOYMENT'),
+        )):
+            shift = Shift.objects.create(pharmacy=self.pharmacy, role_needed='PHARMACIST',
+                                         created_by=self.owner, is_roster_container=not kind)
+            slot = ShiftSlot.objects.create(shift=shift, date=self.period.week_start + timedelta(days=index),
+                                           start_time=time(9), end_time=time(17))
+            offer = ShiftOffer.objects.create(shift=shift, slot=slot, user=worker,
+                                              status=ShiftOffer.Status.ACCEPTED, engagement_kind=kind) if kind else None
+            ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date,
+                                               user=worker, is_rostered=True, source_offer=offer,
+                                               engagement_kind=kind)
+
+        with mock.patch('notifications.alerts.emit_alert') as emit:
+            first = self.client.post(BASES[0] + 'publish/', self.payload(), format='json')
+            self.assertEqual(first.status_code, 200, first.data)
+            bump_roster_revision(self.period.pk)
+            command = self.payload()
+            reconciled = self.client.post(BASES[1] + 'publish/', command, format='json')
+            self.assertEqual(reconciled.status_code, 200, reconciled.data)
+            self.assertGreater(reconciled.data['published_revision'], first.data['published_revision'])
+            retry = self.client.post(BASES[0] + 'publish/', command, format='json')
+            self.assertEqual(retry.status_code, 200, retry.data)
+            self.assertEqual(retry.data, reconciled.data)
+
+        self.assertCountEqual(
+            [(notice.kwargs['kind'], notice.kwargs['recipient_ids'], notice.kwargs['event_key'])
+             for notice in emit.call_args_list],
+            [(kind, [worker.pk], f'roster:{self.period.pk}:publication:{revision}')
+             for kind, revision in (('roster_published', 1), ('roster_republished', 2))
+             for worker in (staff, offered_staff)],
+        )
+        self.assertEqual(RosterPublicationAudit.objects.count(), 2)
+
     def test_stale_revision_rejected_without_publication_or_reserved_operation(self):
         body = self.payload()
         bump_roster_revision(self.period.pk)

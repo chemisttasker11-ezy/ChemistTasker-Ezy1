@@ -32,7 +32,7 @@ function enquiryApp() {
     },
   };
   const module = load('frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx', {
-    react: scheduler.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'next/link': {default: 'a', __esModule: true},
+    react: {...scheduler.react, useId: () => 'fixture-report-panel'}, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'next/link': {default: 'a', __esModule: true},
     'lucide-react': {ArrowLeft: 'Icon', ArrowRight: 'Icon', MapPin: 'Icon', PackageOpen: 'Icon', RefreshCw: 'Icon', ShieldCheck: 'Icon', Truck: 'Icon'},
     '@/shared/session-provider': {useSession: () => env.session},
     '@/shared/browser-session': {loginHref: path => path, getSessionGeneration: () => env.generation},
@@ -305,4 +305,60 @@ test('a definite consent or origin rejection is distinct from a withdrawn listin
     assert.equal(button(h, 'Submit report'), undefined);
     assert.equal(h.reports.length, 1);
   }
+});
+
+const reportPanel = h => h.nodes().find(node => node.props.id !== undefined && node.props.id === button(h, 'Report listing').props['aria-controls']);
+const reasonField = h => h.nodes().find(node => node.type === 'textarea' && node.props.name === 'reason');
+
+test('report disclosure moves focus to the reason and back after Escape or Cancel', async () => {
+  const h = enquiryApp(), focus = [];
+  await h.render();
+  const before = button(h, 'Report listing');
+  assert.equal(before.props['aria-expanded'], false);
+  before.props.ref.current = {focus: () => focus.push('trigger')};
+  assert.equal(reportPanel(h).props.hidden, true);
+  before.props.onClick(); await h.render();
+  const after = button(h, 'Report listing');
+  assert.equal(after.props.ref, before.props.ref);
+  assert.equal(after.props['aria-controls'], before.props['aria-controls']);
+  assert.equal(after.props['aria-expanded'], true);
+  assert.equal(reportPanel(h).props.hidden, false);
+  reasonField(h).props.ref({focus: () => focus.push('reason')});
+  reasonField(h).props.onChange({target: {value: 'Unsent revision.'}}); await h.render();
+  const retainedSubmit = reportForm(h).props.onSubmit;
+  let prevented = false, stopped = false;
+  reportPanel(h).props.onKeyDown({key: 'Escape', preventDefault() {prevented = true;}, stopPropagation() {stopped = true;}});
+  await retainedSubmit(reportEvent()); await h.render();
+  assert.deepEqual(focus, ['reason', 'trigger']);
+  assert.ok(prevented && stopped);
+  assert.equal(button(h, 'Report listing').props['aria-expanded'], false);
+  assert.equal(h.reports.length, 0);
+  button(h, 'Report listing').props.onClick(); await h.render();
+  assert.equal(reasonField(h).props.value, '');
+  button(h, 'Cancel report').props.onClick(); await h.render();
+  assert.equal(reportPanel(h).props.hidden, true);
+  assert.deepEqual(focus, ['reason', 'trigger', 'trigger']);
+});
+
+test('an in-flight report cannot be canceled and focus moves to its receipt', async () => {
+  const h = enquiryApp(), pending = deferred(), focus = [];
+  await readyReport(h, 'Synthetic safety issue');
+  const retainedCancel = button(h, 'Cancel report').props.onClick;
+  h.reportResponses.push(pending);
+  const sending = reportForm(h).props.onSubmit(reportEvent()); await h.render();
+  assert.equal(button(h, 'Report listing').props.disabled, true);
+  assert.equal(button(h, 'Cancel report').props.disabled, true);
+  retainedCancel();
+  reportPanel(h).props.onKeyDown({key: 'Escape', preventDefault() {assert.fail('Sending Escape should not act');}, stopPropagation() {assert.fail('Sending Escape should not act');}});
+  await h.render();
+  assert.equal(reportPanel(h).props.hidden, false);
+  pending.resolve({reference: 'fixture-report-reference'});
+  await sending; await h.render();
+  assert.equal(h.reports.length, 1);
+  assert.equal(button(h, 'Cancel report'), undefined);
+  assert.equal(button(h, 'Report listing').props.disabled, true);
+  const receipt = h.nodes().find(node => node.props.role === 'status' && text(node).startsWith('Report submitted'));
+  assert.equal(receipt.props.tabIndex, -1);
+  receipt.props.ref({focus: () => focus.push('receipt')});
+  assert.deepEqual(focus, ['receipt']);
 });

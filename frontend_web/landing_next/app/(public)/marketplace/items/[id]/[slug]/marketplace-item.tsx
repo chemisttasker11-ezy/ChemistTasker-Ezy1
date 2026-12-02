@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {ArrowLeft, ArrowRight, MapPin, PackageOpen, RefreshCw, ShieldCheck, Truck} from 'lucide-react';
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {useSession} from '@/shared/session-provider';
 import {getSessionGeneration,loginHref} from '@/shared/browser-session';
 import {type GoodsAccess} from '@/features/marketplace/api';
@@ -71,14 +71,30 @@ function MarketplaceEnquiry({id}:{id:string}){
 }
 
 function MarketplaceReport({id}:{id:string}){
+ const panelId=useId();
+ const trigger=useRef<HTMLButtonElement>(null),draftOpen=useRef(false);
+ const focusField=useCallback((element:HTMLTextAreaElement|null)=>{element?.focus();},[]);
+ const focusFeedback=useCallback((element:HTMLParagraphElement|null)=>{element?.focus();},[]);
  const [open,setOpen]=useState(false),[reason,setReason]=useState(''),[error,setError]=useState('');
  const [sending,setSending]=useState(false),[reference,setReference]=useState(''),[closed,setClosed]=useState(false);
  const active=useRef(false),busy=useRef(false),terminal=useRef(false),generation=useRef(getSessionGeneration()).current;
  const current=()=>active.current&&generation===getSessionGeneration();
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ const canChangeDisclosure=()=>current()&&!busy.current&&!terminal.current;
+ const cancel=()=>{
+  if(!canChangeDisclosure())return;
+  draftOpen.current=false;
+  setOpen(false);setReason('');setError('');
+  trigger.current?.focus();
+ };
+ const toggle=()=>{
+  if(!canChangeDisclosure())return;
+  if(draftOpen.current){cancel();return;}
+  draftOpen.current=true;setOpen(true);
+ };
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(!current()||busy.current||terminal.current)return;
+  if(!draftOpen.current||!current()||busy.current||terminal.current)return;
   const message=reason.trim();
   if(!message||message.length>2000){setError('Enter a reason of up to 2,000 characters.');return;}
   busy.current=true;setSending(true);setError('');
@@ -99,13 +115,23 @@ function MarketplaceReport({id}:{id:string}){
    else uncertain();
   }finally{busy.current=false;if(current())setSending(false);}
  }
- if(reference)return <p className="marketplace-contact-success" role="status">Report submitted. Reference: {reference}</p>;
- if(!open)return <button className="button secondary marketplace-item-action" type="button" onClick={()=>setOpen(true)}>Report listing</button>;
- return <form className="marketplace-contact-form" onSubmit={submit}>
-  {!closed&&<label><span>Why are you reporting this listing?</span><textarea name="reason" value={reason} onChange={event=>setReason(event.target.value)} required maxLength={2000} disabled={sending}/></label>}
-  {error&&<p role="alert">{error}</p>}
-  {!closed&&<button className="button secondary" type="submit" disabled={sending||!reason.trim()}>{sending?'Sending report…':'Submit report'}</button>}
- </form>;
+ const disclosureLocked=sending||closed||Boolean(reference);
+ return <>
+  <button ref={trigger} className="button secondary marketplace-item-action" type="button" aria-expanded={open} aria-controls={panelId} disabled={disclosureLocked} onClick={toggle}>Report listing</button>
+  <div id={panelId} hidden={!open} onKeyDown={event=>{
+   if(event.key!=='Escape'||!canChangeDisclosure())return;
+   event.preventDefault();event.stopPropagation();cancel();
+  }}>
+   {reference?<p ref={focusFeedback} tabIndex={-1} className="marketplace-contact-success" role="status">Report submitted. Reference: {reference}</p>:open?<form className="marketplace-contact-form" onSubmit={submit}>
+    {!closed&&<label><span>Why are you reporting this listing?</span><textarea ref={focusField} name="reason" value={reason} onChange={event=>setReason(event.target.value)} required maxLength={2000} disabled={sending}/></label>}
+    {error&&<p ref={closed?focusFeedback:undefined} tabIndex={closed?-1:undefined} role="alert">{error}</p>}
+    {!closed&&<>
+     <button className="button secondary" type="submit" disabled={sending||!reason.trim()}>{sending?'Sending report…':'Submit report'}</button>
+     <button className="button secondary" type="button" disabled={sending} onClick={cancel}>Cancel report</button>
+    </>}
+   </form>:null}
+  </div>
+ </>;
 }
 
 export default function MarketplaceItem({id}:{id:string}){
