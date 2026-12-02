@@ -13,7 +13,8 @@ import { API_ENDPOINTS } from '../../constants/endpoints';
 import { fetchApi, getSessionGeneration } from '../../transport/application';
 import { asList, buildQuery, camelCaseKeysDeep, fetchAllPages, toPaginatedList } from '../../utils/serialization';
 import { mapOwnerShiftSummary, mapShift, mapShiftCounterOffer, mapShiftInterest, mapShiftMemberStatus, mapShiftShareLink } from './mappers';
-import type { ShiftOfferAcceptancePayload } from '../../types';
+import type { ShiftOfferAcceptancePayload, WorkerCancellationAgreementConsent } from '../../types';
+import { reviewedShiftOffer, workerCancellationConsentBody } from '../../contracts/bookingCancellationAgreement';
 export { offerRequirements } from './offerRequirements';
 export { postLifecycle } from './postLifecycle';
 export { bookingNotes } from './bookingNotes';
@@ -106,6 +107,7 @@ export function acceptShiftOffer(offerId: number | string, data: ShiftOfferAccep
         engagement_terms_accepted: data?.engagementTermsAccepted ?? data?.engagement_terms_accepted ?? false,
         independent_contractor_status_confirmed: data?.independentContractorStatusConfirmed ?? data?.independent_contractor_status_confirmed ?? false,
         ...(data?.termsVersion ? { terms_version: data.termsVersion } : {}),
+        ...workerCancellationConsentBody(data),
     };
     return fetchApi(`/shift-offers/${offerId}/accept/`, {
         method: 'POST',
@@ -118,10 +120,16 @@ export function proposeReducedShiftDates(offerId: number, occurrenceIds: string[
         body: JSON.stringify({ occurrence_ids: occurrenceIds }),
     });
 }
-export function decideReducedShiftDates(offerId: number, version: string, decision: 'accept' | 'decline') {
+export function decideReducedShiftDates(
+    offerId: number, version: string, decision: 'accept' | 'decline', consent?: WorkerCancellationAgreementConsent,
+) {
+    if (consent !== undefined && (decision !== 'accept' || consent?.cancellationPolicyAccepted !== true
+        || typeof version !== 'string' || !version || version.trim() !== version)) {
+        throw new Error('Review the proposed dates before accepting the cancellation terms.');
+    }
     return fetchApi<ShiftOfferApi>(`/shift-offers/${offerId}/decide-reduced-dates/`, {
         method: 'POST',
-        body: JSON.stringify({ version, decision }),
+        body: JSON.stringify({ version, decision, ...workerCancellationConsentBody(consent) }),
     });
 }
 export async function proposeBookedShiftChange(offerId: number, assignmentId: number, terms: ShiftBookingChangeTerms) {
@@ -464,9 +472,9 @@ export async function fetchShiftOffersService(filters?: {
         if (filters.signal?.aborted || generation !== getSessionGeneration()) {
             throw new Error('Offer review is no longer current.');
         }
-        return offers.map(camelCaseKeysDeep);
+        return offers.map(offer => camelCaseKeysDeep(reviewedShiftOffer(offer, 'detail')));
     }
-    return asList(await fetchShiftOffers(suffix)).map(camelCaseKeysDeep);
+    return asList(await fetchShiftOffers(suffix)).map(offer => camelCaseKeysDeep(reviewedShiftOffer(offer, 'list')));
 }
 /** Owner shift centre must exhaust both accepted-offer pages through public SDK ownership. */
 export async function fetchDeferredPayrollOffersService() {

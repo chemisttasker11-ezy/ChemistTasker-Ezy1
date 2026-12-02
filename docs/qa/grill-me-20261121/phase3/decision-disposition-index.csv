@@ -235,7 +235,7 @@ area,id,kind,answer_line,phase3_disposition
 "GM-15","GM15-39","question","199","Implemented, acceptance testing outstanding"
 "GM-15","GM15-42","question","200","Partially implemented"
 "GM-15","GM15-43","question","201","Implemented, acceptance testing outstanding"
-"GM-15","GM15-47","question","202","Partially implemented"
+"GM-15","GM15-47","question","202","Implemented behind default-off control; cutover and rendered/installed acceptance outstanding"
 "GM-15","GM15-48","question","203","Partially implemented"
 "GM-06","GM-06-Q01","question","204","Implemented in current source: optional terms and scoped workforce authority; operational acceptance open"
 "GM-06","GM-06-Q02","question","205","Implemented locally: 14 pharmacy-local days before frozen junior Award review; existing nonjunior and dated roster rules unchanged; 61 PostgreSQL checks passed"

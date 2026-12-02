@@ -176,3 +176,165 @@ test('M6 Vite ignores a fee preview returned after account change', async () => 
   assert.equal(actions.bookingConfirmation, null);
   engine.unmount();
 });
+
+for (const channel of ['card', 'waived', 'pills']) {
+  test(`GM15-47 ${channel} opt-in waits for exact reviewed cancellation assent and keeps the original occurrence bundle`, async () => {
+    const { createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+    const engine = createHookScheduler();
+    const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+    const reads = [], writes = [], policy = { policyVersion: '2026-v1', noticeBands: [{minimumNoticeHours: 24, percent: 10}],
+      beforeStartPercent: 15, atOrAfterStartPercent: 20 };
+    let agreement = { status: 'worker_review_required', policy }, actions;
+    const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+      react: engine.react, '@chemisttasker/shared-core': {
+        postedBookingSelection,
+        previewShiftFulfillment: async (...args) => { reads.push(['card', ...args]); return { free: channel === 'waived',
+          amountCents: channel === 'waived' ? 0 : 5000, confirmationMethod: channel === 'waived' ? 'trial' : null, cancellationAgreement: agreement }; },
+        getPillsCancellationReview: async (...args) => { reads.push(['pills', ...args]); return agreement; },
+        chargeShiftFulfillment: async (...args) => { writes.push(['card', ...args]); return { free: true }; },
+        payShiftWithPills: async (...args) => { writes.push(['pills', ...args]); return {}; },
+      },
+    });
+    function Host() { actions = useShiftPaymentActions(async () => {}, () => {}, 'owner:1'); return jsx('div', {}); }
+    const shift = { id: 5, paymentOptions: [{ offerId: 12, cancellationAgreementReviewRequired: true,
+      confirmationMethod: channel === 'waived' ? 'trial' : undefined, occurrences: [{ occurrenceId: '4:2026-12-09' }] }] };
+    const start = () => actions[channel === 'pills' ? 'handlePayWithPills' : 'handlePayWithStripe'](shift, [12]);
+    await engine.settle(Host); await start(); await engine.settle(Host);
+    await actions.confirmBooking(true);
+    assert.equal(writes.length, 0, 'manager cannot approve for the worker');
+    actions.cancelBookingConfirmation(); await engine.settle(Host);
+    agreement = { status: 'ready', policy, token: 'exact-preview-token' };
+    await start(); await engine.settle(Host);
+    assert.equal(reads.length, 2);
+    const selected = { 12: ['4:2026-12-09'] };
+    assert.deepEqual(JSON.parse(JSON.stringify(reads[1])), channel === 'pills'
+      ? ['pills', 5, [12], selected] : ['card', 5, {offerIds: [12], occurrenceIds: selected}]);
+    await actions.confirmBooking(); assert.equal(writes.length, 0);
+    const old = actions.confirmBooking;
+    await actions.confirmBooking(true); await engine.settle(Host);
+    await old(true);
+    assert.equal(writes.length, 1);
+    const consent = { cancellationPolicyAccepted: true, cancellationAgreementToken: 'exact-preview-token' };
+    if (channel === 'pills') assert.deepEqual(JSON.parse(JSON.stringify(writes[0])), ['pills', 5, [12], selected, consent]);
+    else assert.deepEqual(JSON.parse(JSON.stringify(writes[0][2].occurrenceIds)), selected);
+    if (channel !== 'pills') for (const [k,v] of Object.entries(consent)) assert.equal(writes[0][2][k], v);
+    engine.unmount();
+  });
+}
+
+test('GM15-47 legacy Pills does not acquire a preview or consent; opted review cannot advance after same-account rotation', async () => {
+  const { createHookScheduler, deferred, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+  const engine = createHookScheduler(), response = deferred();
+  const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+  const payment = [], reads = [];
+  let actions, generation = 1;
+  const session = () => generation;
+  const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+    react: engine.react, '@chemisttasker/shared-core': {
+      postedBookingSelection, getPillsCancellationReview: (...args) => { reads.push(args); return response.promise; },
+      payShiftWithPills: async (...args) => { payment.push(args); return {}; },
+    },
+  });
+  function Host() { actions = useShiftPaymentActions(async () => {}, () => {}, 'owner:1:site:8', session); return jsx('div', {}); }
+  const legacy = { id: 5, paymentOptions: [{ offerId: 12, occurrences: [] }] };
+  await engine.settle(Host); await actions.handlePayWithPills(legacy, [12]);
+  assert.equal(reads.length, 0);
+  assert.equal(payment.length, 1);
+  assert.equal(payment[0].length, 3, 'no legacy consent payload');
+  const oldPills = actions.handlePayWithPills;
+  const pending = actions.handlePayWithPills({ ...legacy,
+    paymentOptions: [{ ...legacy.paymentOptions[0], cancellationAgreementReviewRequired: true }] }, [12]);
+  assert.equal(reads.length, 1);
+  generation++;
+  await oldPills(legacy, [12]);
+  response.resolve({status: 'ready', token: 'old'});
+  await pending; await engine.settle(Host);
+  assert.equal(actions.bookingConfirmation, null);
+  assert.equal(payment.length, 1, 'late preview and held callback are inert');
+  engine.unmount();
+});
+
+function pillsRecoveryHarness(preview, rejection) {
+  const { createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+  const engine = createHookScheduler(), events = [];
+  const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+  let actions, writes = 0;
+  const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+    react: engine.react, '@chemisttasker/shared-core': {
+      postedBookingSelection,
+      getPillsCancellationReview: async (...args) => {
+        events.push(['review', ...JSON.parse(JSON.stringify(args))]);
+        return preview();
+      },
+      payShiftWithPills: async (...args) => {
+        events.push(['pay', ...JSON.parse(JSON.stringify(args))]);
+        if (++writes === 1) throw { status: 400, payload: { code: rejection } };
+        return {};
+      },
+    },
+  });
+  const load = async () => { events.push(['reload']); };
+  const notice = value => { events.push(['notice', value]); };
+  function Host() { actions = useShiftPaymentActions(load, notice, 'owner:1:site:8'); return jsx('div', {}); }
+  return { events, calls: () => events.filter(([kind]) => kind !== 'notice'), actions: () => actions,
+    settle: () => engine.settle(Host), unmount: engine.unmount };
+}
+
+for (const preExistingReview of [false, true]) {
+  test(`GM15-47 Pills recovery after a ${preExistingReview ? 'stale reviewed token' : 'stale unflagged list'} rereads only that selection and never resubmits`, async () => {
+    const policy = { policyVersion:'v1', noticeBands:[{minimumNoticeHours:24,percent:10}],
+      beforeStartPercent:15, atOrAfterStartPercent:20 };
+    let previews = 0;
+    const h = pillsRecoveryHarness(() => ({status:'ready', policy,
+      token:++previews === 1 && preExistingReview ? 'old-token' : 'fresh-token'}),
+    preExistingReview ? 'cancellation_terms_changed' : 'cancellation_agreement_required');
+    const exact = {12:['4:2026-12-09']};
+    const row = {id:5,paymentOptions:[{offerId:12,occurrences:[{occurrenceId:exact[12][0]}],
+      ...(preExistingReview ? {cancellationAgreementReviewRequired:true} : {})}]};
+    await h.settle();
+    await h.actions().handlePayWithPills(row,[12]);
+    await h.settle();
+    if (preExistingReview) {
+      const oldReview = h.actions().bookingConfirmation;
+      const priorConfirm = h.actions().confirmBooking;
+      await priorConfirm(true);
+      await h.settle();
+      await priorConfirm(true);
+      assert.notEqual(h.actions().bookingConfirmation, oldReview, 'checkbox is tied to a new review object');
+    }
+    assert.deepEqual(h.calls(), preExistingReview
+      ? [['review',5,[12],exact],['pay',5,[12],exact,{cancellationPolicyAccepted:true,cancellationAgreementToken:'old-token'}],['review',5,[12],exact]]
+      : [['pay',5,[12],exact],['review',5,[12],exact]]);
+    assert.equal(h.actions().bookingConfirmation.cancellationAgreement.token, 'fresh-token');
+    await h.actions().confirmBooking(false);
+    assert.equal(h.calls().filter(([kind]) => kind === 'pay').length,1,'new review stays unchecked');
+    await h.actions().confirmBooking(true);
+    assert.deepEqual(h.calls().at(-2), ['pay',5,[12],exact,{cancellationPolicyAccepted:true,cancellationAgreementToken:'fresh-token'}]);
+    h.unmount();
+  });
+}
+
+for (const previewFailure of ['null','malformed','network']) {
+  test(`GM15-47 Pills known required review remains held when re-review is ${previewFailure}`, async () => {
+    const h = pillsRecoveryHarness(() => {
+      if (previewFailure === 'null') return null;
+      throw Error(previewFailure === 'malformed' ? 'The cancellation terms could not be verified.' : 'Could not load the review.');
+    }, 'worker_cancellation_review_required');
+    const oldSelection = {id:5,paymentOptions:[{offerId:12,occurrences:[{occurrenceId:'4:2026-12-09'}]}]};
+    const exact = {12:['4:2026-12-09']};
+    await h.settle();
+    await h.actions().handlePayWithPills(oldSelection,[12]);
+    await h.settle();
+    assert.equal(h.actions().bookingConfirmation,null);
+    await h.actions().confirmBooking(true);
+    await h.actions().handlePayWithPills(oldSelection,[12]);
+    await h.settle();
+    assert.deepEqual(h.calls(), [['pay',5,[12],exact],['review',5,[12],exact],['review',5,[12],exact]]);
+    assert.equal(h.actions().bookingConfirmation,null);
+    const separate = {id:5,paymentOptions:[{offerId:13,occurrences:[{occurrenceId:'6:2026-12-11'}]}]};
+    await h.actions().handlePayWithPills(separate,[13]);
+    assert.deepEqual(h.calls().at(-2), ['pay',5,[13],{13:['6:2026-12-11']}],
+      'known required review does not spill into a different unaffected selection');
+    h.unmount();
+  });
+}

@@ -303,6 +303,7 @@
   "createFriendPillReferralService": "domains/rewards/api.ts",
   "createShiftPillReferralService": "domains/rewards/api.ts",
   "claimPillReferralService": "domains/rewards/api.ts",
+  "getPillsCancellationReview": "domains/rewards/api.ts",
   "payShiftWithPills": "domains/rewards/api.ts",
   "browserCsrfToken": "domains/auth/browserOperations.ts",
   "browserLoginSession": "domains/auth/browserOperations.ts",

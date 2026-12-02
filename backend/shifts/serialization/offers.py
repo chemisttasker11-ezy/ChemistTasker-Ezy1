@@ -262,11 +262,37 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
         proposal = active_reduced_date_proposal(obj)
         if not proposal:
             return None
-        return {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
+        data = {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
+        user = getattr(self.context.get('request'), 'user', None)
+        action = getattr(self.context.get('view'), 'action', None)
+        if (getattr(user, 'is_authenticated', False) and user.pk == obj.user_id
+                and action in ('retrieve', 'list')):
+            from shifts.cancellation_agreement import (
+                cancellation_consent_enabled, manager_review_required, worker_cancellation_review,
+            )
+
+            if cancellation_consent_enabled():
+                if action == 'retrieve':
+                    from shifts.reduced_dates import reduced_date_terms
+
+                    data.update(worker_cancellation_review(
+                        shift=obj.shift, offer_id=obj.pk,
+                        terms=reduced_date_terms(obj.engagement_terms_snapshot, proposal),
+                    ))
+                elif manager_review_required(obj.shift, obj, has_dated_selection=bool(proposal['occurrence_ids'])):
+                    # Only a discovery hint; the exact own detail is authoritative.
+                    data['cancellation_policy_review_may_be_required'] = True
+        return data
 
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
+        terms_snapshot = data.get('engagement_terms_snapshot')
+        if isinstance(terms_snapshot, dict) and 'cancellation_policy_worker_consent' in terms_snapshot:
+            # Both parties can read the agreed policy, not its internal proof.
+            data['engagement_terms_snapshot'] = {
+                key: value for key, value in terms_snapshot.items() if key != 'cancellation_policy_worker_consent'
+            }
         user = getattr(self.context.get('request'), 'user', None)
         if should_mask_shift_pharmacy(instance.shift, user):
             masked_name = data['shift_detail']['pharmacy_detail']['name']
@@ -316,12 +342,15 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
                 or obj.shift.is_roster_container):
             return preview
         from organizations.timezone import get_booking_timezone
+        from shifts.cancellation_agreement import cancellation_consent_enabled, worker_cancellation_review
         from shifts.cancellation_policy import worker_offer_compensation_review
         from shifts.pay_review import estimate_offer_pay
 
         compensation = worker_offer_compensation_review(terms, obj.shift.employment_type)
         if compensation is not None:
             preview['cancellation_compensation'] = compensation
+            if cancellation_consent_enabled():
+                preview.update(worker_cancellation_review(shift=obj.shift, offer_id=obj.pk, terms=terms))
         estimate = estimate_offer_pay(
             terms, get_booking_timezone(obj.shift.pharmacy, terms), employment_type=obj.shift.employment_type,
         )

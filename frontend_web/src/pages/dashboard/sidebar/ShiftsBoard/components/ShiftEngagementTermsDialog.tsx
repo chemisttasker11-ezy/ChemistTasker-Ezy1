@@ -45,11 +45,13 @@ export default function ShiftEngagementTermsDialog({
 }: Props) {
   const [accepted, setAccepted] = useState(false);
   const [contractorConfirmed, setContractorConfirmed] = useState(false);
+  const [cancellationAcceptedFor, setCancellationAcceptedFor] = useState<ShiftOffer[] | null>(null);
 
   useEffect(() => {
     if (open) {
       setAccepted(false);
       setContractorConfirmed(false);
+      setCancellationAcceptedFor(null);
     }
   }, [open, offers]);
 
@@ -61,6 +63,11 @@ export default function ShiftEngagementTermsDialog({
   const blocked = terms.some((item) => item.blocked);
   const hasScheduleOverlap = terms.some((item) => item.scheduleOverlapWarning === true);
   const requiresAcceptance = terms.some((item) => item.acceptanceRequired);
+  const cancellationTerms = terms.filter(item => item.cancellationPolicyConsentRequired === true);
+  const requiresCancellationConsent = cancellationTerms.length > 0;
+  const cancellationReviewAvailable = cancellationTerms.every(item =>
+    Boolean(item.termsVersion && item.cancellationCompensation?.noticeBands.length));
+  const cancellationAccepted = cancellationAcceptedFor === offers;
   const contractor = terms.some((item) => item.engagementKind === 'INDEPENDENT_CONTRACTOR');
   const recruitment = terms.some((item) => Boolean(item.recruitmentTerms));
   const occurrences = terms.flatMap((item) => item.occurrences ?? []);
@@ -69,6 +76,7 @@ export default function ShiftEngagementTermsDialog({
     !blocked
     && (!requiresAcceptance || accepted)
     && (!contractor || contractorConfirmed)
+    && (!requiresCancellationConsent || (cancellationReviewAvailable && cancellationAccepted))
     && !loading;
 
   return (
@@ -214,6 +222,15 @@ export default function ShiftEngagementTermsDialog({
                 />
               )}
 
+              {requiresCancellationConsent && <Typography variant="body2">The pharmacy still needs to confirm your booking.</Typography>}
+              {requiresCancellationConsent && (cancellationReviewAvailable
+                ? <FormControlLabel
+                    control={<Checkbox checked={cancellationAccepted} disabled={loading}
+                      onChange={(_, checked) => setCancellationAcceptedFor(checked ? offers : null)} />}
+                    label="I have reviewed and agree to the cancellation policy above."
+                  />
+                : <Alert severity="error">We couldn’t verify the cancellation policy. Close this review and reopen the offer to try again.</Alert>)}
+
               {contractor && (
                 <FormControlLabel
                   control={(
@@ -237,9 +254,12 @@ export default function ShiftEngagementTermsDialog({
           onClick={() => onConfirm({
             engagementTermsAccepted: requiresAcceptance ? accepted : undefined,
             independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
+            ...(requiresCancellationConsent && cancellationAccepted ? { cancellationPolicyAccepted: true } : {}),
           })}
         >
-          {loading ? 'Confirming…' : hasScheduleOverlap ? 'Accept offer' : recruitment ? 'Accept & confirm vacancy' : 'Accept & confirm shift'}
+          {loading ? (requiresCancellationConsent ? 'Accepting…' : 'Confirming…')
+            : (requiresCancellationConsent || hasScheduleOverlap) ? 'Accept offer'
+              : recruitment ? 'Accept & confirm vacancy' : 'Accept & confirm shift'}
         </Button>
       </DialogActions>
     </Dialog>

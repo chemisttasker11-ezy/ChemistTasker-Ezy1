@@ -12,13 +12,16 @@ const eligibility = load(path + 'publicApplicationEligibility.ts', {});
 const copies = /account isn't eligible for this role/i;
 const button = (nodes, label) => nodes.find(n => n.type === 'Button' && n.props.label === label);
 
+const { cancellationReviewDependencies } = require('./cancellation-review-harness.cjs');
+
 function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false } = {}) {
   const engine = createHookScheduler(), writes = [], opened = [], offerReads = [];
   const slots = [81, 82].map(id => ({ id, date: '2031-01-10', startTime: '09:00', endTime: '16:00' }));
   const serialization = load('../shared-core/src/utils/serialization.ts', {
     '../transport/application': {},
   });
-  const { mapShift } = load('../shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization });
+  const { mapShift } = load('../shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization,
+    '../../contracts/bookingCancellationAgreement': load('../shared-core/src/contracts/bookingCancellationAgreement.ts', {}) });
   const classification = mapShift({ published_rates_visible: worker, ...projectedTerms });
   const visibility = load('../shared-core/src/domains/shifts/visibility.ts', { './context': {} });
   const shift = { ...classification, id: 71, visibility: 'PLATFORM', roleNeeded: 'PHARMACIST', slots, canApply: worker,
@@ -26,6 +29,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
   let board, expanded = false;
   const common = { 'react-native': rn, 'react/jsx-runtime': { jsx, jsxs: jsx }, react: engine.react,
     '@/constants/tokens': tokens, '@/components/ui': kit, 'lucide-react-native': kit };
+  const { scope, policy } = cancellationReviewDependencies(load, common);
   const ShiftList = load(path + 'ShiftsBoard/components/ShiftList.tsx', {
     ...common,
     'date-fns': {}, '@chemisttasker/shared-core/skills_registry.json': {},
@@ -61,7 +65,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
     engagementKind: 'INDEPENDENT_CONTRACTOR',
   } };
   const offerDialog = personalOffer ? load(path + 'ShiftsBoard/components/ShiftEngagementTermsDialog.tsx', {
-    ...common, '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
+    ...common, '../../cancellation-policy-review': policy, '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
     '@/components/ui': { BottomSheet: ({ open, title, children, footer }) => open
       ? jsx('BottomSheet', { title, children: [children, footer] }) : null, Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable' },
   }).default : 'TermsDialog';
@@ -71,6 +75,8 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
     '@/components/ui/ScalePressable': { triggerHaptic() {} },
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' } }) },
     './useShiftSurface': { useShiftSurface: () => surface }, '@/roles/shared/shifts/useShiftSurface': { useShiftSurface: () => surface },
+    './cancellation-policy-review': policy, '@/roles/shared/shifts/cancellation-policy-review': policy,
+    './useOfferReviewScope': scope, '@/roles/shared/shifts/useOfferReviewScope': scope,
     './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' }, './ShiftsBoard': capturedBoard,
     './ShiftsBoard/components/BoardTabs': { BoardTabs: 'BoardTabs' },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': 'TermsDialog',

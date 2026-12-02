@@ -6,6 +6,7 @@ import React from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import { createHookScheduler, jsx } from '../../../../../frontend_mobile/scripts/m4-notification-harness.cjs';
 
 function load(path, imports = {}, globals = {}) {
     const url = new URL(path, import.meta.url);
@@ -32,6 +33,64 @@ const h = React.createElement;
 const epoch = Date.parse('2026-12-02T00:00:00Z');
 const deadline = minutes => new Date(epoch + minutes * 60_000).toISOString();
 
+test('GM15-47 revised dates render required cancellation pay and send only the reviewed proposal and terms version', async () => {
+    const engine = createHookScheduler(), writes = [], reads = [];
+    let generation = 1, refreshes = 0;
+    let returnedVersion = 'obsolete';
+    const { AwaitingBookingReview } = load('./AwaitingBookingReview.tsx', {
+        react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+        '@mui/material': Object.fromEntries(['Alert','Button','Checkbox','FormControlLabel','Stack','Typography'].map(key => [key,key])),
+        '@chemisttasker/shared-core': { offerConfirmationDeadline: () => null,
+            fetchShiftOffersService: async options => {
+                reads.push(JSON.parse(JSON.stringify(options)));
+                return [{ ...offer, reducedDateProposal: { ...proposal, version: returnedVersion } }];
+            },
+            decideReducedShiftDates: async (...args) => writes.push(JSON.parse(JSON.stringify(args))) },
+        './BookingPaymentCountdown': { BookingPaymentClock: ({ children }) => children, BookingPaymentCountdown: 'Countdown' },
+        '../shiftCenter/BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+        './ActiveShiftsPage/utils/activeShiftRuntime': { formatAuSlotDateTime: row => row.date },
+        '../../../../landing_next/shared/browser-session': { getSessionGeneration: () => generation, watchSession: () => () => {} },
+    });
+    const policy = { policyVersion:'policy-v1', noticeBands:[{minimumNoticeHours:24, percent:10}],
+        beforeStartPercent:15, atOrAfterStartPercent:20 };
+    const proposal = { version:'dates-v1', termsVersion:'terms-v2', cancellationPolicyConsentRequired:true,
+        cancellationCompensation:policy, occurrences:[{slotId:7,date:'2026-12-03'}] };
+    const listProposal = { version:proposal.version, occurrences:proposal.occurrences, cancellationPolicyReviewMayBeRequired:true };
+    let offer = { id:11, user:57, shift:7, status:'ACCEPTED_AWAITING_PAYMENT', reducedDateProposal: listProposal };
+    const Host = () => jsx(AwaitingBookingReview, { offers:[offer], onChanged: async () => { refreshes++; } });
+    const button = (tree,label) => tree.find(node => node.type === 'Button' && node.props.children === label).props;
+    let rendered = await engine.settle(Host);
+    assert.equal(button(rendered, 'Agree to revised dates').disabled, true);
+    assert.equal(button(rendered, 'Keep accepted dates').disabled, false, 'declining does not require assent');
+    assert.doesNotMatch(JSON.stringify(rendered), /Cancellation pay/);
+    button(rendered, 'Review cancellation policy').onClick(); rendered = await engine.settle(Host);
+    assert.match(JSON.stringify(rendered), /couldn’t verify the current dates/);
+    assert.equal(button(rendered, 'Agree to revised dates').disabled, true, 'changed exact detail must never mean old unrestricted acceptance');
+    returnedVersion = proposal.version;
+    button(rendered, 'Review cancellation policy').onClick(); rendered = await engine.settle(Host);
+    assert.deepEqual(reads, Array.from({length:2}, () => ({status:'ACCEPTED_AWAITING_PAYMENT',offerIds:[11]})));
+    assert.match(JSON.stringify(rendered), /not the platform fee/);
+    const assent = rendered.find(node => node.type === 'FormControlLabel');
+    assent.props.control.props.onChange({}, true);
+    rendered = await engine.settle(Host);
+    const accept = button(rendered, 'Agree to revised dates');
+    assert.equal(accept.disabled, false);
+    accept.onClick(); await engine.settle(Host);
+    assert.deepEqual(writes, [[11,'dates-v1','accept',{ cancellationPolicyAccepted:true, termsVersion:'terms-v2' }]]);
+    assert.equal(refreshes, 1);
+    generation++;
+    accept.onClick(); await engine.settle(Host);
+    assert.equal(writes.length, 1);
+    engine.unmount();
+    offer = { ...offer, reducedDateProposal: { version:'legacy', occurrences:proposal.occurrences } };
+    rendered = await engine.settle(Host);
+    assert.equal(rendered.filter(node => node.type === 'FormControlLabel').length, 0);
+    button(rendered, 'Agree to revised dates').onClick(); await engine.settle(Host);
+    assert.deepEqual(writes[1], [11,'legacy','accept']);
+    assert.equal(reads.length, 2);
+    engine.unmount();
+});
+
 test('worker waiting offer renders the saved deadline, not acceptance expiry or already confirmed time', () => {
     const display = install(() => epoch);
     const { AwaitingBookingReview } = load('./AwaitingBookingReview.tsx', {
@@ -42,6 +101,7 @@ test('worker waiting offer renders the saved deadline, not acceptance expiry or 
         './BookingPaymentCountdown': display,
         '../shiftCenter/BookingAgreements': { BookingAgreements: () => h('div', null, 'Booking agreements') },
         './ActiveShiftsPage/utils/activeShiftRuntime': { formatAuSlotDateTime: () => '' },
+        '../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 1, watchSession: () => () => {} },
     });
     // Supply actual mocked leaf agreement only, not the awaiting view or deadline policy.
     const props = { id: 11, shift: 7, status: 'ACCEPTED_AWAITING_PAYMENT', expiresAt: deadline(5), payByAt: deadline(25) };

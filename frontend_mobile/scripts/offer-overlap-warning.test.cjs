@@ -8,14 +8,24 @@ const kit = Object.fromEntries(['BottomSheet', 'Button', 'ConfirmDialog', 'Conte
 const words = 'This offer overlaps work already in your schedule.';
 const mobile = 'roles/shared/shifts';
 const web = '../frontend_web/src/pages/dashboard/sidebar';
+const { cancellationReviewDependencies } = require('./cancellation-review-harness.cjs');
 const termsFile = '/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
 
-function mount({ native, community, detail, warning = true, consent = false, blocked = false, reviewFails = false, reviewGate, canApply }) {
+function mount({ native, community, detail, warning = true, consent = false, blocked = false, reviewFails = false, reviewGate, canApply, cancellation, policyMissing = false }) {
   const scheduler = createHookScheduler();
   const shift = { id: 71, visibility: community ? 'COMMUNITY' : 'PLATFORM', slots: [], canApply };
   const offer = { id: 32, user: 17, status: 'PENDING', shiftDetail: shift, shift: shift.id, engagementTermsPreview: {
     acceptanceRequired: consent, blocked, termsVersion: 'reviewed-terms', scheduleOverlapWarning: warning,
   } };
+  if (cancellation) {
+    offer.engagementTermsPreview.cancellationPolicyConsentRequired = true;
+    if (!policyMissing) offer.engagementTermsPreview.cancellationCompensation = {
+      policyVersion: 'admitted-v1', noticeBands: [{ minimumNoticeHours: 72, percent: 3 }],
+      beforeStartPercent: 11, atOrAfterStartPercent: 19,
+    };
+  }
+  let session = 1;
+  const webSessionListeners = new Set();
   const posts = [], exactReads = [], reviewSignals = [], applications = [];
   let listedOffer = offer, targetOffer;
   const user = { id: 17, role: 'PHARMACIST', verified: true };
@@ -27,9 +37,13 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     { get: (target, key) => target[key] ?? String(key) });
   const react = scheduler.react, jsxs = jsx;
   const logic = load(mobile + '/workerShiftDetailLogic.ts', {});
-  const dialog = load((native ? mobile : web) + termsFile, {
+  const visual = {
     react, 'react/jsx-runtime': { jsx, jsxs }, 'react-native': RN, '@mui/material': ui,
     'lucide-react-native': ui, '@/components/ui': kit, '@/constants/tokens': tokens,
+  };
+  const { scope, policy } = native ? cancellationReviewDependencies(load, visual, () => session) : {};
+  const dialog = load((native ? mobile : web) + termsFile, {
+    ...visual, '../../cancellation-policy-review': policy,
     '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
     '../../../../../features/offers/requirementPresentation': { requirementModeLabel: {} },
   }).default;
@@ -60,6 +74,8 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
     './useShiftSurface': { useShiftSurface: () => surface }, './workerShiftDetailLogic': logic,
+    './cancellation-policy-review': policy, '@/roles/shared/shifts/cancellation-policy-review': policy,
+    './useOfferReviewScope': scope, '@/roles/shared/shifts/useOfferReviewScope': scope,
     './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
     '@/features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'RequirementsInbox' },
     '../../../features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'RequirementsInbox' },
@@ -80,6 +96,10 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     '@/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': dialog,
     '@/roles/shared/shifts/ShiftsBoard/utils/shift': { getShiftPharmacyName: () => 'Fictional pharmacy' },
     '@/roles/shared/shifts/workerShiftDetailLogic': logic,
+  };
+  if (!native) imports['../../../../landing_next/shared/browser-session'] = {
+    getSessionGeneration: () => session,
+    watchSession: listener => { webSessionListeners.add(listener); return () => webSessionListeners.delete(listener); },
   };
   const name = community ? 'CommunityShifts' : 'PublicShifts';
   const file = detail ? 'roles/pharmacist/shifts/[id].tsx' : native ? mobile + '/' + name + 'View.tsx' : web + '/' + name + 'Page.tsx';
@@ -113,7 +133,7 @@ function mount({ native, community, detail, warning = true, consent = false, blo
   const findConfirm = nodes => native
     ? nodes.find(n => n.type === 'BottomSheet' && n.props.open)?.props.footer.props.children.find(n => n.props.label === 'Accept offer')
     : nodes.find(n => n.type === 'Button' && n.props.children === 'Accept offer');
-  return { posts, applications, exactReads, reviewSignals, settle, openReader, isOpen, findAlert, findConfirm, scheduler,
+  return { rotateSession() { session++; for (const listener of webSessionListeners) listener('login', true); }, posts, applications, exactReads, reviewSignals, settle, openReader, isOpen, findAlert, findConfirm, scheduler,
     replaceListedOffer: (id, termsVersion) => { listedOffer = { ...offer, id, engagementTermsPreview: { ...offer.engagementTermsPreview, termsVersion } }; },
     changeDetailTarget: id => { targetOffer = String(id); },
   };
@@ -252,5 +272,43 @@ test('Expo Offers denies a generic new counter for an explicit mismatch and stil
   await app.openReader();
   assert.equal(app.posts.length, 1);
   assert.equal(app.posts[0].offerId, 32, 'separate confirmed action uses the addressed offer ID');
+  app.scheduler.unmount();
+});
+
+for (const options of [{}, { community: true }, { detail: true }]) {
+  test('Expo ' + (options.detail ? 'signed detail' : options.community ? 'community' : 'public') + ' requires exact displayed cancellation consent on opt-in only', async () => {
+    const app = mount({ ...options, native: true, warning: false, cancellation: true });
+    let nodes = await app.openReader();
+    const confirm = () => nodes.find(app.isOpen)?.props.footer.props.children.find(n => n.props.label === 'Accept offer');
+    assert.ok(nodes.some(node => node.props.children === 'The pharmacy still needs to confirm your booking.'));
+    assert.ok(!nodes.find(app.isOpen)?.props.footer.props.children.some(node => node.props.label === 'Accept & confirm'));
+    assert.ok(confirm()?.props.disabled, 'no final action before the policy checkbox');
+    await confirm().props.onPress();
+    assert.equal(app.posts.length, 0);
+    assert.ok(nodes.some(node => node.props.children === 'At or after start: 19%'));
+    const check = nodes.find(node => node.props.accessibilityLabel === 'I have reviewed and agree to the cancellation pay policy.');
+    assert.equal(check.props.accessibilityState.checked, false);
+    check.props.onPress();
+    nodes = await app.settle();
+    const accepted = confirm();
+    assert.equal(accepted.props.disabled, false);
+    await accepted.props.onPress();
+    assert.deepEqual(JSON.parse(JSON.stringify(app.posts)), [{ offerId: 32, payload: { termsVersion: 'reviewed-terms', cancellationPolicyAccepted: true } }]);
+    app.scheduler.unmount();
+  });
+}
+test('Expo malformed opt-in terms cannot post; held approval is inert across a same-ID session change', async () => {
+  const invalid = mount({ native: true, warning: false, cancellation: true, policyMissing: true });
+  assert.ok((await invalid.openReader()).some(node => node.props.label === 'Retry reload'));
+  assert.equal(invalid.posts.length, 0);
+  invalid.scheduler.unmount();
+
+  const app = mount({ native: true, warning: false, cancellation: true });
+  const nodes = await app.openReader();
+  nodes.find(node => node.props.accessibilityLabel === 'I have reviewed and agree to the cancellation pay policy.').props.onPress();
+  const checked = (await app.settle()).find(app.isOpen).props.footer.props.children.find(node => node.props.label === 'Accept offer');
+  app.rotateSession();
+  await checked.props.onPress();
+  assert.equal(app.posts.length, 0);
   app.scheduler.unmount();
 });

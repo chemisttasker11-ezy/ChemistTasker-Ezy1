@@ -1,13 +1,25 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { chargeShiftFulfillment, previewShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, payShiftWithPills, postedBookingSelection, type FulfillmentFeePreview, type Shift } from '@chemisttasker/shared-core';
+import { chargeShiftFulfillment, previewShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, payShiftWithPills, getPillsCancellationReview, postedBookingSelection, type CancellationAgreementReview, type FulfillmentFeePreview, type Shift } from '@chemisttasker/shared-core';
 
-type PaymentContext = { key: string };
-type Selection = { shift: Shift; offerIds: number[]; context: PaymentContext; quote?: FulfillmentFeePreview };
+type PaymentContext = { key: string; generation: number; pillsReviewRequired: Set<string> };
+type Selection = { shift: Shift; offerIds: number[]; context: PaymentContext; quote?: FulfillmentFeePreview;
+    payment: ReturnType<typeof postedBookingSelection>; channel: 'card' | 'pills'; reviewRequired: boolean;
+    cancellationAgreement?: CancellationAgreementReview | null };
 type Conflict = Selection & { checkoutId: string };
+const stableGeneration = () => 0;
+const cancellationReviewError = (code: unknown) =>
+    code === 'cancellation_agreement_required' || code === 'cancellation_terms_changed'
+    || code === 'worker_cancellation_review_required';
+const pillsSelectionKey = ({ shift, offerIds, payment }: Pick<Selection, 'shift' | 'offerIds' | 'payment'>) =>
+    JSON.stringify([shift.id, [...offerIds].sort((a, b) => a - b).map(id => [id,
+        payment.occurrenceIds?.[id] ? [...payment.occurrenceIds[id]].sort() : null])]);
 
-export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnackbar: (message: string) => void, scopeKey = '') {
-    const contextRef = useRef<PaymentContext | null>({ key: scopeKey });
-    if (contextRef.current?.key !== scopeKey) contextRef.current = { key: scopeKey };
+export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnackbar: (message: string) => void,
+    scopeKey = '', getGeneration = stableGeneration) {
+    const contextRef = useRef<PaymentContext | null>(null);
+    if (contextRef.current?.key !== scopeKey) contextRef.current = {
+        key: scopeKey, generation: getGeneration(), pillsReviewRequired: new Set(),
+    };
     const context = contextRef.current;
     const busyRef = useRef<PaymentContext | null>(null);
     const [conflict, setCheckoutConflict] = useState<Conflict | null>(null);
@@ -18,7 +30,7 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
     const [paymentSlotSelection, setPaymentSlotSelection] = useState<Record<number, number[]>>({});
     useEffect(() => {
         // Discard completions and review dialogs from a previous account or pharmacy.
-        if (!contextRef.current) contextRef.current = { key: scopeKey };
+        if (!contextRef.current) contextRef.current = { key: scopeKey, generation: getGeneration(), pillsReviewRequired: new Set() };
         const mountedContext = contextRef.current;
         setCheckoutConflict(null);
         setPending(null);
@@ -27,57 +39,77 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
         setPillPayingShiftId(null);
         setPaymentSlotSelection({});
         return () => { if (contextRef.current === mountedContext) contextRef.current = null; };
-    }, [scopeKey]);
+    }, [scopeKey, getGeneration]);
 
-    const isCurrent = useCallback((ctx: PaymentContext) => contextRef.current === ctx, []);
-    const checkoutConflict = conflict?.context === context ? conflict : null;
-    const bookingConfirmation = pending?.context === context ? pending : null;
+    const isCurrent = useCallback((ctx: PaymentContext) =>
+        contextRef.current === ctx && getGeneration() === ctx.generation, [getGeneration]);
+    const checkoutConflict = conflict && isCurrent(conflict.context) ? conflict : null;
+    const bookingConfirmation = pending && isCurrent(pending.context) ? pending : null;
+    const currentReview = useRef(bookingConfirmation);
+    currentReview.current = bookingConfirmation;
 
-    const handlePayWithPills = useCallback(async (shift: Shift, offerIds: number[] = []) => {
-        const ctx = contextRef.current;
-        if (!ctx || busyRef.current === ctx || !offerIds.length) return;
-        const selection = postedBookingSelection(shift, offerIds);
-        if (selection.mixed || selection.confirmationMethod) return;
-        busyRef.current = ctx;
+    const reviewPayment = useCallback(async (request: Selection) => {
+        if (!isCurrent(request.context)) return;
+        const { shift, offerIds, payment, channel, reviewRequired } = request;
+        try {
+            const quote = channel === 'card' ? await previewShiftFulfillment(shift.id, {
+                offerIds, occurrenceIds: payment.occurrenceIds,
+            }) : undefined;
+            const cancellationAgreement = channel === 'pills'
+                ? await getPillsCancellationReview(shift.id, offerIds, payment.occurrenceIds)
+                : quote?.cancellationAgreement;
+            if (!isCurrent(request.context)) return;
+            if (reviewRequired && !cancellationAgreement) {
+                showSnackbar('The cancellation policy could not be verified. Refresh and review the booking again.');
+                return;
+            }
+            setPending({ ...request, quote, cancellationAgreement });
+        } catch (err: any) {
+            if (isCurrent(request.context)) showSnackbar(err?.message || 'The booking fee could not be reviewed.');
+        }
+    }, [isCurrent, showSnackbar]);
+
+    const payWithPills = useCallback(async (request: Selection,
+        consent?: { cancellationPolicyAccepted: true; cancellationAgreementToken: string }) => {
+        const { shift, offerIds, payment, context: ctx } = request;
+        if (!isCurrent(ctx)) return;
         setPillPayingShiftId(shift.id);
         try {
-            const res = await payShiftWithPills(shift.id, offerIds, selection.occurrenceIds);
+            const res = consent ? await payShiftWithPills(shift.id, offerIds, payment.occurrenceIds, consent)
+                : await payShiftWithPills(shift.id, offerIds, payment.occurrenceIds);
             if (!isCurrent(ctx)) return;
             showSnackbar(res?.detail || 'Shift paid with pills.');
             await loadShifts();
         } catch (err: any) {
             if (!isCurrent(ctx)) return;
             const data = err?.response?.data ?? err?.payload;
+            if (cancellationReviewError(data?.code)) {
+                ctx.pillsReviewRequired.add(pillsSelectionKey(request));
+                showSnackbar('The cancellation policy or its acceptance changed. Review it and confirm again.');
+                await reviewPayment({ ...request, reviewRequired: true });
+                return;
+            }
             const detail = Array.isArray(data?.detail) ? data.detail[0] : data?.detail;
             const message = data?.code === 'insufficient_pills'
                 ? `Not enough pills. You have ${data?.balance ?? 0}; this shift needs ${data?.required ?? 'more'} pills.`
                 : detail || err?.message || 'Failed to pay with pills.';
             showSnackbar(message);
         } finally {
-            if (busyRef.current === ctx) busyRef.current = null;
             if (isCurrent(ctx)) setPillPayingShiftId(null);
         }
-    }, [isCurrent, loadShifts, showSnackbar]);
-
-    const reviewCardPayment = useCallback(async (request: Selection) => {
-        try {
-            const quote = await previewShiftFulfillment(request.shift.id, {
-                offerIds: request.offerIds, occurrenceIds: postedBookingSelection(request.shift, request.offerIds).occurrenceIds,
-            });
-            if (isCurrent(request.context)) setPending({ ...request, quote });
-        } catch (err: any) {
-            if (isCurrent(request.context)) showSnackbar(err?.message || 'The booking fee could not be reviewed.');
-        }
-    }, [isCurrent, showSnackbar]);
+    }, [isCurrent, loadShifts, reviewPayment, showSnackbar]);
 
     // The server remains authoritative for eligibility, quotas, exact dates and
     // the first committed booking. No browser result bypasses these checks.
-    const submitCardPayment = useCallback(async ({ shift, offerIds, context: ctx, quote }: Selection) => {
+    const submitCardPayment = useCallback(async (request: Selection,
+        consent?: { cancellationPolicyAccepted: true; cancellationAgreementToken: string }) => {
+        const { shift, offerIds, context: ctx, quote, payment } = request;
         if (!isCurrent(ctx)) return;
         try {
             const res = await chargeShiftFulfillment(shift.id, {
-                offerIds, ...postedBookingSelection(shift, offerIds),
+                offerIds, ...payment,
                 ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}),
+                ...consent,
             });
             if (!isCurrent(ctx)) return;
             if (res?.url) {
@@ -92,48 +124,73 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
             if (!isCurrent(ctx)) return;
             const data = err?.response?.data ?? err?.payload;
             if (err?.status === 409 && data?.checkout_id) {
-                setCheckoutConflict({ shift, offerIds, context: ctx, quote, checkoutId: data.checkout_id });
+                setCheckoutConflict({ ...request, checkoutId: data.checkout_id });
             } else if (data?.code === 'booking_fee_changed') {
                 showSnackbar('The booking fee changed. Review it and confirm again.');
-                await reviewCardPayment({ shift, offerIds, context: ctx });
+                await reviewPayment(request);
+            } else if (cancellationReviewError(data?.code)) {
+                showSnackbar('The cancellation policy or its acceptance changed. Review it and confirm again.');
+                await reviewPayment({ ...request, reviewRequired: true });
             } else {
                 showSnackbar(err?.message || 'Failed to initiate payment.');
             }
         }
-    }, [isCurrent, loadShifts, showSnackbar, reviewCardPayment]);
+    }, [isCurrent, loadShifts, showSnackbar, reviewPayment]);
 
-    const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
-        const ctx = contextRef.current;
-        if (!ctx || busyRef.current === ctx || !offerIds.length) return;
-        const selection = postedBookingSelection(shift, offerIds);
-        if (selection.mixed) return;
-        const request = { shift, offerIds: [...offerIds], context: ctx };
-        if (selection.confirmationMethod) {
+    const beginPayment = useCallback(async (channel: Selection['channel'], shift: Shift, offerIds: number[] = []) => {
+        const ctx = context;
+        if (!ctx || !isCurrent(ctx) || busyRef.current === ctx || !offerIds.length) return;
+        const payment = postedBookingSelection(shift, offerIds);
+        if (payment.mixed || (channel === 'pills' && payment.confirmationMethod)) return;
+        const reviewRequired = Boolean(shift.paymentOptions?.some(option =>
+            offerIds.includes(option.offerId) && option.cancellationAgreementReviewRequired === true))
+            || (channel === 'pills' && ctx.pillsReviewRequired.has(pillsSelectionKey({ shift, offerIds, payment })));
+        const request = { shift, offerIds: [...offerIds], context: ctx, channel, payment, reviewRequired };
+        if (channel === 'card' && payment.confirmationMethod && !reviewRequired) {
             setPending(request);
             return;
         }
         busyRef.current = ctx;
-        try { await reviewCardPayment(request); }
+        try {
+            if (channel === 'pills' && !reviewRequired) await payWithPills(request);
+            else await reviewPayment(request);
+        }
         finally { if (busyRef.current === ctx) busyRef.current = null; }
-    }, [reviewCardPayment]);
+    }, [context, isCurrent, payWithPills, reviewPayment]);
+    const handlePayWithStripe = (shift: Shift, ids?: number[]) => beginPayment('card', shift, ids);
+    const handlePayWithPills = (shift: Shift, ids?: number[]) => beginPayment('pills', shift, ids);
 
-    const confirmBooking = useCallback(async () => {
-        if (!bookingConfirmation || !isCurrent(bookingConfirmation.context)) return;
+    const confirmBooking = useCallback(async (accepted?: boolean) => {
+        if (!bookingConfirmation || currentReview.current !== bookingConfirmation || !isCurrent(bookingConfirmation.context)) return;
+        const agreement = bookingConfirmation.cancellationAgreement;
+        if (agreement?.status === 'worker_review_required'
+            || (bookingConfirmation.reviewRequired && agreement?.status !== 'ready')
+            || (agreement?.status === 'ready' && accepted !== true)) return;
+        const consent = agreement?.status === 'ready' && accepted === true
+            ? { cancellationPolicyAccepted: true as const, cancellationAgreementToken: agreement.token } : undefined;
         const ctx = bookingConfirmation.context;
         if (busyRef.current === ctx) return;
         busyRef.current = ctx;
+        currentReview.current = null;
         setConfirmingBooking(true);
-        try { await submitCardPayment(bookingConfirmation); }
+        try {
+            if (bookingConfirmation.channel === 'pills') await payWithPills(bookingConfirmation, consent);
+            else await submitCardPayment(bookingConfirmation, consent);
+        }
         finally {
+            if (currentReview.current === bookingConfirmation) currentReview.current = null;
             if (busyRef.current === ctx) busyRef.current = null;
             if (isCurrent(ctx)) {
                 setConfirmingBooking(false);
                 setPending(current => current === bookingConfirmation ? null : current);
             }
         }
-    }, [bookingConfirmation, isCurrent, submitCardPayment]);
+    }, [bookingConfirmation, isCurrent, payWithPills, submitCardPayment]);
     const cancelBookingConfirmation = useCallback(() => {
-        if (!contextRef.current || busyRef.current !== contextRef.current) setPending(null);
+        if (!contextRef.current || busyRef.current !== contextRef.current) {
+            currentReview.current = null;
+            setPending(null);
+        }
     }, []);
 
     const recoverCheckout = useCallback(async (action: 'resume' | 'expire') => {
@@ -152,8 +209,9 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
                 if (!isCurrent(ctx)) return;
                 setCheckoutConflict(null);
                 // A no-fee path still requires the explicit confirmation step.
-                if (postedBookingSelection(shift, checkoutConflict.offerIds).confirmationMethod) setPending(checkoutConflict);
-                else await reviewCardPayment(checkoutConflict);
+                if (checkoutConflict.payment.confirmationMethod && !checkoutConflict.reviewRequired
+                    && !checkoutConflict.cancellationAgreement) setPending(checkoutConflict);
+                else await reviewPayment(checkoutConflict);
             }
         } catch (err: any) {
             if (isCurrent(ctx)) showSnackbar(err?.message || 'Checkout recovery could not be confirmed.');
@@ -161,9 +219,10 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
             if (busyRef.current === ctx) busyRef.current = null;
             if (isCurrent(ctx)) setCheckoutRecovering(false);
         }
-    }, [checkoutConflict, isCurrent, reviewCardPayment, showSnackbar]);
+    }, [checkoutConflict, isCurrent, reviewPayment, showSnackbar]);
 
     return { checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout,
         bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation,
+        paymentSessionChanged: Boolean(context && context.generation !== getGeneration()),
         pillPayingShiftId, paymentSlotSelection, setPaymentSlotSelection, handlePayWithPills, handlePayWithStripe };
 }

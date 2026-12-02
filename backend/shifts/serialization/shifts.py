@@ -510,10 +510,12 @@ class ShiftSerializer(serializers.ModelSerializer):
             status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
         ).select_related('slot', 'user').order_by('offered_slot_date', 'offered_start_time', 'created_at')
         viewer = getattr(self.context.get('request'), 'user', None)
-        if not user_can_manage_pharmacy(viewer, shift.pharmacy):
+        can_manage = user_can_manage_pharmacy(viewer, shift.pharmacy)
+        if not can_manage:
             offers = offers.filter(user_id=getattr(viewer, 'pk', None))
 
         from billing.confirmation_options import displayed_confirmation_method
+        from shifts.cancellation_agreement import cancellation_consent_enabled, manager_review_required
         from shifts.occurrences import booking_occurrence_id
         from shifts.reduced_dates import active_reduced_date_proposal, booking_occurrences
 
@@ -521,6 +523,10 @@ class ShiftSerializer(serializers.ModelSerializer):
         for offer in offers:
             user = offer.user
             name = user.get_full_name() or user.email or getattr(user, 'username', '') or 'Participant'
+            occurrences = booking_occurrences(offer)
+            review_required = can_manage and cancellation_consent_enabled() and manager_review_required(
+                shift, offer, has_dated_selection=bool(occurrences),
+            )
             options.append({
                 'offer_id': offer.id,
                 'slot_id': offer.slot_id,
@@ -536,7 +542,8 @@ class ShiftSerializer(serializers.ModelSerializer):
                     'date': str(row['date']),
                     'start_time': str(offer.offered_start_time or row['start_time']),
                     'end_time': str(offer.offered_end_time or row['end_time']),
-                } for row in booking_occurrences(offer)],
+                } for row in occurrences],
+                **({'cancellation_agreement_review_required': True} if review_required else {}),
                 'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),
                 'pay_by_at': offer.pay_by_at.isoformat() if offer.pay_by_at else None,
                 'payment_due_at': offer.payment_due_at.isoformat() if offer.payment_due_at else None,

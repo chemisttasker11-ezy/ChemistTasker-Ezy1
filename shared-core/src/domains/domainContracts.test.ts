@@ -86,6 +86,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       applyProfileQr: 'domains/memberships/profileQr.ts',
       submitOfflineAvailabilityChange: 'domains/talent/api.ts',
       payShiftWithPills: 'domains/rewards/api.ts',
+      getPillsCancellationReview: 'domains/rewards/api.ts',
       browserCsrfToken: 'domains/auth/browserOperations.ts',
       browserLoginSession: 'domains/auth/browserOperations.ts',
       browserCompleteTwoFactorLogin: 'domains/auth/browserOperations.ts',

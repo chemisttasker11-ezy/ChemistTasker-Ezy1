@@ -2,7 +2,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import {
     Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
     Container,
-    Alert,
+    Alert, Checkbox, FormControlLabel,
     Typography,
     Snackbar,
     IconButton,
@@ -19,6 +19,8 @@ import {
     getFulfillmentCheckoutStatus,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../../contexts/AuthContext';
+import { useWorkspace } from '../../../../contexts/WorkspaceContext';
+import { getSessionGeneration, watchSession } from '../../../../../landing_next/shared/browser-session';
 import { BookingPaymentClock, SelectedBookingPaymentCountdown } from '../BookingPaymentCountdown';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
@@ -90,6 +92,9 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
     const outerTheme = useTheme();
     const isDarkMode = outerTheme.palette.mode === 'dark';
     const { user, activePersona, activeAdminPharmacyId } = useAuth();
+    const { workspace, selectedPharmacyId } = useWorkspace();
+    const [, setSessionGeneration] = useState(getSessionGeneration);
+    React.useEffect(() => watchSession(() => setSessionGeneration(getSessionGeneration())), []);
     const scopedPharmacyId =
         activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
             ? activeAdminPharmacyId
@@ -175,9 +180,15 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
     }, [routeShiftId, routeSlotId, shifts]);
     const { pillPayingShiftId, paymentSlotSelection, setPaymentSlotSelection,
         handlePayWithPills, handlePayWithStripe, checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout,
-        bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation } = useShiftPaymentActions(
-            loadShifts, showSnackbar, `${user?.id ?? 'anonymous'}:${activePersona}:${scopedPharmacyId ?? 'all'}`,
+        bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation, paymentSessionChanged } = useShiftPaymentActions(
+            loadShifts, showSnackbar,
+            `${user?.id ?? 'anonymous'}:${activePersona}:${workspace}:${scopedPharmacyId ?? selectedPharmacyId ?? 'all'}:${routeShiftId ?? 'all'}`,
+            getSessionGeneration,
         );
+    const [cancellationAcceptedFor, setCancellationAcceptedFor] = useState<typeof bookingConfirmation>(null);
+    const cancellationAgreement = bookingConfirmation?.cancellationAgreement;
+    const cancellationAccepted = Boolean(bookingConfirmation && cancellationAcceptedFor === bookingConfirmation);
+    const pillsReview = bookingConfirmation?.channel === 'pills';
     const confirmationOptions = bookingConfirmation?.shift.paymentOptions?.filter(
         (option) => bookingConfirmation.offerIds.includes(option.offerId),
     ) ?? [];
@@ -271,6 +282,10 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                 {/* The Shift Centre tabs already name this section; the heading stays for screen readers. */}
                 <Typography component="h2" sx={visuallyHidden}>{title}</Typography>
                 {checkoutReturn && <CheckoutReturnNotice key={`${user?.id}:${activePersona}:${scopedPharmacyId}:${routeShiftId}:${checkoutId}`} shiftId={routeShiftId} checkoutId={checkoutId} />}
+                {paymentSessionChanged && <Alert severity="info" sx={{ mb: 2 }}
+                    action={<Button onClick={() => window.location.reload()}>Reload page</Button>}>
+                    Your sign-in changed. Reload this page to continue reviewing bookings.
+                </Alert>}
 
                 <ActiveShiftsList shifts={shifts} shiftsLoading={shiftsLoading} shiftsError={shiftsError}
                     loadShifts={loadShifts} handlePostShift={handlePostShift} isDarkMode={isDarkMode}
@@ -332,7 +347,8 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
 
                 <ConfirmDialog
                     open={Boolean(bookingConfirmation)}
-                    title={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
+                    title={pillsReview ? 'Review payment with Pills'
+                        : bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
                     body={<>
                         {confirmingOriginalDates && <>
                             <strong>Dates this will book</strong>
@@ -346,18 +362,39 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                             </ul>
                             <p>The reduced-date proposal is still awaiting worker agreement.</p>
                         </>}
-                        {bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                        {pillsReview ? 'Use Pills to pay the platform fee for the selected accepted dates. Worker pay is separate.'
+                            : bookingConfirmation?.quote && !bookingConfirmation.quote.free
                             ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
                             : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
                         {bookingConfirmation && <SelectedBookingPaymentCountdown options={currentPaymentOptions}
                             offerIds={bookingConfirmation.offerIds} quote={bookingConfirmation.quote} />}
+                        {cancellationAgreement && <div>
+                            <Typography component="h3" fontWeight={700}>Cancellation pay</Typography>
+                            <Typography>If your pharmacy cancels a confirmed shift and cancellation pay applies, it is based on the worker’s agreed pay for the cancelled work, not the platform fee.</Typography>
+                            <ul>
+                                {cancellationAgreement.policy.noticeBands.map((band, index, bands) => <li key={band.minimumNoticeHours}>
+                                    {index === 0 ? `${band.minimumNoticeHours} hours or more before start`
+                                        : `${band.minimumNoticeHours} to under ${bands[index - 1].minimumNoticeHours} hours before start`}: {band.percent}%
+                                </li>)}
+                                <li>Under {cancellationAgreement.policy.noticeBands[cancellationAgreement.policy.noticeBands.length - 1]?.minimumNoticeHours} hours before start: {cancellationAgreement.policy.beforeStartPercent}%</li>
+                                <li>At or after start: {cancellationAgreement.policy.atOrAfterStartPercent}%</li>
+                            </ul>
+                            {cancellationAgreement.status === 'worker_review_required'
+                                ? <Alert severity="info">The worker still needs to review the cancellation policy. Check this booking again after they’ve agreed.</Alert>
+                                : <FormControlLabel control={<Checkbox checked={cancellationAccepted} disabled={confirmingBooking}
+                                    onChange={(_, checked) => setCancellationAcceptedFor(checked ? bookingConfirmation : null)} />}
+                                    label="I have reviewed and agree to this cancellation policy." />}
+                        </div>}
                     </>}
-                    confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
+                    confirmLabel={pillsReview ? 'Confirm and pay with Pills'
+                        : bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
                     busyLabel="Confirming…"
                     busy={confirmingBooking}
                     destructive={false}
-                    onClose={cancelBookingConfirmation}
-                    onConfirm={() => void confirmBooking()}
+                    confirmDisabled={cancellationAgreement?.status === 'worker_review_required'
+                        || (cancellationAgreement?.status === 'ready' && !cancellationAccepted)}
+                    onClose={() => { setCancellationAcceptedFor(null); cancelBookingConfirmation(); }}
+                    onConfirm={() => void confirmBooking(cancellationAccepted)}
                 />
                 <Dialog open={Boolean(checkoutConflict)} onClose={() => !checkoutRecovering && setCheckoutConflict(null)}>
                     <DialogTitle>Checkout already in progress</DialogTitle>

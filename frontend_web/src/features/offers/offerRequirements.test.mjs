@@ -95,6 +95,7 @@ function app(platform, { manager = true, detail = false, terms = false } = {}) {
         if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: state.user }) };
         if (name.endsWith('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => { state.guardCalls++; return guard; } };
         if (name === '@/features/offers/requirementPresentation') return load('frontend_mobile/features/offers/requirementPresentation.ts');
+        if (name === '../../cancellation-policy-review') return load('frontend_mobile/roles/shared/shifts/cancellation-policy-review.tsx');
         if (name.startsWith('.')) return load(path.relative(root, path.resolve(path.dirname(filename), `${name}.ts`)));
         throw new Error(`Unmocked ${name} in ${filename}`);
       },
@@ -266,6 +267,47 @@ for (const platform of ['web', 'mobile']) {
 }
 
 // useBlocker is owned by the open form; inactive cards must not compete for it.
+test('GM15-47 Vite worker separately agrees to a required current cancellation policy, but legacy advice is not consent', async () => {
+  const h = app('web', { terms: true });
+  const policy = { policyVersion:'reviewed-a', noticeBands:[{minimumNoticeHours:24, percent:10}],
+    beforeStartPercent:15, atOrAfterStartPercent:20 };
+  function setReview(required, version) {
+    h.state.offers = h.state.offers.map(offer => offer.id !== 82 ? offer : ({ ...offer,
+      engagementTermsPreview: { ...offer.engagementTermsPreview, termsVersion: version,
+        cancellationPolicyConsentRequired: required, cancellationCompensation: policy } }));
+  }
+  setReview(true, 'v1');
+  await h.mount();
+  const approve = 'I have reviewed and agree to the cancellation policy above.';
+  const existing = 'I have reviewed and accept the shift engagement terms, dates and agreed rates above.';
+  const checkTerms = async () => {
+    const node = h.render().find(value => value.type === 'FormControlLabel' && value.props.label === existing);
+    assert.ok(node);
+    node.props.control.props.onChange({}, true);
+    await h.settle();
+  };
+  await checkTerms();
+  assert.match(h.display(), /The pharmacy still needs to confirm your booking\./);
+  assert.doesNotMatch(h.display(), /Accept & confirm shift/);
+  assert.equal(h.button('Accept offer').disabled, true);
+  assert.match(h.display(), /separate from platform booking fees/);
+  h.toggle(approve); await h.settle();
+  assert.equal(h.button('Accept offer').disabled, false);
+  setReview(true, 'v2'); await h.settle();
+  await checkTerms();
+  assert.equal(h.button('Accept offer').disabled, true, 'new terms never inherit the checkbox');
+  h.toggle(approve); await h.settle();
+  await h.press('Accept offer');
+  assert.equal(h.state.accepted[0].cancellationPolicyAccepted, true);
+  setReview(undefined, 'legacy'); await h.settle();
+  assert.doesNotMatch(h.display(), /I have reviewed and agree to the cancellation policy/);
+  assert.doesNotMatch(h.display(), /The pharmacy still needs to confirm your booking/);
+  assert.match(h.display(), /Accept & confirm shift/);
+  await checkTerms(); await h.press('Accept & confirm');
+  assert.ok(!Object.hasOwn(h.state.accepted[1], 'cancellationPolicyAccepted'));
+  h.unmount();
+});
+
 test('closed Vite requirement controls do not register an unsaved form blocker', async () => {
   const h = app('web'); await h.mount();
   assert.equal(h.state.guardCalls, 0);

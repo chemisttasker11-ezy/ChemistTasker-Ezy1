@@ -60,8 +60,11 @@ function pharmacyContextFixture(client) {
     return url === '/public-shifts/85/' ? value : { results: [value], count: 1, next: null };
   } };
   const serialization = load('shared-core/src/utils/serialization.ts', { '../transport/application': transport }, true);
-  const mappers = load('shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization }, true);
+  const agreementCodec = load('shared-core/src/contracts/bookingCancellationAgreement.ts', {}, true);
+  const mappers = load('shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization,
+    '../../contracts/bookingCancellationAgreement': agreementCodec }, true);
   const api = load('shared-core/src/domains/shifts/api.ts', {
+    '../../contracts/bookingCancellationAgreement': agreementCodec,
     '../../transport/application': transport, '../../utils/serialization': serialization,
     '../../constants/endpoints': load('shared-core/src/constants/endpoints.ts', {}, true), './mappers': mappers,
     ...Object.fromEntries(['offerRequirements', 'postLifecycle', 'bookingNotes'].map(name => [

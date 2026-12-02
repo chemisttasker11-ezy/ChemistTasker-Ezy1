@@ -430,14 +430,27 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             require_acceptance_payload,
             shift_engagement_terms_version,
         )
+        from shifts.cancellation_agreement import (
+            cancellation_consent_enabled,
+            record_worker_cancellation_consent,
+            worker_cancellation_review,
+        )
         try:
             engagement_terms = build_shift_engagement_terms(shift=shift, user=offer.user, offer=offer)
-            if engagement_terms.get("acceptance_required") and request.data.get("terms_version") != shift_engagement_terms_version(engagement_terms):
+            consent_review = worker_cancellation_review(
+                shift=shift, offer_id=offer.pk, terms=engagement_terms,
+            ) if cancellation_consent_enabled() else {}
+            terms_version = consent_review.get('terms_version') or shift_engagement_terms_version(engagement_terms)
+            if engagement_terms.get("acceptance_required") and request.data.get("terms_version") != terms_version:
                 return Response({
                     "code": "TERMS_CHANGED",
                     "detail": "These terms changed since you reviewed them. Review the updated terms.",
                 }, status=status.HTTP_409_CONFLICT)
             require_acceptance_payload(terms=engagement_terms, data=request.data)
+            if consent_review:
+                engagement_terms = record_worker_cancellation_consent(
+                    shift=shift, offer_id=offer.pk, terms=engagement_terms, data=request.data,
+                )
         except DjangoValidationError as exc:
             return Response(getattr(exc, 'message_dict', {'detail': exc.messages}), status=status.HTTP_400_BAD_REQUEST)
 
@@ -690,7 +703,7 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             raise ValidationError({'decision': 'Choose accept or decline.'})
         offer = decide_reduced_dates(
             offer=self.get_object(), worker=request.user, version=request.data.get('version'),
-            accept=decision == 'accept',
+            accept=decision == 'accept', consent_data=request.data,
         )
         return Response(self.get_serializer(offer).data)
 

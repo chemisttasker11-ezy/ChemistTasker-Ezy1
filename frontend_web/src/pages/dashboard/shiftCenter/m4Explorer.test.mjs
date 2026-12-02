@@ -14,7 +14,7 @@ function execute(file, mocks, environment = {}) {
       jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
-    exports: module.exports, module, URL, URLSearchParams, setTimeout: () => 1, clearTimeout() {},
+    exports: module.exports, module, URL, URLSearchParams, AbortController, setTimeout: () => 1, clearTimeout() {},
     console, window: environment.window ?? { location: { pathname: '/dashboard/explorer/shifts/public' } },
     document: { getElementById: () => ({}) },
     require(id) {
@@ -35,7 +35,7 @@ const nodes = (node, predicate, result = []) => {
 
 function createHost(apiOverrides = {}) {
   const session = { role: 'EXPLORER', pathname: '/dashboard/explorer/shifts/public',
-    search: '?ref=notice' };
+    search: '?ref=notice', generation: 1, reloads: 0 };
   const nav = [];
   let stateIndex = 0;
   const state = [];
@@ -109,8 +109,10 @@ function createHost(apiOverrides = {}) {
     '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs' },
     '../shiftCenter/StaffShiftCentreTabs': tabs,
   };
-  const publicBoard = execute('../sidebar/PublicShiftsPage.tsx', base);
-  const communityBoard = execute('../sidebar/CommunityShiftsPage.tsx', base);
+  base['../../../../landing_next/shared/browser-session'] = { getSessionGeneration: () => session.generation, watchSession: () => () => {} };
+  const browser = { window: { location: { pathname: session.pathname, reload: () => { session.reloads++; } } } };
+  const publicBoard = execute('../sidebar/PublicShiftsPage.tsx', base, browser);
+  const communityBoard = execute('../sidebar/CommunityShiftsPage.tsx', base, browser);
   function render(board, reset = false) {
     stateIndex = 0;
     if (reset) state.length = 0;
@@ -442,3 +444,75 @@ test('C: Explorer public board failure retains a working refresh; no personal AP
   assert.equal(recovered.props.shifts[0].id, 904);
   assert.equal(personal, 0);
 });
+
+for (const boardKey of ['publicBoard', 'communityBoard']) {
+  test(`GM15-47 ${boardKey} accepts only the fresh own version and never adds assent to an unaffected offer`, async () => {
+    let version = 'reviewed-1', unaffectedVersion = 'unaffected', flag = true;
+    const shift = { id: 310, slots: [], visibility: boardKey === 'publicBoard' ? 'PLATFORM' : 'OWNER_CHAIN' };
+    const details = () => [
+      { id: 93, user: 57, status:'PENDING', shiftDetail:shift, engagementTermsPreview: { termsVersion:version,
+        cancellationPolicyConsentRequired:flag } },
+      { id: 94, user: 57, status:'PENDING', shiftDetail:shift, engagementTermsPreview: { termsVersion:unaffectedVersion } },
+    ];
+    const exact = [], writes = [];
+    const ui = createHost({
+      fetchShiftOffersService: async filter => {
+        if (filter.offerIds) {
+          exact.push(Array.from(filter.offerIds));
+          return details();
+        }
+        if (filter.status === 'ACCEPTED_AWAITING_PAYMENT') return [{id:97, shift:310,
+          user:57, status:'ACCEPTED_AWAITING_PAYMENT', shiftDetail:shift, reducedDateProposal:{
+            version:'only-list-locator', cancellationPolicyReviewMayBeRequired:true, occurrences:[],
+          }}];
+        return filter.status === 'PENDING' ? details() : [];
+      },
+      acceptShiftOfferService: async (id,payload) => { writes.push([id,JSON.parse(JSON.stringify(payload))]); },
+      fetchSavedShifts: async () => [],
+    });
+    ui.session.role = 'PHARMACIST';
+    ui.session.pathname = '/dashboard/pharmacist/shifts/' + (boardKey === 'publicBoard' ? 'public' : 'community');
+    ui.session.search = '?tab=accepted';
+    const host = ui[boardKey], draw = () => ui.render(host);
+    draw(); await ui.settleEffects(); draw(); await ui.settleEffects();
+    const board = () => nodes(draw(), n => n.type === 'ShiftsBoard' && n.props.title === 'Offers')[0].props;
+    const dialog = () => nodes(draw(), n => n.type === 'ShiftEngagementTermsDialog')[0].props;
+    const awaiting = nodes(draw(), n => n.type === 'AwaitingBookingReview')[0].props;
+    assert.equal(awaiting.offers[0].reducedDateProposal.cancellationPolicyReviewMayBeRequired, true);
+    assert.equal(awaiting.offers[0].reducedDateProposal.termsVersion, undefined);
+    assert.match(awaiting.scopeKey, /57:.*:accepted$/);
+    await board().onApplyAll(board().shifts[0]);
+    const first = dialog();
+    assert.ok(first.open);
+    await first.onConfirm({});
+    assert.equal(writes.length, 0);
+    version = 'reviewed-2';
+    await first.onConfirm({cancellationPolicyAccepted:true});
+    assert.equal(writes.length, 0);
+    assert.equal(dialog().open, false, 'updated version never inherits acceptance');
+    await board().onApplyAll(board().shifts[0]);
+    unaffectedVersion = 'updated-unaffected';
+    await dialog().onConfirm({cancellationPolicyAccepted:true});
+    assert.equal(writes.length, 0, 'generic agreement never follows an unseen update to an unaffected row');
+    assert.equal(dialog().open, false);
+    await board().onApplyAll(board().shifts[0]);
+    await dialog().onConfirm({cancellationPolicyAccepted:true});
+    assert.deepEqual(writes, [[93,{termsVersion:'reviewed-2',cancellationPolicyAccepted:true}], [94,{termsVersion:'updated-unaffected'}]]);
+    assert.deepEqual(exact, Array.from({length:6}, () => [93,94]));
+    flag = false;
+    await board().onApplyAll(board().shifts[0]);
+    assert.equal(dialog().open, false, 'absence of required flag retains direct path');
+    assert.deepEqual(writes.slice(2), [[93,{termsVersion:'reviewed-2'}],[94,{termsVersion:'updated-unaffected'}]]);
+    const old = board(); ui.session.generation++;
+    await old.onApplyAll(old.shifts[0]);
+    assert.equal(writes.length,4);
+    assert.equal(exact.length,7,'old callback did not dispatch a fresh read with changed session');
+    const reload = nodes(draw(), n => n.type === 'Alert' && n.props.action?.props?.children === 'Reload page')[0];
+    assert.ok(reload, 'offer host provides an explicit sign-in recovery rather than adopting stale rows');
+    reload.props.action.props.onClick();
+    assert.equal(ui.session.reloads,1);
+    ui.render(host,true); await ui.settleEffects(); draw(); await ui.settleEffects();
+    await board().onApplyAll(board().shifts[0]);
+    assert.equal(writes.length,6,'refreshed authorized route may review its own current offers');
+  });
+}

@@ -6,6 +6,11 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from shifts.assignment import check_shift_offer_credentials
+from shifts.cancellation_agreement import (
+    cancellation_consent_enabled, dated_selection_offer_ids, manager_cancellation_consent,
+    manager_cancellation_review, persist_manager_cancellation_consent,
+)
+from shifts.engagement import shift_engagement_terms_version
 from shifts.finalize import offer_occurrence_key
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.payment_deadlines import applicable_booking_deadline
@@ -45,6 +50,7 @@ def charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data
 def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, data, *, preview_only=False):
     from .posting_purchase_operations import require_posting_operation
     initial_decision = require_posting_operation(shift, 'booking_confirmation', actor=user) or {}
+    consent_enabled = cancellation_consent_enabled()
     platform = data.get('platform', 'web')
 
     candidate_id = data.get('candidate_id')
@@ -121,7 +127,8 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
         raise ValidationError({'confirmation_method': 'The selected confirmation is unavailable. Review the current booking fee.'})
     if method == 'mixed':
         raise ValidationError({'detail': 'Confirm fee-waived dates separately from other dates.'})
-    if not shift.is_roster_container and (method or confirmation_method) and not offer_ids:
+    consent_candidate = consent_enabled and not shift.is_roster_container and shift.employment_type in ('LOCUM', 'CASUAL')
+    if not shift.is_roster_container and (method or confirmation_method or consent_candidate) and not offer_ids:
         raise ValidationError({'detail': 'Select accepted offers before confirming a booking.'})
     from shifts.occurrences import uses_posted_booking_policy
 
@@ -151,8 +158,14 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
                 assert_occurrences_open(shift, offer)
         lines = [] if free else fulfillment_line_items(shift, selected_offers,
             is_subscriber=subscription_is_active(_get_subscription_for_account(account)))
+        tender = method or (('trial' if billing_state == BILLING_STATE_FREE_TRIAL else 'pre_live') if free else 'card')
+        cancellation = manager_cancellation_review(
+            shift=shift, actor=user, offers=selected_offers, dated_offer_ids=dated_selection_offer_ids(shift, selected_offers),
+            tender=tender,
+        ) if consent_candidate else None
         return Response({'free': free, 'confirmation_method': method, 'currency': 'AUD',
             'amount_cents': fulfillment_amount_cents(lines),
+            **({'cancellation_agreement': cancellation} if cancellation is not None else {}),
             **({'due_at': due_at.isoformat()} if due_at and any(offer.payment_due_at for offer in selected_offers) else {})})
     if method and (modern or method in ('covered_days', 'posting_purchase', 'internal_recruitment')) and confirmation_method is None:
         raise ValidationError({
@@ -166,7 +179,7 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
                 raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
             from .models import PostingPurchase
             purchased = PostingPurchase.objects.filter(original_published_shift_id=shift.pk).exists()
-            if modern or purchased or method in ('covered_days', 'internal_recruitment'):
+            if modern or purchased or method in ('covered_days', 'internal_recruitment') or consent_candidate:
                 from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 
                 all_locked_offers = lock_booking_offers(shift, offer_ids=offer_ids)
@@ -174,7 +187,7 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
                     offer for offer in all_locked_offers
                     if offer.pk in offer_ids and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
                 ]
-                if (modern or purchased or method in ('covered_days', 'internal_recruitment')) and (not locked_offers or len(locked_offers) != len(offer_ids)):
+                if not locked_offers or len(locked_offers) != len(offer_ids):
                     raise ValidationError({'detail': 'One or more selected offers are unavailable.'})
                 participants = all_locked_offers if purchased else locked_offers
                 lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in participants)})
@@ -184,6 +197,14 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
                     raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
             decision = require_posting_operation(shift, 'booking_confirmation', actor=user,
                 changes={'offer_ids': offer_ids}, locked=True) or {}
+            evidence = None
+            if consent_candidate:
+                validate_full_booking_selection(locked_offers, occurrence_ids)
+                tender = method or ('trial' if billing_state == BILLING_STATE_FREE_TRIAL else 'pre_live')
+                evidence = manager_cancellation_consent(
+                    shift=shift, actor=user, offers=locked_offers,
+                    dated_offer_ids=dated_selection_offer_ids(shift, locked_offers), tender=tender, data=data,
+                )
             if method in ('posting_purchase', 'internal_recruitment'):
                 expected_fee_mode = 'purchased_vacancy' if method == 'posting_purchase' else 'internal_recruitment'
                 if (decision.get('fee_mode') != expected_fee_mode
@@ -220,6 +241,14 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
             elif shift.employment_type == 'LOCUM' and method:
                 receipt = record_free_locum_confirmation(shift=shift, actor=user, offers=finalized_offers,
                                                         method=method, selection_hash=selection_fingerprint(finalized_offers, freeze_terms=True), snapshot=quote)
+            if evidence is not None:
+                # This is not the platform fee receipt. Keep CASUAL confirmations
+                # tied to exact finalized offer IDs even when no locum receipt exists.
+                if {offer.pk for offer in finalized_offers} != {row['offer_id'] for row in evidence['offers']}:
+                    raise ValidationError({'detail': 'The confirmed offers changed. Review the booking.'})
+                operation = str(receipt.pk) if receipt else shift_engagement_terms_version(
+                    {'shift': shift.pk, 'offers': [row['offer_id'] for row in evidence['offers']]})
+                persist_manager_cancellation_consent(evidence, operation_key=f'free:{operation}')
             from shifts.emails import send_shift_payment_finalized_notifications
             has_pending_payment = ShiftOffer.objects.filter(
                 shift=shift,
@@ -300,6 +329,7 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
         session_kwargs['payment_intent_data'] = {'receipt_email': getattr(billing_contact, 'email', None) or user.email}
         attempt = prepare_checkout(
             shift_id=shift.pk, actor=user, offer_ids=offer_ids, parameters=session_kwargs,
+            **({'consent_data': data} if consent_enabled else {}),
         )
         return Response({'url': open_checkout(attempt), 'checkout_id': str(attempt.pk)})
     except APIException:

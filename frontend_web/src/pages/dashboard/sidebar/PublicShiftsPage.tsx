@@ -25,6 +25,7 @@ import {
   getOnboardingDetail,
 } from '@chemisttasker/shared-core';
 import { useWorkspace } from '../../../contexts/WorkspaceContext';
+import { getSessionGeneration, watchSession } from '../../../../landing_next/shared/browser-session';
 import { submitCounterOfferDirect } from './ShiftsBoard/utils/submitCounterOffer';
 import ShiftEngagementTermsDialog from './ShiftsBoard/components/ShiftEngagementTermsDialog';
 import type { ShiftOfferAcceptancePayload } from '@chemisttasker/shared-core';
@@ -79,7 +80,7 @@ export default function PublicShiftsPage({
   const auth = useAuth();
   const user = auth?.user;
   if (!user) return null;
-  const { workspace } = useWorkspace();
+  const { workspace, selectedPharmacyId } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const theme = useTheme();
@@ -131,12 +132,28 @@ export default function PublicShiftsPage({
   };
   const [termsConfirming, setTermsConfirming] = useState(false);
   const pendingOfferReview = useRef<AbortController | null>(null);
+  const offerReviewKey = `${user.id}:${auth?.activePersona}:${workspace}:${selectedPharmacyId ?? 'all'}:${boardTab}`;
+  const reviewScopeRef = useRef({ key: offerReviewKey, generation: getSessionGeneration(), live: true });
+  if (reviewScopeRef.current.key !== offerReviewKey) {
+    reviewScopeRef.current = { key: offerReviewKey, generation: getSessionGeneration(), live: true };
+  }
+  const reviewScope = reviewScopeRef.current;
+  const reviewIsCurrent = () => reviewScope.live && reviewScopeRef.current === reviewScope && getSessionGeneration() === reviewScope.generation;
   useEffect(() => {
+    reviewScope.live = true;
     setTermsOffers([]);
     setTermsOccurrence(null);
     setTermsConfirming(false);
-    return () => pendingOfferReview.current?.abort();
-  }, [user?.id, boardTab]);
+    const stop = watchSession(() => {
+      if (!reviewIsCurrent()) {
+        pendingOfferReview.current?.abort();
+        setTermsOffers([]);
+        setTermsOccurrence(null);
+        setTermsConfirming(false);
+      }
+    });
+    return () => { reviewScope.live = false; pendingOfferReview.current?.abort(); stop(); };
+  }, [offerReviewKey]);
 
   useEffect(() => {
     if (activeTabOverride) {
@@ -477,8 +494,13 @@ export default function PublicShiftsPage({
   }, [legacy]);
 
   const acceptOffers = async (list: ShiftOffer[], payload?: ShiftOfferAcceptancePayload, expected?: WorkerOfferOccurrence) => {
-    if (list.length === 0) return;
-    if (!payload || expected) {
+    if (list.length === 0 || !reviewIsCurrent()) return;
+    const cancellationRequired = (offer: ShiftOffer) =>
+      offer.engagementTermsPreview?.cancellationPolicyConsentRequired === true;
+    const recheckCancellation = Boolean(payload && list.some(cancellationRequired));
+    const reviewed = recheckCancellation ? new Map(list.map(offer => [offer.id, offer])) : null;
+    if (reviewed && payload?.cancellationPolicyAccepted !== true) return;
+    if (!payload || expected || recheckCancellation) {
       const reviewedVersion = expected && payload ? list[0]?.engagementTermsPreview?.termsVersion : undefined;
       if (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted) return;
       const request = new AbortController();
@@ -486,7 +508,7 @@ export default function PublicShiftsPage({
       setTermsConfirming(true);
       try {
         list = await fetchShiftOffersService({ status: 'PENDING', offerIds: list.map(offer => offer.id), signal: request.signal });
-        if (request.signal.aborted) return;
+        if (request.signal.aborted || !reviewIsCurrent()) return;
       } catch {
         if (!request.signal.aborted) showError('Could not refresh this offer. Please try again.');
         return;
@@ -509,6 +531,16 @@ export default function PublicShiftsPage({
         await loadOffers();
         return;
       }
+      if (reviewed && (list.length !== reviewed.size || list.some(offer => {
+        const prior = reviewed.get(offer.id);
+        const version = offer.engagementTermsPreview?.termsVersion;
+        return !prior || offer.user !== Number(user.id) || cancellationRequired(offer) !== cancellationRequired(prior)
+          || version !== prior.engagementTermsPreview?.termsVersion || (cancellationRequired(offer) && !version);
+      }))) {
+        clearTerms();
+        showError('The cancellation policy or shift terms changed. Reopen the offer and review them again.');
+        return;
+      }
       const blocked = list.some((offer) => Boolean(offer.engagementTermsPreview?.blocked));
       if (blocked) {
         showError('This offer cannot be confirmed until the required onboarding/payment details are completed.');
@@ -516,6 +548,7 @@ export default function PublicShiftsPage({
       }
       const requiresReview = list.some((offer) =>
         offer.engagementTermsPreview?.acceptanceRequired || offer.engagementTermsPreview?.scheduleOverlapWarning === true
+          || cancellationRequired(offer)
       );
       if (!payload && requiresReview) {
         setTermsOffers(list);
@@ -523,14 +556,21 @@ export default function PublicShiftsPage({
         return;
       }
     }
+    if (!reviewIsCurrent()) return;
     setTermsConfirming(true);
     try {
-      await Promise.all(list.map((offer) => acceptShiftOfferService(offer.id, { ...payload, termsVersion: offer.engagementTermsPreview?.termsVersion })));
+      const { cancellationPolicyAccepted, ...existingConsent } = payload ?? {};
+      await Promise.all(list.map((offer) => acceptShiftOfferService(offer.id, {
+        ...existingConsent, termsVersion: offer.engagementTermsPreview?.termsVersion,
+        ...(cancellationRequired(offer) && cancellationPolicyAccepted === true ? { cancellationPolicyAccepted } : {}),
+      })));
+      if (!reviewIsCurrent()) return;
       clearTerms();
       await loadOffers();
     } catch (err) {
+      if (!reviewIsCurrent()) return;
       const errorCode = (err as any)?.payload?.code ?? (err as any)?.response?.data?.code ?? (err as any)?.code;
-      if (errorCode === 'TERMS_CHANGED') {
+      if (errorCode === 'TERMS_CHANGED' || errorCode === 'cancellation_agreement_required' || errorCode === 'cancellation_terms_changed') {
         // Never leave a stale consent sheet open. Re-open from freshly fetched previews.
         clearTerms();
         await loadOffers();
@@ -540,7 +580,7 @@ export default function PublicShiftsPage({
       showError(errorMessage(err, 'Failed to confirm the shift offer.'));
       throw err;
     } finally {
-      setTermsConfirming(false);
+      if (reviewIsCurrent()) setTermsConfirming(false);
     }
   };
 
@@ -645,6 +685,10 @@ export default function PublicShiftsPage({
             border: `1px dashed ${alpha(theme.palette.divider, 0.8)}`,
           }}
         >
+          {getSessionGeneration() !== reviewScope.generation && <Alert severity="info"
+            action={<Button onClick={() => window.location.reload()}>Reload page</Button>}>
+            Your sign-in changed. Reload this page to continue reviewing offers.
+          </Alert>}
           <WorkerOfferRequirementsInbox />
           {offersLoading ? (
             <Typography color="text.secondary">Loading offers...</Typography>
@@ -685,7 +729,7 @@ export default function PublicShiftsPage({
                 />
               )}
 
-              <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} />
+              <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} scopeKey={offerReviewKey} />
 
               {payrollActivationOffers.length > 0 && (
                 <Box>

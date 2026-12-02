@@ -22,6 +22,8 @@ import {
 import { Button, ConfirmDialog, ContentState } from '@/components/ui';
 import { triggerHaptic } from '@/components/ui/ScalePressable';
 import { colors, font, radius, space, type } from '@/constants/tokens';
+import { currentCancellationTerms } from '@/roles/shared/shifts/cancellation-policy-review';
+import { useOfferReviewScope } from '@/roles/shared/shifts/useOfferReviewScope';
 import { useAuth } from '@/context/AuthContext';
 import { useShiftSurface } from '@/roles/shared/shifts/useShiftSurface';
 import { publicApplicationRoleReason } from '@/roles/shared/shifts/publicApplicationEligibility';
@@ -114,6 +116,11 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const [restrictedStatus, setRestrictedStatus] = useState<number | null>(null);
     const [offers, setOffers] = useState<ShiftOffer[]>([]);
     const [termsState, setTermsState] = useState<TermsAcceptanceState>(() => createTermsAcceptanceState());
+    const review = useOfferReviewScope([user?.id, surface.scopeKey, id, offerParam].join(':'));
+    const ownerOfTerms = useRef<typeof review.current | null>(null);
+    const latestTerms = useRef(termsState);
+    latestTerms.current = termsState;
+    const policyPosting = useRef(false);
     const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<ShiftOffer | null>(null);
     const [termsAcceptOpen, setTermsAcceptOpen] = useState(false);
     const [confirmDeclineOpen, setConfirmDeclineOpen] = useState(false);
@@ -137,6 +144,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     }, []);
 
     const loadShift = useCallback(async (reviewedOfferId?: number) => {
+        if (!review.owns()) return;
         const req = ++requestGen.current;
         if (!id || !user) {
             setLoading(false);
@@ -162,7 +170,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                     status: 'PENDING', offerIds: [reviewedOfferId],
                 }),
             ]);
-            if (req !== requestGen.current) return;
+            if (!review.owns() || req !== requestGen.current) return;
 
             const pendingList = (pendingOffers || []).filter((offer) =>
                 String(offer.status ?? '').toUpperCase() === 'PENDING' && offer.id !== reviewedOfferId
@@ -205,7 +213,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setRejectedSlotIds(keepEmpty(Array.from(nextRejectedSlots)));
             setRejectedShiftIds(keepEmpty(Array.from(nextRejectedShifts)));
         } catch (err) {
-            if (req !== requestGen.current) return;
+            if (!review.owns() || req !== requestGen.current) return;
             const status = getErrorHttpStatus(err);
             if (isExplorerShiftRestricted(null, surface, status)) {
                 setRestrictedStatus(status);
@@ -216,9 +224,9 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 transitionReloadFailure(prev, 'Shift engagement terms have changed. Failed to refresh terms. Please retry.')
             );
         } finally {
-            if (req === requestGen.current) setLoading(false);
+            if (review.owns() && req === requestGen.current) setLoading(false);
         }
-    }, [id, surface, user]);
+    }, [id, review.current, surface, user]);
 
     useEffect(() => {
         void loadShift();
@@ -356,7 +364,13 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     };
 
     const handleAcceptOffer = async (cachedOffer: ShiftOffer) => {
-        if (pendingOfferReview.current) return;
+        if (!review.owns() || pendingOfferReview.current || policyPosting.current) return;
+        if (ownerOfTerms.current !== review.current) {
+            latestTerms.current = createTermsAcceptanceState();
+            setTermsState(latestTerms.current);
+            setConfirmAcceptOffer(null);
+        }
+        ownerOfTerms.current = review.current;
         const request = new AbortController();
         pendingOfferReview.current = request;
         setOfferActionError(null);
@@ -366,16 +380,20 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             [offer] = await fetchWorkerShiftOffersService({
                 status: 'PENDING', offerIds: [cachedOffer.id], signal: request.signal,
             });
-            if (request.signal.aborted) return;
+            if (!review.owns() || request.signal.aborted) return;
+            if (!offer || offer.id !== cachedOffer.id) {
+                setOfferActionError('This offer is no longer available.');
+                return;
+            }
             setOffers((prev) => prev.map((item) => item.id === offer.id ? offer : item));
         } catch {
-            if (!request.signal.aborted) setOfferActionError('Could not refresh this offer. Please try again.');
+            if (review.owns() && !request.signal.aborted) setOfferActionError('Could not refresh this offer. Please try again.');
             return;
         } finally {
             pendingOfferReview.current = null;
-            if (!request.signal.aborted) setOfferActionBusy(false);
+            if (review.owns() && !request.signal.aborted) setOfferActionBusy(false);
         }
-        const selection = selectOffersForTerms(termsState, [offer]);
+        const selection = selectOffersForTerms(latestTerms.current, [offer]);
         if (selection.needsReload) {
             setTermsState(selection.state);
             setTermsAcceptOpen(true);
@@ -383,7 +401,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             return;
         }
         const check = canAcceptOffer(offer);
-        if (check.requiresTerms || offer.engagementTermsPreview?.blocked || offer.engagementTermsPreview?.scheduleOverlapWarning === true) {
+        if (check.requiresTerms || offer.engagementTermsPreview?.blocked || offer.engagementTermsPreview?.scheduleOverlapWarning === true
+            || offer.engagementTermsPreview?.cancellationPolicyConsentRequired === true) {
             setTermsState(selection.state);
             setTermsAcceptOpen(true);
             return;
@@ -396,22 +415,32 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     };
 
     const executeAcceptOffer = async (payload: ShiftOfferAcceptancePayload | undefined, reviewedOffer: ShiftOffer | null | undefined) => {
-        if (!reviewedOffer) return;
+        if (!reviewedOffer || !review.owns() || ownerOfTerms.current !== review.current || pendingOfferReview.current || policyPosting.current) return;
+        const required = reviewedOffer.engagementTermsPreview?.cancellationPolicyConsentRequired === true;
+        if (required && (payload?.cancellationPolicyAccepted !== true || !currentCancellationTerms(reviewedOffer.engagementTermsPreview)
+            || latestTerms.current !== termsState || !isTermsDialogVisible(termsState) || termsState.status !== 'fresh')) return;
+        if (required) policyPosting.current = true;
+        const { cancellationPolicyAccepted, ...legacyAcceptance } = payload ?? {};
         const mutation = beginOfferMutation(offerMutationTracker.current);
         setOfferActionBusy(true);
         setOfferActionError(null);
         try {
-            const result = await acceptWorkerShiftOfferService(reviewedOffer.id, { ...payload, termsVersion: reviewedOffer.engagementTermsPreview?.termsVersion });
-            if (!mutation.isLatest()) return;
+            const result = await acceptWorkerShiftOfferService(reviewedOffer.id, {
+                ...legacyAcceptance, termsVersion: reviewedOffer.engagementTermsPreview?.termsVersion,
+                ...(required && cancellationPolicyAccepted === true ? { cancellationPolicyAccepted: true } : {}),
+            });
+            if (!review.owns() || !mutation.isLatest()) return;
             triggerHaptic('success');
             setConfirmAcceptOffer(null);
             setTermsAcceptOpen(false);
-            setTermsState(createTermsAcceptanceState());
+            ownerOfTerms.current = null;
+            latestTerms.current = createTermsAcceptanceState();
+            setTermsState(latestTerms.current);
             const feedback = resolveOfferAcceptanceResult(result);
             setSnackbar({ open: true, message: feedback.message });
             await loadShift();
         } catch (err) {
-            if (!mutation.isLatest()) return;
+            if (!review.owns() || !mutation.isLatest()) return;
             if (isTermsChangedError(err)) {
                 const termsMsg = 'Shift engagement terms have changed. Please review the updated terms and confirm again.';
                 setOfferActionError(termsMsg);
@@ -428,7 +457,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setSnackbar({ open: true, message: msg });
         } finally {
             const status = endOfferMutation(offerMutationTracker.current, mutation.gen);
-            setOfferActionBusy(status.busy);
+            if (required) policyPosting.current = false;
+            if (review.owns()) setOfferActionBusy(status.busy);
         }
     };
 
@@ -526,28 +556,35 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 onRefresh={loadShift}
             />
             <ShiftEngagementTermsDialog
-                visible={isTermsDialogVisible(termsState)}
+                visible={ownerOfTerms.current === review.current && isTermsDialogVisible(termsState)}
                 offers={termsState.offers.length > 0 ? termsState.offers : (activeOffer ? [activeOffer] : EMPTY_OFFERS)}
                 loading={loading || offerActionBusy || termsState.status === 'reloading'}
                 status={termsState.status}
                 error={termsState.error || offerActionError}
                 onDismiss={() => {
-                    if (!offerActionBusy) {
+                    if (!offerActionBusy && !policyPosting.current && review.owns()
+                        && ownerOfTerms.current === review.current && latestTerms.current === termsState) {
+                        ownerOfTerms.current = null;
+                        latestTerms.current = dismissTermsAcceptance(termsState);
                         setTermsAcceptOpen(false);
-                        setTermsState((prev) => dismissTermsAcceptance(prev));
+                        setTermsState(latestTerms.current);
                     }
                 }}
                 onConfirm={(payload) => executeAcceptOffer(payload, termsState.offers[0])}
-                onRetry={() => void loadShift(termsState.selectedOfferIds[0])}
+                onRetry={() => {
+                    if (ownerOfTerms.current === review.current && latestTerms.current === termsState && !policyPosting.current) void loadShift(termsState.selectedOfferIds[0]);
+                }}
                 onOpenPaymentProfile={() => {
-                    if (offerActionBusy) return;
+                    if (offerActionBusy || policyPosting.current || !review.owns() || latestTerms.current !== termsState) return;
+                    ownerOfTerms.current = null;
+                    latestTerms.current = dismissTermsAcceptance(termsState);
                     setTermsAcceptOpen(false);
-                    setTermsState((prev) => dismissTermsAcceptance(prev));
+                    setTermsState(latestTerms.current);
                     if (workerPaymentPath) router.push(workerPaymentPath as any);
                 }}
             />
             <ConfirmDialog
-                open={Boolean(confirmAcceptOffer)}
+                open={ownerOfTerms.current === review.current && Boolean(confirmAcceptOffer)}
                 title="Accept shift offer?"
                 body={`Accept this offer at ${shift ? getShiftPharmacyName(shift) : 'this pharmacy'}? If manager confirmation is required, this does not book the shift.`}
                 confirmLabel="Accept offer"
@@ -555,7 +592,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 busy={offerActionBusy}
                 destructive={false}
                 onConfirm={() => executeAcceptOffer(undefined, confirmAcceptOffer)}
-                onClose={() => setConfirmAcceptOffer(null)}
+                onClose={() => { if (review.owns()) { ownerOfTerms.current = null; setConfirmAcceptOffer(null); } }}
             />
             <ConfirmDialog
                 open={confirmDeclineOpen}

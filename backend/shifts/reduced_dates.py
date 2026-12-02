@@ -78,7 +78,11 @@ def propose_reduced_dates(*, offer, actor, occurrence_ids):
     return offer
 
 
-def decide_reduced_dates(*, offer, worker, version, accept):
+def reduced_date_terms(terms, proposal):
+    return {**terms, 'booking_occurrence_ids': proposal['occurrence_ids'], 'occurrences': proposal['occurrences']}
+
+
+def decide_reduced_dates(*, offer, worker, version, accept, consent_data=None):
     shift, offer = lock_offer_for_acceptance(offer, worker)
     if worker.pk != offer.user_id:
         raise PermissionDenied()
@@ -104,11 +108,14 @@ def decide_reduced_dates(*, offer, worker, version, accept):
         if selected & occupied:
             raise ValidationError({'detail': 'One or more proposed dates were already booked.'})
         ensure_worker_booking_available(offer, rows)
-        offer.engagement_terms_snapshot, offer.engagement_terms_accepted_at = freeze_accepted_terms(
-            terms={**terms, 'booking_occurrence_ids': proposal['occurrence_ids'],
-                   'occurrences': proposal['occurrences']},
-            user=worker,
-        )
+        reviewed = reduced_date_terms(terms, proposal)
+        from shifts.cancellation_agreement import cancellation_consent_enabled, record_worker_cancellation_consent
+
+        if cancellation_consent_enabled():
+            reviewed = record_worker_cancellation_consent(
+                shift=shift, offer_id=offer.pk, terms=reviewed, data=consent_data or {},
+            )
+        offer.engagement_terms_snapshot, offer.engagement_terms_accepted_at = freeze_accepted_terms(terms=reviewed, user=worker)
         updates.extend(['engagement_terms_snapshot', 'engagement_terms_accepted_at'])
 
     offer.reduced_date_proposal = {}

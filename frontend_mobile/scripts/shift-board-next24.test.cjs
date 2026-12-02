@@ -102,6 +102,9 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       '../utils/seo': { setCanonical() {}, setPageMeta() {}, setSocialMeta() {} },
     };
     if (surface === 'vite') {
+      imports['../../../../landing_next/shared/browser-session'] = {
+        getSessionGeneration: () => 1, watchSession: () => () => {},
+      };
       imports['./ShiftsBoard/components/DatedWorkerOffers'] = 'DatedWorkerOffers';
       imports['./ShiftsBoard/utils/recurringWorkerOffers'] = load(
         '../frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/recurringWorkerOffers.ts',
@@ -127,6 +130,11 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
           return { markClean() {}, confirmDiscard: async action => { action?.(); return true; } };
         } },
       });
+    }
+    if (native) {
+      const { scope, policy } = require('./cancellation-review-harness.cjs').cancellationReviewDependencies(load, { ...imports, 'lucide-react-native': widgets });
+      imports['./useOfferReviewScope'] = scope;
+      imports['./cancellation-policy-review'] = policy;
     }
     const file = native ? 'roles/shared/shifts/PublicShiftsView.tsx'
       : surface === 'anonymous-next' ? '../frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx'

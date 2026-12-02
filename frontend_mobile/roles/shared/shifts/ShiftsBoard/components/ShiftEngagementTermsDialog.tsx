@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Square, SquareCheck } from 'lucide-react-native';
 import type {
@@ -9,6 +9,7 @@ import type {
 import { BottomSheet, Button, Pill, ScalePressable } from '@/components/ui';
 import { colors, font, radius, space, touch, type } from '@/constants/tokens';
 import type { TermsAcceptanceStatus } from '../../workerShiftDetailLogic';
+import { CancellationPolicyConsent, CancellationPolicyReview, currentCancellationTerms } from '../../cancellation-policy-review';
 import { requirementModeLabel } from '@/features/offers/requirementPresentation';
 
 type Props = {
@@ -40,11 +41,18 @@ export default function ShiftEngagementTermsDialog({
 }: Props) {
   const [accepted, setAccepted] = useState(false);
   const [contractorConfirmed, setContractorConfirmed] = useState(false);
+  const [cancellationAcceptedFor, setCancellationAcceptedFor] = useState<ShiftOffer[] | null>(null);
+  const recordedPolicy = useRef<ShiftOffer[] | null>(null);
+  const liveOffers = useRef<ShiftOffer[] | null>(null);
+  liveOffers.current = visible ? offers : null;
+  if (recordedPolicy.current !== liveOffers.current) recordedPolicy.current = null;
 
   useEffect(() => {
     if (visible) {
       setAccepted(false);
       setContractorConfirmed(false);
+      recordedPolicy.current = null;
+      setCancellationAcceptedFor(null);
     }
   }, [visible, offers]);
 
@@ -64,13 +72,18 @@ export default function ShiftEngagementTermsDialog({
   const occurrences = terms.flatMap((item) => item.occurrences ?? []);
   const isReloading = loading || status === 'reloading';
   const isFresh = !status || status === 'fresh';
-  const showRetry = (!primary || status === 'failed' || status === 'reloading' || status === 'stale') && Boolean(onRetry);
+  const policyOffers = offers.filter(offer => termsFor(offer)?.cancellationPolicyConsentRequired === true);
+  const requiresCancellationConsent = policyOffers.length > 0;
+  const policyUnavailable = policyOffers.some(offer => !currentCancellationTerms(termsFor(offer)));
+  const policyAccepted = cancellationAcceptedFor === offers;
+  const showRetry = (policyUnavailable || !primary || status === 'failed' || status === 'reloading' || status === 'stale') && Boolean(onRetry);
   const canConfirm =
     Boolean(primary)
     && isFresh
     && !blocked
     && (!requiresAcceptance || accepted)
     && (!contractor || contractorConfirmed)
+    && (!policyOffers.length || (!policyUnavailable && policyAccepted))
     && !isReloading;
 
   return (
@@ -91,12 +104,17 @@ export default function ShiftEngagementTermsDialog({
             />
           ) : (
             <Button
-              label={loading ? 'Confirming...' : hasScheduleOverlap ? 'Accept offer' : 'Accept & confirm'}
+              label={loading ? (requiresCancellationConsent ? 'Accepting...' : 'Confirming...')
+                : (requiresCancellationConsent || hasScheduleOverlap) ? 'Accept offer' : 'Accept & confirm'}
               disabled={!canConfirm}
-              onPress={() => onConfirm({
-                engagementTermsAccepted: requiresAcceptance ? accepted : undefined,
-                independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
-              })}
+              onPress={() => {
+                if (!canConfirm || (policyOffers.length && (liveOffers.current !== offers || recordedPolicy.current !== offers))) return;
+                return onConfirm({
+                  engagementTermsAccepted: requiresAcceptance ? accepted : undefined,
+                  independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
+                  ...(policyOffers.length && policyAccepted ? { cancellationPolicyAccepted: true } : {}),
+                });
+              }}
               style={styles.actionBtn}
             />
           )}
@@ -205,7 +223,12 @@ export default function ShiftEngagementTermsDialog({
                   </View>;
                 })}
                 {isFresh && offers.map((offer) => {
-                  const review = termsFor(offer)?.cancellationCompensation;
+                  const item = termsFor(offer);
+                  const review = item?.cancellationCompensation;
+                  if (item?.cancellationPolicyConsentRequired) {
+                    return review && currentCancellationTerms(item) ? <CancellationPolicyReview key={offer.id} policy={review}
+                      label={offers.length > 1 ? 'Offer #' + offer.id + ' · Cancellation pay' : 'Cancellation pay'} /> : null;
+                  }
                   if (!review?.noticeBands.length) return null;
                   const bands = review.noticeBands;
                   return <View key={`cancellation-review-${offer.id}`} style={styles.callout}>
@@ -220,6 +243,15 @@ export default function ShiftEngagementTermsDialog({
                     <Text style={styles.row}>{`At or after start: ${review.atOrAfterStartPercent}%`}</Text>
                   </View>;
                 })}
+                {isFresh && !blocked && requiresCancellationConsent
+                  ? <Text style={styles.notice}>The pharmacy still needs to confirm your booking.</Text> : null}
+                {isFresh && !blocked && !policyUnavailable && policyOffers.length > 0
+                  ? <CancellationPolicyConsent checked={policyAccepted} disabled={isReloading}
+                      onToggle={() => {
+                        if (liveOffers.current !== offers || isReloading || policyUnavailable) return;
+                        recordedPolicy.current = recordedPolicy.current === offers ? null : offers;
+                        setCancellationAcceptedFor(recordedPolicy.current);
+                      }} /> : null}
                 {primary.invoiceNotice ? <Text style={styles.notice}>{primary.invoiceNotice}</Text> : null}
                 {primary.superNotice ? <Text style={styles.warning}>{primary.superNotice}</Text> : null}
                 {primary.legalReviewNotice ? <Text style={styles.caption}>{primary.legalReviewNotice}</Text> : null}

@@ -36,6 +36,11 @@ def worker_offer_compensation_review(terms, employment_type):
     if (employment_type not in ('LOCUM', 'CASUAL') or terms.get('booking_source') not in OUTSIDE_SOURCES
             or not terms.get('acceptance_required') or not terms.get('occurrences')):
         return None
+    return compensation_review_policy()
+
+
+def compensation_review_policy():
+    """The approved cancellation table, separate from proof of eligibility."""
     return {
         'policy_version': POLICY_VERSION,
         'notice_bands': [{'minimum_notice_hours': hours, 'percent': percent} for hours, percent in NOTICE_BANDS],

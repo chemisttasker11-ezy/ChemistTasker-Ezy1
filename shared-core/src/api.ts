@@ -349,6 +349,7 @@ export {
   createFriendPillReferralService,
   createShiftPillReferralService,
   claimPillReferralService,
+  getPillsCancellationReview,
   payShiftWithPills,
 } from './domains/rewards/api';
 export * from './domains/auth/browserOperations';

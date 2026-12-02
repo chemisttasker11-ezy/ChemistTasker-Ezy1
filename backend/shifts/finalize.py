@@ -244,6 +244,12 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
                 from shifts.commercial_rates import validate_commercial_rate
                 validate_commercial_rate(rate, shift=shift, required=True, reason=reason)
 
+            assignment_terms = {
+                **(staff_defaults.get('engagement_terms_snapshot', offer.engagement_terms_snapshot) or {}),
+                'booking_site': booking_site(shift.pharmacy),
+            }
+            # Keep raw consent evidence on the offer, not in invoice-facing assignment terms.
+            assignment_terms.pop('cancellation_policy_worker_consent', None)
             try:
                 assn = ShiftSlotAssignment.objects.create(
                     shift=shift,
@@ -256,10 +262,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
                     payment_preference_snapshot=staff_defaults.get('payment_preference_snapshot', offer.payment_preference_snapshot),
                     settlement_channel=staff_defaults.get('settlement_channel', offer.settlement_channel),
                     engagement_kind=staff_defaults.get('engagement_kind', offer.engagement_kind),
-                    engagement_terms_snapshot={
-                        **(staff_defaults.get('engagement_terms_snapshot', offer.engagement_terms_snapshot) or {}),
-                        'booking_site': booking_site(shift.pharmacy),
-                    },
+                    engagement_terms_snapshot=assignment_terms,
                     engagement_terms_accepted_at=staff_defaults.get('engagement_terms_accepted_at', offer.engagement_terms_accepted_at),
                     payroll_activated_at=offer.payroll_activated_at,
                     source_offer=offer,

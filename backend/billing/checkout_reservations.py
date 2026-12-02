@@ -96,7 +96,7 @@ def release_cancelled_paid_work(shift_id):
         attempt.reservations.filter(active=True, occurrence_key__in=released_keys - booked).update(active=False)
 
 
-def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
+def prepare_checkout(*, shift_id, actor, offer_ids, parameters, consent_data=None):
     assert_can_create_shift_charge("fulfillment")
     parameters = json.loads(json.dumps(parameters))
     quoted_amount = parameters.pop('quoted_amount_cents', None)
@@ -238,6 +238,15 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         # Existing attempts keep their recovery path; only start new checkout for eligible work.
         for offer in offers:
             require_new_group_booking_registration(offer.user, shift, manager=True)
+        from shifts.cancellation_agreement import (
+            cancellation_consent_enabled, dated_selection_offer_ids, manager_cancellation_consent,
+            persist_manager_cancellation_consent,
+        )
+
+        evidence = manager_cancellation_consent(
+            shift=shift, actor=actor, offers=offers, dated_offer_ids=dated_selection_offer_ids(shift, offers),
+            tender='card', data=consent_data or {},
+        ) if cancellation_consent_enabled() else None
         if posted and amount_cents > 0 and any(offer.payment_due_at for offer in offers):
             # Application-only: neither the request/selection hashes nor the
             # provider's payload changes. It survives independent offer edits.
@@ -269,6 +278,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         FulfillmentReservation.objects.bulk_create([
             FulfillmentReservation(checkout=attempt, occurrence_key=key) for key in sorted(requested)
         ])
+        persist_manager_cancellation_consent(evidence, operation_key=f'card:{attempt.pk}')
         return attempt
 
 

@@ -6,6 +6,16 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('../node_modules/typescript');
 
+const { cancellationReviewDependencies } = require('./cancellation-review-harness.cjs');
+const cancellationPolicy = { policyVersion: 'agreed-v1', noticeBands: [{ minimumNoticeHours: 72, percent: 3 }],
+  beforeStartPercent: 11, atOrAfterStartPercent: 19 };
+const cancellationView = (react) => ({
+  react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+  'react-native': { View: 'View', Text: 'Text', StyleSheet: { create: x => x } },
+  'lucide-react-native': { Square: 'Square', SquareCheck: 'SquareCheck' },
+  '@/components/ui': { ScalePressable: 'ScalePressable' },
+  '@/constants/tokens': { colors: {}, font: { outfit: {}, inter: {} }, space: {}, radius: {}, touch: {}, type: { bodySmall: {}, bodyMedium: {}, titleSmall: {} } },
+});
 const root = path.resolve(__dirname, '..');
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
 function load(relative, imports, globals = {}) {
@@ -317,7 +327,8 @@ function mountedActive(overrides = {}) {
     persona: 'owner', scopedPharmacyId: 7, ...overrides.surface };
   const params = { ...overrides.params };
   const user = { id: 91, role: 'OWNER' };
-  const calls = { posts: [], share: [], checkout: [], previews: [], buzz: [], pills: [], tabLoads: [], alerts: [], rendered: [], reload: 0 };
+  let session = 1;
+  const calls = { posts: [], share: [], checkout: [], previews: [], pillsPreviews: [], buzz: [], pills: [], tabLoads: [], alerts: [], rendered: [], reload: 0 };
   let settledCheckout;
   const waitCheckout = new Promise(resolve => { settledCheckout = resolve; });
   let settledBuzz;
@@ -354,6 +365,8 @@ function mountedActive(overrides = {}) {
     } : () => {},
   };
   react.default = react;
+  react.useLayoutEffect = react.useEffect;
+  const { policy } = cancellationReviewDependencies(load, cancellationView(react), () => session);
   const t = {};
   const runtime = load('roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime.ts', t);
   const shiftHelpers = load('roles/shared/shifts/ActiveShiftsPage/utils/shiftHelpers.ts', t);
@@ -364,6 +377,10 @@ function mountedActive(overrides = {}) {
     ...deadlinePresentation,
     ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}),
     payShiftWithPills: overrides.pills ?? (() => new Promise(() => {})),
+    getPillsCancellationReview: async (...args) => {
+      calls.pillsPreviews.push(args);
+      return overrides.pillsPreview ? overrides.pillsPreview(...args) : null;
+    },
     previewShiftFulfillment: async (...args) => {
       calls.previews.push(args);
       return overrides.preview ? overrides.preview(...args) : { free: false, currency: 'AUD', amountCents: 6000, confirmationMethod: null };
@@ -389,7 +406,7 @@ function mountedActive(overrides = {}) {
     'lucide-react-native': { Plus: 'Plus' },
     'react-native-paper': { Text: 'Text', Snackbar: 'Snackbar' },
     '@/components/ui': { ScalePressable: 'ScalePressable' },
-    '@/constants/tokens': { colors: {} },
+    '@/constants/tokens': { colors: {}, space: {} },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': {
       useLocalSearchParams: () => params,
@@ -399,6 +416,8 @@ function mountedActive(overrides = {}) {
       getItem: async () => null, setItem: async () => null,
     },
     '@/utils/pushNotifications': { subscribeShiftSlotActivity: () => ({ remove() {} }) },
+    '@/utils/authSession': { getSessionGeneration: () => session },
+    '../cancellation-policy-review': policy,
     '@chemisttasker/shared-core': core,
     '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ setSelectedPharmacyId: async () => {}, setSelectedPharmacyName: async () => {} }) },
@@ -514,7 +533,7 @@ function mountedActive(overrides = {}) {
     }
     return tree;
   }
-  return { displayClock, render, flush, calls, surface, params, finishCheckout: () => settledCheckout(), finishBuzz: () => settledBuzz(), card };
+  return { displayClock, render, flush, calls, surface, params, rotateSession() { session++; }, finishCheckout: () => settledCheckout(), finishBuzz: () => settledBuzz(), card };
 }
 
 test('C mounted ActiveShiftsPage renders the real cards with audience, metrics and review attention', () => {
@@ -848,6 +867,7 @@ test('M1 no-fee booking requires a separate confirmation, cancel is inert, and r
   action().props.onPress();
   assert.equal(h.calls.checkout.length, 0, 'opening review does not book');
   assert.equal(dialog().props.open, true);
+  assert.deepEqual(h.calls.previews, [], 'legacy waived review adds no request');
   dialog().props.onClose();
   assert.equal(dialog().props.open, false);
   assert.equal(h.calls.checkout.length, 0);
@@ -1048,7 +1068,9 @@ test('mounted worker waiting card uses only the fixed deadline, rechecks visual 
       occurrences: [{ slotId: 81, date: '2026-11-20', startTime: '09:00', endTime: '12:00' }] },
   };
   let offers = [offer, { id: 55, shift: 15, status: offer.status, expiresAt: '2026-11-19T10:30:00Z' }];
+  const { scope, policy } = cancellationReviewDependencies(load, cancellationView(engine.react));
   const { AwaitingBookingReview } = load('roles/shared/shifts/AwaitingBookingReview.tsx', {
+    './useOfferReviewScope': scope, './cancellation-policy-review': policy, '@/context/AuthContext': { useAuth: () => ({ user: { id: 17 } }) },
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': { View: 'View' }, 'react-native-paper': {
       Button: 'Button', Text: 'Text', Card: Object.assign(props => jsx('Card', props), { Content: 'Card.Content' }),
@@ -1096,4 +1118,258 @@ test('mounted worker waiting card uses only the fixed deadline, rechecks visual 
   assert.equal(clock.timers.size, 0);
   assert.equal(clock.listeners.size, 0);
   engine.unmount();
+});
+
+for (const tender of ['card', 'waived', 'pills']) {
+  test('Expo manager ' + tender + ' shows exact server policy and sends only checked, exact tender selection', async () => {
+    const option = { ...bookingOption(81, 34, '2026-11-20', tender === 'waived' ? 'trial' : undefined), cancellationAgreementReviewRequired: true };
+    const shift = linkedShift({ paymentOptions: [option] });
+    const agreement = { status: 'ready', token: 'opaque-' + tender, policy: cancellationPolicy };
+    let actions;
+    const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+      preview: async () => ({ free: tender === 'waived', amountCents: tender === 'waived' ? 0 : 5000, currency: 'AUD',
+        confirmationMethod: tender === 'waived' ? 'trial' : null, cancellationAgreement: agreement }),
+      pillsPreview: async () => agreement, pills: async (...args) => { h.calls.pills.push(args); return {}; },
+      checkout: () => ({ free: tender === 'waived' }),
+    });
+    h.render();
+    await (tender === 'pills' ? actions.handlePayWithPills(shift, [81]) : actions.handlePayWithStripe(shift, [81]));
+    const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+    const checkbox = () => collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox')[0];
+    const occurrenceIds = { 81: ['34:2026-11-20'] };
+    assert.deepEqual(plain(tender === 'pills' ? h.calls.pillsPreviews : h.calls.previews), [
+      tender === 'pills' ? [12, [81], occurrenceIds] : [12, { offerIds: [81], occurrenceIds }],
+    ]);
+    assert.equal(dialog().props.confirmDisabled, true);
+    dialog().props.onConfirm();
+    assert.deepEqual([h.calls.checkout.length, h.calls.pills.length], [0, 0]);
+    assert.ok(collect(dialog().props.body, n => n.props?.children === 'At or after start: 19%').length);
+    assert.equal(checkbox().props.accessibilityState.checked, false);
+    checkbox().props.onPress();
+    assert.equal(dialog().props.confirmDisabled, false);
+    h.finishCheckout();
+    const go = dialog().props.onConfirm;
+    go(); go();
+    await h.flush();
+    if (tender === 'pills') {
+      assert.deepEqual(plain(h.calls.pills), [[12, [81], occurrenceIds, { cancellationPolicyAccepted: true, cancellationAgreementToken: 'opaque-pills' }]]);
+      assert.deepEqual(h.calls.checkout, []);
+    } else {
+      assert.equal(h.calls.checkout.length, 1);
+      assert.deepEqual(plain(h.calls.checkout[0][1].occurrenceIds), occurrenceIds);
+      assert.equal(h.calls.checkout[0][1].cancellationPolicyAccepted, true);
+      assert.equal(h.calls.checkout[0][1].cancellationAgreementToken, 'opaque-' + tender);
+      assert.deepEqual(h.calls.pills, []);
+    }
+  });
+}
+
+test('Expo gated malformed and worker-review-needed proposals cannot post, and a held approval is invalid after session rotates', async () => {
+  const shift = linkedShift({ paymentOptions: [{ ...bookingOption(81, 34, '2026-11-20'), cancellationAgreementReviewRequired: true }] });
+  let actions, agreement = { status: 'ready', token: '', policy: cancellationPolicy };
+  const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+    pillsPreview: async () => agreement, pills: async (...args) => { h.calls.pills.push(args); return {}; },
+  });
+  h.render();
+  await actions.handlePayWithPills(shift, [81]);
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+  assert.equal(dialog().props.confirmLabel, 'Review again');
+  agreement = { status: 'worker_review_required', policy: cancellationPolicy };
+  dialog().props.onConfirm();
+  await h.flush();
+  assert.equal(dialog().props.confirmLabel, 'Review again');
+  assert.ok(collect(dialog().props.body, n => n.props?.accessibilityRole === 'alert').some(n => String(n.props.children).includes('worker needs to agree')));
+  assert.equal(h.calls.pills.length, 0);
+
+  agreement = { status: 'ready', token: 'ready-v2', policy: cancellationPolicy };
+  dialog().props.onConfirm();
+  await h.flush();
+  collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox')[0].props.onPress();
+  const held = dialog().props.onConfirm;
+  h.rotateSession();
+  held();
+  assert.equal(h.calls.pills.length, 0);
+  assert.equal(dialog(), undefined);
+});
+
+test('Expo legacy Pills remains direct without preview or extra consent', async () => {
+  let actions;
+  const slide = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20')] });
+  const h = mountedActive({ shifts: [slide], captureActions: value => { actions = value; }, pills: async (...args) => { h.calls.pills.push(args); return {}; } });
+  h.render();
+  await actions.handlePayWithPills(slide, [81]);
+  assert.equal(h.calls.pills.length, 1);
+  assert.equal(h.calls.pills[0].length, 3, 'no opt-in fields for legacy');
+  assert.deepEqual(h.calls.pillsPreviews, []);
+  assert.deepEqual(h.calls.previews, []);
+  assert.equal(h.render().some(node => node.type === 'ConfirmDialog' && node.props.open), false);
+});
+
+test('Expo worker reduced dates use their distinct exact revision and explicit consent, never the original offer digest', async () => {
+  const engine = require('./m4-notification-harness.cjs').createHookScheduler();
+  let session = 1;
+  const { scope, policy } = cancellationReviewDependencies(load, cancellationView(engine.react), () => session);
+  const calls = [], reloads = [], reads = [];
+  const proposal = { version: 'proposal-1', occurrenceIds: ['81:2026-11-20'],
+    occurrences: [{ slotId: 81, date: '2026-11-20', startTime: '09:00', endTime: '12:00' }] };
+  const offer = { id: 54, shift: 14, status: 'ACCEPTED_AWAITING_PAYMENT', engagementTermsPreview: { termsVersion: 'original' },
+    reducedDateProposal: { ...proposal, cancellationPolicyReviewMayBeRequired: true } };
+  const offers = [offer];
+  let reviewVersion = 'old-target';
+  const offerDetail = () => ({ ...offer, reducedDateProposal: { ...proposal, version: reviewVersion,
+    termsVersion: 'revised-terms', cancellationPolicyConsentRequired: true, cancellationCompensation: cancellationPolicy } });
+  const { AwaitingBookingReview } = load('roles/shared/shifts/AwaitingBookingReview.tsx', {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    'react-native': { View: 'View' }, 'react-native-paper': { Button: 'Button', Text: 'Text',
+      Card: Object.assign(props => jsx('Card', props), { Content: 'Card.Content' }) },
+    './useOfferReviewScope': scope, './cancellation-policy-review': policy, '@/context/AuthContext': { useAuth: () => ({ user: { id: 17 } }) },
+    './BookingAgreements': { BookingAgreements: 'BookingAgreements' }, '@/constants/tokens': { space: {} },
+    './useBookingPaymentClock': { useBookingPaymentClock: () => 1 },
+    './ActiveShiftsPage/utils/activeShiftRuntime': load('roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime.ts', {}),
+    '@chemisttasker/shared-core': { ...deadlinePresentation, decideReducedShiftDates: async (...args) => calls.push(args),
+      fetchShiftOffersService: async (target) => { reads.push(target); return [offerDetail()]; } },
+  }, { AbortController
+  });
+  const settle = () => engine.settle(() => jsx(AwaitingBookingReview, { offers, onChanged: async () => { reloads.push(true); return true; } }));
+  let nodes = await settle();
+  const confirm = () => nodes.find(n => n.type === 'Button' && n.props.children === 'Agree to revised dates');
+  const check = () => nodes.find(n => n.props.accessibilityRole === 'checkbox');
+  assert.equal(confirm().props.disabled, true);
+  confirm().props.onPress();
+  assert.deepEqual(calls, []);
+  const read = () => nodes.find(n => n.type === 'Button' && n.props.children === 'Review cancellation pay');
+  assert.equal(check(), undefined, 'list hint is not worker evidence');
+  assert.deepEqual(reads, [], 'opening the board alone does not fetch private terms');
+  read().props.onPress();
+  nodes = await settle();
+  assert.equal(check(), undefined, 'a different proposal is never allowed');
+  assert.deepEqual(calls, []);
+  reviewVersion = 'proposal-1';
+  read().props.onPress();
+  nodes = await settle();
+  assert.deepEqual(plain(reads.map(({ status, offerIds }) => ({ status, offerIds }))),
+    [{ status: 'ACCEPTED_AWAITING_PAYMENT', offerIds: [54] }, { status: 'ACCEPTED_AWAITING_PAYMENT', offerIds: [54] }]);
+  assert.ok(reads.every(item => item.signal instanceof AbortSignal));
+  check().props.onPress();
+  nodes = await settle();
+  assert.equal(confirm().props.disabled, false);
+  const stale = confirm().props.onPress;
+  session++;
+  stale();
+  assert.deepEqual(calls, []);
+  nodes = await settle();
+  assert.equal(confirm().props.disabled, true);
+  assert.equal(check(), undefined);
+  read().props.onPress();
+  nodes = await settle();
+  check().props.onPress();
+  nodes = await settle();
+  confirm().props.onPress();
+  nodes = await settle();
+  assert.deepEqual(plain(calls), [[54, 'proposal-1', 'accept', { cancellationPolicyAccepted: true, termsVersion: 'revised-terms' }]]);
+  assert.equal(reloads.length, 1);
+  engine.unmount();
+});
+
+test('Expo manager stale unflagged Card honours an explicit live cancellation quote without a second read or unsafe checkout', async () => {
+  const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20')] });
+  let actions;
+  const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+    preview: async () => ({ free: false, currency: 'AUD', amountCents: 5000, confirmationMethod: null,
+      cancellationAgreement: { status: 'ready', token: 'live-card', policy: cancellationPolicy } }),
+    checkout: () => ({ url: 'https://checkout.stripe.com/reviewed' }),
+  });
+  h.render();
+  await actions.handlePayWithStripe(shift, [81]);
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+  assert.equal(dialog().props.confirmDisabled, true);
+  assert.equal(h.calls.previews.length, 1);
+  dialog().props.onConfirm();
+  assert.deepEqual(h.calls.checkout, []);
+  collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox')[0].props.onPress();
+  h.finishCheckout();
+  dialog().props.onConfirm();
+  await h.flush();
+  assert.equal(h.calls.checkout.length, 1);
+  assert.equal(h.calls.checkout[0][1].cancellationAgreementToken, 'live-card');
+  assert.deepEqual(plain(h.calls.checkout[0][1].occurrenceIds), { 81: ['34:2026-11-20'] });
+});
+
+for (const tender of ['waived', 'pills']) {
+  test('Expo stale unflagged ' + tender + ' recovers only from a definitive policy rejection and requires fresh consent with no replay', async () => {
+    const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20', tender === 'waived' ? 'trial' : undefined)] });
+    const gate = { status: 'ready', token: 'live-' + tender, policy: cancellationPolicy };
+    const deny = { status: 400, payload: { code: 'cancellation_agreement_required' } };
+    let actions, first = true;
+    const failFirst = () => { if (first) { first = false; throw deny; } return { free: true }; };
+    const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+      preview: async () => ({ free: true, amountCents: 0, currency: 'AUD', confirmationMethod: 'trial', cancellationAgreement: gate }),
+      pillsPreview: async () => gate,
+      pills: async (...args) => { h.calls.pills.push(args); return failFirst(); },
+      checkout: async () => failFirst(),
+    });
+    h.render();
+    const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+    if (tender === 'waived') {
+      await actions.handlePayWithStripe(shift, [81]);
+      assert.equal(h.calls.previews.length, 0);
+      h.finishCheckout();
+      dialog().props.onConfirm();
+      await h.flush();
+    } else {
+      await actions.handlePayWithPills(shift, [81]);
+    }
+    const writes = tender === 'waived' ? h.calls.checkout : h.calls.pills;
+    assert.equal(writes.length, 1, 'the definite legacy denial never causes automatic replay');
+    assert.equal(tender === 'waived' ? writes[0][1].cancellationAgreementToken : writes[0][3], undefined);
+    assert.equal(tender === 'waived' ? h.calls.previews.length : h.calls.pillsPreviews.length, 1);
+    assert.equal(dialog().props.confirmDisabled, true);
+    dialog().props.onConfirm();
+    assert.equal(writes.length, 1);
+    collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox')[0].props.onPress();
+    dialog().props.onConfirm();
+    await h.flush();
+    assert.equal(writes.length, 2);
+    assert.equal((tender === 'waived' ? writes[1][1] : writes[1][3]).cancellationAgreementToken, 'live-' + tender);
+  });
+}
+
+test('Expo stale unflagged Pills does not infer cancellation authorization from a timeout mentioning policy', async () => {
+  const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20')] });
+  let actions;
+  const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+    pills: async (...args) => {
+      h.calls.pills.push(args);
+      throw { status: 504, payload: { code: 'cancellation_agreement_required' } };
+    },
+  });
+  h.render();
+  await actions.handlePayWithPills(shift, [81]);
+  assert.equal(h.calls.pills.length, 1);
+  assert.deepEqual(h.calls.pillsPreviews, []);
+  assert.equal(h.render().some(node => node.type === 'ConfirmDialog' && node.props.open), false);
+});
+
+test('Expo stale legacy waiver closes without writing when a fresh row already requires review', async () => {
+  const option = bookingOption(81, 34, '2026-11-20', 'trial');
+  const shift = linkedShift({ paymentOptions: [option] });
+  const shifts = [shift];
+  let actions;
+  const h = mountedActive({ shifts, captureActions: value => { actions = value; },
+    preview: async () => ({ free: true, amountCents: 0, currency: 'AUD', confirmationMethod: 'trial',
+      cancellationAgreement: { status: 'ready', token: 'live-waiver', policy: cancellationPolicy } }),
+  });
+  h.render();
+  await actions.handlePayWithStripe(shift, [81]);
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+  const held = dialog().props.onConfirm;
+  shifts[0] = { ...shift, paymentOptions: [{ ...option, cancellationAgreementReviewRequired: true }] };
+  h.render();
+  held();
+  assert.deepEqual(h.calls.checkout, []);
+  assert.equal(dialog(), undefined);
+  assert.ok(h.render().some(node => node.type === 'Snackbar' && String(node.props.children).includes('Select the dates again')));
+  await actions.handlePayWithStripe(shifts[0], [81]);
+  assert.equal(h.calls.previews.length, 1);
+  assert.equal(dialog().props.confirmDisabled, true);
 });

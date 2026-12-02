@@ -1030,6 +1030,25 @@ export interface ShiftEngagementOccurrenceApi {
     award_floor_segments?: Array<Record<string, unknown>>;
 }
 
+export interface CancellationCompensationApi {
+    policy_version: string;
+    notice_bands: Array<{ minimum_notice_hours: number; percent: number }>;
+    before_start_percent: number;
+    at_or_after_start_percent: number;
+}
+export type CancellationCompensation = CamelCasedPropertiesDeep<CancellationCompensationApi>;
+export type CancellationAgreementReview =
+    | { status: 'ready'; policy: CancellationCompensation; token: string }
+    | { status: 'worker_review_required'; policy: CancellationCompensation };
+export interface CancellationAgreementConsent {
+    cancellationPolicyAccepted: true;
+    cancellationAgreementToken: string;
+}
+export interface WorkerCancellationAgreementConsent {
+    cancellationPolicyAccepted: true;
+    termsVersion: string;
+}
+
 export interface ShiftEngagementTermsApi {
     version?: number;
     requirements_version?: number;
@@ -1045,12 +1064,9 @@ export interface ShiftEngagementTermsApi {
         status: 'ESTIMATED' | 'UNAVAILABLE' | 'NOT_SCHEDULED';
     };
     /** Current outside-work cancellation information, not frozen terms or a fee quote. */
-    cancellation_compensation?: {
-        policy_version: string;
-        notice_bands: Array<{ minimum_notice_hours: number; percent: number }>;
-        before_start_percent: number;
-        at_or_after_start_percent: number;
-    };
+    cancellation_compensation?: CancellationCompensationApi;
+    /** Only exposed for the worker's own mandatory review. Absent when not required. */
+    cancellation_policy_consent_required?: true;
     /** Hash of the exact server-built terms; must be echoed when accepting. */
     terms_version?: string;
     blocked?: boolean;
@@ -1121,6 +1137,7 @@ export interface ShiftOfferAcceptancePayload {
     independentContractorStatusConfirmed?: boolean;
     /** The termsVersion from this particular offer's reviewed preview. */
     termsVersion?: string;
+    cancellationPolicyAccepted?: true;
 }
 
 export type BookingConfirmationMethod = 'trial' | 'own_staff' | 'pre_live' | 'suspension_repost' | 'covered_days' | 'posting_purchase' | 'internal_recruitment';
@@ -1131,6 +1148,15 @@ export interface ReducedDateProposalApi {
     occurrence_ids: string[];
     occurrences: ShiftEngagementOccurrenceApi[];
     expires_at: string;
+}
+
+export interface WorkerReducedDateProposalApi extends ReducedDateProposalApi {
+    /** Awaiting-offer list hint only. Fetch the exact own offer for the detailed review. */
+    cancellation_policy_review_may_be_required?: true;
+    cancellation_policy_consent_required?: true;
+    cancellation_compensation?: CancellationCompensationApi;
+    /** Exact proposed dates' reviewed terms, distinct from the original offer's version. */
+    terms_version?: string;
 }
 
 export interface ShiftBookingOptionApi {
@@ -1145,6 +1171,8 @@ export interface ShiftBookingOptionApi {
     candidate_email?: string;
     occurrences: Array<{ occurrence_id: string; slot_id: number; date: string; start_time: string; end_time: string }>;
     confirmation_method?: BookingConfirmationMethod | null;
+    /** Only on a payment option that must be reviewed before confirmation. */
+    cancellation_agreement_review_required?: true;
     reduced_date_proposal?: ReducedDateProposalApi | null;
 }
 
@@ -1188,7 +1216,7 @@ export interface ShiftOfferApi {
     status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
     engagement_terms_preview?: ShiftEngagementTermsApi | null;
     booking_requirements?: import('./domains/shifts/offerRequirements').OfferRequirements | null;
-    reduced_date_proposal?: ReducedDateProposalApi | null;
+    reduced_date_proposal?: WorkerReducedDateProposalApi | null;
     payment_preference_snapshot?: string | null;
     settlement_channel?: string | null;
     engagement_kind?: string | null;
