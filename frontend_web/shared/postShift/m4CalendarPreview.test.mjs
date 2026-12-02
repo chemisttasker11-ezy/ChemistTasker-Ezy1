@@ -391,6 +391,7 @@ function realPostShiftHost(persona, options = {}) {
     }) },
     './useShiftPricing': { useShiftPricing: pricing },
     './useShiftTimetable': timetable,
+    '../../landing_next/shared/browser-session': { saveFormOnSessionExpiry: () => () => {}, takeSessionExpiryForm: () => undefined },
     '@chemisttasker/shared-core': shared,
     '@chemisttasker/shared-core/skills_registry.json': { __esModule:true, default: {} },
     react: fullReact, 'react/jsx-runtime': { jsx, jsxs:jsx, Fragment:'Fragment' },
@@ -411,7 +412,10 @@ function realPostShiftHost(persona, options = {}) {
       view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
     './helpers': helpers,
-  }, { document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
+  }, {
+    document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) },
+    window: { location: { pathname: persona === 'admin' ? '/dashboard/admin/4/post-shift' : '/dashboard/owner/post-shift', get search() { return search; }, hash: '' } },
+  });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
     activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null };
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
