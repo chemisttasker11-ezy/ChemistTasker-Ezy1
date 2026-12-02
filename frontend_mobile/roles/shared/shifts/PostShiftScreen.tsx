@@ -199,6 +199,7 @@ export default function PostShiftScreen() {
     const [descriptionTemplateAutoAppliedKey, setDescriptionTemplateAutoAppliedKey] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const postingBusyRef = React.useRef(false);
+    const resettingPostRef = React.useRef(false);
     const postingScopeRef = React.useRef(`${surface.scopeKey}:${editingId ?? 'new'}`);
     postingScopeRef.current = `${surface.scopeKey}:${editingId ?? 'new'}`;
     useEffect(() => () => {
@@ -772,7 +773,7 @@ export default function PostShiftScreen() {
                         setNotifyPharmacyStaff(Boolean(values.notify_pharmacy_staff));
                         setNotifyFavoriteStaff(Boolean(values.notify_favorite_staff));
                         setNotifyChainMembers(Boolean(values.notify_chain_members));
-                        setToast('Your last shift was posted but your changes did not save. Post saves them to that shift; Post another discards them.');
+                        setToast('Your last shift was posted but your changes did not save. Post saves them to that shift; Start over discards them.');
                         setLoading(false);
                         return;
                     }
@@ -1353,12 +1354,12 @@ export default function PostShiftScreen() {
     };
     // Wraps a data-change handler handed to a step so the user's edit freezes the baseline (UI-only setters stay unwrapped).
     const edited = <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A) => {
-        if (!historyActionIsCurrent()) return;
+        if (!historyActionIsCurrent() || resettingPostRef.current) return;
         markTouched();
         return fn(...args);
     };
     const editedRate = <T,>(field: string, setter: React.Dispatch<React.SetStateAction<T>>) => (next: React.SetStateAction<T>) => {
-        if (!historyActionIsCurrent()) return;
+        if (!historyActionIsCurrent() || resettingPostRef.current) return;
         if (manualRateEdits.current.pharmacyId !== pharmacyId) {
             manualRateEdits.current = { pharmacyId, fields: new Set() };
         }
@@ -1705,46 +1706,63 @@ export default function PostShiftScreen() {
     if (recoveredShiftRef.current?.scope !== postingScopeRef.current) recoveredShiftRef.current = null;
 
     const anotherPost = async () => {
-        if (historyKey !== null) return;
-        if(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none') {setError('Review the saved posting purchase before starting another post.');return;}
-        if (user?.id == null) return;
-        const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user?.id, 'shift.create');
-        const actionScope = postingScopeRef.current;
+        if (historyKey !== null || editingId || user?.id == null || !hasAccess || postingBusyRef.current || resettingPostRef.current) return;
+        const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user.id, 'shift.create');
+        const actionScope = `${surface.scopeKey}:${editingId ?? 'new'}`;
+        const snapshot = JSON.stringify(draftSnapshot);
         const generation = patternFormGeneration.current;
         const actionPattern = namedPattern?.draftId ?? null;
         const session = getSessionGeneration();
         const current = () => postingScopeRef.current === actionScope && patternScopeRef.current === patternScope
             && getSessionGeneration() === session && patternFormGeneration.current === generation
-            && !patternTransition.current && namedPatternId.current === actionPattern;
+            && !patternTransition.current && namedPatternId.current === actionPattern
+            && draftSnapshotRef.current === snapshot && !postingBusyRef.current;
         if (!current()) return;
+        const canReset = () => current() && !purchaseLive.current.view.busy
+            && !purchaseLive.current.view.hasRecovery && purchaseLive.current.locator.kind === 'none';
+        if (!canReset()) { setError('Review the saved posting purchase before starting another post.'); return; }
         const reset = () => {
-            if (!current()) return;
+            if (!canReset()) return;
+            patternFormGeneration.current++;
+            touchedRef.current = false;
+            purchaseDraftRef.current = null;
             resetForm(); recoveredShiftRef.current = null; postSuccessDestinationRef.current = null;
-            setError(''); setToast('');
+            setActiveStep('details'); setError(''); setToast('');
         };
         let intent;
         try { intent = await store.load(); } catch {
             if (!current()) return;
             Alert.alert('Review your shifts', 'Review your posted shifts first, then confirm to clear the unreadable saved request.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Confirm', onPress: () => { if (current()) void store.recoverCorruptAfterReview()
+                { text: 'Confirm', onPress: () => { if (canReset() && !resettingPostRef.current) void store.recoverCorruptAfterReview()
                     .then(() => { if (current()) setError(''); }).catch(() => { if (current()) setError('Unable to clear the saved request.'); }); } },
             ]);
             return;
         }
-        if (!current()) return;
+        if (!canReset() || resettingPostRef.current) return;
         if (actionPattern && intent && intent.key !== actionPattern) {setError('Review your earlier posting request before starting another.');return;}
         if (intent && !intent.resultId && !(intent as typeof intent & { rejected?: boolean }).rejected) { setError('Recover the previous shift before posting another.'); return; }
-        if (intent?.resultId && (intent as typeof intent & { recovery?: boolean }).recovery) {
-            Alert.alert('Discard unsaved changes?', 'The shift was posted, but your changes were not saved.', [
+        const discard = async () => {
+            if (!canReset() || resettingPostRef.current) return;
+            resettingPostRef.current = true;
+            try {
+                if (intent) await store.clear(intent.key);
+                reset();
+            } catch {
+                if (current()) setError('Unable to clear the saved request. Your form was kept.');
+            } finally { resettingPostRef.current = false; }
+        };
+        const recoveringEdit = Boolean(intent?.resultId && (intent as typeof intent & { recovery?: boolean }).recovery);
+        if (recoveringEdit || touchedRef.current || unsaved.isDirty) {
+            Alert.alert('Discard unsaved changes?', recoveringEdit
+                ? 'The shift was posted, but your changes were not saved.'
+                : 'This clears the current form. Saved drafts and published shifts will not change.', [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Discard', style: 'destructive', onPress: () => { if (current()) void store.clear(intent.key)
-                    .then(reset).catch(() => { if (current()) setError('Unable to clear the saved request.'); }); } },
+                { text: 'Discard', style: 'destructive', onPress: () => void discard() },
             ]);
             return;
         }
-        if (intent) await store.clear(intent.key);
-        reset();
+        await discard();
     };
 
     const handleSubmit = async () => {
@@ -1753,7 +1771,7 @@ export default function PostShiftScreen() {
         if ((historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || postingScopeRef.current !== callbackScope || namedScopeChanged || patternTransition.current || namedPatternId.current !== namedDraftId) return;
         // State alone cannot prevent two taps before React renders the loading flag.
         // A second create POST may publish a duplicate shift, so lock synchronously.
-        if (postingBusyRef.current || postSuccessDestinationRef.current || !hasAccess || hydrating || purchaseRecovery.view.busy) return;
+        if (postingBusyRef.current || resettingPostRef.current || postSuccessDestinationRef.current || !hasAccess || hydrating || purchaseRecovery.view.busy) return;
         if(!editingId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {await purchaseRecovery.controller?.refresh();return;}
         if (!ensurePatternReview()) return;
         setError('');
@@ -2285,7 +2303,7 @@ export default function PostShiftScreen() {
                 </View>
             </KeyboardAvoidingView>
 
-            {!editingId && !freshDraft && <Button onPress={anotherPost} disabled={loading}>Post another</Button>}
+            {!editingId && !freshDraft && !showingPostSuccess && <Button onPress={anotherPost} disabled={loading || hydrating || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none'}>Start over</Button>}
             <Snackbar
                 visible={!!toast}
                 onDismiss={dismissToast}
