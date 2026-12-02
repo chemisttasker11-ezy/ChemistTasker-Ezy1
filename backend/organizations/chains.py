@@ -1,5 +1,6 @@
 """Organization-owned chain membership used by pharmacy metadata and shift outreach."""
 from django.db import transaction
+from django.db.models import Subquery
 from rest_framework.exceptions import ValidationError
 from organizations.models import Chain, Pharmacy
 
@@ -8,6 +9,17 @@ def active_owner_chains_for_pharmacy(pharmacy):
     if not pharmacy or not pharmacy.owner_id:
         return Chain.objects.none()
     return Chain.objects.filter(owner_id=pharmacy.owner_id, pharmacies=pharmacy, is_active=True)
+
+
+def active_owner_chain_peer_pharmacy_ids(pharmacy):
+    """Current co-owned pharmacies in the same active owner chain."""
+    if not pharmacy or not pharmacy.pk:
+        return Pharmacy.objects.none().values_list("pk", flat=True)
+    # A support owner correction preserves historical links. Match both sites
+    # to the chain's current owner, using the persisted posting-site owner.
+    owner = Subquery(Pharmacy.objects.filter(pk=pharmacy.pk).values("owner_id")[:1])
+    chains = Chain.objects.filter(owner_id=owner, pharmacies=pharmacy.pk, is_active=True)
+    return Pharmacy.objects.filter(owner_id=owner, chains__in=chains).values_list("pk", flat=True).distinct()
 
 
 def lock_chain_pharmacies(pharmacy_ids):

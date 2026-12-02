@@ -94,6 +94,8 @@ function runtime(w, h) {
       return { id };
     },
     fetchPharmaciesService: async () => w.env.pharmacies || [], listShiftDescriptionTemplates: async () => [],
+    saveShiftDescriptionTemplate: async (...args) => { (w.env.templateWrites ??= []).push(args); },
+    updatePharmacy: async (...args) => { (w.env.pharmacyWrites ??= []).push(args); },
     calculateShiftRates: async () => [], fetchShiftCounterOffersService: async () => [],
     getPharmacyHoursForDate: () => ({ startTime: '09:00', endTime: '17:00' }),
     normalizeWorkloadTags: (_registry, value) => value || [], pharmacySoftwareDefaults: (_registry, _role, software) => software,
@@ -101,6 +103,13 @@ function runtime(w, h) {
     normalizeShiftRequirements: (_registry, value) => value || [],
     canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
     automaticShiftEscalationDates: () => ({}),
+    fetchPostingCopySeed: async (source, site) => {
+      (w.env.historyReads ??= []).push({ source, site });
+      w.env.historyReadStarted?.resolve();
+      if (w.env.historyGate) await w.env.historyGate.promise;
+      if (w.env.historyError) throw w.env.historyError;
+      return w.env.historySeed;
+    },
     shiftPostingPatterns: { get: async (site, id) => {
       (w.env.patternReads ??= []).push({ site, id });
       w.env.patternReadStarted?.resolve();
@@ -123,7 +132,7 @@ function runtime(w, h) {
           setEmploymentType, setMinHourly, setMaxHourly, explicitActions: { ${actions.join(',')} },
           canUsePatterns, applyPostingPattern, postingDraft, namedPattern, patternDates, patternReviewKey, patternReviewProblem,
           setPatternApproval, setActiveStep, activeStep, allowedVis, resetNamedPatternToBlank, reviewPurchase, restoreSavedDraft,
-          setEscalationPlan };
+          setEscalationPlan, historyDraft, historyCurrent, historyFailure, handleSaveDescriptionTemplate, handleSavePharmacyRateDefaults };
       }`;
     }
     const exports = {};
@@ -141,10 +150,12 @@ function runtime(w, h) {
         if (name === '@react-native-async-storage/async-storage') return { __esModule: true, default: w.storage };
         if (name === '@/features/parity/utils') return { idempotencyKey: randomUUID };
         if (name === '@/utils/authSession') return { getSessionGeneration: () => w.env.session ?? w.env.userId };
-        if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: w.env.userId }, hasCapability: () => true }) };
+        if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: w.env.userId },
+          hasCapability: (_capability, pharmacyId) => !w.env.manageSites || w.env.manageSites.includes(pharmacyId) }) };
         if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => w.env.params ?? {}, useFocusEffect() {} };
         if (name === 'react-native') return { Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
-        if (name === './useShiftSurface') return { useShiftSurface: () => ({ scopeKey: `owner:${w.env.userId}`, userId: w.env.userId, persona: 'owner', scopedPharmacyId: 7 }) };
+        if (name === './useShiftSurface') return { useShiftSurface: () => ({ scopeKey: `owner:${w.env.userId}`, userId: w.env.userId,
+          persona: 'owner', scopedPharmacyId: 7, ready: true, canManageShifts: true, ...w.env.surface }) };
         if (name === './PostingPatterns') return {};
         if (name === './usePostingPurchase') return { inspectMobilePostingPurchase: async () => {
           w.env.recoveryReads = (w.env.recoveryReads ?? 0) + 1;

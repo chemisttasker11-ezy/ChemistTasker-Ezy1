@@ -535,3 +535,20 @@ Source reviewed against `537b120937fabdd36db6ef2c85554624e2fc1662`. Existing tes
 | GM-18-Q11 | Implemented; external-provider acceptance outstanding. Checkout and finalized payment recheck current stored eligibility, shown by billing/test_checkout_reservations. Initial screening and async provider refresh are not approval to query the live registry on every payment. |
 
 101 catalogue rows lack first evidence; this is not a count of product defects or a readiness percentage.
+
+### Six audience, escalation and information-visibility traces
+
+Reviewed against source `2c98cd9a46cf0321b068e24efc08ee7833cb4eba` and the scoped active-chain discovery correction. Earlier notice and booking evidence is not certification of whole product acceptance.
+
+| Card | Source disposition and remaining evidence |
+|---|---|
+| E01 | Implemented with scoped discovery correction; end-to-end acceptance outstanding. Approved Staff → Favourites → active owner chain → organisation → Public; later authority inserts optional Regional before organisation, off by default. Backend escalation and eligibility remain unchanged. Community discovery now requires current links in the same active owner-controlled chain, not just common ownership. Authority, configured scheduling and cross-role rendering evidence remain distinct. |
+| E01A | Implemented with scoped discovery correction; end-to-end acceptance outstanding. Prior eligible audiences remain cumulatively visible even when notice choices are off. The chain tier follows the corrected active-link rule; named Community projection remains distinct from anonymous public browsing. Raw offer and confirmation disclosure rules are unchanged. |
+| E01B | Implemented; delivered notification acceptance outstanding. The announcement producer uses scoped active staff, favourite and linked-chain notice options, and a separately selected approved region; it does not broaden to an organisation-wide recipient list. Positive and ordinary ineligible cohort tests are in test_shift_posting_contract and RegionalEscalationTests. No hosted real delivery claimed. |
+| E03 | Implemented; deployed scheduler and rendered acceptance outstanding. Only eligible active posted work can widen on its defined clock; draft, internal roster, dedicated and fully assigned work remain outside widening. Existing escalation contract checks cover timing, skipped steps and due-shift eligibility without changing manual cover authority. |
+| GM-24-OD-15 | Partially implemented; editorial migration verification required. Careers & learning is the canonical existing topic in public_hub and rendered client routes. Screen and seeded support do not prove old articles were individually reviewed and moved at release; the editorial migration preserves source topic. |
+| GM26-Q39 | Visibility guide implemented; cross-role acceptance outstanding. Shared InformationVisibility is mounted in Next and Vite, with a supported Expo privacy handoff. Existing representative listing and shared-link contracts are not evidence for every private role/screen or real operational review. |
+
+95 catalogue rows lack first evidence. This is not a count of defects or readiness percentage.
+
+GM-23-15 A Expo follow-up: the existing owner, site-admin and organisation History surfaces now open an isolated fresh draft for an explicitly eligible completed source at the exact authorized site. Only projected reusable fields survive; clock hints are not scheduled, pay/audience remain new choices, and draft/review permission is tied to the live session and current exact site. Combined entry, route, wizard and replay checks passed 131 locally with independent review. This is not installed acceptance or support for never-booked History discovery.

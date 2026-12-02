@@ -22,6 +22,8 @@ type Props = {
     emptyText: string;
     loading: boolean;
     mode: 'confirmed' | 'history';
+    canCopyShift?: (shift: Shift) => boolean;
+    onCopyShift?: (shift: Shift) => void;
     onRateAssigned?: (userId: number) => void;
     onMessageAssigned?: (userId: number) => void;
     onViewAssigned: (shiftId: number, slotId: number | null, userId: number) => void;
@@ -158,6 +160,8 @@ export default function OwnerAssignedShiftBoard({
     emptyText,
     loading,
     mode,
+    canCopyShift,
+    onCopyShift,
     onRateAssigned,
     onMessageAssigned,
     onViewAssigned,
@@ -267,6 +271,17 @@ export default function OwnerAssignedShiftBoard({
                                     {isExpanded ? 'Hide dates' : mode === 'history' ? 'View dates' : 'View booked dates'}
                                 </Button>
                             </View>
+
+                            {mode === 'history' && onCopyShift && canCopyShift?.(shift) ? (
+                                <Button
+                                    mode="outlined"
+                                    accessibilityRole="button"
+                                    onPress={(event) => { event?.stopPropagation?.(); onCopyShift(shift); }}
+                                    style={[styles.secondaryBtn, styles.copyAction]}
+                                >
+                                    Copy to new draft
+                                </Button>
+                            ) : null}
 
                             {isExpanded && (
                                 <>
@@ -690,6 +705,7 @@ const styles = StyleSheet.create({
         color: colors.surfaceBg,
         fontWeight: '800',
     },
+    copyAction: { alignSelf: 'flex-start' },
     secondaryBtn: {
         borderRadius: radius.pill,
         borderColor: colors.border,

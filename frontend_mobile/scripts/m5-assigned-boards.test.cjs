@@ -266,7 +266,8 @@ test('C profile_rate: existing callbacks keep the exact user and slot ids and ra
 
 // Exercise the complete containers, preserving hook state and effect cleanup across renders.
 function containerHarness(mode, overrides = {}) {
-  const state = { surface: { scopeKey: 'a', persona: 'owner', scopedPharmacyId: null }, user: { role: 'OWNER' } };
+  const state = { surface: { scopeKey: 'a', persona: 'owner', scopedPharmacyId: null, ready: true, canManageShifts: true },
+    user: { role: 'OWNER', id: 1 }, session: 0, focused: true, allowed: [7] };
   const slots = [], effects = [];
   let cursor = 0;
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
@@ -305,9 +306,12 @@ function containerHarness(mode, overrides = {}) {
     './OwnerAssignedShiftBoard': { default: 'Board' }, './useShiftSurface': { useShiftSurface: () => state.surface },
     './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
     '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
-    '@/utils/authSession': { getSessionGeneration: () => 0 },
-    './confirmedPayroll': payroll, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
-    'expo-router': { useRouter: () => ({ push: x => calls.navigation.push(x) }) },
+    '@/utils/authSession': { getSessionGeneration: () => state.session },
+    './confirmedPayroll': payroll, '@/context/AuthContext': { useAuth: () => ({ user: state.user,
+      hasCapability: (cap, id) => cap === 'MANAGE_ROSTER' && state.allowed.includes(id) }) },
+    'expo-router': { useRouter: () => ({ push: x => calls.navigation.push(x) }),
+      useFocusEffect: action => react.useEffect(() => state.focused ? action() : undefined, [action, state.focused]) },
+    './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
     '@/utils/chatRoutes': load('utils/chatRoutes.ts', {}),
     '../chat/hooks': { startDirectChat: args => { calls.chats.push(args); return overrides.chat(args); } },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
@@ -516,6 +520,7 @@ function shiftsScreenHarness(who) {
   };
   const router = { push() {}, setParams() {} };
   const expo = { useRouter: () => router, usePathname: () => who.pathname,
+    useFocusEffect: action => react.useEffect(action, [action]),
     useLocalSearchParams: () => ({ section: who.section }) };
   const workspace = { workspace: who.workspace ?? 'internal', canUsePlatform: true, selectedPharmacyId: 7, isLoading: false };
   const policy = load('roles/shared/shifts/shiftSurface.ts', {});
@@ -542,6 +547,7 @@ function shiftsScreenHarness(who) {
     '@/components/ui': { ContentState: 'ContentState', IconTile: 'IconTile', ScalePressable: 'ScalePressable', tabPanelProps: () => ({}) },
     '@/constants/tokens': screenTokens, './OwnerAssignedShiftBoard': { default: 'Board' },
     './useShiftSurface': surfaceHook, './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
+    './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
     '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
     '@/utils/authSession': { getSessionGeneration: () => 0 },
     './confirmedPayroll': load('roles/shared/shifts/confirmedPayroll.ts', {}),
@@ -666,4 +672,81 @@ test('manager exposes booked-change controls only on confirmed board with the re
   assert.equal(controls[0].props.side, 'manager');
   const history = boardHarness();
   assert.equal(history.find(openCard(history, 'history', { shifts }), x => x.type === 'BookingChanges').length, 0);
+});
+
+const copyLabel = 'Copy to new draft';
+const copyable = { ...sample, canCopyForNewPost: true };
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('native copy control is History-only and does not expand a card or alter the original', () => {
+  const board = boardHarness(390);
+  const copied = [];
+  const copyProps = { shifts: [copyable, { ...sample, id: 71, canCopyForNewPost: false }, { ...sample, id: 72 }],
+    onCopyShift: row => copied.push(row.id), canCopyShift: row => row.canCopyForNewPost === true };
+  const history = board.render(props('history', copyProps));
+  assert.equal(buttons(history, copyLabel).length, 1);
+  let stopped = false;
+  buttons(history, copyLabel)[0].props.onPress({ stopPropagation() { stopped = true; } });
+  assert.deepEqual(copied, [copyable.id]);
+  assert.equal(stopped, true);
+  assert.equal(buttons(board.render(props('confirmed', copyProps)), copyLabel).length, 0);
+});
+
+test('authorized manager History entry opens the correct existing copy wizard via IDs and never writes', async () => {
+  for (const persona of ['owner', 'organization', 'admin']) {
+    const harness = containerHarness('history', { fetchHistoryShifts: async () => [
+      copyable, { ...sample, id: 71, canCopyForNewPost: false }, { ...sample, id: 72 },
+    ] });
+    harness.state.surface = { ...harness.state.surface, persona, scopedPharmacyId: persona === 'admin' ? 7 : null };
+    harness.render(); await flush();
+    const board = one(harness.render(), 'Board').props;
+    const [allowed, denied, unknown] = board.shifts;
+    assert.equal(board.canCopyShift(allowed), true);
+    assert.equal(board.canCopyShift(denied), false);
+    assert.equal(board.canCopyShift(unknown), false);
+    board.onCopyShift(denied); board.onCopyShift(unknown);
+    board.onCopyShift(allowed); board.onCopyShift(allowed);
+    assert.deepEqual(plain(harness.calls.navigation), [{
+      pathname: persona === 'admin' ? '/admin/[pharmacyId]/post-shift' : '/' + persona + '/post-shift',
+      params: { copyFromShiftId: String(copyable.id), pharmacyId: '7' },
+    }]);
+    assert.deepEqual(harness.calls.saved, []);
+    assert.deepEqual(harness.calls.activation, []);
+    harness.unmount();
+  }
+});
+
+test('held native copy actions cannot bypass missing site rights, blur or renewed session', async () => {
+  for (const change of ['rights', 'focus', 'session', 'account', 'site', 'worker']) {
+    const h = containerHarness('history', { fetchHistoryShifts: async () => [copyable] });
+    h.render(); await flush();
+    const original = one(h.render(), 'Board').props;
+    assert.ok(original.canCopyShift(copyable));
+    if (change === 'rights') h.state.allowed = [];
+    if (change === 'focus') h.state.focused = false;
+    if (change === 'session') h.state.session++;
+    if (change === 'account') h.state.user = { ...h.state.user, id: 99 };
+    if (change === 'site') h.state.surface = { ...h.state.surface, scopedPharmacyId: 88 };
+    if (change === 'worker') h.state.surface = { ...h.state.surface, persona: 'pharmacist' };
+    if (change !== 'session') h.render();
+    original.onCopyShift(copyable);
+    assert.deepEqual(h.calls.navigation, [], change);
+  }
+});
+
+test('copy route accepts only its strict canonical IDs and rejects duplicate or mixed form/checkout params', () => {
+  const { readHistoryShiftCopyParams } = load('roles/shared/shifts/historyShiftCopyRoute.ts', {});
+  assert.equal(readHistoryShiftCopyParams({ pharmacyId: '7' }), null);
+  assert.deepEqual(plain(readHistoryShiftCopyParams({ copyFromShiftId: '12', pharmacyId: '7' })), {
+    kind: 'history', sourceId: 12, pharmacyId: 7,
+  });
+  for (const invalid of [
+    { copyFromShiftId: ['12', '13'] }, { copyFromShiftId: '../12' }, { copyFromShiftId: '012' },
+    { pharmacyId: ['7'] }, { pharmacyId: '9007199254740992' },
+    { pharmacy_id: '8' }, { edit: '12' }, { dates: '2026-12-12' }, { embedded: '1' },
+    { start: '10:00' }, { employment_type: 'LOCUM' }, { role: 'PHARMACIST' }, { visibility: 'PLATFORM' },
+    { dedicated_user: '91' }, { posting_checkout: '1' }, { posting_purchase_id: 'some-purchase-ref' }, { patternId: 'abc' },
+  ]) {
+    assert.equal(readHistoryShiftCopyParams({ copyFromShiftId: '12', pharmacyId: '7', ...invalid }).kind, 'invalid');
+  }
 });

@@ -13,8 +13,7 @@ from django.utils import timezone
 from users.task_dispatch import async_task
 from memberships.models import Membership
 from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, PharmacistOnboarding
-from organizations.models import Chain
-from organizations.chains import active_owner_chains_for_pharmacy
+from organizations.chains import active_owner_chain_peer_pharmacy_ids
 from shifts.emails import build_shift_email_context
 from shifts.pharmacy_visibility import project_shift_pharmacy, shift_pharmacy_name
 from shifts.pricing import expand_shift_slots
@@ -371,26 +370,11 @@ def _posted_shift_recipients(
             recipient_map[user.id] = user
 
     if 'notify_chain_members' in allowed:
-        if shift.pharmacy and shift.pharmacy.owner_id:
-            # Every pharmacy of the owner's active chains that include this pharmacy. The chains are selected
-            # first: reading pharmacies__id in the same query would reuse the filter's join and only return this
-            # pharmacy.
-            chain_ids = active_owner_chains_for_pharmacy(shift.pharmacy).values_list('id', flat=True)
-            chain_pharmacy_ids = list(
-                Chain.pharmacies.through.objects.filter(chain_id__in=chain_ids)
-                .values_list('pharmacy_id', flat=True)
-                .distinct()
-            )
-        else:
-            chain_pharmacy_ids = []
-        if chain_pharmacy_ids:
-            users = _collect_membership_users(
-                shift,
-                chain_pharmacy_ids,
-                staff_types | favorite_types,
-            )
-            for user in users:
-                recipient_map[user.id] = user
+        users = _collect_membership_users(
+            shift, active_owner_chain_peer_pharmacy_ids(shift.pharmacy), staff_types | favorite_types,
+        )
+        for user in users:
+            recipient_map[user.id] = user
         if shift.visibility == 'REGION':
             from organizations.regional_escalation import region_pharmacy_ids
             for user in _collect_membership_users(shift, region_pharmacy_ids(shift), staff_types):

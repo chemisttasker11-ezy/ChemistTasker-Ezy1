@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from users.task_dispatch import async_task
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
-from organizations.chains import active_owner_chains_for_pharmacy
+from organizations.chains import active_owner_chain_peer_pharmacy_ids
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role, staff_membership_can_claim_role
 from shifts.emails import build_offer_shift_details, build_shift_offer_context
 from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults
@@ -35,7 +35,7 @@ def _worker_in_shift_group(worker, shift):
         employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
     )
     if shift.visibility == 'OWNER_CHAIN':
-        return staff.filter(pharmacy__chains__in=active_owner_chains_for_pharmacy(pharmacy)).exists()
+        return staff.filter(pharmacy_id__in=active_owner_chain_peer_pharmacy_ids(pharmacy)).exists()
     if shift.visibility == 'REGION':
         from organizations.regional_escalation import regional_member_q
         return Shift.objects.filter(regional_member_q(staff.values('pharmacy_id')), pk=shift.pk).exists()

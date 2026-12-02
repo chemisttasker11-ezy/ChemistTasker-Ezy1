@@ -14,7 +14,7 @@ from rest_framework import status
 from users.task_dispatch import async_task
 from memberships.models import Membership
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
-from organizations.models import Chain
+from organizations.chains import active_owner_chain_peer_pharmacy_ids
 from shifts.access import ShiftActionRefused, _get_request_ip
 from shifts.emails import build_offer_shift_details, build_shift_email_context
 from shifts.escalation import PUBLIC_LEVEL
@@ -262,17 +262,7 @@ def member_status(*, shift, requested_visibility, slot_id, slot_date, request):
             employment_type__in=['LOCUM', 'SHIFT_HERO'],
         )
     elif requested_visibility == 'OWNER_CHAIN':
-        owner = getattr(shift.pharmacy, 'owner', None)
-        chain_ids = Chain.objects.filter(
-            owner=owner,
-            pharmacies=shift.pharmacy,
-        ).values_list('id', flat=True) if owner else []
-        if chain_ids:
-            memberships_qs = memberships_qs.filter(
-                pharmacy__chains__id__in=chain_ids
-            )
-        else:
-            memberships_qs = Membership.objects.none()
+        memberships_qs = memberships_qs.filter(pharmacy_id__in=active_owner_chain_peer_pharmacy_ids(shift.pharmacy))
     elif requested_visibility == 'REGION':
         from organizations.regional_escalation import region_pharmacy_ids
         memberships_qs = memberships_qs.filter(pharmacy_id__in=region_pharmacy_ids(shift),

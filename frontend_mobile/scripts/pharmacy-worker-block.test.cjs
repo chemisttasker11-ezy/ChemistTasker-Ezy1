@@ -45,7 +45,8 @@ function fixture(platform) {
     'DialogContent', 'DialogTitle', 'IconButton', 'Rating', 'Skeleton', 'Snackbar', 'TextField', 'CircularProgress'].map(name => [name, name]));
   mui.Dialog = function Dialog(props) { return props.open === false ? null : jsx('Dialog', props); };
   const router = { push() {} };
-  const navigation = { useRouter: () => router, usePathname: () => '/owner/shifts/history' };
+  const navigation = { useRouter: () => router, usePathname: () => '/owner/shifts/history',
+    useFocusEffect: callback => engine.react.useEffect(callback, [callback]) };
   const icons = new Proxy({}, { get: (_, name) => String(name) });
   const tokens = load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
   const shared = { ...react, '@chemisttasker/shared-core': { ...api, ...controller },
@@ -98,6 +99,7 @@ function fixture(platform) {
       });
       Parent = load('roles/shared/shifts/HistoryShiftsView.tsx', {
         ...shared, '@chemisttasker/shared-core': core, 'lucide-react-native': icons, '@/constants/tokens': tokens,
+        'expo-router': navigation, './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
         '@/components/ui': { ContentState: 'ContentState' }, './useShiftSurface': surface,
         '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
         './ConfirmedShiftsView': confirmed, './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },

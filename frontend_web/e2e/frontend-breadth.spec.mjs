@@ -382,7 +382,7 @@ test('worker QR clock-in uses the existing attendance contract once and renders 
       return json(route, { has_active_session: false, session_id: null, pharmacy_id: null, pharmacy_name: null });
     }
     if (request.method() === 'GET' && url.pathname.endsWith('/attendance/roster/worker/')) {
-      return json(route, { shifts: [] });
+      return json(route, { worker_id: roleUsers.pharmacist.id, total_shifts: 0, shifts: [] });
     }
     if (request.method() === 'POST' && url.pathname.endsWith('/attendance/worker/clock-in/')) {
       clockInPosts += 1;
@@ -398,6 +398,7 @@ test('worker QR clock-in uses the existing attendance contract once and renders 
   });
 
   await page.goto('/dashboard/pharmacist/attendance');
+  await expect(page.getByRole('region', { name: 'Published shifts' }).getByRole('heading', { name: 'No published shifts yet' })).toBeVisible();
   await page.getByRole('button', { name: 'Scan pharmacy QR' }).click();
   await page.getByLabel('QR code').fill('smoke-qr-token');
   await page.getByRole('button', { name: 'Clock in', exact: true }).click();
@@ -424,7 +425,7 @@ test('worker QR clock-in handles server failure without duplicate submission or 
       return json(route, { has_active_session: false, session_id: null, pharmacy_id: null, pharmacy_name: null });
     }
     if (request.method() === 'GET' && url.pathname.endsWith('/attendance/roster/worker/')) {
-      return json(route, { shifts: [] });
+      return json(route, { worker_id: roleUsers.pharmacist.id, total_shifts: 0, shifts: [] });
     }
     if (request.method() === 'POST' && url.pathname.endsWith('/attendance/worker/clock-in/')) {
       clockInPosts += 1;
@@ -435,6 +436,7 @@ test('worker QR clock-in handles server failure without duplicate submission or 
   });
 
   await page.goto('/dashboard/pharmacist/attendance');
+  await expect(page.getByRole('region', { name: 'Published shifts' }).getByRole('heading', { name: 'No published shifts yet' })).toBeVisible();
   await page.getByRole('button', { name: 'Scan pharmacy QR' }).click();
   await page.getByLabel('QR code').fill('smoke-failing-token');
   const confirm = page.getByRole('button', { name: 'Clock in', exact: true });

@@ -153,7 +153,7 @@ export async function installApiFixture(page, user, extra) {
     if (path.endsWith('/attendance/worker/status/')) {
       return json(route, { has_active_session: false, session_id: null, pharmacy_id: null, pharmacy_name: null });
     }
-    if (path.endsWith('/attendance/roster/worker/')) return json(route, { shifts: [] });
+    if (path.endsWith('/attendance/roster/worker/')) return json(route, { worker_id: user.id, total_shifts: 0, shifts: [] });
     if (path.endsWith('/attendance/manager/pending/')) return json(route, []);
     if (path.endsWith('/workforce/roster/workspace/')) {
       return json(route, {

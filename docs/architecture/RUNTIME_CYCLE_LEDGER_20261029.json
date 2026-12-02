@@ -2199,13 +2199,13 @@
       "sources": [
         {
           "path": "shifts/announcements.py",
-          "line": 26,
+          "line": 25,
           "import": "talent.models",
           "kind": "module"
         },
         {
           "path": "shifts/announcements.py",
-          "line": 27,
+          "line": 26,
           "import": "talent.availability_rules",
           "kind": "module"
         },
@@ -2751,7 +2751,7 @@
         },
         {
           "path": "workforce/roster/revisions.py",
-          "line": 13,
+          "line": 14,
           "import": "shifts.models",
           "kind": "module"
         },
@@ -2823,19 +2823,19 @@
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 4,
+          "line": 5,
           "import": "shifts.models",
           "kind": "module"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 5,
+          "line": 6,
           "import": "shifts.occurrences",
           "kind": "module"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 6,
+          "line": 7,
           "import": "shifts.breaks",
           "kind": "module"
         },
@@ -3027,13 +3027,13 @@
         },
         {
           "path": "workforce/roster/publication.py",
-          "line": 242,
+          "line": 231,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/publication.py",
-          "line": 276,
+          "line": 265,
           "import": "shifts.models",
           "kind": "delayed"
         },
@@ -3057,13 +3057,13 @@
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 207,
+          "line": 210,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 226,
+          "line": 229,
           "import": "shifts.models",
           "kind": "delayed"
         },
