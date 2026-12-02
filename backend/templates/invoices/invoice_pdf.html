@@ -40,7 +40,7 @@
 <div class="container">
     <div class="header row">
         <div>
-            <div class="invoice-title">Tax Invoice</div>
+            <div class="invoice-title">{% if invoice.gst_registered %}Tax Invoice{% else %}Invoice{% endif %}</div>
             <div>Invoice #: {{ invoice.id }}</div>
             <div>Invoice Date: {{ invoice.invoice_date|date:"Y-m-d" }}</div>
             <div>Due Date: {{ invoice.due_date|date:"Y-m-d" }}</div>
