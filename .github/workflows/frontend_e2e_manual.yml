@@ -155,6 +155,8 @@ jobs:
           }
           node scripts/reviewed-leave-navigation-reference.mjs apply $referenceRoot $referenceReport
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Apply the four reviewed Shift Centre empty-state references
+        run: node scripts/apply-reviewed-shift-empty-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e

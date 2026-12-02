@@ -61,7 +61,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
     {(quote||view.pendingReview||expired)&&<Checkbox.Item status={consent===consentKey&&!!consentKey?'checked':'unchecked'} disabled={blocked||changed}
       onPress={()=>chooseConsent(consentRef.current.value!==consentKey)} label="I have reviewed this retained posting, price and all purchase terms."/>}
     {quote&&<Button mode="contained" disabled={blocked||changed||consent!==consentKey} onPress={()=>{if(mayConfirm())void controller?.confirm(formSignature,quote.quote_token);}}>Save purchase and continue</Button>}
-    {!purchase&&!view.hasPendingRequest&&view.capability==='enabled'&&<Button disabled={blocked} onPress={()=>void onReview()}>{quote?'Review updated posting':'Review posting price and terms'}</Button>}
+    {!purchase&&!view.hasPendingRequest&&view.capability==='enabled'&&<Button testID="posting-purchase-review" disabled={blocked} onPress={()=>void onReview()}>{quote?'Review updated posting':'Review posting price and terms'}</Button>}
     {view.hasPendingRequest&&<Button disabled={blocked||!!view.pendingReview&&consent!==consentKey} onPress={()=>{if(!blocked&&(!view.pendingReview||mayConfirm()))void controller?.retryPending();}}>Retry saved request</Button>}
     {view.hasPendingRequest&&view.pendingReview&&<Button disabled={blocked} onPress={()=>void controller?.resolvePending()}>Resolve saved request</Button>}
     {activeAttempt&&selection&&!view.hasPendingRequest&&<Button mode="contained" disabled={blocked} onPress={()=>void controller?.resume(selection)}>Open secure payment</Button>}
