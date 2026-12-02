@@ -269,7 +269,7 @@ jobs:
         run: node --test roles/shared/shifts/PostShiftScreen.patterns.test.mjs roles/shared/shifts/PostingPatterns.component.test.mjs
         working-directory: frontend_mobile
       - name: Public community browser handoff and native hub preservation
-        run: node --test scripts/public-hub-browser-handoff.test.cjs scripts/m4-public-hubs.test.cjs scripts/hub-context-recovery.test.cjs features/explore/webLinks.test.mjs utils/notificationHubRouting.test.mjs
+        run: node --test scripts/public-hub-browser-handoff.test.cjs scripts/m4-public-hubs.test.cjs scripts/hub-context-recovery.test.cjs scripts/hub-feed-recovery.test.cjs features/explore/webLinks.test.mjs utils/notificationHubRouting.test.mjs
         working-directory: frontend_mobile
       - name: Offline shift cache lifetime and logout races
         run: node --test scripts/received-ratings.test.cjs features/nextShift/offlineShiftMarkers.test.mjs features/nextShift/offlineActions.test.mjs scripts/offline-banner.test.cjs scripts/gm01-auth-clients.test.cjs scripts/auth-startup.test.cjs scripts/login-biometric-prompt.test.cjs scripts/brand-status-strip.test.cjs scripts/availability-unsaved-guard.test.cjs scripts/availability-delete-confirmation.test.cjs scripts/billing-notification-routing.test.cjs scripts/m4-notifications.test.cjs
