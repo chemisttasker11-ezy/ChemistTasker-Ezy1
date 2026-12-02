@@ -174,6 +174,23 @@ export default function ShiftEngagementTermsDialog({
                 </Box>;
               })}
 
+              {offers.map((offer) => {
+                const review = termsFor(offer)?.cancellationCompensation;
+                if (!review?.noticeBands.length) return null;
+                const bands = review.noticeBands;
+                return <Box key={`cancellation-review-${offer.id}`}>
+                  <Typography component="h3" fontWeight={800}>{offers.length > 1 ? `Offer #${offer.id} · Cancellation pay` : 'Cancellation pay'}</Typography>
+                  <Typography variant="body2">If the pharmacy cancels a confirmed shift and cancellation pay applies, it is based on your agreed pay for the cancelled work. This is separate from platform booking fees.</Typography>
+                  {bands.map(({ minimumNoticeHours: hours, percent }, index) => (
+                    <Typography key={hours} variant="body2">{index === 0
+                      ? `${hours} hours or more before start: ${percent}%`
+                      : `${hours} to under ${bands[index - 1].minimumNoticeHours} hours before start: ${percent}%`}</Typography>
+                  ))}
+                  <Typography variant="body2">{`Under ${bands[bands.length - 1].minimumNoticeHours} hours before start: ${review.beforeStartPercent}%`}</Typography>
+                  <Typography variant="body2">{`At or after start: ${review.atOrAfterStartPercent}%`}</Typography>
+                </Box>;
+              })}
+
               {offers.map(offer => { const item = termsFor(offer); return item?.requirements?.length ? <Alert severity="info" key={`requirements-${offer.id}`}>
                 <Typography fontWeight={700}>Offer #{offer.id} · Booking requirements version {item.requirementsVersion}</Typography>
                 {item.requirements.map(requirement => <Typography key={requirement.code} variant="body2">

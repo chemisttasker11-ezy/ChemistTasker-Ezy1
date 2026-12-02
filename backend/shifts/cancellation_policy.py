@@ -16,19 +16,32 @@ from shifts.occurrences import assignment_occurrence
 
 POLICY_VERSION = 'grill-cancellation-20261130-nopen-r04d'
 OUTSIDE_SOURCES = ('FAVOURITE', 'CHAIN', 'ORGANISATION', 'PUBLIC')
+NOTICE_BANDS = ((72, 0), (48, 5), (24, 10))
+BEFORE_START_PERCENT = 15
+AT_OR_AFTER_START_PERCENT = 20
 
 
 def fee_percent(start_at, cancelled_at):
     if start_at.tzinfo is None or cancelled_at.tzinfo is None:
         raise ValueError('Cancellation instants must include a timezone.')
     notice = start_at.astimezone(utc.utc) - cancelled_at.astimezone(utc.utc)
-    if notice >= timedelta(hours=72):
-        return 0
-    if notice >= timedelta(hours=48):
-        return 5
-    if notice >= timedelta(hours=24):
-        return 10
-    return 15 if notice > timedelta(0) else 20
+    for hours, percent in NOTICE_BANDS:
+        if notice >= timedelta(hours=hours):
+            return percent
+    return BEFORE_START_PERCENT if notice > timedelta(0) else AT_OR_AFTER_START_PERCENT
+
+
+def worker_offer_compensation_review(terms, employment_type):
+    """Display the existing worker pay rule, not a quote or a consent record."""
+    if (employment_type not in ('LOCUM', 'CASUAL') or terms.get('booking_source') not in OUTSIDE_SOURCES
+            or not terms.get('acceptance_required') or not terms.get('occurrences')):
+        return None
+    return {
+        'policy_version': POLICY_VERSION,
+        'notice_bands': [{'minimum_notice_hours': hours, 'percent': percent} for hours, percent in NOTICE_BANDS],
+        'before_start_percent': BEFORE_START_PERCENT,
+        'at_or_after_start_percent': AT_OR_AFTER_START_PERCENT,
+    }
 
 
 def confirmed_outside_assignment(assignment):

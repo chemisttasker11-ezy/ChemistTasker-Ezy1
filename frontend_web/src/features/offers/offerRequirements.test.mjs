@@ -275,6 +275,33 @@ test('closed Vite requirement controls do not register an unsaved form blocker',
 });
 
 for (const platform of ['web', 'mobile']) {
+  test(`${platform}: an exact dated external offer shows existing cancellation pay without a new acceptance gate`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview.cancellationCompensation = {
+      policyVersion: 'grill-cancellation-20261130-nopen-r04d',
+      noticeBands: [
+        { minimumNoticeHours: 72, percent: 0 }, { minimumNoticeHours: 48, percent: 5 },
+        { minimumNoticeHours: 24, percent: 10 },
+      ],
+      beforeStartPercent: 15, atOrAfterStartPercent: 20,
+    };
+    await h.mount();
+    const shown = h.display().replace(/\s+/g, ' ');
+    assert.match(shown, /Offer #82 · Cancellation pay/);
+    assert.match(shown, /confirmed shift.*agreed pay for the cancelled work.*separate from platform booking fees/i);
+    for (const expected of [/72 hours or more before start: 0%/, /48 to under 72 hours before start: 5%/,
+      /24 to under 48 hours before start: 10%/, /Under 24 hours before start: 15%/, /At or after start: 20%/]) {
+      assert.match(shown, expected);
+    }
+    assert.doesNotMatch(shown, /Offer #17 · Cancellation pay|grill-cancellation/);
+    assert.equal(h.button('Accept & confirm').disabled, true);
+    const control = h.render().find(node => platform === 'web' ? node.type === 'Checkbox' : node.type === 'ScalePressable' && node.props.accessibilityRole === 'checkbox');
+    if (platform === 'web') control.props.onChange({}, true); else control.props.onPress();
+    await h.settle(); await h.press('Accept & confirm');
+    assert.equal(h.state.accepted.length, 1);
+    assert.equal(h.state.accepted[0].engagementTermsAccepted, true);
+    h.unmount();
+  });
   test(`${platform}: pre-acceptance pay summaries distinguish estimated base from unconfirmed GST and super`, async () => {
     const h = app(platform, { terms: true });
     h.state.offers[1].engagementTermsPreview.incomeEstimate = {

@@ -1043,6 +1043,13 @@ export interface ShiftEngagementTermsApi {
         super_status: 'UNCONFIRMED' | 'ADVERTISED_RATE';
         status: 'ESTIMATED' | 'UNAVAILABLE' | 'NOT_SCHEDULED';
     };
+    /** Current outside-work cancellation information, not frozen terms or a fee quote. */
+    cancellation_compensation?: {
+        policy_version: string;
+        notice_bands: Array<{ minimum_notice_hours: number; percent: number }>;
+        before_start_percent: number;
+        at_or_after_start_percent: number;
+    };
     /** Hash of the exact server-built terms; must be echoed when accepting. */
     terms_version?: string;
     blocked?: boolean;

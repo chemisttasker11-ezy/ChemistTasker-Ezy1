@@ -316,8 +316,12 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
                 or obj.shift.is_roster_container):
             return preview
         from organizations.timezone import get_booking_timezone
+        from shifts.cancellation_policy import worker_offer_compensation_review
         from shifts.pay_review import estimate_offer_pay
 
+        compensation = worker_offer_compensation_review(terms, obj.shift.employment_type)
+        if compensation is not None:
+            preview['cancellation_compensation'] = compensation
         estimate = estimate_offer_pay(
             terms, get_booking_timezone(obj.shift.pharmacy, terms), employment_type=obj.shift.employment_type,
         )

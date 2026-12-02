@@ -204,6 +204,22 @@ export default function ShiftEngagementTermsDialog({
                     </Text>}
                   </View>;
                 })}
+                {isFresh && offers.map((offer) => {
+                  const review = termsFor(offer)?.cancellationCompensation;
+                  if (!review?.noticeBands.length) return null;
+                  const bands = review.noticeBands;
+                  return <View key={`cancellation-review-${offer.id}`} style={styles.callout}>
+                    <Text style={styles.heading} accessibilityRole="header">{offers.length > 1 ? `Offer #${offer.id} · Cancellation pay` : 'Cancellation pay'}</Text>
+                    <Text style={styles.notice}>If the pharmacy cancels a confirmed shift and cancellation pay applies, it is based on your agreed pay for the cancelled work. This is separate from platform booking fees.</Text>
+                    {bands.map(({ minimumNoticeHours: hours, percent }, index) => (
+                      <Text key={hours} style={styles.row}>{index === 0
+                        ? `${hours} hours or more before start: ${percent}%`
+                        : `${hours} to under ${bands[index - 1].minimumNoticeHours} hours before start: ${percent}%`}</Text>
+                    ))}
+                    <Text style={styles.row}>{`Under ${bands[bands.length - 1].minimumNoticeHours} hours before start: ${review.beforeStartPercent}%`}</Text>
+                    <Text style={styles.row}>{`At or after start: ${review.atOrAfterStartPercent}%`}</Text>
+                  </View>;
+                })}
                 {primary.invoiceNotice ? <Text style={styles.notice}>{primary.invoiceNotice}</Text> : null}
                 {primary.superNotice ? <Text style={styles.warning}>{primary.superNotice}</Text> : null}
                 {primary.legalReviewNotice ? <Text style={styles.caption}>{primary.legalReviewNotice}</Text> : null}
