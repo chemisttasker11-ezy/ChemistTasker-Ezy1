@@ -240,6 +240,7 @@ def handle_charge_refunded(event):
         if payment.status == 'refunded':
             payment.reconciliation_required = False
         payment.save(update_fields=['refunded_amount_aud', 'status', 'reconciliation_required'])
+        from billing.cancellation_bundle_refunds import record_bundle_charge
         from billing.cancellation_eligibility import record_cancellation_reversal
-        record_cancellation_reversal(payment)
+        record_cancellation_reversal(payment, record_bundle_charge=record_bundle_charge)
         record_refund_notice(payment)

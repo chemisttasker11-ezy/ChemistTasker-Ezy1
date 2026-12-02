@@ -32,7 +32,7 @@ test('public worker reviews a newly detected overlap before accepting without a 
   const trace = [];
   const terms = { acceptance_required: false, terms_version: 'test-exact-offer-review' };
   const offer = {
-    id: 401, status: 'PENDING', shift: 901, slot: 902,
+    id: 401, status: 'PENDING', shift: 901, slot: 902, user: roleUsers.pharmacist.id,
     shift_detail: {
       id: 901, role_needed: 'PHARMACIST', visibility: 'PLATFORM', employment_type: 'LOCUM',
       pharmacy_detail: { id: 900, name: 'Fictional Offer Pharmacy' },
@@ -56,7 +56,11 @@ test('public worker reviews a newly detected overlap before accepting without a 
     }
     return fallback(route, ctx);
   });
-  await page.goto('/dashboard/pharmacist/shifts/public');
+  await page.goto('/dashboard/pharmacist/shifts/public?workspace=platform');
+  const publicTab = page.getByRole('tab', { name: 'Public', exact: true });
+  await expect(publicTab).toBeVisible();
+  if (await publicTab.getAttribute('aria-selected') !== 'true') await publicTab.click();
+  await expect(publicTab).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('tablist', { name: 'Shift lists' }).getByRole('tab', { name: 'Offers' }).click();
   await page.getByRole('button', { name: 'Confirm', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Review shift engagement terms' });

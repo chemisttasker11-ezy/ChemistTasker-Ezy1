@@ -58,7 +58,7 @@ def prior_worker_dates(shift, worker_ids):
     grant an implicit free reconfirmation of the refunded dates.
     """
     from shifts.cancellation_models import BookingCancellation
-    from .cancellation_eligibility import complete_cancelled_payment
+    from .cancellation_payment_binding import complete_cancelled_payment
 
     historical = {worker_id: set() for worker_id in worker_ids}
     refunded = {worker_id: set() for worker_id in worker_ids}

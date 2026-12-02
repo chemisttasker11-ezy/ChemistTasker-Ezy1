@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils import timezone
 
+from billing.cancellation_payment_binding import complete_cancelled_payment
 from billing.models import FulfillmentCheckout, LocumFeeConfirmation, ShiftPayment
 from shifts.cancellation_models import BookingCancellation, CancellationReplacementOccurrence
 from shifts.models import ShiftSlotAssignment
@@ -205,24 +206,6 @@ def confirmed_standard_bundle_refund_cents(case):
     return quote['amount_cents'] if quote is not None else None
 
 
-def complete_cancelled_payment(case):
-    occurrences = list(case.occurrences.all())
-    ids = {row.original_assignment_id for row in occurrences}
-    offers = {row.snapshot.get('source_offer_id') for row in occurrences}
-    attempts = list(FulfillmentCheckout.objects.filter(original_shift_id=case.snapshot['shift_id'],
-                    state=FulfillmentCheckout.State.COMPLETE, payment__isnull=False).select_related('payment'))
-    matches = [attempt for attempt in attempts if set(attempt.offer_ids) & offers]
-    if len(matches) != 1:
-        return None
-    attempt = matches[0]
-    booked_ids = set(ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids).values_list('pk', flat=True))
-    if not booked_ids or booked_ids != ids:
-        return None
-    if attempt.payment.status not in ('paid', 'refunded') or attempt.payment.refunded_amount_aud not in (0, attempt.payment.amount_aud):
-        return None
-    return attempt.payment
-
-
 def unreversed_remaining_payment(case):
     """Only the existing full-checkout benefit may fund one remaining window."""
     if case.kind != 'cancel' or case.initiator != 'worker' or case.occurrences.count() != 1:
@@ -272,11 +255,10 @@ def credit_matches_replacement(credit, offers):
         return False
 
 
-def record_cancellation_reversal(payment):
+def record_cancellation_reversal(payment, *, record_bundle_charge):
     """The caller holds Shift then Payment locks; never release new work here."""
     if not payment.refunded_amount_aud:
         return
-    from billing.cancellation_bundle_refunds import record_bundle_charge
 
     offers = {offer_id for attempt in FulfillmentCheckout.objects.filter(payment=payment)
               for offer_id in attempt.offer_ids}

@@ -114,6 +114,7 @@ function fixture(platform) {
       });
       Parent = load('../frontend_web/src/pages/dashboard/sidebar/HistoryShiftsPage.tsx', {
         ...shared, '@chemisttasker/shared-core': core, '@mui/utils': { visuallyHidden: {} },
+        'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ pathname: '/dashboard/owner/shifts/history' }) },
         '@mui/icons-material/Close': { default: 'CloseIcon' }, '../../../contexts/AuthContext': auth,
         '../../../../landing_next/shared/browser-session': session,
         './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },
