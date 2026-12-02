@@ -58,8 +58,11 @@ class ShiftInterestViewSet(viewsets.ModelViewSet):
     http_method_names = ['get', 'delete', 'head', 'options']
 
     def get_queryset(self):
+        from shifts.candidates import revealed_indemnity_audit_exists
+
         qs = ShiftInterest.objects.select_related('shift', 'slot', 'user').annotate(
-            average_rating=Avg('user__ratings_received_as_worker__stars')
+            average_rating=Avg('user__ratings_received_as_worker__stars'),
+            has_indemnity_reveal_audit=revealed_indemnity_audit_exists(),
         )
 
         shift_id = self.request.query_params.get('shift')

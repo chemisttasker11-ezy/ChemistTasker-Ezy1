@@ -148,7 +148,7 @@ jobs:
         run: node --test src/features/shifts/postLifecycle.test.mjs src/features/booking-notes/bookingNotes.test.mjs
         working-directory: frontend_web
       - name: M4 web contracts
-        run: node --test src/features/pharmacies/marketplaceReviewStatus.test.mjs src/pages/marketplaceAlerts.test.mjs src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs scripts/post-shift-time-validation.test.mjs scripts/talent-storage.test.mjs shared/postShift/m4CalendarPreview.test.mjs shared/postShift/m4CalendarTimezoneIsolation.test.mjs src/layouts/m4TopBarAccountRace.test.mjs src/pages/attendance/m4Correction.test.mjs src/pages/dashboard/shiftCenter/m4Explorer.test.mjs src/pages/m4PublicDiscovery.test.mjs src/pages/finance/m4Finance.test.mjs src/pages/finance/m4WorksheetDownload.test.mjs
+        run: node --test src/features/pharmacies/marketplaceReviewStatus.test.mjs src/pages/marketplaceAlerts.test.mjs src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs scripts/post-shift-time-validation.test.mjs scripts/talent-storage.test.mjs shared/postShift/m4CalendarPreview.test.mjs shared/postShift/m4CalendarTimezoneIsolation.test.mjs shared/postShift/siteBriefHint.test.mjs src/layouts/m4TopBarAccountRace.test.mjs src/pages/attendance/m4Correction.test.mjs src/pages/dashboard/shiftCenter/m4Explorer.test.mjs src/pages/m4PublicDiscovery.test.mjs src/pages/finance/m4Finance.test.mjs src/pages/finance/m4WorksheetDownload.test.mjs
         working-directory: frontend_web
       - name: Build Vite app
         run: npx vite build
@@ -266,7 +266,7 @@ jobs:
         run: node --test scripts/member-removal-review.test.cjs scripts/employment-lifecycle.test.cjs scripts/applicant-pagination.test.cjs scripts/shift-board-next24.test.cjs scripts/offer-overlap-warning.test.cjs scripts/public-shift-eligibility.test.cjs scripts/marketplace-relist.test.cjs scripts/marketplace-agreement.test.cjs scripts/marketplace-notifications.test.cjs scripts/catalogue-proposals.test.cjs scripts/team-cover-notification-routing.test.cjs scripts/marketplace-price.test.cjs scripts/marketplace-transfers.test.cjs scripts/receipt-session-race.test.cjs scripts/m5-post-shift.test.cjs features/parity/marketplaceReviewAccountRace.test.mjs features/parity/marketplaceReviewSubmission.test.mjs scripts/m4-marketplace-step-races.test.cjs roles/shared/shifts/PostShiftScreen.replay.test.mjs roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs features/parity/marketplaceReplay.test.mjs
         working-directory: frontend_mobile
       - name: Mobile named shift pattern behavior and recovery
-        run: node --test roles/shared/shifts/PostShiftScreen.patterns.test.mjs roles/shared/shifts/PostingPatterns.component.test.mjs roles/shared/shifts/PostShiftScreen.history.test.mjs
+        run: node --test roles/shared/shifts/PostShiftScreen.patterns.test.mjs roles/shared/shifts/PostingPatterns.component.test.mjs roles/shared/shifts/PostShiftScreen.history.test.mjs scripts/candidate-indemnity-status.test.cjs
         working-directory: frontend_mobile
       - name: Public community browser handoff and native hub preservation
         run: node --test scripts/public-hub-browser-handoff.test.cjs scripts/m4-public-hubs.test.cjs scripts/hub-context-recovery.test.cjs scripts/hub-feed-recovery.test.cjs features/explore/webLinks.test.mjs utils/notificationHubRouting.test.mjs

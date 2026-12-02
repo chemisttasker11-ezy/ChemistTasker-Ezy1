@@ -567,3 +567,35 @@ Exact source review baseline: `ef742032c14ca260fcef0b6f4b9398f0dee17819`. Inspec
 | GM26-Q41 | Partially implemented; proactive current-account review request outstanding. Current canonical versioned terms/privacy receipts and explicit agreement panels preserve old receipts and do not auto-accept. Returning users are not consistently asked via the normal account menu. A later narrow non-blocking ask is separate, without declaring missing legacy receipts a change or assuming a new mandate to block login. |
 
 89 catalogue records still lack first evidence; this is not a defect count or readiness score.
+
+### Six identity, posting and organization traces
+
+Source audit baseline: `bbf4fcf20f45fb3b7aa64749ca99d48f02718bec`; most corroborating tests were read, not rerun. The first Vite owner optional site help was separately independently reviewed with its mounted continuation. No provider, actual legal or staging acceptance claimed.
+
+| Card | Scoped evidence |
+|---|---|
+| ON-Q08 | Implemented; scoped UI acceptance outstanding. Normal paid-work paths do not make identity documents universal. Existing requested identity evidence is checked for the authorized offer at finalization and allows worker opt-out; the separate overseas Explorer waiver remains. |
+| ON-Q09 | Partially implemented; regular manager cover status outstanding. Indemnity stays optional except for an explicitly agreed condition. Ready-to-book and evidence disclosure are distinct. Status for a legitimately revealed pharmacist/intern must not disclose documents or gate booking. Next candidate work is separate pending audit provenance. |
+| ON-Q10 | Implemented in contextual disclosure scope; acceptance outstanding. The offer terms show known work and superannuation information without automatically determining eligibility or pretending that an unconfirmed amount is settled. |
+| ON-Q12 | Implemented; rendered first-owner acceptance outstanding. Existing onboarding and posting hints remain optional. Vite’s first owner Profile now explains that services and typical script volumes can help applicants, without adding a field or save requirement. Existing save/navigation and returning-owner copy are unchanged. |
+| ON-Q13 | Implemented; configured provider acceptance outstanding. Ordinary booking uses a distinct attempt-specific checkout, not a new reusable card setup route. Provider interactions in test evidence are mocked; unrelated subscription and trial flows remain separate. |
+| ON-Q14 | Implemented; operational adoption acceptance outstanding. Platform-authorized organization creation and existing invitation/claim paths do not grant public self-signup. Not a claim that all lives routes or roles were exercised. |
+
+83 catalogue records still lack first evidence, not a count of product defects or a readiness score.
+
+ON-Q09 follow-up: Web and Expo now show only the existing indemnity evidence status for a pharmacist or intern after an explicit current manager’s authorized public reveal. An immutable audit binds the exact application and pharmacy. Private-to-public widening, a new application or a different pharmacy cannot inherit the badge. Unsupported historical provenance is not presumed and leaves the existing basic profile unchanged. The badge neither exposes a document, insurer or date nor prevents booking. No real credentials, external provider or installed acceptance.
+
+### Six profile, accessibility and operational traces
+
+Examined exact `bbf4fcf20f45fb3b7aa64749ca99d48f02718bec` source and historical test assertions. These source dispositions add no installed, provider, visual or rehearsal results.
+
+| Card | Scope |
+|---|---|
+| GM25-C10 | Implemented; rendered all-role acceptance outstanding. Optional profile completion is distinct from canonical Verified/readiness requirements. Web and actual linked Expo profile surfaces preserve the distinction and recoverable unavailable state; legacy inactive route is not evidence of a live issue. |
+| GM-25-OD-20 | Implemented; installed onboarding acceptance outstanding. Native landing is static; a chosen persona pre-fills editable registration, with existing pure route/policy tests. Complete installed welcome and registration acceptance remains separate. |
+| GM-25-OD-21 | Partially implemented; light semantic text parity outstanding. Expo keeps the narrow-width accessible menu and current indication; Web keeps its authorized fit/layout. Current light secondary text shades differ between clients; actual contrast and color approval require distinct quality review. |
+| GM-25-OD-22 | Implemented; cross-platform rendered acceptance outstanding. Canonical ordinary not-found text and consistent shift escalation failure are handled by shared transport and existing client paths. Scope does not promise identical formatting of arbitrary errors. |
+| GM25-Q18 | Operational verification required; reviewer or cadence not inferred. Twin drift protocol and shared/Next CI gates exist. The owner asked to check now, not to assign an unconfirmed named ongoing reviewer or schedule. Current operational outcome remains separate. |
+| GM26-Q46 | Operational verification required; exact release rehearsal outstanding. Existing synthetic migration/restore/rollback workflow and prior rehearsal evidence do not establish operator acceptance of actual staged data/media or final production release. Phase 4 remains a separate owner gate. |
+
+77 catalogue records lack first evidence; this is neither a defect count nor a completion percentage.

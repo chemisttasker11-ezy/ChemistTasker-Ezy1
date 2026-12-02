@@ -184,6 +184,7 @@ const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () 
   'lucide-react-native': {}, './PostShiftScreen.styles': { styles: {} },
   './PrivatePostingDrafts': { __esModule: true, default: 'PrivatePostingDrafts' },
   './PostingPatterns': { __esModule: true, default: 'PostingPatterns' },
+  './historyShiftCopyRoute': load('frontend_mobile/roles/shared/shifts/historyShiftCopyRoute.ts', {}, true),
   '@/utils/authSession': { getSessionGeneration: () => 1 },
   '@/features/parity/utils': { idempotencyKey() { throw Error('No named pattern writes in this wizard fixture'); } },
   './usePostingPurchase': { usePostingPurchase: disabledPurchaseBoundary },

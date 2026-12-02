@@ -524,7 +524,9 @@ const handleSubmit = async (e: React.FormEvent) => {
               Profile
             </Typography>
             <Typography variant="body2" sx={{ color: '#64748B' }}>
-              Complete your owner profile details before moving to referral and subscription actions.
+              {standalone
+                ? 'Save your profile to continue to pharmacy setup. When you add your pharmacy, you can include services and typical script volumes. These details are optional and help applicants understand what your pharmacy needs.'
+                : 'Complete your owner profile details before moving to referral and subscription actions.'}
             </Typography>
           </Box>
 

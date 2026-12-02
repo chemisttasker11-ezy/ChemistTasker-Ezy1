@@ -276,7 +276,7 @@ test('the account menu points to the registered protected dashboard page; Expo r
 
 test('the actual Expo More account entry navigates to settings without writing acceptance', async () => {
   const require = createRequire(import.meta.url);
-  const { createHookScheduler, load, jsx: createNode } = require('../../frontend_mobile/scripts/m4-notification-harness.cjs');
+  const { createHookScheduler, jsx: createNode } = require('../../frontend_mobile/scripts/m4-notification-harness.cjs');
   const h = createHookScheduler(), routes = [], reads = [];
   const generic = new Proxy({}, { get: (_, key) => String(key) });
   const hookImports = {
@@ -290,8 +290,8 @@ test('the actual Expo More account entry navigates to settings without writing a
     },
     '@/features/explore/webLinks': {},
   };
-  const legal = load('components/LegalAgreementsPanel.tsx', hookImports, {AbortController});
-  const { MoreScreen } = load('components/shell/MoreScreen.tsx', {
+  const legal = load('frontend_mobile/components/LegalAgreementsPanel.tsx', hookImports, {AbortController}, true);
+  const { MoreScreen } = load('frontend_mobile/components/shell/MoreScreen.tsx', {
     ...hookImports, 'lucide-react-native': generic, '@/components/ui': generic,
     '@/components/ParityToolsCard': { usePlatformTools: () => [] },
     '@/config/api': { chemistTaskerApi: { contentManagement: { getMe: async () => ({}) } } },
@@ -299,7 +299,7 @@ test('the actual Expo More account entry navigates to settings without writing a
     '@/components/LegalAgreementsPanel': legal,
     '@/constants/tokens': { colors: { status: { red: {} } }, font: { inter: {} }, radius: {}, space: {}, type: { bodyLarge: {} } },
     './ShellContext': { useShell: () => ({ more: [], account: [], navigate: path => routes.push(path) }) },
-  });
+  }, {}, true);
   const first = await h.settle(MoreScreen);
   assert.equal(reads.length, 1);
   assert.doesNotMatch(JSON.stringify(first), /Please review your Terms/);

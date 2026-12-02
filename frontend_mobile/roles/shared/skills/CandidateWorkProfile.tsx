@@ -5,7 +5,8 @@ import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Avatar, Text } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { dispensaryQualifications, normalizeVerification, type ShiftWorkProfile } from '@chemisttasker/shared-core';
+import { candidateIndemnityLabel, dispensaryQualifications, normalizeVerification, type ShiftWorkProfile } from '@chemisttasker/shared-core';
+import { Pill } from '@/components/ui/Pill';
 import { BadgeGuideButton, VerificationBadges } from './VerificationBadges';
 import { WorkerSkillRows } from './WorkerSkillRows';
 
@@ -30,6 +31,7 @@ export function CandidateWorkProfile({ profile, name, bio }: { profile?: ShiftWo
   const p: Partial<ShiftWorkProfile> = profile || {};
   const role = [p.roleLabel, p.classification].filter(Boolean).join(' · ');
   const verification = normalizeVerification(p.verification, p.ahpra);
+  const indemnityLabel = candidateIndemnityLabel(p.indemnityStatus);
   const place = [p.suburb, p.state].filter(Boolean).join(', ');
   const travel = p.openToTravel
     ? `Open to travel${p.coverageRadiusKm ? ` up to ${p.coverageRadiusKm} km` : ''}${p.travelStates?.length ? ` · ${p.travelStates.join(', ')}` : ''}`
@@ -58,6 +60,9 @@ export function CandidateWorkProfile({ profile, name, bio }: { profile?: ShiftWo
           <VerificationBadges summary={verification} role={p.skillRole} />
         </View>
       ) : null}
+      {indemnityLabel ? <View style={{ alignItems: 'flex-start' }}>
+        <Pill label={indemnityLabel} wrapLabel />
+      </View> : null}
 
       {bio ? <Text style={styles.bio}>{bio}</Text> : null}
 

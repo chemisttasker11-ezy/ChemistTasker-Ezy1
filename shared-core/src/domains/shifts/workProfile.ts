@@ -7,3 +7,13 @@ export function normalizeShiftWorkProfile(value: unknown): ShiftWorkProfile | nu
   return camelCaseKeysDeep(value) as ShiftWorkProfile;
 }
 
+
+/** Optional candidate context only; unknown or withheld data must not imply missing cover. */
+export function candidateIndemnityLabel(status: unknown): string | null {
+  switch (status) {
+    case 'shown': return 'Indemnity cover: shown';
+    case 'expired': return 'Indemnity cover: expired';
+    case 'missing': return 'Indemnity cover: not shown';
+    default: return null;
+  }
+}

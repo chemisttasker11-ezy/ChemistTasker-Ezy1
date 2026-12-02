@@ -2109,19 +2109,19 @@
         },
         {
           "path": "shifts/offers.py",
-          "line": 369,
+          "line": 372,
           "import": "billing.utils",
           "kind": "delayed"
         },
         {
           "path": "shifts/offers.py",
-          "line": 396,
+          "line": 399,
           "import": "billing.recruitment_entitlements",
           "kind": "delayed"
         },
         {
           "path": "shifts/offers.py",
-          "line": 416,
+          "line": 419,
           "import": "billing.recruitment_policy",
           "kind": "delayed"
         },

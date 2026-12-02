@@ -7,45 +7,36 @@ const ts = require('typescript');
 
 const calendarModelPath = path.resolve(__dirname, '../roles/shared/calendar/calendarModel.ts');
 
-function hubPagingEnvironment() {
-  const source = fs.readFileSync(path.resolve(__dirname, '../roles/shared/hub/HubFeed.tsx'), 'utf8').replace(/\r\n/g, '\n');
-  const loadBlock = source.slice(source.indexOf('  const load = useCallback('), source.indexOf('  useEffect(() => {\n    setPosts([]);'));
-  const { outputText } = ts.transpileModule(`exports.render = (next: string | null) => { ${loadBlock}; return load; };`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
-  let previous; let posts = []; let next = null;
-  const calls = [];
-  const scope = { type: 'pharmacy', id: 7 };
-  const context = vm.createContext({ exports: {}, stableScope: scope,
-    useCallback: (fn, deps) => {
-      if (previous && deps.every((value, i) => Object.is(value, previous.deps[i]))) return previous.fn;
-      previous = { fn, deps }; return fn;
-    },
-    fetchHubPosts: async (...args) => { calls.push(args); return { posts: [{ id: calls.length }], next: calls.length === 1 ? '/api/v1/hub/posts/?page=2' : null }; },
-    setLoading: () => {}, setPosts: update => { posts = update(posts); }, setNext: value => { next = value; },
-  });
-  vm.runInContext(outputText, context);
-  return { render: context.exports.render, calls, scope, posts: () => posts, next: () => next };
-}
+const { mount: mountHubFeed } = require('./hub-feed-test-harness.cjs');
+const cursor = '/api/v1/hub/posts/?page=2';
+const pharmacyScope = { type: 'pharmacy', id: 7 };
+const hubPost = id => ({ id, createdAt: '2026-12-02T05:00:00Z' });
+const postIds = rows => rows.filter(row => row.type === 'PostCard').map(row => row.props.post.id);
+const loadMore = rows => rows.find(row => row.type === 'Button' && row.props.children === 'Load more');
 
 test('Hub page results do not rebuild the loader and restart the mount effect', async () => {
-  const env = hubPagingEnvironment();
-  const first = env.render(null);
-  await first();
-  assert.strictEqual(env.posts().length, 1);
-  assert.ok(env.next());
-  assert.strictEqual(env.render(env.next()), first, 'receiving a next page must not restart the feed');
+  const feed = mountHubFeed({ posts: [hubPost(1)], next: cursor }, [], pharmacyScope);
+  const initial = await feed.settle();
+  assert.deepStrictEqual(postIds(initial), [1]);
+  assert.ok(loadMore(initial), 'the first result provides a next page');
+  feed.newEqualScope();
+  assert.deepStrictEqual(postIds(await feed.settle()), [1]);
+  assert.deepStrictEqual(feed.reads, [
+    ['posts', 'pharmacy', 7, undefined], ['polls', 'pharmacy', 7, undefined],
+  ], 'receiving a next page must not restart the feed');
 });
 
 test('Hub load more follows the cursor in scope and appends a legitimate second page', async () => {
-  const env = hubPagingEnvironment();
-  const load = env.render(null);
-  await load();
-  const cursor = env.next();
-  await load(cursor, true);
-  assert.strictEqual(env.calls[1][0].type, 'pharmacy');
-  assert.strictEqual(env.calls[1][0].id, 7);
-  assert.strictEqual(env.calls[1][1].cursor, cursor);
-  assert.deepStrictEqual(Array.from(env.posts(), post => post.id), [1, 2]);
-  assert.strictEqual(env.next(), null);
+  const feed = mountHubFeed({ posts: [hubPost(1)], next: cursor }, [], pharmacyScope);
+  const initial = await feed.settle();
+  feed.responses.posts.push({ posts: [hubPost(2)], next: null });
+  await loadMore(initial).props.onPress();
+  assert.deepStrictEqual(feed.reads.filter(([kind]) => kind === 'posts'), [
+    ['posts', 'pharmacy', 7, undefined], ['posts', 'pharmacy', 7, cursor],
+  ]);
+  const final = await feed.settle();
+  assert.deepStrictEqual(postIds(final), [1, 2]);
+  assert.strictEqual(loadMore(final), undefined, 'the last page must clear the cursor');
 });
 
 function createEnvironment() {

@@ -146,7 +146,13 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
         routes.push(route.startsWith('/') ? route : new URL(route.replace(/^\.\.\//, ''), `https://example.test${parent}`).pathname + (route.includes('?') ? `?${route.split('?')[1]}` : ''));
       },
     },
-    'expo-router': { useRouter: () => ({ push: route => routes.push(route) }), useLocalSearchParams: () => ({}) },
+    'expo-router': {
+      useRouter: () => ({ push: route => routes.push(route) }), useLocalSearchParams: () => ({}),
+      // This fixture mounts a focused attendance route throughout each scenario.
+      useFocusEffect: effect => hooks.useEffect(effect, [effect]),
+    },
+    '@/utils/authSession': { getSessionGeneration: () => 1 },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 1 },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, async () => ({ granted: true })] },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: null }) },
     [mobile ? '@/context/AuthContext' : '../../contexts/AuthContext']: { useAuth: () => ({ user: { id: 17, role } }) },

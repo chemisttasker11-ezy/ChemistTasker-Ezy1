@@ -653,6 +653,10 @@ class ShiftProfileAccessAudit(models.Model):
         related_name='performed_profile_access_events'
     )
     action = models.CharField(max_length=32, choices=Action.choices)
+    # Reveal audits retain the requested slot separately; these are the
+    # immutable resolved interest and pharmacy at the point of disclosure.
+    resolved_interest_id = models.PositiveBigIntegerField(null=True, blank=True)
+    revealed_pharmacy_id = models.PositiveBigIntegerField(null=True, blank=True)
     request_ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

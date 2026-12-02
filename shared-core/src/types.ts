@@ -729,6 +729,7 @@ export interface VerificationSummaryApi {
 
 export interface ShiftWorkProfileApi extends ShiftUserApi {
     ahpra?: import('./domains/onboarding/ahpra').AhpraSummary | null;
+    indemnity_status?: 'shown' | 'missing' | 'expired';
     skill_role?: 'PHARMACIST' | 'INTERN' | 'TECHNICIAN' | 'ASSISTANT' | 'STUDENT';
     verified_skills?: string[];
     verification?: VerificationSummaryApi | null;
