@@ -66,6 +66,8 @@ function createHookScheduler() {
       });
     },
   };
+  // The deterministic scheduler flushes both effect lifecycles before interaction.
+  react.useLayoutEffect = react.useEffect;
   react.default = react;
   function useFocusEffect(callback) {
     const fiber = active;

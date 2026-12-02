@@ -276,7 +276,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
       const keys = republishReview?.slotId === slotId ? republishReview.warnings.map(item => item.warning_key) : undefined;
       await ticket.run(() => roster.republishShift(slotId, republishNotify, keys));
       release();
-      if (authorityCurrent()) { setCoverNotice('Shift republished. Manage outside-cover offers in Shifts.'); await load(); }
+      if (authorityCurrent()) { setCoverNotice(row.cover_released_at ? 'Shift republished. Manage outside-cover offers in Shifts.' : 'Shift republished.'); await load(); }
     } catch (e) {
       if (ticket.isCurrent() && authorityCurrent()) {
         const warnings = rosterRepublishWarnings(e);

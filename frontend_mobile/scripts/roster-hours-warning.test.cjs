@@ -7,7 +7,7 @@ const warning = { type: 'CONTRACTED_HOURS_DIFFERENCE', warning_key: 'review-curr
   message: 'Mia Worker: rostered 360 min; agreed 450 min (90 min below agreed hours). Review the payroll roster; this warning does not change pay or prevent publication after review.',
   rostered_paid_minutes: 360, agreed_minutes: 450, difference_minutes: -90 };
 const validation = { is_valid: true, draft_revision: 3, errors: [], warnings: [warning] };
-const commonCore = { ...load('../shared-core/src/utils/asyncScope.ts', {}), ...load('../shared-core/src/domains/rosterPublication.ts', {}) };
+const commonCore = { getApiConfig: () => ({ baseURL: 'https://synthetic.invalid', getSessionGeneration: () => 1 }), ...load('../shared-core/src/utils/asyncScope.ts', {}), ...load('../shared-core/src/domains/rosterPublication.ts', {}) };
 
 test('actual Vite roster review displays both hour totals and permits publication with the exact reviewed warning', async () => {
   const engine = createHookScheduler(), writes = [];
@@ -42,6 +42,9 @@ test('actual Expo publication renders the same comparison and submits only its a
     '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput' },
     'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push() {} }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 42, selectedPharmacyName: 'Pharmacy' }) },
+    '@/context/AuthContext': { useAuth: () => ({user:{id:17,role:'OWNER'}}) },
+    './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
+    './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
     './ParityUI': { ...ui, palette: {} }, './utils': load('features/parity/utils.ts', {}), '@/components/ui': { BrandLoader: 'BrandLoader' },
     '@/features/workforce/TeamCover': { TeamCover: 'TeamCover' }, '@/features/workforce/MemberWorkReview': { __esModule: true, default: 'MemberWorkReview' },
   });
@@ -109,6 +112,9 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
     '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput' },
     'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push() {} }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 7, selectedPharmacyName: 'Pharmacy' }) },
+    '@/context/AuthContext': { useAuth: () => ({user:{id:17,role:'OWNER'}}) },
+    './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
+    './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
     './ParityUI': { ...ui, palette: {} }, './utils': load('features/parity/utils.ts', {}), '@/components/ui': { BrandLoader: 'BrandLoader' },
     '@/features/workforce/TeamCover': { TeamCover: 'TeamCover' }, '@/features/workforce/MemberWorkReview': { __esModule: true, default: 'MemberWorkReview' },
   });
