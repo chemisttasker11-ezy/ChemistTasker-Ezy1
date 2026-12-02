@@ -138,6 +138,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       previewShiftPostingFee: 'domains/billing/api.ts',
     } as const;
     const newValueExports = {
+      shiftPostingPatterns: 'domains/shifts/api.ts',
       bookingNotes: 'domains/shifts/api.ts',
       offerRequirements: 'domains/shifts/api.ts',
       postLifecycle: 'domains/shifts/api.ts',

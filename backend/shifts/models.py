@@ -29,6 +29,24 @@ class ShiftPostingDraft(models.Model):
         indexes = [models.Index(fields=['user', 'pharmacy', 'deleted_at'], name='shift_draft_private_scope')]
 
 
+class ShiftPostingTemplate(models.Model):
+    """Author-private, date-free starter for a new form; never a payable draft."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    name = models.CharField(max_length=80)
+    name_key = models.CharField(max_length=240, editable=False)
+    draft = models.JSONField(default=dict)
+    clock_windows = models.JSONField(default=list)
+    settings = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        app_label = 'shifts'
+        constraints = [models.UniqueConstraint(fields=['user', 'pharmacy', 'name_key'],
+                                               name='posting_template_private_name')]
+
+
 # Shift Model - Represents an available shift in a pharmacy
 class Shift(models.Model):
     ROLE_CHOICES = [

@@ -590,12 +590,7 @@ const copyStrings = (input: unknown): string[] =>
 const copyClock = (input: unknown): input is string =>
     typeof input === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input);
 
-export async function fetchPostingCopySeed(sourceId: number, pharmacyId: number): Promise<PostingCopySeed> {
-    if (![sourceId, pharmacyId].every(id => Number.isSafeInteger(id) && id > 0)) {
-        throw new Error('Invalid shift copy selection.');
-    }
-    const suffix = `copy-seed/${buildQuery({ pharmacy_id: pharmacyId })}`;
-    const result = copyRecord(await fetchApi<unknown>(`${API_ENDPOINTS.getWorkerShiftDetail(sourceId)}${suffix}`, { cache: 'no-store' }));
+function projectPostingSeed(result: Record<string, unknown>, pharmacyId: number, requireClock: boolean): PostingCopySeed {
     const source = copyRecord(result.draft);
     if (result.pharmacy_id !== pharmacyId ||
         !['PHARMACIST', 'INTERN', 'TECHNICIAN', 'ASSISTANT', 'STUDENT', 'EXPLORER'].includes(String(source.roleNeeded)) ||
@@ -608,7 +603,7 @@ export async function fetchPostingCopySeed(sourceId: number, pharmacyId: number)
         return copyClock(start_time) && copyClock(end_time) && start_time !== end_time
             ? [{ startTime: start_time, endTime: end_time }] : [];
     });
-    if (!clockWindows.length) throw new Error('This shift has no reusable clock windows.');
+    if (requireClock && !clockWindows.length) throw new Error('This shift has no reusable clock windows.');
     const supportOnShift = (Array.isArray(source.supportOnShift) ? source.supportOnShift : []).flatMap(entry => {
         const { role, count } = copyRecord(entry);
         return typeof role === 'string' && typeof count === 'number' && Number.isSafeInteger(count) && count > 0
@@ -621,3 +616,116 @@ export async function fetchPostingCopySeed(sourceId: number, pharmacyId: number)
         flexibleTiming: source.flexibleTiming === true,
     }, clockWindows };
 }
+
+export async function fetchPostingCopySeed(sourceId: number, pharmacyId: number): Promise<PostingCopySeed> {
+    if (![sourceId, pharmacyId].every(id => Number.isSafeInteger(id) && id > 0)) {
+        throw new Error('Invalid shift copy selection.');
+    }
+    const suffix = `copy-seed/${buildQuery({ pharmacy_id: pharmacyId })}`;
+    const result = copyRecord(await fetchApi<unknown>(`${API_ENDPOINTS.getWorkerShiftDetail(sourceId)}${suffix}`, { cache: 'no-store' }));
+    return projectPostingSeed(result, pharmacyId, true);
+}
+
+export type PostingPatternSummary = { id: string; pharmacyId: number; name: string; revision: number };
+const namedPayText = ['rateType', 'ownerBonus', 'paymentPreference', 'rateWeekday', 'rateSaturday', 'rateSunday',
+    'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight', 'ftptPayMode', 'minHourly', 'maxHourly', 'minAnnual',
+    'maxAnnual', 'superPercent'] as const;
+const namedPayBool = ['locumSuperIncluded'] as const;
+const namedAudienceText = ['visibility', 'escalationRegion'] as const;
+const namedAudienceBool = ['postAnonymously', 'notifyPharmacyStaff', 'notifyFavoriteStaff', 'notifyChainMembers'] as const;
+export type PostingPatternSettings = {
+    pay: Partial<Record<(typeof namedPayText)[number], string> & Record<(typeof namedPayBool)[number], boolean>>;
+    audience: Partial<Record<(typeof namedAudienceText)[number], string> & Record<(typeof namedAudienceBool)[number], boolean>>;
+    automaticEscalation: { everyHours: number } | null;
+};
+export type PostingPatternDetails = PostingPatternSummary & PostingCopySeed & { settings?: PostingPatternSettings; eligibleAudience?: string[] };
+export type PostingPatternInput = Pick<PostingCopySeed, 'job' | 'clockWindows'> & { name: string; settings?: PostingPatternSettings };
+function patternFields<K extends string, T extends 'string' | 'boolean'>(value: unknown, keys: readonly K[], type: T) {
+    const record = copyRecord(value);
+    return Object.fromEntries(keys.filter(key => typeof record[key] === type)
+        .map(key => [key, record[key]])) as Partial<Record<K, T extends 'string' ? string : boolean>>;
+}
+function projectPatternSettings(value: unknown): PostingPatternSettings {
+    const { pay, audience, automaticEscalation } = copyRecord(value);
+    const everyHours = copyRecord(automaticEscalation).everyHours;
+    return {
+        pay: { ...patternFields(pay, namedPayText, 'string'), ...patternFields(pay, namedPayBool, 'boolean') },
+        audience: { ...patternFields(audience, namedAudienceText, 'string'), ...patternFields(audience, namedAudienceBool, 'boolean') },
+        automaticEscalation: typeof everyHours === 'number' && [12, 24, 48].includes(everyHours) ? { everyHours } : null,
+    };
+}
+const postingPatternRoot = '/shift-posting-templates/';
+const validPatternId = (value: unknown): value is string =>
+    typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+const positivePatternInteger = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
+function patternUrl(pharmacyId: number, id?: string) {
+    if (!positivePatternInteger(pharmacyId) || (id !== undefined && !validPatternId(id))) {
+        throw new Error('Invalid shift pattern scope.');
+    }
+    return `${postingPatternRoot}${id ? `${id}/` : ''}`;
+}
+function patternSummary(value: unknown, pharmacyId: number): PostingPatternSummary {
+    const row = copyRecord(value);
+    if (row.pharmacy_id !== pharmacyId || !validPatternId(row.id) || !positivePatternInteger(row.revision)
+        || typeof row.name !== 'string' || !row.name.trim()) {
+        throw new Error('Invalid shift pattern response.');
+    }
+    return { id: row.id, pharmacyId, name: row.name, revision: row.revision };
+}
+function patternDetails(value: unknown, pharmacyId: number, id?: string): PostingPatternDetails {
+    const info = patternSummary(value, pharmacyId);
+    const result = copyRecord(value);
+    if ((id && info.id.toLowerCase() !== id.toLowerCase()) || !Array.isArray(result.clock_windows)) {
+        throw new Error('Invalid shift pattern response.');
+    }
+    const supportedTiers = new Set(['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM']);
+    const eligibleAudience = Array.isArray(result.eligible_audience)
+        ? Array.from(new Set(copyStrings(result.eligible_audience).filter(tier => supportedTiers.has(tier)))) : undefined;
+    return { ...projectPostingSeed(result, pharmacyId, false), ...info,
+        ...(result.settings !== undefined ? { settings: projectPatternSettings(result.settings) } : {}),
+        ...(eligibleAudience !== undefined ? { eligibleAudience } : {}) };
+}
+export const shiftPostingPatterns = {
+    async list(pharmacyId: number) {
+        const rows = await fetchApi<unknown>(patternUrl(pharmacyId) + buildQuery({ pharmacy_id: pharmacyId }), { cache: 'no-store' });
+        if (!Array.isArray(rows)) throw new Error('Invalid shift pattern list.');
+        return rows.map(row => patternSummary(row, pharmacyId));
+    },
+    async get(pharmacyId: number, id: string) {
+        const result = await fetchApi<unknown>(patternUrl(pharmacyId, id) + buildQuery({ pharmacy_id: pharmacyId }), { cache: 'no-store' });
+        return patternDetails(result, pharmacyId, id);
+    },
+    async create(pharmacyId: number, input: PostingPatternInput) {
+        const { roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, singleUserOnly, flexibleTiming } = input.job;
+        const result = await fetchApi<unknown>(patternUrl(pharmacyId), {
+            method: 'POST',
+            body: JSON.stringify({
+                pharmacy_id: pharmacyId, name: input.name,
+                draft: {
+                    roleNeeded, employmentType, description, workloadTags, supportOnShift: supportOnShift.map(({ role, count }) => ({ role, count })),
+                    mustHave, niceToHave, singleUserOnly, flexibleTiming,
+                },
+                ...(input.settings ? { settings: projectPatternSettings(input.settings) } : {}),
+                clock_windows: input.clockWindows.map(({ startTime, endTime }) => ({ start_time: startTime, end_time: endTime })),
+            }),
+        });
+        return patternDetails(result, pharmacyId);
+    },
+    async rename(pharmacyId: number, id: string, name: string, revision: number) {
+        if (!positivePatternInteger(revision)) throw new Error('Invalid shift pattern revision.');
+        const result = await fetchApi<unknown>(patternUrl(pharmacyId, id), {
+            method: 'PATCH',
+            body: JSON.stringify({ pharmacy_id: pharmacyId, name, expected_revision: revision }),
+        });
+        return patternDetails(result, pharmacyId, id);
+    },
+    async remove(pharmacyId: number, id: string, revision: number) {
+        if (!positivePatternInteger(revision)) throw new Error('Invalid shift pattern revision.');
+        await fetchApi<void>(patternUrl(pharmacyId, id), {
+            method: 'DELETE',
+            body: JSON.stringify({ pharmacy_id: pharmacyId, expected_revision: revision }),
+        });
+    },
+};
