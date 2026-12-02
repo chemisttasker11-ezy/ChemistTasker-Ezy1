@@ -265,6 +265,7 @@ CELERY_TASK_ROUTES = {
     "client_profile.tasks.final_evaluation": {"queue": "default"},
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
+    "notifications.tasks.retry_notification_push_task": {"queue": "notifications"},
     "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
     "shifts.tasks.send_due_cancellation_support_reminders": {"queue": "notifications"},
     "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},

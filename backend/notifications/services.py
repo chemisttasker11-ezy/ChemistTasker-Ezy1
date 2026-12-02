@@ -1,6 +1,7 @@
 """Notification services: create/deliver notifications (database, WebSocket, Expo push) and mark them read."""
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Iterable, Optional, Sequence
 import logging
 import requests
@@ -20,6 +21,8 @@ from users.models import DeviceToken
 from notifications.recipient_lock import lock_notification_recipients, require_notification_recipient
 
 USER_GROUP_FMT = "user.{user_id}"
+PUSH_RETRY_DELAYS = (30, 120)
+PUSH_RETRY_MAX_AGE = timedelta(minutes=10)
 logger = logging.getLogger(__name__)
 
 
@@ -50,9 +53,10 @@ def _broadcast(user_id: int, event_type: str, payload: dict):
 
 
 
-def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional[dict] = None) -> None:
+def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional[dict] = None) -> bool:
+    """Return whether Expo definitively rejected the entire request for a transient reason."""
     if not tokens:
-        return
+        return False
     payloads = []
     for token in tokens:
         payloads.append({
@@ -68,17 +72,26 @@ def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional
             json=payloads,
             timeout=5,
         )
-        # Push is a disposable transport; record failure without exposing tokens or
-        # changing durable in-app notifications, and without automatic duplicate retries.
         if not (200 <= response.status_code < 300):
             logger.warning("Expo push transport returned HTTP %s for %d devices",
                            response.status_code, len(payloads))
-            return
+            if response.status_code == 429:
+                return True
+            if not 500 <= response.status_code < 600:
+                return False
+            try:
+                failure = response.json()
+            except ValueError:
+                return False
+            # A proxy failure can follow an accepted request. An Expo request error
+            # establishes that none of the messages received a ticket.
+            return bool(isinstance(failure, dict) and isinstance(failure.get("errors"), list)
+                        and failure["errors"] and not failure.get("data"))
         try:
             tickets = response.json()
         except ValueError:
             logger.warning("Expo push transport returned invalid ticket JSON for %d devices", len(payloads))
-            return
+            return False
         rows = tickets.get("data") if isinstance(tickets, dict) else None
         if isinstance(rows, list):
             rejected = sum(isinstance(item, dict) and item.get("status") == "error" for item in rows)
@@ -87,6 +100,7 @@ def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional
     except Exception:
         # An outbound push failure cannot roll back notification state or another recipient.
         logger.warning("Expo push transport unavailable for %d devices", len(payloads))
+    return False
 
 
 @transaction.atomic
@@ -173,16 +187,47 @@ def _deliver_notification(notification: Notification) -> None:
         _broadcast(notification.user_id, "notification.counter", {"unread": unread})
     except Exception:
         logger.exception("Notification %s counter delivery failed", notification.pk)
-    if push_allowed_for_notification(notification) and notification_is_authorized(notification, dispatch=True):
-        tokens = list(
-            DeviceToken.objects.filter(user_id=notification.user_id, active=True).values_list("token", flat=True)
-        )
-        push_data = {**(notification.payload or {}), 'notification_id': notification.pk}
-        if notification.action_url:
-            # Native routing consumes the same durable destination as the inbox.
-            # A domain payload cannot replace the persisted action path.
-            push_data['action_url'] = notification.action_url
-        _send_expo_push(tokens, title=notification.title, body=notification.body, data=push_data)
+    _push_notification(notification)
+
+
+def _push_notification(notification, device_ids=None, retry_count=0):
+    if not (push_allowed_for_notification(notification) and notification_is_authorized(notification, dispatch=True)):
+        return
+    devices = DeviceToken.objects.filter(user_id=notification.user_id, active=True).order_by('pk')
+    if device_ids is not None:
+        devices = devices.filter(pk__in=device_ids)
+    device_tokens = dict(devices.values_list('pk', 'token'))
+    push_data = {**(notification.payload or {}), 'notification_id': notification.pk}
+    if notification.action_url:
+        # Native routing consumes the same durable destination as the inbox.
+        push_data['action_url'] = notification.action_url
+    rejected = _send_expo_push(list(device_tokens.values()), title=notification.title, body=notification.body, data=push_data)
+    if rejected is True:
+        if retry_count < len(PUSH_RETRY_DELAYS):
+            transaction.on_commit(
+                lambda: _queue_push_retry(notification.pk, list(device_tokens), retry_count), robust=True,
+            )
+        else:
+            logger.warning('Expo push retries exhausted for notification %s', notification.pk)
+
+
+def _queue_push_retry(notification_id, device_ids, retry_count):
+    from notifications.tasks import retry_notification_push_task
+    retry_notification_push_task.apply_async(
+        args=(notification_id, device_ids, retry_count + 1), countdown=PUSH_RETRY_DELAYS[retry_count],
+        expires=int(PUSH_RETRY_MAX_AGE.total_seconds()),
+    )
+    logger.info('Queued Expo push retry %s for notification %s', retry_count + 1, notification_id)
+
+
+@transaction.atomic
+def retry_notification_push(notification_id, device_ids, retry_count):
+    notification = Notification.objects.filter(pk=notification_id).first()
+    if notification is None:
+        return
+    notification = _current_notification_for_delivery(notification)
+    if notification is not None and timezone.now() < notification.created_at + PUSH_RETRY_MAX_AGE:
+        _push_notification(notification, device_ids, retry_count)
 
 
 @transaction.atomic
