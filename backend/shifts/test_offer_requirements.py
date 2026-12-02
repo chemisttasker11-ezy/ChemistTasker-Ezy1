@@ -105,7 +105,9 @@ class OfferRequirementTests(RequirementFixture, TestCase):
         self.assertEqual(self.accept()['cancellation_policy'], policy)
         response = client_for(self.owner).get(f'/api/v1/shifts/{self.shift.pk}/')
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertEqual(response.data['payment_options'][0]['cancellation_policy'], policy)
+        payment_option = response.data['payment_options'][0]
+        self.assertEqual(payment_option['cancellation_policy'], policy)
+        self.assertEqual(payment_option['occurrences'][0]['agreed_rate'], '75.00')
 
     def test_public_offer_without_optional_id_or_indemnity_can_accept_and_confirm(self):
         self.assertFalse(self.profile.gov_id_verified)

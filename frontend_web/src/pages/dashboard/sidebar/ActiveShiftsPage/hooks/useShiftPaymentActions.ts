@@ -1,9 +1,16 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { chargeShiftFulfillment, previewShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, payShiftWithPills, postedBookingSelection, type FulfillmentFeePreview, type Shift } from '@chemisttasker/shared-core';
+import { chargeShiftFulfillment, previewShiftFulfillment, resumeFulfillmentCheckout, expireFulfillmentCheckout, fetchPillBalanceService, payShiftWithPills, postedBookingSelection, type BookingCancellationPolicyVersions, type FulfillmentFeePreview, type PillBalanceApi, type Shift } from '@chemisttasker/shared-core';
 
 type PaymentContext = { key: string };
-type Selection = { shift: Shift; offerIds: number[]; context: PaymentContext; quote?: FulfillmentFeePreview };
+type Selection = { shift: Shift; offerIds: number[]; context: PaymentContext; quote?: FulfillmentFeePreview; pills?: PillBalanceApi };
 type Conflict = Selection & { checkoutId: string };
+
+function reviewedPolicyVersions(shift: Shift, offerIds: number[]): BookingCancellationPolicyVersions | undefined {
+    const versions = (shift.paymentOptions ?? []).flatMap((option) =>
+        offerIds.includes(option.offerId) && option.cancellationPolicy
+            ? [[option.offerId, option.cancellationPolicy.version]] : []);
+    return versions.length ? Object.fromEntries(versions) : undefined;
+}
 
 export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnackbar: (message: string) => void, scopeKey = '') {
     const contextRef = useRef<PaymentContext | null>({ key: scopeKey });
@@ -33,15 +40,11 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
     const checkoutConflict = conflict?.context === context ? conflict : null;
     const bookingConfirmation = pending?.context === context ? pending : null;
 
-    const handlePayWithPills = useCallback(async (shift: Shift, offerIds: number[] = []) => {
-        const ctx = contextRef.current;
-        if (!ctx || busyRef.current === ctx || !offerIds.length) return;
+    const submitPillPayment = useCallback(async ({ shift, offerIds, context: ctx }: Selection, policyVersions?: BookingCancellationPolicyVersions) => {
         const selection = postedBookingSelection(shift, offerIds);
-        if (selection.mixed || selection.confirmationMethod) return;
-        busyRef.current = ctx;
         setPillPayingShiftId(shift.id);
         try {
-            const res = await payShiftWithPills(shift.id, offerIds, selection.occurrenceIds);
+            const res = await payShiftWithPills(shift.id, offerIds, selection.occurrenceIds, policyVersions);
             if (!isCurrent(ctx)) return;
             showSnackbar(res?.detail || 'Shift paid with pills.');
             await loadShifts();
@@ -53,11 +56,38 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
                 ? `Not enough pills. You have ${data?.balance ?? 0}; this shift needs ${data?.required ?? 'more'} pills.`
                 : detail || err?.message || 'Failed to pay with pills.';
             showSnackbar(message);
+            if (data?.code === 'cancellation_acknowledgement_changed') await loadShifts();
         } finally {
-            if (busyRef.current === ctx) busyRef.current = null;
             if (isCurrent(ctx)) setPillPayingShiftId(null);
         }
     }, [isCurrent, loadShifts, showSnackbar]);
+
+    const handlePayWithPills = useCallback(async (shift: Shift, offerIds: number[] = []) => {
+        const ctx = contextRef.current;
+        if (!ctx || busyRef.current === ctx || !offerIds.length) return;
+        const selection = postedBookingSelection(shift, offerIds);
+        if (selection.mixed || selection.confirmationMethod) return;
+        const request = { shift, offerIds: [...offerIds], context: ctx };
+        if (reviewedPolicyVersions(shift, offerIds)) {
+            busyRef.current = ctx;
+            setPillPayingShiftId(shift.id);
+            try {
+                const pills = await fetchPillBalanceService();
+                if (!Number.isSafeInteger(pills?.shift_post_cost) || pills.shift_post_cost <= 0
+                    || !Number.isSafeInteger(pills.balance) || pills.balance < 0) throw new Error();
+                if (isCurrent(ctx)) setPending({ ...request, pills });
+            } catch {
+                if (isCurrent(ctx)) showSnackbar('The Pills cost could not be reviewed. Try again.');
+            } finally {
+                if (busyRef.current === ctx) busyRef.current = null;
+                if (isCurrent(ctx)) setPillPayingShiftId(null);
+            }
+            return;
+        }
+        busyRef.current = ctx;
+        try { await submitPillPayment(request); }
+        finally { if (busyRef.current === ctx) busyRef.current = null; }
+    }, [isCurrent, showSnackbar, submitPillPayment]);
 
     const reviewCardPayment = useCallback(async (request: Selection) => {
         try {
@@ -72,11 +102,12 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
 
     // The server remains authoritative for eligibility, quotas, exact dates and
     // the first committed booking. No browser result bypasses these checks.
-    const submitCardPayment = useCallback(async ({ shift, offerIds, context: ctx, quote }: Selection) => {
+    const submitCardPayment = useCallback(async ({ shift, offerIds, context: ctx, quote }: Selection, policyVersions?: BookingCancellationPolicyVersions) => {
         if (!isCurrent(ctx)) return;
         try {
             const res = await chargeShiftFulfillment(shift.id, {
                 offerIds, ...postedBookingSelection(shift, offerIds),
+                ...(policyVersions ? { cancellationPolicyVersions: policyVersions } : {}),
                 ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}),
             });
             if (!isCurrent(ctx)) return;
@@ -97,7 +128,8 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
                 showSnackbar('The booking fee changed. Review it and confirm again.');
                 await reviewCardPayment({ shift, offerIds, context: ctx });
             } else {
-                showSnackbar(err?.message || 'Failed to initiate payment.');
+                showSnackbar(data?.detail || err?.message || 'Failed to initiate payment.');
+                if (data?.code === 'cancellation_acknowledgement_changed') await loadShifts();
             }
         }
     }, [isCurrent, loadShifts, showSnackbar, reviewCardPayment]);
@@ -117,13 +149,18 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
         finally { if (busyRef.current === ctx) busyRef.current = null; }
     }, [reviewCardPayment]);
 
-    const confirmBooking = useCallback(async () => {
+    const confirmBooking = useCallback(async (acceptedCancellationPolicy = false) => {
         if (!bookingConfirmation || !isCurrent(bookingConfirmation.context)) return;
+        const versions = reviewedPolicyVersions(bookingConfirmation.shift, bookingConfirmation.offerIds);
+        if (versions && !acceptedCancellationPolicy) return;
         const ctx = bookingConfirmation.context;
         if (busyRef.current === ctx) return;
         busyRef.current = ctx;
         setConfirmingBooking(true);
-        try { await submitCardPayment(bookingConfirmation); }
+        try {
+            if (bookingConfirmation.pills) await submitPillPayment(bookingConfirmation, versions);
+            else await submitCardPayment(bookingConfirmation, versions);
+        }
         finally {
             if (busyRef.current === ctx) busyRef.current = null;
             if (isCurrent(ctx)) {
@@ -131,7 +168,7 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
                 setPending(current => current === bookingConfirmation ? null : current);
             }
         }
-    }, [bookingConfirmation, isCurrent, submitCardPayment]);
+    }, [bookingConfirmation, isCurrent, submitCardPayment, submitPillPayment]);
     const cancelBookingConfirmation = useCallback(() => {
         if (!contextRef.current || busyRef.current !== contextRef.current) setPending(null);
     }, []);

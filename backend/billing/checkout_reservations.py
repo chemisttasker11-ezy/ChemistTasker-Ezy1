@@ -81,7 +81,7 @@ def release_cancelled_paid_work(shift_id):
             FulfillmentReservation.objects.filter(pk__in=released).update(active=False)
 
 
-def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
+def prepare_checkout(*, shift_id, actor, offer_ids, parameters, cancellation_policy_versions=None):
     assert_can_create_shift_charge("fulfillment")
     parameters = json.loads(json.dumps(parameters))
     quoted_amount = parameters.pop('quoted_amount_cents', None)
@@ -96,6 +96,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         # A retry identifies the reviewed selection and caller intent, not a
         # freshly recomputed price after a subscription renewal or cancellation.
         intent_parameters['quoted_amount_cents'] = quoted_amount
+    if cancellation_policy_versions is not None:
+        intent_parameters['cancellation_policy_versions'] = cancellation_policy_versions
     fingerprint = sha256(json.dumps(intent_parameters, sort_keys=True, default=str).encode()).hexdigest()
     with transaction.atomic(durable=True):
         shift = Shift.objects.select_for_update().get(pk=shift_id)
@@ -121,6 +123,12 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             raise CheckoutConflict("The payment deadline has passed. Refresh the shift.")
         explicit_occurrences = parameters.pop('booking_occurrences', None)
         validate_full_booking_selection(offers, explicit_occurrences)
+        from shifts.agreements import acknowledge_booking_cancellation
+
+        acknowledgements = acknowledge_booking_cancellation(
+            offers, cancellation_policy_versions, actor=actor, method='card')
+        if acknowledgements:
+            parameters['manager_cancellation_acknowledgements'] = acknowledgements
         modern_flags = [uses_posted_booking_policy(offer) for offer in offers]
         if any(modern_flags) and not all(modern_flags):
             raise ValidationError({'detail': 'Confirm legacy reserved work separately from new posted bookings.'})
@@ -298,7 +306,8 @@ def open_checkout(attempt):
 
 def _create_provider_session(attempt):
     provider_parameters = {key: value for key, value in attempt.parameters.items()
-                           if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at')}
+                           if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at',
+                                          'manager_cancellation_acknowledgements')}
     return stripe.checkout.Session.create(
         **provider_parameters, idempotency_key=f"shift-fulfillment:{attempt.pk}",
     )

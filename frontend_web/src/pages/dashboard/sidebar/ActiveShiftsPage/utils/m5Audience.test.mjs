@@ -122,6 +122,41 @@ for (const method of ['covered_days', 'posting_purchase', 'internal_recruitment'
   });
 }
 
+for (const method of ['card', 'pills', 'trial']) {
+  test(`Vite sends the reviewed cancellation version only after explicit ${method} acknowledgement`, async () => {
+    const { createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+    const engine = createHookScheduler();
+    const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+    const calls = [];
+    let actions;
+    const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+      react: engine.react,
+      '@chemisttasker/shared-core': {
+        postedBookingSelection,
+        fetchPillBalanceService: async () => ({ balance: 400, shift_post_cost: 200 }),
+        previewShiftFulfillment: async () => ({ free: false, amountCents: 3000 }),
+        chargeShiftFulfillment: async (_shift, payload) => { calls.push(payload.cancellationPolicyVersions); return { free: true }; },
+        payShiftWithPills: async (_shift, _offers, _occurrences, versions) => { calls.push(versions); return {}; },
+      },
+    });
+    function Host() { actions = useShiftPaymentActions(async () => {}, () => {}, 'owner:1'); return jsx('div', {}); }
+    const shift = { id: 5, paymentOptions: [{ offerId: 12,
+      confirmationMethod: method === 'trial' ? 'trial' : null,
+      cancellationPolicy: { version: 'reviewed-cancellation-policy', bands: [] },
+      occurrences: [{ occurrenceId: '4:2026-12-09' }] }] };
+    await engine.settle(Host);
+    if (method === 'pills') await actions.handlePayWithPills(shift, [12]);
+    else await actions.handlePayWithStripe(shift, [12]);
+    await engine.settle(Host);
+    assert.ok(actions.bookingConfirmation);
+    await actions.confirmBooking();
+    assert.deepEqual(calls, []);
+    await Promise.all([actions.confirmBooking(true), actions.confirmBooking(true)]);
+    assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ 12: 'reviewed-cancellation-policy' }]);
+    engine.unmount();
+  });
+}
+
 test('M6 Vite reviews the server fee before charging, then requires confirmation again after a price change', async () => {
   const { createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
   const engine = createHookScheduler();

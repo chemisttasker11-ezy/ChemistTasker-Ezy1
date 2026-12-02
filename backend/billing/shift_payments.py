@@ -207,6 +207,7 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
                 offer_ids=offer_ids,
                 return_offers=True,
                 confirming_actor=user,
+                cancellation_policy_versions=data.get('cancellation_policy_versions'),
             )
             receipt = None
             vacancy_receipt_ids = None
@@ -296,6 +297,7 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
         session_kwargs['payment_intent_data'] = {'receipt_email': getattr(billing_contact, 'email', None) or user.email}
         attempt = prepare_checkout(
             shift_id=shift.pk, actor=user, offer_ids=offer_ids, parameters=session_kwargs,
+            cancellation_policy_versions=data.get('cancellation_policy_versions'),
         )
         return Response({'url': open_checkout(attempt), 'checkout_id': str(attempt.pk)})
     except APIException:

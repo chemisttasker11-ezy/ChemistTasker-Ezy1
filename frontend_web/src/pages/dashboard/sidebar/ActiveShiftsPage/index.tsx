@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
     Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
-    Container,
+    Box, Container, Checkbox, FormControlLabel,
     Alert,
     Typography,
     Snackbar,
@@ -20,6 +20,7 @@ import {
 } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
+import { CancellationPayTerms } from '../../../../features/shifts/CancellationPayTerms';
 
 // Hooks
 import ActiveShiftsList from './ActiveShiftsList';
@@ -181,6 +182,14 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         (option) => bookingConfirmation.offerIds.includes(option.offerId),
     ) ?? [];
     const confirmingOriginalDates = confirmationOptions.some((option) => option.reducedDateProposal);
+    const cancellationPolicies = new Map(confirmationOptions.flatMap(({ cancellationPolicy }) =>
+        cancellationPolicy ? [[cancellationPolicy.version, cancellationPolicy] as const] : []));
+    const [acknowledgedBooking, setAcknowledgedBooking] = useState<typeof bookingConfirmation>(null);
+    const acceptsCancellationPolicy = bookingConfirmation !== null && acknowledgedBooking === bookingConfirmation;
+    const confirmingCard = Boolean(bookingConfirmation?.quote && !bookingConfirmation.quote.free);
+    const confirmingPills = Boolean(bookingConfirmation?.pills);
+    const pillsRequired = bookingConfirmation?.pills
+        ? bookingConfirmation.pills.shift_post_cost * bookingConfirmation.offerIds.length : null;
     const {
         counterOffersByShift,
         counterOffersLoadingByShift,
@@ -326,30 +335,57 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
 
                 <ConfirmDialog
                     open={Boolean(bookingConfirmation)}
-                    title={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
+                    title={confirmingPills ? 'Review booking with Pills' : confirmingCard
+                        ? 'Review booking and card payment' : 'Review fee-free booking'}
                     body={<>
-                        {confirmingOriginalDates && <>
-                            <strong>Dates this will book</strong>
-                            <ul>
+                        {confirmationOptions.length > 0 && <>
+                            <Typography fontWeight={700}>Dates this will book</Typography>
+                            <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
                                 {confirmationOptions.map((option) => (
                                     <li key={option.offerId}>
                                         <strong>{option.candidateName}{option.reducedDateProposal ? ' · Original accepted dates' : ''}</strong>
-                                        {option.occurrences.map((row) => <div key={row.occurrenceId}>{formatAuSlotDateTime(row)}</div>)}
+                                        {option.occurrences?.map((row) => (
+                                            <div key={row.occurrenceId}>{formatAuSlotDateTime(row)}
+                                                {row.agreedRate && ` · AUD $${Number(row.agreedRate).toFixed(2)}/hr`}
+                                            </div>
+                                        ))}
                                     </li>
                                 ))}
-                            </ul>
-                            <p>The reduced-date proposal is still awaiting worker agreement.</p>
+                            </Box>
+                            {confirmingOriginalDates && <Typography variant="body2" sx={{ mt: 0.5 }}>
+                                The reduced-date proposal is still awaiting worker agreement.
+                            </Typography>}
                         </>}
-                        {bookingConfirmation?.quote && !bookingConfirmation.quote.free
-                            ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
-                            : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
+                        <Typography component="p" variant="body2" sx={{ my: 1.5 }}>{confirmingPills
+                            ? `Platform fee: ${pillsRequired} Pills. Your balance: ${bookingConfirmation?.pills?.balance} Pills. Worker pay is separate.`
+                            : bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                            ? `Platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)}. Worker pay is separate. The booking is confirmed after payment succeeds.`
+                            : 'No ChemistTasker fee. The agreed worker pay still applies.'}</Typography>
+                        {[...cancellationPolicies.values()].map((policy) => (
+                            <React.Fragment key={policy.version}>
+                                {cancellationPolicies.size > 1 && <p>
+                                    {confirmationOptions.filter((option) => option.cancellationPolicy?.version === policy.version)
+                                        .map((option) => option.candidateName).join(', ')}
+                                </p>}
+                                <CancellationPayTerms policy={policy} />
+                            </React.Fragment>
+                        ))}
                     </>}
-                    confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
+                    reviewLayout
+                    acknowledgement={cancellationPolicies.size > 0 && (
+                        <FormControlLabel sx={{ minHeight: 44, mr: 0 }}
+                            control={<Checkbox checked={acceptsCancellationPolicy} disabled={confirmingBooking}
+                                onChange={(_, checked) => setAcknowledgedBooking(checked ? bookingConfirmation : null)} />}
+                            label="I accept these pharmacy cancellation terms for the selected dates."
+                        />
+                    )}
+                    confirmLabel={confirmingPills ? 'Pay with Pills and book' : confirmingCard ? 'Continue to payment' : 'Confirm booking'}
                     busyLabel="Confirming…"
                     busy={confirmingBooking}
+                    confirmDisabled={cancellationPolicies.size > 0 && !acceptsCancellationPolicy}
                     destructive={false}
                     onClose={cancelBookingConfirmation}
-                    onConfirm={() => void confirmBooking()}
+                    onConfirm={() => void confirmBooking(acceptsCancellationPolicy)}
                 />
                 <Dialog open={Boolean(checkoutConflict)} onClose={() => !checkoutRecovering && setCheckoutConflict(null)}>
                     <DialogTitle>Checkout already in progress</DialogTitle>

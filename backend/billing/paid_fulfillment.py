@@ -53,10 +53,12 @@ def finalize_paid_selection(shift, payment, attempt, metadata, *, created, payme
             status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT).values_list('pk', flat=True))
     count, finalized = (0, [])
     if not correcting or offer_ids:
+        acknowledgements = attempt.parameters.get('manager_cancellation_acknowledgements') if attempt else None
         count, finalized = finalize(shift,
             candidate_id=metadata.get('candidate_id'), slot_id=metadata.get('slot_id'),
             slot_ids=metadata.get('slot_ids'), offer_ids=offer_ids,
             return_offers=True, unbookable=unbookable, payment_completed_at=payment_completed_at,
+            **({'manager_cancellation_acknowledgements': acknowledgements} if acknowledgements else {}),
             **({'checkout_id': attempt.pk} if attempt is not None else {}))
     if correcting and _selection_is_fulfilled(shift, attempt):
         payment.reconciliation_required = False

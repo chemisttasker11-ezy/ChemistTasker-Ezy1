@@ -1110,6 +1110,7 @@ export interface ShiftOfferAcceptancePayload {
 
 export type BookingConfirmationMethod = 'trial' | 'own_staff' | 'pre_live' | 'suspension_repost' | 'covered_days' | 'posting_purchase' | 'internal_recruitment';
 export type BookingOccurrenceSelection = Record<number, string[]>;
+export type BookingCancellationPolicyVersions = Record<number, string>;
 
 export interface ReducedDateProposalApi {
     version: string;
@@ -1126,7 +1127,7 @@ export interface ShiftBookingOptionApi {
     end_time?: string | null;
     candidate_name: string;
     candidate_email?: string;
-    occurrences: Array<{ occurrence_id: string; slot_id: number; date: string; start_time: string; end_time: string }>;
+    occurrences: Array<{ occurrence_id: string; slot_id: number; date: string; start_time: string; end_time: string; agreed_rate?: string | null }>;
     confirmation_method?: BookingConfirmationMethod | null;
     cancellation_policy?: CancellationPayPolicyApi | null;
     reduced_date_proposal?: ReducedDateProposalApi | null;

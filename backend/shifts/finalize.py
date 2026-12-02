@@ -132,7 +132,8 @@ def _check_fulfillment_credentials(offer, occurrences):
     validate_posted_booking_credentials(offer, occurrences)
 
 
-def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_completed_at=None):
+def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_completed_at=None,
+                         manager_cancellation_acknowledgement=None):
     """
     Finalize a worker-confirmed offer by creating slot assignments exactly once.
     Safe to call multiple times (idempotent for already assigned slots).
@@ -149,6 +150,11 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         offer.refresh_from_db(from_queryset=ShiftOffer.objects.select_for_update(of=("self",)))
         if offer.shift_id != shift.pk or offer.user_id != worker_id:
             raise ValidationError({'detail': 'The selected offer changed. Refresh before fulfillment.'})
+        if manager_cancellation_acknowledgement:
+            policy = (offer.engagement_terms_snapshot or {}).get('cancellation_policy') or {}
+            if policy.get('version') != manager_cancellation_acknowledgement['policy_version']:
+                raise ValidationError({'code': 'checkout_selection_changed',
+                                       'detail': 'The accepted cancellation policy changed before booking.'})
         if not shift.single_user_only and not offer.slot_id:
             from billing.recruitment_policy import is_slotless_recruitment
             if not is_slotless_recruitment(shift):
@@ -272,6 +278,10 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         if offer.status != ShiftOffer.Status.ACCEPTED:
             offer.status = ShiftOffer.Status.ACCEPTED
             offer.save(update_fields=["status", "updated_at"])
+            if manager_cancellation_acknowledgement:
+                from shifts.agreements import record_booking_agreement
+
+                record_booking_agreement(offer, manager_acknowledgement=manager_cancellation_acknowledgement)
             if not shift.is_roster_container:
                 from shifts.notifications import shift_manager_recipients
                 version = shift_engagement_terms_version(offer.engagement_terms_snapshot)

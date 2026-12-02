@@ -12,7 +12,9 @@ from client_profile.characterization_support import client_for, make_verified_ph
 from memberships.models import Membership
 from organizations.models import PharmacyAdmin
 from shifts.cancellation import cancel_upcoming_assignments
-from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment, SuspensionRepostCredit
+from shifts.cancellation_policy import cancellation_terms
+from shifts.models import BookingAgreement, Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment, SuspensionRepostCredit
+from shifts.agreements import record_booking_agreement
 
 
 @override_settings(STRIPE_WEBHOOK_SECRET='whsec-disposable-posted-booking')
@@ -59,12 +61,108 @@ class PostedBookingPolicyTests(TestCase):
         self.checkout.return_value = fixtures._StripeObject(
             id=session_id, url=f'https://checkout.example.test/{session_id}',
         )
-        response = self.client.post(self.url, {
+        body = {
             'offer_ids': [offer.pk for offer in offers],
             'occurrence_ids': {str(offer.pk): offer.engagement_terms_snapshot['booking_occurrence_ids'] for offer in offers},
-        }, format='json')
+        }
+        versions = {str(offer.pk): offer.engagement_terms_snapshot['cancellation_policy']['version']
+                    for offer in offers if 'cancellation_policy' in offer.engagement_terms_snapshot}
+        if versions:
+            body['cancellation_policy_versions'] = versions
+        response = self.client.post(self.url, body, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         return FulfillmentCheckout.objects.get(pk=response.data['checkout_id'])
+
+    def frozen_cancellation_request(self):
+        policy = cancellation_terms()
+        self.offer.engagement_terms_snapshot['cancellation_policy'] = policy
+        self.offer.engagement_terms_accepted_at = timezone.now()
+        self.offer.save(update_fields=['engagement_terms_snapshot', 'engagement_terms_accepted_at'])
+        agreement = record_booking_agreement(self.offer)
+        self.assertEqual(agreement.snapshot['terms']['cancellation_policy'], policy)
+        self.assertNotIn('manager_cancellation_acknowledgement', agreement.snapshot)
+        return {
+            'offer_ids': [self.offer.pk],
+            'occurrence_ids': {str(self.offer.pk): self.offer.engagement_terms_snapshot['booking_occurrence_ids']},
+        }, {str(self.offer.pk): policy['version']}
+
+    def assert_cancellation_acknowledgement_required(self, url, body, versions):
+        missing = self.client.post(url, body, format='json')
+        self.assertEqual((missing.status_code, missing.data['code']), (400, 'cancellation_acknowledgement_required'))
+        stale = self.client.post(url, {**body, 'cancellation_policy_versions': dict.fromkeys(versions, 'stale')}, format='json')
+        self.assertEqual((stale.status_code, stale.data['code']), (400, 'cancellation_acknowledgement_changed'))
+        self.assertFalse(self.shift.slot_assignments.exists())
+
+    def assert_cancellation_agreement(self, method, *, actor=None):
+        from django.template.loader import render_to_string
+
+        historical, confirmed = BookingAgreement.objects.filter(offer=self.offer).order_by('created_at')
+        self.assertNotIn('manager_cancellation_acknowledgement', historical.snapshot)
+        self.assertEqual(confirmed.snapshot['terms']['cancellation_policy'], historical.snapshot['terms']['cancellation_policy'])
+        evidence = confirmed.snapshot['manager_cancellation_acknowledgement']
+        self.assertEqual(evidence['accepted_by_user_id'], (actor or self.owner).pk)
+        self.assertEqual(evidence['policy_version'], cancellation_terms()['version'])
+        self.assertEqual(evidence['booking_method'], method)
+        self.assertTrue(evidence['accepted_at'])
+        html = render_to_string('shifts/booking_agreement.html', {
+            'snapshot': confirmed.snapshot, 'terms': confirmed.snapshot['terms'], 'agreement': confirmed,
+        })
+        self.assertIn('Pharmacy manager accepted this cancellation policy', html)
+        self.assertIn(evidence['policy_version'], html)
+        self.assertIn('At or after start', html)
+        return evidence
+
+    def test_card_acknowledgement_is_required_and_survives_retry_and_paid_delivery(self):
+        body, versions = self.frozen_cancellation_request()
+        self.assert_cancellation_acknowledgement_required(self.url, body, versions)
+        self.checkout.assert_not_called()
+        self.assertFalse(FulfillmentCheckout.objects.exists())
+        attempt = self.checkout_for(self.offer, session_id='cs_cancellation_agreement')
+        resumed = self.client.post(self.url, {**body, 'cancellation_policy_versions': versions}, format='json')
+        self.assertEqual(resumed.data['checkout_id'], str(attempt.pk))
+        self.assertEqual(self.checkout.call_count, 1)
+        self.assertNotIn('manager_cancellation_acknowledgements', self.checkout.call_args.kwargs)
+        self.assertEqual(BookingAgreement.objects.filter(offer=self.offer).count(), 1)
+        self.paid(attempt, intent='pi_cancellation_agreement')
+        self.paid(attempt, intent='pi_cancellation_agreement')
+        self.assertEqual(self.assert_cancellation_agreement('card'),
+                         attempt.parameters['manager_cancellation_acknowledgements'][str(self.offer.pk)])
+
+    def test_fee_free_acknowledgement_is_required_and_free_retry_retains_the_agreement(self):
+        self.owner.date_joined = timezone.now() - timedelta(days=1)
+        self.owner.save(update_fields=['date_joined'])
+        body, versions = self.frozen_cancellation_request()
+        body['confirmation_method'] = 'trial'
+        self.assert_cancellation_acknowledgement_required(self.url, body, versions)
+        self.assertFalse(PostedTrialUsage.objects.exists())
+        body['cancellation_policy_versions'] = versions
+        first = self.client.post(self.url, body, format='json')
+        retry = self.client.post(self.url, body, format='json')
+        self.assertEqual((first.status_code, retry.status_code), (200, 200), (first.data, retry.data))
+        self.assertEqual(first.data['confirmation_receipt_id'], retry.data['confirmation_receipt_id'])
+        self.assertTrue(retry.data['replayed'])
+        self.assertEqual(PostedTrialUsage.objects.count(), 1)
+        self.assert_cancellation_agreement('fee_free')
+
+    def test_pills_acknowledgement_is_required_and_retry_does_not_debit_twice(self):
+        from rewards.models import PillLedgerEntry
+        from rewards.services import _create_ledger_entry
+
+        _create_ledger_entry(user=self.owner, rule=None, entry_type=PillLedgerEntry.EntryType.ADJUSTMENT,
+                             source=PillLedgerEntry.Source.MANUAL, amount=1000, idempotency_key='acknowledgement-fixture')
+        body, versions = self.frozen_cancellation_request()
+        body['shift_id'] = self.shift.pk
+        url = '/api/v1/pill-rewards/pay-shift/'
+        self.assert_cancellation_acknowledgement_required(url, body, versions)
+        spends = PillLedgerEntry.objects.filter(shift=self.shift, entry_type=PillLedgerEntry.EntryType.SPEND)
+        self.assertFalse(spends.exists())
+        body['cancellation_policy_versions'] = versions
+        first = self.client.post(url, body, format='json')
+        retry = self.client.post(url, body, format='json')
+        self.assertEqual((first.status_code, retry.status_code), (200, 200), (first.data, retry.data))
+        self.assertEqual(first.data['balance'], retry.data['balance'])
+        self.assertEqual(spends.count(), 1)
+        self.assert_cancellation_agreement('pills')
 
     def paid(self, attempt, *, intent, event_id=None):
         event = fixtures._StripeObject(
@@ -446,6 +544,7 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.slot = None
         self.offer.save(update_fields=['slot'])
         self.terms(self.offer, self.slot, later)
+        _, cancellation_versions = self.frozen_cancellation_request()
         base = f'/api/v1/shift-offers/{self.offer.pk}'
         reduced = f'{later.pk}:{later.date}'
         manager = make_verified_pharmacist()
@@ -468,6 +567,7 @@ class PostedBookingPolicyTests(TestCase):
         refused = self.client.post(self.url, {
             'offer_ids': [self.offer.pk],
             'occurrence_ids': {str(self.offer.pk): [reduced]},
+            'cancellation_policy_versions': cancellation_versions,
         }, format='json')
         self.assertEqual(refused.status_code, 400, refused.data)
         self.assertEqual(refused.data['code'], 'worker_date_consent_required')

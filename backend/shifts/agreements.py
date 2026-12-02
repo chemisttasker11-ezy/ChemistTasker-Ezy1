@@ -2,6 +2,8 @@
 from copy import deepcopy
 
 from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 
 from organizations.access import user_can_manage_pharmacy
 from shifts.engagement import shift_engagement_terms_version
@@ -15,7 +17,7 @@ TERM_FIELDS = (
     'settlement_channel', 'provider_abn', 'provider_entity_name', 'gst_registered', 'employment_type',
     'award_code', 'award_classification', 'pay_basis', 'owner_bonus', 'super_review_required',
     'super_payable_confirmed', 'facilitator_notice', 'relationship_notice', 'super_notice',
-    'invoice_notice', 'notice', 'legal_review_notice', 'payroll_setup_notice',
+    'invoice_notice', 'notice', 'legal_review_notice', 'payroll_setup_notice', 'cancellation_policy',
 )
 OCCURRENCE_FIELDS = (
     'slot_id', 'date', 'start_time', 'end_time', 'agreed_rate', 'posted_rate', 'award_floor_rate',
@@ -37,6 +39,25 @@ def agreement_access(user, offer):
     return agreement_party(user, offer) and not should_mask_shift_pharmacy(offer.shift, user)
 
 
+def acknowledge_booking_cancellation(offers, versions, *, actor, method):
+    """Validate the selected offers' frozen policy while their booking locks are held."""
+    expected = {}
+    for offer in offers:
+        policy = (offer.engagement_terms_snapshot or {}).get('cancellation_policy')
+        if policy:
+            expected[str(offer.pk)] = policy['version']
+    if versions is None and expected:
+        raise ValidationError({'code': 'cancellation_acknowledgement_required',
+                               'detail': 'Review and accept the pharmacy cancellation pay before booking.'})
+    if versions is not None and versions != expected:
+        raise ValidationError({'code': 'cancellation_acknowledgement_changed',
+                               'detail': 'The cancellation terms or selected offers changed. Refresh and review before booking.'})
+    accepted_at = timezone.now().isoformat()
+    return {key: {'policy_version': version, 'accepted_at': accepted_at,
+                  'accepted_by_user_id': actor.pk, 'booking_method': method}
+            for key, version in expected.items()}
+
+
 def _include_amendment(snapshot, assignment):
     changes = (assignment.engagement_terms_snapshot or {}).get('agreed_booking_changes')
     if not changes:
@@ -54,7 +75,7 @@ def _include_amendment(snapshot, assignment):
 
 
 @transaction.atomic
-def record_booking_agreement(offer, *, assignment=None):
+def record_booking_agreement(offer, *, assignment=None, manager_acknowledgement=None):
     """Caller holds the booking lock; creation and email intents commit with consent.
 
     Direct staff roster allocations without new accepted terms are covered by
@@ -67,8 +88,9 @@ def record_booking_agreement(offer, *, assignment=None):
     ) or not terms.get('occurrences'):
         return None
     changes = (assignment.engagement_terms_snapshot or {}).get('agreed_booking_changes') if assignment else None
+    terms_version = shift_engagement_terms_version(terms)
     source = (f'amendment:{assignment.pk}:{changes["version"]}' if changes
-              else f'terms:{shift_engagement_terms_version(terms)}')
+              else f'confirmed:{terms_version}' if manager_acknowledgement else f'terms:{terms_version}')
     existing = BookingAgreement.objects.filter(offer=offer, source_key=source).first()
     if existing:
         return existing
@@ -94,6 +116,8 @@ def record_booking_agreement(offer, *, assignment=None):
             for other in offer.slot_assignments.select_related('slot').order_by('pk'):
                 _include_amendment(snapshot, other)
         _include_amendment(snapshot, assignment)
+    if manager_acknowledgement:
+        snapshot['manager_cancellation_acknowledgement'] = deepcopy(manager_acknowledgement)
     version = shift_engagement_terms_version(snapshot)
     agreement, created = BookingAgreement.objects.get_or_create(
         offer=offer, source_key=source, defaults={'snapshot': snapshot, 'version': version},

@@ -333,14 +333,18 @@ def lock_pending_pill_offers(shift):
             if offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT]
 
 
-def finalize_offers_with_pills(*, user, shift, offers):
+def finalize_offers_with_pills(*, user, shift, offers, cancellation_policy_versions=None):
     """Debit and fulfill under the caller's shift, profile and offer locks."""
     lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in offers)})
     require_booking_accounts_active(shift, user)
+    from shifts.agreements import acknowledge_booking_cancellation
+
+    acknowledgements = acknowledge_booking_cancellation(
+        offers, cancellation_policy_versions, actor=user, method='pills')
     entries = []
     for offer in offers:
         entries.append(spend_pills_for_shift_post(user=user, shift=shift, offer=offer))
-        finalize_shift_offer(offer)
+        finalize_shift_offer(offer, manager_cancellation_acknowledgement=acknowledgements.get(str(offer.pk)))
     return entries
 
 

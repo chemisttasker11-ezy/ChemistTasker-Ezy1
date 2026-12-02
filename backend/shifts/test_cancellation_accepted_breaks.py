@@ -62,7 +62,7 @@ class AcceptedBreakCancellationTests(TestCase):
     def test_real_whole_post_acceptance_freezes_unpaid_break_and_invoice_amount(self):
         assignment = self.accept()
         self.assertEqual(assignment.engagement_terms_snapshot['occurrences'][0]['unpaid_break_minutes'], 30)
-        agreement = BookingAgreement.objects.get(offer=self.offer)
+        agreement = BookingAgreement.objects.filter(offer=self.offer).latest('created_at', 'pk')
         self.assertEqual(agreement.snapshot['occurrences'][0]['unpaid_break_minutes'], 30)
         before = deepcopy(agreement.snapshot)
         # A later template edit is not worker consent and cannot reprice history.
@@ -96,7 +96,7 @@ class AcceptedBreakCancellationTests(TestCase):
 
     def test_actual_accepted_zero_break_amendment_overrides_original_break(self):
         assignment = self.accept()
-        original = BookingAgreement.objects.get(offer=self.offer)
+        original = BookingAgreement.objects.filter(offer=self.offer).latest('created_at', 'pk')
         base = f'/api/v1/shift-offers/{self.offer.pk}/booked-occurrences/{assignment.pk}'
         proposed = client_for(self.owner).post(f'{base}/propose-amendment/', {'break_minutes': 0}, format='json')
         self.assertEqual(proposed.status_code, 200, proposed.data)
@@ -107,7 +107,10 @@ class AcceptedBreakCancellationTests(TestCase):
         self.assertEqual(assignment.engagement_terms_snapshot['agreed_booking_changes']['break_minutes'], 0)
         preview, _ = self.preview(assignment)
         self.assertEqual(preview['occurrences'][0]['agreed_pay'], '480.00')
-        self.assertEqual(record_booking_agreement(self.offer, assignment=assignment).snapshot['occurrences'][0]['unpaid_break_minutes'], 0)
+        amended = record_booking_agreement(self.offer, assignment=assignment)
+        self.assertEqual(amended.snapshot['occurrences'][0]['unpaid_break_minutes'], 0)
+        self.assertEqual(amended.snapshot['manager_cancellation_acknowledgement'],
+                         original.snapshot['manager_cancellation_acknowledgement'])
         original.refresh_from_db()
         self.assertEqual(original.snapshot['occurrences'][0]['unpaid_break_minutes'], 30)
 

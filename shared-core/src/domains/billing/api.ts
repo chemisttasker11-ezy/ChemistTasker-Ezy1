@@ -1,6 +1,6 @@
 /** Domain-owned operations extracted from the established shared API. */
 import { fetchApi } from '../../transport/application';
-import type { BookingConfirmationMethod, BookingOccurrenceSelection } from '../../types';
+import type { BookingCancellationPolicyVersions, BookingConfirmationMethod, BookingOccurrenceSelection } from '../../types';
 export interface BillingSubscriptionSnapshot {
     exists?: boolean;
     active: boolean;
@@ -77,6 +77,7 @@ export function updateSubscriptionSeats(payload: {
 export function chargeShiftFulfillment(shiftId: number | string, payload?: {
     offerIds?: number[];
     occurrenceIds?: BookingOccurrenceSelection;
+    cancellationPolicyVersions?: BookingCancellationPolicyVersions;
     confirmationMethod?: BookingConfirmationMethod;
     quotedAmountCents?: number;
     platform?: 'mobile' | 'web';
@@ -87,6 +88,7 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
         ...(payload ? { body: JSON.stringify({
             ...(payload.offerIds?.length ? { offer_ids: payload.offerIds } : {}),
             ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}),
+            ...(payload.cancellationPolicyVersions ? { cancellation_policy_versions: payload.cancellationPolicyVersions } : {}),
             ...(payload.confirmationMethod ? { confirmation_method: payload.confirmationMethod } : {}),
             ...(payload.quotedAmountCents != null ? { quoted_amount_cents: payload.quotedAmountCents } : {}),
             ...(payload.platform ? { platform: payload.platform } : {})

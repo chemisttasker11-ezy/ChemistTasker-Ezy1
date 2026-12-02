@@ -1,4 +1,4 @@
-import type { BookingOccurrenceSelection } from '../../types';
+import type { BookingCancellationPolicyVersions, BookingOccurrenceSelection } from '../../types';
 import type { Collection } from '../../contracts/common';
 import type { PillBalanceApi, PillRewardRuleApi, PillReferralCodeApi, PillLedgerEntryApi, PillReferralEventApi } from '../../types';
 /** Domain-owned operations extracted from the established shared API. */
@@ -43,13 +43,15 @@ export async function claimPillReferralService(payload: Record<string, unknown>)
 
 /** Canonical shift settlement with pills; server alone decides the charge and balance. */
 export interface PillShiftPaymentResponse { detail?: string; code?: string; balance?: number; required?: number; }
-export async function payShiftWithPills(shiftId: number | string, offerIds: number[] = [], occurrenceIds?: BookingOccurrenceSelection) {
+export async function payShiftWithPills(shiftId: number | string, offerIds: number[] = [], occurrenceIds?: BookingOccurrenceSelection,
+    cancellationPolicyVersions?: BookingCancellationPolicyVersions) {
     return fetchApi<PillShiftPaymentResponse>('/pill-rewards/pay-shift/', {
         method: 'POST',
         body: JSON.stringify({
             shift_id: shiftId,
             ...(offerIds.length ? { offer_ids: offerIds } : {}),
             ...(occurrenceIds ? { occurrence_ids: occurrenceIds } : {}),
+            ...(cancellationPolicyVersions ? { cancellation_policy_versions: cancellationPolicyVersions } : {}),
         }),
     });
 }

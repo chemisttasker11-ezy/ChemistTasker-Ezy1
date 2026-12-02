@@ -43,7 +43,9 @@ def _normalize_offer_ids(raw_offer_ids=None, raw_offer_id=None):
 
 
 def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None, slot_ids=None, offer_ids=None,
-                                      return_offers=False, unbookable=None, checkout_id=None, payment_completed_at=None, confirming_actor=None):
+                                      return_offers=False, unbookable=None, checkout_id=None, payment_completed_at=None,
+                                      confirming_actor=None, cancellation_policy_versions=None,
+                                      manager_cancellation_acknowledgements=None):
     """Finalize the entire selected set or roll back every assignment."""
     from rest_framework.exceptions import ValidationError
     from shifts.models import Shift, ShiftOffer
@@ -81,6 +83,12 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
             unbookable.extend(offers)
             return (0, []) if return_offers else 0
         raise ValidationError({'detail': 'One or more selected offers are unavailable.'})
+    acknowledgements = manager_cancellation_acknowledgements or {}
+    if actor_id is not None:
+        from shifts.agreements import acknowledge_booking_cancellation
+
+        acknowledgements = acknowledge_booking_cancellation(
+            offers, cancellation_policy_versions, actor=actor, method='fee_free')
 
     try:
         with transaction.atomic():
@@ -95,7 +103,11 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
                         'code': 'payment_deadline_passed',
                         'detail': 'The payment deadline has passed.',
                     })
-                if payment_completed_at is not None:
+                acknowledgement = acknowledgements.get(str(offer.pk))
+                if acknowledgement:
+                    finalize_shift_offer(offer, checkout_id=checkout_id, payment_completed_at=payment_completed_at,
+                                         manager_cancellation_acknowledgement=acknowledgement)
+                elif payment_completed_at is not None:
                     finalize_shift_offer(offer, checkout_id=checkout_id, payment_completed_at=payment_completed_at)
                 elif checkout_id is None:
                     finalize_shift_offer(offer)

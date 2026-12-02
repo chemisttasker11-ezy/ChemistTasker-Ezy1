@@ -84,7 +84,9 @@ class RemainingFixture(CancellationFixture):
 
     def confirm(self, offer):
         return client_for(self.owner).post(f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/',
-            {'offer_ids': [offer.pk], 'confirmation_method': 'suspension_repost'}, format='json')
+            {'offer_ids': [offer.pk], 'confirmation_method': 'suspension_repost',
+             'cancellation_policy_versions': {str(offer.pk): offer.engagement_terms_snapshot['cancellation_policy']['version']}},
+            format='json')
 
     def refund_event(self, cents=4500):
         return SimpleNamespace(data=SimpleNamespace(object={

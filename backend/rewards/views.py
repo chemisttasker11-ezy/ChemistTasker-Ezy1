@@ -232,7 +232,10 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
                     method = method if any(uses_posted_booking_policy(offer) for offer in selected) else None
                 if method:
                     raise DRFValidationError({'detail': 'Confirm fee-waived bookings without spending Pills.'})
-                ledger_entries = finalize_offers_with_pills(user=request.user, shift=shift, offers=selected)
+                ledger_entries = finalize_offers_with_pills(
+                    user=request.user, shift=shift, offers=selected,
+                    cancellation_policy_versions=request.data.get('cancellation_policy_versions'),
+                )
                 expire_competing_offers(shift, selected)
                 outstanding = ShiftOffer.objects.filter(
                     shift=shift, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,

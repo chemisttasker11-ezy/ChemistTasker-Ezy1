@@ -512,6 +512,9 @@ class ShiftSerializer(serializers.ModelSerializer):
         for offer in offers:
             user = offer.user
             name = user.get_full_name() or user.email or getattr(user, 'username', '') or 'Participant'
+            terms = offer.engagement_terms_snapshot or {}
+            agreed_rates = {(str(row.get('slot_id')), row.get('date')): row.get('agreed_rate')
+                            for row in terms.get('occurrences', [])}
             options.append({
                 'offer_id': offer.id,
                 'slot_id': offer.slot_id,
@@ -527,9 +530,10 @@ class ShiftSerializer(serializers.ModelSerializer):
                     'date': str(row['date']),
                     'start_time': str(offer.offered_start_time or row['start_time']),
                     'end_time': str(offer.offered_end_time or row['end_time']),
+                    'agreed_rate': agreed_rates.get((str(row['slot'].pk), str(row['date']))),
                 } for row in booking_occurrences(offer)],
                 'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),
-                'cancellation_policy': (offer.engagement_terms_snapshot or {}).get('cancellation_policy'),
+                'cancellation_policy': terms.get('cancellation_policy'),
                 'reduced_date_proposal': (
                     {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
                     if (proposal := active_reduced_date_proposal(offer)) else None

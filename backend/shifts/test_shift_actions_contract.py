@@ -50,10 +50,14 @@ def booking_terms_for_contract(*, shift, user, offer=None):
 
 def confirm_free_booking(owner, offer):
     """Manager explicitly confirms an accepted posted offer before launch."""
+    offer.refresh_from_db(fields=['engagement_terms_snapshot'])
+    policy = (offer.engagement_terms_snapshot or {}).get('cancellation_policy')
+    body = {"offer_ids": [offer.pk], "confirmation_method": "pre_live"}
+    if policy:
+        body["cancellation_policy_versions"] = {str(offer.pk): policy["version"]}
     with mock.patch("billing.posted_trial.is_billing_active", return_value=False), \
             mock.patch("billing.views.get_billing_state_for_account", return_value="PRE_LIVE"):
-        return client_for(owner).post(f"{API}billing/charge-fulfillment/{offer.shift_id}/",
-                                      {"offer_ids": [offer.pk], "confirmation_method": "pre_live"}, format="json")
+        return client_for(owner).post(f"{API}billing/charge-fulfillment/{offer.shift_id}/", body, format="json")
 
 
 @contextmanager

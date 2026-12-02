@@ -54,6 +54,16 @@
     <h2>Accepted changes included in this version</h2>
     {% for change in snapshot.amendments %}<p>{{ change.date }}: {{ change.start_time }} to {{ change.end_time }}, break {{ change.break_minutes }} minutes.{% if change.notes %} {{ change.notes }}{% endif %}<br><span class="reference">Change reference: {{ change.version }}</span></p>{% endfor %}
   {% endif %}
+  {% if terms.cancellation_policy %}
+    <h2>Pharmacy cancellation pay</h2>
+    <p class="reference">Cancellation policy version: {{ terms.cancellation_policy.version }}</p>
+    <table><thead><tr><th>Notice</th><th>Percentage of agreed pay</th></tr></thead><tbody>
+      {% for band in terms.cancellation_policy.bands %}<tr><td>{{ band.notice }}</td><td>{{ band.percent }}%</td></tr>{% endfor %}
+    </tbody></table>
+    {% if snapshot.manager_cancellation_acknowledgement %}
+      <p>Pharmacy manager accepted this cancellation policy on {{ snapshot.manager_cancellation_acknowledgement.accepted_at }}.</p>
+    {% endif %}
+  {% endif %}
   <h2>Recorded terms and notices</h2>
   {% if terms.facilitator_notice %}<p>{{ terms.facilitator_notice }}</p>{% endif %}
   {% if terms.relationship_notice %}<p>{{ terms.relationship_notice }}</p>{% endif %}
