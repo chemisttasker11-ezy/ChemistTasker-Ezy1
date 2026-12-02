@@ -18,7 +18,7 @@ from shifts.access import ShiftActionRefused, _user_can_perform_shift_role, staf
 from shifts.emails import build_offer_shift_details, build_shift_offer_context
 from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
-from shifts.payment_deadlines import posted_offer_deadline
+from shifts.payment_deadlines import dated_offer_start_has_passed, posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
 from shifts.booking import lock_booking_participants, require_current_booking_manager
 from shifts.private_blocks import require_new_work_allowed
@@ -137,10 +137,22 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
                 raise ShiftActionRefused('This shift is already locked or awaiting payment.')
 
     now = timezone.now()
+    offered_slot_date = (slot_date or slot_obj.date) if slot_obj else None
+    offered_start_time = slot_obj.start_time if slot_obj else None
+    if slot_obj is not None and dated_offer_start_has_passed(
+        shift, now, work_date=offered_slot_date, start_time=offered_start_time,
+    ):
+        raise ShiftActionRefused('The selected shift date has already started.')
     existing_offers = ShiftOffer.objects.filter(
         shift=shift, user=candidate, slot=slot_obj, status=ShiftOffer.Status.PENDING,
     )
-    if slot_date is not None and slot_obj is not None:
+    if slot_obj is not None and not shift.is_roster_container:
+        occurrence = Q(offered_slot_date=offered_slot_date)
+        if offered_slot_date == slot_obj.date:
+            # Legacy unscoped rows only belong to the base slot occurrence.
+            occurrence |= Q(offered_slot_date__isnull=True)
+        existing_offers = existing_offers.filter(occurrence)
+    elif slot_date is not None and slot_obj is not None:
         existing_offers = existing_offers.filter(offered_slot_date=slot_date)
     existing_offer = existing_offers.first()
     if existing_offer and existing_offer.expires_at and existing_offer.expires_at <= now:
@@ -150,8 +162,6 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
         publish_offer_expired(existing_offer)
         existing_offer = None
 
-    offered_slot_date = (slot_date or slot_obj.date) if slot_obj else None
-    offered_start_time = slot_obj.start_time if slot_obj else None
     offered_end_time = slot_obj.end_time if slot_obj else None
     offered_rate = slot_obj.rate if slot_obj else (shift.fixed_rate or shift.max_hourly_rate or shift.min_hourly_rate)
     from shifts.commercial_rates import validate_commercial_rate
@@ -167,13 +177,13 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
         existing_offer.offered_start_time = offered_start_time
         existing_offer.offered_end_time = offered_end_time
         existing_offer.offered_rate = offered_rate
-        existing_offer.save(update_fields=[
-            "offered_slot_date",
-            "offered_start_time",
-            "offered_end_time",
-            "offered_rate",
-            "updated_at",
-        ])
+        update_fields = ["offered_slot_date", "offered_start_time", "offered_end_time", "offered_rate", "updated_at"]
+        if slot_obj is not None and not shift.is_roster_container:
+            deadline = posted_offer_deadline(shift, now, slot_id=slot_obj.pk,
+                                              work_date=offered_slot_date, start_time=offered_start_time)
+            existing_offer.expires_at = min(existing_offer.expires_at or deadline, deadline)
+            update_fields.append("expires_at")
+        existing_offer.save(update_fields=update_fields)
         return {
             'status': 'Offer is already pending candidate confirmation.',
             'offer_id': existing_offer.id,

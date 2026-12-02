@@ -7,7 +7,7 @@ lives.
 """
 import logging
 from contextlib import contextmanager
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from unittest import mock
 
@@ -25,6 +25,7 @@ from memberships.models import Membership
 from notifications.models import AlertEvent, Notification
 from onboarding.models import PharmacistOnboarding
 from organizations.models import Chain, Organization, Pharmacy
+from organizations.timezone import get_pharmacy_timezone
 from workforce.models import RosterPeriod
 from shifts.models import (
     Shift,
@@ -614,6 +615,75 @@ class AcceptUserTests(ShiftActionFixture):
         self.assertEqual(offer.status, ShiftOffer.Status.EXPIRED)
         self.assertNotEqual(renewed.data["offer_id"], offer.id)
 
+    def test_cannot_send_dated_offer_at_occurrence_start_but_future_recurrence_remains_open(self):
+        worker = self.worker()
+        shift = self.shift(single_user_only=False, slots=1)
+        slot = shift.slots.get()
+        future_date = slot.date + timedelta(days=7)
+        slot.is_recurring = True
+        slot.recurring_days = [(slot.date.weekday() + 1) % 7]
+        slot.recurring_end_date = future_date
+        slot.save(update_fields=['is_recurring', 'recurring_days', 'recurring_end_date'])
+        start = datetime.combine(slot.date, slot.start_time, get_pharmacy_timezone(shift.pharmacy))
+        route = f'shifts/{shift.id}/accept_user/'
+        request = {'user_id': worker.id, 'slot_id': slot.id}
+
+        with mock.patch('shifts.assignment.timezone.now', return_value=start):
+            refused, sent = self.post(self.owner, route, {**request, 'slot_date': str(slot.date)})
+            self.assertEqual(refused.status_code, 400, refused.data)
+            self.assertEqual(sent, [])
+            self.assertFalse(shift.offers.exists())
+            self.assertFalse(notifications_for(worker, 'shift_offer_received'))
+            malformed, _ = self.post(self.owner, route, {**request, 'slot_date': future_date.strftime('%d/%m/%Y')})
+            self.assertEqual(malformed.status_code, 400, malformed.data)
+            inactive, _ = self.post(self.owner, route, {**request, 'slot_date': str(future_date + timedelta(days=1))})
+            self.assertEqual(inactive.status_code, 400, inactive.data)
+            self.assertFalse(shift.offers.exists())
+            future, _ = self.post(self.owner, route, {**request, 'slot_date': str(future_date)})
+
+        self.assertEqual(future.status_code, 200, future.data)
+        accepted_date_offer = ShiftOffer.objects.get(shift=shift, user=worker)
+        self.assertEqual(accepted_date_offer.offered_slot_date, future_date)
+        self.assertEqual(accepted_date_offer.expires_at, start + timedelta(hours=48))
+        # An older client without slot_date intentionally selects the base
+        # occurrence; it must not relabel the already stored later offer.
+        with mock.patch('shifts.assignment.timezone.now', return_value=start - timedelta(hours=1)):
+            legacy, _ = self.post(self.owner, route, request)
+        self.assertEqual(legacy.status_code, 200, legacy.data)
+        self.assertNotEqual(legacy.data['offer_id'], accepted_date_offer.pk)
+        accepted_date_offer.refresh_from_db()
+        self.assertEqual(accepted_date_offer.offered_slot_date, future_date)
+        self.assertEqual(ShiftOffer.objects.get(pk=legacy.data['offer_id']).offered_slot_date, slot.date)
+
+    def test_dated_offer_refresh_shortens_expiry_but_does_not_reopen_time_window(self):
+        worker = self.worker()
+        shift = self.shift(single_user_only=False, slots=1)
+        slot = shift.slots.get()
+        zone = get_pharmacy_timezone(shift.pharmacy)
+        start = datetime.combine(slot.date, slot.start_time, zone)
+        pending = ShiftOffer.objects.create(shift=shift, user=worker, slot=slot,
+            offered_start_time=time(11), expires_at=start + timedelta(hours=2))
+        route = f'shifts/{shift.id}/accept_user/'
+        request = {'user_id': worker.id, 'slot_id': slot.id, 'slot_date': str(slot.date)}
+
+        with mock.patch('shifts.assignment.timezone.now', return_value=start - timedelta(hours=4)):
+            first, sent = self.post(self.owner, route, request)
+            self.assertEqual(first.status_code, 200, first.data)
+            self.assertEqual(first.data['offer_id'], pending.pk)
+            self.assertEqual(sent, [])
+            pending.refresh_from_db()
+            self.assertEqual(pending.expires_at, start)
+            pending.expires_at = start - timedelta(hours=2)
+            pending.save(update_fields=['expires_at'])
+            again, sent = self.post(self.owner, route, request)
+
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(again.data['offer_id'], pending.pk)
+        self.assertEqual(sent, [])
+        pending.refresh_from_db()
+        self.assertEqual(pending.expires_at, start - timedelta(hours=2))
+        self.assertEqual(shift.offers.count(), 1)
+
     def test_multi_slot_offer_picks_the_unassigned_slot(self):
         worker = self.worker()
         other = self.worker()
@@ -893,6 +963,53 @@ class CounterOfferTests(ShiftActionFixture):
 
         rejected_after, _ = self.post(self.owner, f"shifts/{shift.id}/counter-offers/{counter.id}/reject/")
         self.assertEqual((rejected_after.status_code, rejected_after.data["detail"]), (400, "Counter offer is not pending."))
+
+    def test_counter_cannot_generate_offer_after_its_effective_proposed_start(self):
+        worker = self.worker()
+        shift = self.shift(single_user_only=False, slots=2, rate_type='FLEXIBLE', flexible_timing=True)
+        slot = shift.slots.order_by('id').first()
+        slot.start_time = time(10)
+        slot.save(update_fields=['start_time'])
+        submitted, _ = self.submit(worker, shift, slot)
+        self.assertEqual(submitted.status_code, 201, submitted.data)
+        counter = ShiftCounterOffer.objects.get()
+        now = datetime.combine(slot.date, time(9, 30), get_pharmacy_timezone(shift.pharmacy))
+
+        with mock.patch('shifts.counter_offers.timezone.now', return_value=now):
+            refused, sent = self.post(self.owner, f'shifts/{shift.id}/counter-offers/{counter.id}/accept/')
+
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertEqual(sent, [])
+        self.assertFalse(shift.offers.exists())
+        self.assertFalse(notifications_for(worker, 'shift_counter_offer_accepted'))
+        counter.refresh_from_db()
+        self.assertEqual(counter.status, ShiftCounterOffer.Status.PENDING)
+
+    def test_pending_offer_updated_by_counter_cannot_expire_after_earlier_proposed_start(self):
+        worker = self.worker()
+        shift = self.shift(single_user_only=False, slots=2, rate_type='FLEXIBLE', flexible_timing=True)
+        slot = shift.slots.order_by('id').first()
+        slot.start_time = time(10)
+        slot.save(update_fields=['start_time'])
+        zone = get_pharmacy_timezone(shift.pharmacy)
+        original_end = datetime.combine(slot.date, time(10), zone)
+        expected_end = datetime.combine(slot.date, time(9), zone)
+        pending = ShiftOffer.objects.create(shift=shift, user=worker, slot=slot,
+            offered_slot_date=slot.date, offered_start_time=slot.start_time, expires_at=original_end)
+        submitted, _ = self.submit(worker, shift, slot)
+        self.assertEqual(submitted.status_code, 201, submitted.data)
+        counter = ShiftCounterOffer.objects.get()
+
+        with mock.patch('shifts.counter_offers.timezone.now', return_value=expected_end - timedelta(hours=1)):
+            response, _ = self.post(self.owner, f'shifts/{shift.id}/counter-offers/{counter.id}/accept/')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['offer_ids'], [pending.pk])
+        pending.refresh_from_db()
+        self.assertEqual(pending.expires_at, expected_end)
+        self.assertEqual(pending.offered_start_time, time(9))
+        self.assertEqual(shift.offers.count(), 1)
+        self.assertFalse(shift.slot_assignments.exists())
 
     def test_accept_does_not_log_the_request_payload(self):
         worker = self.worker()

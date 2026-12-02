@@ -102,7 +102,7 @@ area,id,kind,answer_line,phase3_disposition
 "GM-12","GM-12-Q07","question","91","Implemented in source; favourite and public reviewed-offer journeys acceptance open"
 "GM-12","GM-12-Q08","question","92","Implemented in source; rendered ordered applicant pagination acceptance open"
 "GM-12","GM-12-Q09","question","93","Implemented in source; exact pre-booking disclosure equivalence acceptance open"
-"GM-12","GM-12-Q10","question","94","Partial; started selected occurrences must not generate fresh offers"
+"GM-12","GM-12-Q10","question","94","Partial; ordinary dated and counter deadlines corrected, dedicated and client occurrence acceptance open"
 "GM-12","GM-12-Q12","question","95","Implemented modern checkout; provider acceptance open"
 "GM-12","GM-12-Q13","question","96","Implemented for ordinary dated offers; slotless exception and rendered acceptance open"
 "GM-12","GM-12-Q14","question","97","Implemented in source; rendered worker consent and checkout sequence acceptance open"

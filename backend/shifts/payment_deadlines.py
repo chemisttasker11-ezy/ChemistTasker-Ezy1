@@ -31,6 +31,13 @@ def offer_payment_deadline(offer, reserved_at):
     return payment_deadline(reserved_at, min(starts, default=None))
 
 
+def dated_offer_start_has_passed(shift, proposed_at, *, work_date, start_time):
+    if shift.is_roster_container or work_date is None or start_time is None:
+        return False
+    zone = get_pharmacy_timezone(shift.pharmacy)
+    return datetime.combine(work_date, start_time, zone).astimezone(timezone.utc) <= proposed_at.astimezone(timezone.utc)
+
+
 def posted_offer_deadline(shift, proposed_at, *, slot_id=None, work_date=None, start_time=None):
     zone = get_pharmacy_timezone(shift.pharmacy)
     starts = [
