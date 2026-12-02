@@ -90,6 +90,10 @@ function createHost(apiOverrides = {}) {
     '../../../contexts/WorkspaceContext': { useWorkspace: () => ({
       workspace: 'platform', selectedPharmacyId: null }) },
     './ShiftsBoard': { __esModule: true, default: 'ShiftsBoard' },
+    './ShiftsBoard/components/DatedWorkerOffers': { __esModule: true, default: 'DatedWorkerOffers' },
+    './ShiftsBoard/utils/recurringWorkerOffers': execute('../sidebar/ShiftsBoard/utils/recurringWorkerOffers.ts', {
+      '@chemisttasker/shared-core': core,
+    }),
     './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
     '../../../features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'WorkerOfferRequirementsInbox' },
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },

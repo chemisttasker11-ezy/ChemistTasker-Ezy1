@@ -17,7 +17,7 @@ export default function WorkerConfirmedShiftsView() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [message, setMessage] = useState('');
   const [pharmacy, setPharmacy] = useState<Shift['pharmacyDetail'] | null>(null);
   const loadGenRef = useRef(0);
@@ -26,17 +26,17 @@ export default function WorkerConfirmedShiftsView() {
     const gen = ++loadGenRef.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
-    setError(null);
+    setError(false);
+    setMessage('');
     try {
       const data = await fetchMyConfirmedShifts();
       if (gen !== loadGenRef.current) return;
       const list = Array.isArray(data) ? data : [];
       setShifts((prev) => (prev.length === 0 && list.length === 0 ? prev : list));
-    } catch (err: any) {
+    } catch {
       if (gen !== loadGenRef.current) return;
-      const msg = err?.response?.data?.detail || err?.message || 'We could not load your confirmed shifts. Try again in a moment.';
-      setError(msg);
-      setMessage(msg);
+      if (isRefresh) setMessage('Could not refresh your confirmed shifts.');
+      else setError(true);
     } finally {
       if (gen === loadGenRef.current) {
         setLoading(false);
@@ -62,7 +62,7 @@ export default function WorkerConfirmedShiftsView() {
       <ContentState
         kind="error"
         title="Could not load confirmed shifts"
-        description={error}
+        description="Try again to check your confirmed shifts."
         onAction={() => void loadShifts()}
       />
     );

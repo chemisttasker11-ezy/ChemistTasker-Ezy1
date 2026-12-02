@@ -507,6 +507,13 @@ function shiftsScreenHarness(who) {
   const core = Object.fromEntries(['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts',
     'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService', 'getRepeatWorkPrompt', 'submitRepeatWorkResponse',
     'createRatingService', 'viewAssignedShiftProfileService', 'activateShiftOfferPayrollService'].map(name => [name, count(name)]));
+  if (who.confirmedResponses) core.fetchMyConfirmedShifts = async () => {
+    const index = calls.fetchMyConfirmedShifts || 0;
+    calls.fetchMyConfirmedShifts = index + 1;
+    const response = who.confirmedResponses[index];
+    if (response instanceof Error) throw response;
+    return response ?? [];
+  };
   const router = { push() {}, setParams() {} };
   const expo = { useRouter: () => router, usePathname: () => who.pathname,
     useLocalSearchParams: () => ({ section: who.section }) };
@@ -618,6 +625,34 @@ test('C Shifts tab: owner, org admin with manage_roster and an admin with MANAGE
   for (const h of [confirmed, history, board]) assert.deepEqual(POSTER_REQUESTS.filter(name => h.calls[name]), []);
 });
 
+
+test('worker confirmed shifts hide raw read errors, allow retry and retain the list on refresh failure', async () => {
+  const internalText = 'Internal upstream transport detail';
+  const failure = Object.assign(new Error('Internal transport exception'), {
+    response: { data: { detail: internalText } },
+  });
+  const h = shiftsScreenHarness({ role: 'PHARMACIST', pathname: '/pharmacist/shifts',
+    section: 'confirmed', confirmedResponses: [failure, [{ id: 109, pharmacy: 7 }], failure] });
+  let tree = await h.open();
+  const state = find(tree, x => x.type === 'ContentState')[0];
+  assert.equal(state?.props.kind, 'error');
+  assert.equal(state.props.title, 'Could not load confirmed shifts');
+  assert.equal(state.props.description, 'Try again to check your confirmed shifts.');
+  assert.doesNotMatch(JSON.stringify(tree), /Internal (upstream|transport)/);
+  state.props.onAction();
+  tree = await h.open();
+  assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
+  assert.equal(find(tree, x => x.type === 'Snackbar')[0]?.props.visible, false);
+  const scrollView = find(tree, x => x.type === 'ScrollView')[0];
+  scrollView.props.refreshControl.props.onRefresh();
+  tree = await h.open();
+  assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
+  const notice = find(tree, x => x.type === 'Snackbar')[0];
+  assert.equal(notice.props.visible, true);
+  assert.equal(textOf(notice), 'Could not refresh your confirmed shifts.');
+  assert.doesNotMatch(JSON.stringify(tree), /Internal (upstream|transport)/);
+  assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 3 });
+});
 
 test('manager exposes booked-change controls only on confirmed board with the real assignment identity', () => {
   const change = { assignmentId: 31, version: 'v1', offerId: 52, date: '2026-11-08' };
