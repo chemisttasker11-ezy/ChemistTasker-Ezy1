@@ -91,3 +91,18 @@ test('older pages append once and an older own notification link reads only that
   assert.equal(oldLink.requests[1].query.timesheet_id, 18);
   oldLink.engine.unmount();
 });
+
+test('first-page failure offers an in-place retry without a raw transport error or false empty state', async () => {
+  const h = mount(''); h.env.deferred = true;
+  await h.render(); h.requests[0].reject(Error('Synthetic 503 transport secret'));
+  const failed = await h.render();
+  assert.doesNotMatch(JSON.stringify(failed),/503|No timesheet periods/);
+  const alert = failed.find(node => node.type === 'Alert' && node.props.severity === 'error');
+  assert.equal(alert.props.action.props.children, 'Try again');
+  h.env.deferred = false;
+  alert.props.action.props.onClick();
+  const recovered = await h.render();
+  assert.equal(h.requests.length, 2);
+  assert.ok(recovered.some(node => node.type === 'Typography' && node.props.children === ownRow.pharmacy.name));
+  h.engine.unmount();
+});

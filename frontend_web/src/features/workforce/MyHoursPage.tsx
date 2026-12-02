@@ -39,6 +39,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [failedFirstPage, setFailedFirstPage] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const load = useCallback(async (cursor?: string) => {
@@ -46,7 +47,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
     pagePending.current = true;
     const ticket = scope.begin('read');
     setLoading(true);
-    if (!cursor) { setLoaded(false); setRows([]); setNextCursor(null); }
+    if (!cursor) { setLoaded(false); setRows([]); setNextCursor(null); setFailedFirstPage(false); }
     setError('');
     try {
       const next = await ticket.run(() => fetchMyHoursHistory(cursor ? { cursor } : undefined));
@@ -55,10 +56,10 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
         setNextCursor(next.next_cursor);
         setLoaded(true);
       }
-    } catch (err: any) {
+    } catch {
       if (ticket.isCurrent() && current()) {
-        if (!cursor) setSelectedId(null);
-        setError(err?.response?.data?.error || err?.message || 'Unable to load your hours.');
+        if (!cursor) { setSelectedId(null); setFailedFirstPage(true); }
+        setError(cursor ? 'Could not load earlier timesheets. Try again.' : 'Could not load your timesheets.');
       }
     } finally {
       if (ticket.isCurrent() && current()) { pagePending.current = false; setLoading(false); }
@@ -106,7 +107,9 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
           <Typography variant="h4" fontWeight={900} color="#06214A">My Hours</Typography>
           <Typography color="text.secondary">Compare your roster with captured attendance, review checks, and ask your manager to correct source attendance if something is wrong.</Typography>
         </Box>
-        {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+        {error && <Alert severity="error"
+          action={failedFirstPage ? <Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} disabled={loading} onClick={() => void load()}>Try again</Button> : undefined}
+          onClose={failedFirstPage ? undefined : () => setError('')}>{error}</Alert>}
         {loading && <CircularProgress size={28} />}
         {loaded && !loading && rows.length === 0 && <Alert severity="info">No timesheet periods are available yet. If an invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</Alert>}
         {rows.map((row) => (
@@ -118,7 +121,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
                 <Stack direction="row" spacing={1} mt={1} flexWrap="wrap">
                   <Chip size="small" label={row.status.replaceAll('_', ' ')} />
                   {row.blocking_checks > 0 && <Chip size="small" color="error" label={`${row.blocking_checks} blocking check${row.blocking_checks === 1 ? '' : 's'}`} />}
-                  {row.warning_checks > 0 && <Chip size="small" color="warning" variant="outlined" label={`${row.warning_checks} warning${row.warning_checks === 1 ? '' : 's'}`} />}
+                  {row.warning_checks > 0 && <Chip size="small" color="warning" variant="outlined" sx={theme => theme.palette.mode === 'dark' ? { color: '#FCD27C', borderColor: 'currentColor' } : {}} label={`${row.warning_checks} warning${row.warning_checks === 1 ? '' : 's'}`} />}
                 </Stack>
               </Box>
               <Stack direction="row" spacing={2}>
