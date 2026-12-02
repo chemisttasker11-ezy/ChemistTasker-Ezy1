@@ -438,7 +438,7 @@ jobs:
         with:
           node-version: "22"
       - name: Architecture boundary audit CLI and Expo no-drift contracts
-        run: node --test scripts/audit-shared-core-boundary.test.mjs scripts/test-expo-architecture-no-drift.mjs
+        run: node --test scripts/audit-shared-core-boundary.test.mjs scripts/resolve-staging-qa-base.test.mjs scripts/test-expo-architecture-no-drift.mjs
       - name: Strict changed-line domain ownership audit
         run: node scripts/audit-shared-core-boundary.mjs --strict
 

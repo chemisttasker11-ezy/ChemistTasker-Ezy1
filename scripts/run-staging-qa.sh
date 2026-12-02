@@ -17,10 +17,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== JavaScript / TypeScript QA =="
-docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc '
+docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE   node:22-bookworm   bash -lc '
     set -euo pipefail
     cp -a /src /work
     cd /work
+    node --test scripts/audit-shared-core-boundary.test.mjs scripts/resolve-staging-qa-base.test.mjs
 
     cd shared-core
     npm ci
