@@ -52,6 +52,46 @@ test.describe('attendance corrections in pharmacy time (C039-N1)', () => {
   }
 });
 
+test('attendance approvals ignore a prior pharmacy response after the picker changes', async ({ page }) => {
+  let releaseFirst;
+  const firstResponse = new Promise(resolve => { releaseFirst = resolve; });
+  const reads = [];
+  const pendingPath = '/attendance/manager/pending/';
+  const pending = (id, name) => [{
+    provisional_id: id, session_id: id, worker_id: id, worker_name: name, worker_email: 'worker@example.test',
+    started_at: '2026-12-02T09:00:00+10:00', ended_at: '2026-12-02T12:00:00+10:00',
+    cover_type: 'UNROSTERED_LOCAL', status: 'PENDING',
+  }];
+  await installApiFixture(page, roleUsers.owner, async (route, { path }) => {
+    if (path.endsWith('/pharmacies/')) return json(route, [{ id: 101, name: 'First Test Pharmacy' }, { id: 102, name: 'Second Test Pharmacy' }]);
+    if (path.endsWith(pendingPath)) {
+      const id = new URL(route.request().url()).searchParams.get('pharmacy_id');
+      reads.push(id);
+      if (id === '101') {
+        await firstResponse;
+        return json(route, pending(41, 'First Site Worker'));
+      }
+      if (id === '102') return json(route, pending(42, 'Second Site Worker'));
+      return json(route, [], 400);
+    }
+  });
+  await page.goto('/dashboard/owner/attendance-reviews');
+  await expect.poll(() => reads).toEqual(['101']);
+  await page.getByRole('combobox', { name: 'Pharmacy', exact: true }).click();
+  await page.getByRole('option', { name: 'Second Test Pharmacy', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Second Site Worker', exact: true })).toBeVisible();
+  const oldResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(pendingPath)
+    && new URL(response.url()).searchParams.get('pharmacy_id') === '101');
+  releaseFirst();
+  await (await oldResponse).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole('combobox', { name: 'Pharmacy', exact: true })).toContainText('Second Test Pharmacy');
+  await expect(page.getByRole('heading', { name: 'First Site Worker', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Approve Second Site Worker');
+  expect(reads).toEqual(['101', '102']);
+});
+
 async function openAuthenticatedRoute(page, user, path) {
   const pageErrors = [];
   const consoleErrors = [];

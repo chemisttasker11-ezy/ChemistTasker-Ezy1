@@ -100,6 +100,7 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
     },
   };
   const imports = {
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
     react: hooks, 'react/jsx-runtime': runtime, '@mui/material': names,
     'lucide-react': names, '@mui/icons-material': names,
     '@chemisttasker/shared-core': {
