@@ -384,16 +384,30 @@ def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None
 def offer_dedicated_shift(shift, dedicated_user):
     """A shift posted for one worker: offer them the whole shift (single-user or slotless) or each slot, and after
     commit send one offer e-mail with its notification."""
+    from rest_framework.exceptions import ValidationError
+    from shifts.pricing import expand_shift_slots
+
     shift = Shift.objects.select_for_update().get(pk=shift.pk)
     lock_booking_participants(shift, [dedicated_user.pk])
     require_new_work_allowed(shift, dedicated_user)
     from shifts.commercial_rates import validate_commercial_rate
     validate_commercial_rate(shift.fixed_rate, shift=shift, field='offered_rate')
-    for posted_slot in shift.slots.all():
+    slots = list(shift.slots.all())
+    for posted_slot in slots:
         validate_commercial_rate(posted_slot.rate, shift=shift, field='offered_rate')
     offers = []
     now = timezone.now()
-    if shift.single_user_only or not shift.slots.exists():
+    if slots and not shift.is_roster_container:
+        # A whole-shift offer covers its actual dates; a per-slot offer still
+        # targets exactly the base occurrence. A recurrence anchor is not a date
+        # to check when that weekday was not selected.
+        if any(
+            dated_offer_start_has_passed(shift, now, work_date=row['date'], start_time=row['start_time'])
+            for row in expand_shift_slots(shift)
+            if shift.single_user_only or row['date'] == row['slot'].date
+        ):
+            raise ValidationError({'slots': ['A selected shift date has already started. Review the dates and times.']})
+    if shift.single_user_only or not slots:
         offers.append(ShiftOffer.objects.create(
             shift=shift,
             slot=None,
@@ -405,7 +419,7 @@ def offer_dedicated_shift(shift, dedicated_user):
             expires_at=posted_offer_deadline(shift, now),
         ))
     else:
-        for slot in shift.slots.all():
+        for slot in slots:
             offers.append(ShiftOffer.objects.create(
                 shift=shift,
                 slot=slot,
