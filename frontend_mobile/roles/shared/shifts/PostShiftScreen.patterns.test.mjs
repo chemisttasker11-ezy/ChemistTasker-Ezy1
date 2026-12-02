@@ -302,3 +302,60 @@ test('a restored widening plan at the widest tier is blocked until explicitly tu
   await screen.current.handleSubmit(); assert.equal(w.calls.length, 1);
   assert.equal(w.calls[0].payload.escalate_to_locum_casual, null);
 });
+
+test('named-pattern private save blocks dispatch and reset until the exact write is settled', async () => {
+  const { w, screen } = await scenario({ purchaseCapability: true, patternSeed: {
+    ...source,
+    job: { ...source.job, employmentType: 'FULL_TIME' },
+    clockWindows: [],
+    settings: { pay: { ftptPayMode: 'HOURLY', minHourly: '55', maxHourly: '66' },
+      audience: { visibility: 'FULL_PART_TIME' }, automaticEscalation: null },
+  } });
+  assert.equal(await screen.current.applyPostingPattern(summary, () => true), null);
+  screen.render(); await screen.settle();
+  screen.current.setActiveStep('review'); screen.render(); await screen.settle();
+  const draftId = screen.current.namedPattern.draftId;
+  assert.equal(await screen.current.canSaveNamedDraft(), true);
+  screen.current.trackNamedWrite('pending');
+  // Verify synchronous guards even before React has rendered the pending flag.
+  assert.equal(screen.current.namedWriteBlocked(), true);
+  await screen.current.handleSubmit();
+  await screen.current.reviewPurchase();
+  await screen.current.resetNamedPatternToBlank();
+  assert.match(await screen.current.applyPostingPattern(summary, () => true), /pending private draft/);
+  screen.render();
+  assert.equal(screen.current.namedPattern.draftId, draftId);
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.env.purchaseReviews, undefined);
+  screen.current.trackNamedDraft({ id: patternId, pharmacy_id: 7, revision: 99, payload: {} });
+  const saved = { id: draftId, pharmacy_id: 7, revision: 1, payload: { description: 'Retained job context' } };
+  screen.current.trackNamedDraft(saved);
+  screen.current.trackNamedWrite('idle');
+  screen.render(); await screen.settle();
+  assert.equal(screen.current.namedWriteBlocked(), false);
+  await screen.current.reviewPurchase();
+  assert.deepEqual(w.env.purchaseReviews[0][3], saved);
+  assert.equal(w.calls.length, 0);
+});
+
+test('definitive named draft conflict blocks posting but permits an explicit fresh copy', async () => {
+  const { w, screen } = await scenario({ patternSeed: { ...source, settings: { ...source.settings, automaticEscalation: null } } });
+  assert.equal(await screen.current.applyPostingPattern(summary, () => true), null);
+  screen.render(); await screen.settle();
+  screen.current.setSlots([newSlot]); screen.current.setActiveStep('review');
+  screen.render(); await screen.settle();
+  const previousId = screen.current.namedPattern.draftId;
+  const staleWrite = screen.current.trackNamedWrite;
+  screen.current.trackNamedWrite('conflict');
+  assert.equal(screen.current.namedWriteBlocked(), true);
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 0);
+  await screen.current.resetNamedPatternToBlank();
+  screen.render(); await screen.settle();
+  assert.equal(screen.current.namedPattern, null);
+  assert.equal(await screen.current.applyPostingPattern(summary, () => true), null);
+  screen.render(); await screen.settle();
+  assert.notEqual(screen.current.namedPattern.draftId, previousId);
+  staleWrite('pending');
+  assert.equal(screen.current.namedWriteBlocked(), false);
+});

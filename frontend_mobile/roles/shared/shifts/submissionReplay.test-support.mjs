@@ -132,6 +132,7 @@ function runtime(w, h) {
           setEmploymentType, setMinHourly, setMaxHourly, explicitActions: { ${actions.join(',')} },
           canUsePatterns, applyPostingPattern, postingDraft, namedPattern, patternDates, patternReviewKey, patternReviewProblem,
           setPatternApproval, setActiveStep, activeStep, allowedVis, resetNamedPatternToBlank, reviewPurchase, restoreSavedDraft,
+          trackNamedWrite, trackNamedDraft, canSaveNamedDraft, namedWriteBlocked,
           setEscalationPlan, historyDraft, historyCurrent, historyFailure, handleSaveDescriptionTemplate, handleSavePharmacyRateDefaults };
       }`;
     }
