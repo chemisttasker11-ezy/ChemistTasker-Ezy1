@@ -356,3 +356,61 @@ test('Expo Explorer can retry unknown eligibility without using the eligible det
   assert.deepEqual(ui.navigation, ['/explorer/shifts/801']);
   ui.unmount();
 });
+
+test('Expo public search immediately closes the old result scope and ignores its unfinished pagination', async () => {
+  const oldPage = deferred();
+  let perthError = true;
+  const ui = mountExplorerDiscovery(null, ({ page, search }) => {
+    if (page === 2 && !search) return oldPage.promise;
+    if (search === 'Perth') return perthError ? Promise.reject(Error('Connection interrupted.'))
+      : Promise.resolve({ count: 1, next: null, results: [{ id: 41 }] });
+    if (search === 'Brisbane') return Promise.resolve({
+      count: 2, next: page === 1 ? '?page=2' : null, results: [{ id: page === 1 ? 31 : 32 }],
+    });
+    return Promise.resolve({ count: 2, next: '?page=2', results: [{ id: 11 }] });
+  });
+  const find = (value, type) => {
+    if (Array.isArray(value)) return value.map(child => find(child, type)).find(Boolean);
+    return value && typeof value === 'object'
+      ? value.type === type ? value : find(value.props?.children, type)
+      : undefined;
+  };
+  let nodes = await ui.loadCurrent();
+  const original = ui.list(nodes);
+  assert.deepEqual(Array.from(original.data, row => row.id), [11]);
+  original.onEndReached();
+  const oldRequest = ui.requests.at(-1);
+  assert.equal(oldRequest.params.page, 2);
+  nodes = await ui.settle();
+  find(ui.list(nodes).ListHeaderComponent, 'TextInput').props.onChangeText('Brisbane');
+  nodes = await ui.settle();
+  let list = ui.list(nodes);
+  assert.equal(list.data.length, 0, 'the old results stop being exposed during the new query debounce');
+  assert.match(JSON.stringify(list.ListEmptyComponent), /Searching available shifts/);
+  assert.equal(Boolean(list.ListFooterComponent), false);
+  oldPage.resolve({ count: 2, next: null, results: [{ id: 12 }] });
+  nodes = await ui.settle();
+  list = ui.list(nodes);
+  list.onEndReached();
+  assert.equal(ui.requests.length, 2, 'there is no new-search page 2 before its own page 1');
+  assert.equal(ui.list(await ui.settle()).data.length, 0, 'old page result cannot reappear');
+
+  nodes = await ui.loadCurrent();
+  assert.deepEqual(Array.from(ui.list(nodes).data, row => row.id), [31]);
+  ui.list(nodes).onEndReached();
+  nodes = await ui.settle();
+  assert.deepEqual(Array.from(ui.list(nodes).data, row => row.id), [31, 32]);
+  assert.deepEqual(ui.requests.slice(2).map(row => [row.params.search, row.params.page]), [['Brisbane', 1], ['Brisbane', 2]]);
+  find(ui.list(nodes).ListHeaderComponent, 'TextInput').props.onChangeText('Perth');
+  nodes = await ui.loadCurrent();
+  const failure = ui.list(nodes);
+  assert.equal(failure.data.length, 0);
+  assert.equal(Boolean(failure.ListFooterComponent), false);
+  const retry = find(failure.ListEmptyComponent, 'ContentState');
+  assert.equal(retry.props.title, 'Could not load shifts');
+  perthError = false;
+  retry.props.onAction();
+  assert.deepEqual(Array.from(ui.list(await ui.settle()).data, row => row.id), [41]);
+  assert.deepEqual(ui.requests.slice(-2).map(row => [row.params.search, row.params.page]), [['Perth', 1], ['Perth', 1]]);
+  ui.unmount();
+});

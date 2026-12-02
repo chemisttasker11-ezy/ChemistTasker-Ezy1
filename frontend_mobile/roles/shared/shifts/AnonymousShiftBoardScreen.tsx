@@ -81,6 +81,13 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const requestGenRef = useRef(0);
+  const searchTerm = search.trim();
+  const queryKey = JSON.stringify([searchTerm, selectedRole, validOrganizationId]);
+  const currentQuery = useRef(queryKey);
+  currentQuery.current = queryKey;
+  const [settledQuery, setSettledQuery] = useState<string | null>(null);
+  const hasCurrentResults = settledQuery === queryKey;
+  const searching = !hasCurrentResults || (loading && !refreshing);
   const accountScope = `${user?.id || ''}:${user?.role || ''}`;
   const accountScopeRef = useRef(accountScope);
   accountScopeRef.current = accountScope;
@@ -88,9 +95,10 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
   useEffect(() => { setSelectedShift(null); return () => { handoffGeneration.current++; }; }, [accountScope]);
 
   const loadShifts = useCallback(async (isRefresh = false) => {
-    if (getSessionGeneration() !== sessionGeneration) return;
+    if (currentQuery.current !== queryKey || getSessionGeneration() !== sessionGeneration) return;
     const gen = ++requestGenRef.current;
-    const isCurrent = () => gen === requestGenRef.current && getSessionGeneration() === sessionGeneration;
+    const isCurrent = () => gen === requestGenRef.current && currentQuery.current === queryKey
+      && getSessionGeneration() === sessionGeneration;
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setLoadingMore(false);
     setLoadMoreError(null);
@@ -99,7 +107,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
     try {
       const payload: any = { page: 1 };
       if (validOrganizationId) payload.organization = validOrganizationId;
-      if (search.trim()) payload.search = search.trim();
+      if (searchTerm) payload.search = searchTerm;
       if (selectedRole !== 'ALL') payload.roles = [selectedRole];
 
       const response: any = await getPublicJobBoard(payload, { viewerEligibility });
@@ -115,27 +123,33 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       setNextPage(nextNum);
     } catch (err: any) {
       if (!isCurrent()) return;
+      setShifts([]);
+      setNextPage(null);
+      setTotalCount(null);
       setError(err?.message || 'Failed to load public shifts.');
     } finally {
       if (isCurrent()) {
+        setSettledQuery(queryKey);
         setLoading(false);
         setRefreshing(false);
         setLoadingMore(false);
       }
     }
-  }, [search, selectedRole, validOrganizationId, sessionGeneration, viewerEligibility]);
+  }, [queryKey, searchTerm, selectedRole, validOrganizationId, sessionGeneration, viewerEligibility]);
 
   const loadMoreShifts = useCallback(async () => {
-    if (!nextPage || loadingMore || loading || refreshing || getSessionGeneration() !== sessionGeneration) return;
+    if (!hasCurrentResults || currentQuery.current !== queryKey || !nextPage || error
+      || loadingMore || loading || refreshing || getSessionGeneration() !== sessionGeneration) return;
     const gen = requestGenRef.current;
-    const isCurrent = () => gen === requestGenRef.current && getSessionGeneration() === sessionGeneration;
+    const isCurrent = () => gen === requestGenRef.current && currentQuery.current === queryKey
+      && getSessionGeneration() === sessionGeneration;
     setLoadingMore(true);
     setLoadMoreError(null);
 
     try {
       const payload: any = { page: nextPage };
       if (validOrganizationId) payload.organization = validOrganizationId;
-      if (search.trim()) payload.search = search.trim();
+      if (searchTerm) payload.search = searchTerm;
       if (selectedRole !== 'ALL') payload.roles = [selectedRole];
 
       const response: any = await getPublicJobBoard(payload, { viewerEligibility });
@@ -158,18 +172,15 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
         setLoadingMore(false);
       }
     }
-  }, [nextPage, loadingMore, loading, refreshing, search, selectedRole, validOrganizationId, sessionGeneration, viewerEligibility]);
+  }, [hasCurrentResults, queryKey, nextPage, error, loadingMore, loading, refreshing, searchTerm, selectedRole, validOrganizationId, sessionGeneration, viewerEligibility]);
 
   useEffect(() => {
     const handle = setTimeout(() => { void loadShifts(false); }, 250);
-    return () => clearTimeout(handle);
-  }, [loadShifts]);
-
-  useEffect(() => {
     return () => {
+      clearTimeout(handle);
       requestGenRef.current++;
     };
-  }, []);
+  }, [loadShifts]);
 
   const handleCardPress = async (item: Shift) => {
     if (getSessionGeneration() !== sessionGeneration) return;
@@ -252,21 +263,21 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
         <FlatList
           ListHeaderComponent={filterControls}
           contentContainerStyle={[styles.listContainer, compact ? styles.listContainerCompact : null, { paddingBottom: insets.bottom + space['2xl'] }]}
-          data={(loading && !refreshing) || error ? [] : shifts}
+          data={searching || error ? [] : shifts}
           keyExtractor={(item) => String(item.id)}
           onRefresh={() => void loadShifts(true)}
           refreshing={refreshing}
           renderItem={renderShiftItem}
           onEndReached={() => { if (!loadMoreError) void loadMoreShifts(); }}
           onEndReachedThreshold={0.5}
-          ListEmptyComponent={loading && !refreshing ? (
+          ListEmptyComponent={searching ? (
             <View style={styles.centerBox}><ActivityIndicator color={colors.primary} size="large" /><Text style={styles.loadingText}>Searching available shifts...</Text></View>
           ) : error ? (
             <View style={styles.contentWrap}><ContentState actionLabel="Try again" description={error} kind="error" onAction={() => void loadShifts(false)} title="Could not load shifts" /></View>
           ) : (
             <View style={styles.contentWrap}><ContentState actionLabel={search || selectedRole !== 'ALL' ? 'Clear filters' : undefined} description="No open shifts match your search criteria. Try removing filters or checking back soon." kind="empty" onAction={() => { setSearch(''); setSelectedRole('ALL'); }} title="No shifts found" /></View>
           )}
-          ListFooterComponent={!error && shifts.length > 0 ? (
+          ListFooterComponent={hasCurrentResults && !error && shifts.length > 0 ? (
             loadingMore ? (
               <View style={styles.footerLoading}>
                 <ActivityIndicator color={colors.primary} size="small" />
