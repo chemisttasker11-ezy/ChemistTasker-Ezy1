@@ -13,7 +13,9 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import APIException, ValidationError
 
-from shifts.assignment import check_shift_offer_credentials
+from shifts.assignment import (
+    check_shift_offer_credentials, has_group_pharmacist_registration_gate, require_new_group_booking_registration,
+)
 from shifts.booking import (ensure_worker_booking_available, lock_booking_offers, lock_booking_participants,
                             require_booking_accounts_active, validate_posted_booking_credentials)
 from shifts.engagement import shift_engagement_terms_version, validate_accepted_shift_commercial_rates
@@ -233,6 +235,9 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
                 "detail": "An overlapping checkout already exists. Complete or explicitly expire it before changing the selection or platform.",
                 "checkout_id": str(attempt.pk),
             })
+        # Existing attempts keep their recovery path; only start new checkout for eligible work.
+        for offer in offers:
+            require_new_group_booking_registration(offer.user, shift, manager=True)
         if posted and amount_cents > 0 and any(offer.payment_due_at for offer in offers):
             # Application-only: neither the request/selection hashes nor the
             # provider's payload changes. It survives independent offer edits.
@@ -317,7 +322,19 @@ def _claim_d02_first_send(attempt):
     # A concurrent retry cannot send while this exclusive claim is present.
     claim = None
     with transaction.atomic(durable=True):
-        current = _locked_attempt(attempt)
+        shift = Shift.objects.select_for_update().filter(pk=attempt.original_shift_id).first()
+        group_gate = shift is not None and has_group_pharmacist_registration_gate(shift)
+        selected = None
+        if group_gate:
+            observed = FulfillmentCheckout.objects.get(pk=attempt.pk)
+            if (_proven_unsent_prepared(observed)
+                    and not _dated_checkout_deadline_passed(observed, timezone.now())):
+                # Keep the booking lock order: Shift, credential profiles,
+                # offers, then checkout. Recheck durable send proof below.
+                ids = set(observed.offer_ids)
+                selected = {offer.pk: offer for offer in lock_booking_offers(shift, offer_ids=ids)
+                            if offer.pk in ids and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT}
+        current = FulfillmentCheckout.objects.select_for_update().get(pk=attempt.pk)
         due = _dated_checkout_deadline_passed(current, timezone.now())
         if due and _proven_unsent_prepared(current):
             _retire_unsent_locked(current)
@@ -325,6 +342,12 @@ def _claim_d02_first_send(attempt):
             if _D02_SEND_CLAIM in current.parameters and not due:
                 raise CheckoutUncertain("Checkout is still pending. Retry this unchanged request later.")
             if not due and _proven_unsent_prepared(current):
+                if group_gate:
+                    if (not selected or current.shift_id != shift.pk
+                            or set(current.offer_ids) != selected.keys()):
+                        raise CheckoutConflict("The reserved work is no longer payable. Refresh the shift.")
+                    for offer in selected.values():
+                        require_new_group_booking_registration(offer.user, shift, manager=True)
                 claim = str(uuid4())
                 current.parameters[_D02_SEND_CLAIM] = claim
                 current.state = FulfillmentCheckout.State.UNKNOWN

@@ -5,6 +5,7 @@ Refusals raise `ShiftActionRefused`, whose response body and status are those th
 from datetime import date
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
@@ -16,7 +17,9 @@ from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from organizations.chains import active_owner_chain_peer_pharmacy_ids
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role, staff_membership_can_claim_role
 from shifts.emails import build_offer_shift_details, build_shift_offer_context
-from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults
+from shifts.engagement import (
+    direct_pharmacy_staff_membership, keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults,
+)
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.payment_deadlines import dated_offer_start_has_passed, posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
@@ -58,6 +61,36 @@ def check_shift_offer_credentials(worker, shift, *, manager=False, schedule_rech
         worker, shift, manager=manager, schedule_recheck=schedule_recheck,
         allow_group_booking=_worker_in_shift_group(worker, shift),
     )
+
+
+def has_group_pharmacist_registration_gate(shift):
+    from onboarding.verification.state import GROUP_BOOKING_TIERS
+
+    return (settings.AHPRA_ENFORCEMENT_ENABLED and not shift.is_roster_container
+            and shift.visibility in GROUP_BOOKING_TIERS and shift.role_needed == 'PHARMACIST')
+
+
+def require_new_group_booking_registration(worker, shift, *, manager=False):
+    """Keep the group offer warning, but stop a new non-direct pharmacist booking."""
+    from onboarding.verification.state import ahpra_profile, ahpra_state
+
+    if worker.role != 'PHARMACIST' or not has_group_pharmacist_registration_gate(shift):
+        return
+    if direct_pharmacy_staff_membership(user=worker, pharmacy=shift.pharmacy) or not _worker_in_shift_group(worker, shift):
+        return
+    state = ahpra_state(ahpra_profile(worker))
+    # The broader warning state also includes surrender; only the two expressly
+    # confirmed register statuses stop a new group booking.
+    if state['state'] != 'suspended' or (state['registration_status'] or '').casefold() not in {'suspended', 'cancelled'}:
+        return
+    if manager:
+        raise ShiftActionRefused({
+            'code': 'candidate_ahpra_ineligible', 'detail': "This worker can't be booked right now.",
+        }, 403)
+    raise ShiftActionRefused({
+        'code': 'ahpra_suspended',
+        'detail': 'Your AHPRA registration prevents accepting posted work at another pharmacy.',
+    }, 403)
 
 
 def lock_public_shift_for_manager(*, actor, shift_id):

@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from organizations.timezone import get_pharmacy_timezone
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role
-from shifts.assignment import check_shift_offer_credentials
+from shifts.assignment import check_shift_offer_credentials, require_new_group_booking_registration
 from shifts.booking import ensure_worker_booking_available, lock_booking_profiles, lock_booking_participants, validate_posted_booking_credentials
 from shifts.engagement import KIND_STAFF_EMPLOYMENT, staff_assignment_defaults, shift_engagement_terms_version
 from shifts.events import before_fulfillment, publish_booking_alert, publish_active_shift_alert, local_path
@@ -125,6 +125,8 @@ def _lock_roster_revisions(shift, occurrences):
 def _check_fulfillment_credentials(offer, occurrences):
     try:
         credentials = check_shift_offer_credentials(offer.user, offer.shift, manager=True, schedule_recheck=False)
+        if credentials and credentials.get('code') == 'ahpra_suspended':
+            require_new_group_booking_registration(offer.user, offer.shift, manager=True)
     except ShiftActionRefused as exc:
         # Paid fulfillment reconciles a refused booking through its existing validation path.
         raise ValidationError(exc.detail) from exc

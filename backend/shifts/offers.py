@@ -38,7 +38,9 @@ from django.db import transaction
 from decimal import Decimal
 from organizations.access import managed_pharmacies as managed_pharmacies_for, user_can_manage_pharmacy
 from shifts.base import SHIFT_OFFER_BUZZ_COOLDOWN
-from shifts.assignment import check_shift_offer_credentials, slot_locked_for_shift_offer
+from shifts.assignment import (
+    check_shift_offer_credentials, require_new_group_booking_registration, slot_locked_for_shift_offer,
+)
 from shifts.access import _user_can_perform_shift_role
 from shifts.serializers import (
     ShiftInterestSerializer,
@@ -395,6 +397,8 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
 
         if not _user_can_perform_shift_role(offer.user, shift.role_needed):
             return Response({'detail': 'Your role does not cover this shift.'}, status=status.HTTP_400_BAD_REQUEST)
+        if credentials and credentials.get('code') == 'ahpra_suspended':
+            require_new_group_booking_registration(offer.user, shift)
         slot_obj = offer.slot
         from billing.recruitment_entitlements import is_purchased_slotless_recruitment, has_unfilled_recruitment_vacancy
         purchased_recruitment = is_purchased_slotless_recruitment(shift)
