@@ -195,6 +195,8 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       features/parity/marketplaceReviewAccountRace.test.mjs \
       features/parity/marketplaceReviewSubmission.test.mjs \
       scripts/m4-marketplace-step-races.test.cjs \
+      roles/shared/shifts/PostShiftScreen.patterns.test.mjs \
+      roles/shared/shifts/PostingPatterns.component.test.mjs \
       roles/shared/shifts/PostShiftScreen.replay.test.mjs \
       roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs \
       features/parity/marketplaceReplay.test.mjs \

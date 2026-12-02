@@ -40,6 +40,7 @@ type Props = {
   setEscalationTimePicker: Setter<EscalationPickerState>;
   regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
   proprietorMessage?: string | null;
+  namedPattern?: boolean;
 };
 
 /** Same plain names as the web step, widest last. */
@@ -68,7 +69,7 @@ export default function PostShiftVisibilityStep({
   notifyPharmacyStaff, showNotifyPharmacyStaff, setNotifyPharmacyStaff, notifyFavoriteStaff, showNotifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers,
   setNotifyChainMembers, showNotifyChainMembers, escalationDates, setEscalationDates, setEscalationPicker, setEscalationTimePicker,
   escalationPlan, setEscalationPlan,
-  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage,
+  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, namedPattern = false,
 }: Props) {
   const startIdx = allowedVis.indexOf(initialAudience as VisibilityTier);
   const later = startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
@@ -215,6 +216,11 @@ export default function PostShiftVisibilityStep({
               ) : null}
             </View>
           ) : null}
+        </View>
+      ) : !isEmbedded && namedPattern && mode === 'auto' ? (
+        <View style={s.section}>
+          <Text accessibilityRole="alert">There is no later audience to widen to from this selection.</Text>
+          <Button mode="outlined" onPress={() => chooseMode('off')}>Don't widen</Button>
         </View>
       ) : null}
 

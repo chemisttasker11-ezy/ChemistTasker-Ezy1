@@ -21,7 +21,7 @@ export function deferred() {
   return { promise, resolve, reject };
 }
 
-function hooks() {
+export function hooks() {
   let index = 0;
   let changed = false;
   const slots = [], effects = [], cleanups = [];
@@ -81,6 +81,7 @@ function runtime(w, h) {
     // This legacy replay cohort runs with the optional purchase feature off.
     // Its new enabled/failed-capability path is exercised by the purchase suite.
     postingPurchaseDraftSignature: value => JSON.stringify(value),
+    getApiConfig: () => ({ baseURL: '' }),
     createOwnerShiftService: (payload, key) => w.send('shift.create', payload, key),
     updateOwnerShiftService: async (id, payload) => {
       w.edits.push({ id, payload: clone(payload), stored: [...w.data] });
@@ -100,6 +101,12 @@ function runtime(w, h) {
     normalizeShiftRequirements: (_registry, value) => value || [],
     canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
     automaticShiftEscalationDates: () => ({}),
+    shiftPostingPatterns: { get: async (site, id) => {
+      (w.env.patternReads ??= []).push({ site, id });
+      w.env.patternReadStarted?.resolve();
+      if (w.env.patternGate) await w.env.patternGate.promise;
+      return w.env.patternSeed;
+    } },
   };
   function load(file, screen = false) {
     if (cache.has(file)) return cache.get(file);
@@ -113,7 +120,10 @@ function runtime(w, h) {
       source = source.slice(0, source.indexOf('    const chipStyle =')) + `
         return { handleSubmit, dismissToast, setDescription, setSlots, setPharmacyId, markTouched, description, slots, pharmacyId,
           setPharmacies, setPharmaciesLoaded, initialSlotsJsonRef, setInitialAudience, setEscalationDates, setRateWeekday, setNiceToHave, error, toast,
-          setEmploymentType, setMinHourly, setMaxHourly, explicitActions: { ${actions.join(',')} } };
+          setEmploymentType, setMinHourly, setMaxHourly, explicitActions: { ${actions.join(',')} },
+          canUsePatterns, applyPostingPattern, postingDraft, namedPattern, patternDates, patternReviewKey, patternReviewProblem,
+          setPatternApproval, setActiveStep, activeStep, allowedVis, resetNamedPatternToBlank, reviewPurchase, restoreSavedDraft,
+          setEscalationPlan };
       }`;
     }
     const exports = {};
@@ -125,20 +135,28 @@ function runtime(w, h) {
       AbortController, __DEV__: false, setTimeout, clearTimeout, require(name) {
         if (file.endsWith('pendingPitch.ts') && name === './api') return {};
         if (file.endsWith('regionalEscalation.ts') && name === '../../transport/application') return {};
+        if (file.endsWith('privateDrafts.ts') && name === '../../transport/operational') return {};
         if (name === 'react') return { ...h.react, default: h.react };
         if (name === '@chemisttasker/shared-core') return shared;
         if (name === '@react-native-async-storage/async-storage') return { __esModule: true, default: w.storage };
         if (name === '@/features/parity/utils') return { idempotencyKey: randomUUID };
+        if (name === '@/utils/authSession') return { getSessionGeneration: () => w.env.session ?? w.env.userId };
         if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: w.env.userId }, hasCapability: () => true }) };
-        if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => ({}), useFocusEffect() {} };
+        if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => w.env.params ?? {}, useFocusEffect() {} };
         if (name === 'react-native') return { Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
         if (name === './useShiftSurface') return { useShiftSurface: () => ({ scopeKey: `owner:${w.env.userId}`, userId: w.env.userId, persona: 'owner', scopedPharmacyId: 7 }) };
-        if (name === './usePostingPurchase') return { usePostingPurchase: () => {
+        if (name === './PostingPatterns') return {};
+        if (name === './usePostingPurchase') return { inspectMobilePostingPurchase: async () => {
+          w.env.recoveryReads = (w.env.recoveryReads ?? 0) + 1;
+          if (w.env.purchaseReadError) throw Error('Unreadable');
+          return w.env.retainedPurchase ?? {};
+        }, usePostingPurchase: options => {
+          w.env.lastFreshDraft = options.freshCopyDraftId;
           const userId=w.env.userId,enabled=w.env.purchaseCapability??false;
           const view={capability:enabled===false?'disabled':enabled===true?'enabled':'unavailable',busy:false,hasRecovery:false,error:enabled==='error'?'Capability unavailable':''};
           return {controller:{allowLegacy:async()=>{w.env.purchaseChecks=(w.env.purchaseChecks||0)+1;if(w.env.purchaseGate)await w.env.purchaseGate.promise;return enabled===false;},
             canAct:()=>w.env.userId===userId,getState:()=>view,review:async(...args)=>{(w.env.purchaseReviews??=[]).push(clone(args));}},
-            view,locator:{kind:'none'},visible:enabled!==false};
+            view,locator:{kind:w.env.locator ?? 'none'},visible:enabled!==false};
         } };
         if (name === './shiftSurface') return { shiftRoute: () => '/shifts' };
         if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(...args) { w.env.cleanCalls.push(args); } }) };
@@ -162,7 +180,9 @@ function runtime(w, h) {
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/organizations/regionalEscalation.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingWindow.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/commercialRates.ts')));
+  Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/privateDrafts.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingDraft.ts')));
+  Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/namedPatterns.ts')));
   shared.expandShiftDraftSlots = slots => slots;
   shared.reconcileShiftDraftRateRows = (_slots, rows) => rows || [];
   return { load, shared };
@@ -193,13 +213,15 @@ export async function postScreen(w, { fill = false } = {}) {
     current.setDescription('Original'); current.setInitialAudience('LOCUM_CASUAL');
   }
   render();
-  for (let i = 0; ; i++) {
+  const settle = async () => { for (let i = 0; ; i++) {
     if (i === 50) throw Error('PostShiftScreen effects did not stabilize');
     h.resetChanged(); await h.effects();
     if (!h.changed()) break;
     render();
-  }
-  return { render, unmount: h.unmount, effects: h.effects, get current() { return current; } };
+  } };
+  await settle();
+  const intentStore = r.load(resolve(here, '../talent-board/pendingPitch.ts')).mobilePendingIntentStore;
+  return { render, settle, unmount: h.unmount, effects: h.effects, intentStore, get current() { return current; } };
 }
 
 export function boardHandler(w, file, verified = true) {

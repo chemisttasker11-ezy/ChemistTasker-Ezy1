@@ -140,9 +140,28 @@ const paper = { Button: 'Button', Checkbox: 'Checkbox', Chip: 'Chip', Surface: '
 const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView: 'ScrollView',
   KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: {}, Alert: {},
   StyleSheet: { create: styles => styles } };
+const purchaseApi = load('shared-core/src/domains/billing/postingPurchases.ts', {
+  '../../transport/application': { fetchApi() { throw Error('No network in posting wizard fixture'); } },
+}, true);
 const purchaseCore = load('shared-core/src/domains/billing/postingPurchaseController.ts', {
   '../shifts/privateDrafts': { capturePrivatePostingDraft() { throw Error('No purchase draft writes in the disabled-feature wizard fixture'); } },
+  './postingPurchases': purchaseApi,
 }, true);
+const namedPolicy = load('shared-core/src/domains/shifts/namedPatterns.ts', {}, true);
+const postingPath = 'frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx';
+const postingSource = process.env.M5_BASE === '1'
+  ? execFileSync('git', ['show', `5c28634d:${postingPath}`], { cwd: root, encoding: 'utf8' })
+  : fs.readFileSync(path.join(root, postingPath), 'utf8');
+const postingScreen = ts.createSourceFile('PostShiftScreen.tsx', postingSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  .statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'PostShiftScreen');
+// Locate the original hydrated inputs by name rather than retargeting assertions
+// when the shipping form adds unrelated hooks.
+const postShiftState = Object.fromEntries(postingScreen.body.statements.flatMap(statement =>
+  ts.isVariableStatement(statement) ? [...statement.declarationList.declarations]
+    .filter(declaration => ts.isArrayBindingPattern(declaration.name) && declaration.initializer
+      && ts.isCallExpression(declaration.initializer) && declaration.initializer.expression.getText() === 'useState')
+    .map(declaration => declaration.name.elements[0].name.getText()) : [])
+  .map((name, index) => [name, index]));
 const signatureSlots = load('shared-core/src/domains/shifts/draftSlots.ts', {}, true);
 const signatureVisibility = load('shared-core/src/domains/shifts/visibility.ts', {
   './context': { autoEscalationDates: () => ({}) },
@@ -164,6 +183,9 @@ const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () 
   'react-native': native, 'react-native-paper': paper, '@/constants/tokens': tokens,
   'lucide-react-native': {}, './PostShiftScreen.styles': { styles: {} },
   './PrivatePostingDrafts': { __esModule: true, default: 'PrivatePostingDrafts' },
+  './PostingPatterns': { __esModule: true, default: 'PostingPatterns' },
+  '@/utils/authSession': { getSessionGeneration: () => 1 },
+  '@/features/parity/utils': { idempotencyKey() { throw Error('No named pattern writes in this wizard fixture'); } },
   './usePostingPurchase': { usePostingPurchase: disabledPurchaseBoundary },
   './PostingPurchasePanel': { __esModule: true, default: 'PostingPurchasePanel' },
   './PostShiftScreen.helpers': { formatAuDate: x => x, formatLongSlotDate: x => x } };
@@ -213,7 +235,8 @@ test('R window_range: mounted posting screen passes the window to its multiple p
     static now() { return new Date('2026-11-07T12:00:00+11:00').getTime(); }
   }
   const policy = load('shared-core/src/domains/shifts/postingWindow.ts', {}, true);
-  const core = { ...policy, ...publicationPolicy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
+  const core = { ...policy, ...publicationPolicy, ...namedPolicy, getApiConfig: () => ({ baseURL: 'https://synthetic.invalid/api/v1' }),
+    buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
     getPharmacyHoursForDate: () => null, pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
     canNotifyShiftChainMembers: () => false };
@@ -255,7 +278,8 @@ test('R midnight rollover: mounted Post Shift picker must advance its minimum da
     static now() { return new Date(now).getTime(); }
   }
   const policy = load('shared-core/src/domains/shifts/postingWindow.ts', {}, true);
-  const core = { ...policy, ...publicationPolicy, buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
+  const core = { ...policy, ...publicationPolicy, ...namedPolicy, getApiConfig: () => ({ baseURL: 'https://synthetic.invalid/api/v1' }),
+    buildShiftPostingPayload, buildPostingPurchasePayload, postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     isPrivateShiftBooking: () => false, expandShiftDraftSlots: () => [],
     getPharmacyHoursForDate: () => null, pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
     canNotifyShiftChainMembers: () => false };
@@ -363,7 +387,8 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     './commercialRates': load('shared-core/src/domains/shifts/commercialRates.ts', {}, true),
   });
   const window = load('shared-core/src/domains/shifts/postingWindow.ts', {});
-  const core = { ...posting, ...window, ...draftSlots, ...visibility, ...publicationPolicy,
+  const core = { ...posting, ...window, ...draftSlots, ...visibility, ...publicationPolicy, ...namedPolicy,
+    getApiConfig: () => ({ baseURL: 'https://synthetic.invalid/api/v1' }),
     postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     getPharmacyHoursForDate: (_pharmacy, _date, fallback) => opts.effects ? { ...fallback, closed: false } : null,
     pharmacySoftwareDefaults: () => [], normalizeShiftRequirements: () => [],
@@ -455,14 +480,14 @@ function isoDayFromNow(offset, now = new Date()) {
   return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
 }
 function hydrateReview(slots, date) {
-  slots[1] = [{ id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['FULL_PART_TIME','LOCUM_CASUAL'] }];
-  slots[2] = 7;
-  slots[3] = true;
-  slots[19] = [{
+  slots[postShiftState.pharmacies] = [{ id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['FULL_PART_TIME','LOCUM_CASUAL'] }];
+  slots[postShiftState.pharmacyId] = 7;
+  slots[postShiftState.pharmaciesLoaded] = true;
+  slots[postShiftState.slots] = [{
     date, startTime: '09:00', endTime: '17:00',
     isRecurring: false, recurringDays: [], recurringEndDate: '',
   }];
-  slots[45] = 'review';
+  slots[postShiftState.activeStep] = 'review';
 }
 
 for (const action of ['explicit review', 'enabled submit fallback']) {
@@ -483,14 +508,14 @@ for (const action of ['explicit review', 'enabled submit fallback']) {
       },
     });
     render();
-    slots[1] = [{ id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'] }];
-    slots[2] = 7; slots[3] = true;
+    slots[postShiftState.pharmacies] = [{ id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'] }];
+    slots[postShiftState.pharmacyId] = 7; slots[postShiftState.pharmaciesLoaded] = true;
     const details = render().find(node => node.type?.default === 'PostShiftDetailsStep').props;
     details.setEmploymentType('FULL_TIME'); details.setDescription('Retained purchase terms');
-    slots[45] = 'payrate';
+    slots[postShiftState.activeStep] = 'payrate';
     const pay = render().find(node => node.type?.default === 'PostShiftPayRateStep').props;
     pay.setMinHourly('50'); pay.setMaxHourly('60');
-    slots[45] = 'review';
+    slots[postShiftState.activeStep] = 'review';
     const tree = render();
     if (action === 'explicit review') await tree.find(node => node.type === 'PostingPurchasePanel').props.onReview();
     else await tree.find(node => node.type === 'Button' && node.props.children === 'Review purchase').props.onPress();
@@ -527,7 +552,7 @@ test('R success_destination: actual mounted Post Shift keeps confirmation visibl
     'success navigation must wait until the visible confirmation has been acknowledged or dismissed');
   tree = render();
   const snackbar = tree.find(n => n.type === 'Snackbar' && n.props.visible);
-  assert.ok(snackbar, 'success feedback remains mounted on the posting screen: ' + JSON.stringify({ rendered: tree.map(n => ({ type: n.type, visible: n.props?.visible })).filter(n => n.type === 'Snackbar' || n.type === 'ContentState'), toastState: slots[43], loaded: slots[3], pharmacies: slots[1]?.length }));
+  assert.ok(snackbar, 'success feedback remains mounted on the posting screen: ' + JSON.stringify({ rendered: tree.map(n => ({ type: n.type, visible: n.props?.visible })).filter(n => n.type === 'Snackbar' || n.type === 'ContentState'), toastState: slots[postShiftState.toast], loaded: slots[postShiftState.pharmaciesLoaded], pharmacies: slots[postShiftState.pharmacies]?.length }));
   assert.equal(snackbar.props.children, 'Shift posted successfully!');
   snackbar.props.onDismiss();
   assert.deepEqual(destinations, ['/owner/shifts?section=active']);
@@ -577,9 +602,9 @@ test('R server_error_text: the server message is shown, fields are kept and a re
   const tree = render();
   assert.ok(tree.some(n => [].concat(n.props?.children).includes(message)), 'the server text is visible on the form');
   assert.equal(tree.some(n => [].concat(n.props?.children).includes('Unable to save shift')), false);
-  assert.equal(slots[2], 7, 'pharmacy kept');
-  assert.equal(slots[19][0].date, date, 'slot kept');
-  assert.equal(slots[45], 'review', 'still on review');
+  assert.equal(slots[postShiftState.pharmacyId], 7, 'pharmacy kept');
+  assert.equal(slots[postShiftState.slots][0].date, date, 'slot kept');
+  assert.equal(slots[postShiftState.activeStep], 'review', 'still on review');
   assert.deepEqual(destinations, []);
   fail = false;
   const retry = postButton(tree);
@@ -616,7 +641,7 @@ test('C posting: two presses of Post from the same render send one create; a val
   const invalid = mountPostShift();
   invalid.render();
   hydrateReview(invalid.slots, isoDayFromNow(5));
-  invalid.slots[19] = [];
+  invalid.slots[postShiftState.slots] = [];
   await postButton(invalid.render()).props.onPress();
   assert.equal(invalid.submissions.length, 0, 'a draft without dates is refused before the API');
 });
@@ -660,7 +685,7 @@ test('R admin_edit_scope: Dee scoped to A opening a B shift edit is refused with
   assert.ok(shown(tree, refusal), 'the refusal text is on screen');
   assert.equal(dee.backs.length, 1, 'goes back once');
   assert.equal(JSON.stringify(dee.slots).includes('B secret notes'), false, 'no field holds B data');
-  assert.notEqual(dee.slots[2], 8, 'B pharmacy never selected');
+  assert.notEqual(dee.slots[postShiftState.pharmacyId], 8, 'B pharmacy never selected');
   assert.equal(postButton(tree), undefined);
   assert.equal(tree.some(n => n.type === 'Button' && n.props.children === 'Update Shift'), false, 'no update control');
   assert.equal(dee.updates.length, 0);
@@ -679,7 +704,7 @@ test('C admin_edit_scope: Dee editing an A shift and Tom editing his own shift h
     assert.equal(details.pharmacyId, 7, name + ' hydrated pharmacy');
     assert.equal(details.description, 'A notes', name + ' hydrated description');
     assert.equal(screen.backs.length, 0, name);
-    screen.slots[45] = 'review';
+    screen.slots[postShiftState.activeStep] = 'review';
     tree = screen.render();
     const update = tree.find(n => n.type === 'Button' && n.props.children === 'Update Shift');
     assert.ok(update, name + ' has Update Shift');
@@ -819,7 +844,7 @@ test('C header and progress: titles, step count, next label and jump-back rules 
   assert.deepEqual(Array.from(progress.steps), ['details', 'skills', 'visibility', 'timetable', 'payrate', 'review']);
   progress.onSelect('payrate');
   assert.equal(stepNode(fresh.render(), 'PostShiftProgress').props.active, 'details', 'a new form cannot jump ahead');
-  fresh.slots[45] = 'payrate';
+  fresh.slots[postShiftState.activeStep] = 'payrate';
   stepNode(fresh.render(), 'PostShiftProgress').props.onSelect('skills');
   assert.equal(stepNode(fresh.render(), 'PostShiftProgress').props.active, 'skills', 'jump back to a done step');
   const edit = mountPostShift(Date, { effects: true, params: { edit: '56' }, pharmacies: [pharmacyA],
@@ -849,7 +874,7 @@ test('C header and progress: titles, step count, next label and jump-back rules 
 test('C header and progress: the Who sees it step shows the web visibility titles and hints (mounted step)', async () => {
   const screen = mountPostShift(Date, { effects: true, pharmacies: [pharmacyA] });
   screen.render(); await screen.flush();
-  screen.slots[45] = 'visibility';
+  screen.slots[postShiftState.activeStep] = 'visibility';
   const tree = screen.render();
   const icons = new Proxy({}, { get: (_, name) => String(name) });
   const colors = new Proxy({}, { get: (_, name) => name === 'status' || name === 'tone'
@@ -870,25 +895,45 @@ test('C header and progress: the Who sees it step shows the web visibility title
   ]) assert.ok(shown.includes(copy), 'visibility step shows ' + copy);
 });
 
+test('named auto at the final audience has a real turn-off control without changing ordinary posting', () => {
+  const icons = new Proxy({}, { get: (_, name) => String(name) });
+  const colors = new Proxy({}, { get: (_, name) => name === 'status' || name === 'tone'
+    ? new Proxy({}, { get: () => ({ fg: '#000', bg: '#fff' }) }) : '#000' });
+  const Visibility = load('frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx', {
+    ...common, 'react-native': { ...native, Pressable: 'Pressable' },
+    '@/constants/tokens': { ...tokens, colors }, 'lucide-react-native': icons,
+    '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: 'SegmentedButtons' },
+  }, true).default;
+  let plan = { mode: 'auto', everyHours: 24 }, dates = { platform: 'old' };
+  const props = { namedPattern: true, allowedVis: ['FULL_PART_TIME', 'LOCUM_CASUAL'], initialAudience: 'LOCUM_CASUAL',
+    escalationPlan: plan, escalationDates: dates, setEscalationPlan: fn => { plan = fn(plan); }, setEscalationDates: value => { dates = value; } };
+  const off = nodes(Visibility(props)).find(node => node.type === 'Button' && node.props.children === "Don't widen");
+  assert.ok(off); off.props.onPress();
+  assert.deepEqual(JSON.parse(JSON.stringify(plan)), { mode: 'off', everyHours: 24 });
+  assert.deepEqual(Object.keys(dates), []);
+  assert.ok(!nodes(Visibility({ ...props, namedPattern: false }))
+    .some(node => node.type === 'Button' && node.props.children === "Don't widen"));
+});
+
 test('real native PostShiftScreen binds explicit regional selection and removes a stale choice after reassignment', async () => {
   const pharmacy = { ...pharmacyA, regionalEscalation: { enabled: true, revision: 1, regions: ['north', 'south'] },
     allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL', 'REGION', 'ORG_CHAIN', 'PLATFORM'] };
   const screen = mountPostShift(Date, { effects: true, pharmacies: [pharmacy] });
-  screen.render(); await screen.flush(); screen.slots[45] = 'visibility';
+  screen.render(); await screen.flush(); screen.slots[postShiftState.activeStep] = 'visibility';
   let visibility = stepNode(screen.render(), 'PostShiftVisibilityStep').props;
   assert.deepEqual(Array.from(visibility.regionalChoices), ['north', 'south']);
   assert.equal(visibility.escalationRegion, '');
   visibility.setInitialAudience('REGION'); visibility.setEscalationRegion('south');
   visibility = stepNode(screen.render(), 'PostShiftVisibilityStep').props;
   assert.equal(visibility.escalationRegion, 'south');
-  screen.slots[19] = [{ date: isoDayFromNow(3), startTime: '09:00', endTime: '17:00', isRecurring: false }];
-  screen.slots[45] = 'review';
+  screen.slots[postShiftState.slots] = [{ date: isoDayFromNow(3), startTime: '09:00', endTime: '17:00', isRecurring: false }];
+  screen.slots[postShiftState.activeStep] = 'review';
   await postButton(screen.render()).props.onPress();
   assert.equal(screen.submissions.length, 1);
   assert.equal(screen.submissions[0].visibility, 'REGION');
   assert.equal(screen.submissions[0].escalation_region, 'south');
-  screen.slots[1] = [{ ...pharmacy, regionalEscalation: { enabled: true, revision: 2, regions: ['north'] } }];
-  screen.slots[45] = 'visibility';
+  screen.slots[postShiftState.pharmacies] = [{ ...pharmacy, regionalEscalation: { enabled: true, revision: 2, regions: ['north'] } }];
+  screen.slots[postShiftState.activeStep] = 'visibility';
   visibility = stepNode(screen.render(), 'PostShiftVisibilityStep').props;
   assert.deepEqual(Array.from(visibility.regionalChoices), ['north']);
   assert.equal(visibility.escalationRegion, '', 'a removed selection is not silently redirected to the sole remaining region');
@@ -906,13 +951,13 @@ test('C unsaved baseline: every data setter handed to a step freezes the baselin
   for (const [step, name] of Object.entries(steps)) {
     const probe = mountPostShift(Date, { effects: true, pharmacies: [pharmacyA] });
     probe.render(); await probe.flush();
-    probe.slots[45] = step;
+    probe.slots[postShiftState.activeStep] = step;
     const probeProps = stepNode(probe.render(), name).props;
     const keys = Object.keys(probeProps).filter(k => (/^set[A-Z]/.test(k) || k in DATA_HANDLERS) && typeof probeProps[k] === 'function');
     for (const key of keys) {
       const screen = mountPostShift(Date, { effects: true, pharmacies: [pharmacyA] });
       screen.render(); await screen.flush();
-      screen.slots[45] = step;
+      screen.slots[postShiftState.activeStep] = step;
       const props = stepNode(screen.render(), name).props;
       screen.cleans.length = 0;
       props[key](...(DATA_HANDLERS[key] ?? [current => current]));
