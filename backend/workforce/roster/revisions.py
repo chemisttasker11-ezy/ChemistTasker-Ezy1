@@ -9,6 +9,7 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from shifts.models import ShiftSlotAssignment
 from workforce.models import RosterOperation, RosterPeriod, RosterRevisionState
@@ -223,6 +224,8 @@ def publish_period_command(*, user, period: RosterPeriod, expected_revision: int
             from workforce.roster.publication import notify_roster_publication
             last = locked_period.publication_audits.order_by('-revision_number').first()
             publication_revision = last.revision_number + 1 if last else 1
+            published.published_at = timezone.now()
+            published.save(update_fields=["published_at", "updated_at"])
             RosterPublicationAudit.objects.create(
                 roster_period=locked_period, published_by=user, revision_number=publication_revision,
                 total_assignments=validation['total_assignments'], validation_snapshot=validation,

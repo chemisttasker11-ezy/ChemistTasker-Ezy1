@@ -268,7 +268,7 @@ class FullAcceptanceMatrixTests(unittest.TestCase):
         self.assertEqual(published_shifts_worker1[0].id, assignment1.id)
 
         # 7. Worker acknowledges roster
-        ack = acknowledge_roster_period(period, user=self.worker1, notes="Confirmed Tuesday shift.")
+        ack = acknowledge_roster_period(period, user=self.worker1, notes="Confirmed Tuesday shift.", viewed_publication=published_shifts_worker1[0].roster_week_published_at.isoformat())
         self.assertEqual(ack.roster_period, period)
         self.assertEqual(ack.user, self.worker1)
 

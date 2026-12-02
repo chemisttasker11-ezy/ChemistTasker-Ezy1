@@ -445,12 +445,15 @@ test('worker QR clock-in handles server failure without duplicate submission or 
   expect(clockInPosts).toBe(1);
 });
 
-test('worker roster acknowledgement uses the established acknowledgement endpoint and period ID', async ({ page }) => {
+test('worker roster acknowledgement reviews the updated published week before retrying', async ({ page }) => {
   await installApiFixture(page, roleUsers.pharmacist);
 
+  const originalPublication = '2026-09-27T08:00:00.123456+00:00';
+  const revisedPublication = '2026-09-27T08:06:00.654321+00:00';
+  let publishedAt = originalPublication;
   let acknowledged = false;
-  let acknowledgePosts = 0;
-  let observedAcknowledge = null;
+  const reads = [];
+  const acknowledgePosts = [];
 
   await page.route('**/api/v1/attendance/**', async (route) => {
     const request = route.request();
@@ -460,48 +463,74 @@ test('worker roster acknowledgement uses the established acknowledgement endpoin
       return json(route, { has_active_session: false, session_id: null, pharmacy_id: null, pharmacy_name: null });
     }
     if (request.method() === 'GET' && url.pathname.endsWith('/attendance/roster/worker/')) {
+      reads.push({ publishedAt, acknowledged });
       return json(route, {
+        worker_id: roleUsers.pharmacist.id,
+        total_shifts: 1,
         shifts: [{
           assignment_id: 991,
           period_id: 501,
           pharmacy_id: 101,
           pharmacy_name: 'Smoke Pharmacy',
           slot_date: '2026-09-29',
-          start_time: '09:00:00',
+          start_time: publishedAt === originalPublication ? '09:00:00' : '10:00:00',
           end_time: '17:00:00',
           role: 'PHARMACIST',
+          can_acknowledge: true,
+          published_at: publishedAt,
           is_acknowledged: acknowledged,
         }],
       });
     }
     if (request.method() === 'POST' && url.pathname.endsWith('/attendance/roster/acknowledge/')) {
-      acknowledgePosts += 1;
-      observedAcknowledge = {
-        method: request.method(),
+      const body = request.postDataJSON();
+      acknowledgePosts.push({
         path: url.pathname,
-        body: request.postDataJSON(),
-      };
+        body,
+      });
+      if (acknowledgePosts.length === 1) publishedAt = revisedPublication;
+      if (body.period_id !== 501 || body.published_at !== publishedAt) {
+        return json(route, {
+          code: 'ROSTER_ACK_PUBLICATION_CHANGED',
+          error: 'Review the current published roster before acknowledging it.',
+        }, 409);
+      }
       acknowledged = true;
-      return json(route, { ok: true });
+      return json(route, {
+        status: 'ACKNOWLEDGED',
+        period_id: 501,
+        acknowledged_at: '2026-09-27T08:10:00.000000+00:00',
+        notes: '',
+      });
     }
 
     return route.fallback();
   });
 
   await page.goto('/dashboard/pharmacist/attendance');
-  await expect(page.getByRole('heading', { name: 'Smoke Pharmacy' })).toBeVisible();
-  await page.getByRole('button', { name: 'Acknowledge week' }).click();
+  const published = page.getByRole('region', { name: 'Published shifts' });
+  const acknowledge = published.getByRole('button', { name: 'Acknowledge week' });
+  await expect(published.getByRole('heading', { name: 'Smoke Pharmacy' })).toBeVisible();
+  await expect(published.getByText('09:00 – 17:00', { exact: false })).toBeVisible();
+  await acknowledge.click();
 
-  await expect(page.getByText('Acknowledged', { exact: true })).toBeVisible();
-  expect(acknowledgePosts).toBe(1);
-  expect(observedAcknowledge).toEqual({
-    method: 'POST',
+  await expect(published.getByRole('alert')).toContainText('Review the updated shifts before acknowledging this week.');
+  await expect(published.getByText('10:00 – 17:00', { exact: false })).toBeVisible();
+  await expect(published.getByText('Acknowledged', { exact: true })).toHaveCount(0);
+  expect(acknowledgePosts).toEqual([{
     path: '/api/v1/attendance/roster/acknowledge/',
-    body: {
-      period_id: 501,
-      notes: 'Acknowledged via Worker Attendance Dashboard',
-    },
+    body: { period_id: 501, published_at: originalPublication },
+  }]);
+
+  await acknowledge.click();
+  await expect(published.getByText('Acknowledged', { exact: true })).toBeVisible();
+  await expect(acknowledge).toHaveCount(0);
+  expect(acknowledgePosts[1]).toEqual({
+    path: '/api/v1/attendance/roster/acknowledge/',
+    body: { period_id: 501, published_at: revisedPublication },
   });
+  expect(acknowledgePosts).toHaveLength(2);
+  expect(reads.at(-1)).toEqual({ publishedAt: revisedPublication, acknowledged: true });
 });
 
 
