@@ -12,6 +12,7 @@ const viteOwnedPrefixes=['onboarding','setup','membership'];
 const viteAttendancePages=['kiosk','kiosk-link','attendance-pin'];
 const viteDashboardPrefixes=[
  'alerts',
+ 'legal-agreements',
  'booking-cancellations',
  'booking-cancellation-referral',
  'booking-cancellation-invoice',

@@ -1035,6 +1035,9 @@ class SuspensionRepostCredit(models.Model):
     slot_id = models.PositiveBigIntegerField()
     work_date = models.DateField()
     cancelled_assignment_id = models.PositiveBigIntegerField(unique=True)
+    # Set by the AHPRA cancellation only. Older unbound credits and M8 fee
+    # remedies cannot identify a specific paid checkout on their own.
+    suspension_source_offer_id = models.PositiveBigIntegerField(null=True, blank=True)
     used_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

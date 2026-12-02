@@ -188,6 +188,12 @@
           "kind": "module"
         },
         {
+          "path": "billing/checkout_release_proof.py",
+          "line": 5,
+          "import": "shifts.models",
+          "kind": "module"
+        },
+        {
           "path": "billing/checkout_reservations.py",
           "line": 14,
           "import": "shifts.assignment",
@@ -423,13 +429,13 @@
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 378,
+          "line": 385,
           "import": "shifts.events",
           "kind": "delayed"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 380,
+          "line": 387,
           "import": "shifts.events",
           "kind": "delayed"
         },

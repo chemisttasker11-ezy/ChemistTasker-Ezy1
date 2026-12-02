@@ -93,6 +93,7 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, async () => ({ granted: true })] },
     'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}) },
     '@chemisttasker/shared-core': { attendance }, '@/context/WorkspaceContext': {}, '@/context/AuthContext': {},
+    '@/utils/authSession': { getSessionGeneration: () => 0 },
     './ParityUI': { ...Object.fromEntries(['ActionButtons', 'DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'PharmacyRequired', 'ScreenLink', 'Section'].map((name) => [name, name])), palette: {} },
     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     './utils': utils,

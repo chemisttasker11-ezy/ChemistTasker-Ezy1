@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 const require = createRequire(import.meta.url);
-const { createHookScheduler, deferred, jsx } = require('../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+const { createHookScheduler, deferred, jsx, load } = require('../../../frontend_mobile/scripts/m4-notification-harness.cjs');
 const marketplace = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../features/notifications/marketplaceNotification.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
@@ -17,7 +17,7 @@ function mountBell() {
   engine.react.Fragment = 'Fragment';
   const scope = { user: { id: 101, role: 'PHARMACIST' }, session: 0, pharmacy: null, pathname: '/dashboard/pharmacist/overview' };
   const queues = { list: [], read: [], alert: [] };
-  const calls = [], sockets = [], routes = [], documents = [];
+  const calls = [], sockets = [], routes = [], documents = [], legalReads = [];
   const refreshUnreadCount = () => {};
   const list = () => {
     calls.push(['GET', scope.user?.id]);
@@ -45,6 +45,13 @@ function mountBell() {
     addEventListener() {}, removeEventListener() {}, setInterval: () => 1,
     clearInterval() {}, dispatchEvent() {},
   };
+  const legal = load('../frontend_web/src/components/LegalAgreementsPanel.tsx', {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': mui,
+    '@chemisttasker/shared-core': {
+      getApiConfig: () => ({ getSessionGeneration: () => scope.session }),
+      getLegalAgreements: signal => { const request = { ...deferred(), account: scope.user?.id, signal }; legalReads.push(request); return request.promise; },
+    },
+  }, { AbortController, window });
   const modules = {
     react: { __esModule: true, ...engine.react },
     'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -70,6 +77,7 @@ function mountBell() {
       fetchRooms: async () => [], getOnboarding: async () => null, hasOrganizationAccess: () => false,
       getAlertById: id => { calls.push(['GET_ALERT', id, scope.user?.id]); const value = queues.alert.shift(); if (!value) throw Error('Missing private alert fixture'); return value.promise || (value instanceof Error ? Promise.reject(value) : Promise.resolve(value)); },
     },
+    '../components/LegalAgreementsPanel': legal,
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
     '../features/notifications/marketplaceNotification': marketplace,
     '../constants/api': { API_BASE_URL: 'https://test.example' },
@@ -105,7 +113,7 @@ function mountBell() {
     const badge = nodes.find(n => n.type === 'Badge' && n.props.badgeContent != null);
     return { value: badge?.props.badgeContent, click: notification.props.onClick };
   };
-  return { scope, queues, calls, sockets, routes, documents, engine, render, unread, deferred };
+  return { scope, queues, calls, sockets, routes, documents, legalReads, engine, render, unread, deferred };
 }
 const note = (id, unread = true) => ({ id, title: 'Notice ' + id, body: 'Body',
   type: 'task', createdAt: '2026-11-07T02:00:00Z', readAt: unread ? null : '2026-11-07T02:03:00Z' });
@@ -262,4 +270,29 @@ test('marketplace bell retains a revoked alert without following arbitrary or mi
     noticeClick(await h.render())(); await h.engine.flush();
     assert.deepEqual(h.documents, []); assert.deepEqual(h.routes, []); h.engine.unmount();
   }
+});
+
+test('the actual profile menu offers an always discoverable legal destination without opening or writing agreements', async () => {
+  const h = mountBell();
+  h.queues.list.push([]);
+  const profileItem = nodes => nodes.find(node => node.type === 'ListItemText' && node.props.primary === 'Legal agreements');
+  let nodes = await h.render();
+  assert.equal(h.legalReads.length, 0, 'other dashboard activity does not fetch agreements');
+  const profile = nodes.find(node => node.type === 'IconButton' && node.props['aria-label'] === 'profile menu');
+  profile.props.onClick({currentTarget: {}});
+  nodes = await h.render();
+  assert.equal(h.legalReads.length, 1);
+  assert.equal(profileItem(nodes)?.props.secondary, undefined);
+  h.legalReads[0].resolve({requires_acceptance: true});
+  nodes = await h.render();
+  assert.equal(profileItem(nodes).props.secondary, 'Please review your Terms of Service and Privacy Policy.');
+  const row = nodes.find(node => node.type === 'MenuItem' && node.props.children?.some(child =>
+    child?.props?.primary === 'Legal agreements'));
+  assert.ok(row);
+  row.props.onClick();
+  assert.deepEqual(h.routes, ['/dashboard/legal-agreements']);
+  await h.render();
+  assert.equal(h.legalReads[0].signal.aborted, true);
+  assert.equal(h.legalReads.length, 1);
+  h.engine.unmount();
 });

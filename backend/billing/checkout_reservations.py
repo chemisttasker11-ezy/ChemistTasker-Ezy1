@@ -25,10 +25,15 @@ from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
 from .checkout_prices import fulfillment_amount_cents, fulfillment_line_items, locum_fulfillment_line_item, locum_quote_line_items
+from .checkout_release_proof import recorded_release_keys
 from .platform_invoices import add_invoice_parameters, verified_invoice_configuration, verify_saved_invoice_configuration
 from .utils import user_can_pay_shift_charge_for_pharmacy
 
 BOOKING_POLICY = "posted-v1"
+PAID_RELEASE_REVIEW = {
+    'code': 'paid_booking_release_review_required',
+    'detail': 'This work has an earlier paid booking. Ask support to review its cancellation before booking it again.',
+}
 
 log = logging.getLogger(__name__)
 
@@ -62,23 +67,23 @@ def selection_fingerprint(offers, *, freeze_terms=False):
 
 
 def release_cancelled_paid_work(shift_id):
-    """Free occurrences whose paid booking no longer exists. The caller holds the shift lock.
-
-    A refund alone never frees work: only removed assignments do, and never while an offer awaits finalization.
-    """
-    for attempt in FulfillmentCheckout.objects.filter(original_shift_id=shift_id, state=FulfillmentCheckout.State.COMPLETE):
+    """Free only dated paid work with an exact recorded release; caller holds the shift lock."""
+    attempts = FulfillmentCheckout.objects.filter(
+        original_shift_id=shift_id, state=FulfillmentCheckout.State.COMPLETE,
+        shift_id=shift_id, payment__payment_type='fulfillment', reservations__active=True,
+    ).select_related('shift').distinct()
+    for attempt in attempts:
         if ShiftOffer.objects.filter(pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT).exists():
+            continue
+        released_keys = recorded_release_keys(shift_id, attempt.shift.pharmacy_id, attempt.offer_ids)
+        if not released_keys:
             continue
         booked = {f"{row.shift_id}:{row.slot_id}:{row.slot_date or row.slot.date}" for row in
                   ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids,
                                                      cover_released_at__isnull=True).select_related("slot")}
-        # A slotless shift is booked by its accepted offer alone: it never gets an assignment row.
-        whole_owned = bool(booked) or ShiftOffer.objects.filter(
-            pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED).exists()
-        released = [row.pk for row in attempt.reservations.filter(active=True)
-                    if not (whole_owned if row.occurrence_key.endswith(":whole") else row.occurrence_key in booked)]
-        if released:
-            FulfillmentReservation.objects.filter(pk__in=released).update(active=False)
+        # Slotless legacy work has no occurrence evidence; a bare declined
+        # offer is not a recorded cancellation of a paid whole-post booking.
+        attempt.reservations.filter(active=True, occurrence_key__in=released_keys - booked).update(active=False)
 
 
 def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
@@ -210,6 +215,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             if (attempt.offer_ids == sorted(offer_ids) and attempt.parameter_hash == fingerprint
                     and old_hash == selection_hash):
                 return attempt
+            if attempt.state == FulfillmentCheckout.State.COMPLETE:
+                raise CheckoutConflict(PAID_RELEASE_REVIEW)
             if (posted and attempt.parameters.get('metadata', {}).get('booking_policy') == BOOKING_POLICY
                     and attempt.state != FulfillmentCheckout.State.COMPLETE):
                 continue
@@ -550,6 +557,8 @@ def guard_fulfillment(*, offer, checkout_id=None, payment_completed_at=None):
         if attempt.state == FulfillmentCheckout.State.COMPLETE and not active and offer.pk not in attempt.offer_ids:
             continue  # Paid work already released by cancellation owns nothing any more.
         if keys & active or whole in keys or whole in active or offer.pk in attempt.offer_ids:
+            if attempt.state == FulfillmentCheckout.State.COMPLETE:
+                raise ValidationError(PAID_RELEASE_REVIEW)
             raise ValidationError({
                 "code": "checkout_reserved",
                 "detail": "This work has an active or paid card checkout. Expire an unpaid checkout or reconcile its payment before using another payment route.",

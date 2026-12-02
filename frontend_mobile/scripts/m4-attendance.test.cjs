@@ -117,6 +117,8 @@ function screenHarness() {
     timelineReplies: [], correct: [], approve: [], reject: [],
     approveReply: null, rejectReply: null, missing: [], comments: [], navigations: [] };
   const engine = hooks();
+  const focusListeners = new Set();
+  let focused = true, sessionGeneration = 0;
   // Inject the actual shared-core policy, not a test-owned permission algorithm.
   const capabilityPolicy = load('../shared-core/src/policy/accessPolicy.ts', {
     '../constants/capabilities': load('../shared-core/src/constants/capabilities.ts', {}),
@@ -127,7 +129,18 @@ function screenHarness() {
   const auth = { useAuth: () => ({ user: env.user, hasCapability: capability }) };
   const router = { push: url => io.navigations.push(url), replace: url => io.navigations.push(url) };
   const expo = { useRouter: () => router, useLocalSearchParams: () => env.params,
-    usePathname: () => env.pathname };
+    usePathname: () => env.pathname,
+    useFocusEffect: callback => engine.react.useEffect(() => {
+      let cleanup;
+      const listener = value => {
+        if (value) cleanup = callback();
+        else { cleanup?.(); cleanup = undefined; }
+      };
+      focusListeners.add(listener);
+      if (focused) listener(true);
+      return () => { focusListeners.delete(listener); cleanup?.(); };
+    }, [callback]),
+  };
   const timeUtils = fs.existsSync(path.join(root, '../shared-core/src/utils/correctionTimestamp.ts'))
     ? load('../shared-core/src/utils/correctionTimestamp.ts', {})
     : {};
@@ -187,6 +200,7 @@ function screenHarness() {
     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { default: 'TermsDialog' },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy }) },
     '@/context/AuthContext': auth,
+    '@/utils/authSession': { getSessionGeneration: () => sessionGeneration },
     '@/context/AdminWorkspaceContext': { useOptionalAdminWorkspace: () =>
       env.adminPharmacy == null ? null : { activePharmacyId: env.adminPharmacy, isLoading: false } },
     './ParityUI': widgets,
@@ -202,7 +216,14 @@ function screenHarness() {
     await engine.settle();
     return nodes;
   }
-  return { env, io, api, engine, render, find };
+  return { env, io, api, engine, render, find,
+    replaceSession() { sessionGeneration += 1; },
+    setFocused(value) {
+      if (focused === value) return;
+      focused = value;
+      [...focusListeners].forEach(listener => listener(value));
+    },
+  };
 }
 
 test('R assignment at A cannot call attendance manager endpoints while B is selected', async () => {
@@ -335,7 +356,7 @@ function approvedReview(h) {
   h.io.pendingRows = [{ provisional_id: 7, session_id: 78,
     worker_name: 'Ali', worker_email: 'ali@example.test',
     cover_type: 'UNROSTERED_LOCAL', status: 'PENDING',
-    started_at: '2026-07-10T00:00:00Z' }];
+    started_at: '2026-07-10T00:00:00Z', ended_at: '2026-07-10T08:00:00Z' }];
 }
 async function reviewTree(h) { await h.render(); return await h.render(); }
 const action = (tree, label) => {
@@ -354,7 +375,7 @@ test('R: live pharmacy switch while A timeline is pending cannot load or reveal 
   h.env.params = { sessionId: '78' };
   const old = deferred();
   h.io.timelineReplies.push(old);
-  await h.render();
+  await reviewTree(h);
   assert.deepEqual(h.io.timeline, [78], 'A timeline must have started before switching');
   // No unmount: the actual mounted screen changes workspace to unauthorized B.
   h.env.pharmacy = 12;
@@ -480,6 +501,190 @@ test('R: same-render double tap makes exactly one approve call and one navigatio
   h.engine.unmount();
 });
 
+test('an open unbooked locum session explains clock-out, blocks approval and retains a reasoned rejection', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  h.io.pendingRows = h.io.pendingRows.map(row => ({ ...row, cover_type: 'UNBOOKED_LOCUM_COVER', ended_at: null }));
+  let tree = await reviewTree(h);
+  assert.match(JSON.stringify(tree), /worker needs to clock out before you can approve/i);
+  const approve = action(tree, 'Approve & backfill');
+  assert.equal(approve.props.disabled, true);
+  approve.props.onPress();
+  assert.equal(h.io.approve.length, 0);
+
+  const note = tree.find(node => node.type === 'Field' && /rejection reason/i.test(node.props.label));
+  note.props.onChangeText('Manager confirmed this was recorded at the wrong site.');
+  tree = await h.render();
+  assert.equal(action(tree, 'Reject').props.disabled, false);
+  action(tree, 'Reject').props.onPress();
+  assert.equal(h.io.reject.length, 1);
+  await new Promise(setImmediate);
+  h.engine.unmount();
+});
+
+test('a held approval tap cannot write while refresh is pending or after the same session reads open', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const start = h.io.pendingRows[0];
+  const tree = await reviewTree(h);
+  const held = action(tree, 'Approve & backfill');
+  const refresh = tree.find(node => node.type === 'ParityPage').props.onRefresh;
+  assert.equal(typeof refresh, 'function');
+  h.io.pendingRows = [{ ...start, ended_at: null }];
+  const pending = deferred();
+  h.io.pendingReplies.push(pending);
+  refresh();
+  held.props.onPress();
+  assert.equal(h.io.approve.length, 0);
+  pending.resolve(h.io.pendingRows);
+  await new Promise(setImmediate);
+  const fresh = await h.render();
+  held.props.onPress();
+  assert.equal(h.io.approve.length, 0);
+  assert.equal(action(fresh, 'Approve & backfill').props.disabled, true);
+  h.io.pendingRows = [start];
+  fresh.find(node => node.type === 'ParityPage').props.onRefresh();
+  await new Promise(setImmediate);
+  const closed = await h.render();
+  held.props.onPress();
+  assert.equal(h.io.approve.length, 0, 'A fresh closed read does not reinstate an old control');
+  const approve = action(closed, 'Approve & backfill');
+  assert.equal(approve.props.disabled, false);
+  approve.props.onPress();
+  assert.equal(h.io.approve.length, 1);
+  await new Promise(setImmediate);
+  h.engine.unmount();
+});
+
+async function reviewWithReason(h) {
+  const tree = await reviewTree(h);
+  tree.find(node => node.type === 'Field' && /rejection reason/i.test(node.props.label)).props.onChangeText('Reviewed the recorded hours.');
+  return h.render();
+}
+
+test('held approval and rejection cannot adopt a replacement session for the same manager', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const view = await reviewWithReason(h);
+  const oldApprove = action(view, 'Approve & backfill'), oldReject = action(view, 'Reject');
+  assert.equal(oldReject.props.disabled, false);
+  h.replaceSession(); // Same User and selected site, no render since replacement.
+  oldApprove.props.onPress();
+  await new Promise(setImmediate);
+  oldReject.props.onPress();
+  await new Promise(setImmediate);
+  assert.deepEqual([h.io.approve.length, h.io.reject.length, h.io.navigations.length], [0, 0, 0]);
+
+  const current = await reviewWithReason(h);
+  assert.equal(h.io.pending.length, 2, 'The same manager’s new session has an independent queue read');
+  oldApprove.props.onPress();
+  oldReject.props.onPress();
+  assert.deepEqual([h.io.approve.length, h.io.reject.length], [0, 0]);
+  action(current, 'Approve & backfill').props.onPress();
+  assert.equal(h.io.approve.length, 1);
+  await new Promise(setImmediate);
+  h.engine.unmount();
+});
+
+test('retained stack blur clears held actions before render; refocus reads a new queue snapshot', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const view = await reviewWithReason(h);
+  const oldApprove = action(view, 'Approve & backfill'), oldReject = action(view, 'Reject');
+  const delayed = deferred();
+  h.io.pendingReplies.push(delayed);
+  view.find(node => node.type === 'ParityPage').props.onRefresh();
+  h.setFocused(false); // A retained Expo route remains mounted.
+  oldApprove.props.onPress();
+  oldReject.props.onPress();
+  assert.deepEqual([h.io.approve.length, h.io.reject.length], [0, 0]);
+  delayed.resolve([{ ...h.io.pendingRows[0], worker_name: 'Stale read after blur' }]);
+  await new Promise(setImmediate);
+
+  h.io.pendingRows = [{ ...h.io.pendingRows[0], worker_name: 'Fresh after refocus' }];
+  h.setFocused(true);
+  const fresh = await reviewWithReason(h);
+  assert.match(JSON.stringify(fresh), /Fresh after refocus/);
+  assert.doesNotMatch(JSON.stringify(fresh), /Stale read after blur/);
+  assert.equal(h.io.pending.length, 3);
+  oldApprove.props.onPress();
+  oldReject.props.onPress();
+  assert.deepEqual([h.io.approve.length, h.io.reject.length], [0, 0]);
+  action(fresh, 'Reject').props.onPress();
+  assert.equal(h.io.reject.length, 1);
+  await new Promise(setImmediate);
+  h.engine.unmount();
+});
+
+test('a decision in flight keeps both actions locked across refocus until its outcome is reread', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const reply = deferred();
+  h.io.approveReply = reply;
+  const view = await reviewTree(h);
+  action(view, 'Approve & backfill').props.onPress();
+  assert.equal(h.io.approve.length, 1);
+  h.setFocused(false);
+  h.setFocused(true);
+  const fresh = await reviewWithReason(h);
+  const approve = action(fresh, 'Approve & backfill'), reject = action(fresh, 'Reject');
+  assert.equal(approve.props.disabled, true);
+  assert.equal(reject.props.disabled, true);
+  approve.props.onPress();
+  reject.props.onPress();
+  assert.deepEqual([h.io.approve.length, h.io.reject.length], [1, 0]);
+
+  const readback = deferred();
+  h.io.pendingReplies.push(readback);
+  reply.resolve({ status: 'APPROVED' });
+  await new Promise(setImmediate);
+  assert.equal(h.io.pending.length, 3, 'The active focus must reread after the decision settles');
+  approve.props.onPress();
+  reject.props.onPress();
+  assert.deepEqual([h.io.approve.length, h.io.reject.length], [1, 0]);
+  assert.deepEqual(h.io.navigations, []);
+  readback.resolve([]);
+  await new Promise(setImmediate);
+  const settled = await reviewTree(h);
+  assert.match(JSON.stringify(settled), /Attendance record not found/);
+  assert.equal(settled.some(node => node.type === 'Button' && /Approve & backfill|Reject/.test(String(node.props.children))), false);
+  assert.deepEqual(h.io.navigations, []);
+  h.engine.unmount();
+});
+
+test('a failed decision from the previous focus only unlocks the current pending row after its readback', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const write = deferred();
+  h.io.rejectReply = write;
+  const old = await reviewWithReason(h);
+  action(old, 'Reject').props.onPress();
+  assert.equal(h.io.reject.length, 1);
+  h.setFocused(false);
+  h.setFocused(true);
+  const fresh = await reviewWithReason(h);
+  const held = action(fresh, 'Approve & backfill');
+  assert.equal(held.props.disabled, true);
+  const readback = deferred();
+  h.io.pendingReplies.push(readback);
+  write.reject(new Error('Result from the previous review.'));
+  await new Promise(setImmediate);
+  held.props.onPress();
+  assert.deepEqual([h.io.pending.length, h.io.approve.length, h.io.reject.length], [3, 0, 1]);
+  readback.resolve(h.io.pendingRows);
+  await new Promise(setImmediate);
+  const latest = await reviewTree(h);
+  assert.doesNotMatch(JSON.stringify(latest), /Result from the previous review/);
+  held.props.onPress();
+  assert.equal(h.io.approve.length, 0);
+  const current = action(latest, 'Approve & backfill');
+  assert.equal(current.props.disabled, false);
+  current.props.onPress();
+  assert.equal(h.io.approve.length, 1);
+  await new Promise(setImmediate);
+  h.engine.unmount();
+});
+
 test('C: failed approval exposes reason and retry succeeds on same review', async () => {
   const h = screenHarness();
   approvedReview(h);
@@ -520,11 +725,27 @@ test('R: old-account approval completion cannot navigate the new account', async
   await new Promise(setImmediate);
   tree = await h.render();
   assert.deepEqual(h.io.navigations, [], 'previous account must not navigate the current shell');
+  assert.deepEqual(h.io.pending, [11], 'previous account must not reload into the current shell');
   assert.ok(tree.some(node => node.type === 'InfoNote' &&
     node.props.title === 'No attendance management access'));
   h.engine.unmount();
 });
 
+test('an in-flight decision does not refresh or navigate a replacement session for the same manager', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const reply = deferred();
+  h.io.approveReply = reply;
+  action(await reviewTree(h), 'Approve & backfill').props.onPress();
+  assert.equal(h.io.approve.length, 1);
+  h.replaceSession();
+  await reviewTree(h);
+  reply.resolve({ status: 'APPROVED' });
+  await new Promise(setImmediate);
+  assert.deepEqual(h.io.pending, [11, 11], 'only the independent initial reads for the two sessions');
+  assert.deepEqual(h.io.navigations, []);
+  h.engine.unmount();
+});
 
 test('C: unmount invalidates an unresolved attendance timeline before a new scope mounts', async () => {
   const h = screenHarness();
@@ -535,7 +756,7 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
   const oldPending = deferred();
   h.io.pendingReplies.push(oldPending);
   h.io.timelineReplies.push(old);
-  await h.render();
+  await reviewTree(h);
   assert.deepEqual(h.io.timeline, [78], 'original timeline must really be in flight');
   const disposed = h.engine.unmount();
   const content = disposed.find(fiber => fiber.slots[6]?.value === null && Array.isArray(fiber.slots[7]?.value));
@@ -550,7 +771,7 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
   // Remount as a distinct session of the same account: no callback from the
   // disposed fiber can paint its private rows onto the fresh mount.
   h.env.params = { sessionId: '79' };
-  const nodes = await h.render();
+  const nodes = await reviewTree(h);
   assert.equal(nodes.some(node => node.type === 'DataRow' &&
     Number(node.props.key) === 9001), false,
     'no stale original event row may appear in the new session');

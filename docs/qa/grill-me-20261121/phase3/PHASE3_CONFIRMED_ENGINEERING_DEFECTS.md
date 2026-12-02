@@ -114,3 +114,20 @@ The browser’s signed-in account summary does not include worker verification. 
 The worker Shift Centre uses canonical Public and Community workspace paths. “All eligible Community shifts” deliberately uses the server’s existing audience filtering without a pharmacy filter. An explicit pharmacy remains exact, and an unavailable site never silently broadens to All. Returning to the Shift Centre after choosing All does not revive an old exact selection. A delegated Admin context does not run worker verification or persist worker scope. No change to booking, notification, onboarding eligibility, server authority, or Expo routing.
 
 Local acceptance on this source: 7 independently rerun mounted controls, full Vite TypeScript and production build, and 10 actual Chromium Public/Community scenarios with no retries. The browser controls exercise unchanged URL and no board request pending verification, 503 recovery, eligible peer results without a site filter, exact-scope tab changes, and public browse without any successful application. These are synthetic browser tests, not live or installed acceptance.
+
+
+### Receiving consent during a Marketplace pharmacy review
+
+The existing stock contention test still verifies exactly one authorization. A separate test now exercises the real receiving-manager endpoint and the current review guard, without disabling any production controls. It verifies review contention and committed pending review both leave the transfer, listing, receipt, audit and notification state untouched. No live transfers or provider calls.
+
+### Manager review of an open provisional locum shift
+
+Vite and Expo explain that the worker needs to clock out before the manager can approve the hours. Chronology and the existing reasoned rejection path are retained. Scope changes, refresh and replacement sessions invalidate stale actions. If the manager leaves or refocuses during an uncertain decision, the same scoped review stays locked until the current queue rereads the result. The canonical server action remains authoritative; no new manual close-out or approval right was added.
+
+### Paid rebooking after recorded cancellation
+
+For current dated bookings, a completed paid hold no longer releases solely because an assignment disappeared. The existing recorded cancellation must identify the applicable original offer and occurrence. Legitimate existing cancellation, no-show decisions and the previously approved credential cancellation pathway retain their exact release; ambiguous older provenance is not retroactively assumed. Original checkout recovery remains separate. The source performs no new payment, refund, notification or policy action, and uses additive nullable evidence with no history backfill.
+
+### A discoverable account agreement review
+
+A signed-in worker or manager can find the existing Terms and Privacy review via the normal Web account menu or Expo More and settings. The prompt reflects only the current account’s receipt status; it does not infer a legal material change from an old missing receipt. Viewing or loading the page does not submit an agreement. If a response cannot confirm the receipt, the app asks the person to reload current status rather than replaying or asserting a refusal. The normal login, account access and canonical explicit record flow remain unchanged.

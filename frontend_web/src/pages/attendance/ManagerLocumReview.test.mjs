@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const locum = {
   provisional_id: 71, session_id: 81, worker_id: 17,
   worker_name: 'Verified Locum', worker_email: 'locum@example.test',
-  started_at: '2026-10-29T08:00:00+10:00', ended_at: null,
+  started_at: '2026-10-29T08:00:00+10:00', ended_at: '2026-10-29T16:00:00+10:00',
   cover_type: 'UNBOOKED_LOCUM_COVER', source_membership: null,
   source_pharmacy: null, source_pharmacy_name: null,
   status: 'PENDING', decision_reason: null, created_at: '2026-10-29T08:00:00+10:00',
@@ -147,6 +147,47 @@ for (const action of ['Approve', 'Reject']) {
     assert.match(text(nodes(ui.tree, 'Dialog')[0]), /Verified Locum/);
   });
 }
+
+test('an open locum session cannot be approved; chronology and rejection remain available', async () => {
+  const writes = [];
+  const ui = await review([{ ...locum, ended_at: null }], false, { approve: async (...args) => writes.push(args) });
+  const approve = nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Approve');
+  assert.ok(approve?.props.disabled);
+  approve.props.onClick();
+  await ui.flush();
+  assert.match(text(ui.tree), /worker needs to clock out before you can approve/i);
+  assert.ok(nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Clock times'));
+  assert.equal(nodes(ui.tree, 'Dialog').length, 0);
+  assert.deepEqual(writes, []);
+  await ui.open('Reject');
+});
+
+test('a held confirmation cannot approve a session refreshed as still open', async () => {
+  const writes = [];
+  let pending = [locum];
+  const ui = await review(() => structuredClone(pending), false, { approve: async (...args) => writes.push(args) });
+  await ui.open('Approve');
+  const oldSubmit = nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Approve hours');
+  const refresh = nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Refresh');
+  pending = [{ ...locum, ended_at: null }];
+  refresh.props.onClick();
+  oldSubmit.props.onClick();
+  await ui.flush();
+  oldSubmit.props.onClick();
+  await ui.flush();
+  assert.deepEqual(writes, []);
+  assert.match(text(ui.tree), /worker needs to clock out before you can approve/i);
+  assert.ok(nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Approve')?.props.disabled);
+  pending = [locum];
+  nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Refresh').props.onClick();
+  await ui.flush();
+  await ui.open('Approve');
+  oldSubmit.props.onClick();
+  assert.deepEqual(writes, [], 'Only a confirmation opened on the current closed read is actionable');
+  nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Approve hours').props.onClick();
+  await ui.flush();
+  assert.equal(writes.length, 1);
+});
 
 for (const [coverType, label] of [
   ['UNROSTERED_LOCAL', 'Not on the roster'],

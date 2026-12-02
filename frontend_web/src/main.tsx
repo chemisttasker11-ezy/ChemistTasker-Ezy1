@@ -98,6 +98,7 @@ const AdminDashboardWrapper = React.lazy(() => import('./layouts/adminDashboard'
 const PharmacistDashboardWrapper = React.lazy(() => import('./layouts/pharmacistDashboard'));
 const HubDashboardWrapper = React.lazy(() => import('./layouts/HubDashboardWrapper'));
 const SharedDashboardWrapper = React.lazy(() => import('./layouts/SharedDashboardWrapper'));
+const LegalAgreementsPage = React.lazy(() => import('./pages/LegalAgreementsPage'));
 const OtherstaffDashboardWrapper = React.lazy(() => import('./layouts/otherStaffDashboard'));
 const ExplorerDashboardWrapper = React.lazy(() => import('./layouts/explorerDashboard'));
 const OwnerShiftCenterPage = React.lazy(() => import('./pages/dashboard/shiftCenter/ShiftCenterPage').then((module) => ({ default: module.OwnerShiftCenterPage })));
@@ -243,6 +244,7 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: 'dashboard/legal-agreements', element: <LegalAgreementsPage /> },
           { path: 'dashboard/booking-cancellations', element: <BookingCancellationsPage /> },
           { path: 'dashboard/booking-cancellations/:caseId', element: <BookingCancellationsPage /> },
           { path: 'dashboard/booking-cancellation-referral', element: <ReplacementReferralPage /> },

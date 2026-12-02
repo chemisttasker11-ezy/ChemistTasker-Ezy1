@@ -92,6 +92,9 @@ type SessionTimelineData = {
   timeline: TimelineEvent[];
 };
 
+const clockOutRequired = "The worker needs to clock out before you can approve these hours.";
+const hasRecordedClockOut = (row: PendingReview) => typeof row.ended_at === "string" && Number.isFinite(Date.parse(row.ended_at));
+
 export default function ManagerAttendanceReviewPage() {
 
   const [pharmacies, setPharmacies] = useState<{ id: number; name: string }[]>([]);
@@ -131,6 +134,7 @@ export default function ManagerAttendanceReviewPage() {
   const selectedRef = useRef(selection);
   const pharmacyRequest = useRef(0);
   const pendingRequest = useRef(0);
+  const currentApprovalRows = useRef<PendingReview[]>([]);
   const timelineRequest = useRef(0);
   const writeInFlight = useRef(false);
   const mounted = useRef(false);
@@ -156,6 +160,7 @@ export default function ManagerAttendanceReviewPage() {
     const next = { pharmacyId, epoch: selectedRef.current.epoch + 1 };
     selectedRef.current = next;
     pendingRequest.current++;
+    currentApprovalRows.current = [];
     setSelection(next);
     setPendingReviews([]);
     setLoadingReviews(Boolean(pharmacyId));
@@ -198,6 +203,7 @@ export default function ManagerAttendanceReviewPage() {
       mounted.current = false;
       pharmacyRequest.current++;
       pendingRequest.current++;
+      currentApprovalRows.current = [];
       timelineRequest.current++;
     };
   }, [loadPharmacies, sessionGeneration]);
@@ -205,13 +211,18 @@ export default function ManagerAttendanceReviewPage() {
   const fetchPending = useCallback(async (clearAlert = true) => {
     if (!selectedPharmacyId || !scopeIsCurrent()) return;
     const request = ++pendingRequest.current;
+    currentApprovalRows.current = [];
+    setApprovingItem(null);
+    setApprovalReason("");
     const mayApply = () => scopeIsCurrent() && request === pendingRequest.current;
     try {
       setLoadingReviews(true);
       if (clearAlert) setAlertMsg(null);
       const rows = await attendance.getManagerPending(selectedPharmacyId);
       if (!mayApply()) return;
-      setPendingReviews(rows as PendingReview[]);
+      if (!Array.isArray(rows)) throw new Error();
+      currentApprovalRows.current = rows as PendingReview[];
+      setPendingReviews(currentApprovalRows.current);
       setReviewsFailed(false);
     } catch {
       if (!mayApply()) return;
@@ -227,8 +238,11 @@ export default function ManagerAttendanceReviewPage() {
   }, [selectedPharmacyId, fetchPending]);
 
   // Handle Approval
+  const approvalRead = pendingRequest.current;
+  const canApprove = (row: PendingReview) => scopeIsCurrent() && approvalRead === pendingRequest.current
+    && hasRecordedClockOut(row) && currentApprovalRows.current.includes(row);
   const handleConfirmApproval = async () => {
-    if (!approvingItem || !scopeIsCurrent() || writeInFlight.current) return;
+    if (!approvingItem || !canApprove(approvingItem) || writeInFlight.current) return;
     writeInFlight.current = true;
     setIsApproving(true);
     try {
@@ -372,7 +386,8 @@ export default function ManagerAttendanceReviewPage() {
       <Button size="small" variant="outlined" startIcon={<History size={16} />} onClick={() => openTimeline(row.session_id)} sx={{ minHeight: 40 }}>
         Clock times
       </Button>
-      <Button size="small" variant="contained" color="success" startIcon={<Check size={16} />} onClick={() => { if (scopeIsCurrent() && !writeInFlight.current) setApprovingItem(row); }} sx={{ minHeight: 40 }}>
+      <Button size="small" variant="contained" color="success" startIcon={<Check size={16} />} disabled={!canApprove(row)}
+        onClick={() => { if (canApprove(row) && !writeInFlight.current) setApprovingItem(row); }} sx={{ minHeight: 40 }}>
         Approve
       </Button>
       <Button size="small" variant="outlined" color="error" startIcon={<X size={16} />} onClick={() => { if (scopeIsCurrent() && !writeInFlight.current) setRejectingItem(row); }} sx={{ minHeight: 40 }}>
@@ -451,6 +466,9 @@ export default function ManagerAttendanceReviewPage() {
                     {row.worker_email}
                     {row.source_pharmacy_name ? ` · usually at ${row.source_pharmacy_name}` : ""}
                   </Typography>
+                  {!hasRecordedClockOut(row) && (
+                    <Typography variant="body2" color="text.secondary">{clockOutRequired}</Typography>
+                  )}
                   {row.cover_type === "UNBOOKED_LOCUM_COVER" && (
                     <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
                       {cover.hint}
@@ -537,7 +555,7 @@ export default function ManagerAttendanceReviewPage() {
             variant="contained"
             color="success"
             onClick={handleConfirmApproval}
-            disabled={isApproving}
+            disabled={isApproving || !approvingItem || !canApprove(approvingItem)}
             startIcon={isApproving ? <CircularProgress size={16} color="inherit" /> : undefined}
           >
             Approve hours

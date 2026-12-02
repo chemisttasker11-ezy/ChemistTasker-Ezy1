@@ -288,7 +288,6 @@ def _release(case, rows, *, now, provisional=False, track_support_intake=True):
         case.state, case.fee_state, case.platform_remedy = 'response_due', 'review', 'no_show_pending'
     else:
         _return_pills(case, now=now)
-    cancellation_services().release_paid_reservations(case.shift_id)
     case.save()
 
 
@@ -353,6 +352,8 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
             else f'A worker cancellation request was recorded for {preview["approval_mode"]} manager review. The booking remains confirmed until pharmacy approval.'
             if preview['manager_approval_required']
             else 'The confirmed booking was cancelled.', key=key, before={'state': 'confirmed'})
+    if kind == 'cancel' and not preview['manager_approval_required']:
+        cancellation_services().release_paid_reservations(case.shift_id)
     return case
 
 
@@ -546,6 +547,8 @@ def review_worker_cancellation(actor, *, case_id, decision, message, request_key
         case.occurrences.update(active=False)
         case.save(update_fields=['state', 'support_due_at', 'updated_at'])
     _action(case, actor, action_kind, summary, key=request_key, before=before)
+    if decision == 'approve':
+        cancellation_services().release_paid_reservations(case.shift_id)
     return case
 
 
@@ -577,6 +580,8 @@ def respond_to_mutual(actor, *, case_id, agree, request_key, now=None):
         case.occurrences.update(active=False)
         case.save(update_fields=['state', 'updated_at'])
     _action(case, actor, kind, summary, key=request_key, before=before)
+    if agree:
+        cancellation_services().release_paid_reservations(case.shift_id)
     return case
 
 
@@ -653,6 +658,7 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
     if outcome == 'waive' and not case.actions.exclude(private_evidence='').exists():
         raise ValidationError({'evidence': 'Record the disputed evidence before waiving the fee.'})
     before = audit_state(case)
+    releasing = outcome != 'reject_no_show' and not case.cancelled_at
     if outcome == 'reject_no_show':
         if case.kind != 'no_show':
             raise ValidationError({'detail': 'Only a reported no-show may be rejected.'})
@@ -694,6 +700,8 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
         case.appeal_responded_at = now
     case.save()
     _action(case, actor, action_kind, summary, key=request_key, before=before)
+    if releasing:
+        cancellation_services().release_paid_reservations(case.shift_id)
     if case.worker_id:
         cancellation_services().notify_reliability_warning(case.worker_id, now=now)
     return case
@@ -727,6 +735,7 @@ def release_no_show_for_cover(actor, *, case_id, request_key, attested, now=None
     case.state, case.support_due_at = previous_state, support_due
     case.save(update_fields=['state', 'support_due_at', 'updated_at'])
     _action(case, actor, 'no_show_cover', summary, key=request_key, before=before)
+    cancellation_services().release_paid_reservations(case.shift_id)
     return case
 
 

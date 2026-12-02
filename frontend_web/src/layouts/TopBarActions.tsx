@@ -45,6 +45,7 @@ import { useDashboardNavigation } from "../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "./dashboardRouteScope";
 import { fetchNotifications, markNotificationsRead, NotificationItem } from "../api/notifications";
 import { fetchRooms, getOnboarding, getAlertById, hasOrganizationAccess } from "@chemisttasker/shared-core";
+import { useLegalAgreementPrompt } from '../components/LegalAgreementsPanel';
 import { getSessionGeneration } from '../../landing_next/shared/browser-session';
 import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
 import { API_BASE_URL } from "../constants/api";
@@ -128,6 +129,7 @@ export default function TopBarActions({
   const [messageSummaries, setMessageSummaries] = React.useState<Record<number, MessageSummary>>({});
   const [unreadMessages, setUnreadMessages] = React.useState(0);
   const [profileAnchor, setProfileAnchor] = React.useState<HTMLElement | null>(null);
+  const legalReview = useLegalAgreementPrompt(user?.id, Boolean(profileAnchor) && location.pathname !== '/dashboard/legal-agreements');
   const [onboardingProfile, setOnboardingProfile] = React.useState<any>(null);
   const wsRef = React.useRef<WebSocket | null>(null);
   const otherStaffRoleType =
@@ -1166,6 +1168,7 @@ export default function TopBarActions({
       <Paper
         component="button"
         type="button"
+        aria-label="profile menu"
         elevation={0}
         onClick={(event: React.MouseEvent<HTMLButtonElement>) => setProfileAnchor(event.currentTarget)}
         sx={{
@@ -1293,6 +1296,13 @@ export default function TopBarActions({
           <ListItemIcon><PersonOutlineIcon fontSize="small" /></ListItemIcon>
           <ListItemText primary="Profile & onboarding" />
         </MenuItem>
+        {user?.id != null && <MenuItem onClick={() => {
+          handleCloseProfileMenu();
+          navigate('/dashboard/legal-agreements');
+        }}>
+          <ListItemIcon><PersonOutlineIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="Legal agreements" secondary={legalReview ? 'Please review your Terms of Service and Privacy Policy.' : undefined} />
+        </MenuItem>}
         {showPersonaSwitcher && [
             <Divider key="persona-divider" />,
             <Box key="persona-label" sx={{ px: 2, pt: 1, pb: 0.5 }}>

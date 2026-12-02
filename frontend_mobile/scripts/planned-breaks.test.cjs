@@ -150,19 +150,21 @@ test('Expo edit preserves an untouched legacy or current plan and sends only the
 
 function worker(native) {
   const h=base();
-  const routing=native ? {useLocalSearchParams:()=>({}),useRouter:()=>({})} : {useNavigate:()=>()=>{}};
+  const routing=native ? {useLocalSearchParams:()=>({}),useRouter:()=>({}),useFocusEffect:h.scheduler.useFocusEffect} : {useNavigate:()=>()=>{}};
   const auth={useAuth:()=>({user:{id:17},hasCapability:()=>false})};
   let Component;
   if(native) {
     const mod=load('features/parity/attendance.tsx',{...h.common,...h.native,
       'expo-router':routing,'expo-camera':{CameraView:'CameraView',useCameraPermissions:()=>[{granted:true},async()=>({granted:true})]},
       '@/context/WorkspaceContext':{useWorkspace:()=>({selectedPharmacyId:42})},'@/context/AuthContext':auth,
+      '@/utils/authSession':{getSessionGeneration:()=>0},
       './ParityUI':{...ui,palette:{}},'./utils':load('features/parity/utils.ts',{}),
       '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms')});
     Component=()=>jsx(mod.AttendanceParityScreen,{screen:'clock'});
   } else {
     const imports={...h.common,'@mui/material':mui,moment,'react-router-dom':routing,
       '../../contexts/AuthContext':auth,'lucide-react':names('CalendarCheck Clock Coffee FileText KeyRound LogOut Pause Play QrCode'),
+      '../../../landing_next/shared/browser-session':{getSessionGeneration:()=>0},
       '../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms'),
       '../../components/ui/PageHeader':es('PageHeader'),'../../components/ui/IconTile':es('IconTile'),
       '../../components/dashboard/DashboardContentState':es('DashboardContentState'),
