@@ -41,7 +41,6 @@ import type {
   HubOrganization,
   HubPharmacy,
 } from './types';
-import HubPlaceholder from './HubPlaceholder';
 import { HubFeed } from './HubFeed';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -94,7 +93,6 @@ export default function HubScreen() {
     post?: string;
   }>();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [hub, setHub] = useState<HubContext | null>(null);
   const [selection, setSelection] = useState<ViewSelection>(null);
   const [activePharmacyId, setActivePharmacyId] = useState<number | null>(null);
@@ -169,7 +167,6 @@ export default function HubScreen() {
 
   const loadContext = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const data = await fetchHubContext();
       setHub(data as HubContext);
@@ -231,8 +228,8 @@ export default function HubScreen() {
         setActiveOrgId(null);
         setSelection(null);
       }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load hub');
+    } catch {
+      setHub(null);
     } finally {
       setLoading(false);
     }
@@ -662,21 +659,17 @@ export default function HubScreen() {
     );
   }
 
-  if (error) {
+  if (!hub) {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.center}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.errorText}>Could not load the Hub. Please try again.</Text>
           <Button mode="contained" onPress={loadContext} style={{ marginTop: 12 }}>
             Retry
           </Button>
         </View>
       </SafeAreaView>
     );
-  }
-
-  if (!hub) {
-    return <HubPlaceholder />;
   }
 
   const canCreatePharmacyGroup = Boolean(selectedPharmacy?.canCreateGroup || hub.pharmacies?.some((p: any) => p.canCreateGroup));

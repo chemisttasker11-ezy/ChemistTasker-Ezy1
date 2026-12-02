@@ -27,6 +27,7 @@ from shifts.cancellation_policy import (POLICY_VERSION, confirmed_outside_assign
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import shift_manager_recipients
 from shifts.cancellation_port import cancellation_services
+from shifts.support_deadlines import appeal_response_deadline, first_review_deadline
 
 
 def _hash(value):
@@ -198,6 +199,23 @@ def cancellation_preview(actor, *, shift_id, assignment_ids, party=None, kind='c
     return _preview(actor, shift, _assignments(shift, _ids(assignment_ids)), party=party, kind=kind, now=now)
 
 
+SUPPORT_CLOCK_FIELDS = (
+    'support_first_review_opened_at', 'support_first_review_due_at', 'support_first_reviewed_at',
+    'appeal_response_due_at', 'appeal_responded_at',
+)
+
+
+def _open_first_support_review(case, now):
+    if case.support_first_review_opened_at is None:
+        case.support_first_review_opened_at = now
+        case.support_first_review_due_at = first_review_deadline(now).due_at
+
+
+def _complete_first_support_review(case, now):
+    if case.support_first_review_opened_at is not None and case.support_first_reviewed_at is None:
+        case.support_first_reviewed_at = now
+
+
 def audit_state(case):
     """Minimal permanent decision history, excluding reasons and private proof."""
     from shifts.cancellation_replacements import replacement_projection
@@ -208,16 +226,20 @@ def audit_state(case):
             **{field: case.snapshot[field] for field in ('requested_at', 'approval_mode', 'manager_approved_at',
                 'manager_approval_attested', 'request_escalated_at', 'request_start_reached_at',
                 'platform_refund') if field in case.snapshot},
+            **{field: str(value) for field in SUPPORT_CLOCK_FIELDS
+               if (value := getattr(case, field)) is not None},
             'replacement_occurrences': replacement_projection(case)}
 
 
-def _action(case, actor, kind, summary, *, key=None, evidence='', before=None):
+def _action(case, actor, kind, summary, *, key=None, evidence='', before=None, notify=True):
     kwargs = dict(case=case, actor=actor, original_actor_id=actor.pk if actor else None,
                   kind=kind, summary=summary, private_evidence=evidence,
                   before=before or {}, after=audit_state(case))
     if key is not None:
         kwargs['request_key'] = request_uuid(key)
     action = CancellationAction.objects.create(**kwargs)
+    if not notify:
+        return action
     # Existing M14 durable catalogue/outbox; rollback also removes the receipt.
     from notifications.alerts import emit_alert
     users = {case.worker_id} if case.worker_id else set()
@@ -237,7 +259,7 @@ def _return_pills(case, *, now):
             case.support_due_at = min(case.support_due_at, now + timedelta(days=5)) if case.support_due_at else now + timedelta(days=5)
 
 
-def _release(case, rows, *, now, provisional=False):
+def _release(case, rows, *, now, provisional=False, track_support_intake=True):
     for row in rows:
         if row.cover_released_at:
             raise ValidationError({'detail': 'The booking changed. Refresh before confirming cancellation.'})
@@ -259,6 +281,8 @@ def _release(case, rows, *, now, provisional=False):
             case.initiator == 'worker' or case.kind == 'no_show'):
         case.incident_state = 'pending' if _qualifying_late_public_occurrence(case) else 'none'
         case.support_due_at = now + timedelta(days=5) if case.incident_state == 'pending' else None
+        if track_support_intake and case.incident_state == 'pending' and case.kind != 'no_show':
+            _open_first_support_review(case, now)
         case.platform_remedy = 'choice_required'
     if provisional:
         case.state, case.fee_state, case.platform_remedy = 'response_due', 'review', 'no_show_pending'
@@ -321,6 +345,9 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
     ) for row, facts in zip(rows, preview['occurrences'])])
     if kind == 'cancel' and not preview['manager_approval_required']:
         _release(case, rows, now=now)
+    elif kind == 'no_show':
+        _open_first_support_review(case, now)
+        case.save(update_fields=[*SUPPORT_CLOCK_FIELDS, 'updated_at'])
     _action(case, actor, 'requested', 'A no-show was reported. The worker has 48 hours to respond.'
             if kind == 'no_show' else 'A mutual cancellation was proposed.' if kind == 'mutual'
             else f'A worker cancellation request was recorded for {preview["approval_mode"]} manager review. The booking remains confirmed until pharmacy approval.'
@@ -412,6 +439,30 @@ def require_independent_support_reviewer(actor, case=None, *, permission='shifts
     party_ids = {case.worker_id, case.snapshot.get('worker_id'), case.original_actor_id, case.snapshot.get('pharmacy_owner_user_id')}
     if actor.pk in party_ids or (case.pharmacy_id and user_can_manage_pharmacy(business_actor, case.pharmacy)):
         raise PermissionDenied('An independent support reviewer must handle a booking party’s case.')
+
+
+@transaction.atomic
+def record_first_support_review(actor, *, case_id, summary, request_key, now=None):
+    """Record a human first review without adjudicating or changing any participant right."""
+    now = now or timezone.now()
+    require_independent_support_reviewer(actor)
+    summary = str(summary or '').strip()
+    if not summary or len(summary) > 4000:
+        raise ValidationError({'summary': 'Give an internal first-review rationale of 1–4000 characters.'})
+    case = lock_cancellation_case(case_id, actor)
+    actor = type(actor).objects.get(pk=actor.pk)
+    require_independent_support_reviewer(actor, case)
+    action_kind = 'support_first_review'
+    if _repeat_action(case, actor, request_key, action_kind, summary):
+        return case
+    if (not case.support_first_review_opened_at or case.support_first_reviewed_at is not None
+            or case.state in ('declined', 'withdrawn', 'resolved')):
+        raise ValidationError({'detail': 'This case has no outstanding first support review.'})
+    before = audit_state(case)
+    _complete_first_support_review(case, now)
+    case.save(update_fields=['support_first_reviewed_at', 'updated_at'])
+    _action(case, actor, action_kind, summary, key=request_key, before=before, notify=False)
+    return case
 
 
 @transaction.atomic
@@ -529,6 +580,15 @@ def respond_to_mutual(actor, *, case_id, agree, request_key, now=None):
     return case
 
 
+def can_submit_no_show_response(case, actor, *, now):
+    """A dispute does not remove the worker's one reply during the original window."""
+    return (case.kind == 'no_show' and actor.pk == case.worker_id
+            and case.state in ('response_due', 'disputed') and case.resolved_at is None
+            and case.response_due_at is not None and now <= case.response_due_at
+            and not any(action.kind == 'response' and action.original_actor_id == actor.pk
+                        for action in case.actions.all()))
+
+
 @transaction.atomic
 def submit_case_response(actor, *, case_id, kind, message, request_key, evidence='', now=None):
     now = now or timezone.now()
@@ -542,7 +602,7 @@ def submit_case_response(actor, *, case_id, kind, message, request_key, evidence
     if _repeat_action(case, actor, request_key, kind, message, evidence):
         return case
     if kind == 'response':
-        if case.kind != 'no_show' or actor.pk != case.worker_id or case.state != 'response_due' or now > case.response_due_at:
+        if not can_submit_no_show_response(case, actor, now=now):
             raise ValidationError({'detail': 'The 48-hour response window is closed. Use the appeal or support route.'})
     elif kind == 'appeal':
         if not case.appeal_until or now > case.appeal_until or case.state == 'awaiting_agreement':
@@ -556,7 +616,18 @@ def submit_case_response(actor, *, case_id, kind, message, request_key, evidence
     if case.incident_state == 'counted':
         case.incident_state = 'pending'
     case.support_due_at = min(case.support_due_at, now + timedelta(days=5)) if case.support_due_at else now + timedelta(days=5)
-    case.save(update_fields=['state', 'incident_state', 'support_due_at', 'updated_at'])
+    # A historical decision already has a human first review, but its timing
+    # was not tracked. Do not mislabel a later appeal as that first review.
+    if (not case.support_first_review_opened_at and case.kind != 'no_show'
+            and not case.actions.filter(kind__startswith='resolution_').exists()):
+        _open_first_support_review(case, now)
+    if kind == 'appeal':
+        due_at = appeal_response_deadline(now)
+        if case.appeal_response_due_at is not None and case.appeal_responded_at is None:
+            due_at = min(case.appeal_response_due_at, due_at)
+        case.appeal_response_due_at = due_at
+        case.appeal_responded_at = None
+    case.save(update_fields=['state', 'incident_state', 'support_due_at', *SUPPORT_CLOCK_FIELDS, 'updated_at'])
     _action(case, actor, kind, message, key=request_key, evidence=evidence, before=before)
     return case
 
@@ -595,7 +666,7 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
     else:
         if not case.cancelled_at:
             rows = _assignments(case.shift, list(case.occurrences.values_list('original_assignment_id', flat=True)), lock=True)
-            _release(case, rows, now=now)
+            _release(case, rows, now=now, track_support_intake=False)
         elif case.kind == 'no_show' and case.platform_remedy in ('no_show_pending', 'no_show_repost'):
             case.platform_remedy = 'choice_required'
             _return_pills(case, now=now)
@@ -618,6 +689,9 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
     case.appeal_until = now + timedelta(days=14)
     case.support_due_at = (case.support_due_at or now + timedelta(days=5)) \
         if case.platform_remedy.endswith('_review') or case.fee_state == 'review' else None
+    _complete_first_support_review(case, now)
+    if case.appeal_response_due_at is not None and case.appeal_responded_at is None:
+        case.appeal_responded_at = now
     case.save()
     _action(case, actor, action_kind, summary, key=request_key, before=before)
     if case.worker_id:

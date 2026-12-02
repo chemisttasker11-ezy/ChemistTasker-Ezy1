@@ -34,7 +34,8 @@ class WorkerAvailabilityOrderingAndIsolationContractTests(TestCase):
                 (future_date(16), "14:00:00", "18:00:00"),
                 (future_date(7), "09:00:00", "17:00:00"),
                 (future_date(11), "12:00:00", "16:00:00"),
-                (future_date(11), "08:00:00", "12:00:00"),
+                # Equal date/start still tie by id, not by the deliberately reversed end times.
+                (future_date(11), "08:00:00", "13:00:00"),
                 (future_date(11), "08:00:00", "12:00:00"),
                 (future_date(8), "10:00:00", "15:00:00"),
                 (future_date(18), "09:00:00", "17:00:00"),

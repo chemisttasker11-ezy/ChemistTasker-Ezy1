@@ -15,7 +15,7 @@ function loadModule(relativePath, modules, globals = {}) {
   return exports;
 }
 
-async function bootstrap(currentUser, { baseURL = 'https://api.example.test', token = 'cached-access', refreshResponse, onBindSession, onReadStoredSession, onClearStoredSession, session } = {}) {
+async function bootstrap(currentUser, { baseURL = 'https://api.example.test', token = 'cached-access', refreshResponse, onBindSession, onReadStoredSession, onClearStoredSession, onWriteStoredSession, authTransport = {}, getOnboarding = async () => ({}), session } = {}) {
   const states = [];
   const effects = [];
   const appStateListeners = [];
@@ -37,7 +37,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
   };
   const modules = {
     react,
-    '@chemisttasker/shared-core': { getOnboarding: async () => ({}), logoutSession: async () => {} },
+    '@chemisttasker/shared-core': { getOnboarding, logoutSession: async () => {} },
     'react-native': {
       Platform: { OS: 'ios' },
       AppState: { addEventListener: (_, listener) => { appStateListeners.push(listener); return { remove() {} }; } },
@@ -45,7 +45,8 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
     '@react-native-community/netinfo': { addEventListener: (listener) => { netInfoListeners.push(listener); return () => {}; } },
     '../utils/apiUrl': { resolveApiBaseUrl: () => baseURL },
     '../utils/authReturnRoute': { getSessionReturnRoute: () => null },
-    '../utils/nativeIdentityTransport': { nativeIdentityTransport: { currentUser } },
+    '../utils/nativeIdentityTransport': { nativeIdentityTransport: { currentUser, ...authTransport } },
+    '../utils/networkDiagnostics': { addNetworkDiagnostic() {}, describeRequestError() {} },
     '../utils/authSession': {
       readStoredSession: async () => {
         const snapshot = stored;
@@ -60,6 +61,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
         if (onClearStoredSession) await onClearStoredSession();
       },
       writeStoredSession: async (session, expected = generation) => {
+        if (onWriteStoredSession) await onWriteStoredSession(session);
         if (expected !== generation) return false;
         stored = session;
         return true;
@@ -109,7 +111,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
     }, { fetch: refreshResponse, Buffer });
   }
   if (onBindSession) onBindSession(modules['../utils/authSession']);
-  const exports = loadModule('../context/AuthContext.tsx', modules);
+  const exports = loadModule('../context/AuthContext.tsx', modules, { process: { env: {} } });
   exports.AuthProvider({ children: null });
   effects[0]();
   await new Promise(setImmediate);
@@ -391,4 +393,56 @@ test('a newer login while final clearStoredSession is pending wins over stale cl
   assert.equal(env.states[2]?.id, 10);
   assert.equal(env.states[3], false);
   assert.equal((await env.stored())?.user?.id, 10);
+});
+
+test('GM27-Q04 an earlier credential promise rejects when another account wins the initial write or delayed profile hydration', async () => {
+  const a = { id: 71, email: 'owner@example.test', role: 'OWNER' };
+  const b = { id: 72, email: 'worker@example.test', role: 'PHARMACIST' };
+  const login = async email => ({ user: email === a.email ? a : b, access: 'fixture-access', refresh: 'fixture-refresh' });
+  for (const stage of ['initial write', 'profile hydration']) {
+    let release, started;
+    const held = new Promise(resolve => { release = resolve; });
+    const observed = new Promise(resolve => { started = resolve; });
+    const h = await bootstrap(async () => ({ data: { id: 7, role: 'OWNER' } }), {
+      authTransport: { login },
+      onWriteStoredSession: record => {
+        if (stage === 'initial write' && record.user.id === a.id) { started(); return held; }
+      },
+      getOnboarding: async role => {
+        if (stage === 'profile hydration' && role === 'owner') { started(); await held; }
+        return {};
+      },
+    });
+    const older = h.context.loginWithCredentials(a.email, 'fixture-pass');
+    const rejected = assert.rejects(older, /Sign-in was cancelled/);
+    await observed;
+    const current = await h.context.loginWithCredentials(b.email, 'fixture-pass');
+    assert.equal(current.user.id, b.id, stage);
+    release();
+    await rejected;
+    assert.equal(h.stored().user.id, b.id, stage);
+  }
+});
+
+test('GM27-Q04 a two-factor result waiting on trusted-device persistence cannot return an old account after a new sign-in', async () => {
+  const owner = { id: 71, email: 'owner@example.test', role: 'OWNER' };
+  const worker = { id: 72, email: 'worker@example.test', role: 'PHARMACIST' };
+  let release, started;
+  const held = new Promise(resolve => { release = resolve; });
+  const observed = new Promise(resolve => { started = resolve; });
+  const h = await bootstrap(async () => ({ data: { id: 7, role: 'OWNER' } }), {
+    authTransport: {
+      login: async () => ({ user: worker, access: 'fixture-access', refresh: 'fixture-refresh' }),
+      completeTwoFactor: async () => ({ data: { user: owner, access: 'fixture-access', refresh: 'fixture-refresh', trusted_device_token: 'fixture' } }),
+      rememberTrustedDevice: async () => { started(); await held; },
+    },
+  });
+  const older = h.context.completeTwoFactor({ challenge_token: 'fixture', method: 'email', code: '123456' }, owner.email);
+  const rejected = assert.rejects(older, /Sign-in was cancelled/);
+  await observed;
+  const current = await h.context.loginWithCredentials(worker.email, 'fixture-pass');
+  assert.equal(current.user.id, worker.id);
+  release();
+  await rejected;
+  assert.equal(h.stored().user.id, worker.id);
 });

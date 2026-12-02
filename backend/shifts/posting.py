@@ -9,6 +9,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -18,7 +19,7 @@ from shifts.booking import lock_booking_profiles, lock_booking_participants, req
 from shifts.emails import send_shift_updated_notifications
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, validate_visibility
 from shifts.limits import enforce_public_shift_daily_limit
-from shifts.models import Shift, ShiftOffer, ShiftSlot
+from shifts.models import Shift, ShiftCounterOffer, ShiftOffer, ShiftSlot
 from shifts.notifications import notify_worker_credentials
 from organizations.timezone import get_pharmacy_timezone
 
@@ -323,6 +324,18 @@ def revise_shift(
         if (validated_data.get('role_needed', instance.role_needed) != instance.role_needed
                 and role_change_requires_new_post(instance)):
             raise serializers.ValidationError({'role_needed': 'Create a new post to advertise a different role.'})
+        # The ordinary posting editor replaces every slot, even when the payload repeats
+        # one unchanged. Keep exact references while applicants/quotes are still active.
+        # This does not implement re-confirmation of changed advertisement terms (GM-10-Q06).
+        if (slots_data is not None and role_change_requires_new_post(instance)
+                and instance.slots.filter(
+                    Q(slot_interests__isnull=False)
+                    | Q(counter_offer_slots__offer__status=ShiftCounterOffer.Status.PENDING)
+                    | Q(offers__status=ShiftOffer.Status.PENDING)
+                ).exists()):
+            raise serializers.ValidationError({
+                'slots': 'An application or pending offer refers to an existing slot. Keep the current slots to save other edits.',
+            })
         validate_region_selection(current_pharmacy, validated_data, instance=instance)
         if new_vis == 'REGION' or validated_data.get('escalate_to_region'):
             lock_region_authorities(current_pharmacy)

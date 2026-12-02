@@ -3,6 +3,8 @@ const {test}=require('node:test');
 const {createHookScheduler,load,jsx,deferred}=require('./m4-notification-harness.cjs');
 const text = node => typeof node==='string'||typeof node==='number'?String(node):Array.isArray(node)?node.map(text).join(' '):node&&typeof node==='object'?text(node.props?.children):'';
 const model=load('features/personalCalendar/model.ts',{});
+const {calendarZonedTime}=load('../shared-core/src/domains/calendar/presentation.ts',{});
+const formatLocal=value=>new Intl.DateTimeFormat('en-AU',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
 const plain=value=>JSON.parse(JSON.stringify(value));
 function harness(){
  const hooks=createHookScheduler();
@@ -21,7 +23,7 @@ function harness(){
   'expo-router':{useRouter:()=>({back:()=>state.calls.push(['back'])})},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Loading'},'@/context/AuthContext':{useAuth:()=>({user:state.user})},
   '@/utils/authSession':{getSessionGeneration:()=>state.session},'@/constants/tokens':{colors:{pageBg:'white',status:{red:{fg:'red'}}},space:{lg:24,md:16,'3xl':48}},
-  '@chemisttasker/shared-core':{personalCalendar:{busy:async id=>{state.busyReads++;if(state.busyFailure)throw Error(state.busyFailure);return{account_id:id,busy:state.busy};},work:async id=>({account_id:id,work:Array.from({length:state.conflicts},()=>({busy_conflict:true}))})}},
+  '@chemisttasker/shared-core':{calendarZonedTime,personalCalendar:{busy:async id=>{state.busyReads++;if(state.busyFailure)throw Error(state.busyFailure);return{account_id:id,busy:state.busy};},work:async id=>({account_id:id,work:Array.from({length:state.conflicts},()=>({busy_conflict:true}))})}},
   './device':{nativeCalendar:{permission:async()=>state.permission,requestPermission:async()=>{state.prompts++;state.permission=state.grant;return state.grant;},calendars:async()=>state.choices}},
   './runtime':{calendarEngine:()=>engine},'./storage':{readCalendarState:id=>state.read(id)},'./model':model};
  const screen=load('features/personalCalendar/PersonalCalendarScreen.tsx',modules).default;
@@ -41,14 +43,22 @@ test('actual consent interaction requires a selected personal calendar and shows
  (await h.settle()).find(row=>row.type==='Switch'&&row.props.accessibilityLabel==='Import private busy times').props.onValueChange(true);
  assert.equal((await h.button('Save and synchronize')).props.disabled,true);
  (await h.settle()).find(row=>row.type==='Checkbox.Item'&&row.props.label==='My personal calendar').props.onPress();
- h.state.busy=[{start_at:'2026-12-04T00:00:00Z',end_at:'2026-12-04T01:00:00Z'}];h.state.conflicts=1;
+ const start='2026-12-03T13:30:00Z',end='2026-12-03T14:15:00Z';
+ h.state.busy=[{start_at:start,end_at:end,title:'Do not display private event title'}];h.state.conflicts=1;
  const tree=await h.press('Save and synchronize');assert.deepEqual(plain(h.state.calls[0]),['connect',{exportEnabled:true,importEnabled:true,selectedCalendarIds:['private']}]);
- assert.match(text(tree),/choices saved and synchronized/);assert.match(text(tree).replace(/\s+/g,' '),/1 confirmed work occurrence overlap/);assert.match(text(tree),/Unavailable/);h.unmount();
+ assert.match(text(tree),/choices saved and synchronized/);assert.match(text(tree).replace(/\s+/g,' '),/1 confirmed work occurrence overlaps/);
+ const range=tree.find(node=>node.type==='Text'&&text(node).startsWith('Unavailable ·'));
+ assert.equal(text(range).replace(/\s+/g,' '),`Unavailable · ${formatLocal(start)} – ${formatLocal(end)}`.replace(/\s+/g,' '));
+ assert.doesNotMatch(text(tree),/Do not display private event title/);h.unmount();
 });
 test('reopening an enabled link loads saved private busy times and existing work conflicts without a new consent',async()=>{
  const h=harness();h.state.permission=true;h.state.saved.enabled=true;h.state.saved.consentId='consent';
- h.state.busy=[{start_at:'2026-12-04T00:00:00Z',end_at:'2026-12-04T01:00:00Z'}];h.state.conflicts=2;
- const tree=await h.settle();assert.equal(h.state.busyReads,1);assert.match(text(tree),/Unavailable/);assert.match(text(tree).replace(/\s+/g,' '),/2 confirmed work occurrence\s*s overlap/);
+ const synchronized='2026-12-03T13:15:00Z';h.state.saved.lastSyncAt=synchronized;
+ h.state.busy=[{start_at:'Not a timestamp',end_at:'2026-12-04T01:00:00Z'}];h.state.conflicts=2;
+ const tree=await h.settle();assert.equal(h.state.busyReads,1);assert.match(text(tree),/Unavailable/);assert.match(text(tree).replace(/\s+/g,' '),/2 confirmed work occurrences overlap/);
+ assert.match(text(tree),/Time unavailable/);assert.doesNotMatch(text(tree),/Not a timestamp/);
+ const status=tree.find(node=>node.type==='Text'&&node.props.testID==='personal-calendar-status');
+ assert.ok(text(status).includes(formatLocal(synchronized)));
  assert.doesNotMatch(text(tree),/No imported busy times/);assert.equal(h.state.prompts,0);assert.deepEqual(h.state.calls,[]);h.unmount();
 });
 test('an initial private busy read failure shows retry guidance instead of a false empty state',async()=>{

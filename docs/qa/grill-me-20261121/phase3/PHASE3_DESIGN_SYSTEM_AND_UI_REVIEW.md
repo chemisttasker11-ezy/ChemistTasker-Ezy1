@@ -16,3 +16,16 @@ The Shift Centre views above are actual candidate image files from the evidence-
 ## Local Shift Centre correction
 
 Independently inspected the six rendered Linux Chromium candidate images: light and dark at 390 and 1440 px, plus phone filter drawer and filtered zero results. Before, the phone drawer trigger was hidden by the parent tab configuration, initial empty copied a filter failure, and pagination appeared with nowhere to go. The new candidate shows a readable “No open shifts right now” with no ineffective reset or page arrows; filtered zero shows one actionable reset. Phone filters use an explicit reachable button and existing drawer, and the dark and light desktop alignment is retained. Vite rendered regressions 6/6 and Expo mounted regressions 19/19 passed; platform typechecks passed. The existing Windows baselines remain unchanged pending individual review of four fresh hosted candidate captures. No claim of installed Expo or complete role/state visual acceptance.
+
+### Additional rendered scopes on published `6c8cec4`
+
+Actual Vite Playwright attachment images in artifact 15553256330:
+
+- **Worker leave, phone:** confirmed zero annual hours is displayed distinctly from a personal opening balance that has not been recorded. History expands without implying there are leave requests. This is a synthetic worker view, not a payroll/entitlement policy verdict.
+- **Manager leave, phone, insufficient balance:** the approval button is visibly disabled, shows the requested vs available hours and preserves the staffing caveat. A refresh action remains. The footer is fixed while the longer callout is scrollable; larger-text and keyboard testing remains.
+- **Personal calendar, 390 px:** privacy copy says only start/end times are stored, no personal event titles or calendar names, and a clash does not cancel confirmed work. The rendered date uses ambiguous US order in the hosted browser and the singular overlap copy is incorrect. A narrow AU locale fix is in local QA without changing the user's display timezone or the import contract.
+- **FT/PT posting purchase recovery, phone:** the image explicitly distinguishes a saved checkout from confirmed payment and displays retained details, a status-check action and the secure payment control. The dense page also shows the start of a separate editable draft; verify that users can distinguish those two records before broader UX sign-off. No payment-provider result is inferred.
+
+### Local leave display follow-up
+
+The recorded phone images used ambiguous numeric January dates under a US browser locale and showed “1 hours.” Vite and Expo now display the audit time with an unambiguous Australian date in the existing local timezone (including seconds and the short zone) and apply the singular only to the known hours unit. Mounted controls retain precise decimal quantities, approval and permissions. Re-inspected worker and manager phone captures; seven real Chromium, 28 mounted Web/Expo and 13 shared tests passed. No server entitlement calculation or stored timestamp changed.

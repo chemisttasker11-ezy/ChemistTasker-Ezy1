@@ -4,7 +4,8 @@ import type { WorkforceLeaveBalanceAccount, WorkforceLeaveBalanceEstimate } from
 export function leaveBalanceQuantity(value: string | null | undefined, unit?: string): string {
   if (value == null) return 'Not initialized';
   const amount = /^-?\d+(\.\d+)?$/.test(value) ? value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : value;
-  return unit ? `${amount} ${unit}` : amount;
+  const label = unit === 'hours' && /^-?0*1$/.test(amount) ? 'hour' : unit;
+  return label ? `${amount} ${label}` : amount;
 }
 
 export function leaveBalanceAccountLines(account: WorkforceLeaveBalanceAccount): string[] {

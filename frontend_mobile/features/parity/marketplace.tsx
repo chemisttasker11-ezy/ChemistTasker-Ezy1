@@ -582,6 +582,7 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
  };
  const currentCircle=row?.current_circle||'OWNED_CHAIN';
  const next=nextMarketplaceAudience(currentCircle,row?.maximum_circle);
+ const pendingSteps=row?.escalation_steps?.filter(step=>step.status==='PENDING')??[];
  const widen=async(schedule=false)=>{if(!row||!next||actionBusyRef.current)return;actionBusyRef.current=true;setBusy(true);setLocalError('');try{
    if(schedule&&!scheduleAt){setLocalError('Choose a future date and time before scheduling audience widening.');return;}
    if(schedule&&scheduleAt&&scheduleAt.getTime()<=Date.now()){setLocalError('Scheduled widening must be in the future.');return;}
@@ -600,6 +601,9 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
     {row.allowed_actions?.includes('withdraw')?<Button mode="outlined" disabled={busy} onPress={()=>void act('withdraw')}>Withdraw</Button>:null}
     {row.allowed_actions?.includes('relist')?<Button mode="contained" disabled={busy} onPress={()=>void act('relist')}>Relist and make available</Button>:null}
    </ActionButtons>
+   {pendingSteps.length?<Section title="Scheduled widening">
+    {pendingSteps.map(step=><DataRow key={step.id} title={labels[step.target_circle]||replaceUnderscore(step.target_circle)} subtitle={dateLabel(step.due_at)}/>)}
+   </Section>:null}
    {String(row.seller_context||'').toUpperCase()==='PHARMACY'&&String(row.publication_status||'').toUpperCase()==='PUBLISHED'&&next?<Section title="Audience widening" description={`Current: ${labels[currentCircle]||replaceUnderscore(currentCircle)} · Maximum: ${labels[row.maximum_circle||'PLATFORM']}`}>
     <InfoNote title="Next permitted circle">{labels[next]}</InfoNote>
     <Button mode="contained-tonal" disabled={busy} onPress={()=>void widen(false)}>Widen now to {labels[next]}</Button>

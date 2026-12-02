@@ -3,10 +3,32 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHookScheduler, load, jsx, deferred } = require('./m4-notification-harness.cjs');
 
-function harness({ available = true, saved = null, verified = true, returnTo } = {}) {
+const sharedPolicy = load('../shared-core/src/policy/accessPolicy.ts', {
+  '../constants/capabilities': load('../shared-core/src/constants/capabilities.ts', {}),
+  '../constants/roles': load('../shared-core/src/constants/roles.ts', {}),
+});
+const admin = { id: 22, pharmacy_id: 102, admin_level: 'MANAGER', capabilities: ['MANAGE_ROSTER'] };
+const organization = { organization_id: 5, role: 'REGION_ADMIN', status: 'ACCEPTED', is_active: true };
+const owner = { id: 1, role: 'OWNER', email: 'owner@example.test', is_mobile_verified: true, admin_assignments: [admin] };
+const dual = { id: 1, role: 'PHARMACIST', email: 'worker@example.test', is_mobile_verified: true, memberships: [organization], admin_assignments: [admin] };
+function personaStore(seed = []) {
+  const values = new Map(seed), reads = [], writes = [];
+  const storage = {
+    getItem: async key => { reads.push(key); return values.get(key) ?? null; },
+    setItem: async (key, value) => { writes.push([key, value]); values.set(key, value); },
+  };
+  const persona = load('utils/mobilePersona.ts', {
+    '@react-native-async-storage/async-storage': storage,
+    '@chemisttasker/shared-core': sharedPolicy,
+  });
+  return { persona, values, reads, writes };
+}
+
+function harness({ available = true, saved = null, verified = true, returnTo, user, store = personaStore(), ownerNextPath = null } = {}) {
   const hooks = createHookScheduler();
-  const state = { user: { id: 1, email: 'first@example.test', role: 'PHARMACIST', is_mobile_verified: verified },
+  const state = { user: user ?? { id: 1, email: 'first@example.test', role: 'PHARMACIST', is_mobile_verified: verified }, generation: 0,
     alerts: [], routes: [], logins: [], credentials: [], enables: [], authentications: 0, storedLogins: 0,
+    authenticate: async () => true,
     availability: async () => ({ available, label: 'device PIN or passcode' }) };
   const router = { canGoBack: () => false, replace: route => state.routes.push(route), push: route => state.routes.push(route) };
   const Component = load('app/login.tsx', {
@@ -16,7 +38,7 @@ function harness({ available = true, saved = null, verified = true, returnTo } =
     'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ returnTo }) },
     'react-native-webview': { WebView: 'WebView' }, 'lucide-react-native': { Fingerprint: 'Fingerprint' },
     '../context/AuthContext': { useAuth: () => ({
-      loginWithCredentials: async (email, password) => { state.logins.push(email); state.credentials.push({ email, password }); return state.user; },
+      loginWithCredentials: async (email, password) => { state.logins.push(email); state.credentials.push({ email, password }); return state.loginResult?.() ?? { user: state.user, generation: state.generation }; },
       completeTwoFactor: async () => { throw Error('Unexpected two-factor submission'); },
       loginWithStoredSession: async () => { state.storedLogins++; return state.user; },
     }) },
@@ -28,13 +50,13 @@ function harness({ available = true, saved = null, verified = true, returnTo } =
     '@/utils/authReturnRoute': load('utils/authReturnRoute.ts', {}),
     '@chemisttasker/shared-core': { SESSION_ENDED_MESSAGE: 'Session ended', rememberRegistrationCorrection: () => {} },
     '../utils/nativeIdentityTransport': { nativeIdentityTransport: {} },
-    '../utils/ownerSetup': { getOwnerSetupStatus: async () => ({ nextPath: null }) },
-    '../utils/mobilePersona': { hasOrganizationAccess: () => false, selectRolePersona: async () => {},
-      resolveInitialWorkspace: async () => '/pharmacist/dashboard' },
+    '../utils/ownerSetup': { getOwnerSetupStatus: async () => ({ nextPath: ownerNextPath }) },
+    '../utils/mobilePersona': store.persona,
+    '../utils/authSession': { getSessionGeneration: () => state.generation },
     '../utils/biometricAuth': {
       getBiometricAvailability: () => state.availability(), getSavedBiometricUser: async () => saved,
       enableBiometricLogin: async user => state.enables.push(user), disableBiometricLogin: async () => {},
-      authenticateWithBiometrics: async () => { state.authentications++; return true; },
+      authenticateWithBiometrics: async () => { state.authentications++; return state.authenticate(); },
     },
   }, { process: { env: {} } }).default;
   let nodes = [];
@@ -200,4 +222,209 @@ test('saved-session biometric sign-in does not offer enrollment again', async ()
   await h.press('Sign in with device PIN or passcode');
   assert.equal(h.state.alerts.length, 0); assert.equal(h.state.storedLogins, 1);
   assert.equal(h.state.authentications, 1); assert.equal(h.state.routes[0], '/pharmacist/dashboard'); h.unmount();
+});
+
+test('GM27-Q04 fresh credential login reopens the exact allowed delegated or organisation workspace without a preference write', async () => {
+  for (const [user, recorded, route] of [
+    [owner, 'ADMIN:22', '/admin'],
+    [dual, 'ORGANIZATION', '/organization/dashboard'],
+    [dual, 'ROLE:PHARMACIST', '/pharmacist/dashboard'],
+    [{ ...dual, memberships: [] }, 'ORGANIZATION', '/pharmacist/dashboard'],
+    [{ ...owner, admin_assignments: [] }, 'ADMIN:22', '/owner/dashboard'],
+  ]) {
+    const store = personaStore([['ct-active-persona:1', recorded], ['ct-active-persona:2', 'ADMIN:99']]);
+    const h = harness({ available: false, user, store });
+    await h.login();
+    assert.deepEqual(h.state.routes, [route]);
+    assert.deepEqual(store.reads, ['ct-active-persona:1']);
+    assert.deepEqual(store.writes, []);
+    h.unmount();
+  }
+});
+
+test('GM27-Q04 verification, required setup and an approved return link keep precedence without resetting a saved workspace', async () => {
+  for (const [user, setup, returnTo, expected] of [
+    [{ ...owner, is_mobile_verified: false }, '/setup/owner/pharmacies', '/personal-calendar', { pathname: '/mobile-verify', params: { returnTo: '/personal-calendar' } }],
+    [owner, '/setup/owner/pharmacies', '/personal-calendar', '/setup/owner/pharmacies'],
+    [owner, null, '/personal-calendar', '/personal-calendar'],
+    [owner, null, 'https://evil.example/link', '/admin'],
+  ]) {
+    const store = personaStore([['ct-active-persona:1', 'ADMIN:22']]);
+    const h = harness({ available: false, user, ownerNextPath: setup, returnTo, store });
+    await h.login();
+    assert.deepEqual(JSON.parse(JSON.stringify(h.state.routes)), [expected]);
+    assert.deepEqual(store.writes, []);
+    h.unmount();
+  }
+});
+
+test('GM27-Q04 cold app reopens an eligible account-only workspace, then falls back on revocation', async () => {
+  for (const [user, stored, setup, expected] of [
+    [owner, 'ADMIN:22', null, '/admin'],
+    [owner, 'ADMIN:22', '/setup/owner/pharmacies', '/setup/owner/pharmacies'],
+    [dual, 'ORGANIZATION', null, '/organization/dashboard'],
+    [{ ...dual, memberships: [{ ...organization, is_active: false }] }, 'ORGANIZATION', null, '/pharmacist/dashboard'],
+    [{ ...dual, id: 2 }, 'ORGANIZATION', null, '/pharmacist/dashboard'],
+    [{ ...owner, is_mobile_verified: false }, 'ADMIN:22', null, '/mobile-verify'],
+  ]) {
+    const store = personaStore([['ct-active-persona:1', stored]]), engine = createHookScheduler(), calls = [];
+    const router = { replace: route => calls.push(route) };
+    const Screen = load('app/index.tsx', {
+      react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+      'react-native': { Platform: { OS: 'android' }, StyleSheet: { create: x => x } },
+      'expo-router': { useRouter: () => router },
+      'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+      'react-native-reanimated': { default: { View: 'View' }, __esModule: true, useReducedMotion: () => true },
+      './welcome': 'Welcome', '../components/ui': { BrandLoader: 'BrandLoader' },
+      '../context/AuthContext': { useAuth: () => ({ user, isLoading: false }) },
+      '../utils/ownerSetup': { getOwnerSetupStatus: async () => ({ nextPath: setup }) },
+      '../utils/mobilePersona': store.persona,
+      '../constants/tokens': { colors: {}, space: {} }, '../constants/motion': { durations: {} },
+    }).default;
+    await engine.settle(Screen);
+    assert.deepEqual(calls, [expected]);
+    assert.deepEqual(store.writes, []);
+    engine.unmount();
+  }
+});
+
+test('GM27-Q04 organisation choice persists only for a current eligible account and verifies when reopened', async () => {
+  const s = personaStore([['ct-active-persona', 'ORGANIZATION']]);
+  assert.equal(await s.persona.selectOrganizationPersona(dual), '/organization/dashboard');
+  assert.equal(await s.persona.resolveInitialWorkspace(dual), '/organization/dashboard');
+  assert.equal(await s.persona.resolveInitialWorkspace({ ...dual, memberships: [{ ...organization, status: 'REVOKED' }] }), '/pharmacist/dashboard');
+  assert.equal(await s.persona.selectOrganizationPersona({ ...dual, memberships: [] }), null);
+  assert.equal(await s.persona.resolveInitialWorkspace({ ...dual, id: 2 }), '/pharmacist/dashboard');
+  assert.equal(await s.persona.readPersonaSelection({ ...dual, id: undefined }), null);
+  assert.deepEqual(s.writes, [['ct-active-persona:1', 'ORGANIZATION']]);
+  assert.deepEqual([...new Set(s.reads)], ['ct-active-persona:1', 'ct-active-persona:2']);
+});
+
+test('GM27-Q04 a delayed sign-in completion does not navigate after the current session changes', async () => {
+  const h = harness({ user: owner });
+  await h.login();
+  assert.equal(h.state.alerts.length, 1);
+  h.state.generation++;
+  await h.decline();
+  assert.deepEqual(h.state.routes, []);
+  h.unmount();
+});
+
+test('GM27-Q04 the actual workspace switch persists Organization before reloading its separate scope', async () => {
+  const store = personaStore([['ct-active-persona:1', 'ROLE:PHARMACIST']]), steps = [];
+  let user = dual, generation = 1, next;
+  const { usePersonaSwitch } = load('roles/shared/dashboard/dashboardScope.tsx', {
+    react: {}, 'react/jsx-runtime': {}, 'react-native': { StyleSheet: { create: x => x } }, 'react-native-paper': {},
+    '@/components/ui/BrandActivityIndicator': {},
+    'expo-router': { usePathname: () => '/pharmacist/dashboard', useRouter: () => ({ replace: route => steps.push(route) }) },
+    '@chemisttasker/shared-core': sharedPolicy, '@/context/AuthContext': { useAuth: () => ({ user }) },
+    '@/context/WorkspaceContext': { useWorkspace: () => ({ reloadWorkspace: async () => steps.push(await store.persona.resolveWorkspacePersona(user)) }) },
+    '@/utils/authSession': { getSessionGeneration: () => generation },
+    '@/roles/shared/forms/UnsavedChangesRegistryProvider': { useUnsavedChangesRegistry: () => ({ requestNavigation: fn => { next = fn; } }) },
+    '@/roles/shared/shifts/shiftSurface': {}, '@/utils/mobilePersona': store.persona,
+  });
+  const switcher = usePersonaSwitch();
+  assert.equal(switcher.canSwitchToOrg, true);
+  switcher.openOrganizationWorkspace();
+  await next();
+  assert.deepEqual(steps, ['ORGANIZATION', '/organization/dashboard']);
+  switcher.openOrganizationWorkspace(); generation++; user = { ...dual, id: 2 };
+  await next();
+  assert.deepEqual(steps, ['ORGANIZATION', '/organization/dashboard']);
+  assert.equal(store.values.get('ct-active-persona:2'), undefined);
+});
+
+test('GM27-Q04 outdated persona-scope reads cannot reattach another account’s pharmacy', async () => {
+  const engine = createHookScheduler(), delayed = deferred();
+  const store = personaStore([['ct-active-persona:1', 'ORGANIZATION'], ['ct-active-persona:2', 'ADMIN:22']]);
+  let generation = 1, user = dual;
+  const requests = [];
+  const { WorkspaceProvider } = load('context/WorkspaceContext.tsx', {
+    react: { ...engine.react, createContext: () => ({ Provider: 'WorkspaceProvider' }) },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@react-native-async-storage/async-storage': { multiGet: async keys => {
+      requests.push([...keys]);
+      return requests.length === 1 ? delayed.promise : keys.map(key => [key, key.endsWith(':pharmacy-id') ? '802' : null]);
+    } },
+    './AuthContext': { useAuth: () => ({ user, isLoading: false }) },
+    '@chemisttasker/shared-core': { ...sharedPolicy, hasVerifiedWorkerProfile: () => true },
+    '@/utils/mobilePersona': store.persona,
+    '@/utils/authSession': { getSessionGeneration: () => generation },
+  });
+  const Screen = () => jsx(WorkspaceProvider, {});
+  const first = await engine.settle(Screen);
+  const stale = first.find(node => node.type === 'WorkspaceProvider').props.value;
+  assert.match(requests[0][0], /:1:ORGANIZATION:workspace$/);
+  generation++; user = { ...dual, id: 2, memberships: [], admin_assignments: [] };
+  const latest = await engine.settle(Screen);
+  assert.match(requests[1][0], /:2:ROLE:PHARMACIST:workspace$/);
+  assert.equal(latest.find(node => node.type === 'WorkspaceProvider').props.value.selectedPharmacyId, 802);
+  delayed.resolve([['workspace', 'internal'], ['pharmacy-id', '501'], ['pharmacy-name', 'Old account pharmacy']]);
+  const after = await engine.settle(Screen);
+  const current = after.find(node => node.type === 'WorkspaceProvider').props.value;
+  assert.equal(current.selectedPharmacyId, 802);
+  assert.notEqual(current.selectedPharmacyName, 'Old account pharmacy');
+  await stale.reloadWorkspace();
+  await stale.setSelectedPharmacyId(501);
+  await stale.setSelectedPharmacyName('Old account pharmacy');
+  const present = (await engine.settle(Screen)).find(node => node.type === 'WorkspaceProvider').props.value;
+  assert.equal(requests.length, 2);
+  assert.equal(present.selectedPharmacyId, 802);
+  assert.notEqual(present.selectedPharmacyName, 'Old account pharmacy');
+  engine.unmount();
+});
+
+test('a superseded login result or pending availability never shows the older account', async () => {
+  for (const stage of ['result', 'availability']) {
+    const h = harness({ user: owner });
+    await h.settle();
+    const held = deferred(), result = { user: owner, generation: h.state.generation };
+    if (stage === 'result') h.state.loginResult = () => held.promise;
+    else h.state.availability = () => held.promise;
+    await h.login();
+    assert.equal(h.state.logins.length, 1);
+    assert.equal(h.state.alerts.length, 0);
+    h.state.generation++;
+    h.state.user = { ...dual, id: 2 };
+    held.resolve(stage === 'result' ? result : { available: true, label: 'device PIN or passcode' });
+    await h.settle();
+    assert.deepEqual(h.state.alerts, [], stage);
+    assert.deepEqual(h.state.routes, [], stage);
+    assert.deepEqual(h.state.enables, [], stage);
+    h.unmount();
+  }
+});
+
+test('a superseded Enable button or pending native device authentication cannot enroll the older account', async () => {
+  for (const stage of ['before tap', 'native authentication']) {
+    const h = harness({ user: owner });
+    const held = deferred();
+    h.state.authenticate = () => held.promise;
+    await h.login();
+    const enable = h.state.alerts[0].buttons.find(button => button.text === 'Enable');
+    if (stage === 'native authentication') {
+      enable.onPress();
+      assert.equal(h.state.authentications, 1);
+    }
+    h.state.generation++;
+    h.state.user = { ...dual, id: 2 };
+    if (stage === 'before tap') enable.onPress();
+    held.resolve(true);
+    await h.settle();
+    assert.equal(h.state.authentications, stage === 'native authentication' ? 1 : 0, stage);
+    assert.deepEqual(h.state.enables, [], stage);
+    assert.deepEqual(h.state.routes, [], stage);
+    h.unmount();
+  }
+});
+
+test('explicit Enable still enrolls the exact current signed-in account', async () => {
+  const h = harness({ user: owner });
+  await h.login();
+  h.state.alerts[0].buttons.find(button => button.text === 'Enable').onPress();
+  await h.settle();
+  assert.equal(h.state.authentications, 1);
+  assert.deepEqual(h.state.enables.map(entry => ({ ...entry })), [{ id: owner.id, email: owner.email, name: owner.email }]);
+  assert.deepEqual(h.state.routes, ['/owner/dashboard']);
+  h.unmount();
 });

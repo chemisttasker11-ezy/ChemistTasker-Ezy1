@@ -65,8 +65,7 @@ def case_projection(case, actor):
             'remaining_work': remaining,
             'can_prepare_remaining': pharmacy_actor and remaining is not None and remaining['reason'] is None,
             'replacement_occurrences': replacement_projection(case),
-            'can_respond': case.kind == 'no_show' and case.state == 'response_due' and actor.pk == case.worker_id
-                           and case.response_due_at is not None and now <= case.response_due_at,
+            'can_respond': service.can_submit_no_show_response(case, actor, now=now),
             'can_dispute': case.state in ('cancelled', 'disputed', 'response_due'),
             'can_appeal': case.state != 'awaiting_agreement' and case.appeal_until is not None and now <= case.appeal_until,
             'can_release_no_show': pharmacy_actor and case.kind == 'no_show' and case.cancelled_at is None
@@ -84,7 +83,8 @@ def case_projection(case, actor):
                          and actor.pk != case.original_actor_id and
                          ((case.initiator == 'worker' and actor.pk != case.worker_id) or
                           (case.initiator == 'pharmacy' and actor.pk == case.worker_id)),
-            'actions': [{'id': action.pk, 'kind': action.kind, 'summary': action.summary,
+            'actions': [{'id': action.pk, 'kind': action.kind,
+                         'summary': 'Support recorded an initial review.' if action.kind == 'support_first_review' else action.summary,
                          'before': action.before, 'after': action.after,
                          'created_at': action.created_at} for action in case.actions.all()]}
 

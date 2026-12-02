@@ -14,7 +14,8 @@ OPTIONS = '/api/v1/marketplace/me/listing-options/'
 
 class PublicTalentDiscoveryContracts(TestCase):
     def setUp(self):
-        self.author = make_user('EXPLORER')
+        self.author = make_user('OTHER_STAFF', is_mobile_verified=True)
+        OtherStaffOnboarding.objects.create(user=self.author, verified=True, role_type='TECHNICIAN')
         today = timezone.localdate()
         self.visible = ExplorerPost.objects.create(
             author_user=self.author, headline='Ben available',

@@ -8,12 +8,14 @@ from unittest import skipUnless
 from uuid import uuid4
 
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
 from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from marketplace.agreement_terms import listing_terms
-from marketplace.models import (ListingEscalationStep, MarketplaceExchange, MarketplaceExchangeParticipant,
+from marketplace.models import (ListingEscalationStep, MarketplaceAuditEvent, MarketplaceExchange, MarketplaceExchangeParticipant,
     MarketplaceImage, MarketplaceListing, MarketplaceNotificationOutbox, MarketplaceReport, MarketplaceTermsAcceptance)
 from marketplace import notification_events as events
 from marketplace.notification_port import record_marketplace_update
@@ -58,8 +60,8 @@ class NotificationAssertions:
                    MARKETPLACE_NEW_COMMITMENTS_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True,
                    MARKETPLACE_READ_ENABLED=True)
 class MarketplaceNotificationTests(NotificationAssertions, ReplayFixture, TestCase):
-    def published(self, *, sell=False):
-        payload = self.create_payload(**({'mode': 'SELL', 'amount': '10.00'} if sell else {}))
+    def published(self, *, sell=False, **listing):
+        payload = self.create_payload(**({'mode': 'SELL', 'amount': '10.00'} if sell else {}), **listing)
         created = self.client_for(self.tom).post(API + 'listings/', payload, format='json')
         self.assertEqual(created.status_code, 201, created.data)
         listing_id = created.data['id']
@@ -313,6 +315,58 @@ class MarketplaceNotificationTests(NotificationAssertions, ReplayFixture, TestCa
         self.assertEqual(event.kind, 'marketplace_moderation')
         self.assertNotIn('Private', event.notification.body)
         self.assertEqual(MarketplaceNotificationOutbox.objects.filter(event_type='report_reviewed').count(), 3)
+
+    def test_fictional_batch_safety_report_is_scoped_and_reviewed_privately(self):
+        from marketplace.moderation import moderate_listing, save_report_review
+
+        affected = self.published(title='Fictional Model 41 cabinet', description='Fictional batch A41')
+        unaffected = self.published(title='Fictional Model 41 cabinet', description='Fictional batch B41')
+        reason = 'Synthetic safety notice QA-41: only batch A41 is affected.'
+        reported = self.client_for(self.nadia).post(API + 'reports/',
+            {'listing': affected, 'reason': reason}, format='json')
+        self.assertEqual(reported.status_code, 201, reported.data)
+        self.assertEqual(set(reported.data), {'reference'})
+        report = MarketplaceReport.objects.get(public_reference=reported.data['reference'])
+        self.assertEqual(str(report.listing_id), affected)
+        self.assertEqual(report.reason, reason)
+        self.assertEqual(report.status, 'OPEN')
+
+        report.status = 'REVIEWED'
+        with self.assertRaises(PermissionDenied):
+            save_report_review(actor=self.nadia, report=report)
+        moderator = User.objects.create_user(email='qa-batch-moderator@example.test',
+            is_active=True, is_staff=True, is_superuser=True, role='OWNER')
+        self.assertTrue(save_report_review(actor=moderator, report=report))
+        self.assertTrue(moderate_listing(actor=moderator, listing_id=affected, publication_status='HIDDEN'))
+
+        anonymous = APIClient()
+        self.assertEqual(anonymous.get(API + f'listings/{affected}/').status_code, 404)
+        self.assertEqual(anonymous.get(API + f'listings/{unaffected}/').status_code, 200)
+        self.assertEqual(anonymous.post(API + 'reports/',
+            {'listing': affected, 'reason': 'Other synthetic report'}, format='json').status_code, 404)
+        self.assertEqual(MarketplaceReport.objects.count(), 1)
+        report.refresh_from_db()
+        self.assertEqual(report.status, 'REVIEWED')
+        self.assertEqual(MarketplaceAuditEvent.objects.filter(action='REPORT_REVIEWED',
+            target_id=str(report.pk)).values_list('safe_changes', flat=True).get(), {'status': 'REVIEWED'})
+        reporter_notice = self.dispatch(self.receipt('report_reviewed', self.nadia)).notification
+        self.assertEqual(reporter_notice.body, 'A marketplace report review was recorded. '
+                         'Open ChemistTasker to review the current details.')
+        self.assertNotIn('QA-41', repr((reporter_notice.body, reporter_notice.payload)))
+
+    def test_anonymous_public_report_creates_only_an_opaque_receipt(self):
+        public = self.published()
+        private = self.listing_for()
+        anonymous = APIClient()
+        self.assertEqual(anonymous.post(API + 'reports/',
+            {'listing': private, 'reason': 'Fictional private item'}, format='json').status_code, 404)
+        result = anonymous.post(API + 'reports/',
+            {'listing': public, 'reason': 'Fictional safety concern'}, format='json')
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertEqual(set(result.data), {'reference'})
+        report = MarketplaceReport.objects.get(public_reference=result.data['reference'])
+        self.assertIsNone(report.reporter)
+        self.assertEqual(str(report.listing_id), public)
 
     def test_explicit_empty_recipients_do_not_broadcast(self):
         listing_id = self.listing_for()

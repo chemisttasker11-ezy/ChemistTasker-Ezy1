@@ -23,3 +23,11 @@ Read this as a later specific instruction for the pharmacy-cancellation example,
 ### Provisional preserved behavior: original dates while a reduction is pending
 
 D9 expressly requires worker consent before booking a reduced subset. PR #281 additionally permits booking the full original worker-accepted dates while a proposed reduction awaits consent. Preserve the current behavior provisionally: the UI must enumerate the full original dates and make the pending subset explicit, and booking the full set must invalidate a now-stale proposal. This is a continuation of the existing implementation, not a separately verified owner approval of this edge. Verify the full-set choice and stale proposal outcome using synthetic accounts. If the owner later prefers to freeze both choices pending a response, revise only this edge without weakening D9.
+
+### Provisional first support review calendar
+
+GM15-24 approves 2 business days for the first support review plus the separate 14-day appeal and 5-day response. Use Brisbane support weekdays, excluding covered Queensland statewide full-day holidays, as the provisional local rule. This does not shorten the 48-hour worker reply. Do not guess a year not covered by the reviewed calendar; flag it for operational review. Existing support, refund and Pills operational deadlines retain their own scope. No separate approval of this calendar has been presumed.
+
+### Prolonged kiosk outage and evidence, owner approval pending
+
+GM-08-Q05 asks to keep recording while offline; currently a valid cached worker/device lease expires and capture stops. Preserve all automatic-trust and explicit-revocation safeguards. The narrow proposed alternative is a clearly labelled review-only signed record for a known worker on a still-paired, non-revoked kiosk after valid cached identity verifies, never a confirmed clock-in/out or bypass of scoped manual verification. Do not capture unknown or incorrectly authenticated identity, reopen a revoked device, or activate a new retention policy without approval. Keep actual Windows and prolonged outage acceptance separate.

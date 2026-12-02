@@ -87,11 +87,19 @@ for (const platform of ['web', 'native']) {
     const unknown = { ...account, account_id: null, account_code: 'PERSONAL', status: 'UNINITIALIZED', posted: null, approved_commitments: null, available: null, as_of: null };
     const exact = { ...account, account_id: 14, account_code: 'CERTIFIED', posted: '9007199254740993.123456', available: '9007199254740993.123456',
       history: [{ id: 21, kind: 'OPENING', quantity: '9007199254740993.123456', policy_version: 1, source_type: 'CERTIFIED_OPENING', source_key: 'verified-opening', source_version: '1', effective_at: at, recorded_at: at, reverses_id: null, leave_id: null }] };
-    const h = harness(platform, manager, { env: { rows: [], accounts: [zero, unknown, exact] } });
+    const singular = { ...account, account_id: 23, account_code: 'ONE', posted: '1.000000', available: '1.000000' };
+    const recordedTime = new Date(at).toLocaleString('en-AU', {
+      day: 'numeric', month: 'short', year: 'numeric',
+      hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+    }).replace(/\s+/g, ' ');
+    const h = harness(platform, manager, { env: { rows: [], accounts: [zero, unknown, exact, singular] } });
     let tree = await h.engine.settle(h.Page);
     assert.ok(text(tree).includes('Available: 0 hours'));
     assert.ok(text(tree).includes('Certified opening balance not yet recorded.'));
     assert.ok(text(tree).includes('As of: Not recorded'));
+    assert.ok(text(tree).includes(`As of: ${recordedTime}`));
+    assert.ok(text(tree).includes('Posted: 1 hour'));
+    assert.ok(!text(tree).includes('Posted: 1 hours'));
     assert.ok(text(tree).includes('Available: 9007199254740993.123456 hours'));
     if (manager) assert.ok(text(tree).includes('Current worker'));
     assert.deepEqual(h.calls.balances.map(value => value && { ...value }), [manager ? { pharmacy_id: 7 } : undefined]);
@@ -99,7 +107,7 @@ for (const platform of ['web', 'native']) {
     tree = await h.engine.settle(h.Page);
     assert.ok(text(tree).includes('OPENING · 9007199254740993.123456 hours'));
     assert.ok(text(tree).includes('verified-opening'));
-    assert.ok(text(tree).includes('Recorded:'));
+    assert.ok(text(tree).includes(`Effective: ${recordedTime} · Recorded: ${recordedTime}`));
     h.engine.unmount();
   });
 

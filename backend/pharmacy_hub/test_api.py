@@ -885,6 +885,81 @@ class HubTagEmailTests(HubBase):
                 event.refresh_from_db()
                 self.assertEqual(event.email_status, 'skipped')
 
+    def test_current_mention_delivers_but_revoked_mention_drops_from_inbox_and_push(self):
+        from unittest.mock import patch
+        from notifications.models import AlertEvent
+        from notifications.services import _broadcast_notification_counter, deliver_created_notification
+        from users.models import DeviceToken
+
+        post_id = self.create_mention()
+        event = AlertEvent.objects.get(kind='hub_tag', user=self.other_staff)
+        alert = event.notification
+        DeviceToken.objects.create(user=self.other_staff, platform='ios', token='ExponentPushToken[synthetic]')
+        recipient = client_for(self.other_staff)
+        inbox_url = BASE + 'alerts/'
+        detail_url = f'{inbox_url}{alert.pk}/'
+        self.assertEqual(recipient.get(detail_url).status_code, 200)
+        self.assertEqual(recipient.get(inbox_url).data['unread_count'], 1)
+
+        with patch('notifications.services._broadcast') as broadcast, patch('notifications.services._send_expo_push') as push:
+            deliver_created_notification(alert)
+        self.assertEqual([call.args[1] for call in broadcast.call_args_list], ['notification.created', 'notification.counter'])
+        push.assert_called_once()
+        self.assertEqual(push.call_args.kwargs['data']['action_url'], event.action_url)
+
+        Membership.objects.filter(pk=self.other_m.pk).update(is_active=False)
+        self.assertEqual(recipient.get(f'{POSTS}{post_id}/').status_code, 403)
+        self.assertEqual(recipient.get(detail_url).status_code, 404)
+        legacy_url = BASE + 'notifications/'
+        self.assertEqual(recipient.get(f'{legacy_url}{alert.pk}/').status_code, 404)
+        self.assertEqual(recipient.get(inbox_url).data['unread_count'], 0)
+        self.assertEqual(self.rows(recipient.get(inbox_url)), [])
+        marked = recipient.post(inbox_url + 'mark-read/', {'ids': [alert.pk]}, format='json')
+        self.assertEqual(marked.data, {'marked': 0, 'unread': 0})
+
+        with patch('notifications.services._broadcast') as broadcast, patch('notifications.services._send_expo_push') as push:
+            deliver_created_notification(alert)
+            broadcast.assert_not_called()
+            push.assert_not_called()
+            _broadcast_notification_counter(self.other_staff.pk)
+            broadcast.assert_called_once_with(self.other_staff.pk, 'notification.counter', {'unread': 0})
+
+    def test_hub_socket_projection_requires_current_mention_and_exact_receipt_binding(self):
+        from functools import partial
+        from inspect import unwrap
+        from notifications.consumers import NotificationConsumer
+        from notifications.models import AlertEvent, Notification
+        from notifications.services import _serialize_notification, notification_is_authorized
+
+        post_id = self.create_mention()
+        event = AlertEvent.objects.get(kind='hub_tag', user=self.other_staff)
+        alert = event.notification
+        queued = _serialize_notification(alert)
+        consumer = NotificationConsumer()
+        consumer.user_id = self.other_staff.pk
+        # Exercise the exact synchronous projection. The Channels adapter closes
+        # old connections at its async thread boundary, which would close this
+        # TestCase's active transaction when called via async_to_sync here.
+        project = partial(unwrap(NotificationConsumer._current_private_notification), consumer)
+        self.assertEqual(project({**queued, 'action_url': '/stale-queued-copy'}, dispatch=True), (True, queued))
+        consumer.user_id = self.outsider.pk
+        self.assertEqual(project(queued, dispatch=True), (False, None))
+        consumer.user_id = self.other_staff.pk
+
+        for change in ({'event_key': f'hub-tag:{post_id}:0'}, {'user_id': self.outsider.pk}, {'action_url': '/wrong-hub/'}):
+            with self.subTest(change=change):
+                original = {field: getattr(event, field) for field in change}
+                AlertEvent.objects.filter(pk=event.pk).update(**change)
+                self.assertFalse(notification_is_authorized(alert))
+                self.assertEqual(project(queued, dispatch=True), (False, None))
+                AlertEvent.objects.filter(pk=event.pk).update(**original)
+
+        # A valid title/key pair is insufficient after a mention itself is gone.
+        PharmacyHubPost.objects.get(pk=post_id).mentions.all().delete()
+        self.assertTrue(Notification.objects.filter(pk=alert.pk).exists())
+        self.assertEqual(project(queued, dispatch=True), (False, None))
+        self.assertEqual(project(queued, dispatch=False), (False, None))
+
     def test_uncertain_transport_is_not_retried_by_legacy_or_recovery_task(self):
         from unittest.mock import patch
         from notifications.models import AlertEvent

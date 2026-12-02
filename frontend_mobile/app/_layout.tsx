@@ -387,9 +387,11 @@ function AuthGate() {
           return;
         }
       }
+      const loginReturn = top === 'login' ? sanitizeReturnTo(localParams.returnTo,
+        localParams.sessionEnded === '1' || expiredSession ? 'session' : undefined) ?? expiredSession?.returnTo : null;
       if (user && !user.is_mobile_verified && !user.mobile_check_skipped) {
         if (top !== 'mobile-verify') {
-          router.replace('/mobile-verify' as any);
+          router.replace((loginReturn ? { pathname: '/mobile-verify', params: { returnTo: loginReturn } } : '/mobile-verify') as any);
         }
         return;
       }
@@ -399,18 +401,16 @@ function AuthGate() {
       }
 
       if (user && isPublic && !isSharedAuthenticatedRoute && !isExploreRoute) {
-        if (hasOrganizationAccess(user) && !['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(String(user.role || '').toUpperCase())) {
-          router.replace('/organization/dashboard' as any);
-          return;
-        }
-        if (String(user.role || '').toUpperCase() === 'OWNER') {
+        if (top === 'mobile-verify' && (localParams.source === 'profile' ||
+          (normalizedRole === 'EXPLORER' && !user.is_mobile_verified && user.mobile_check_skipped))) return;
+        if (normalizedRole === 'OWNER') {
           const status = await getOwnerSetupStatus(user);
-          if (active) {
-            router.replace((status.nextPath || ownerSetupPaths.dashboard) as any);
-          }
-          return;
+          if (!active) return;
+          if (status.nextPath) { router.replace(status.nextPath as any); return; }
         }
 
+        const returnTo = loginReturn ?? (top === 'mobile-verify' ? sanitizeReturnTo(localParams.returnTo, 'session') : null);
+        if (returnTo) { router.replace(returnTo as any); return; }
         const workspaceRoute = await resolveInitialWorkspace(user);
         if (active) router.replace(workspaceRoute as any);
         return;

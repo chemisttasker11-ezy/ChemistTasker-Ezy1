@@ -200,6 +200,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       features/parity/marketplaceReplay.test.mjs \
       scripts/public-hub-browser-handoff.test.cjs \
       scripts/m4-public-hubs.test.cjs \
+      scripts/hub-context-recovery.test.cjs \
       features/explore/webLinks.test.mjs \
       utils/notificationHubRouting.test.mjs \
       scripts/received-ratings.test.cjs \

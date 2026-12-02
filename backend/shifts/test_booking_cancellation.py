@@ -278,6 +278,56 @@ class CancellationTests(CancellationFixture, TestCase):
         self.assignment.refresh_from_db()
         self.assertIsNone(self.assignment.cover_released_at)
 
+    def test_pharmacy_dispute_leaves_workers_one_reply_and_same_request_replay(self):
+        occurred = self.book(self.now - timedelta(hours=1))
+        case = self.cancel(actor=self.owner, assignment=occurred, kind='no_show')
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        worker, owner = client_for(self.worker), client_for(self.owner)
+        self.assertTrue(worker.get(url).data['can_respond'])
+        wrong_party = owner.post(url, {'action': 'response', 'message': 'Not the worker',
+            'request_key': str(uuid4())}, format='json')
+        self.assertEqual(wrong_party.status_code, 400)
+        disputed = owner.post(url, {'action': 'dispute', 'message': 'Synthetic disputed facts',
+            'request_key': str(uuid4())}, format='json')
+        self.assertEqual((disputed.status_code, disputed.data['state']), (200, 'disputed'))
+        self.assertTrue(worker.get(url).data['can_respond'])
+        with self.assertRaises(ValidationError):
+            resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold',
+                summary='Still inside the reply window', request_key=uuid4(), now=self.now)
+        reply = {'action': 'response', 'message': 'Synthetic worker reply', 'request_key': str(uuid4())}
+        responded = worker.post(url, reply, format='json')
+        self.assertEqual(responded.status_code, 200, responded.data)
+        self.assertFalse(responded.data['can_respond'])
+        with patch('shifts.booking_cancellation.timezone.now', return_value=case.response_due_at + timedelta(seconds=1)):
+            self.assertEqual(worker.post(url, reply, format='json').status_code, 200)
+            self.assertEqual(worker.post(url, {**reply, 'request_key': str(uuid4())}, format='json').status_code, 400)
+        self.assertEqual(case.actions.filter(kind='response').count(), 1)
+
+    def test_disputed_no_show_does_not_accept_a_first_reply_after_deadline(self):
+        case = self.cancel(actor=self.owner, assignment=self.book(self.now - timedelta(hours=1)), kind='no_show')
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        owner, worker = client_for(self.owner), client_for(self.worker)
+        self.assertEqual(owner.post(url, {'action': 'dispute', 'message': 'Synthetic dispute',
+            'request_key': str(uuid4())}, format='json').status_code, 200)
+        with patch('shifts.booking_cancellation.timezone.now', return_value=case.response_due_at + timedelta(seconds=1)):
+            self.assertFalse(worker.get(url).data['can_respond'])
+            self.assertEqual(worker.post(url, {'action': 'response', 'message': 'Too late',
+                'request_key': str(uuid4())}, format='json').status_code, 400)
+        self.assertFalse(case.actions.filter(kind='response').exists())
+
+    def test_appeal_after_early_dismissal_does_not_reopen_original_no_show_reply(self):
+        case = self.cancel(actor=self.owner, assignment=self.book(self.now - timedelta(hours=1)), kind='no_show')
+        resolve_cancellation_case(self.support, case_id=case.pk, outcome='reject_no_show',
+            summary='Synthetic early dismissal', request_key=uuid4(), now=self.now)
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        owner, worker = client_for(self.owner), client_for(self.worker)
+        appeal = owner.post(url, {'action': 'appeal', 'message': 'Synthetic appeal',
+            'request_key': str(uuid4())}, format='json')
+        self.assertEqual((appeal.status_code, appeal.data['state']), (200, 'disputed'))
+        self.assertFalse(worker.get(url).data['can_respond'])
+        self.assertEqual(worker.post(url, {'action': 'response', 'message': 'Original reply still closed',
+            'request_key': str(uuid4())}, format='json').status_code, 400)
+
     def test_post_end_no_show_preserves_work_until_support_review(self):
         now = self.now + timedelta(days=2)
         with self.assertRaisesMessage(ValidationError, 'Completed work'):
@@ -405,13 +455,13 @@ class CancellationTests(CancellationFixture, TestCase):
 
     def test_support_deadline_emits_one_current_reviewer_receipt_and_revocation_hides_it(self):
         from notifications.models import AlertEvent
-        from shifts.cancellation_notifications import emit_due_support_reminders, authorize_support_alert
+        from shifts.cancellation_notifications import due_key, emit_due_support_reminders, authorize_support_alert
         case = self.cancel()
         due = self.now + timedelta(days=5)
         with patch('django.utils.timezone.now', return_value=due):
             emit_due_support_reminders(now=due)
             emit_due_support_reminders(now=due)
-            event = AlertEvent.objects.get(kind='booking_cancellation_support_due')
+            event = AlertEvent.objects.get(kind='booking_cancellation_support_due', event_key=due_key(case))
             self.assertEqual(event.user_id, self.support.pk)
             self.assertTrue(authorize_support_alert(event))
             self.assertNotIn(case.reason, event.notification.body)

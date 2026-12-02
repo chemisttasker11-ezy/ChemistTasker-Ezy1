@@ -64,7 +64,9 @@ ENUM_FIELDS = {
                                   "repost_pills", "repost_completed", "repost_review"}),
 }
 DATE_FIELDS = frozenset({"expires_at", "scheduled_for", "cancelled_at", "response_due_at",
-                         "appeal_until", "support_due_at", "resolved_at"})
+                         "appeal_until", "support_due_at", "resolved_at",
+                         "support_first_review_opened_at", "support_first_review_due_at", "support_first_reviewed_at",
+                         "appeal_response_due_at", "appeal_responded_at"})
 CATEGORIES = frozenset({"account", "verification", "payment", "sanction", "terms", "export", "authority", "foundation"})
 
 

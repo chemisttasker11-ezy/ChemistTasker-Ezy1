@@ -64,6 +64,8 @@ function runAuthGateInVM(transpiledCode, {
   hasCapability = () => false,
   selectedPharmacyId = null,
   expiredSession = null,
+  resolveWorkspace = async (u) => (u?.role === 'OWNER' ? '/owner/home' : '/pharmacist/home'),
+  ownerNextPath = null,
   sanitize = (url) => (url && typeof url === 'string' && url.startsWith('/') ? url : null),
 } = {}) {
   const routerCalls = [];
@@ -117,7 +119,7 @@ function runAuthGateInVM(transpiledCode, {
     BrandLoader: 'BrandLoader',
     AhpraStatus: 'AhpraStatus',
     ownerSetupPaths: { dashboard: '/owner/dashboard' },
-    getOwnerSetupStatus: async () => ({ nextPath: null, isComplete: true }),
+    getOwnerSetupStatus: async () => ({ nextPath: ownerNextPath, isComplete: !ownerNextPath }),
     sanitizeReturnTo: sanitize,
     refereeEntry: realReturnRoutes.refereeEntry,
     evaluateRouteDecision: () => ({ type: 'allow' }),
@@ -127,7 +129,7 @@ function runAuthGateInVM(transpiledCode, {
     getSelectedAdminAssignment: async () => null,
     hasOrganizationAccess: () => false,
     readPersonaSelection: async () => null,
-    resolveInitialWorkspace: async (u) => (u?.role === 'OWNER' ? '/owner/home' : '/pharmacist/home'),
+    resolveInitialWorkspace: resolveWorkspace,
   };
 
   vm.runInNewContext(transpiledCode, context);
@@ -395,4 +397,123 @@ test('referee exception does not open unrelated or escaped onboarding routes', a
       user: { id: 29, role: 'PHARMACIST', is_mobile_verified: false } });
     assert.equal((await runner.flush()).routerCalls[0]?.target, '/mobile-verify');
   }
+});
+
+test('GM27-Q04 root auth gate honours verification, owner setup and validated return links before the saved workspace', async () => {
+  const bundle = extractAuthGateBundle();
+  const profile = { id: 17, role: 'OWNER', is_mobile_verified: true };
+  for (const [user, route, ownerNextPath, target] of [
+    [{ ...profile, is_mobile_verified: false }, { pathname: '/login', segments: ['login'], params: { returnTo: '/personal-calendar' } }, null,
+      { pathname: '/mobile-verify', params: { returnTo: '/personal-calendar' } }],
+    [profile, { pathname: '/login', segments: ['login'], params: { returnTo: '/personal-calendar' } }, '/setup/owner/pharmacies', '/setup/owner/pharmacies'],
+    [profile, { pathname: '/login', segments: ['login'], params: { returnTo: '/personal-calendar' } }, null, '/personal-calendar'],
+    [profile, { pathname: '/login', segments: ['login'], params: { returnTo: 'https://example.test/outside' } }, null, '/admin'],
+    [profile, { pathname: '/welcome', segments: ['welcome'], params: {} }, null, '/admin'],
+    [profile, { pathname: '/mobile-verify', segments: ['mobile-verify'], params: { source: 'profile' } }, null, null],
+  ]) {
+    const run = runAuthGateInVM(bundle, { user, route, ownerNextPath, sanitize: realReturnRoutes.sanitizeReturnTo,
+      resolveWorkspace: async () => '/admin' });
+    assert.deepEqual((await run.flush()).routerCalls, target ? [{ action: 'replace', target }] : []);
+  }
+});
+
+function mountMobileVerification({ role = 'OWNER', params = {}, verify = async () => {}, mark = async () => {}, skip = async () => {} } = {}) {
+  const { createHookScheduler, load, jsx } = require('./m4-notification-harness.cjs');
+  const engine = createHookScheduler(), routes = [], timers = [], verified = [], skipped = [];
+  let generation = 4;
+  let user = { id: 17, role, is_mobile_verified: false, first_name: 'Fixture', last_name: 'Worker',
+    username: 'fixture', mobile_number: '0410000000' };
+  const Screen = load('app/mobile-verify.tsx', {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    'react-native': { StyleSheet: { create: s => s }, Text: 'Text', View: 'View' },
+    'expo-router': { useLocalSearchParams: () => params, useRouter: () => ({ replace: route => routes.push(route) }) },
+    '@/utils/authSession': { getSessionGeneration: () => generation },
+    '@/utils/authReturnRoute': realReturnRoutes,
+    'lucide-react-native': { Globe: 'Globe' },
+    '@chemisttasker/shared-core': {
+      mobileRequestOtp: async () => ({ debug_otp: '123456' }), mobileVerifyOtp: verify,
+      mobileResendOtp: async () => {}, skipMobileOverseas: skip, canSkipOverseasMobileCheck: current => current?.role === 'EXPLORER',
+    },
+    '../context/AuthContext': { useAuth: () => ({
+      user, logout: async () => {},
+      markMobileVerified: async details => {
+        verified.push(details); await mark();
+        user = { ...user, is_mobile_verified: true };
+      },
+      markMobileCheckSkipped: async details => { skipped.push(details); user = { ...user, mobile_check_skipped: true }; },
+    }) },
+    '../components/AuthLayout': { default: 'AuthLayout', __esModule: true, AuthLink: 'AuthLink', AuthNotice: 'AuthNotice', OtpCodeInput: 'OtpCodeInput' },
+    '@/components/ui': { Button: 'Button', IconTile: 'IconTile', TextField: 'TextField' },
+    '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
+  }, { setTimeout: fn => { timers.push(fn); return timers.length; } }).default;
+  const press = async label => {
+    const nodes = await engine.settle(Screen);
+    const button = nodes.find(node => node.type === 'Button' && node.props.label === label);
+    assert.ok(button, label); assert.notEqual(button.props.disabled, true, label);
+    button.props.onPress();
+    return engine.settle(Screen);
+  };
+  return { press, routes, timers, verified, skipped, get user() { return user; },
+    switchAccount: () => { generation++; user = { ...user, id: 18, is_mobile_verified: false }; },
+    flush: () => engine.flush(), unmount: engine.unmount };
+}
+
+test('GM27-Q04 actual OTP success cannot supersede AuthGate owner setup, safe return link or saved workspace', async () => {
+  const bundle = extractAuthGateBundle();
+  for (const [returnTo, ownerNextPath, target] of [
+    ['/personal-calendar', '/setup/owner/pharmacies', '/setup/owner/pharmacies'],
+    ['/personal-calendar', null, '/personal-calendar'],
+    ['https://outside.example/', null, '/admin'],
+  ]) {
+    const params = { returnTo };
+    const mobile = mountMobileVerification({ params, verify: async data => assert.equal(data.otp, '123456') });
+    await mobile.press('Send code');
+    await mobile.press('Verify');
+    assert.equal(mobile.user.is_mobile_verified, true);
+    const routing = runAuthGateInVM(bundle, { user: mobile.user, route: { pathname: '/mobile-verify', segments: ['mobile-verify'], params },
+      ownerNextPath, sanitize: realReturnRoutes.sanitizeReturnTo, resolveWorkspace: async () => '/admin' });
+    assert.deepEqual((await routing.flush()).routerCalls, [{ action: 'replace', target }]);
+    mobile.unmount();
+    mobile.timers.forEach(fn => fn());
+    assert.equal(mobile.timers.length, 0);
+    assert.deepEqual(mobile.routes, []);
+  }
+});
+
+test('GM27-Q04 explicit profile and overseas verification round-trips still navigate once without a delayed timer', async () => {
+  const profile = mountMobileVerification({ role: 'PHARMACIST', params: { source: 'profile' } });
+  await profile.press('Send code'); await profile.press('Verify');
+  assert.deepEqual(profile.routes, ['/pharmacist/profile-basic-info']);
+  assert.equal(profile.timers.length, 0);
+  profile.unmount();
+  const overseas = mountMobileVerification({ role: 'EXPLORER' });
+  await overseas.press('Skip and verify with photo ID');
+  assert.equal(overseas.skipped.length, 1);
+  assert.deepEqual(overseas.routes, ['/explorer/profile-identity']);
+  assert.equal(overseas.timers.length, 0);
+  overseas.unmount();
+});
+
+test('GM27-Q04 verification or skip completed after account handoff or unmount cannot mark or route the next screen', async () => {
+  for (const operation of ['Verify', 'Skip and verify with photo ID']) {
+    for (const transition of ['account', 'unmount']) {
+      let finish;
+      const pause = () => new Promise(resolve => { finish = resolve; });
+      const mobile = mountMobileVerification({ role: operation === 'Verify' ? 'PHARMACIST' : 'EXPLORER', params: { source: 'profile' }, verify: pause, skip: pause });
+      if (operation === 'Verify') await mobile.press('Send code');
+      await mobile.press(operation);
+      if (transition === 'account') mobile.switchAccount(); else mobile.unmount();
+      finish(); await mobile.flush();
+      assert.deepEqual(mobile.verified, []);
+      assert.deepEqual(mobile.skipped, []);
+      assert.deepEqual(mobile.routes, []);
+      if (transition === 'account') mobile.unmount();
+    }
+  }
+  let finishMark;
+  const mobile = mountMobileVerification({ role: 'PHARMACIST', params: { source: 'profile' }, mark: () => new Promise(resolve => { finishMark = resolve; }) });
+  await mobile.press('Send code'); await mobile.press('Verify');
+  mobile.switchAccount(); finishMark(); await mobile.flush();
+  assert.deepEqual(mobile.routes, []);
+  mobile.unmount();
 });

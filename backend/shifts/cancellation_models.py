@@ -41,6 +41,11 @@ class BookingCancellation(models.Model):
     response_due_at = models.DateTimeField(null=True, blank=True)
     appeal_until = models.DateTimeField(null=True, blank=True)
     support_due_at = models.DateTimeField(null=True, blank=True)
+    support_first_review_opened_at = models.DateTimeField(null=True, blank=True)
+    support_first_review_due_at = models.DateTimeField(null=True, blank=True)
+    support_first_reviewed_at = models.DateTimeField(null=True, blank=True)
+    appeal_response_due_at = models.DateTimeField(null=True, blank=True)
+    appeal_responded_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolution_summary = models.TextField(blank=True)
     platform_remedy = models.CharField(max_length=20, default='not_requested')
@@ -56,7 +61,11 @@ class BookingCancellation(models.Model):
         ordering = ['-created_at', '-pk']
         constraints = [models.UniqueConstraint(fields=['original_actor_id', 'request_key'], name='cancel_actor_request_key')]
         indexes = [models.Index(fields=['worker', 'incident_state', 'created_at'], name='cancel_reliability'),
-                   models.Index(fields=['state', 'support_due_at'], name='cancel_support_due')]
+                   models.Index(fields=['state', 'support_due_at'], name='cancel_support_due'),
+                   models.Index(fields=['support_first_review_due_at'], name='cancel_first_review_due',
+                                condition=models.Q(support_first_reviewed_at__isnull=True)),
+                   models.Index(fields=['appeal_response_due_at'], name='cancel_appeal_answer_due',
+                                condition=models.Q(appeal_responded_at__isnull=True))]
 
 
 class CancellationOccurrence(models.Model):
