@@ -241,7 +241,8 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
     }
 
 
-def validate_roster_period(roster_period, *, allow_invited=False):
+def validate_roster_period(roster_period, *, allow_invited=False, coverage_rows=None):
+    from workforce.roster.coverage import coverage_for_week, coverage_warnings
     from workforce.roster.validation import worker_issues
     from workforce.roster.hours_comparison import roster_hours_warnings
     assignments = list(get_roster_period_assignments(roster_period))
@@ -259,5 +260,10 @@ def validate_roster_period(roster_period, *, allow_invited=False):
         errors.extend(dict(item, assignment_id=assignment.pk) for item in found_errors)
         warnings.extend(dict(item, assignment_id=assignment.pk) for item in found_warnings)
     warnings.extend(roster_hours_warnings(roster_period, assignments))
+    if coverage_rows is None:
+        coverage_rows = coverage_for_week(
+            roster_period.pharmacy, roster_period.week_start, assignments, include_adjacent=True,
+        )
+    warnings.extend(coverage_warnings(coverage_rows))
     return {"is_valid": not errors, "errors": errors, "warnings": warnings,
             "total_assignments": len(assignments), "total_workers": len({a.user_id for a in assignments})}

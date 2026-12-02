@@ -36,13 +36,14 @@ class EmploymentLifecycleFixture:
         self.today = timezone.now().astimezone(ZoneInfo('Australia/Sydney')).date()
         self.day = self.today + timedelta(days=3)
 
-    def terms(self, first=None, end=None):
-        return EmploymentEngagement.objects.create(membership=self.member,
+    def terms(self, first=None, end=None, *, member=None, pay_basis='ABOVE_AWARD', **fields):
+        member = member or self.member
+        return EmploymentEngagement.objects.create(membership=member,
             effective_from=first or self.today - timedelta(days=5), effective_to=end,
-            role='PHARMACIST', employment_type='FULL_TIME', pay_basis='ABOVE_AWARD',
+            role=member.role, employment_type='FULL_TIME', pay_basis=pay_basis,
             rate_weekday=Decimal('50'), rate_saturday=Decimal('65'),
             rate_sunday=Decimal('80'), rate_public_holiday=Decimal('110'),
-            created_by=self.owner, updated_by=self.owner)
+            created_by=self.owner, updated_by=self.owner, **fields)
 
     def assignment(self):
         self.period = RosterPeriod.objects.create(pharmacy=self.pharmacy,
@@ -140,6 +141,69 @@ class EmploymentCoverageContracts(EmploymentLifecycleFixture, TestCase):
 
 
 class EmploymentReminderContracts(EmploymentLifecycleFixture, TestCase):
+    def junior_terms(self, local_day, review, *, pay_basis='ABOVE_AWARD', end=None):
+        self.member.role = 'ASSISTANT'
+        self.member.save(update_fields=['role'])
+        self.worker.role = 'OTHER_STAFF'
+        self.worker.save(update_fields=['role'])
+        snapshot = {'rate_scope': 'junior', 'next_rate_review_date': str(review)}
+        return self.terms(first=local_day - timedelta(days=28), end=end or review - timedelta(days=1),
+            pay_basis=pay_basis, award_rate_snapshot={'award_floor': snapshot} if pay_basis == 'ABOVE_AWARD' else snapshot)
+
+    def test_junior_review_reminder_uses_the_actual_rate_date_across_local_dst_and_dedupes(self):
+        # Local midnight before the Sydney clock change, although UTC is still the prior day.
+        now = datetime(2026, 10, 3, 14, tzinfo=dt_timezone.utc)
+        local_day = now.astimezone(ZoneInfo('Australia/Sydney')).date()
+        review = local_day + timedelta(days=14)
+        row = self.junior_terms(local_day, review)
+        manager = make_user('OWNER')
+        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level='MANAGER', is_active=True)
+        with patch('workforce.employment_lifecycle.timezone.now', return_value=now - timedelta(seconds=1)):
+            self.assertEqual(send_due_employment_expiry_reminders(), 0)
+            self.assertFalse(AlertEvent.objects.filter(kind=KIND).exists())
+        with patch('workforce.employment_lifecycle.timezone.now', return_value=now):
+            self.assertEqual(send_due_employment_expiry_reminders(), 1)
+            send_due_employment_expiry_reminders()
+            events = list(AlertEvent.objects.filter(kind=KIND).select_related('notification'))
+            self.assertCountEqual([event.user_id for event in events], [self.owner.pk, manager.pk])
+            for event in events:
+                self.assertTrue(authorize_alert_delivery(event))
+                self.assertIn(f'end on {row.effective_to}', event.notification.body)
+                self.assertIn(f'junior Award rate is due for review on {review}', event.notification.body)
+
+    def test_direct_award_junior_review_receipt_is_revoked_if_successor_covers_review(self):
+        now = datetime(2026, 12, 1, 13, tzinfo=dt_timezone.utc)
+        local_day = now.astimezone(ZoneInfo('Australia/Sydney')).date()
+        review = local_day + timedelta(days=14)
+        self.junior_terms(local_day, review, pay_basis='AWARD')
+        with patch('workforce.employment_lifecycle.timezone.now', return_value=now):
+            self.assertEqual(send_due_employment_expiry_reminders(), 1)
+            event = AlertEvent.objects.get(user=self.owner, kind=KIND)
+            self.terms(first=review)
+            self.assertEqual(send_due_employment_expiry_reminders(), 0)
+            self.assertFalse(authorize_alert_delivery(event))
+            with patch('notifications.alerts.send_mail') as email:
+                deliver_alert_email(event.pk)
+            email.assert_not_called()
+
+    def test_intern_and_earlier_junior_fixed_term_keep_seven_day_expiry(self):
+        now = datetime(2026, 12, 1, 13, tzinfo=dt_timezone.utc)
+        local_day = now.astimezone(ZoneInfo('Australia/Sydney')).date()
+        review = local_day + timedelta(days=14)
+        row = self.junior_terms(local_day, review, end=review - timedelta(days=2))
+        intern = make_user('OTHER_STAFF')
+        intern_member = Membership.objects.create(user=intern, pharmacy=self.pharmacy, role='INTERN',
+            employment_type='FULL_TIME', is_active=True, status='ACCEPTED')
+        self.terms(first=local_day - timedelta(days=29), end=row.effective_to, member=intern_member,
+            award_rate_snapshot={'rate_scope': 'adult', 'next_rate_review_date': None})
+        with patch('workforce.employment_lifecycle.timezone.now', return_value=now):
+            self.assertEqual(send_due_employment_expiry_reminders(), 0)
+        with patch('workforce.employment_lifecycle.timezone.now', return_value=now + timedelta(days=5)):
+            self.assertEqual(send_due_employment_expiry_reminders(), 2)
+            self.assertEqual(AlertEvent.objects.filter(kind=KIND, user=self.owner).count(), 2)
+            for event in AlertEvent.objects.filter(kind=KIND, user=self.owner):
+                self.assertNotIn('junior Award rate is due for review', event.notification.body)
+
     def test_daily_retry_dedupes_current_managers_and_excludes_worker_comms_and_foreign_owner(self):
         self.terms(end=self.today + timedelta(days=7))
         staff_manager = make_user('OWNER')

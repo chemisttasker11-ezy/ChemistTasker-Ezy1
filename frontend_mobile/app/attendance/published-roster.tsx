@@ -61,7 +61,7 @@ export default function WorkerPublishedRosterScreen() {
     setError(null);
     try {
       await rosterV2.acknowledge({ period_id: periodId, notes: 'Acknowledged in the mobile app' });
-      setNotice('Your manager can now see that you acknowledged this roster.');
+      setNotice('Your manager can now see that you’ve seen this roster.');
       await load();
     } catch (failure: any) {
       setError(failure?.message || 'Could not acknowledge the roster.');
@@ -78,7 +78,7 @@ export default function WorkerPublishedRosterScreen() {
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
     <Text variant="headlineSmall" style={styles.title}>Published shifts</Text>
-    <Text style={styles.subtext}>Review your published pharmacy shifts and acknowledge each roster week once. Your acknowledgement confirms you have seen the schedule.</Text>
+    <Text style={styles.subtext}>Review your published pharmacy shifts. Marking a roster as seen is optional. It does not confirm or change your shifts.</Text>
     {notice ? <Text style={styles.success}>{notice}</Text> : null}
     {error ? <ContentState kind="error" title="Roster action needs attention" description={error} actionLabel="Refresh" onAction={() => void load()} /> : null}
     {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.subtext}>Loading published shifts…</Text></View>
@@ -97,7 +97,7 @@ export default function WorkerPublishedRosterScreen() {
             {shift.planned_breaks?.map((row,index)=><Text key={index} style={styles.subtext}>Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time} (pharmacy local time)</Text>)}
             {!shift.planned_breaks?.length && shift.planned_break_minutes ? <Text style={styles.subtext}>Planned unpaid break: {shift.planned_break_minutes} min (time not scheduled)</Text> : null}
             <Text style={styles.subtext}>{String(shift.role || '').replace(/_/g, ' ')}</Text>
-            {showAction ? <Button mode="contained" disabled={busyPeriod !== null || loading} loading={busyPeriod === period} onPress={() => void acknowledge(period)} contentStyle={styles.action}>Acknowledge this week</Button> : null}
+            {showAction ? <Button mode="contained" disabled={busyPeriod !== null || loading} loading={busyPeriod === period} onPress={() => void acknowledge(period)} contentStyle={styles.action}>Mark this week as seen</Button> : null}
           </Card.Content>
         </Card>;
       })}

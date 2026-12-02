@@ -1,4 +1,5 @@
 """Check the disposable Android invoice runner's loopback before any invoice action."""
+import os
 import re
 import subprocess
 import sys
@@ -9,9 +10,9 @@ PORT = "tcp:8000"
 HTTP_REQUEST = f"GET {APP_CONFIG_PATH} HTTP/1.0\r\nHost: 127.0.0.1:8000\r\nConnection: close\r\n\r\n"
 
 
-def checked(args, stage, *, seconds, request=None):
+def checked(args, stage, *, seconds, stdin=None):
     try:
-        result = subprocess.run(args, input=request, capture_output=True, text=True,
+        result = subprocess.run(args, stdin=stdin, capture_output=True, text=True,
                                 check=True, timeout=seconds)
     except (OSError, subprocess.SubprocessError) as exc:
         raise RuntimeError(f"Android invoice transport: {stage} failed ({type(exc).__name__}).") from None
@@ -42,8 +43,15 @@ def verify_transport(serial):
     if reverse_targets != [PORT]:
         raise RuntimeError("Android invoice transport: expected exactly one matching ADB reverse mapping.")
 
-    response = checked([*adb, "shell", "-T", "toybox", "nc", "-w", "4", "-W", "4", "127.0.0.1", "8000"],
-                       "emulator loopback", seconds=10, request=HTTP_REQUEST)
+    # subprocess.run(input=...) closes stdin immediately after writing. Toybox
+    # propagates that EOF as a TCP half-close that ADB reverse may tear down
+    # before the HTTP reply. Keep the write end open until the bounded probe ends.
+    read_fd, write_fd = os.pipe()
+    with os.fdopen(read_fd, "rb") as source, os.fdopen(write_fd, "wb") as request:
+        request.write(HTTP_REQUEST.encode("ascii"))
+        request.flush()
+        response = checked([*adb, "shell", "-T", "toybox", "nc", "-w", "4", "-W", "4", "127.0.0.1", "8000"],
+                           "emulator loopback", seconds=10, stdin=source)
     status_line = response.partition("\n")[0].rstrip("\r")
     if not re.fullmatch(r"HTTP/1\.[01][ \t]+200(?:[ \t]+.*)?", status_line):
         raise RuntimeError("Android invoice transport: emulator app config is not HTTP 200.")

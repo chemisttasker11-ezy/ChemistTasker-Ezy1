@@ -3,19 +3,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from shifts.models import ShiftSlotAssignment
-from workforce.models import RosterPeriod
+from workforce.models import RosterOperation, RosterPeriod, RosterRevisionState
 from workforce.roster.services import get_roster_period_grid, publish_roster_period, validate_roster_period
-from workforce.roster.validation import work_interval
-
-from workforce.models import CoverageRequirement, RosterOperation, RosterRevisionState, WorkforceLeaveRequest
+from workforce.roster.coverage import coverage_for_week, coverage_warnings
 from workforce.permissions import require_manage_pharmacy
 from workforce.roster.publication_contract import RosterCommandConflict, warning_key
 
@@ -61,91 +58,6 @@ def bump_for_assignment(assignment: ShiftSlotAssignment):
         bump_roster_revision(period.pk)
 
 
-def _coverage_for_week(pharmacy, week_start: date, assignments: list[ShiftSlotAssignment]):
-    requirements = list(CoverageRequirement.objects.filter(pharmacy=pharmacy, active=True).order_by("weekday", "start_time", "role"))
-    if not requirements:
-        return []
-
-    # Decision 52: approved leave retains the original roster assignment for
-    # timesheets/payroll. Retention must not falsely count that worker as
-    # available staffing during the leave window.
-    planned = []
-    for assignment in assignments:
-        if assignment.cover_released_at:
-            continue
-        work_date = assignment.slot_date or assignment.slot.date
-        from workforce.leave_staffing import assignment_interval
-        start, end = assignment_interval(assignment)
-        planned.append((assignment, work_date, start, end))
-
-    leave_by_worker = defaultdict(list)
-    if planned:
-        approved = WorkforceLeaveRequest.objects.filter(
-            pharmacy_id=pharmacy.pk,
-            user_id__in={assignment.user_id for assignment, _, _, _ in planned},
-            status=WorkforceLeaveRequest.Status.APPROVED,
-            start_at__lt=max(end for _, _, _, end in planned),
-            end_at__gt=min(start for _, _, start, _ in planned),
-        ).order_by("start_at", "end_at", "pk").values_list("user_id", "start_at", "end_at")
-        for worker_id, start_at, end_at in approved:
-            leave_by_worker[worker_id].append((start_at, end_at))
-
-    # A shift can contribute to a requirement on a different work date.
-    # Keep actual intervals (including overnight and adjacent-week work), not
-    # buckets keyed by the date on which the assignment started.
-    by_role = defaultdict(list)
-    for assignment, _, start, end in planned:
-        # Subtract every approved half-open leave interval without removing or
-        # reassigning the source row. Multiple overlapping leave windows do
-        # not produce duplicate staffing segments.
-        cursor = start
-        for leave_start, leave_end in leave_by_worker[assignment.user_id]:
-            if leave_end <= cursor:
-                continue
-            if leave_start >= end:
-                break
-            if cursor < leave_start:
-                by_role[assignment.shift.role_needed].append(
-                    (cursor, min(leave_start, end), assignment.pk, assignment.user_id)
-                )
-            cursor = max(cursor, leave_end)
-            if cursor >= end:
-                break
-        if cursor < end:
-            by_role[assignment.shift.role_needed].append((cursor, end, assignment.pk, assignment.user_id))
-
-    rows = []
-    for offset in range(7):
-        work_date = week_start + timedelta(days=offset)
-        for requirement in [r for r in requirements if r.weekday == work_date.weekday()]:
-            req_start, req_end = work_interval(pharmacy, work_date, requirement.start_time, requirement.end_time)
-            hits = [(start, end, assignment_id, worker_id)
-                    for start, end, assignment_id, worker_id in by_role[requirement.role]
-                    if start < req_end and req_start < end]
-            overlapping = list(dict.fromkeys(assignment_id for _, _, assignment_id, _ in hits))
-            # Staffing is the lowest distinct-worker headcount at any moment of
-            # the window, not the number of assignments touching it.
-            edges = sorted({req_start, req_end, *(max(s, req_start) for s, _, _, _ in hits),
-                            *(min(e, req_end) for _, e, _, _ in hits)})
-            staffed = min(
-                len({worker_id for s, e, _, worker_id in hits if s <= a and b <= e})
-                for a, b in zip(edges, edges[1:])
-            )
-            rows.append({
-                "requirement_id": requirement.pk,
-                "date": str(work_date),
-                "role": requirement.role,
-                "start_time": requirement.start_time.isoformat(timespec="minutes"),
-                "end_time": requirement.end_time.isoformat(timespec="minutes"),
-                "minimum_staff": requirement.minimum_staff,
-                "scheduled_staff": staffed,
-                "assignment_ids": overlapping,
-                "is_covered": staffed >= requirement.minimum_staff,
-                "shortfall": max(requirement.minimum_staff - staffed, 0),
-            })
-    return rows
-
-
 def serialize_workspace(pharmacy, week_start: date):
     week_end = week_start + timedelta(days=6)
     period = RosterPeriod.objects.filter(pharmacy=pharmacy, week_start=week_start).first()
@@ -162,10 +74,11 @@ def serialize_workspace(pharmacy, week_start: date):
             is_rostered=True,
         ).select_related("slot", "shift", "shift__pharmacy", "user")
     )
-    validation = validate_roster_period(period) if period else {
+    coverage = coverage_for_week(pharmacy, week_start, roster_assignments, include_adjacent=True)
+    validation = validate_roster_period(period, coverage_rows=coverage) if period else {
         "is_valid": True,
         "errors": [],
-        "warnings": [],
+        "warnings": coverage_warnings(coverage),
         "total_assignments": 0,
         "total_workers": 0,
     }
@@ -173,18 +86,6 @@ def serialize_workspace(pharmacy, week_start: date):
         **validation,
         "warnings": [{**w, "warning_key": warning_key(w)} for w in validation.get("warnings", [])],
     }
-    # The manager's planning coverage can straddle the week boundary. Include
-    # neighbouring dates only for the interval calculation, never as this
-    # week's editable roster rows or summary counts. Posted bookings remain
-    # excluded from internal roster planning coverage.
-    adjacent_assignments = list(
-        ShiftSlotAssignment.objects.filter(
-            shift__pharmacy=pharmacy,
-            slot_date__in=(week_start - timedelta(days=1), week_end + timedelta(days=1)),
-            is_rostered=True,
-        ).select_related("slot", "shift", "shift__pharmacy", "user")
-    )
-    coverage = _coverage_for_week(pharmacy, week_start, roster_assignments + adjacent_assignments)
     return {
         "period_id": period.pk if period else None,
         "week_start": str(week_start),
