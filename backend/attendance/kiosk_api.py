@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from attendance.credentials import (
     activate_kiosk_device,
-    generate_kiosk_pairing_code,
+    issue_kiosk_pairing_code,
     generate_signed_pharmacy_qr,
     get_pairing_notice_code,
     get_pin_notice_code,
@@ -122,7 +122,7 @@ class KioskRequestPairingCodeView(APIView):
     """
     POST /api/v1/attendance/kiosk/pairing/request/
     Owner or Manager requests a single-use 6-digit pairing code.
-    Dispatches a push notification to their mobile app and records an in-app alert.
+    Emails the issuer and records a generic in-app alert after acceptance.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -182,7 +182,7 @@ class KioskRequestPairingCodeView(APIView):
         pharmacy = get_object_or_404(Pharmacy, id=pharmacy_id)
 
         try:
-            code = generate_kiosk_pairing_code(
+            code, email_accepted = issue_kiosk_pairing_code(
                 user=request.user,
                 pharmacy=pharmacy,
                 device_name=device_name,
@@ -191,7 +191,9 @@ class KioskRequestPairingCodeView(APIView):
             return Response({
                 "success": True,
                 "client_kind": client_kind,
-                "message": f"Pairing code sent to your mobile device for {pharmacy.name}.",
+                "message": ("Check your registered email for the pairing code." if email_accepted
+                            else "The code was created, but the email could not be sent."),
+                "email_delivery": "ACCEPTED" if email_accepted else "FAILED",
                 "expires_in_seconds": 900,
                 "pairing_code": code,
                 "pharmacy_id": pharmacy.id,

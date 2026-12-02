@@ -83,13 +83,13 @@ class KioskReleaseBlockerTests(unittest.TestCase):
         )
         cache.clear()
 
-    @patch("users.tasks.send_async_email", return_value=None)
+    @patch("django.core.mail.send_mail", return_value=None)
     def test_pin_delivery_failure_is_not_reported_as_success(self, _send):
         with self.assertRaises(ValidationError):
             send_worker_pin_setup_code(self.web_device, self.worker.email)
         self.assertIsNone(cache.get(f"{WORKER_PIN_OTP_CACHE_PREFIX}{self.worker.id}"))
 
-    @patch("users.tasks.send_async_email", return_value=1)
+    @patch("django.core.mail.send_mail", return_value=1)
     def test_pin_delivery_success_reports_email_channel(self, _send):
         result = send_worker_pin_setup_code(self.web_device, self.worker.email)
         self.assertEqual(result["email_delivery"], "SENT")

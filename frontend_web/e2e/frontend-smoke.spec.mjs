@@ -1038,9 +1038,7 @@ test('attendance approval uses existing pharmacy-scoped pending and approve cont
   await expect(page.getByText("Approve Smoke Pharmacist's hours?")).toBeVisible();
   await page.getByRole('button', { name: 'Approve hours' }).click();
 
-  await expect(page.getByRole('alert')).toContainText(
-    'Successfully approved shift for Smoke Pharmacist',
-  );
+  await expect(page.getByRole('alert')).toHaveText('Approved hours for Smoke Pharmacist.');
 
   expect(observed.pendingPharmacyId).toBe('101');
   expect(observed.pinsPharmacyId).toBe('101');

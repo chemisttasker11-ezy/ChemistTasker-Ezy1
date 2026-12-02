@@ -54,6 +54,7 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
         for target, kwargs in (
             ("attendance.credentials.security_cache", {"new": self.cache}),
             ("users.tasks.send_async_email", {"return_value": True}),
+            ("django.core.mail.send_mail", {"return_value": 1}),
             ("notifications.services.notify_users", {}),
             ("attendance.kiosk_api.KioskWorkerEnrolView.throttle_classes", {"new": []}),
             ("attendance.kiosk_api.KioskPinClockView.throttle_classes", {"new": []}),
@@ -61,7 +62,7 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
             patcher = patch(target, **kwargs)
             mocked = patcher.start()
             self.addCleanup(patcher.stop)
-            if target == "users.tasks.send_async_email":
+            if target == "django.core.mail.send_mail":
                 self.mail = mocked
             elif target == "notifications.services.notify_users":
                 self.notify = mocked

@@ -26,6 +26,7 @@ import uuid
 from typing import Optional, Tuple
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core import signing
 from django.core.cache import cache, caches
@@ -35,6 +36,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.crypto import salted_hmac
+from django.utils.module_loading import import_string
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
@@ -296,6 +298,27 @@ def _verify_pairing_recovery_proof(public_signing_key: str, code: str, client_at
         raise ValidationError("Native kiosk pairing proof is invalid.") from exc
 
 
+def _send_kiosk_credential_email(*, recipient: str, subject: str, message: str) -> bool:
+    # A non-delivery backend can print or persist a live code, or report a
+    # dummy success without delivering mail. Never pass it the secret.
+    from django.core.mail import send_mail
+    from django.core.mail.backends.console import EmailBackend as ConsoleBackend
+    from django.core.mail.backends.dummy import EmailBackend as DummyBackend
+    from django.core.mail.backends.filebased import EmailBackend as FileBackend
+
+    try:
+        backend = import_string(settings.EMAIL_BACKEND)
+        if not recipient or issubclass(backend, (ConsoleBackend, DummyBackend, FileBackend)):
+            return False
+        return bool(send_mail(
+            subject=subject, message=message, from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[recipient], fail_silently=False,
+        ))
+    except Exception:
+        # Transport errors can include the full message. Do not log or chain them.
+        return False
+
+
 def generate_kiosk_pairing_code(
     user,
     pharmacy: Pharmacy,
@@ -304,12 +327,17 @@ def generate_kiosk_pairing_code(
     *,
     client_kind: str = KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE,
 ) -> str:
-    """Generate a single-use 6-digit numeric pairing code for an authorized pharmacy owner/manager.
+    """Reserve a code without delivery, for existing terminal setup fixtures."""
+    code, _, _ = _reserve_kiosk_pairing_code(user, pharmacy, device_name, ttl_seconds, client_kind)
+    return code
 
-    Dispatches push notification to the owner's mobile device and stores pairing metadata in cache.
-    """
-    if not is_authorized_kiosk_manager(user, pharmacy):
+
+def _reserve_kiosk_pairing_code(user, pharmacy, device_name, ttl_seconds, client_kind):
+    issuer = get_user_model().objects.filter(pk=getattr(user, 'pk', None)).first()
+    current_pharmacy = Pharmacy.objects.select_related('owner').filter(pk=pharmacy.pk).first()
+    if not is_authorized_kiosk_manager(issuer, current_pharmacy):
         raise PermissionDenied("Only the pharmacy owner or manager can request a kiosk pairing code.")
+    user, pharmacy = issuer, current_pharmacy
 
     if client_kind not in KioskPairingAuthorization.ClientKind.values:
         raise ValidationError("Choose a web terminal or an offline desktop terminal.")
@@ -353,30 +381,43 @@ def generate_kiosk_pairing_code(
         security_cache.set(f"kiosk_pair_display:{authorization.pk}", code, timeout=ttl_seconds)
     except Exception:
         pass
+    return code, user, pharmacy
 
-    # Dispatch notification to the user (triggers Expo push + WebSocket + DB in-app notification)
+
+def issue_kiosk_pairing_code(
+    user, pharmacy: Pharmacy, device_name: str = "Counter Terminal",
+    ttl_seconds: int = KIOSK_PAIR_TTL_SECONDS, *,
+    client_kind: str = KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE,
+) -> tuple[str, bool]:
+    """Issue a code and report whether the registered issuer email accepted delivery."""
+    code, user, pharmacy = _reserve_kiosk_pairing_code(user, pharmacy, device_name, ttl_seconds, client_kind)
+    # The explicit setup screen still works if mail is unavailable. Only nudge
+    # the issuer to check email once the mail backend accepted the message.
+    delivered = _send_kiosk_credential_email(
+        recipient=user.email,
+        subject="ChemistTasker kiosk terminal pairing code",
+        message=(
+            f"Your single-use pairing code for {pharmacy.name} is {code}.\n"
+            f"It expires in {ttl_seconds // 60} minutes. Enter it on the terminal you are connecting.\n"
+            "If you did not request this, contact your pharmacy owner."
+        ),
+    )
+    if not delivered:
+        return code, False
+
     try:
         from notifications.services import Notification, notify_users
         notify_users(
             user_ids=[user.id],
             title="Kiosk Terminal Pairing Code",
-            body="A kiosk pairing code is ready.",
+            body="Check your email for your kiosk pairing code.",
             notification_type=Notification.Type.SECURITY if hasattr(Notification.Type, "SECURITY") else Notification.Type.TASK,
-            action_url=f"/kiosk-link?source=kiosk&authorization_id={authorization.pk}",
-            payload={
-                "pharmacy_id": pharmacy.id,
-                "pharmacy_name": pharmacy.name,
-                "expires_in_seconds": ttl_seconds,
-                "kiosk_link_route": (
-                    f"/kiosk-link?source=kiosk&authorization_id={authorization.pk}"
-                ),
-            },
         )
     except Exception:
         # Non-critical: code is still generated and valid
         pass
 
-    return code
+    return code, True
 
 
 def get_pairing_notice_code(user, authorization_id):
@@ -915,7 +956,6 @@ def send_worker_pin_setup_code(
     # Email delivery is part of this security workflow. Do not claim that a
     # verification code was sent if the mail provider rejected it.
     try:
-        from users.tasks import send_async_email
         pharmacy_name = kiosk_device.pharmacy.name
         first_name = worker.first_name or worker.username
         subject = f"ChemistTasker Kiosk - Your Attendance PIN Verification Code ({pharmacy_name})"
@@ -928,18 +968,18 @@ def send_worker_pin_setup_code(
             f"Best regards,\n"
             f"ChemistTasker Team"
         )
-        delivery_result = send_async_email(
+        delivery_result = _send_kiosk_credential_email(
+            recipient=worker.email,
             subject=subject,
             message=message,
-            recipient_list=[worker.email],
         )
         if not delivery_result:
             raise RuntimeError("mail backend did not accept the verification email")
-    except Exception as exc:
+    except Exception:
         security_cache.delete(cache_key)
         raise ValidationError(
             "Verification email could not be sent. Please retry; no active setup code was created."
-        ) from exc
+        ) from None
 
     # Send in-app notification / push as well
     try:
@@ -947,10 +987,8 @@ def send_worker_pin_setup_code(
         notify_users(
             user_ids=[worker.id],
             title="Kiosk PIN Setup Code",
-            body="Your PIN code is ready.",
+            body="Check your email for your kiosk PIN verification code.",
             notification_type=Notification.Type.SECURITY if hasattr(Notification.Type, "SECURITY") else Notification.Type.TASK,
-            action_url="/attendance-pin?show_setup_code=1",
-            payload={"kiosk_link_route": "/attendance-pin?show_setup_code=1"},
         )
     except Exception:
         pass

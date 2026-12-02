@@ -22,7 +22,7 @@ function text(node) {
   return text(node.props?.children);
 }
 
-async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers } = {}) {
+async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" } } = {}) {
   let now = Date.parse('2026-10-28T00:00:00Z');
   class ControlledDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
@@ -67,7 +67,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
       if (!serverReachable) throw new Error('Network unavailable');
       if (url.endsWith('/pairing/request/')) {
         pairingCalls.push(structuredClone(body));
-        return { data: { message: 'Pairing notification sent' } };
+        return { data: pairingReply };
       }
       if (url.endsWith('/qr/')) return { data: qr() };
       if (url.endsWith('/worker-pin/status/')) return { data: {
@@ -231,7 +231,27 @@ test('unpaired browser kiosk requests a code bound to WEB_ONLINE from its real p
   await ui.activation.handleRequestPairingNotification();
   await ui.flush();
   assert.deepEqual(ui.pairingCalls, [{ pharmacy_id: 17, device_name: 'Synthetic browser terminal', client_kind: 'WEB_ONLINE' }]);
-  assert.equal(ui.activation.requestNotificationSuccess, 'Pairing notification sent');
+  assert.deepEqual(structuredClone(ui.activation.requestNotificationFeedback), {
+    severity: 'info', text: 'Check the signed-in dashboard or mobile app for the pairing code.',
+  });
+});
+
+for (const [status, severity, text] of [
+  ['FAILED', 'warning', "We couldn't send the email. You can still use the pairing code shown here."],
+  ['ACCEPTED', 'info', 'Check your registered email for the pairing code, or use the code shown here.'],
+  [undefined, 'info', 'Your pairing code is ready. Use the code shown here.'],
+]) test(`web kiosk reports ${status ?? 'legacy response'} honestly without discarding the usable code`, async () => {
+  const ui = await kiosk({ paired: false, pairingReply: {
+    pairing_code: '123456', email_delivery: status, message: 'Old transport claimed an owner phone notification',
+  } });
+  ui.activation.setActivationPharmacyId('17');
+  await ui.flush();
+  await ui.activation.handleRequestPairingNotification();
+  await ui.flush();
+  assert.deepEqual(structuredClone(ui.activation.requestNotificationFeedback), { severity, text });
+  assert.equal(ui.activation.pairingCode, '123456');
+  assert.equal(ui.pairingCalls.length, 1);
+  assert.equal(ui.pairingCalls[0].client_kind, 'WEB_ONLINE');
 });
 
 test('unpaired native kiosk uses secure setup without exposing the browser activation flow', async () => {

@@ -97,7 +97,7 @@ export default function KioskPage() {
   // 6-digit Mobile Pairing Code state
   const [pairingCode, setPairingCode] = useState("");
   const [pairingMode, setPairingMode] = useState<"CODE" | "LEGACY">("CODE");
-  const [requestNotificationSuccess, setRequestNotificationSuccess] = useState<string | null>(null);
+  const [requestNotificationFeedback, setRequestNotificationFeedback] = useState<{ severity: "info" | "warning"; text: string } | null>(null);
   const [isRequestingCode, setIsRequestingCode] = useState(false);
   const [showRequestCodeBox, setShowRequestCodeBox] = useState(false);
 
@@ -392,26 +392,35 @@ export default function KioskPage() {
     }
   };
 
-  // Dispatch Pairing Code to Mobile App via Push Notification
+  // Code issuance and email delivery have separate outcomes.
   const handleRequestPairingNotification = async () => {
     if (!activationPharmacyId) {
-      setActivationError("Please enter your Pharmacy ID to dispatch the code to the owner's mobile app.");
+      setActivationError("Enter your Pharmacy ID to request a pairing code.");
       return;
     }
     setIsRequestingCode(true);
     setActivationError(null);
-    setRequestNotificationSuccess(null);
+    setRequestNotificationFeedback(null);
     try {
       const res = await kioskClient.post("/attendance/kiosk/pairing/request/", {
         pharmacy_id: parseInt(activationPharmacyId),
         device_name: activationDeviceName,
         client_kind: desktopRuntime ? "NATIVE_OFFLINE" : "WEB_ONLINE",
       });
-      setRequestNotificationSuccess(
-        res.data.message || "Pairing code notification sent to owner's mobile device!"
-      );
-      if (res.data.pairing_code) {
-        setPairingCode(res.data.pairing_code);
+      const issuedCode = res.data.pairing_code;
+      if (issuedCode) setPairingCode(issuedCode);
+      if (res.data.email_delivery === "FAILED") {
+        setRequestNotificationFeedback({ severity: "warning", text: issuedCode
+          ? "We couldn't send the email. You can still use the pairing code shown here."
+          : "We couldn't send the email. Request a new pairing code." });
+      } else if (res.data.email_delivery === "ACCEPTED") {
+        setRequestNotificationFeedback({ severity: "info", text: issuedCode
+          ? "Check your registered email for the pairing code, or use the code shown here."
+          : "Check your registered email for the pairing code." });
+      } else {
+        setRequestNotificationFeedback({ severity: "info", text: issuedCode
+          ? "Your pairing code is ready. Use the code shown here."
+          : "Check the signed-in dashboard or mobile app for the pairing code." });
       }
     } catch (err: any) {
       setActivationError(
@@ -972,7 +981,7 @@ export default function KioskPage() {
         setPairingMode={setPairingMode}
         activationError={activationError}
         setActivationError={setActivationError}
-        requestNotificationSuccess={requestNotificationSuccess}
+        requestNotificationFeedback={requestNotificationFeedback}
         pairingCode={pairingCode}
         setPairingCode={setPairingCode}
         activationDeviceName={activationDeviceName}
