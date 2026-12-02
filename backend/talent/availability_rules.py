@@ -17,8 +17,11 @@ def positive_slot_matches(availability, slot_date, slot_start, slot_end):
         return False
     if availability.is_all_day:
         return True
+    # Matching is anchored to the advertised start date. With a strictly
+    # earlier end clock, that end is tomorrow and follows every start today.
     return bool(availability.start_time is not None and availability.end_time is not None
-                and availability.start_time <= slot_end and availability.end_time >= slot_start)
+                and (slot_end < slot_start or availability.start_time <= slot_end)
+                and availability.end_time >= slot_start)
 
 
 def dates_off_conflict(availability_rows, slot_date, slot_start, slot_end):
