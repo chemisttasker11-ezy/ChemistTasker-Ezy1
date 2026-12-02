@@ -107,9 +107,7 @@ const WorkerShiftDetailPage: React.FC = () => {
         setAppliedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
         return;
       }
-      await Promise.all(
-        shiftSlots.map((slot) => expressInterestInShiftService({ shiftId: targetShift.id, slotId: slot.id }))
-      );
+      await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: shiftSlots.map((slot) => slot.id) });
       setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...shiftSlots.map((s) => s.id)])));
     } catch (err) {
       setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to express interest.'), severity: 'error' });
@@ -123,6 +121,18 @@ const WorkerShiftDetailPage: React.FC = () => {
       setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
     } catch (err) {
       setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to express interest.'), severity: 'error' });
+      throw err;
+    }
+  };
+
+  const handleApplySlots = async (targetShift: Shift, slotIds: number[]) => {
+    const uniqueSlotIds = Array.from(new Set(slotIds)).filter(Number.isFinite);
+    if (uniqueSlotIds.length === 0) return;
+    try {
+      await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: uniqueSlotIds });
+      setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...uniqueSlotIds])));
+    } catch (err) {
+      setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to express interest in selected slots.'), severity: 'error' });
       throw err;
     }
   };
@@ -185,6 +195,7 @@ const WorkerShiftDetailPage: React.FC = () => {
         loading={loading}
         onApplyAll={handleApplyAll}
         onApplySlot={handleApplySlot}
+        onApplySlots={handleApplySlots}
         onSubmitCounterOffer={handleSubmitCounterOffer}
         onRejectShift={handleRejectShift}
         onRejectSlot={handleRejectSlot}
