@@ -399,7 +399,7 @@ def issue_kiosk_pairing_code(
         message=(
             f"Your single-use pairing code for {pharmacy.name} is {code}.\n"
             f"It expires in {ttl_seconds // 60} minutes. Enter it on the terminal you are connecting.\n"
-            "If you did not request this, contact your pharmacy owner."
+            "If you didn't request this code, report it to ChemistTasker Support. Do not share the code."
         ),
     )
     if not delivered:

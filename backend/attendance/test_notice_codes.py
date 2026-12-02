@@ -113,6 +113,10 @@ class NoticeCodeTests(TestCase):
         mail.assert_called_once()
         self.assertEqual(mail.call_args.kwargs['recipient_list'], [new_email])
         self.assertIn(response.data['pairing_code'], mail.call_args.kwargs['message'])
+        self.assertIn(
+            "If you didn't request this code, report it to ChemistTasker Support. Do not share the code.",
+            mail.call_args.kwargs['message'],
+        )
         notify.assert_called_once()
         self.assertEqual(notify.call_args.kwargs['user_ids'], [manager.pk])
 
