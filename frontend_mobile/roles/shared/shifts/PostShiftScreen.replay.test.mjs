@@ -305,7 +305,7 @@ test('restart prefills recovery and preserves the saved description when only sl
   w.env.editFailure = true; await retry.current.handleSubmit(); retry.unmount();
   const restarted = await postScreen(w, { fill: true });
   assert.equal(restarted.current.description, 'Saved correction');
-  assert.equal(restarted.current.toast, 'Your last shift was posted but your changes did not save. Post saves them to that shift; Post another discards them.');
+  assert.equal(restarted.current.toast, 'Your last shift was posted but your changes did not save. Post saves them to that shift; Start over discards them.');
   restarted.current.markTouched();
   restarted.current.setSlots([{ date: '2026-12-02', startTime: '10:00', endTime: '18:00', isRecurring: false }]); restarted.render();
   w.env.editFailure = false; await restarted.current.handleSubmit();
@@ -524,3 +524,66 @@ for (const status of [400, 403, 404]) {
     assert.doesNotMatch(screen.current.toast, /successfully/);
   });
 }
+
+test('ordinary unfinished form requires explicit discard and keeps its values on Cancel', async () => {
+  const w = world(), screen = await postScreen(w, { fill: true });
+  screen.current.markTouched();
+  screen.current.setDescription('Keep these details');
+  screen.current.setActiveStep('review');
+  screen.render();
+  const originalSlots = JSON.stringify(screen.current.slots);
+  await screen.current.explicitActions.anotherPost();
+  const cancel = w.env.alertButtons?.find(button => button.text === 'Cancel');
+  assert.ok(cancel, 'ordinary draft did not ask before destructive reset');
+  cancel.onPress?.();
+  await flush(); screen.render();
+  assert.equal(screen.current.description, 'Keep these details');
+  assert.equal(JSON.stringify(screen.current.slots), originalSlots);
+  assert.equal(screen.current.activeStep, 'review');
+  await screen.current.explicitActions.anotherPost();
+  w.env.alertButtons.find(button => button.text === 'Discard').onPress();
+  await flush(); screen.render();
+  assert.equal(screen.current.description, '');
+  assert.equal(screen.current.activeStep, 'details');
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.edits.length, 0);
+});
+
+test('a stale discard confirmation cannot clear an edited draft', async () => {
+  const w = world(), screen = await postScreen(w, { fill: true });
+  screen.current.markTouched();
+  await screen.current.explicitActions.anotherPost();
+  const discard = w.env.alertButtons.find(button => button.text === 'Discard');
+  screen.current.setDescription('Edited after confirmation opened');
+  screen.render();
+  discard.onPress();
+  await flush(); screen.render();
+  assert.equal(screen.current.description, 'Edited after confirmation opened');
+  assert.equal(w.calls.length, 0);
+});
+
+test('a stale discard confirmation cannot reset a subsequent account', async () => {
+  const w = world(), screen = await postScreen(w, { fill: true });
+  screen.current.markTouched();
+  await screen.current.explicitActions.anotherPost();
+  const discard = w.env.alertButtons.find(button => button.text === 'Discard');
+  w.env.userId = 2; screen.render();
+  screen.current.setDescription('Another account draft'); screen.render();
+  discard.onPress();
+  await flush(); screen.render();
+  assert.equal(screen.current.description, 'Another account draft');
+  assert.equal(w.calls.length, 0);
+});
+
+test('a successful acknowledged post can start a new form without a destructive prompt', async () => {
+  const w = world(); w.env.lost = false;
+  const screen = await postScreen(w, { fill: true });
+  screen.current.markTouched();
+  await screen.current.handleSubmit(); screen.render();
+  assert.equal(screen.current.toast, 'Shift posted successfully!');
+  await screen.current.explicitActions.anotherPost(); screen.render();
+  assert.equal(screen.current.description, '');
+  assert.equal(screen.current.activeStep, 'details');
+  assert.equal(w.env.alertButtons, undefined);
+  assert.equal(w.rows.length, 1);
+});
