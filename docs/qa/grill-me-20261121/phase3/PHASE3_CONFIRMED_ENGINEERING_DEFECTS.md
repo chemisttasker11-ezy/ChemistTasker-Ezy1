@@ -149,3 +149,11 @@ The reviewed correction does not change the configured time zone, planned escala
 A separate read-only section shows existing recorded cancellations, no-show reviews and expired offers without creating a worked shift or enabling invoicing, ratings or copy. Generic rows do not include private reasons; available cases link to the existing authorized case detail. Worker-side expiry says no booking was confirmed and carries no pharmacy name. Manager expiry needs immutable same-worker and original-site proof, not the ad’s current site. Resolved no-show reports without a verdict say “No-show report reviewed,” not confirmed or pending. The person’s authorized current site and active account are rechecked; a site disappearing never broadens a held view.
 
 This is scoped implementation of GM15-37. Unknown original-site manager expiry, historical AHPRA outcomes and account-wide reach from site-only worker navigation remain open. Never infer eligibility, public disclosure or a private reason from a missing receipt. All four changes received independent source review; local tests use synthetic records. Hosted, installed and Phase 4 verification remain separate.
+
+### Native subscription changes and posted work classification
+
+The updated Expo app shows existing plan status and seat counts but hands new purchases and seat changes to the normal ChemistTasker billing page. It does not pass session credentials or provider checkout data. The organization handoff stays hidden if the current actor, site or session changes until its exact current authorization returns. Previously authorized cancellation and renewal recovery remain available; legacy return paths and older compatible server APIs were not changed.
+
+Workers now see “Posted as employee” or “Posted as contractor” before applying in Expo when that preference is already in the authorized posting. A personal offer may have different terms; the existing offer review and consent remain separate. Missing or withheld preferences stay hidden. No data or permission is newly exposed.
+
+Both changes received independent source review and synthetic mounted checks; no native gate, real purchase or refund was run.

@@ -154,6 +154,10 @@ const ShiftList: React.FC<ShiftListProps> = ({
                         .filter((slotId) => Number.isFinite(slotId))
                 );
                 const isOffersMode = applyLabel === 'Confirm';
+                // Label the posting's explicit classification, not inferred employment or frozen offer terms.
+                const postedClassification = showPublishedRates && !isOffersMode
+                    ? shift.paymentPreference === 'TFN' ? 'Posted as employee' : shift.paymentPreference === 'ABN' ? 'Posted as contractor' : null
+                    : null;
                 const applyBlocked = Boolean(applicationBlocked) && !isOffersMode;
                 const hasPendingOffer = !isOffersMode || shiftOfferStatus === 'PENDING' || Object.values(offerStatusBySlot).some(
                     (status) => String(status).toUpperCase() === 'PENDING'
@@ -258,8 +262,9 @@ const ShiftList: React.FC<ShiftListProps> = ({
                         status={saveToggle}
                         footer={actions}
                     >
-                        {isRejectedShift || hasVisibleCounterOffer || hasAwaitingPaymentSlots || flexibleTime || (ratingSummary && ratingSummary.count > 0) || (!slots.length && isFullOrPartTime) ? (
+                        {postedClassification || isRejectedShift || hasVisibleCounterOffer || hasAwaitingPaymentSlots || flexibleTime || (ratingSummary && ratingSummary.count > 0) || (!slots.length && isFullOrPartTime) ? (
                             <View style={styles.pillRow}>
+                                {postedClassification ? <Pill label={postedClassification} accessibilityLabel={postedClassification} outlined /> : null}
                                 {isRejectedShift ? <Pill label="Rejected" tone="red" /> : null}
                                 {hasAwaitingPaymentSlots ? <Pill label="Waiting for owner payment" tone="amber" /> : null}
                                 {!slots.length && isFullOrPartTime ? <Pill label={getEmploymentLabel(shift)} outlined /> : null}

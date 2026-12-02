@@ -666,3 +666,19 @@ Examined exact `40ee3198dc3cb0a7ce0b530fb61cb6561c908e47` and existing assertion
 53 catalogue records lack first evidence. This is neither a defect count nor a completion percentage.
 
 GM-18-Q13 follow-up: the Expo public CTA now describes the existing sign-in handoff without promising access to candidate contacts. The anonymous display, return destination and data loading are unchanged. GM15-42 follow-up: Expo's existing self ratings page now includes the same already-scoped reliability aggregate as Web, without contact/identity or Talent audience changes. The Talent card stays partially implemented until its intended audience is explicit.
+
+### Seven payment, employment and stale terms traces
+
+Examined exact `0e737a03f9bdaf4b82ca5c3683d28579c843c194` and existing test assertions, with the two independently reviewed Expo corrections below. Real provider and installed testing were not run.
+
+| Card | Scope |
+|---|---|
+| GM-16-W02 | Implemented in updated Expo; installed browser handoff open. Answer 3 and GM16 handbook lines 448–453 reserve new subscription purchases and seat changes to the website. Updated Expo keeps status/counts and opens the normal authenticated first-party billing page. The organization lookup must still match current actor, session and selected site. Existing cancellation, renewal recovery, notification and legacy return behavior is kept. No claim of blocking older installed clients at the server. |
+| GM13 D01 | Implemented; configured/operational acceptance open. Carried owner ledger line 19 and the later approved handover keep first verified committed winner for the exact work, not an assignment on worker acceptance. See `shifts/offers.py`, `test_shift_actions_contract.py`, and `billing/test_posted_booking_policy.py`. Fee-free and Pills finalization retain their distinct approved paths. |
+| GM13 D02 | Partially implemented. Owner ledger line 20 and GM13 handbook lines 159–163 define 24/6/2-hour and 30-minute paid windows capped at work start, not the worker's earlier response window. The band helper exists; ordinary dated offers still reuse a response/generic cutoff in the current published candidate. A separately reviewed correction must preserve earlier intents, fee-free eligibility, exact accepted selection and first-wins; this batch makes no correction to payment, timing or expiry. |
+| GM13-Q12 | Superseded by later GM16-Q14 and GM17-Q05 authority, not a missing live charge flag. Existing compatibility endpoint keeps scope checks and points to canonical cancellation without charging a platform penalty. See `billing/shift_payments.py` and `test_release_guards.py`. |
+| GM14-Q04 | Implemented; mounted actual browse and detail confirmed. Answer 152 asks for the owner’s posted employee/contractor preference before applying, not automatic legal classification. Expo uses the same returned preference and distinguishes “Posted as …” from separately reviewed personal offer terms. No inferred classification, payroll requirement, tax identifier or hidden wage. |
+| GM14-Q12 | Configuration and operator acceptance open. Answer 158 and handbook lines 246–254 maintain Award update/version and scoped notice/export guidance. `workforce/award_updates.py` and its tests prove the workflow, not a new external source release or payroll import. |
+| GM-14-W01 | Implemented; installed recovery open. Answer 159 keeps fresh review after stale cover terms. Server exact authority and code in both clients discard stale previews before applying changed consent; the existing mounted tests exercise recovery. No new changed-rate highlighting required. |
+
+46 catalogue records lack first evidence; this is neither a defect count nor a completion percentage.

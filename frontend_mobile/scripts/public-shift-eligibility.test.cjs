@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { createHookScheduler, load, jsx, organizationPolicy } = require('./m4-notification-harness.cjs');
 const path = 'roles/shared/shifts/';
 const kit = new Proxy({}, { get: (_, key) => String(key) });
-const tokens = { colors: { status: { red: {}, green: {}, amber: {} } }, font: { inter: {}, outfit: {} },
+const tokens = { colors: { status: { red: {}, green: {}, amber: {} }, tone: { violet: {} } }, font: { inter: {}, outfit: {} },
   radius: {}, space: {}, type: new Proxy({}, { get: () => ({}) }), touch: {} };
 const rn = { View: 'View', ScrollView: 'ScrollView', Text: 'Text', StyleSheet: { create: x => x },
   Animated: { Value: function () {}, event: () => () => {} }, useWindowDimensions: () => ({ width: 375 }) };
@@ -12,10 +12,16 @@ const eligibility = load(path + 'publicApplicationEligibility.ts', {});
 const copies = /account isn't eligible for this role/i;
 const button = (nodes, label) => nodes.find(n => n.type === 'Button' && n.props.label === label);
 
-function mountBoard(tab = 'browse') {
-  const engine = createHookScheduler(), writes = [], opened = [];
+function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false } = {}) {
+  const engine = createHookScheduler(), writes = [], opened = [], offerReads = [];
   const slots = [81, 82].map(id => ({ id, date: '2031-01-10', startTime: '09:00', endTime: '16:00' }));
-  const shift = { id: 71, visibility: 'PLATFORM', roleNeeded: 'PHARMACIST', slots, canApply: false,
+  const serialization = load('../shared-core/src/utils/serialization.ts', {
+    '../transport/application': {},
+  });
+  const { mapShift } = load('../shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization });
+  const classification = mapShift({ published_rates_visible: worker, ...projectedTerms });
+  const visibility = load('../shared-core/src/domains/shifts/visibility.ts', { './context': {} });
+  const shift = { ...classification, id: 71, visibility: 'PLATFORM', roleNeeded: 'PHARMACIST', slots, canApply: worker,
     description: 'A short fictional job description' };
   let board, expanded = false;
   const common = { 'react-native': rn, 'react/jsx-runtime': { jsx, jsxs: jsx }, react: engine.react,
@@ -24,7 +30,7 @@ function mountBoard(tab = 'browse') {
     ...common,
     'date-fns': {}, '@chemisttasker/shared-core/skills_registry.json': {},
     '@chemisttasker/shared-core': { shiftRequirementGroups: () => ({ requiredSkills: [], preferredSkills: [], software: [] }),
-      showPublishedShiftRates: () => false },
+      ...visibility },
     '../../PharmacyContextDetails': { PharmacyContextDetails: 'PharmacyContextDetails' },
     '../../ShiftSummary': { ShiftSummary: props => jsx('ShiftSummary', { children: [props.children, props.footer, props.status] }), slotRateText: () => '' },
     '../../../skills/ReportButton': { ReportButton: 'ReportButton' },
@@ -47,27 +53,107 @@ function mountBoard(tab = 'browse') {
       savedFeatureEnabled: true, toggleSaveShift: props.onToggleSave, openCounterOffer: s => opened.push(s.id),
     });
   };
-  const Screen = load(path + 'PublicShiftsView.tsx', {
-    ...common, 'expo-router': { useRouter: () => ({}) }, 'react-native-paper': kit,
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: 'EXPLORER' } }) },
-    './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'explorer-test' }) },
+  const logic = load(path + 'workerShiftDetailLogic.ts', {});
+  const surface = { ready: true, scopeKey: worker ? 'worker-test' : 'explorer-test', persona: worker ? 'pharmacist' : 'explorer' };
+  const expressInterest = async payload => writes.push(['interest', JSON.parse(JSON.stringify(payload))]);
+  const offer = { id: 42, shift: 71, shiftDetail: shift, status: 'PENDING', engagementTermsPreview: {
+    acceptanceRequired: true, blocked: false, termsVersion: 'synthetic-offer', paymentPreference: 'ABN',
+    engagementKind: 'INDEPENDENT_CONTRACTOR',
+  } };
+  const offerDialog = personalOffer ? load(path + 'ShiftsBoard/components/ShiftEngagementTermsDialog.tsx', {
+    ...common, '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
+    '@/components/ui': { BottomSheet: ({ open, title, children, footer }) => open
+      ? jsx('BottomSheet', { title, children: [children, footer] }) : null, Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable' },
+  }).default : 'TermsDialog';
+  const Screen = load(detail ? 'roles/pharmacist/shifts/[id].tsx' : path + 'PublicShiftsView.tsx', {
+    ...common, 'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({ id: '71' }) }, 'react-native-paper': kit,
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    '@/components/ui/ScalePressable': { triggerHaptic() {} },
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' } }) },
+    './useShiftSurface': { useShiftSurface: () => surface }, '@/roles/shared/shifts/useShiftSurface': { useShiftSurface: () => surface },
     './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' }, './ShiftsBoard': capturedBoard,
     './ShiftsBoard/components/BoardTabs': { BoardTabs: 'BoardTabs' },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': 'TermsDialog',
-    './workerShiftDetailLogic': load(path + 'workerShiftDetailLogic.ts', {}),
-    './publicApplicationEligibility': eligibility,
+    './workerShiftDetailLogic': logic, '@/roles/shared/shifts/workerShiftDetailLogic': logic,
+    './publicApplicationEligibility': eligibility, '@/roles/shared/shifts/publicApplicationEligibility': eligibility,
+    '@/roles/shared/shifts/ShiftsBoard': capturedBoard,
+    '@/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': offerDialog,
+    '@/roles/shared/shifts/ShiftsBoard/utils/shift': { getShiftPharmacyName: () => 'Fictional pharmacy' },
     '@chemisttasker/shared-core': {
       fetchPublicShifts: async () => ({ results: [{ ...shift }], count: 1 }),
-      fetchShiftInterests: async () => [], fetchSavedShifts: async () => [],
-      fetchShiftOffersService: async ({ status }) => status === 'PENDING'
-        ? [{ id: 41, shiftDetail: { ...shift }, status, slot: 81 }] : [],
+      fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftRejections: async () => [],
+      fetchWorkerShiftDetailService: async () => ({ ...shift }),
+      fetchShiftOffersService: async ({ status, offerIds }) => {
+        if (status !== 'PENDING') return [];
+        if (personalOffer) {
+          if (offerIds) offerReads.push(Array.from(offerIds));
+          return [offer];
+        }
+        return worker ? [] : [{ id: 41, shiftDetail: { ...shift }, status, slot: 81 }];
+      },
+      acceptShiftOfferService: async (...args) => writes.push(['accept', ...args]),
       getOnboardingDetail: async () => ({ verified: true }),
-      expressInterestInPublicShiftService: async payload => writes.push(['interest', JSON.parse(JSON.stringify(payload))]),
+      expressInterestInPublicShiftService: expressInterest, expressInterestInShiftService: expressInterest,
       submitShiftCounterOfferService: async (payload, key) => { writes.push(['counter', payload.shiftId, key]); return { id: 99 }; },
       saveShift: async id => { writes.push(['save', id]); return { id: 13 }; },
     },
-  }, { setTimeout: () => 1, clearTimeout() {} }).default;
-  return { engine, shift, slots, writes, opened, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
+  }, { setTimeout: () => 1, clearTimeout() {}, AbortController }).default;
+  return { engine, shift, slots, writes, opened, offerReads, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
+}
+
+for (const details of [false, true]) {
+  for (const [preference, classification] of [['TFN', 'Employee'], ['ABN', 'Contractor']]) {
+    test(`pharmacist ${details ? 'shift detail' : 'public listing'} shows ${classification} before applying`, async () => {
+      const app = mountBoard('browse', { detail: details, worker: true,
+        projectedTerms: { payment_preference: preference, employment_type: 'LOCUM', published_rates_visible: true } });
+      const nodes = await app.settle();
+      const posted = `Posted as ${classification.toLowerCase()}`;
+      const label = nodes.findIndex(n => n.type === 'Pill' && n.props.label === posted);
+      const apply = button(nodes, 'Apply now');
+      assert.ok(label >= 0 && label < nodes.indexOf(apply), 'the exact posted classification precedes the action');
+      assert.equal(nodes[label].props.accessibilityLabel, posted);
+      assert.deepEqual(app.writes, [], 'reading the listing is not an application');
+      await apply.props.onPress();
+      assert.deepEqual(app.writes, [['interest', { shiftId: 71, slotIds: [81, 82] }]]);
+      app.engine.unmount();
+    });
+  }
+}
+
+test('posted classification stays visibly separate from different personal offer terms on live detail', async () => {
+  const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true,
+    projectedTerms: { payment_preference: 'TFN', employment_type: 'LOCUM', published_rates_visible: true } });
+  const initially = await app.settle();
+  const open = button(initially, 'Accept offer');
+  assert.ok(open && !open.props.disabled, 'the active personal offer remains reviewable');
+  assert.ok(initially.some(n => n.type === 'Pill' && n.props.label === 'Posted as employee'));
+  assert.ok(!initially.some(n => n.type === 'Pill' && n.props.label === 'Payment: ABN'));
+  assert.deepEqual(app.writes, []);
+
+  await open.props.onPress();
+  const reviewing = await app.settle();
+  assert.deepEqual(app.offerReads, [[42]], 'review refreshes the exact personal offer');
+  assert.ok(reviewing.some(n => n.type === 'BottomSheet' && n.props.title === 'Review shift engagement terms'));
+  assert.ok(reviewing.some(n => n.type === 'Pill' && n.props.label === 'Payment: ABN'));
+  assert.ok(reviewing.some(n => n.type === 'Pill' && n.props.label === 'Posted as employee'));
+  assert.ok(!reviewing.some(n => n.type === 'Pill' && n.props.label === 'Posted as contractor'));
+  assert.equal(button(reviewing, 'Accept & confirm').props.disabled, true, 'existing offer consent is still required');
+  assert.deepEqual(app.writes, [], 'opening current offer terms does not accept or apply');
+  app.engine.unmount();
+});
+
+for (const [description, projectedTerms] of [
+  ['no selected payment preference', { employment_type: 'LOCUM' }],
+  ['unknown payment preference', { payment_preference: 'unspecified', employment_type: 'FULL_TIME' }],
+  ['published pay withheld', { payment_preference: 'TFN', published_rates_visible: false }],
+]) {
+  test(`a worker card does not infer Employee or Contractor when ${description}`, async () => {
+    const app = mountBoard('browse', { worker: true, projectedTerms });
+    const nodes = await app.settle();
+    assert.ok(!nodes.some(n => n.type === 'Pill' && /^(?:posted as )?(?:employee|contractor)$/i.test(n.props.label)));
+    assert.equal(button(nodes, 'Apply now').props.disabled, false);
+    app.engine.unmount();
+  });
 }
 
 test('Explorer can browse, view and save a public shift despite an explicit role block; new application paths never write', async () => {
@@ -127,11 +213,12 @@ test('a currently denied refresh also stops a previously rendered and held appli
 });
 
 test('Offers renders enabled existing Confirm and Decline alongside the new-counter restriction', async () => {
-  const app = mountBoard('accepted');
+  const app = mountBoard('accepted', { projectedTerms: { payment_preference: 'ABN', published_rates_visible: true } });
   const nodes = await app.settle();
   assert.equal(button(nodes, 'Confirm').props.disabled, false);
   assert.equal(button(nodes, 'Reject entire shift').props.disabled, false);
   assert.equal(button(nodes, 'Counter offer'), undefined);
+  assert.ok(!nodes.some(n => n.type === 'Pill' && /^(?:posted as )?contractor$/i.test(n.props.label)), 'posted choice is not frozen offer terms');
   assert.ok(nodes.some(n => n.type === 'Text' && /review the offer.*new counter offer/i.test(n.props.children)));
   assert.deepEqual(app.writes, []);
   app.engine.unmount();
