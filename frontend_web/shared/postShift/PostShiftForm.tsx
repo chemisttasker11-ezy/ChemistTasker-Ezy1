@@ -1,6 +1,6 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
 import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
-import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { capturePrivatePostingDraft, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
@@ -40,6 +40,7 @@ import PostShiftVisibilityStep from './PostShiftVisibilityStep';
 import PostShiftPayStep from './PostShiftPayStep';
 import PostShiftTimetableStep from './PostShiftTimetableStep';
 import PostShiftFeePreview from './PostShiftFeePreview';
+import { saveFormOnSessionExpiry, takeSessionExpiryForm } from '../../landing_next/shared/browser-session';
 
 import {
   type PharmacyOption,
@@ -69,6 +70,15 @@ export type PostShiftFormProps = {
   renderHeader: (title: string, subtitle: string) => React.ReactNode;
   /** Job board card for the draft; adds a Review step before posting. */
   renderPreview?: (draft: Shift) => React.ReactNode;
+};
+
+type InterruptedPosting = {
+  pharmacyId: number;
+  payload: PrivatePostingDraft['payload'];
+  step: number;
+  escalationPlan: ShiftEscalationPlan;
+  timetable: Pick<ReturnType<typeof useShiftTimetable>, 'slotDate' | 'slotStartTime' | 'slotEndTime' | 'isRecurring' |
+    'recurringDays' | 'recurringEndDate' | 'selectedDates' | 'selectedDateTimes' | 'calendarView'>;
 };
 
 /** The whole Post shift wizard, shared by Vite and Next; the hosts only supply routing, auth, API and header. */
@@ -515,12 +525,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const isNewFtpt = !editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(employmentType);
   const purchaseRecovery = usePostingPurchase({ userId:user?.id, pharmacyId, surface:postingSurface, enabled:!editingShiftId,
     applicable:isNewFtpt, search, formSignature, onDraftSaved:row=>{purchaseDraftRef.current=row;} });
-  const restoreSavedDraft = (row: PrivatePostingDraft) => {
-    if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
-    purchaseDraftRef.current = row;
-    restoredSoftwareScope.current = `${pharmacyId}:${row.payload.roleNeeded}`;
-    setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
-    restorePrivatePostingDraft(row.payload, {
+  const restorePostingInputs = (payload: PrivatePostingDraft['payload'], site: number) => {
+    restoredSoftwareScope.current = `${site}:${payload.roleNeeded}`;
+    setDescriptionTemplateAutoAppliedKey(`${site}:${payload.roleNeeded}`);
+    restorePrivatePostingDraft(payload, {
       roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
       workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
       dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
@@ -533,10 +541,50 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
       flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, escalationDates: setEscalationDates, postAnonymously: setPostAnonymously,
     });
-    restoreSavedPricing(row.payload.slots || [], row.payload.slotRateRows || []);
+    restoreSavedPricing(payload.slots || [], payload.slotRateRows || []);
+  };
+  const restoreSavedDraft = (row: PrivatePostingDraft) => {
+    if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
+    purchaseDraftRef.current = row;
+    restorePostingInputs(row.payload, row.pharmacy_id);
     setEscalationPlan({ mode: Object.values(row.payload.escalationDates || {}).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
     setActiveStep(0);
   };
+
+  useEffect(() => {
+    if (user?.id == null || !postingSurface || onCompleted || isEmbedded || !pharmacies.length) return;
+    if (editingShiftId && initialSlotsJsonRef.current === null) return;
+    const owner = String(user.id);
+    if (purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none') return;
+
+    const interrupted = takeSessionExpiryForm<InterruptedPosting>(owner);
+    if (interrupted && pharmacies.some(site => site.id === interrupted.pharmacyId)
+        && (!editingShiftId || interrupted.pharmacyId === pharmacyId)) {
+      const { payload, pharmacyId: site, step, timetable } = interrupted;
+      setPharmacyId(site);
+      restorePostingInputs(payload, site);
+      setEscalationPlan(interrupted.escalationPlan);
+      setActiveStep(step);
+      setSlotDate(timetable.slotDate);
+      setSlotStartTime(timetable.slotStartTime);
+      setSlotEndTime(timetable.slotEndTime);
+      setIsRecurring(timetable.isRecurring);
+      setRecurringDays(timetable.recurringDays);
+      setRecurringEndDate(timetable.recurringEndDate);
+      setSelectedDates(timetable.selectedDates);
+      setSelectedDateTimes(timetable.selectedDateTimes);
+      setCalendarView(timetable.calendarView);
+      const calendarFocus = timetable.selectedDates[0] || timetable.slotDate;
+      if (calendarFocus) setCalendarDate(dayjs(calendarFocus).toDate());
+      return;
+    }
+
+    return saveFormOnSessionExpiry(owner, (): InterruptedPosting | undefined => {
+      if (!pharmacyId || !pharmacies.some(site => site.id === pharmacyId) || submitting || purchaseRecovery.view.busy) return;
+      return { pharmacyId, payload: capturePrivatePostingDraft(postingDraft()), step: activeStep, escalationPlan,
+        timetable: { slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate, selectedDates, selectedDateTimes, calendarView } };
+    });
+  });
   const buildPayload = () => buildShiftPostingPayload(postingDraft());
 
   // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.

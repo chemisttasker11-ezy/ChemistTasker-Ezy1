@@ -95,7 +95,10 @@ function app(platform, { manager = true, detail = false, terms = false } = {}) {
         if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: state.user }) };
         if (name.endsWith('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => { state.guardCalls++; return guard; } };
         if (name === '@/features/offers/requirementPresentation') return load('frontend_mobile/features/offers/requirementPresentation.ts');
-        if (name.startsWith('.')) return load(path.relative(root, path.resolve(path.dirname(filename), `${name}.ts`)));
+        if (name.startsWith('.')) {
+          const target = path.resolve(path.dirname(filename), name);
+          return load(path.relative(root, fs.existsSync(`${target}.ts`) ? `${target}.ts` : `${target}.tsx`));
+        }
         throw new Error(`Unmocked ${name} in ${filename}`);
       },
     }, { filename });

@@ -4,6 +4,12 @@ import {browserCsrfToken,browserLogoutQueue,browserRefreshSession,browserSession
 export type SessionUser={id:number;email:string;first_name?:string;last_name?:string;role:string;admin_assignments?:{id?:number|null;pharmacy_id?:number|null;admin_level?:string|null}[];content_capabilities?:{administrator:boolean;areas:Record<string,string>}};
 export const SESSION_EVENT='ct:session-changed';
 const EVENT_KEY='ct:session-event';
+const EXPIRING_EVENT = 'ct:session-expiring';
+const EXPIRED_DESTINATION_KEY = 'ct:session-ended-at';
+const EXPIRY_DRAFT_KEY = 'ct:expired-form';
+const EXPIRY_DRAFT_LIFETIME = 30 * 60 * 1000;
+type ExpiringSession = { owner: string; destination: string };
+type ExpiryDraft = ExpiringSession & { expiresAt: number; payload: unknown };
 let sessionGeneration=0;
 let claimedUser:string|undefined;
 if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('storage',(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue)sessionGeneration++;});
@@ -12,10 +18,43 @@ export const getSessionGeneration=()=>sessionGeneration;
 // (each user reads only their own key). Server-backed caches and unscoped legacy copies are wiped.
 const DEVICE_KEY=/^(ct_auth_storage|ct-theme-mode|toolpad-mode|mui-.*|ct-dashboard-sidebar-collapsed|ct:session-event|ct:pending-logout|ct:signed-out|ct:cookie-session-version|ct:return-to|ct:last-login-redirect|ctk_kiosk_.*|ct:shift-skill-preset:.*|active_shift_slot_seen_v2:.*|ct:(?:hub|comment)-draft:\d+:.+|saved_shift_ids:\d+|talent\.pitch\.create:v1:.+)$/;
 const OWNER_KEY='ct:storage-owner';
-const clearStore=(store:Storage)=>{for(const key of Object.keys(store))if(!DEVICE_KEY.test(key))store.removeItem(key);};
+const clearStore=(store:Storage, keepExpiryDraft=false)=>{
+ for(const key of Object.keys(store))if(!DEVICE_KEY.test(key)&&!(keepExpiryDraft&&(key===EXPIRY_DRAFT_KEY||key===EXPIRED_DESTINATION_KEY)))store.removeItem(key);
+};
+
+function readExpiryDraft(): ExpiryDraft | undefined {
+ try {
+  const draft = JSON.parse(sessionStorage.getItem(EXPIRY_DRAFT_KEY) ?? 'null') as ExpiryDraft | null;
+  if (draft && typeof draft.owner === 'string' && typeof draft.destination === 'string'
+      && safeNext(draft.destination) === draft.destination && Number.isFinite(draft.expiresAt) && draft.expiresAt > Date.now()) return draft;
+  sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
+ } catch { /* Storage may be disabled. */ }
+}
+
+export function saveFormOnSessionExpiry(owner: string, capture: () => unknown) {
+ const onExpiry = (event: Event) => {
+  const scope = (event as CustomEvent<ExpiringSession>).detail;
+  if (scope.owner !== owner) return;
+  try {
+   const payload = capture();
+   if (payload !== undefined) sessionStorage.setItem(EXPIRY_DRAFT_KEY, JSON.stringify({ ...scope, expiresAt: Date.now() + EXPIRY_DRAFT_LIFETIME, payload }));
+  } catch { /* Storage failures must not stop the sign-in redirect. */ }
+ };
+ window.addEventListener(EXPIRING_EVENT, onExpiry);
+ return () => window.removeEventListener(EXPIRING_EVENT, onExpiry);
+}
+
+export function takeSessionExpiryForm<T>(owner: string): T | undefined {
+ const draft = readExpiryDraft();
+ if (claimedUser !== owner || draft?.owner !== owner || draft.destination !== window.location.pathname + window.location.search) return;
+ try {
+  sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
+  return draft.payload as T;
+ } catch { /* Storage may be disabled. */ }
+}
 /** Removes every other key (route state, shift markers, page caches) from both storages of this tab. */
-export function clearUserBrowserStorage() {
- try{clearStore(localStorage);clearStore(sessionStorage);}catch{}
+export function clearUserBrowserStorage(keepExpiryDraft=false) {
+ try{clearStore(localStorage);clearStore(sessionStorage,keepExpiryDraft);}catch{}
 }
 /** Call before rendering a signed-in user: a storage owned by another account, or by no proven account, is wiped. */
 export function claimUserBrowserStorage(userId:unknown) {
@@ -23,18 +62,25 @@ export function claimUserBrowserStorage(userId:unknown) {
  const id=String(userId);
  if(claimedUser!==undefined&&claimedUser!==id)sessionGeneration++;
  claimedUser=id;
- try{for(const store of [localStorage,sessionStorage]){if(store.getItem(OWNER_KEY)!==id)clearStore(store);store.setItem(OWNER_KEY,id);}}catch{}
+ try{
+  const keepExpiryDraft = readExpiryDraft()?.owner === id;
+  if (!keepExpiryDraft) sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
+  for(const store of [localStorage,sessionStorage]){
+   if(store.getItem(OWNER_KEY)!==id)clearStore(store,store===sessionStorage&&keepExpiryDraft);
+   store.setItem(OWNER_KEY,id);
+  }
+ }catch{}
 }
-export function announceSession(action:'login'|'logout') {
+export function announceSession(action:'login'|'logout', expired=false) {
  sessionGeneration++;
- if(action==='logout'){claimedUser=undefined;clearUserBrowserStorage();}
+ if(action==='logout'){claimedUser=undefined;clearUserBrowserStorage(expired);}
  window.dispatchEvent(new CustomEvent(SESSION_EVENT,{detail:action}));
- try{localStorage.setItem(EVENT_KEY,JSON.stringify({action,at:Date.now()}));}catch{}
+ try{localStorage.setItem(EVENT_KEY,JSON.stringify({action,expired,at:Date.now()}));}catch{}
 }
 export function watchSession(listener:(action:string,remote:boolean)=>void) {
  const local=(event:Event)=>listener((event as CustomEvent).detail,false);
  // Another tab signed out: drop this tab's sessionStorage too (localStorage was cleared there).
- const remote=(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue){try{const {action}=JSON.parse(event.newValue);if(action==='logout')clearUserBrowserStorage();listener(action,true);}catch{}}};
+ const remote=(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue){try{const {action,expired}=JSON.parse(event.newValue);if(action==='logout')clearUserBrowserStorage(expired===true);listener(action,true);}catch{}}};
  window.addEventListener(SESSION_EVENT,local);window.addEventListener('storage',remote);
  return ()=>{window.removeEventListener(SESSION_EVENT,local);window.removeEventListener('storage',remote);};
 }
@@ -53,16 +99,27 @@ export function returnDestination(){
  if(next)return next;
  try{return safeNext(sessionStorage.getItem('ct:return-to'));}catch{return null;}
 }
-function clearReturnDestination(){try{sessionStorage.removeItem('ct:return-to');}catch{}}
+function clearReturnDestination(){try{sessionStorage.removeItem('ct:return-to');sessionStorage.removeItem(EXPIRED_DESTINATION_KEY);}catch{}}
 export function finishDestination(path:string,navigate:(path:string)=>void=path=>window.location.assign(path)){clearReturnDestination();navigate(path);}
-export function loginHref(path:string){const next=safeNext(path);return next?`/login?next=${encodeURIComponent(next)}`:'/login';}
+export function loginHref(path:string){
+ const next=safeNext(path);
+ if(!next)return '/login';
+ let expired=false;
+ try{expired=sessionStorage.getItem(EXPIRED_DESTINATION_KEY)===next;}catch{}
+ return `/login?next=${encodeURIComponent(next)}${expired?'&sessionEnded=1':''}`;
+}
 export function expireBrowserSession(refreshError?:unknown) {
  if(typeof window==='undefined'||browserSessionIsSignedOut()||(refreshError!==undefined&&!isSessionRejection(refreshError)))return;
- if(claimedUser===undefined&&!localStorage.getItem(OWNER_KEY))return;
+ const owner = claimedUser ?? localStorage.getItem(OWNER_KEY);
+ if (!owner) return;
  const path=rememberDestination(window.location.pathname+window.location.search);
- if(!path)clearReturnDestination();
+ if (path) {
+  // The protected route can redirect while auth listeners clear the current user.
+  try { sessionStorage.setItem(EXPIRED_DESTINATION_KEY, path); } catch {}
+  window.dispatchEvent(new CustomEvent<ExpiringSession>(EXPIRING_EVENT, { detail: { owner, destination: path } }));
+ } else clearReturnDestination();
  markBrowserSessionSignedOut();
- announceSession('logout');
+ announceSession('logout',true);
  const login=new URL(loginHref(path||''),window.location.origin);
  login.searchParams.set('sessionEnded','1');
  window.location.replace(login.pathname+login.search);

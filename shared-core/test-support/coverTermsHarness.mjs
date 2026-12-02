@@ -181,6 +181,7 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
   imports[mobile ? '@/features/offers/requirementPresentation' : '../../../../../features/offers/requirementPresentation'] = load(
     mobile ? 'frontend_mobile/features/offers/requirementPresentation.ts' : 'frontend_web/src/features/offers/requirementPresentation.ts',
   );
+  if (!mobile) imports['../../../../../features/shifts/CancellationPayTerms'] = load('frontend_web/src/features/shifts/CancellationPayTerms.tsx');
   const dialogPath = mobile
     ? 'frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx'
     : 'frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';

@@ -196,6 +196,67 @@ test('saved purchases remain discoverable without a local locator and detail use
   expect(calls.create).toHaveLength(0);expect(calls.resume).toHaveLength(0);
 });
 
+for (const resumedAs of ['same account', 'different account', 'same account without pharmacy access']) {
+  test(`expired posting keeps unsaved inputs scoped to their account and pharmacy (${resumedAs})`, async ({ page }) => {
+    const destination = '/dashboard/owner/post-shift?pharmacy_id=101&employment_type=FULL_TIME&workspace=internal';
+    const owner = roleUsers.owner;
+    const newOwner = { ...owner, id: 601, email: 'second-owner@example.test' };
+    const originalSite = { id: 101, name: 'Synthetic Posting Pharmacy', timezone: 'Australia/Brisbane' };
+    const anotherSite = { ...originalSite, id: 102, name: 'Other Posting Pharmacy' };
+    const draftText = 'Unsaved details from a synthetic posting';
+    let current = owner;
+    let sites = [originalSite];
+    let expired = false;
+    let refreshes = 0;
+    const writes = [];
+    await installApiFixture(page, owner, (route, { path, method }) => {
+      if (path.endsWith('/users/login/')) {
+        expired = false;
+        if (resumedAs === 'different account') current = newOwner;
+        if (resumedAs === 'same account without pharmacy access') sites = [anotherSite];
+        return json(route, { access: 'synthetic-access', user: current });
+      }
+      if (path.endsWith('/users/me/')) return expired ? json(route, { detail: 'Expired.' }, 401) : json(route, current);
+      if (expired && path.endsWith('/users/token/refresh/')) {
+        refreshes++;
+        return json(route, { detail: 'Token is invalid or expired.' }, 401);
+      }
+      if (path.endsWith('/pharmacies/')) return json(route, sites);
+      if (method === 'POST' && /\/(shift-posting-drafts|posting-purchases|shifts)\/$/.test(path)) writes.push(path);
+    });
+
+    await page.goto(destination);
+    const description = page.getByRole('textbox', { name: 'Description', exact: true });
+    const back = page.getByRole('button', { name: 'Back', exact: true });
+    await page.getByRole('radio', { name: 'Pharmacist', exact: true }).click();
+    await description.fill(draftText);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(description).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('ct:expired-form'))).toBeNull();
+
+    expired = true;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.getByText('Your session ended. Sign in to carry on where you left off.')).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('next')).toBe(destination);
+    expect(refreshes).toBe(1);
+    await page.getByLabel('Email', { exact: true }).fill(resumedAs === 'different account' ? newOwner.email : owner.email);
+    await page.getByLabel('Password', { exact: true }).fill('synthetic-only');
+    await page.getByRole('button', { name: 'Login', exact: true }).click();
+    await expect(page).toHaveURL(url => url.pathname + url.search === destination);
+
+    if (resumedAs === 'same account') {
+      await expect(description).toHaveCount(0);
+      await back.click();
+      await expect(description).toHaveValue(draftText);
+      await expect(page.getByRole('radio', { name: 'Pharmacist', exact: true })).toBeChecked();
+    } else {
+      await expect(description).toHaveValue('');
+    }
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ct:expired-form'))).toBeNull();
+    expect(writes).toEqual([]);
+  });
+}
+
 test('paid and reconciliation receipts never offer another payment',async({page})=>{
   const {state,calls}=await fixture(page,'owner',{purchase:{...status(),payment_state:'paid',publication_state:'pending'}});
   await page.goto(`/dashboard/owner/post-shift?pharmacy_id=101&posting_purchase_id=${id(2)}&posting_checkout=returned`);
