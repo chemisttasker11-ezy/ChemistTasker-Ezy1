@@ -2643,25 +2643,25 @@
         },
         {
           "path": "workforce/member_removal.py",
-          "line": 10,
+          "line": 8,
           "import": "shifts.models",
           "kind": "module"
         },
         {
           "path": "workforce/member_removal.py",
-          "line": 11,
+          "line": 9,
           "import": "shifts.pharmacy_changes",
           "kind": "module"
         },
         {
           "path": "workforce/member_removal.py",
-          "line": 12,
+          "line": 10,
           "import": "shifts.emails",
           "kind": "module"
         },
         {
           "path": "workforce/member_removal.py",
-          "line": 13,
+          "line": 11,
           "import": "shifts.events",
           "kind": "module"
         },
@@ -2711,6 +2711,12 @@
           "path": "workforce/roster/copying.py",
           "line": 8,
           "import": "shifts.engagement",
+          "kind": "module"
+        },
+        {
+          "path": "workforce/roster/cover_review.py",
+          "line": 7,
+          "import": "shifts.models",
           "kind": "module"
         },
         {
@@ -3020,38 +3026,44 @@
           "kind": "delayed"
         },
         {
-          "path": "workforce/member_removal.py",
-          "line": 21,
-          "import": "shifts.escalation",
-          "kind": "delayed"
-        },
-        {
           "path": "workforce/roster/assignment_rates.py",
           "line": 17,
           "import": "shifts.pricing",
           "kind": "delayed"
         },
         {
+          "path": "workforce/roster/cover_review.py",
+          "line": 15,
+          "import": "shifts.escalation",
+          "kind": "delayed"
+        },
+        {
           "path": "workforce/roster/cover_vacancies.py",
-          "line": 65,
+          "line": 70,
           "import": "shifts.roster_cover",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/cover_vacancies.py",
-          "line": 91,
+          "line": 86,
+          "import": "shifts.posting",
+          "kind": "delayed"
+        },
+        {
+          "path": "workforce/roster/cover_vacancies.py",
+          "line": 114,
           "import": "shifts.roster_cover",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/cover_vacancies.py",
-          "line": 212,
+          "line": 236,
           "import": "shifts.roster_cover",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/periods.py",
-          "line": 89,
+          "line": 93,
           "import": "shifts.pricing",
           "kind": "delayed"
         },

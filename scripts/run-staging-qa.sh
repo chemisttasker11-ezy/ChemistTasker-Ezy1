@@ -200,6 +200,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE  
       features/parity/marketplaceReviewSubmission.test.mjs \
       scripts/m4-marketplace-step-races.test.cjs \
       roles/shared/shifts/PostShiftScreen.patterns.test.mjs \
+      roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs \
       roles/shared/shifts/PostingPatterns.component.test.mjs \
       roles/shared/shifts/PostShiftScreen.replay.test.mjs \
       roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs \

@@ -1,4 +1,4 @@
-import PrivatePostingDrafts from './PrivatePostingDrafts';
+import PrivatePostingDrafts, { type FreshDraftWriteState } from './PrivatePostingDrafts';
 import PostingPatterns from './PostingPatterns';
 import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
 import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
@@ -256,6 +256,11 @@ export default function PostShiftScreen() {
     [historyKey, historyCurrent, historyDraft, historyScope, historySite]);
     const freshDraft = namedPattern ?? (historyCurrent ? historyDraft : null);
     const namedPatternId = React.useRef<string | null>(null);
+    const freshWriteRef = React.useRef<{id: string; state: FreshDraftWriteState} | null>(null);
+    const [freshWrite, setFreshWrite] = useState<{id: string; state: FreshDraftWriteState} | null>(null);
+    const freshWriteBlocked = Boolean(namedPattern && freshWrite?.id === namedPattern.draftId && freshWrite.state !== 'idle');
+    const namedWriteBlocked = (pendingOnly = false) => Boolean(namedPatternId.current) && freshWriteRef.current?.id === namedPatternId.current
+        && (pendingOnly ? freshWriteRef.current?.state === 'pending' : freshWriteRef.current?.state !== 'idle');
     const patternTransition = React.useRef(false);
     const patternFormGeneration = React.useRef(0);
     const [patternSchedule, setPatternSchedule] = useState<{ key: string; dates: Record<string, string> } | null>(null);
@@ -1452,6 +1457,24 @@ export default function PostShiftScreen() {
         // inside the adapter's lock rather than using general receipt cleanup.
         return await legacyStore.clearRejected(ownedRejectedId, available) && available();
     };
+    const namedDraftCurrent = () => Boolean(namedPattern && namedPatternId.current === namedPattern.draftId
+        && patternScopeRef.current === patternScope && getSessionGeneration() === patternSession);
+    const patternSession = getSessionGeneration();
+    const trackNamedWrite = (state: FreshDraftWriteState) => {
+        if (!namedPattern || !namedDraftCurrent()) return;
+        const next = { id: namedPattern.draftId, state };
+        freshWriteRef.current = next; setFreshWrite(next);
+    };
+    const trackNamedDraft = (row: PrivatePostingDraft) => {
+        if (namedPattern && namedDraftCurrent() && row.id === namedPattern.draftId && row.pharmacy_id === pharmacyId
+            && row.revision > (purchaseDraftRef.current?.revision ?? 0)) purchaseDraftRef.current = row;
+    };
+    const canSaveNamedDraft = async () => {
+        if (!namedPattern || !pharmacyId || user?.id == null || !postingSurface || patternTransition.current || postingBusyRef.current
+            || resettingPostRef.current || postSuccessDestinationRef.current || !namedDraftCurrent()) return false;
+        return canLeavePatternDraft(user.id, pharmacyId, postingSurface,
+            () => namedDraftCurrent() && !patternTransition.current && !postingBusyRef.current && !resettingPostRef.current);
+    };
     const [historyRetry, setHistoryRetry] = useState(0);
     const [historyFailure, setHistoryFailure] = useState<{ scope: typeof historyScope; text: string; retry: boolean } | null>(null);
     const historyOrigin = React.useRef<typeof historyScope | null>(null);
@@ -1524,6 +1547,7 @@ export default function PostShiftScreen() {
     const applyPostingPattern = async (row: PostingPatternSummary, isDialogCurrent: () => boolean) => {
         if (!canUsePatterns || !pharmacyId || row.pharmacyId !== pharmacyId || user?.id == null || !postingSurface
             || hydrating || loading || patternTransition.current) return 'This pharmacy is no longer available for a new draft.';
+        if (namedWriteBlocked(true)) return 'Resolve the pending private draft save before opening another pattern.';
         const scope = patternScope;
         const actor = user.id, site = pharmacyId, session = getSessionGeneration();
         const original = draftSnapshotRef.current;
@@ -1619,7 +1643,7 @@ export default function PostShiftScreen() {
         }
     };
     const resetNamedPatternToBlank = async () => {
-        if (!namedPattern || !pharmacyId || user?.id == null || !postingSurface || patternTransition.current) return;
+        if (!namedPattern || !pharmacyId || user?.id == null || !postingSurface || patternTransition.current || namedWriteBlocked(true)) return;
         const session = getSessionGeneration();
         const current = () => patternScopeRef.current === patternScope && namedPatternId.current === namedPattern.draftId
             && getSessionGeneration() === session && !postingBusyRef.current;
@@ -1638,13 +1662,13 @@ export default function PostShiftScreen() {
         } finally { patternTransition.current = false; }
     };
     const reviewPurchase=async()=>{
-        if ((historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || namedScopeChanged || patternTransition.current || namedPatternId.current !== (freshDraft?.draftId ?? null) || !ensurePatternReview()) return;
+        if ((historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || namedScopeChanged || patternTransition.current || namedPatternId.current !== (freshDraft?.draftId ?? null) || namedWriteBlocked() || !ensurePatternReview()) return;
         const validation=validateShiftPostingDraft(postingDraft());if(validation){setError(validation);return;}
         const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before reviewing this posting purchase.');return;}
         const scope=postingScopeRef.current;
         try {
             const legacy=user?.id!=null?await mobilePendingIntentStore(getApiConfig().baseURL,user.id,'shift.create').load():null;
-            if(postingScopeRef.current!==scope||!controller.canAct()||(historyKey!==null&&!historyActionIsCurrent()))return;
+            if(postingScopeRef.current!==scope||!controller.canAct()||namedWriteBlocked()||(historyKey!==null&&!historyActionIsCurrent()))return;
             if(historyCurrent&&legacy&&legacy.key!==freshDraft?.draftId){setError('Review your earlier shift request before continuing.');return;}
             if(legacy&&!(legacy as typeof legacy & {rejected?:boolean}).rejected){setError('Recover the earlier shift request before reviewing a new posting purchase.');return;}
             await controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
@@ -1654,7 +1678,7 @@ export default function PostShiftScreen() {
     };
     const startNewPurchasePosting=async()=>{
       const selected=purchaseRecovery.view.purchase,controller=purchaseRecovery.controller;
-      if(!selected||!controller||(historyKey!==null&&!historyActionIsCurrent()))return;
+      if(!selected||!controller||namedWriteBlocked()||(historyKey!==null&&!historyActionIsCurrent()))return;
       if(await controller.startAnother(postingPurchaseSelection(selected))){
         if (historyKey !== null) { if (historyActionIsCurrent()) router.back(); return; }
         purchaseDraftRef.current=null;resetForm();recoveredShiftRef.current=null;postSuccessDestinationRef.current=null;setError('');setToast('');
@@ -1706,7 +1730,7 @@ export default function PostShiftScreen() {
     if (recoveredShiftRef.current?.scope !== postingScopeRef.current) recoveredShiftRef.current = null;
 
     const anotherPost = async () => {
-        if (historyKey !== null || editingId || user?.id == null || !hasAccess || postingBusyRef.current || resettingPostRef.current) return;
+        if (historyKey !== null || editingId || user?.id == null || !hasAccess || postingBusyRef.current || resettingPostRef.current || namedWriteBlocked(true)) return;
         const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user.id, 'shift.create');
         const actionScope = `${surface.scopeKey}:${editingId ?? 'new'}`;
         const snapshot = JSON.stringify(draftSnapshot);
@@ -1716,7 +1740,7 @@ export default function PostShiftScreen() {
         const current = () => postingScopeRef.current === actionScope && patternScopeRef.current === patternScope
             && getSessionGeneration() === session && patternFormGeneration.current === generation
             && !patternTransition.current && namedPatternId.current === actionPattern
-            && draftSnapshotRef.current === snapshot && !postingBusyRef.current;
+            && draftSnapshotRef.current === snapshot && !postingBusyRef.current && !namedWriteBlocked(true);
         if (!current()) return;
         const canReset = () => current() && !purchaseLive.current.view.busy
             && !purchaseLive.current.view.hasRecovery && purchaseLive.current.locator.kind === 'none';
@@ -1768,7 +1792,7 @@ export default function PostShiftScreen() {
     const handleSubmit = async () => {
         const callbackScope = `${surface.scopeKey}:${editingId ?? 'new'}`;
         const namedDraftId = freshDraft?.draftId ?? null;
-        if ((historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || postingScopeRef.current !== callbackScope || namedScopeChanged || patternTransition.current || namedPatternId.current !== namedDraftId) return;
+        if ((historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || postingScopeRef.current !== callbackScope || namedScopeChanged || patternTransition.current || namedPatternId.current !== namedDraftId || namedWriteBlocked()) return;
         // State alone cannot prevent two taps before React renders the loading flag.
         // A second create POST may publish a duplicate shift, so lock synchronously.
         if (postingBusyRef.current || resettingPostRef.current || postSuccessDestinationRef.current || !hasAccess || hydrating || purchaseRecovery.view.busy) return;
@@ -2218,12 +2242,15 @@ export default function PostShiftScreen() {
                     </>
                 ) : null}
 
-                {!editingId && pharmacyId && !freshDraft && <PrivatePostingDrafts key={`${user?.id}:${surface.scopeKey}:${pharmacyId}`}
-                    pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} disabled={loading || hydrating || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery} />}
+                {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
+                    pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
+                    freshDraftId={namedPattern?.draftId} latestFreshDraft={purchaseDraftRef.current}
+                    onFreshDraftSaved={trackNamedDraft} onFreshWriteState={trackNamedWrite} canSaveFresh={canSaveNamedDraft}
+                    disabled={loading || hydrating || showingPostSuccess || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none'} />}
                 {canUsePatterns && selectedPharmacy && <PostingPatterns key={patternScope}
                     pharmacyId={Number(pharmacyId)} pharmacyName={selectedPharmacy.name || 'Selected pharmacy'}
                     canSave={activeStep === 'review'}
-                    disabled={loading || hydrating || showingPostSuccess || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery
+                    disabled={loading || hydrating || showingPostSuccess || (freshWriteBlocked && freshWrite?.state === 'pending') || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery
                         || purchaseRecovery.locator.kind !== 'none'}
                     draft={postingDraft} automatic={escalationPlan.mode === 'auto' ? { everyHours: escalationPlan.everyHours } : null}
                     onApply={applyPostingPattern} />}
@@ -2235,13 +2262,13 @@ export default function PostShiftScreen() {
                 </View>}
                 {namedPattern && <View style={{ gap: space.xs }}>
                     <Text accessibilityRole="header">New draft from {namedPattern.seed.name}</Text>
-                    <Text>Add new dates and review pay, audience and fees. This does not change any saved draft.</Text>
+                    <Text>Add new dates and review pay, audience and fees. Save private draft keeps this new copy without changing the original pattern.</Text>
                     {namedPattern.seed.clockWindows.length > 0 && <Text>Saved time hints only: {namedPattern.seed.clockWindows
                         .map(window => `${window.startTime}–${window.endTime}`).join(', ')}</Text>}
                     {!!namedPattern.notice && <Text accessibilityLiveRegion="polite">{namedPattern.notice}</Text>}
-                    <Button disabled={loading || showingPostSuccess || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery}
+                    <Button disabled={loading || showingPostSuccess || (freshWriteBlocked && freshWrite?.state === 'pending') || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery}
                         onPress={() => {
-                            if (patternTransition.current || postingBusyRef.current || purchaseLive.current.view.hasRecovery) return;
+                            if (patternTransition.current || postingBusyRef.current || namedWriteBlocked(true) || purchaseLive.current.view.hasRecovery) return;
                             Alert.alert('Start a blank draft?', 'This clears the pattern from this form. Saved shifts and drafts will not change.', [
                                 { text: 'Keep editing', style: 'cancel' },
                                 { text: 'Start blank', onPress: () => void resetNamedPatternToBlank() },
@@ -2250,7 +2277,7 @@ export default function PostShiftScreen() {
                 </View>}
                 {purchaseRecovery.visible&&<PostingPurchasePanel controller={purchaseRecovery.controller} view={purchaseRecovery.view}
                     formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} vacancyCount={vacancyCount}
-                    onVacancyCountChange={edited(setVacancyCount)} disabled={loading||hydrating||(historyCurrent&&activeStep!=='review')} freshDraft={Boolean(freshDraft)}/>}
+                    onVacancyCountChange={edited(setVacancyCount)} disabled={loading||hydrating||freshWriteBlocked||(historyCurrent&&activeStep!=='review')} freshDraft={Boolean(freshDraft)}/>}
                 <PostShiftProgress steps={stepOrder} active={activeStep}
                     onSelect={(step) => { if (editingId || stepOrder.indexOf(step) < stepOrder.indexOf(activeStep)) setActiveStep(step); }} />
 
@@ -2291,7 +2318,7 @@ export default function PostShiftScreen() {
                             mode="contained"
                             onPress={handleSubmit}
                             disabled={!canSubmit || loading || showingPostSuccess || purchaseRecovery.view.busy || (!editingId&&purchaseRecovery.view.hasRecovery)
-                                || Boolean(patternReviewProblem) || (namedAuto && !patternReviewApproved)}
+                                || freshWriteBlocked || Boolean(patternReviewProblem) || (namedAuto && !patternReviewApproved)}
                             loading={loading}
                             style={[styles.primaryBtn, styles.navBtnPrimary]}
                             contentStyle={styles.navBtnContent}
