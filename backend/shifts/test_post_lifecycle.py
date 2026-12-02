@@ -12,7 +12,7 @@ from client_profile.characterization_support import client_for, make_owner_with_
 from notifications.alerts import deliver_alert_email, emit_alert
 from notifications.models import AlertEvent, AlertPreference
 from organizations.models import PharmacyAdmin
-from shifts.models import Shift, ShiftInterest, ShiftInterestWithdrawal, ShiftOffer, ShiftPostTransition
+from shifts.models import Shift, ShiftInterest, ShiftInterestWithdrawal, ShiftOffer, ShiftPostTransition, ShiftSlot
 from shifts.post_lifecycle import change_post
 from shifts.test_agreements import AgreementFixture
 from shifts.test_shift_actions_contract import confirm_free_booking
@@ -263,6 +263,39 @@ class PostLifecycleTests(PostFixture, TestCase):
         events = AlertEvent.objects.filter(kind='shift_interest_withdrawn')
         self.assertEqual(list(events.values_list('user_id', flat=True)), [self.owner.pk])
         self.assertIn(f'#{self.interest.pk}', events.get().notification.body)
+        self.assertIsNone(Shift.objects.get(pk=self.shift.pk).withdrawn_at)
+
+    def test_slot_withdrawal_notice_only_lists_dates_for_that_application(self):
+        later_occurrence = self.slot.date + timedelta(days=7)
+        self.slot.is_recurring = True
+        self.slot.recurring_days = [(self.slot.date.weekday() + 1) % 7]
+        self.slot.recurring_end_date = later_occurrence
+        self.slot.save(update_fields=['is_recurring', 'recurring_days', 'recurring_end_date'])
+        sibling_slot = ShiftSlot.objects.create(shift=self.shift, date=self.slot.date + timedelta(days=1),
+            start_time=self.slot.start_time, end_time=self.slot.end_time, rate=self.slot.rate)
+        sibling_application = ShiftInterest.objects.create(shift=self.shift, user=self.worker, slot=sibling_slot)
+
+        response = client_for(self.worker).delete(f'/api/v1/shift-interests/{self.interest.pk}/')
+
+        self.assertEqual(response.status_code, 204)
+        notice = AlertEvent.objects.get(kind='shift_interest_withdrawn', user=self.owner).notification.body
+        self.assertIn(str(self.slot.date), notice)
+        self.assertIn(str(later_occurrence), notice)
+        self.assertNotIn(str(sibling_slot.date), notice)
+        self.assertTrue(ShiftInterest.objects.filter(pk=sibling_application.pk).exists())
+
+    def test_whole_post_application_withdrawal_notice_still_lists_multiple_dates(self):
+        self.interest.slot = None
+        self.interest.save(update_fields=['slot'])
+        other_slot = ShiftSlot.objects.create(shift=self.shift, date=self.slot.date + timedelta(days=1),
+            start_time=self.slot.start_time, end_time=self.slot.end_time, rate=self.slot.rate)
+
+        response = client_for(self.worker).delete(f'/api/v1/shift-interests/{self.interest.pk}/')
+
+        self.assertEqual(response.status_code, 204)
+        notice = AlertEvent.objects.get(kind='shift_interest_withdrawn', user=self.owner).notification.body
+        self.assertIn(str(self.slot.date), notice)
+        self.assertIn(str(other_slot.date), notice)
         self.assertIsNone(Shift.objects.get(pk=self.shift.pk).withdrawn_at)
 
     def test_interest_receipt_rechecks_current_manager_for_inbox_and_email(self):

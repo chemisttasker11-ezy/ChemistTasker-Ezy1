@@ -62,7 +62,10 @@ def posting_alert_content(*, kind, event_key, user_id):
     row = _record(kind, event_key, user_id)
     if row is None:
         return None
-    dates = sorted({item['date'] for item in row.snapshot.get('occurrences', [])})
+    occurrences = row.snapshot.get('occurrences', [])
+    if kind == 'shift_interest_withdrawn' and (slot_id := row.snapshot.get('slot_id')) is not None:
+        occurrences = [item for item in occurrences if item.get('slot_id') == slot_id]
+    dates = sorted({item['date'] for item in occurrences})
     scope = ', '.join(dates[:5]) + (' and later dates' if len(dates) > 5 else '')
     scope = f' ({scope})' if scope else ''
     if kind == 'shift_interest_withdrawn':
