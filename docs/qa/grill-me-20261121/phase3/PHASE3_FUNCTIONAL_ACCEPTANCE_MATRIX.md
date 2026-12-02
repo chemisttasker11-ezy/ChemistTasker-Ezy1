@@ -19,3 +19,7 @@ No full screen state matrix, physical device, provider, isolated staging or pilo
 ### Seeded availability reload evidence (2 December 2026)
 
 On exact `4d5fb7a` the [seeded browser job](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46820866137/job/143253945591) passed nine journeys. Within the failing availability case, the date-off write and acknowledgement succeeded. The trace shows the test selected a GET initiated by the previous page, then lost its body on reload; persistence after that reload remained unverified. The test now consumes only a main-frame GET initiated after reload commit, preserving the same HTTP status, dates/IDs, nonreplacement, reminders and removal assertions. An isolated genuine Chromium control delayed four old-document GETs across reload and in all four cases read only the new document's result. That control validates test synchronization, not the full seeded product journey. The exact new hosted seeded run is still required.
+
+### Kiosk offline sync feedback
+
+A mounted kiosk test verifies the PIN-to-Settings upload action and distinct receipt outcomes, including mixed and zero-pending responses. Review or rejection no longer reads as attendance applied. Backend and bridge semantics are unchanged. Physical Windows acceptance still needs an offline capture and restart while authorised, reconnect, one canonical attendance sequence, and separate confirmation of the manager's review outcome.

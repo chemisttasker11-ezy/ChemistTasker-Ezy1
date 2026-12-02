@@ -101,6 +101,9 @@ class Shift(models.Model):
     # A roster container keeps its creation history when first advertised as
     # outside cover. Billing uses the actual later publication for trial rules.
     marketplace_posted_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Actual first public publication, independent of due dates and later edits.
+    public_published_at = models.DateTimeField(null=True, blank=True, editable=False)
+    public_published_pharmacy_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
     role_needed = models.CharField(max_length=50, choices=ROLE_CHOICES)
     employment_type = models.CharField(
         max_length=20, choices=EMPLOYMENT_TYPE_CHOICES, default='LOCUM'

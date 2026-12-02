@@ -2067,25 +2067,25 @@
         },
         {
           "path": "shifts/escalation.py",
-          "line": 96,
+          "line": 97,
           "import": "billing.posting_purchase_operations",
           "kind": "delayed"
         },
         {
           "path": "shifts/escalation.py",
-          "line": 141,
+          "line": 149,
           "import": "billing.recruitment_entitlements",
           "kind": "delayed"
         },
         {
           "path": "shifts/escalation.py",
-          "line": 194,
+          "line": 202,
           "import": "billing.posting_purchase_policy",
           "kind": "delayed"
         },
         {
           "path": "shifts/escalation.py",
-          "line": 195,
+          "line": 203,
           "import": "billing.posting_purchases",
           "kind": "delayed"
         },
@@ -2139,7 +2139,7 @@
         },
         {
           "path": "shifts/posting.py",
-          "line": 177,
+          "line": 172,
           "import": "billing.posting_purchase_publication",
           "kind": "delayed"
         },
@@ -2307,13 +2307,13 @@
         },
         {
           "path": "shifts/models.py",
-          "line": 316,
+          "line": 319,
           "import": "workforce.models",
           "kind": "delayed"
         },
         {
           "path": "shifts/models.py",
-          "line": 334,
+          "line": 337,
           "import": "workforce.models",
           "kind": "delayed"
         },
@@ -3081,13 +3081,13 @@
         },
         {
           "path": "workforce/roster/views.py",
-          "line": 576,
+          "line": 578,
           "import": "shifts.escalation",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/views.py",
-          "line": 587,
+          "line": 589,
           "import": "shifts.booking",
           "kind": "delayed"
         },

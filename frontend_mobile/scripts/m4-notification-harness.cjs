@@ -3,12 +3,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-// typescript loads lazily in load(): web tests reuse the hook scheduler without mobile node_modules installed
+// Mobile loads TypeScript lazily; Web callers supply their own compiler.
 const root = path.resolve(__dirname, '..');
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
 
-function load(relative, modules, globals = {}) {
-  const ts = require('../node_modules/typescript');
+function load(relative, modules, globals = {}, ts = require('../node_modules/typescript')) {
   const filename = path.join(root, relative);
   const src = fs.readFileSync(filename, 'utf8');
   const transpiled = ts.transpileModule(src, { fileName: filename,

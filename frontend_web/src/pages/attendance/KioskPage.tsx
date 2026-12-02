@@ -59,6 +59,41 @@ import {
 import KioskActivationView from "./KioskActivationView";
 import KioskBreakDialog from "./KioskBreakDialog";
 
+type SyncFeedback = { severity: "info" | "success" | "warning"; text: string };
+
+function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
+  const results: unknown[] | null = receipt && typeof receipt === "object"
+    && "results" in receipt && Array.isArray(receipt.results) ? receipt.results : null;
+  const revoked = Boolean(receipt && typeof receipt === "object"
+    && "device_revoked" in receipt && receipt.device_revoked === true);
+  const counts = { accepted: 0, already_received: 0, needs_review: 0, rejected: 0 };
+  let unconfirmed = results === null;
+  for (const row of results ?? []) {
+    const outcome = row && typeof row === "object" && "result" in row ? row.result : null;
+    if (outcome === "accepted" || outcome === "already_received" || outcome === "needs_review" || outcome === "rejected") {
+      counts[outcome]++;
+    } else {
+      unconfirmed = true;
+    }
+  }
+
+  const { accepted, already_received: received, needs_review: review, rejected } = counts;
+  const events = (n: number) => `${n} attendance event${n === 1 ? "" : "s"}`;
+  const messages: string[] = [];
+  if (revoked) messages.push("This kiosk registration was revoked.");
+  if (accepted) messages.push(`${events(accepted)} accepted by ChemistTasker in this sync.`);
+  if (review) messages.push(`${events(review)} ${review === 1 ? "needs" : "need"} manager review and did not count as attendance yet.`);
+  if (rejected) messages.push(`${events(rejected)} ${rejected === 1 ? "was" : "were"} rejected and ${rejected === 1 ? "was" : "were"} not applied. Ask a manager to check the attendance in ChemistTasker.`);
+  if (received) messages.push(`${events(received)} ${received === 1 ? "was" : "were"} already received. Attendance status was not confirmed by this sync.`);
+  if (unconfirmed) messages.push("Sync results could not be confirmed. Check the connection and try Sync Now again.");
+  if (pending) messages.push(`${events(pending)} still waiting to upload. Try Sync Now again when connected.`);
+
+  return {
+    severity: revoked || review || rejected || unconfirmed || pending ? "warning" : accepted && !received ? "success" : "info",
+    text: messages.join(" ") || "No new attendance results from this sync.",
+  };
+}
+
 export default function KioskPage() {
   const desktopRuntime = isDesktopKiosk();
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -90,7 +125,7 @@ export default function KioskPage() {
   const [showSettingsUnlock, setShowSettingsUnlock] = useState(false);
   const [settingsPin, setSettingsPin] = useState("");
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
+  const [settingsMessage, setSettingsMessage] = useState<SyncFeedback | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [pendingDisconnectCount, setPendingDisconnectCount] = useState(0);
 
@@ -481,14 +516,10 @@ export default function KioskPage() {
     setSettingsError(null);
     setSettingsMessage(null);
     try {
-      await syncDesktopNow();
+      const receipt = await syncDesktopNow();
       const remaining = await getDesktopPendingCount();
       setPendingDisconnectCount(remaining);
-      setSettingsMessage(
-        remaining === 0
-          ? "Sync complete. Attendance on this kiosk is up to date with ChemistTasker."
-          : `Sync finished with ${remaining} event${remaining === 1 ? "" : "s"} still waiting to upload.`
-      );
+      setSettingsMessage(syncFeedback(receipt, remaining));
     } catch (error) {
       setSettingsError(String(error));
     } finally {
@@ -2252,14 +2283,14 @@ export default function KioskPage() {
         <DialogTitle>Kiosk Terminal Settings</DialogTitle>
         <DialogContent>
           {settingsError && <Alert severity="error" sx={{ mb: 2 }}>{settingsError}</Alert>}
-          {settingsMessage && <Alert severity="success" sx={{ mb: 2 }}>{settingsMessage}</Alert>}
+          {settingsMessage && <Alert severity={settingsMessage.severity} sx={{ mb: 2 }}>{settingsMessage.text}</Alert>}
           {desktopRuntime && (
             <Box sx={{ mb: 2 }}>
               <Typography variant="overline" fontWeight={900} color="text.secondary">Attendance sync</Typography>
-              <Alert severity={pendingDisconnectCount > 0 ? "warning" : "success"}>
+              <Alert severity={pendingDisconnectCount > 0 ? "warning" : "info"}>
                 {pendingDisconnectCount > 0
                   ? `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync. Use Sync Now before disconnecting this terminal.`
-                  : "Attendance evidence is fully uploaded."}
+                  : "No attendance events waiting to upload."}
               </Alert>
             </Box>
           )}

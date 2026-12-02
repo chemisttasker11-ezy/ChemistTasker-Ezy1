@@ -52,15 +52,30 @@ test('malformed page two fails visibly but leaves good page one intact', async (
 test('current manual read failure preserves unread row until a successful server confirmation', async () => {
   const h = createInbox();
   h.waitFor(1, page([note(1, true)]));
-  h.waitForMark(Error('Auto mark offline'));
-  await h.focus();
-  h.waitForMark(Error('Manual mark offline'));
-  let nodes = await h.press(1, true);
+  const posted = () => h.calls.filter(([method]) => method === 'POST')
+    .map(([, ids, account]) => [Array.from(ids), account]);
+  let nodes = await h.focus();
   assert.equal(h.rows(nodes)[0].readAt, null);
-  assert.equal(h.events.length, 0);
-  h.waitForMark({ marked: 1, unread: 0 });
+  assert.deepEqual(posted(), [], 'opening the inbox does not mark notifications read');
+  assert.deepEqual(h.events, []);
+
+  h.waitForMark(Error('Manual mark offline'));
   nodes = await h.press(1, true);
+  assert.equal(h.rows(nodes)[0].readAt, null);
+  assert.deepEqual(posted(), [[[1], 1001]], 'only the selected row is submitted for the current account');
+  assert.match(h.readError(nodes), /Manual mark offline/);
+  assert.deepEqual(h.events, [], 'failed mutation emits no receipt event');
+
+  const receipt = deferred();
+  h.waitForMark(receipt);
+  nodes = await h.press(1, true);
+  assert.equal(h.rows(nodes)[0].readAt, null, 'an in-flight retry is not a successful read');
+  assert.deepEqual(posted(), [[[1], 1001], [[1], 1001]]);
+  assert.deepEqual(h.events, []);
+  receipt.resolve({ marked: 1, unread: 0 });
+  nodes = await h.settle();
   assert.ok(h.rows(nodes)[0].readAt);
-  assert.equal(h.events.length, 1);
+  assert.doesNotMatch(h.readError(nodes), /Manual mark offline/);
+  assert.deepEqual(h.events, [['ct-notifications-read']]);
   h.unmount();
 });

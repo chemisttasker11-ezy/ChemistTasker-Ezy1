@@ -131,3 +131,15 @@ For current dated bookings, a completed paid hold no longer releases solely beca
 ### A discoverable account agreement review
 
 A signed-in worker or manager can find the existing Terms and Privacy review via the normal Web account menu or Expo More and settings. The prompt reflects only the current account’s receipt status; it does not infer a legal material change from an old missing receipt. Viewing or loading the page does not submit an agreement. If a response cannot confirm the receipt, the app asks the person to reload current status rather than replaying or asserting a refusal. The normal login, account access and canonical explicit record flow remain unchanged.
+
+### Kiosk upload outcome is not attendance approval
+
+The Windows kiosk used the size of the local upload queue to report all attendance up to date. A server receipt may clear an event from that queue while retaining it for review or rejecting it. Kiosk Settings now distinguishes accepted, previously received, needs-review, rejected and still-pending events for this sync. A later empty queue is described only as no attendance events waiting to upload, not a resolution of past review items. The kiosk does not change any receipt, device lease, server decision, attendance record or upload retry.
+
+On the exact `966d657` sequence, eight mounted regression cases failed before the fix and passed after it. The full four-file kiosk cohort passed 81/81, independently rerun; kiosk TypeScript passed. These are mounted browser controls with synthetic responses, not installed Windows or physical offline-and-reconnect verification.
+
+### Ordinary public posting quota follows the actual publication day
+
+The previous counter could use an earlier planned escalation date for an advertisement that first became public later. It also did not consistently use the same guard for ordinary audience widening. New ordinary public posts now record their first actual publication and its pharmacy independently of the planned schedule. The existing daily cap is checked at the current pharmacy within the already applicable transaction, including widening after a previous publication. Unknown legacy values retain the prior fallback, without an inferred backfill.
+
+The reviewed correction does not change the configured time zone, planned escalation schedule, billing, recipients, visibility of already-public edits, legacy reopen, or publishing the internal roster. Prepared roster cover and repeat-publication accounting remain explicitly outside this patch. The focused publish, cover, escalation and posting contracts passed 65/65 on migrated PostgreSQL 16.2 before integration.

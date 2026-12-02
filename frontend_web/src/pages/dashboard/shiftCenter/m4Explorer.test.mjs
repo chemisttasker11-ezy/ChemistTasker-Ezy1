@@ -76,11 +76,18 @@ function createHost(apiOverrides = {}) {
     getOnboardingDetail: async () => ({ verified: true }),
     ...apiOverrides,
   };
+  const workerScope = execute('../../../layouts/dashboardShell/useDashboardWorkspaceScope.ts', {
+    react, 'react-router-dom': router, '../../contexts/AuthContext': auth,
+    '../../contexts/WorkspaceContext': {}, '../dashboardRouteScope': {},
+    '@chemisttasker/shared-core': core, './shellModel': {},
+    '../../../landing_next/shared/browser-session': {},
+  });
   const tabs = execute('./StaffShiftCentreTabs.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': router,
     '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs' },
     '../../../contexts/AuthContext': auth,
+    '../../../layouts/dashboardShell/useDashboardWorkspaceScope': workerScope,
   });
   const base = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -145,11 +152,17 @@ test('C: both worker roles retain four personal and public/community Vite tabs',
   for (const role of ['PHARMACIST', 'OTHER_STAFF']) {
     const ui = createHost();
     ui.session.role = role;
-    ui.session.pathname = '/dashboard/' + (role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff') + '/shifts/public';
+    const base = '/dashboard/' + (role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff') + '/shifts';
+    ui.session.pathname = base + '/public';
+    ui.session.search = '?ref=notice&workspace=internal&pharmacy_id=101';
     for (const board of [ui.publicBoard, ui.communityBoard]) {
       const section = ui.mount(board);
       assert.deepEqual(Array.from(section.tabs.map(tab => tab.value)),
         ['public', 'community', 'confirmed', 'history']);
+      section.onChange('public');
+      assert.equal(ui.nav.at(-1)[0], base + '/public?ref=notice&workspace=platform');
+      section.onChange('community');
+      assert.equal(ui.nav.at(-1)[0], base + '/community?ref=notice&workspace=internal');
     }
   }
 });

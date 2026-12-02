@@ -22,7 +22,7 @@ function text(node) {
   return text(node.props?.children);
 }
 
-async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" } } = {}) {
+async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0 } = {}) {
   let now = Date.parse('2026-10-28T00:00:00Z');
   class ControlledDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
@@ -96,6 +96,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
       return { data: { action: lastAction === 'CLOCK_IN' ? 'CLOCKED_OUT' : 'CLOCKED_IN', worker_name: 'Casey', session_id: 8 } };
     } },
   };
+  let syncCount = 0;
   const bridge = {
     isDesktopKiosk: () => desktop,
     getDesktopKioskStatus: async () => ({ paired, pharmacy_name: 'CLOCK Pharmacy' }),
@@ -104,7 +105,10 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
       if (serverPending) return unresolvedRequest;
       if (!serverReachable) throw new Error('Network unavailable');
       return qr();
-    }, getDesktopPendingCount: async () => 0,
+    },
+    getDesktopPendingCount: async () => syncCount > 0 ? pendingAfterSync : 0,
+    verifyDesktopDashboardPin: async (pin) => pin === '135790',
+    syncDesktopNow: async () => { syncCount++; return desktopSync(); },
     prepareDesktopCaptureRequest: async (identifier, action) => {
       const id = randomUUID(); prepared.push({ identifier, action, id }); return id;
     },
@@ -217,10 +221,59 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
     async choose(action) { await click(new RegExp(`^${action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')); },
     async confirm() { await click(/^(confirm(?: clock (?:in|out))?|clock (?:in|out)(?: now)?|yes(?:,? clock (?:in|out))?)$/i, dialog()); },
     async cancel() { await click(/^cancel$|^no$|keep/i, dialog()); },
+    async openSettings() {
+      const [settings] = nodes(tree, 'IconButton');
+      assert.ok(settings, 'Kiosk settings control');
+      await settings.onClick(); await flush();
+      const field = nodes(tree, 'TextField').find((props) => props.label === 'Dashboard PIN');
+      assert.ok(field, 'Manager access requires dashboard PIN');
+      field.onChange({ target: { value: '135790' } }); await flush();
+      await click(/^Unlock Settings$/);
+    },
+    async sync() {
+      await click(/^Sync Now$/);
+      const activeDialog = nodes(tree, 'Dialog').find((props) => /Kiosk Terminal Settings/.test(text(props.children)));
+      assert.ok(activeDialog);
+      return nodes(activeDialog.children, 'Alert').map((props) => [props.severity, text(props.children)]);
+    },
   };
   await flush();
   return ui;
 }
+
+const syncReceipt = (results, deviceRevoked = false) => ({
+  device_id: 'synthetic-terminal', acknowledged_through: results.length, server_time: '2026-10-28T00:00:00Z',
+  device_revoked: deviceRevoked,
+  results: results.map((result, i) => ({
+    event_id: `synthetic-event-${i}`, device_seq: i + 1, event_hash: `synthetic-hash-${i}`,
+    result, reason: 'INTERNAL SYNTHETIC RECEIPT DETAIL',
+  })),
+});
+
+for (const [name, receipt, pending, severity, lines] of [
+  ['clean', syncReceipt(['accepted', 'accepted']), 0, 'success', [/2 attendance events accepted by ChemistTasker/i]],
+  ['review', syncReceipt(['needs_review']), 0, 'warning', [/1 attendance event needs manager review/i]],
+  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /ask a manager/i]],
+  ['mixed and pending', syncReceipt(['accepted', 'needs_review', 'rejected', 'already_received']), 2, 'warning', [
+    /1 attendance event accepted/i, /1 attendance event needs manager review/i,
+    /1 attendance event was rejected and was not applied/i, /1 attendance event was already received/i,
+    /2 attendance events still waiting to upload/i,
+  ]],
+  ['previously received', syncReceipt(['already_received']), 0, 'info', [/1 attendance event was already received/i, /status was not confirmed/i]],
+  ['no new results', syncReceipt([]), 0, 'info', [/no new attendance results from this sync/i]],
+  ['no receipt', undefined, 1, 'warning', [/sync results could not be confirmed/i, /1 attendance event still waiting to upload/i]],
+  ['revocation with retained evidence', syncReceipt(['needs_review'], true), 0, 'warning', [
+    /kiosk registration was revoked/i, /1 attendance event needs manager review/i,
+  ]],
+]) test(`kiosk reports ${name} sync receipts without treating an empty queue as applied attendance`, async () => {
+  const ui = await kiosk({ desktop: true, desktopSync: () => receipt, pendingAfterSync: pending });
+  await ui.openSettings();
+  const [[level, summary], ...other] = await ui.sync();
+  assert.equal(level, severity);
+  for (const line of lines) assert.match(summary, line);
+  if (pending === 0) assert.ok(other.some(([, content]) => /no attendance events waiting to upload/i.test(content)));
+  assert.doesNotMatch(ui.text, /Attendance on this kiosk is up to date|Attendance evidence is fully uploaded|INTERNAL SYNTHETIC RECEIPT DETAIL/);
+});
 
 test('unpaired browser kiosk requests a code bound to WEB_ONLINE from its real page handler', async () => {
   const ui = await kiosk({ paired: false });

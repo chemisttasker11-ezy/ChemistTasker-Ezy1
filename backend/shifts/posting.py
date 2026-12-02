@@ -18,7 +18,7 @@ from shifts.assignment import check_shift_offer_credentials, offer_dedicated_shi
 from shifts.booking import lock_booking_profiles, lock_booking_participants, require_current_booking_manager
 from shifts.emails import send_shift_updated_notifications
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, validate_visibility
-from shifts.limits import enforce_public_shift_daily_limit
+from shifts.limits import enforce_public_shift_daily_limit, first_publication_values
 from shifts.models import Shift, ShiftCounterOffer, ShiftOffer, ShiftSlot
 from shifts.notifications import notify_worker_credentials
 from organizations.timezone import get_pharmacy_timezone
@@ -154,11 +154,6 @@ def post_shift(
             validated_data['payment_preference'] = 'TFN'
 
     chosen = validated_data.get('visibility')
-    if chosen == 'PLATFORM':
-        enforce_public_shift_daily_limit(pharmacy)
-        if not validated_data.get('escalate_to_platform'):
-            validated_data['escalate_to_platform'] = timezone.now()
-
     # Index of that choice becomes the escalation_level
     validated_data['escalation_level'] = allowed_tiers.index(chosen)
     validated_data['created_by']       = created_by
@@ -177,6 +172,11 @@ def post_shift(
         from billing.posting_purchase_publication import require_paid_posting_purchase
         require_paid_posting_purchase(purchase_id=posting_purchase_id, actor=created_by,
             pharmacy=pharmacy, posting_payload=request_data, employment_type=employment_type)
+        if chosen == 'PLATFORM':
+            publication = first_publication_values(pharmacy)
+            validated_data.update(publication)
+            if not validated_data.get('escalate_to_platform'):
+                validated_data['escalate_to_platform'] = publication['public_published_at']
         shift = Shift.objects.create(**validated_data)
         dedicated_user = getattr(shift, 'dedicated_user', None)
         if dedicated_user:
@@ -372,6 +372,15 @@ def revise_shift(
             instance.slots.all().delete()
             for slot in slots_data:
                 ShiftSlot.objects.create(shift=instance, **slot)
+
+        if became_public and not instance.public_hidden_at and is_advertised_shift(instance):
+            if instance.public_published_at is None:
+                publication = first_publication_values(current_pharmacy, pending_shift_id=instance.pk)
+                for field, value in publication.items():
+                    setattr(instance, field, value)
+                instance.save(update_fields=publication)
+            else:
+                enforce_public_shift_daily_limit(current_pharmacy)
 
         if apply_rates_to_pharmacy and instance.role_needed == 'PHARMACIST':
             sync_pharmacy_rate_defaults(

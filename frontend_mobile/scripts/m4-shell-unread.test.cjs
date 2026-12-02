@@ -7,7 +7,7 @@ function shellHarness() {
   const engine = createHookScheduler();
   const scope = { user: { id: 101, role: 'PHARMACIST' }, pathname: '/pharmacist/dashboard' };
   const requests = [], responses = [], listeners = [];
-  const network = { getNotifications: async () => {
+  const network = { getAlerts: async () => {
     requests.push(scope.user?.id);
     if (!responses.length) throw Error('Unqueued header count request');
     const reply = responses.shift();
@@ -48,11 +48,12 @@ test('R: old-account unread request cannot reappear in new account after auth sw
   const app = shellHarness(), slow = deferred(), fresh = deferred();
   app.responses.push(slow);
   await app.render();
+  assert.deepEqual(app.requests, [101]);
   app.scope.user = { id: 202, role: 'EXPLORER' };
   app.responses.push(fresh);
   let nodes = await app.render();
   assert.equal(app.count(nodes), 0, 'badge hides old account synchronously');
-  assert.ok(app.requests.includes(202), 'new auth identity triggers its own count load');
+  assert.deepEqual(app.requests, [101, 202], 'new auth identity triggers its own count load');
   slow.resolve({ results: [
     { id: 1, read_at: null }, { id: 2, read_at: null }, { id: 3, read_at: null },
   ] });
@@ -63,6 +64,7 @@ test('R: old-account unread request cannot reappear in new account after auth sw
   await app.engine.flush();
   nodes = await app.render();
   assert.equal(app.count(nodes), 1);
+  assert.deepEqual(app.requests, [101, 202], 'late settlement cannot refetch or change the current account');
   app.engine.unmount();
 });
 
@@ -71,11 +73,13 @@ test('C: read event reloads current account only and unmount removes event liste
   app.responses.push({ results: [{ id: 1, read_at: null }] });
   let nodes = await app.render();
   assert.equal(app.count(nodes), 1);
+  assert.deepEqual(app.requests, [101]);
   app.responses.push({ results: [] });
   app.fire('ct-notifications-read');
   await app.engine.flush();
   nodes = await app.render();
   assert.equal(app.count(nodes), 0);
+  assert.deepEqual(app.requests, [101, 101], 'a read receipt reloads the current account only');
   app.engine.unmount();
   assert.ok(app.listeners.every(l => !l.active), 'event listeners must be removed on cleanup');
 });
@@ -89,6 +93,7 @@ test('R: merely navigating to inbox cannot clear a badge before a successful rea
   app.scope.pathname = '/pharmacist/notifications';
   nodes = await app.render();
   assert.equal(app.count(nodes), 2, 'navigation alone is not a successful receipt');
+  assert.deepEqual(app.requests, [101], 'opening the inbox does not reload the shell badge');
   // A current successful receipt emits the production event; the shell reloads.
   app.responses.push({ results: [{ id: 44, read_at: '2026-11-07T03:00:00Z' },
     { id: 45, read_at: '2026-11-07T03:00:00Z' }] });
@@ -96,5 +101,6 @@ test('R: merely navigating to inbox cannot clear a badge before a successful rea
   await app.engine.flush();
   nodes = await app.render();
   assert.equal(app.count(nodes), 0, 'confirmed read receipt refreshes the current badge');
+  assert.deepEqual(app.requests, [101, 101]);
   app.engine.unmount();
 });

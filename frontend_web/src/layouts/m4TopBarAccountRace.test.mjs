@@ -51,7 +51,7 @@ function mountBell() {
       getApiConfig: () => ({ getSessionGeneration: () => scope.session }),
       getLegalAgreements: signal => { const request = { ...deferred(), account: scope.user?.id, signal }; legalReads.push(request); return request.promise; },
     },
-  }, { AbortController, window });
+  }, { AbortController, window }, ts);
   const modules = {
     react: { __esModule: true, ...engine.react },
     'react/jsx-runtime': { jsx, jsxs: jsx },
