@@ -33,7 +33,7 @@ function harness(){
  return{state,native,engine,hooks,screen,settle,button,press,appListeners,resume:async()=>{for(const callback of appListeners)callback('active');return settle();},unmount:hooks.unmount};
 }
 test('actual screen explains separate consent and never requests OS access on load',async()=>{
- const h=harness();const tree=await h.settle();assert.match(text(tree),/Only start and end times/);assert.match(text(tree),/does not replace your manual availability or cancel confirmed work/);
+ const h=harness();const tree=await h.settle();assert.match(text(tree),/Only start and end times/);assert.match(text(tree),/Imported busy time is separate from your manual availability\. It doesn’t change confirmed bookings\./);
  assert.ok(tree.some(row=>row.type==='SafeAreaView'&&row.props.testID==='personal-calendar-screen'));
  assert.equal(h.state.prompts,0);assert.equal(h.state.calls.length,0);assert.equal((await h.button('Save and synchronize')).props.disabled,true);
  const toggles=tree.filter(row=>row.type==='Switch');assert.equal(toggles[0].props.value,true);assert.equal(toggles[1].props.value,false);h.unmount();
@@ -46,7 +46,8 @@ test('actual consent interaction requires a selected personal calendar and shows
  const start='2026-12-03T13:30:00Z',end='2026-12-03T14:15:00Z';
  h.state.busy=[{start_at:start,end_at:end,title:'Do not display private event title'}];h.state.conflicts=1;
  const tree=await h.press('Save and synchronize');assert.deepEqual(plain(h.state.calls[0]),['connect',{exportEnabled:true,importEnabled:true,selectedCalendarIds:['private']}]);
- assert.match(text(tree),/choices saved and synchronized/);assert.match(text(tree).replace(/\s+/g,' '),/1 confirmed work occurrence overlaps/);
+ assert.match(text(tree),/choices saved and synchronized/);
+ assert.ok(tree.some(row=>row.props.accessibilityRole==='alert'&&text(row)==='Your calendar overlaps with 1 scheduled work period. Your work schedule hasn’t changed.'));
  const range=tree.find(node=>node.type==='Text'&&text(node).startsWith('Unavailable ·'));
  assert.equal(text(range).replace(/\s+/g,' '),`Unavailable · ${formatLocal(start)} – ${formatLocal(end)}`.replace(/\s+/g,' '));
  assert.doesNotMatch(text(tree),/Do not display private event title/);h.unmount();
@@ -55,7 +56,8 @@ test('reopening an enabled link loads saved private busy times and existing work
  const h=harness();h.state.permission=true;h.state.saved.enabled=true;h.state.saved.consentId='consent';
  const synchronized='2026-12-03T13:15:00Z';h.state.saved.lastSyncAt=synchronized;
  h.state.busy=[{start_at:'Not a timestamp',end_at:'2026-12-04T01:00:00Z'}];h.state.conflicts=2;
- const tree=await h.settle();assert.equal(h.state.busyReads,1);assert.match(text(tree),/Unavailable/);assert.match(text(tree).replace(/\s+/g,' '),/2 confirmed work occurrences overlap/);
+ const tree=await h.settle();assert.equal(h.state.busyReads,1);assert.match(text(tree),/Unavailable/);
+ assert.ok(tree.some(row=>row.props.accessibilityRole==='alert'&&text(row)==='Your calendar overlaps with 2 scheduled work periods. Your work schedule hasn’t changed.'));
  assert.match(text(tree),/Time unavailable/);assert.doesNotMatch(text(tree),/Not a timestamp/);
  const status=tree.find(node=>node.type==='Text'&&node.props.testID==='personal-calendar-status');
  assert.ok(text(status).includes(formatLocal(synchronized)));

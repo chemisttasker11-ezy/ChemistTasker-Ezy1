@@ -101,7 +101,7 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
       <View style={styles.row}><Text style={styles.copy}>Import busy times from calendars I choose as private unavailable time</Text>
         <Switch testID="personal-calendar-import" accessibilityLabel="Import private busy times" value={importEnabled} disabled={busy||loading} onValueChange={setImportEnabled}/></View>
       <Text>Busy import is optional. Only start and end times are saved in your account. Event titles, notes, attendees, locations and calendar names stay on your phone. Managers see availability conflicts, not your personal events.</Text>
-      <Text>Imported busy time does not replace your manual availability or cancel confirmed work. If it conflicts, review the booking with the other party.</Text>
+      <Text>Imported busy time is separate from your manual availability. It doesn’t change confirmed bookings.</Text>
       {!permission?<Button testID="personal-calendar-allow-access" mode="outlined" disabled={busy||loading} onPress={()=>void chooseCalendars()}>Allow calendar access</Button>:null}
       {importEnabled&&permission?<>
         <Text variant="titleMedium">Calendars to import</Text>
@@ -118,7 +118,9 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
       <Text testID="personal-calendar-status">{state?.enabled?(permission?'Calendar link enabled':'Calendar access unavailable. Synchronization is paused.'):'Calendar link disconnected'}{state?.lastSyncAt?` · Last synchronized ${displayTime(state.lastSyncAt)}`:''}</Text>
       <Text>Signing out stops this device&apos;s link and removes managed work events when calendar permission allows. Other calendar entries are left alone. This feature requires an installed Android or iPhone build.</Text>
     </Card.Content></Card>
-    {conflicts>0?<Text accessibilityRole="alert" style={styles.error}>{conflicts===1?'1 confirmed work occurrence overlaps':`${conflicts} confirmed work occurrences overlap`} personal busy time. Your bookings remain confirmed.</Text>:null}
+    {conflicts>0?<Text accessibilityRole="alert" style={styles.error}>{conflicts===1
+      ?'Your calendar overlaps with 1 scheduled work period. Your work schedule hasn’t changed.'
+      :`Your calendar overlaps with ${conflicts} scheduled work periods. Your work schedule hasn’t changed.`}</Text>:null}
     {state?.enabled?<Card mode="outlined"><Card.Content style={styles.group}>
       <Text variant="titleLarge">Private imported busy time</Text>
       {!busyLoaded?<Text>{loading||busy?'Loading private busy times…':'Private busy times have not been refreshed. Restore calendar access or synchronize to retry.'}</Text>:null}

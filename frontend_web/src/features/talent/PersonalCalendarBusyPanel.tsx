@@ -52,7 +52,9 @@ function BusyTimes({ accountId }: { accountId: number }) {
       {loading && <Typography role="status">Loading private busy times…</Typography>}
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
-      {conflicts > 0 && <Alert severity="warning">{conflicts === 1 ? '1 confirmed work occurrence overlaps' : `${conflicts} confirmed work occurrences overlap`} personal busy time. Review the affected work with the other party.</Alert>}
+      {conflicts > 0 && <Alert severity="warning">{conflicts === 1
+        ? 'Your calendar overlaps with 1 scheduled work period. Your work schedule hasn’t changed.'
+        : `Your calendar overlaps with ${conflicts} scheduled work periods. Your work schedule hasn’t changed.`}</Alert>}
       {!loading && !error && !rows.length && <Typography>No personal busy times are imported for the next 180 days or previous 7 days.</Typography>}
       {rows.slice(0, 40).map((row, index) => <Typography key={`${row.start_at}:${row.end_at}:${index}`}>
         Unavailable · {displayTime(row.start_at)} – {displayTime(row.end_at)}
