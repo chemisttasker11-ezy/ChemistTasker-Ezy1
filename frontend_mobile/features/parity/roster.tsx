@@ -159,33 +159,39 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     if (!pharmacyId) { setRefreshing(false); return; }
     try {
       const p = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
+      if (!authorityCurrent()) return;
       setPeriod(p);
       if (screen === 'coverage') {
         const rows = await ticket.run(() => workforce.listCoverageRequirements(pharmacyId));
+        if (!authorityCurrent()) return;
         setCoverage(asArray(rows));
       }
       if (screen === 'templates') {
         const rows = await ticket.run(() => roster.getTemplates(pharmacyId));
+        if (!authorityCurrent()) return;
         setTemplates(asArray(rows));
       }
       if (screen === 'approvals') {
         const result = await ticket.run(() => fetchWorkerShiftRequestsService({ pharmacyId, status: 'PENDING' } as any));
+        if (!authorityCurrent()) return;
         const rows = asArray<WorkerShiftRequest>(result)
           .filter((row) => String(row.status || '').toUpperCase() === 'PENDING');
         setRequests(rows);
       }
       if (screen === 'audit') {
         const result = await ticket.run(() => roster.getAudits(pharmacyId));
+        if (!authorityCurrent()) return;
         setAudits(asArray((result as any)?.audits ?? result));
       }
       if (screen === 'acknowledgements' && p?.period_id) {
         const result = await ticket.run(() => roster.getAcknowledgements(Number(p.period_id)));
+        if (!authorityCurrent()) return;
         setAcknowledgements(result);
       }
     } catch (e) {
-      if (ticket.isCurrent()) setError(errorMessage(e, 'Unable to load roster data.'));
+      if (ticket.isCurrent() && authorityCurrent()) setError(errorMessage(e, 'Unable to load roster data.'));
     } finally {
-      if (ticket.isCurrent()) { setLoading(false); setRefreshing(false); }
+      if (ticket.isCurrent() && authorityCurrent()) { setLoading(false); setRefreshing(false); }
     }
   }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent]);
 
