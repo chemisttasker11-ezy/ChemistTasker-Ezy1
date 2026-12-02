@@ -173,7 +173,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
 
   const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults, restoreSavedPricing } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
 
-  const { descriptionTemplate, descriptionTemplateLoading, descriptionTemplateSaving, handleUseDescriptionTemplate, handleSaveDescriptionTemplate, setDescriptionTemplateAutoAppliedKey } = useShiftDescriptionTemplate({ pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar });
+  const { descriptionTemplate, descriptionTemplateLoading, descriptionTemplateError, descriptionTemplateSaving, descriptionTemplateDeleting, retryDescriptionTemplate, handleUseDescriptionTemplate, handleSaveDescriptionTemplate, handleDeleteDescriptionTemplate, setDescriptionTemplateAutoAppliedKey } = useShiftDescriptionTemplate({ scopeKey: roleEditScope, pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar });
 
   const [copySiteStatus, setCopySiteStatus] = useState<'checking' | 'matched' | 'missing'>('checking');
 
@@ -863,6 +863,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             descriptionTemplateLoading={descriptionTemplateLoading}
             descriptionTemplate={descriptionTemplate}
             descriptionTemplateSaving={descriptionTemplateSaving}
+            descriptionTemplateError={descriptionTemplateError}
+            descriptionTemplateDeleting={descriptionTemplateDeleting}
+            retryDescriptionTemplate={retryDescriptionTemplate}
+            handleDeleteDescriptionTemplate={handleDeleteDescriptionTemplate}
             handleUseDescriptionTemplate={handleUseDescriptionTemplate}
             handleSaveDescriptionTemplate={handleSaveDescriptionTemplate}
             description={description}
