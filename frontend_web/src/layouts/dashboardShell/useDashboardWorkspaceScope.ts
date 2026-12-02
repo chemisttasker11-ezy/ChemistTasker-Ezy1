@@ -1,10 +1,33 @@
-import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { addDashboardScopeParams } from "../dashboardRouteScope";
-import { fetchAccessibleOrganizationPharmacies, getOnboardingDetail, getOrganizationMembership, hasFavoriteStaffMembership, hasOrganizationAccess, hasVerifiedWorkerProfile, isAdminPersonaAssignment, fetchPharmaciesService } from "@chemisttasker/shared-core";
+import { fetchAccessibleOrganizationPharmacies, getOnboardingDetail, getOrganizationMembership, hasFavoriteStaffMembership, hasOrganizationAccess, hasVerifiedWorkerProfile, isAdminPersonaAssignment, isInternalPharmacyMembership, fetchPharmaciesService } from "@chemisttasker/shared-core";
 import { collectPharmacies, type PharmacyOption } from "./shellModel";
+import { getSessionGeneration, watchSession } from "../../../landing_next/shared/browser-session";
+
+type WorkerVerification = "pending" | "allowed" | "denied" | "unavailable";
+const workerScopeParams = ["workspace", "pharmacy_id", "pharmacy", "pharmacyId", "view"];
+const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
+
+export function workerShiftWorkspaceHref(base: string, section: "public" | "community", search: URLSearchParams, pharmacyId?: number | null) {
+  const next = new URLSearchParams(search);
+  for (const key of workerScopeParams) next.delete(key);
+  next.set("workspace", section === "public" ? "platform" : "internal");
+  if (section === "community" && pharmacyId != null) next.set("pharmacy_id", String(pharmacyId));
+  return `${base}/${section}?${next}`;
+}
+
+function workerVerificationFromProfile(profile: any): WorkerVerification {
+  if (hasVerifiedWorkerProfile(profile)) return "allowed";
+  // The worker onboarding endpoint gives an explicit boolean. An empty or
+  // malformed response is unavailable, not proof that work is restricted.
+  const flags = [profile?.verified, profile?.ahpra_verified, profile?.data?.verified, profile?.data?.ahpra_verified]
+    .filter(value => value != null);
+  return flags.length && flags.every(value => value === false || value === 0 || value === "false" || value === "0")
+    ? "denied" : "unavailable";
+}
 
 export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   const {
@@ -27,8 +50,40 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigationScope = JSON.stringify([location.key, location.pathname, location.search]);
+  const navigationScopeRef = useRef(navigationScope);
+  navigationScopeRef.current = navigationScope;
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(activeAdminPharmacyId ?? workspaceSelectedPharmacyId ?? null);
-  const [workerVerified, setWorkerVerified] = useState<boolean>(() => hasVerifiedWorkerProfile(user));
+  const [mountedSession] = useState(getSessionGeneration);
+  const [sessionInvalidated, setSessionInvalidated] = useState(false);
+  const sessionIsCurrent = !sessionInvalidated && getSessionGeneration() === mountedSession;
+  const [workerVerification, setWorkerVerification] = useState<{ scope: object; status: WorkerVerification } | null>(null);
+  const [workerVerificationAttempt, setWorkerVerificationAttempt] = useState(0);
+  const retryWorkerVerification = () => setWorkerVerificationAttempt(attempt => attempt + 1);
+  useEffect(() => watchSession(() => {
+    if (getSessionGeneration() !== mountedSession) setSessionInvalidated(true);
+  }), [mountedSession]);
+
+  const workerMatch = useMatch("/dashboard/:role/shifts/:section?");
+  const routeWorker = workerMatch?.params.role?.toLowerCase();
+  const section = workerMatch ? workerMatch.params.section?.toLowerCase() ?? "index" : null;
+  const workerShiftRoute = (routeWorker === "pharmacist" || routeWorker === "otherstaff")
+    && (section === "public" || section === "community" || section === "index") ? routeWorker : null;
+  const workerShiftBase = workerShiftRoute ? `/dashboard/${workerShiftRoute}/shifts` : null;
+  const routeMatchesWorker = workerShiftRoute !== null && workerShiftRoute ===
+    (user?.role === "PHARMACIST" ? "pharmacist" : user?.role === "OTHER_STAFF" ? "otherstaff" : null);
+  const workspaceParams = searchParams.getAll("workspace");
+  const siteGroups = workerScopeParams.slice(1, 4).map(key => searchParams.getAll(key));
+  const siteParams = siteGroups.flat();
+  const siteParam = siteParams.length > 0 && new Set(siteParams).size === 1 && siteGroups.every(group => group.length < 2)
+    && /^[1-9]\d*$/.test(siteParams[0]) ? Number(siteParams[0]) : null;
+  const requestedMode = workspaceParams[0];
+  const malformedWorkerLink = Boolean(workerShiftRoute && (
+    workspaceParams.length > 1 || (requestedMode !== undefined && !["platform", "internal"].includes(requestedMode))
+    || (siteParams.length > 0 && !Number.isSafeInteger(siteParam))
+    || (section === "public" && (requestedMode === "internal" || siteParams.length > 0))
+    || (requestedMode === "platform" && (section === "community" || siteParams.length > 0))
+  ));
   const [otherStaffRoleType, setOtherStaffRoleType] = useState<string | null>(() => {
     return (user as any)?.other_staff_profile?.role_type ?? (user as any)?.otherStaffProfile?.roleType ?? null;
   });
@@ -37,7 +92,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   const [authorizedOwnerPharmacies, setAuthorizedOwnerPharmacies] = useState<PharmacyOption[] | null>(null);
   const organizationId = getOrganizationMembership(user)?.organization_id;
   useEffect(() => {
-    if (!organizationId) {
+    if (!organizationId || workerShiftRoute) {
       setOrganizationPharmacies([]);
       return;
     }
@@ -47,7 +102,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
       .then((items) => { if (active) setOrganizationPharmacies(items); })
       .catch(() => { if (active) setOrganizationPharmacies([]); });
     return () => { active = false; };
-  }, [organizationId]);
+  }, [organizationId, workerShiftRoute]);
   // The pharmacy API is the source of truth for accessible locations. OWNER admin rows are
   // a subset of that list on some older accounts and must not silently hide legitimate locations.
   useEffect(() => {
@@ -111,39 +166,91 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     [adminAssignments],
   );
   const isFavoriteStaff = useMemo(() => hasFavoriteStaffMembership(user), [user]);
-  const canUsePlatformWorkspace = isWorker && (workerVerified || isFavoriteStaff) && activePersona !== "admin" && !forceAdminScope;
+  const workerVerificationScope = useMemo(() => ({}), [user, activePersona, activeAdminPharmacyId, mountedSession, workerVerificationAttempt]);
+  const workerVerificationScopeRef = useRef(workerVerificationScope);
+  workerVerificationScopeRef.current = workerVerificationScope;
+  const workerVerificationStatus = workerVerification?.scope === workerVerificationScope ? workerVerification.status : "pending";
+  const platformWorker = isWorker && user?.id != null && activePersona !== "admin" && !forceAdminScope;
+  const canUsePlatformWorkspace = platformWorker && sessionIsCurrent && (workerVerificationStatus === "allowed" || isFavoriteStaff);
   const hidePharmacyScope = forceAdminScope || activePersona === "admin";
   const showPharmacySelector = !hidePharmacyScope && (isOwner || isOrgUser || isWorker) && (pharmacies.length > 0 || canUsePlatformWorkspace);
   const selectedPharmacy = pharmacies.find((item) => item.id === selectedPharmacyId) ?? null;
+  const communityPharmacies = useMemo(() => {
+    const memberSites = new Set((user?.memberships ?? []).filter(isInternalPharmacyMembership)
+      .map((membership: any) => Number(membership.pharmacy_id ?? membership.pharmacyId ?? membership.pharmacy?.id)));
+    return pharmacies.filter(pharmacy => memberSites.has(pharmacy.id));
+  }, [user, pharmacies]);
+  const eligibleSite = (id: number | null | undefined) => id != null && communityPharmacies.some(site => site.id === id) ? id : null;
+  // Community without a site is a real server-scoped aggregate, not a blank
+  // selection to fill: eligible chain, region and organisation shifts may be
+  // posted at a different pharmacy from the worker's own membership.
+  const communityPharmacy = siteParam != null ? eligibleSite(siteParam)
+    : section === "index" && requestedMode == null && workspace === "internal"
+      ? eligibleSite(workspaceSelectedPharmacyId) : null;
+  const requestedCommunitySiteUnavailable = siteParam !== null && communityPharmacy === null;
   useEffect(() => {
-    const initialVerified = hasVerifiedWorkerProfile(user);
-    setWorkerVerified(initialVerified);
-
-    if (!user || !isWorker) return;
-
+    if (!user || !platformWorker || !sessionIsCurrent || malformedWorkerLink || (workerShiftRoute && !routeMatchesWorker)) return;
     let cancelled = false;
+    const isCurrent = () => !cancelled && workerVerificationScopeRef.current === workerVerificationScope
+      && getSessionGeneration() === mountedSession;
     const roleKey = String(user.role).toUpperCase() === "PHARMACIST" ? "pharmacist" : "other_staff";
 
+    if (!isCurrent()) return;
     getOnboardingDetail(roleKey)
       .then((onboarding: any) => {
-        if (cancelled) return;
-        setWorkerVerified(hasVerifiedWorkerProfile(onboarding));
+        if (!isCurrent()) return;
+        setWorkerVerification({ scope: workerVerificationScope, status: workerVerificationFromProfile(onboarding) });
         if (roleKey === "other_staff") {
           const roleType = onboarding?.role_type ?? onboarding?.data?.role_type ?? null;
           setOtherStaffRoleType(roleType);
         }
       })
       .catch(() => {
-        if (!cancelled) setWorkerVerified(initialVerified);
+        if (isCurrent()) setWorkerVerification({ scope: workerVerificationScope, status: "unavailable" });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isWorker, user]);
+  }, [user, platformWorker, sessionIsCurrent, mountedSession, workerVerificationScope, malformedWorkerLink, workerShiftRoute, routeMatchesWorker]);
+
+  const requestsCommunity = section === "community" || (section === "index" && (
+    requestedMode === "internal" || siteParam != null || (!requestedMode && workspace === "internal")
+    || (!requestedMode && !canUsePlatformWorkspace && workerVerificationStatus === "denied" && online() && communityPharmacies.length > 0)
+  ));
+  const communityHref = workerShiftBase && !requestedCommunitySiteUnavailable
+    ? workerShiftWorkspaceHref(workerShiftBase, "community", searchParams, communityPharmacy) : null;
+  const internalReady = section === "community" && workspace === "internal" && communityPharmacy === workspaceSelectedPharmacyId
+    && siteParam === communityPharmacy && requestedMode === "internal"
+    && (communityPharmacy === null ? siteParams.length === 0 : siteParams.length === 1 && searchParams.has("pharmacy_id"));
+  const publicLinkState = !workerShiftRoute ? "other" : !sessionIsCurrent ? "session" : malformedWorkerLink ? "invalid"
+    : !platformWorker || !routeMatchesWorker ? "denied"
+    : requestsCommunity ? (!communityPharmacies.length ? "no-community" : !communityHref ? "choose-community" : internalReady ? "ready" : "checking-community")
+    : canUsePlatformWorkspace ? (workspace === "platform" && section === "public" ? "ready" : "checking")
+    : workerVerificationStatus === "pending" ? "checking" : workerVerificationStatus;
 
   useEffect(() => {
-    if (hidePharmacyScope) return;
+    if (!workerShiftBase || !platformWorker || !sessionIsCurrent || malformedWorkerLink || !routeMatchesWorker
+        || getSessionGeneration() !== mountedSession || navigationScopeRef.current !== navigationScope) return;
+    if (requestsCommunity) {
+      if (!communityPharmacies.length || !communityHref || internalReady) return;
+      if (workspace !== "internal") setWorkspace("internal");
+      setSelectedPharmacyId(communityPharmacy);
+      if (workspaceSelectedPharmacyId !== communityPharmacy) setWorkspacePharmacyId(communityPharmacy);
+      if (location.pathname + location.search !== communityHref) navigate(communityHref + location.hash, { replace: true });
+    } else if (canUsePlatformWorkspace) {
+      if (workspace !== "platform") {
+        setWorkspace("platform");
+        setSelectedPharmacyId(null);
+        setWorkspacePharmacyId(null);
+      }
+      if (section === "index") navigate(workerShiftWorkspaceHref(workerShiftBase, "public", searchParams) + location.hash, { replace: true });
+    }
+  }, [workerShiftBase, platformWorker, sessionIsCurrent, malformedWorkerLink, routeMatchesWorker, mountedSession, navigationScope, requestsCommunity, communityPharmacy,
+    communityHref, communityPharmacies.length, internalReady, workspace, workspaceSelectedPharmacyId, setWorkspace, setWorkspacePharmacyId, navigate, location, canUsePlatformWorkspace, section, searchParams]);
+
+  useEffect(() => {
+    if (hidePharmacyScope || workerShiftRoute) return;
     const rawPharmacyId =
       searchParams.get("pharmacy_id") ??
       searchParams.get("pharmacy") ??
@@ -154,17 +261,18 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
       setSelectedPharmacyId(nextPharmacyId);
       setWorkspacePharmacyId(nextPharmacyId);
     }
-  }, [hidePharmacyScope, pharmacies, searchParams, setWorkspace, setWorkspacePharmacyId]);
+  }, [hidePharmacyScope, workerShiftRoute, pharmacies, searchParams, setWorkspace, setWorkspacePharmacyId]);
 
   useEffect(() => {
-    if (hidePharmacyScope || workspace === "platform") return;
+    if (hidePharmacyScope || workerShiftRoute || workspace === "platform") return;
     if (workspaceSelectedPharmacyId != null && workspaceSelectedPharmacyId !== selectedPharmacyId) {
       setSelectedPharmacyId(workspaceSelectedPharmacyId);
     }
-  }, [hidePharmacyScope, selectedPharmacyId, workspace, workspaceSelectedPharmacyId]);
+  }, [hidePharmacyScope, workerShiftRoute, selectedPharmacyId, workspace, workspaceSelectedPharmacyId]);
 
   useEffect(() => {
     if (canUsePlatformWorkspace || workspace !== "platform") return;
+    if (workerShiftRoute || (platformWorker && (!sessionIsCurrent || workerVerificationStatus !== "denied" || !online()))) return;
     setWorkspace("internal");
     // Preserve an explicit requested scope while the authorised pharmacy list loads.
     // Django validates access; normalisation must not widen the request to all locations.
@@ -194,9 +302,14 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     setWorkspacePharmacyId,
     workspace,
     workspaceSelectedPharmacyId,
+    workerShiftRoute,
+    platformWorker,
+    sessionIsCurrent,
+    workerVerificationStatus,
   ]);
 
   useEffect(() => {
+    if (workerShiftRoute) return;
     if (hidePharmacyScope) {
       setSelectedPharmacyId(activeAdminPharmacyId ?? null);
       setWorkspacePharmacyId(activeAdminPharmacyId ?? null);
@@ -211,7 +324,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
       setSelectedPharmacyId(pharmacies[0].id);
       setWorkspacePharmacyId(pharmacies[0].id);
     }
-  }, [activeAdminPharmacyId, hidePharmacyScope, isOrgUser, pharmacies, selectedPharmacyId, setWorkspacePharmacyId, workspace]);
+  }, [activeAdminPharmacyId, workerShiftRoute, hidePharmacyScope, isOrgUser, pharmacies, selectedPharmacyId, setWorkspacePharmacyId, workspace]);
 
   const applyScopeToCurrentUrl = (pharmacyId: number | null) => {
     setSearchParams((current) => {
@@ -223,12 +336,17 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   };
 
   const handleSelectPlatform = () => {
-    if (!canUsePlatformWorkspace) {
+    if (!canUsePlatformWorkspace || getSessionGeneration() !== mountedSession
+        || workerVerificationScopeRef.current !== workerVerificationScope || navigationScopeRef.current !== navigationScope) {
       return;
     }
     setWorkspace("platform");
     setSelectedPharmacyId(null);
     setWorkspacePharmacyId(null);
+    if (workerShiftBase && routeMatchesWorker) {
+      navigate(workerShiftWorkspaceHref(workerShiftBase, "public", searchParams));
+      return;
+    }
     setSearchParams((current) => {
       const nextParams = new URLSearchParams(current);
       nextParams.set("workspace", "platform");
@@ -240,8 +358,18 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     }, { replace: true });
   };
 
+  const openCommunity = (pharmacyId?: number) => {
+    if (!workerShiftBase || !routeMatchesWorker || !platformWorker || !canUseInternal || getSessionGeneration() !== mountedSession
+        || workerVerificationScopeRef.current !== workerVerificationScope || navigationScopeRef.current !== navigationScope) return;
+    const chosen = pharmacyId !== undefined ? eligibleSite(pharmacyId) : null;
+    if (pharmacyId !== undefined && chosen === null) return;
+    navigate(workerShiftWorkspaceHref(workerShiftBase, "community", new URLSearchParams(), chosen), { replace: true });
+  };
+  const canOpenCommunity = routeMatchesWorker && platformWorker && canUseInternal && communityPharmacies.length > 0 && sessionIsCurrent;
+
   const handleSelectPharmacy = (id: number) => {
     if (!pharmacies.some((pharmacy) => pharmacy.id === id)) return;
+    if (workerShiftRoute) { openCommunity(id); return; }
     // A delegated assignment has its own capability-gated Admin workspace. Do not
     // silently treat it as Owner authority when selecting from the combined list.
     if (isOwner && !ownedPharmacyIds.has(id)) {
@@ -273,5 +401,6 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     }, { replace: true });
   };
 
-  return { user, activePersona, isAdminUser, selectRolePersona, selectAdminPersona, setActivePersona, navigate, workspace, canUseInternal, selectedPharmacyId, pharmacies, isOrgUser, hasOwnPersona, delegatedAdminAssignments, canUsePlatformWorkspace, showPharmacySelector, selectedPharmacy, otherStaffRoleType, handleSelectPlatform, handleSelectPharmacy, handleSelectAllOrganizationPharmacies };
+  return { user, activePersona, isAdminUser, selectRolePersona, selectAdminPersona, setActivePersona, navigate, workspace, canUseInternal, selectedPharmacyId, pharmacies, isOrgUser, hasOwnPersona, delegatedAdminAssignments, canUsePlatformWorkspace, showPharmacySelector, selectedPharmacy, otherStaffRoleType, handleSelectPlatform, handleSelectPharmacy, handleSelectAllOrganizationPharmacies, publicLinkState, retryWorkerVerification, canOpenCommunity, openCommunity, communityPharmacies, workerShiftRoute,
+    workerDashboardHref: user?.role === "PHARMACIST" ? "/dashboard/pharmacist/overview" : user?.role === "OTHER_STAFF" ? "/dashboard/otherstaff/overview" : "/dashboard" };
 }

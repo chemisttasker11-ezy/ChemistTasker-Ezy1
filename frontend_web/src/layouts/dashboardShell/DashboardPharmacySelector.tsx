@@ -9,6 +9,7 @@ import type { useDashboardWorkspaceScope } from "./useDashboardWorkspaceScope";
 type Scope = ReturnType<typeof useDashboardWorkspaceScope>;
 export default function DashboardPharmacySelector({ scope }: { scope: Scope }) {
   const { selectedPharmacy, pharmacies, selectedPharmacyId, isOrgUser, workspace, canUsePlatformWorkspace, canUseInternal, handleSelectPlatform, handleSelectPharmacy, handleSelectAllOrganizationPharmacies } = scope;
+  const allCommunity = scope.workerShiftRoute && workspace === "internal" && !selectedPharmacy;
   const [workspaceAnchor, setWorkspaceAnchor] = useState<HTMLElement | null>(null);
   const isDark = useTheme().palette.mode === "dark";
   return (
@@ -38,10 +39,10 @@ export default function DashboardPharmacySelector({ scope }: { scope: Scope }) {
               >
                 <Box sx={{ minWidth: 0, textAlign: "left" }}>
                   <Typography noWrap title={selectedPharmacy?.name ?? undefined} sx={{ fontSize: { xs: 12, md: 14 }, fontWeight: 900, color: "var(--ct-text-primary)" }}>
-                    {selectedPharmacy?.name ?? (isOrgUser && workspace === "internal" ? "All organization pharmacies" : "ChemistTasker Platform")}
+                    {selectedPharmacy?.name ?? (allCommunity ? "All Community shifts" : isOrgUser && workspace === "internal" ? "All organization pharmacies" : "ChemistTasker Platform")}
                   </Typography>
                   <Typography noWrap sx={{ fontSize: { xs: 10, md: 12 }, fontWeight: 700, color: "var(--ct-text-secondary)" }}>
-                    {selectedPharmacy ? "Selected pharmacy scope" : isOrgUser && workspace === "internal" ? "Combined organization scope" : "Public platform workspace"}
+                    {selectedPharmacy ? "Selected pharmacy scope" : allCommunity ? "All eligible pharmacies" : isOrgUser && workspace === "internal" ? "Combined organization scope" : "Public platform workspace"}
                   </Typography>
                 </Box>
               </Button>
@@ -51,6 +52,11 @@ export default function DashboardPharmacySelector({ scope }: { scope: Scope }) {
                 {isOrgUser && <MenuItem onClick={() => { handleSelectAllOrganizationPharmacies(); setWorkspaceAnchor(null); }}>
                   <StoreIcon sx={{ mr: 1.5, color: DNA.blue }} /> All organization pharmacies
                 </MenuItem>}
+                {scope.workerShiftRoute && scope.canOpenCommunity && scope.publicLinkState === "ready" && (
+                  <MenuItem selected={Boolean(allCommunity)} onClick={() => { scope.openCommunity(); setWorkspaceAnchor(null); }}>
+                    <StoreIcon sx={{ mr: 1.5, color: DNA.blue }} /> All eligible Community shifts
+                  </MenuItem>
+                )}
                 {canUsePlatformWorkspace && canUseInternal && (
                   <MenuItem onClick={() => { handleSelectPlatform(); setWorkspaceAnchor(null); }}>
                     <PublicIcon sx={{ mr: 1.5, color: isDark ? "#C8B5FF" : DNA.violet }} /> ChemistTasker Platform
