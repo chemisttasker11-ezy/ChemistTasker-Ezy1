@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookingAgreements } from '../shiftCenter/BookingAgreements';
 import { Alert, Button, Stack, Typography } from '@mui/material';
 import { decideReducedShiftDates, type ShiftOffer } from '@chemisttasker/shared-core';
+import { BookingPaymentClock, BookingPaymentCountdown } from './BookingPaymentCountdown';
 import { formatAuSlotDateTime } from './ActiveShiftsPage/utils/activeShiftRuntime';
 
 export function AwaitingBookingReview({ offers, onChanged }: {
@@ -10,10 +11,12 @@ export function AwaitingBookingReview({ offers, onChanged }: {
 }) {
     if (!offers.length) return null;
     return (
-        <Stack component="section" spacing={1.5} aria-label="Offers awaiting confirmation">
-            <Typography variant="h6">Awaiting confirmation</Typography>
-            {offers.map((offer) => <BookingReview key={offer.id} offer={offer} onChanged={onChanged} />)}
-        </Stack>
+        <BookingPaymentClock enabled={offers.some(offer => offer.status === 'ACCEPTED_AWAITING_PAYMENT' && Boolean(offer.payByAt))}>
+            <Stack component="section" spacing={1.5} aria-label="Offers awaiting confirmation">
+                <Typography variant="h6">Awaiting confirmation</Typography>
+                {offers.map((offer) => <BookingReview key={offer.id} offer={offer} onChanged={onChanged} />)}
+            </Stack>
+        </BookingPaymentClock>
     );
 }
 
@@ -51,6 +54,7 @@ function BookingReview({ offer, onChanged }: { offer: ShiftOffer; onChanged: () 
                     <Button disabled={busy} onClick={() => void decide('decline')}>Keep accepted dates</Button>
                 </>
             ) : <Typography>The pharmacy still needs to confirm the booking.</Typography>}
+            <BookingPaymentCountdown offer={offer} />
             <BookingAgreements shiftId={offer.shift} />
             {error && <Alert severity="error">{error}</Alert>}
         </Stack>

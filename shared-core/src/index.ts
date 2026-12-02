@@ -109,6 +109,7 @@ export * from './domains/billing/postingPurchasePresentation';
 export * from './domains/shifts/agreements';
 export * from './domains/shifts/offerWithdrawals';
 export * from './domains/shifts/offerRequirements';
+export * from './domains/shifts/paymentCountdown';
 export * from './domains/shifts/postLifecycle';
 export * from './domains/shifts/bookingNotes';
 export * from './domains/shifts/audience';

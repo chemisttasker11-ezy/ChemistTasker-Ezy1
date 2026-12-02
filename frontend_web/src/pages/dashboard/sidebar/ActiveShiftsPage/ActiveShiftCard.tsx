@@ -1,5 +1,6 @@
 import { bookingOptionsOverlap, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
+import { BookingPaymentCountdown } from '../BookingPaymentCountdown';
 import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
 import { BookingNotes } from '../../../../features/booking-notes/BookingNotes';
 import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
@@ -636,6 +637,7 @@ export default function ActiveShiftCard({
                                                     label={
                                                         <Box sx={{ minWidth: 0 }}>
                                                             <Typography variant="body2">{item.name} · Offer #{item.offerId}</Typography>
+                                                            <BookingPaymentCountdown payByAt={booking?.payByAt} />
                                                             {booking?.reducedDateProposal && <Typography variant="body2" fontWeight={600}>Original accepted dates</Typography>}
                                                             {bundleSlots.map((slot) => (
                                                                 <Typography key={slot.occurrenceId} variant="body2" color="text.secondary">

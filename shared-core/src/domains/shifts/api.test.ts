@@ -6,7 +6,7 @@ import { createOwnerShift, createOwnerShiftService, createShiftCounterOffer, sub
 import { fetchPostingCopySeed, shiftPostingPatterns } from './api';
 import { configureApi } from '../../transport/application';
 import { deleteShiftDescriptionTemplate } from './descriptionTemplates';
-import { getActiveShiftDetail, getCommunityShiftDetail, getPublicShiftDetail, getActiveShiftsPage, getConfirmedShiftsPage, fetchAllActiveShifts, fetchAllConfirmedShifts, acceptShiftOfferService, fetchShiftOffersService, fetchDeferredPayrollOffersService } from './api';
+import { getActiveShiftDetail, fetchActiveShiftDetailService, getCommunityShiftDetail, getPublicShiftDetail, getActiveShiftsPage, getConfirmedShiftsPage, fetchAllActiveShifts, fetchAllConfirmedShifts, acceptShiftOfferService, fetchShiftOffersService, fetchDeferredPayrollOffersService } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -315,4 +315,21 @@ it('retains named pay, audience and relative auto widening without any old recip
         settings: { pay: {}, audience: {}, automaticEscalation: null } });
     expect(posted[0].settings).toEqual(safe);
     expect(posted[1].settings).toEqual({ pay: {}, audience: {}, automaticEscalation: null });
+});
+
+it('maps the authoritative booking deadline for both existing private reads without treating offer expiry as pay-by', async () => {
+    const payByAt = '2026-12-02T12:00:00+10:00';
+    const expiresAt = '2026-12-02T08:00:00+10:00';
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+        const path = new URL(String(input)).pathname;
+        const payload = path.includes('/shift-offers/')
+            ? { id: 41, status: 'ACCEPTED_AWAITING_PAYMENT', pay_by_at: payByAt, expires_at: expiresAt }
+            : { id: 77, payment_options: [{ offer_id: 41, pay_by_at: payByAt }, { offer_id: 42, pay_by_at: null }] };
+        return new Response(JSON.stringify(payload), { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => null, fetchImpl });
+    const workerRows = await fetchShiftOffersService({ offerIds: [41] });
+    expect(workerRows[0]).toMatchObject({ payByAt, expiresAt });
+    const managerShift = await fetchActiveShiftDetailService(77);
+    expect(managerShift.paymentOptions).toEqual([{ offerId: 41, payByAt }, { offerId: 42, payByAt: null }]);
 });

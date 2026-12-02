@@ -31,7 +31,7 @@ import type {
   ShiftInterest,
   ShiftMemberStatus,
 } from '@chemisttasker/shared-core';
-import { bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
+import { bookingOptionsOverlap, getShiftAudienceLevel, paymentCountdown, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../BookingAgreements';
 import { BookingNotes } from '@/features/booking-notes/BookingNotes';
@@ -71,6 +71,7 @@ const humanize = (value: string) => value.toLowerCase().replace(/_/g, ' ').repla
 
 type DataProps = {
   orderedShifts: Shift[];
+  paymentClock?: number;
   tabData: Record<string, any>;
   counterOffersByShift: Record<number, any[]>;
   counterOffersLoadingByShift: Record<number, boolean>;
@@ -589,6 +590,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                     {paymentRequiredOffers.map((item) => {
                                                         const checked = selectedPaymentOfferIds.includes(item.offerId);
                                                         const booking = bookingOptions.get(item.offerId);
+                                                        const countdown = data.paymentClock == null ? null : paymentCountdown(booking?.payByAt, data.paymentClock);
                                                         const bundleSlots = booking?.occurrences ?? [];
                                                         return (
                                                             <View key={`${shift.id}-${item.offerId}`}>
@@ -632,6 +634,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                                                 </Text>
                                                                             </>
                                                                         )}
+                                                                    {countdown ? <Text style={styles.paymentSlotMeta}>{countdown}</Text> : null}
                                                                 </View>
                                                             </TouchableOpacity>
                                                             {booking && bundleSlots.length > 1 && (

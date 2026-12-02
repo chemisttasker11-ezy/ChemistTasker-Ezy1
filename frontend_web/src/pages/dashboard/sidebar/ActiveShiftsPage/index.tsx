@@ -19,6 +19,7 @@ import {
     getFulfillmentCheckoutStatus,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../../contexts/AuthContext';
+import { BookingPaymentClock, SelectedBookingPaymentCountdown } from '../BookingPaymentCountdown';
 import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
 // Hooks
@@ -181,6 +182,10 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         (option) => bookingConfirmation.offerIds.includes(option.offerId),
     ) ?? [];
     const confirmingOriginalDates = confirmationOptions.some((option) => option.reducedDateProposal);
+    const currentPaymentOptions = bookingConfirmation
+        ? shifts.find(shift => shift.id === bookingConfirmation.shift.id)?.paymentOptions
+        : undefined;
+    const hasConfirmationDeadline = shifts.some(shift => shift.paymentOptions?.some(option => Boolean(option.payByAt)));
     const {
         counterOffersByShift,
         counterOffersLoadingByShift,
@@ -260,7 +265,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
     }, [shifts, counterOffersByShift, counterOffersLoadingByShift, loadCounterOffersBatch]);
 
     return (
-        <>
+        <BookingPaymentClock enabled={hasConfirmationDeadline}>
             <Container maxWidth={false} disableGutters sx={{ overflowX: 'hidden' }}>
                 {/* The Shift Centre tabs already name this section; the heading stays for screen readers. */}
                 <Typography component="h2" sx={visuallyHidden}>{title}</Typography>
@@ -343,6 +348,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                         {bookingConfirmation?.quote && !bookingConfirmation.quote.free
                             ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
                             : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
+                        {bookingConfirmation && <SelectedBookingPaymentCountdown options={currentPaymentOptions} offerIds={bookingConfirmation.offerIds} />}
                     </>}
                     confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
                     busyLabel="Confirming…"
@@ -363,7 +369,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                     </DialogActions>
                 </Dialog>
             </Container>
-        </>
+        </BookingPaymentClock>
     );
 };
 

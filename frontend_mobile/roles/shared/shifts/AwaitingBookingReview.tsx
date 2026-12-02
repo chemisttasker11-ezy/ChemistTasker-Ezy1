@@ -3,26 +3,30 @@ import { BookingAgreements } from './BookingAgreements';
 import { View } from 'react-native';
 import { Button, Card, Text } from 'react-native-paper';
 import { space } from '@/constants/tokens';
-import { decideReducedShiftDates, type ShiftOffer } from '@chemisttasker/shared-core';
+import { decideReducedShiftDates, offerPaymentCountdown, type ShiftOffer } from '@chemisttasker/shared-core';
 import { formatAuSlotDateTime } from './ActiveShiftsPage/utils/activeShiftRuntime';
+import { useBookingPaymentClock } from './useBookingPaymentClock';
 
 export function AwaitingBookingReview({ offers, onChanged }: {
     offers: ShiftOffer[];
     onChanged: () => Promise<unknown>;
 }) {
+    const now = useBookingPaymentClock(offers.some((offer) =>
+        offer.status === 'ACCEPTED_AWAITING_PAYMENT' && Boolean(offer.payByAt)));
     if (!offers.length) return null;
     return (
         <View style={{ gap: space.sm, padding: space.md }}>
             <Text accessibilityRole="header" variant="titleMedium">Awaiting confirmation</Text>
-            {offers.map((offer) => <BookingReview key={offer.id} offer={offer} onChanged={onChanged} />)}
+            {offers.map((offer) => <BookingReview key={offer.id} offer={offer} onChanged={onChanged} now={now} />)}
         </View>
     );
 }
 
-function BookingReview({ offer, onChanged }: { offer: ShiftOffer; onChanged: () => Promise<unknown> }) {
+function BookingReview({ offer, onChanged, now }: { offer: ShiftOffer; onChanged: () => Promise<unknown>; now: number }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const proposal = offer.reducedDateProposal;
+    const countdown = offerPaymentCountdown(offer, now);
 
     async function decide(decision: 'accept' | 'decline') {
         if (!proposal || busy) return;
@@ -41,6 +45,7 @@ function BookingReview({ offer, onChanged }: { offer: ShiftOffer; onChanged: () 
     return (
         <Card mode="outlined"><Card.Content style={{ gap: space.xs }}>
             <Text>{offer.shiftDetail?.pharmacyDetail?.name ?? 'Pharmacy'} · Offer #{offer.id}</Text>
+            {countdown ? <Text>{countdown}</Text> : null}
             {proposal ? (
                 <>
                     <Text>The pharmacy has asked you to work these dates.</Text>

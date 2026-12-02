@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import React from 'react';
+import * as jsxRuntime from 'react/jsx-runtime';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ts from 'typescript';
+
+function load(path, imports = {}, globals = {}) {
+    const url = new URL(path, import.meta.url);
+    const { outputText } = ts.transpileModule(fs.readFileSync(url, 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    });
+    const exports = {};
+    vm.runInNewContext(outputText, {
+        exports, ...globals,
+        require(name) {
+            assert.ok(name in imports, `Unexpected module: ${name}`);
+            return imports[name];
+        },
+    }, { filename: url.pathname });
+    return exports;
+}
+
+const shared = load('../../../../../shared-core/src/domains/shifts/paymentCountdown.ts');
+const install = (now, react = React, window = {}) => load('./BookingPaymentCountdown.tsx', {
+    react, 'react/jsx-runtime': jsxRuntime, '@mui/material': { Typography: ({ children }) => React.createElement('p', null, children) },
+    '@chemisttasker/shared-core': shared,
+}, { Date: { now }, window });
+const h = React.createElement;
+const epoch = Date.parse('2026-12-02T00:00:00Z');
+const deadline = minutes => new Date(epoch + minutes * 60_000).toISOString();
+
+test('worker waiting offer renders the saved deadline, not acceptance expiry or already confirmed time', () => {
+    const display = install(() => epoch);
+    const { AwaitingBookingReview } = load('./AwaitingBookingReview.tsx', {
+        react: React, 'react/jsx-runtime': jsxRuntime,
+        '@mui/material': Object.fromEntries(['Alert', 'Button', 'Stack', 'Typography'].map(key => [key, 'div'])),
+        '@chemisttasker/shared-core': { decideReducedShiftDates: () => assert.fail('render must not write') },
+        './BookingPaymentCountdown': display,
+        '../shiftCenter/BookingAgreements': { BookingAgreements: () => h('div', null, 'Booking agreements') },
+        './ActiveShiftsPage/utils/activeShiftRuntime': { formatAuSlotDateTime: () => '' },
+    });
+    // Supply actual mocked leaf agreement only, not the awaiting view or deadline policy.
+    const props = { id: 11, shift: 7, status: 'ACCEPTED_AWAITING_PAYMENT', expiresAt: deadline(5), payByAt: deadline(25) };
+    const html = renderToStaticMarkup(h(AwaitingBookingReview, { offers: [props], onChanged: async () => {} }));
+    assert.match(html, /Awaiting confirmation/);
+    assert.match(html, /Booking agreements/);
+    assert.match(html, /25 min left to confirm/);
+    assert.doesNotMatch(html, /aria-live|\b5 min left/);
+    for (const offer of [{ ...props, payByAt: undefined }, { ...props, status: 'ACCEPTED' }]) {
+        assert.equal(renderToStaticMarkup(h(display.BookingPaymentClock, { enabled: false }, h(display.BookingPaymentCountdown, { offer }))), '');
+    }
+});
+
+test('manager review uses only exact selected rows and never labels an elapsed deadline as cancelled', () => {
+    const options = [{ offerId: 7, payByAt: deadline(25) }, { offerId: 5, payByAt: deadline(40) }, { offerId: 9, payByAt: deadline(5) }];
+    function rendered(at, offerIds, selection = options) {
+        const { BookingPaymentClock, SelectedBookingPaymentCountdown } = install(() => at);
+        return renderToStaticMarkup(h(BookingPaymentClock, { enabled: true }, h(SelectedBookingPaymentCountdown, { options: selection, offerIds })));
+    }
+    assert.match(rendered(epoch, [5, 7]), /Earliest selected deadline: 25 min/);
+    assert.equal(rendered(epoch, [5, 7]), rendered(epoch, [7, 5]));
+    assert.equal(rendered(epoch, [5, 77]), '');
+    assert.equal(rendered(epoch, [5, 7], [{ offerId: 7, payByAt: 'unknown' }, options[1]]), '');
+    assert.match(rendered(epoch + 25 * 60_000, [7]), /Check the booking status/);
+    assert.doesNotMatch(rendered(epoch + 25 * 60_000, [7]), /cancelled|released|aria-live/);
+});
+
+test('the clock creates no timer when disabled and uses the current time and cleans up when enabled', () => {
+    const intervals = [], clears = [], effects = [], updates = [];
+    let now = epoch;
+    const { BookingPaymentClock } = install(() => now, {
+        ...React, useState: init => [init(), value => updates.push(value)], useEffect: cb => effects.push(cb),
+    }, { setInterval: cb => { intervals.push(cb); return 1; }, clearInterval: id => clears.push(id) });
+    BookingPaymentClock({ enabled: false, children: null });
+    assert.equal(effects.shift()(), undefined);
+    assert.equal(intervals.length, 0);
+    BookingPaymentClock({ enabled: true, children: null });
+    const cleanup = effects.shift()();
+    assert.equal(intervals.length, 1);
+    now += 120_000; intervals[0]();
+    assert.equal(updates.at(-1), now);
+    cleanup();
+    assert.deepEqual(clears, [1]);
+});

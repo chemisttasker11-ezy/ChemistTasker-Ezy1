@@ -32,6 +32,7 @@ function webCard() {
       'lucide-react': visual('Building2 CalendarDays ChevronDown CreditCard Lock MapPin Pencil Share2 UserCheck Users Heart Network Sparkles Store'),
       './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
       '../../shiftCenter/BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+      '../BookingPaymentCountdown': { BookingPaymentCountdown: 'BookingPaymentCountdown' },
       '../../shiftCenter/OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
       '../../../../features/shifts/PostLifecycle': { PostLifecycleControl: 'PostLifecycleControl' },
       '../../../../features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },

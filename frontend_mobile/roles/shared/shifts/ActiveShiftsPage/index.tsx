@@ -22,6 +22,7 @@ import {
     previewShiftFulfillment,
     type FulfillmentFeePreview,
     postedBookingSelection,
+    selectedBookingPaymentCountdown,
     resumeFulfillmentCheckout,
     expireFulfillmentCheckout,
     getFulfillmentCheckoutStatus,
@@ -46,6 +47,7 @@ import { ContentState } from '@/components/ui/ContentState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import CounterOfferDialog from './components/Dialogs/CounterOfferDialog';
 import ActiveShiftCards from './ActiveShiftCards';
+import { useBookingPaymentClock } from '../useBookingPaymentClock';
 
 // Utils
 import {
@@ -185,6 +187,15 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         notificationKey,
         enabled: surface.canManageShifts,
     });
+    const reviewedPaymentOptions = bookingConfirmation && shifts.find(
+        (shift) => shift.id === bookingConfirmation.shift.id)?.paymentOptions;
+    const paymentClock = useBookingPaymentClock(
+        Boolean(reviewedPaymentOptions?.some((option) => option.payByAt))
+        || shifts.some((shift) => expandedShifts.has(shift.id) && shift.paymentOptions?.some((option) => option.payByAt)),
+    );
+    const selectedCountdown = selectedBookingPaymentCountdown(
+        reviewedPaymentOptions || undefined, bookingConfirmation?.offerIds ?? [], paymentClock,
+    );
     const { setSelectedPharmacyId, setSelectedPharmacyName } = useWorkspace();
     // A notification can link a shift at another pharmacy (select it) or a shift that is now fully booked (Confirmed).
     useEffect(() => {
@@ -1071,6 +1082,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                 <ActiveShiftCards
                     data={{
                         orderedShifts,
+                        paymentClock,
                         tabData,
                         counterOffersByShift,
                         counterOffersLoadingByShift,
@@ -1119,9 +1131,12 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             <ConfirmDialog
                 open={Boolean(bookingConfirmation && bookingConfirmation.context === paymentContext)}
                 title={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
-                body={bookingConfirmation?.quote && !bookingConfirmation.quote.free
-                    ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
-                    : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
+                body={[
+                    bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                        ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
+                        : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.',
+                    selectedCountdown,
+                ].filter(Boolean).join('\n\n')}
                 confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
                 busyLabel="Confirming…"
                 busy={confirmingBooking}

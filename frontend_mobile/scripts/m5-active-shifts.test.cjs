@@ -8,7 +8,7 @@ const ts = require('../node_modules/typescript');
 
 const root = path.resolve(__dirname, '..');
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
-function load(relative, imports) {
+function load(relative, imports, globals = {}) {
   const baseFile = process.env.M5_BASE && path.join(process.env.M5_BASE, relative);
   const source = fs.readFileSync(baseFile && fs.existsSync(baseFile) ? baseFile : path.join(root, relative), 'utf8');
   const output = ts.transpileModule(source, {
@@ -18,7 +18,7 @@ function load(relative, imports) {
   }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(output, {
-    module, exports: module.exports, URL, URLSearchParams, console,
+    module, exports: module.exports, URL, URLSearchParams, console, ...globals,
     require(name) {
       if (!Object.prototype.hasOwnProperty.call(imports, name)) {
         throw new Error('Unmocked import ' + name + ' in ' + relative);
@@ -161,6 +161,31 @@ test('C worker screen retains its existing sections without manager header', () 
 });
 
 
+const deadlinePresentation = load('../shared-core/src/domains/shifts/paymentCountdown.ts', {});
+const clockStart = Date.parse('2026-11-19T10:00:00Z');
+
+function paymentClockHarness(react) {
+  let now = clockStart, state = 'active', nextId = 0;
+  const timers = new Map(), listeners = new Set();
+  const clock = load('roles/shared/shifts/useBookingPaymentClock.ts', {
+    react, 'react-native': { AppState: {
+      get currentState() { return state; },
+      addEventListener: (_event, handler) => {
+        listeners.add(handler);
+        return { remove() { listeners.delete(handler); } };
+      },
+    } },
+  }, {
+    Date: { now: () => now },
+    setInterval(tick, ms) { timers.set(++nextId, { tick, ms }); return nextId; },
+    clearInterval(id) { timers.delete(id); },
+  });
+  return { clock, timers, listeners,
+    advance(ms) { now += ms; [...timers.values()].forEach(({ tick }) => tick()); },
+    appState(value) { state = value; listeners.forEach(fn => fn(value)); },
+  };
+}
+
 function cardFixture() {
   const noop = () => {};
   const tokens = { colors: {}, font: {}, radius: {}, space: {}, touch: {} };
@@ -182,7 +207,7 @@ function cardFixture() {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': icons, '@/components/ui/Pill': { Pill: 'Pill' }, '@/constants/tokens': tokens,
     '../ShiftTermsSummary': { ShiftTermsSummary: 'ShiftTermsSummary' },
-    '@chemisttasker/shared-core': { ...audienceModule.exports, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
+    '@chemisttasker/shared-core': { ...audienceModule.exports, ...deadlinePresentation, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
     './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
     '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
@@ -334,7 +359,9 @@ function mountedActive(overrides = {}) {
   const shiftHelpers = load('roles/shared/shifts/ActiveShiftsPage/utils/shiftHelpers.ts', t);
   const candidate = load('roles/shared/shifts/ActiveShiftsPage/utils/candidateHelpers.ts', t);
   const offerHelpers = load('roles/shared/shifts/ActiveShiftsPage/utils/offerHelpers.ts', t);
+  const displayClock = paymentClockHarness(react);
   const core = {
+    ...deadlinePresentation,
     ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}),
     payShiftWithPills: overrides.pills ?? (() => new Promise(() => {})),
     previewShiftFulfillment: async (...args) => {
@@ -432,6 +459,7 @@ function mountedActive(overrides = {}) {
       useShareShift: () => ({ sharingShiftId: null, handleShare: async s => { calls.share.push(s.id); } }),
     },
     '../useShiftSurface': { useShiftSurface: () => surface },
+    '../useBookingPaymentClock': displayClock.clock,
     '@/components/ui/ContentState': { ContentState: 'ContentState' },
     '@/components/ui/ConfirmDialog': { ConfirmDialog: 'ConfirmDialog' },
     './components/Dialogs/CounterOfferDialog': { default: 'CounterOfferDialog' },
@@ -486,7 +514,7 @@ function mountedActive(overrides = {}) {
     }
     return tree;
   }
-  return { render, flush, calls, surface, params, finishCheckout: () => settledCheckout(), finishBuzz: () => settledBuzz(), card };
+  return { displayClock, render, flush, calls, surface, params, finishCheckout: () => settledCheckout(), finishBuzz: () => settledBuzz(), card };
 }
 
 test('C mounted ActiveShiftsPage renders the real cards with audience, metrics and review attention', () => {
@@ -902,4 +930,113 @@ test('M1 pending reduced-date consent still permits explicit confirmation of all
   dialog.props.onConfirm();
   assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81],
     occurrenceIds: { 81: ['34:2026-11-20', '35:2026-11-21'] }, confirmationMethod: 'trial', mixed: false, platform: 'mobile' }]);
+});
+
+test('manager countdown uses the earliest of precisely the reviewed offers, without changing payment authority', async () => {
+  const paymentOptions = [
+    { ...bookingOption(81, 34, '2026-11-20'), payByAt: '2026-11-19T21:30:00+11:00' },
+    { ...bookingOption(82, 34, '2026-11-20'), payByAt: '2026-11-19T10:01:00Z' },
+    { ...bookingOption(83, 35, '2026-11-21'), payByAt: '2026-11-19T10:05:00Z' },
+  ];
+  const shift = linkedShift({ slots: [{ id: 34, date: '2026-11-20' }, { id: 35, date: '2026-11-21' }], paymentOptions });
+  const h = mountedActive({ shifts: [shift], effects: true });
+  const countMatches = (tree, pattern) => tree.some(n => n.type === 'Text' && pattern.test(n.props.children));
+  assert.equal(h.displayClock.timers.size, 0);
+  h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
+  let tree = h.render();
+  assert.equal(h.displayClock.timers.size, 1, 'one clock drives the whole manager surface');
+  for (const [id, expected] of [[81, 30], [82, 1], [83, 5]]) {
+    const [row] = touchableWith(tree, new RegExp(`Offer #${id}`));
+    assert.ok(row);
+    assert.ok(countMatches(collect(row.props.children, () => true), new RegExp(`^${expected} min left to confirm`)));
+  }
+  touchableWith(tree, /Offer #81/)[0].props.onPress();
+  touchableWith(h.render(), /Offer #83/)[0].props.onPress();
+  await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+  assert.match(dialog().props.body, /AUD \$60\.00.*\n\nEarliest selected deadline: 5 min left to confirm\./);
+  assert.doesNotMatch(dialog().props.body, /1 min left to confirm/);
+  assert.equal(h.calls.checkout.length, 0, 'countdown and review are read-only');
+  h.displayClock.advance(5 * 60_000);
+  assert.match(dialog().props.body, /deadline has passed.*Check the booking status/);
+  dialog().props.onConfirm();
+  assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: {
+    81: ['34:2026-11-20'], 83: ['35:2026-11-21'],
+  }, mixed: false, quotedAmountCents: 6000, platform: 'mobile' }]);
+  h.finishCheckout();
+  await h.flush();
+});
+
+test('manager does not forecast a bundled review deadline if any selected deadline is unknown', async () => {
+  const paymentOptions = [
+    { ...bookingOption(81, 34, '2026-11-20', 'trial'), payByAt: '2026-11-19T10:08:00Z' },
+    { ...bookingOption(83, 35, '2026-11-21', 'trial'), expiresAt: '2026-11-19T10:01:00Z' },
+  ];
+  const shift = linkedShift({ slots: [{ id: 34, date: '2026-11-20' }, { id: 35, date: '2026-11-21' }], paymentOptions });
+  const h = mountedActive({ shifts: [shift], checkout: () => ({ free: true }) });
+  h.render().find(n => n.type === 'Button' && n.props.children === 'Manage candidates').props.onPress();
+  const tree = h.render();
+  assert.ok(tree.some(n => n.type === 'Text' && n.props.children === '8 min left to confirm.'));
+  const action = touchableWith(tree, /Confirm accepted dates/)[0];
+  assert.equal(action.props.disabled, false);
+  action.props.onPress();
+  const dialog = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Confirm booking');
+  assert.match(dialog.props.body, /agreed worker pay/);
+  assert.doesNotMatch(dialog.props.body, /left to confirm|deadline has passed/);
+  assert.equal(h.calls.checkout.length, 0);
+  dialog.props.onClose();
+  assert.equal(h.calls.checkout.length, 0);
+});
+
+test('mounted worker waiting card uses only the fixed deadline, rechecks visual time on resume, and leaves offer actions intact', async () => {
+  const { createHookScheduler } = require('./m4-notification-harness.cjs');
+  const engine = createHookScheduler();
+  const clock = paymentClockHarness(engine.react);
+  const calls = [], reloads = [];
+  const offer = {
+    id: 54, shift: 14, status: 'ACCEPTED_AWAITING_PAYMENT', payByAt: '2026-11-19T10:02:00Z',
+    reducedDateProposal: { version: 'v1', expiresAt: '2026-11-19T12:00:00Z',
+      occurrences: [{ slotId: 81, date: '2026-11-20', startTime: '09:00', endTime: '12:00' }] },
+  };
+  let offers = [offer, { id: 55, shift: 15, status: offer.status, expiresAt: '2026-11-19T10:30:00Z' }];
+  const { AwaitingBookingReview } = load('roles/shared/shifts/AwaitingBookingReview.tsx', {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    'react-native': { View: 'View' }, 'react-native-paper': {
+      Button: 'Button', Text: 'Text', Card: Object.assign(props => jsx('Card', props), { Content: 'Card.Content' }),
+    },
+    './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '@/constants/tokens': { space: {} },
+    '@chemisttasker/shared-core': { ...deadlinePresentation, decideReducedShiftDates: async (...args) => calls.push(args) },
+    './ActiveShiftsPage/utils/activeShiftRuntime': load('roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime.ts', {}),
+    './useBookingPaymentClock': clock.clock,
+  });
+  const settle = () => engine.settle(() => jsx(AwaitingBookingReview, { offers, onChanged: async () => reloads.push(true) }));
+  const text = nodes => nodes.filter(n => n.type === 'Text').map(n => n.props.children);
+  let nodes = await settle();
+  assert.equal(clock.timers.size, 1);
+  assert.equal(clock.listeners.size, 1);
+  assert.ok(text(nodes).includes('2 min left to confirm.'));
+  assert.ok(text(nodes).includes('The pharmacy still needs to confirm the booking.'));
+  assert.equal(text(nodes).filter(t => typeof t === 'string' && t.endsWith('left to confirm.')).length, 1);
+  assert.equal(nodes.filter(n => n.type === 'BookingAgreements').length, 2);
+  clock.appState('background');
+  assert.equal(clock.timers.size, 0);
+  clock.advance(61_000);
+  assert.ok(text(await settle()).includes('2 min left to confirm.'), 'no timer runs in background');
+  clock.appState('active');
+  assert.ok(text(await settle()).includes('Less than 1 min left to confirm.'));
+  clock.advance(60_000);
+  nodes = await settle();
+  assert.ok(text(nodes).some(t => typeof t === 'string' && t.includes('Check the booking status')));
+  assert.equal(calls.length, 0, 'timer never writes an offer');
+  assert.equal(reloads.length, 0, 'timer never refreshes or expires an offer automatically');
+  nodes.find(n => n.type === 'Button' && n.props.children === 'Agree to revised dates').props.onPress();
+  await settle();
+  assert.deepEqual(calls, [[54, 'v1', 'accept']]);
+  assert.deepEqual(reloads, [true]);
+  offers = [];
+  await settle();
+  assert.equal(clock.timers.size, 0);
+  assert.equal(clock.listeners.size, 0);
+  engine.unmount();
 });

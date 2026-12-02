@@ -113,7 +113,7 @@ area,id,kind,answer_line,phase3_disposition
 "GM-12","GM-12-Q21","question","102","Implemented in source; full booking and cleanup journey acceptance open"
 "GM-12","GM-12-Q22","question","103","Implemented: private non-reserving overlap warning and hard final booking guard; installed acceptance outstanding"
 "GM-12","GM-12-Q23","question","104","Implemented in source; optional evidence request and actual client acceptance open"
-"GM-12","GM-12-Q24","question","105","Partial: authoritative checkout deadline and retry controls; countdown parity not established"
+"GM-12","GM-12-Q24","question","105","Implemented display and fixed-window controls: awaiting confirmation countdown in Vite and Expo; installed and provider acceptance outstanding"
 "GM-12","GM-12-Q25","question","106","Not yet verified"
 "GM-12","GM-12-Q26","question","107","Implemented for exact listing time and offer deadline; remaining cross-client launch readiness not certified"
 "GM-13","D01","decided","","Not yet verified"
