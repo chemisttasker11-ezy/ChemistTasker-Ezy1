@@ -547,10 +547,14 @@ test('web role lock does not cross a signed-in user change on the same edit rout
   assert.equal(details(await host.settle()).roleLocked, false);
 });
 
-test('web details render the locked role and guidance without an edit radio group', () => {
+// Use the production step, with the same VM renderer as the calendar/role
+// tests. Only React's local dialog state and presentation primitives are mocked.
+function detailsStepHarness(overrides = {}) {
   const jsx = (type, props) => ({ type, props: props || {} });
-  const fields = 'Box Button ButtonBase MenuItem Stack Switch TextField ToggleButton ToggleButtonGroup Typography'.split(' ');
+  const fields = 'Alert Box Button ButtonBase Dialog DialogActions DialogContent DialogContentText DialogTitle MenuItem Stack Switch TextField ToggleButton ToggleButtonGroup Typography'.split(' ');
+  let dialogState = null;
   const Details = execute('./PostShiftDetailsStep.tsx', {
+    react: { useState: () => [dialogState, next => { dialogState = typeof next === 'function' ? next(dialogState) : next; }] },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     '@mui/material': Object.fromEntries(fields.map(name => [name, name])),
     'lucide-react': { BedDouble: 'BedDouble', Car: 'Car', Siren: 'Siren' },
@@ -558,7 +562,9 @@ test('web details render the locked role and guidance without an edit radio grou
     '../PharmacyProfileFields': { ShiftContextFields: 'ShiftContextFields' },
   }).default;
   const props = { pharmacies: [{ id: 4, name: 'Site A' }], pharmacyId: 4, roleNeeded: 'ASSISTANT',
-    employmentType: 'CASUAL', description: '', workloadTags: [], supportOnShift: [] };
+    employmentType: 'CASUAL', description: '', workloadTags: [], supportOnShift: [],
+    descriptionTemplate: null, descriptionTemplateLoading: false, descriptionTemplateSaving: false,
+    descriptionTemplateError: '', descriptionTemplateDeleting: false, ...overrides };
   const collect = (node, out = []) => {
     if (Array.isArray(node)) node.forEach(child => collect(child, out));
     else if (node && typeof node === 'object') {
@@ -567,11 +573,84 @@ test('web details render the locked role and guidance without an edit radio grou
     } else if (typeof node === 'string') out.push(node);
     return out;
   };
-  const locked = collect(Details({ ...props, roleLocked: true }));
+  const render = () => collect(Details(props));
+  const button = (nodes, label) => nodes.find(node => node?.type === 'Button' && node.props?.children === label);
+  const dialog = nodes => nodes.find(node => node?.type === 'Dialog');
+  return { props, render, button, dialog };
+}
+
+test('web details render the locked role and guidance without an edit radio group', () => {
+  const h = detailsStepHarness({ roleLocked: true });
+  const locked = h.render();
   assert.ok(locked.includes('To advertise a different role, create a new post.'));
   assert.ok(locked.includes('Assistant'));
   assert.ok(!locked.some(node => node?.props?.['aria-label'] === 'Role needed'));
-  assert.ok(collect(Details(props)).some(node => node?.props?.['aria-label'] === 'Role needed'));
+  h.props.roleLocked = false;
+  assert.ok(h.render().some(node => node?.props?.['aria-label'] === 'Role needed'));
+});
+
+test('web saved-description deletion requires explicit confirmation and keeps the current description', () => {
+  const deleted = [], edited = [];
+  const h = detailsStepHarness({
+    description: 'Manually entered shift description',
+    descriptionTemplate: { id: 17, description: 'Reusable description' },
+    setDescription: text => edited.push(text),
+    handleDeleteDescriptionTemplate: async id => { deleted.push(id); },
+  });
+  assert.equal(h.dialog(h.render()).props.open, false);
+  h.button(h.render(), 'Delete saved description').props.onClick();
+  assert.equal(h.dialog(h.render()).props.open, true);
+  assert.deepEqual(deleted, []);
+  h.button(h.render(), 'Cancel').props.onClick();
+  assert.equal(h.dialog(h.render()).props.open, false);
+  assert.deepEqual(deleted, []);
+  h.button(h.render(), 'Delete saved description').props.onClick();
+  h.button(h.render(), 'Delete template').props.onClick();
+  assert.deepEqual(deleted, [17]);
+  assert.deepEqual(edited, []);
+  assert.equal(h.props.description, 'Manually entered shift description');
+  assert.equal(h.dialog(h.render()).props.open, false);
+});
+
+test('web saved-description confirmation closes after pharmacy or role template changes', () => {
+  const deleted = [];
+  const h = detailsStepHarness({
+    descriptionTemplate: { id: 17, description: 'Site A' },
+    handleDeleteDescriptionTemplate: async id => { deleted.push(id); },
+  });
+  h.button(h.render(), 'Delete saved description').props.onClick();
+  assert.equal(h.dialog(h.render()).props.open, true);
+  h.props.pharmacyId = 9;
+  h.props.roleNeeded = 'PHARMACIST';
+  h.props.descriptionTemplate = { id: 34, description: 'Site B' };
+  const updated = h.render();
+  assert.equal(h.dialog(updated).props.open, false);
+  h.button(updated, 'Delete template').props.onClick();
+  assert.deepEqual(deleted, []);
+});
+
+test('web saved-description loading and error are distinct; retry preserves manually entered text', () => {
+  let retries = 0;
+  const h = detailsStepHarness({
+    description: 'Keep this text',
+    descriptionTemplateLoading: true,
+    retryDescriptionTemplate: () => { retries++; },
+  });
+  let nodes = h.render();
+  assert.ok(nodes.includes('Loading saved description…'));
+  assert.equal(h.button(nodes, 'Save for future shifts').props.disabled, true);
+  h.props.descriptionTemplateLoading = false;
+  h.props.descriptionTemplateError = 'Could not load the saved description.';
+  nodes = h.render();
+  assert.ok(!nodes.includes('Loading saved description…'));
+  const alert = nodes.find(node => node?.type === 'Alert');
+  assert.ok(alert);
+  assert.equal(h.button(nodes, 'Save for future shifts').props.disabled, true);
+  alert.props.action.props.onClick();
+  assert.equal(retries, 1);
+  assert.equal(h.props.description, 'Keep this text');
+  h.props.descriptionTemplateError = '';
+  assert.equal(h.button(h.render(), 'Save for future shifts').props.disabled, false);
 });
 
 for (const persona of ['owner', 'admin']) for (const action of ['explicit review', 'enabled submit fallback']) {
