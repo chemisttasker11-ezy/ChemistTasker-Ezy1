@@ -15,6 +15,27 @@ export interface RosterValidationIssue {
   [key: string]: unknown;
 }
 
+export interface RosterRepublishWarning {
+  warning_key: string;
+  message: string;
+}
+
+export function rosterRepublishWarnings(error: unknown): RosterRepublishWarning[] | null {
+  if (!error || typeof error !== 'object') return null;
+  const { status, payload } = error as { status?: unknown; payload?: unknown };
+  if (status !== 409 || !payload || typeof payload !== 'object') return null;
+  const { code, warnings } = payload as { code?: unknown; warnings?: unknown };
+  if (code !== 'ROSTER_WARNINGS_REQUIRE_ACKNOWLEDGEMENT' || !Array.isArray(warnings) || !warnings.length) return null;
+  const rows: RosterRepublishWarning[] = [];
+  for (const row of warnings) {
+    if (row?.type !== 'APPROVED_LEAVE_RETAINED' || typeof row.warning_key !== 'string'
+        || !row.warning_key.trim() || row.warning_key.length > 128 || typeof row.message !== 'string'
+        || !row.message.trim()) return null;
+    rows.push({ warning_key: row.warning_key, message: row.message });
+  }
+  return rows;
+}
+
 export interface RosterValidationResult {
   is_valid: boolean;
   draft_revision: number;

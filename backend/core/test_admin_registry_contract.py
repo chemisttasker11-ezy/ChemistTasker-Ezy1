@@ -147,7 +147,6 @@ RECORDED = {
                                                           'submitted_for_verification',
                                                           'gov_id_verified',
                                                           'abn_verified',
-                                                          'tfn_number',
                                                           'ahpra_verified',
                                                           'ahpra_registration_status',
                                                           'ahpra_registration_type',

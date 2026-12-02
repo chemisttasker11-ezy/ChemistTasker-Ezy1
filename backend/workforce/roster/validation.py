@@ -22,7 +22,8 @@ def work_interval(pharmacy, work_date, start_time, end_time, *, terms=None):
     return start, end
 
 
-def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclude_assignment_id=None, *, allow_invited=False):
+def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclude_assignment_id=None, *,
+                  allow_invited=False, _publication_assignment=None):
     """Validate planning/replacement eligibility; attendance has its own locum exception."""
     errors, warnings = [], []
     name = user_display_name(worker)
@@ -69,14 +70,34 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
 
     if apps.is_installed("workforce"):
         from workforce.models import WorkforceLeaveRequest
-        if WorkforceLeaveRequest.objects.filter(
+        leave_start, leave_end = start, end
+        if _publication_assignment is not None:
+            # The current slot's local times must match the original review.
+            # Its frozen site zone remains authoritative even after relocation.
+            leave_start, leave_end = work_interval(pharmacy, work_date, start_time, end_time,
+                                                  terms=_publication_assignment.engagement_terms_snapshot)
+        overlaps = Q(start_at__lt=end, end_at__gt=start)
+        if (leave_start, leave_end) != (start, end):
+            overlaps |= Q(start_at__lt=leave_end, end_at__gt=leave_start)
+        approved = WorkforceLeaveRequest.objects.filter(overlaps,
             user=worker,
             pharmacy=pharmacy,
             status=WorkforceLeaveRequest.Status.APPROVED,
-            start_at__lt=end,
-            end_at__gt=start,
-        ).exists():
-            error("APPROVED_LEAVE_CONFLICT", f"Worker {name} has approved leave overlapping this shift.")
+        )
+        if _publication_assignment is None:
+            if approved.exists():
+                error("APPROVED_LEAVE_CONFLICT", f"Worker {name} has approved leave overlapping this shift.")
+        else:
+            from workforce.leave_staffing import retained_leave_publication_proof
+            approved_leaves = list(approved.order_by('pk'))
+            if approved_leaves:
+                proof = retained_leave_publication_proof(_publication_assignment, approved_leaves, leave_start, leave_end)
+                if proof is None:
+                    error("APPROVED_LEAVE_CONFLICT", f"Worker {name} has approved leave overlapping this shift.")
+                else:
+                    warnings.append({"type": "APPROVED_LEAVE_RETAINED", "date": str(work_date), "role": role,
+                                     "message": f"Worker {name} is retained on approved leave, not counted as cover during that time.",
+                                     **proof})
 
     availabilities = list(UserAvailability.objects.filter(user=worker).filter(
         Q(date__in=(work_date, work_date + timedelta(days=1))) | Q(is_recurring=True, date__lte=work_date)
@@ -116,3 +137,11 @@ def worker_issues(pharmacy, worker, work_date, start_time, end_time, role, exclu
         warnings.append({"type": "AVAILABILITY_CONFLICT", "user_id": worker.pk, "date": str(work_date),
                          "message": f"Worker {name} is unavailable during this shift."})
     return errors, warnings
+
+
+def publication_worker_issues(assignment, *, allow_invited=False):
+    """Only publication of a persisted assignment can review a KEEP disposition."""
+    return worker_issues(assignment.shift.pharmacy, assignment.user, assignment.slot_date or assignment.slot.date,
+                         assignment.slot.start_time, assignment.slot.end_time, assignment.shift.role_needed,
+                         exclude_assignment_id=assignment.pk, allow_invited=allow_invited,
+                         _publication_assignment=assignment)

@@ -409,7 +409,7 @@ class TimesheetProjectionTests(TestCase):
         self.roster_period.status = RosterPeriod.Status.DRAFT
         self.roster_period.save(update_fields=["status"])
         tz = ZoneInfo("Australia/Brisbane")
-        work_date = self.period.start_date + timedelta(days=1)
+        work_date = self.period.start_date + timedelta(days=1 if self.work_date.weekday() != 1 else 2)
         now_local = datetime.combine(work_date, time(18, 0), tzinfo=tz)
         now_utc = now_local.astimezone(ZoneInfo("UTC"))
         started = datetime.combine(work_date, time(9, 0), tzinfo=tz)
@@ -439,6 +439,15 @@ class TimesheetProjectionTests(TestCase):
         with patch("django.utils.timezone.now", return_value=now_utc):
             revision = build_timesheet(self.timesheet.pk, actor=self.owner, force=True)
             blocker = revision.checks.get(code="MISSING_CLOCK_OUT")
+            open_day = next(day for day in revision.snapshot["days"] if day["date"] == work_date.isoformat())
+            self.assertEqual(open_day["worked_minutes"], 480)
+            self.assertIn("scheduled finish", blocker.message)
+            self.assertIsNone(open_day["actual_end"])
+            self.assertEqual(revision.snapshot["totals"]["reviewed_minutes"], 0)
+            open_session.refresh_from_db()
+            self.assertIsNone(open_session.ended_at)
+            self.assertEqual(list(open_session.events.values_list("event_type", flat=True)),
+                             [AttendanceEvent.EventType.CLOCK_IN])
             with self.assertRaises(ValidationError):
                 decide_check(blocker, self.owner, TimesheetCheckDecision.Decision.WAIVED, "Ignore it")
 
@@ -453,6 +462,73 @@ class TimesheetProjectionTests(TestCase):
             updated = build_timesheet(self.timesheet.pk, actor=self.owner, force=True)
 
         self.assertFalse(updated.checks.filter(code="MISSING_CLOCK_OUT").exists())
+        closed_day = next(day for day in updated.snapshot["days"] if day["date"] == work_date.isoformat())
+        self.assertEqual(closed_day["worked_minutes"], 485)
+        self.assertIsNotNone(closed_day["actual_end"])
+
+    def test_unscheduled_open_attendance_keeps_existing_unapproved_estimate(self):
+        tz = ZoneInfo("Australia/Brisbane")
+        work_date = self.period.start_date + timedelta(days=1 if self.work_date.weekday() != 1 else 2)
+        started = datetime.combine(work_date, time(9), tzinfo=tz)
+        now = datetime.combine(work_date, time(12), tzinfo=tz).astimezone(ZoneInfo("UTC"))
+        session = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, source_membership=self.membership,
+            started_at=started, is_provisional=True,
+        )
+        AttendanceEvent.objects.create(
+            session=session, event_type=AttendanceEvent.EventType.CLOCK_IN, occurred_at=started,
+            source=AttendanceEvent.Source.QR_KIOSK,
+        )
+        with patch("django.utils.timezone.now", return_value=now):
+            revision = build_timesheet(self.timesheet.pk, actor=self.owner, force=True)
+        day = next(day for day in revision.snapshot["days"] if day["date"] == work_date.isoformat())
+        self.assertEqual(day["worked_minutes"], 180)
+        self.assertIsNone(day["actual_end"])
+        self.assertEqual(revision.snapshot["totals"]["reviewed_minutes"], 0)
+        self.assertTrue(revision.checks.filter(code="MISSING_CLOCK_OUT", severity="BLOCKER").exists())
+        self.assertTrue(revision.checks.filter(code="UNRESOLVED_PROVISIONAL_ATTENDANCE", severity="BLOCKER").exists())
+
+    def test_linked_open_overnight_cap_uses_frozen_finish_and_elapsed_dst_minutes(self):
+        tz = ZoneInfo("Australia/Sydney")
+        self.pharmacy.timezone = tz.key
+        self.pharmacy.save(update_fields=["timezone"])
+        work_date = datetime(2024, 10, 5).date()
+        period_start = work_date + timedelta(days=1)
+        period = TimesheetPeriod.objects.create(
+            pharmacy=self.pharmacy, start_date=period_start, end_date=period_start,
+            timezone=tz.key, created_by=self.owner,
+        )
+        timesheet = Timesheet.objects.create(period=period, user=self.worker)
+        shift = Shift.objects.create(
+            pharmacy=self.pharmacy, created_by=self.owner,
+            role_needed="PHARMACIST", employment_type="FULL_TIME", min_hourly_rate=50, max_hourly_rate=50,
+        )
+        slot = ShiftSlot.objects.create(shift=shift, date=work_date, start_time=time(22), end_time=time(5))
+        assignment = ShiftSlotAssignment.objects.create(
+            shift=shift, slot=slot, slot_date=work_date, user=self.worker, is_rostered=True,
+            engagement_terms_snapshot={"occurrences": [{"slot_id": slot.pk, "date": work_date.isoformat(),
+                "start_time": "22:00:00", "end_time": "04:00:00"}]},
+        )
+        started = datetime.combine(work_date, time(22), tzinfo=tz)
+        session = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, assignment=assignment, started_at=started,
+        )
+        AttendanceEvent.objects.create(
+            session=session, event_type=AttendanceEvent.EventType.CLOCK_IN, occurred_at=started,
+            source=AttendanceEvent.Source.QR_KIOSK,
+        )
+        now = datetime.combine(period_start, time(8), tzinfo=tz).astimezone(ZoneInfo("UTC"))
+
+        with patch("django.utils.timezone.now", return_value=now):
+            revision = build_timesheet(timesheet.pk, actor=self.owner)
+
+        # The period begins at midnight, then local 02:00 jumps to 03:00.
+        self.assertEqual(revision.snapshot["totals"]["worked_minutes"], 180)
+        self.assertEqual(revision.snapshot["totals"]["reviewed_minutes"], 0)
+        blocker = revision.checks.get(code="MISSING_CLOCK_OUT")
+        self.assertEqual(blocker.details["scheduled_finish_at"], "2024-10-06T04:00:00+11:00")
+        session.refresh_from_db()
+        self.assertIsNone(session.ended_at)
 
     def test_full_day_leave_counts_only_published_roster_overlap(self):
         self.roster_period.status = RosterPeriod.Status.DRAFT

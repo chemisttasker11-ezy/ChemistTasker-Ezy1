@@ -243,7 +243,7 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
 
 def validate_roster_period(roster_period, *, allow_invited=False, coverage_rows=None):
     from workforce.roster.coverage import coverage_for_week, coverage_warnings
-    from workforce.roster.validation import worker_issues
+    from workforce.roster.validation import publication_worker_issues
     from workforce.roster.hours_comparison import roster_hours_warnings
     assignments = list(get_roster_period_assignments(roster_period))
     errors, warnings = [], []
@@ -252,11 +252,7 @@ def validate_roster_period(roster_period, *, allow_invited=False, coverage_rows=
         # replacements. Neither is a proposed internal staff assignment.
         if assignment.cover_released_at or assignment.source_offer_id:
             continue
-        found_errors, found_warnings = worker_issues(
-            assignment.shift.pharmacy, assignment.user, assignment.slot_date or assignment.slot.date,
-            assignment.slot.start_time, assignment.slot.end_time, assignment.shift.role_needed,
-            exclude_assignment_id=assignment.pk, allow_invited=allow_invited,
-        )
+        found_errors, found_warnings = publication_worker_issues(assignment, allow_invited=allow_invited)
         errors.extend(dict(item, assignment_id=assignment.pk) for item in found_errors)
         warnings.extend(dict(item, assignment_id=assignment.pk) for item in found_warnings)
     warnings.extend(roster_hours_warnings(roster_period, assignments))

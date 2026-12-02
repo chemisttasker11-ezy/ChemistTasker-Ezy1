@@ -218,19 +218,25 @@ class RosterShiftUnpublishView(APIView):
 
 
 class RosterShiftRepublishView(APIView):
-    """POST attendance/roster/shift/republish/ {"slot_id": int, "notify": "worker" | "team" | "none"}."""
+    """Republish a shift, with optional review keys for retained approved leave."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
         from shifts.models import ShiftSlot
         from workforce.roster.publication import republish_roster_shift
+        from workforce.roster.publication_contract import RosterCommandConflict
 
         slot = get_object_or_404(ShiftSlot.objects.select_related("shift__pharmacy"), pk=request.data.get("slot_id"))
         try:
-            slot = republish_roster_shift(slot, request.user, notify=request.data.get("notify", "worker"))
+            slot = republish_roster_shift(slot, request.user, notify=request.data.get("notify", "worker"),
+                acknowledged_warning_keys=request.data.get("acknowledged_warning_keys", ()))
         except DjangoPermissionDenied as e:
             raise PermissionDenied("You are not authorized to change rosters for this pharmacy.")
+        except RosterCommandConflict as e:
+            return Response({**e.payload, "message": "Review the approved leave warning before republishing. "
+                             "If this version cannot show the review, use the web roster."},
+                            status=status.HTTP_409_CONFLICT)
         except DjangoValidationError as e:
             return Response({"error": " ".join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"slot_id": slot.pk, "is_unpublished": False})

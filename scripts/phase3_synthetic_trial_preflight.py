@@ -4,6 +4,7 @@ Examples (from repository root):
   python scripts/phase3_synthetic_trial_preflight.py
   python scripts/phase3_synthetic_trial_preflight.py --print-runtime-template
   python scripts/phase3_synthetic_trial_preflight.py --runtime-contract local-contract.json
+  python scripts/phase3_synthetic_trial_preflight.py --run-id UUID --source-sha SHA --source-tree TREE
 
 The runtime JSON describes a proposed disposable process, not its measured state.
 Passing this check is not evidence that a deployed runtime or any account is safe.
@@ -11,14 +12,21 @@ Passing this check is not evidence that a deployed runtime or any account is saf
 import argparse
 from collections import Counter
 import csv
+import hashlib
+import io
 import json
 from pathlib import Path
+import re
 
 
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / (
     "docs/qa/grill-me-20261121/phase3/synthetic-trial-accounts.csv"
 )
+DEFAULT_LEDGER = DEFAULT_MANIFEST.with_name("synthetic-trial-events.csv")
 FIELDS = ("account", "persona", "scope", "variant")
+EVENT_FIELDS = ("scenario", "day", "actors", "sites", "requires", "modes",
+                "action", "expected", "negative", "evidence")
+EVENT_MODES = frozenset(("api", "browser", "installed", "physical", "provider-sandbox", "local-recovery"))
 SITES = {
     "P01": {"state": "QLD", "authority": "direct-shared-owner", "payroll": "off"},
     "P02": {"state": "QLD", "authority": "direct-shared-owner", "payroll": "on"},
@@ -148,19 +156,119 @@ def validate_runtime_contract(source):
         raise ValueError("Expected the exact disposable runtime declaration; stage and external sinks are refused.")
 
 
+def _values(value, label, *, optional=False):
+    if optional and value == "-":
+        return ()
+    values = tuple(value.split("|"))
+    if not all(values) or len(set(values)) != len(values):
+        raise ValueError(f"Invalid or repeated {label}.")
+    return values
+
+
+def validate_event_ledger(source):
+    reader = csv.DictReader(source, strict=True)
+    if tuple(reader.fieldnames or ()) != EVENT_FIELDS:
+        raise ValueError("Expected only the synthetic-scenario ledger columns.")
+    events, ancestors, days, people, sites = {}, {}, set(), set(), set()
+    latest_day = 0
+    for row in reader:
+        if set(row) != set(EVENT_FIELDS) or any(not row[key] for key in EVENT_FIELDS):
+            raise ValueError("Incomplete or oversized synthetic-scenario row.")
+        day = row["day"]
+        key = row["scenario"]
+        if not re.fullmatch(r"[1-7]", day) or not re.fullmatch(fr"D{day}-[A-Z][A-Z0-9-]{{1,30}}", key):
+            raise ValueError("Invalid scenario ID or trial day.")
+        if key in events or int(day) < latest_day:
+            raise ValueError("Scenarios must be unique and in day order.")
+        latest_day = int(day)
+        actors = _values(row["actors"], "actor")
+        scope = _values(row["sites"], "site", optional=True)
+        requires = _values(row["requires"], "dependency", optional=True)
+        modes = _values(row["modes"], "evidence mode")
+        if not set(actors) <= IDS or not set(scope) <= SITES.keys() or not set(modes) <= EVENT_MODES:
+            raise ValueError(f"Unknown actor, site or evidence mode in {key}.")
+        declared_sites = {site for actor in actors for site in SCENARIOS[actor][1].split("|")} & SITES.keys()
+        if not set(scope) <= declared_sites:
+            raise ValueError(f"Site has no declared in-scope actor in {key}.")
+        if not set(requires) <= events.keys():
+            raise ValueError(f"Dependency must precede its dependent scenario in {key}.")
+        ancestors[key] = set(requires).union(*(ancestors[item] for item in requires))
+        if key == "D1-REGISTER" and "A35" not in actors:
+            raise ValueError("A35 must participate in its registration journey.")
+        if "A35" in actors and key != "D1-REGISTER" and "D1-REGISTER" not in ancestors[key]:
+            raise ValueError("A35 cannot be used before its registration journey.")
+        if any(len(row[field]) > 600 or re.search(r"https?://|@|\d{7,}", row[field], re.I)
+               for field in ("action", "expected", "negative", "evidence")):
+            raise ValueError(f"Scenario evidence instructions must carry no contact or destination data in {key}.")
+        days.add(latest_day)
+        people.update(actors)
+        sites.update(scope)
+        events[key] = {"scenario": key, "day": latest_day, "actors": actors, "sites": scope,
+                       "requires": requires, "modes": modes}
+    if days != set(range(1, 8)) or people != IDS or sites != set(SITES):
+        raise ValueError("The scenario ledger must cover seven days, all 35 actors and all five sites.")
+    if (not {"D1-REGISTER", "D7-RECONCILE", "D7-CLEANUP"} <= events.keys()
+            or set(events) - {"D7-CLEANUP", "D7-RECONCILE"} != ancestors["D7-RECONCILE"]
+            or events["D7-CLEANUP"]["requires"] != ("D7-RECONCILE",)):
+        raise ValueError("Every scenario must be reconciled before the final cleanup review.")
+    return list(events.values())
+
+
+def plan_run(run_id, source_sha, source_tree, manifest_bytes, ledger_bytes):
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", run_id):
+        raise ValueError("Use a canonical lower-case version-4 run UUID.")
+    if any(not re.fullmatch(r"[0-9a-f]{40}", value) for value in (source_sha, source_tree)):
+        raise ValueError("Source SHA and tree must be full lower-case Git object IDs.")
+    result = validate_manifest(io.StringIO(manifest_bytes.decode("utf-8")))
+    events = validate_event_ledger(io.StringIO(ledger_bytes.decode("utf-8")))
+    root = f".qa-artifacts/phase3-trial/{run_id}"
+    key = "chemisttasker.phase3-trial.run"
+    result["run_plan"] = {
+        "run_id": run_id, "source_sha_declared": source_sha, "source_tree_declared": source_tree,
+        "source_identity_verified": False,
+        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        "ledger_sha256": hashlib.sha256(ledger_bytes).hexdigest(),
+        "event_count": len(events), "events": events,
+        "registration_only": ["A35"],
+        "cleanup": {
+            "state": "planned-only", "operations_executed": False,
+            "resource_ids_verified": False, "retain_evidence": f"{root}/evidence",
+            "planned_runtime_root": f"{root}/runtime",
+            "planned_postgres_name": "ct_phase3_" + run_id.replace("-", ""),
+            "required_resource_label": {key: run_id},
+            "guards": ["exact-resource-id-and-label", "canonical-owned-runtime-root",
+                       "synthetic-database-provenance", "retain-evidence-before-cleanup",
+                       "stop-on-any-mismatch-or-unknown"],
+        },
+    }
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--scenario-ledger", type=Path)
+    parser.add_argument("--run-id")
+    parser.add_argument("--source-sha")
+    parser.add_argument("--source-tree")
     runtime = parser.add_mutually_exclusive_group()
     runtime.add_argument("--runtime-contract", type=Path)
     runtime.add_argument("--print-runtime-template", action="store_true")
     args = parser.parse_args(argv)
+    run_options = (args.run_id, args.source_sha, args.source_tree)
+    if (any(value is not None for value in (*run_options, args.scenario_ledger))
+            and (not all(run_options) or args.print_runtime_template)):
+        parser.error("A run plan requires --run-id, --source-sha and --source-tree together.")
     if args.print_runtime_template:
         print(json.dumps(RUNTIME_CONTRACT, indent=2, sort_keys=True))
         return 0
     try:
-        with args.manifest.open(encoding="utf-8", newline="") as file:
-            result = validate_manifest(file)
+        if args.run_id:
+            result = plan_run(*run_options, args.manifest.read_bytes(),
+                              (args.scenario_ledger or DEFAULT_LEDGER).read_bytes())
+        else:
+            with args.manifest.open(encoding="utf-8", newline="") as file:
+                result = validate_manifest(file)
         if args.runtime_contract:
             with args.runtime_contract.open(encoding="utf-8") as file:
                 validate_runtime_contract(file)

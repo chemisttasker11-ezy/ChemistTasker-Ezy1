@@ -6,6 +6,7 @@ import { Button, Card, Chip, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { formatAttendanceMinutes, workforce } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { RootPageHeader } from '@/components/RootPageHeader';
 
 type Row = {
@@ -27,46 +28,58 @@ type Row = {
 export default function MyHoursScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const accountKey = user ? String(user.id ?? user.email ?? user.username ?? '') : '';
+  const session = getSessionGeneration();
+  const accountKey = user?.id ? `${user.id}:${session}` : '';
   const accountRef = useRef(accountKey);
   accountRef.current = accountKey;
   const requestRef = useRef(0);
+  const pagePending = useRef(false);
   const submitRef = useRef(false);
   const submitGeneration = useRef(0);
-  const [snapshot, setSnapshot] = useState<{ account: string; rows: Row[] }>({ account: '', rows: [] });
+  const [snapshot, setSnapshot] = useState<{ account: string; rows: Row[]; nextCursor: string | null }>({ account: '', rows: [], nextCursor: null });
   const rows = snapshot.account === accountKey ? snapshot.rows : [];
+  const nextCursor = snapshot.account === accountKey ? snapshot.nextCursor : null;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState<number | null>(null);
 
-  const load = useCallback(async (refresh = false) => {
+  const load = useCallback(async (refresh = false, cursor?: string) => {
+    if (session !== getSessionGeneration() || (cursor && pagePending.current)) return;
     const request = ++requestRef.current;
-    const current = () => request === requestRef.current && accountRef.current === accountKey;
+    const current = () => request === requestRef.current && accountRef.current === accountKey && session === getSessionGeneration();
     if (!accountKey) {
       setLoading(false);
       return;
     }
+    pagePending.current = true;
     if (refresh) setRefreshing(true); else setLoading(true);
     setError('');
     try {
-      const response = await workforce.getMyHours();
-      if (current()) setSnapshot({ account: accountKey, rows: Array.isArray(response) ? response : [] });
+      const response = await workforce.getMyHoursHistory(cursor ? { cursor } : undefined);
+      if (current()) setSnapshot(previous => ({
+        account: accountKey, nextCursor: response.next_cursor,
+        rows: cursor && previous.account === accountKey
+          ? [...previous.rows, ...response.items.filter(item => !previous.rows.some(row => row.id === item.id))]
+          : response.items,
+      }));
     } catch (err: any) {
       if (current()) setError(err?.response?.data?.error || err?.message || 'Unable to load your hours.');
     } finally {
       if (current()) {
+        pagePending.current = false;
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, [accountKey]);
+  }, [accountKey, session]);
 
   useEffect(() => {
     requestRef.current += 1;
     submitGeneration.current += 1;
     submitRef.current = false;
-    setSnapshot({ account: accountKey, rows: [] });
+    setSnapshot({ account: accountKey, rows: [], nextCursor: null });
+    pagePending.current = false;
     setError('');
     setSubmitting(null);
     setRefreshing(false);
@@ -79,7 +92,7 @@ export default function MyHoursScreen() {
     if (!row.revision_number || submitRef.current || !accountKey) return;
     const action = ++submitGeneration.current;
     const scope = accountKey;
-    const current = () => submitGeneration.current === action && accountRef.current === scope;
+    const current = () => submitGeneration.current === action && accountRef.current === scope && session === getSessionGeneration();
     submitRef.current = true;
     setSubmitting(row.id);
     setError('');
@@ -104,7 +117,7 @@ export default function MyHoursScreen() {
         <Text variant="bodyMedium" style={styles.subtitle}>Compare rostered and captured hours. Your manager must correct source attendance before approved time changes.</Text>
         {!!error && <Card style={styles.errorCard}><Card.Content><Text style={styles.errorText}>{error}</Text></Card.Content></Card>}
         {loading && <ActivityIndicator style={styles.loading} />}
-        {!loading && rows.length === 0 && <Card><Card.Content><Text>No timesheet periods are available yet.</Text></Card.Content></Card>}
+        {!error && !loading && rows.length === 0 && <Card><Card.Content><Text>No timesheet periods are available yet.</Text></Card.Content></Card>}
         {rows.map((row) => (
           <Card key={row.id} style={styles.card}>
             <Card.Content>
@@ -133,6 +146,7 @@ export default function MyHoursScreen() {
             </Card.Content>
           </Card>
         ))}
+        {nextCursor ? <Button mode="outlined" disabled={loading || refreshing || submitting != null} onPress={() => void load(false, nextCursor)}>Load earlier timesheets</Button> : null}
       </ScrollView>
     </SafeAreaView>
   );

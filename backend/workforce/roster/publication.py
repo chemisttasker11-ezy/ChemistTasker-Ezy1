@@ -270,17 +270,20 @@ def unpublish_roster_shift(slot, user):
         return locked
 
 
-def republish_roster_shift(slot, user, notify="worker"):
+def republish_roster_shift(slot, user, notify="worker", *, acknowledged_warning_keys=()):
     """Republish the locked current slot, optionally notifying worker/team."""
     from notifications.alerts import emit_alert
     from shifts.models import ShiftSlot
     from workforce.models import RosterActionAudit
     from workforce.roster.revisions import bump_roster_revision
-    from workforce.roster.validation import worker_issues
+    from workforce.roster.validation import publication_worker_issues
 
     if notify not in REPUBLISH_NOTIFY_CHOICES:
         raise ValidationError("notify must be one of: worker, team, none.")
     _authorize_shift_change(user, slot)
+    if not isinstance(acknowledged_warning_keys, (list, tuple)) or any(
+            not isinstance(key, str) or not key or len(key) > 128 for key in acknowledged_warning_keys):
+        raise ValidationError("acknowledged_warning_keys must be a list of warning keys.")
     with locked_roster_slots(slot.shift_id, user, target_dates={slot.pk: None}) as graph:
         _shift, slots, assignments, periods, _workers = graph
         locked = slots[slot.pk]
@@ -299,18 +302,18 @@ def republish_roster_shift(slot, user, notify="worker"):
         source_period = periods.get(locked.roster_period_id)
         if source_period and source_period.status == RosterPeriod.Status.ARCHIVED:
             raise ValidationError("Archived roster slots cannot be republished through the edit workflow.")
+        retained_leave_warnings = []
         for assignment in assignments:
             if (assignment.slot_id != locked.pk or not assignment.is_rostered
                     or assignment.cover_released_at or assignment.source_offer_id):
                 continue
             if assignment.slot_date != locked.date:
                 raise ValidationError("Assignment dates do not match this slot. Save the roster edit before republishing.")
-            errors, _warnings = worker_issues(
-                pharmacy, assignment.user, locked.date, locked.start_time, locked.end_time,
-                locked.shift.role_needed, exclude_assignment_id=assignment.pk,
-            )
+            errors, warnings = publication_worker_issues(assignment)
             if errors:
                 raise ValidationError({"slots": [issue["message"] for issue in errors]})
+            retained_leave_warnings.extend(issue for issue in warnings if issue['type'] == 'APPROVED_LEAVE_RETAINED')
+        reviewed = reviewed_validation({'errors': [], 'warnings': retained_leave_warnings}, acknowledged_warning_keys)
         # The period row is locked before the slot, shared with whole-week
         # publication/unpublication and in-place edits. Preserve explicit ownership.
         ShiftSlot.objects.filter(pk=locked.pk).update(unpublished_at=None, roster_period=period)
@@ -337,6 +340,8 @@ def republish_roster_shift(slot, user, notify="worker"):
                 "notify": notify,
                 "notified_user_ids": recipients,
                 "slot_after": _slot_audit_snapshot(locked),
+                **({"acknowledged_warning_keys": [row['warning_key'] for row in reviewed['warnings']]}
+                   if reviewed['warnings'] else {}),
             },
         )
         affected_period_ids = {period.pk}

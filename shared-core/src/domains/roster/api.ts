@@ -30,7 +30,9 @@ export const rosterV2 = {
     applyTemplate: (body: unknown) => operationalRequest(API_ENDPOINTS.rosterV2.templateApply, { method: 'POST', body }),
     bulkEdit: (periodId: number | string, operations: Record<string, unknown>[]) => operationalRequest(API_ENDPOINTS.rosterV2.bulkEdit, { method: 'POST', body: { period_id: periodId, operations } }),
     unpublishShift: (slotId: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.shiftUnpublish, { method: 'POST', body: { slot_id: slotId } }),
-    republishShift: (slotId: number | string, notify: 'worker' | 'team' | 'none' = 'worker') => operationalRequest(API_ENDPOINTS.rosterV2.shiftRepublish, { method: 'POST', body: { slot_id: slotId, notify } }),
+    republishShift: (slotId: number | string, notify: 'worker' | 'team' | 'none' = 'worker', acknowledgedWarningKeys?: readonly string[]) =>
+        operationalRequest(API_ENDPOINTS.rosterV2.shiftRepublish, { method: 'POST', body: { slot_id: slotId, notify,
+            ...(acknowledgedWarningKeys?.length ? { acknowledged_warning_keys: acknowledgedWarningKeys } : {}) } }),
     requestSwap: (assignmentId: number | string, targetUserId: number | string, notes = '') => operationalRequest(API_ENDPOINTS.rosterV2.workerSwapRequest, { method: 'POST', body: { assignment_id: assignmentId, target_user_id: targetUserId, notes } }),
     requestCover: (assignmentId: number | string, reason = '') => operationalRequest(API_ENDPOINTS.rosterV2.workerCoverRequest, { method: 'POST', body: { assignment_id: assignmentId, reason } }),
     approveSwap: (requestId: number | string, targetUserId?: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.managerApproveSwap, { method: 'POST', body: { request_id: requestId, ...(targetUserId ? { target_user_id: targetUserId } : {}) } }),

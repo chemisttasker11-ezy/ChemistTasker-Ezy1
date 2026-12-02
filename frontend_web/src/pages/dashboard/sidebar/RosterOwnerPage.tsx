@@ -52,6 +52,7 @@ import {
   RosterPharmacyMember,
   RosterShiftDetail,
   rosterV2,
+  rosterRepublishWarnings,
   formatAttendanceMinutes,
   fetchPharmaciesService,
   fetchRosterOwnerAssignments,
@@ -438,7 +439,7 @@ export default function RosterOwnerPage() {
     }
   };
 
-  const handleRepublishRosterShift = async (notify: 'worker' | 'team' | 'none') => {
+  const handleRepublishRosterShift = async (notify: 'worker' | 'team' | 'none', keys?: readonly string[]) => {
     const slotId = selectedAssignment?.slotDetail?.id ?? selectedAssignment?.slot;
     if (!slotId) {
       showSnackbar("This roster shift is missing its slot id.");
@@ -446,11 +447,13 @@ export default function RosterOwnerPage() {
     }
     setIsActionLoading(true);
     try {
-      await rosterV2.republishShift(Number(slotId), notify);
+      await rosterV2.republishShift(Number(slotId), notify, keys);
       showSnackbar("Shift republished successfully.");
       setIsOptionsDialogOpen(false);
       reloadAssignments();
     } catch (err: any) {
+      const warnings = rosterRepublishWarnings(err);
+      if (warnings) return warnings;
       showSnackbar(`Unable to republish shift: ${err?.message || 'Failed'}`);
     } finally {
       setIsActionLoading(false);

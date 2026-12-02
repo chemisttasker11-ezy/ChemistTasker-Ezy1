@@ -11,7 +11,7 @@ export const recalculateTimesheetPeriod = (periodId: number, sync = false) => wo
 export const lockTimesheetPeriod = (periodId: number) => workforce.lockTimesheetPeriod(periodId);
 export const correctTimesheetPeriod = (periodId: number, reason: string) => workforce.correctTimesheetPeriod(periodId, reason);
 export const listTimesheets = (periodId: number, filters?: { status?: string; search?: string }) => workforce.listTimesheets(periodId, filters);
-export const fetchTimesheetDetail = (timesheetId: number) => workforce.getTimesheet(timesheetId);
+export const fetchTimesheetDetail = (timesheetId: number, options?: { ownOnly?: boolean }) => workforce.getTimesheet(timesheetId, options);
 export const recalculateTimesheet = (timesheetId: number) => workforce.recalculateTimesheet(timesheetId);
 export const useRosteredTimes = workforce.useRosteredTimes;
 export const approveTimesheet = (timesheetId: number, revisionNumber: number, reason = '') => workforce.approveTimesheet(timesheetId, revisionNumber, reason);
@@ -20,6 +20,7 @@ export const submitMyTimesheet = (timesheetId: number, revisionNumber: number) =
 export const decideTimesheetCheck = (checkId: number, decision: 'RESOLVED' | 'WAIVED' | 'REOPENED', reason: string) => workforce.decideTimesheetCheck(checkId, decision, reason);
 export const addTimesheetComment = (timesheetId: number, body: string, workerVisible = true) => workforce.addTimesheetComment(timesheetId, body, workerVisible);
 export const fetchMyHours = (params?: { pharmacy_id?: number; period_id?: number }) => workforce.getMyHours(params);
+export const fetchMyHoursHistory = workforce.getMyHoursHistory;
 export const addMissingPunch = (timesheetId: number, args: { sessionId: number; eventType: 'CLOCK_IN' | 'CLOCK_OUT'; occurredAt?: string; occurredAtLocal?: string; reason: string }) => workforce.addMissingPunch(timesheetId, { session_id: args.sessionId, event_type: args.eventType, ...(args.occurredAt ? { occurred_at: args.occurredAt } : {}), ...(args.occurredAtLocal ? { occurred_at_local: args.occurredAtLocal } : {}), reason: args.reason });
 export const getPayrollConfiguration = (pharmacyId: number) => workforce.getPayrollConfiguration(pharmacyId);
 export const updatePayrollConfiguration = (pharmacyId: number, enabled: boolean) => workforce.updatePayrollConfiguration({ pharmacy_id: pharmacyId, use_chemisttasker_payroll: enabled });

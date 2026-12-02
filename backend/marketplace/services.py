@@ -6,7 +6,10 @@ from django.db import transaction
 from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from .models import MarketplaceAuditEvent, MarketplaceExchange, MarketplaceListing, MarketplaceRequestReceipt, MarketplaceReservation
+from .models import (
+    MarketplaceAuditEvent, MarketplaceExchange, MarketplaceImage, MarketplaceListing,
+    MarketplaceRequestReceipt, MarketplaceReservation,
+)
 from .policy import evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker
 from .notification_port import record_marketplace_update
 from .agreement_terms import acceptance_blocker, record_agreed_delivery, validate_terms
@@ -164,6 +167,20 @@ def request_receipt(user, action, request_id, payload):
     if existing and existing.payload_hash != payload_hash:
         raise ValidationError({"client_request_id": "REQUEST_ID_REUSED_WITH_DIFFERENT_PAYLOAD"})
     return existing, payload_hash
+
+
+def image_upload_observed(actor, listing, request_id):
+    """A positive read requires a committed receipt and its surviving scoped image."""
+    outcome = MarketplaceRequestReceipt.objects.filter(
+        actor=actor, action='IMAGE_UPLOAD', client_request_id=request_id,
+    ).values_list('outcome', flat=True).first()
+    body = outcome.get('body') if isinstance(outcome, dict) else None
+    image_id = body.get('id') if isinstance(body, dict) else None
+    if type(image_id) is not int or image_id <= 0:
+        return False
+    # Legacy receipts bind the listing only in an opaque payload hash. Do not
+    # infer scope from a key alone when its image has been deleted.
+    return MarketplaceImage.objects.filter(pk=image_id, listing=listing, uploader=actor).exists()
 
 
 @transaction.atomic

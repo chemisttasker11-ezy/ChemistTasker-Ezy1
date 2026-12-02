@@ -111,17 +111,20 @@ const detail = {
     leave: rows.map(row => ({ ...row, minutes: 480 })), totals: {} },
 };
 
-for (const platform of ['web', 'native']) test(`actual ${platform} locked timesheet shows frozen leave classification alongside unchanged reviewed zero`, async () => {
+for (const platform of ['web', 'native']) for (const caseName of ['worker', 'manager', 'foreign-worker']) test(`actual ${platform} ${caseName} timesheet requests the right scope and preserves frozen leave`, async () => {
   const engine = createHookScheduler(), view = components(engine);
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
   let Component, Page;
+  const managerMode = caseName === 'manager', calls = [];
+  const response = caseName === 'foreign-worker' ? { ...detail, worker: { id: 10, name: 'Other private worker' } } : detail;
+  const getDetail = async (id, options) => { calls.push([id, options?.ownOnly]); return response; };
   if (platform === 'web') {
     const attendance = load('../shared-core/src/utils/attendanceDisplay.ts', {});
     const display = load('../frontend_web/src/features/workforce/timesheetDisplay.ts', { '@chemisttasker/shared-core/dist/utils/attendanceDisplay.js': attendance });
     Component = load('../frontend_web/src/features/workforce/TimesheetDetailDrawer.tsx', {
       ...common, '@mui/material': mui, 'lucide-react': names('CheckCircle2 RefreshCw X'),
       dayjs: value => ({ format: () => String(value) }),
-      './api': { fetchTimesheetDetail: async () => detail },
+      './api': { fetchTimesheetDetail: getDetail },
       '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 9 } }) },
       '../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
       '../../components/ui/Pill': { Pill: 'Pill' }, './timesheetDisplay': display,
@@ -130,26 +133,33 @@ for (const platform of ['web', 'native']) test(`actual ${platform} locked timesh
       './TimesheetCorrectionRequests': { __esModule: true, default: 'TimesheetCorrectionRequests' },
       './PlannedBreakSummary': { __esModule: true, default: 'PlannedBreakSummary' }, './LeavePayTreatment': view.web,
     }).default;
-    Page = () => jsx(Component, { open: true, timesheetId: 31, managerMode: false, onClose() {} });
+    Page = () => jsx(Component, { open: true, timesheetId: 31, managerMode, onClose() {} });
   } else {
     Component = load('roles/shared/timesheets/TimesheetDetailScreen.tsx', {
       ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView', Alert: {}, StyleSheet: { create: value => value } },
       'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({}), useFocusEffect: engine.useFocusEffect },
       '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
-      '@chemisttasker/shared-core': { workforce: { getTimesheet: async () => detail } },
+      '@chemisttasker/shared-core': { workforce: { getTimesheet: getDetail } },
       '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
       '@/components/ui/ContentState': { ContentState: 'ContentState' },
-      '@/context/AuthContext': { useAuth: () => ({ user: { id: 9 }, hasCapability: () => false }) },
+      '@/context/AuthContext': { useAuth: () => ({ user: { id: 9 }, hasCapability: () => managerMode }) },
       './timesheetDetailPolicy': load('roles/shared/timesheets/timesheetDetailPolicy.ts', {}),
       './TimesheetAdjustTimesSheet': { __esModule: true, default: 'TimesheetAdjustTimesSheet' },
       './TimesheetRosteredRecoverySheet': { __esModule: true, default: 'TimesheetRosteredRecoverySheet' },
       './TimesheetCorrectionRequests': { __esModule: true, default: 'TimesheetCorrectionRequests' },
       '@/features/workforce/LeavePayTreatment': view.native,
     }).default;
-    Page = () => jsx(Component, { managerMode: false });
+    Page = () => jsx(Component, { managerMode });
     engine.focus();
   }
   const tree = await engine.settle(Page), text = allWords(tree);
+  assert.deepEqual(calls, [[31, managerMode ? undefined : true]]);
+  if (caseName === 'foreign-worker') {
+    assert.doesNotMatch(text, /Other private worker|Leave pay classification/);
+    assert.ok(tree.some(node => (node.type === 'ContentState' || node.type === 'DashboardContentState') &&
+      /not available in your own history/.test(node.props.description ?? '')));
+    engine.unmount(); return;
+  }
   assert.ok(text.includes('Leave pay classification: Paid.'));
   assert.ok(text.includes('Leave pay classification: Unknown.'));
   assert.ok(text.includes('Reviewed'));

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from infrastructure.request_fingerprint import request_fingerprint
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import FileResponse, Http404
@@ -29,7 +30,7 @@ from .policy import pharmacy_trade_blocker, CURRENT_TERMS_VERSION, evaluate_mark
 from .listing_policy import can_list_category
 from .serializers import ExchangeSerializer, ListingWriteSerializer, MessageSerializer, PublicCategorySerializer, PublicListingSerializer, repair_blank_listing_slug
 from .services import (accept_exchange, allowed_exchange_actions, assert_listing_manager, buyer_can_contact,
-                       can_read_exchange, can_read_listing, listing_has_commitment, relistable_state,
+                       can_read_exchange, can_read_listing, image_upload_observed, listing_has_commitment, relistable_state,
                        request_receipt, public_listing_queryset)
 from .transfers import scoped_transfers, transfer_payload, transition_transfer
 from .notification_port import record_marketplace_update
@@ -361,6 +362,29 @@ class ListingAudience(APIView):
 class ListingImages(APIView):
     permission_classes = (IsAuthenticated,)
     parser_classes = (MultiPartParser, FormParser)
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if request.method in ('GET', 'HEAD'):
+            response['Cache-Control'] = 'private, no-store'
+        return response
+
+    def get(self, request, pk):
+        actor = get_object_or_404(get_user_model().objects.filter(is_active=True, deleted_at__isnull=True),
+                                  pk=request.user.pk)
+        listing = get_object_or_404(MarketplaceListing.objects.select_related('pharmacy__owner'),
+                                   pk=pk, creator=actor, publication_status__in=('DRAFT', 'REJECTED', 'PUBLISHED'))
+        assert_listing_manager(actor, listing)
+        supplied = request.headers.get('Idempotency-Key', '')
+        try:
+            key = uuid.UUID(supplied)
+        except ValueError:
+            raise ValidationError({'Idempotency-Key': 'Enter a valid UUID.'})
+        # Missing, still in flight, or deleted legacy image are deliberately
+        # indistinguishable. A request can still commit after this read.
+        observed = image_upload_observed(actor, listing, key)
+        return Response({'status': 'applied' if observed else 'not_observed'})
+
     @replayable("IMAGE_UPLOAD")
     def post(self, request, pk):
         listing = get_object_or_404(MarketplaceListing.objects.select_related("pharmacy"), pk=pk)

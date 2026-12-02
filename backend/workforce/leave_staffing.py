@@ -131,3 +131,25 @@ def record_staffing_decisions(leave, actor, choices):
 def assignment_staffing_action(leave, assignment):
     return next((row["action"] for row in leave.staffing_decisions
                  if row.get("assignment_id") == assignment.pk), None)
+
+
+def retained_leave_publication_proof(assignment, approved_leaves, start, end):
+    """Return reviewable facts only for the same occurrence explicitly kept on leave."""
+    if not approved_leaves or not assignment.is_rostered or not assignment_allows_internal_cover(assignment):
+        return None
+    expected = {
+        'assignment_id': assignment.pk, 'shift_id': assignment.shift_id, 'slot_id': assignment.slot_id,
+        'user_id': assignment.user_id, 'start_at': start.isoformat(), 'end_at': end.isoformat(),
+        'timezone': start.tzinfo.key, 'action': 'KEEP',
+    }
+    facts = []
+    for leave in approved_leaves:
+        if not (leave.start_at < end and leave.end_at > start) or not isinstance(leave.staffing_decisions, list):
+            return None
+        if not any(
+                isinstance(row, dict) and all(row.get(key) == value for key, value in expected.items())
+                for row in leave.staffing_decisions):
+            return None
+        facts.append({'leave_id': leave.pk, 'overlap_start_at': max(start, leave.start_at).isoformat(),
+                      'overlap_end_at': min(end, leave.end_at).isoformat()})
+    return {k: v for k, v in expected.items() if k != 'action'} | {'approved_overlaps': facts}

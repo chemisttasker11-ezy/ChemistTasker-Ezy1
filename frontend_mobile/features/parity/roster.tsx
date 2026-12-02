@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { Button, Card, Checkbox, Chip, IconButton, Text } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { fetchRosterOwnerMembersService, fetchWorkerShiftRequestsService, isRosterMemberEligibleForRole, rosterMemberLabel, rosterMemberUserId, rosterV2, createAsyncScope, reviewRosterSelection, prepareRosterPublication, updateRosterShiftService, workforce, type RosterPharmacyMember, type RosterPublicationAttempt, type RosterValidationResult, type WorkerShiftRequest } from '@chemisttasker/shared-core';
+import { fetchRosterOwnerMembersService, fetchWorkerShiftRequestsService, isRosterMemberEligibleForRole, rosterMemberLabel, rosterMemberUserId, rosterV2, createAsyncScope, reviewRosterSelection, prepareRosterPublication, rosterRepublishWarnings, updateRosterShiftService, workforce, type RosterPharmacyMember, type RosterPublicationAttempt, type RosterRepublishWarning, type RosterValidationResult, type WorkerShiftRequest } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { asArray, dateFromIso, dateLabel, errorMessage, isoDate, idempotencyKey, replaceUnderscore, startOfWeek, toNumber } from './utils';
@@ -105,6 +105,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [republishNotify, setRepublishNotify] = useState<'worker' | 'team' | 'none'>('worker');
+  const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
 
   const load = useCallback(async () => {
     const ticket = requestScope.begin('load');
@@ -124,6 +125,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     setValidation(null);
     setReviewedPeriodId(null);
     setWarningAcknowledgements([]);
+    setRepublishReview(null);
     publicationAttempt.current = undefined;
     if (!pharmacyId) { setRefreshing(false); return; }
     try {
@@ -243,10 +245,15 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     setBusy(true);
     setError('');
     try {
-      await ticket.run(() => roster.republishShift(slotId, republishNotify));
+      const keys = republishReview?.slotId === slotId ? republishReview.warnings.map(item => item.warning_key) : undefined;
+      await ticket.run(() => roster.republishShift(slotId, republishNotify, keys));
       await load();
     } catch (e) {
-      if (ticket.isCurrent()) setError(errorMessage(e, 'Unable to republish shift.'));
+      if (ticket.isCurrent()) {
+        const warnings = rosterRepublishWarnings(e);
+        setRepublishReview(warnings ? { slotId, warnings } : null);
+        if (!warnings) setError(errorMessage(e, 'Unable to republish shift.'));
+      }
     } finally {
       if (ticket.isCurrent()) setBusy(false);
     }
@@ -281,6 +288,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
   const renderShiftActions = (row: any) => {
     const unpublished = isRowUnpublished(row);
     const published = String(period?.status || '').toUpperCase() === 'PUBLISHED';
+    const warnings = republishReview?.slotId === slotIdFor(row) ? republishReview?.warnings : undefined;
     return (
       <View style={{ gap: 6, marginTop: 6 }}>
         {published && !unpublished ? (
@@ -304,8 +312,9 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
                 { value: 'none', label: 'No notification' },
               ]}
             />
+            {warnings?.map(item => <InfoNote key={item.warning_key} title="Approved leave">{item.message}</InfoNote>)}
             <Button mode="contained" disabled={busy} onPress={() => void republishRosterShift(row)}>
-              Republish shift
+              {warnings?.length ? 'Acknowledge and republish' : 'Republish shift'}
             </Button>
           </>
         ) : unpublished ? <InfoNote title="Draft week">Edit this shift, then review and publish the whole week to make it visible to workers.</InfoNote> : null}

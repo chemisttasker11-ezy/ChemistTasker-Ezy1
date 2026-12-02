@@ -206,3 +206,39 @@ test('timesheets screen mounts RootPageHeader across loading and loaded states w
   assert.match(text, /const isBusy = busy \|\| Boolean\(writeRef\.current\)/);
   assert.match(text, /edges=\{?\['bottom', 'left', 'right'\]\}?/);
 });
+
+test('worker My Hours loads earlier pages once and never attaches a stale page to another session', async () => {
+  const { createHookScheduler, load, jsx, deferred } = require('./m4-notification-harness.cjs');
+  const hooks = createHookScheduler(), calls = [];
+  let user = { id: 1 }, generation = 1;
+  const row = (id, name) => ({ id, pharmacy: { id: 20, name }, start_date: '2026-11-02', end_date: '2026-11-05',
+    status: 'APPROVED', blocking_checks: 0, warning_checks: 0 });
+  const before = row(30, 'First account first period'), after = row(31, 'Other session period'), held = deferred();
+  const Screen = load('app/my-hours.tsx', {
+    react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { RefreshControl: 'RefreshControl', ScrollView: 'ScrollView', StyleSheet: { create: value => value }, View: 'View' },
+    'expo-router': { useRouter: () => ({ push() {} }) },
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    'react-native-paper': { Button: 'Button', Card: { Content: 'Content' }, Chip: 'Chip', Text: 'Text' },
+    '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+    '@chemisttasker/shared-core': { formatAttendanceMinutes: () => '00',
+      workforce: { getMyHoursHistory: async query => {
+        calls.push(query?.cursor ?? 'first');
+        return query?.cursor ? held.promise : { items: [generation === 1 ? before : after], next_cursor: generation === 1 ? 'older' : null };
+      } } },
+    '@/context/AuthContext': { useAuth: () => ({ user }) },
+    '@/utils/authSession': { getSessionGeneration: () => generation },
+    '@/components/RootPageHeader': { RootPageHeader: 'RootPageHeader' },
+  }).default;
+  const rows = await hooks.settle(Screen);
+  const button = rows.find(node => node.type === 'Button' && node.props.children === 'Load earlier timesheets');
+  button.props.onPress(); button.props.onPress();
+  assert.deepEqual(calls, ['first', 'older']);
+  generation++; user = { id: 2 };
+  await hooks.settle(Screen);
+  held.resolve({ items: [row(29, 'Old private history')], next_cursor: null });
+  const current = await hooks.settle(Screen);
+  assert.ok(current.some(node => node.type === 'Text' && node.props.children === 'Other session period'));
+  assert.equal(current.some(node => node.type === 'Text' && node.props.children === 'Old private history'), false);
+  hooks.unmount();
+});

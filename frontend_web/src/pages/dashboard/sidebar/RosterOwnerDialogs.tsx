@@ -1,6 +1,7 @@
 import PlannedBreakEditor from '../../../features/workforce/PlannedBreakEditor';
+import RosterRepublishReview, { type RepublishNotify } from '../../../components/roster/RosterRepublishReview';
 import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import {
   Box,
   Button,
@@ -30,6 +31,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import moment from 'moment';
 import type {
   RosterPharmacyMember,
+  RosterRepublishWarning,
   WorkerShiftRequest,
 } from '@chemisttasker/shared-core';
 import { BRAND_COLORS, BRAND_FONTS } from '../../../constants/brandTheme';
@@ -98,7 +100,7 @@ type AssignmentOptionsDialogProps = {
   setIsEscalateDialogOpen: Setter<boolean>;
   handleDeleteAssignment: () => void | Promise<void>;
   handleUnpublishRosterShift: () => void | Promise<void>;
-  handleRepublishRosterShift: (notify: 'worker' | 'team' | 'none') => void | Promise<void>;
+  handleRepublishRosterShift: (notify: RepublishNotify, keys?: readonly string[]) => Promise<RosterRepublishWarning[] | undefined>;
   onOpenTimesheets: () => void;
   onOpenWorkforce: () => void;
 };
@@ -290,7 +292,6 @@ export default function RosterOwnerDialogs({
     handlePostShiftCompleted,
   } = postShift;
 
-  const [republishNotify, setRepublishNotify] = useState<'worker' | 'team' | 'none'>('worker');
   const isUnpublished = Boolean(selectedAssignment?.isUnpublished);
   const isPublishedRoster = Boolean(selectedAssignment?.isPublishedRoster);
   const publishedMutationLocked = isPublishedRoster && !isUnpublished;
@@ -456,30 +457,11 @@ export default function RosterOwnerDialogs({
             {isUnpublished && !isPublishedRoster && (
               <Typography color="text.secondary">Edit this shift, then review and publish the whole week to make it visible to workers.</Typography>
             )}
-            {isUnpublished && isPublishedRoster && (
-              <>
-                <FormControl fullWidth size="small">
-                  <InputLabel>Republish notification</InputLabel>
-                  <Select
-                    value={republishNotify}
-                    label="Republish notification"
-                    onChange={(event) => setRepublishNotify(event.target.value as 'worker' | 'team' | 'none')}
-                  >
-                    <MenuItem value="worker">Assigned worker</MenuItem>
-                    <MenuItem value="team">Whole team</MenuItem>
-                    <MenuItem value="none">No notification</MenuItem>
-                  </Select>
-                </FormControl>
-                <Button
-                  variant="contained"
-                  color="success"
-                  disabled={isActionLoading}
-                  onClick={() => void handleRepublishRosterShift(republishNotify)}
-                >
-                  {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Republish shift'}
-                </Button>
-              </>
-            )}
+            {selectedAssignment && isOptionsDialogOpen && isUnpublished && isPublishedRoster && <RosterRepublishReview
+              key={String(selectedAssignment.slotDetail?.id ?? selectedAssignment.slot)}
+              busy={isActionLoading}
+              onRepublish={handleRepublishRosterShift}
+            />}
             <Button
               variant="outlined"
               disabled={isActionLoading}
