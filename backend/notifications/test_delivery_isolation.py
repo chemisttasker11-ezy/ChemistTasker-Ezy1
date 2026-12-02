@@ -125,6 +125,97 @@ class NotificationDeliveryIsolationTests(TestCase):
                 notify_users([self.users[0].pk], title="Invalid")
 
 
+    def test_financial_push_preview_redacts_title_body_and_extra_but_keeps_inbox_details(self):
+        user = self.users[0]
+        path = '/dashboard/organization/overview?billing=1&pharmacy_id=27'
+        payload = {'kind': 'subscription_payment_failed', 'important': True,
+                   'amount_cents': 87654, 'extra': {'amount': 'A$876.54'},
+                   'action_url': '/wrong?amount=87654'}
+        with (
+            mock.patch('notifications.services._broadcast') as events,
+            mock.patch('notifications.services.requests.post') as provider,
+        ):
+            provider.return_value.status_code = 200
+            provider.return_value.json.return_value = {'data': [{'status': 'ok'}]}
+            # The canonical kind is enough even if an older row lacks its
+            # category; none of these details are safe for a lock-screen preview.
+            notify_users([user.pk], title='Renewal A$876.54',
+                         body='Your outstanding renewal is A$876.54.', action_url=path,
+                         notification_type=Notification.Type.ALERT, payload=payload)
+        row = Notification.objects.get()
+        message = provider.call_args.kwargs['json'][0]
+        self.assertNotIn('876', str(message))
+        self.assertEqual(message['data'], {
+            'kind': 'subscription_payment_failed', 'category': 'money', 'important': True,
+            'action_url': path, 'notification_id': row.pk,
+        })
+        self.assertEqual(row.title, 'Renewal A$876.54')
+        self.assertEqual(row.body, 'Your outstanding renewal is A$876.54.')
+        self.assertEqual(row.payload, payload)
+        self.assertEqual(events.call_args_list[0].args[2]['notification']['body'], row.body)
+        self.assertEqual(events.call_args_list[0].args[2]['notification']['payload'], payload)
+
+    def test_invoice_issue_note_and_legacy_reconciliation_are_not_in_expo_payload(self):
+        user = self.users[0]
+        path = '/dashboard/invoices'
+        cases = (
+            ({'kind': 'invoice_issue', 'invoice_id': 14}, {'kind': 'invoice_issue'}),
+            ({'notification_kind': 'shift_payment_refund_required', 'payment_id': 17},
+             {'notification_kind': 'shift_payment_refund_required'}),
+            ({'category': 'money', 'kind': 'future-A$876.54', 'important': 'A$876.54'}, {}),
+        )
+        with (
+            mock.patch('notifications.services._broadcast'),
+            mock.patch('notifications.services.requests.post') as provider,
+        ):
+            provider.return_value.status_code = 200
+            provider.return_value.json.return_value = {'data': [{'status': 'ok'}]}
+            for payload, routing in cases:
+                with self.subTest(payload=payload):
+                    notify_users([user.pk], title='Payment update for A$876.54',
+                                 body='A$876.54', action_url=path, payload=payload)
+                    row = Notification.objects.latest('pk')
+                    message = provider.call_args.kwargs['json'][0]
+                    self.assertNotIn('876', str(message))
+                    self.assertEqual(message['data'], {
+                        **routing, 'category': 'money', 'notification_id': row.pk, 'action_url': path,
+                    })
+                    self.assertEqual(row.body, 'A$876.54')
+
+
+    def test_financial_push_uses_only_trusted_deep_links_and_safe_shift_routing_ids(self):
+        user = self.users[0]
+        with (
+            mock.patch('notifications.services._broadcast'),
+            mock.patch('notifications.services.requests.post') as provider,
+        ):
+            provider.return_value.status_code = 200
+            provider.return_value.json.return_value = {'data': [{'status': 'ok'}]}
+            for path, expected in (
+                ('/dashboard/pharmacist/shifts/19', '/dashboard/pharmacist/shifts/19'),
+                ('/dashboard/pharmacist/invoice/19', '/dashboard/pharmacist/invoice/19'),
+                ('/dashboard/owner/overview?view=billing', '/dashboard/owner/overview?view=billing'),
+                ('/dashboard/organization/overview?billing=1', '/dashboard/organization/overview?billing=1'),
+                ('/dashboard/pharmacist/shifts/19?note=AUD87654', None),
+                ('/dashboard/alerts#amount-87654', None),
+                ('/dashboard/organization/overview?billing=1&pharmacy_id=27&total_cents=87654', None),
+            ):
+                with self.subTest(path=path):
+                    notify_users([user.pk], title='Payment recorded A$876.54', body='A$876.54', action_url=path,
+                                 payload={'notification_kind': 'shift_payment_finalized_worker',
+                                          'shift_id': 19, 'offer_id': 41, 'rates': ['A$876.54'],
+                                          'action_url': '/wrong?amount=87654'})
+                    row = Notification.objects.latest('pk')
+                    message = provider.call_args.kwargs['json'][0]
+                    self.assertEqual(row.action_url, path)
+                    self.assertEqual(message['data'], {
+                        'category': 'money', 'notification_kind': 'shift_payment_finalized_worker',
+                        'shift_id': 19, 'offer_id': 41, 'notification_id': row.pk,
+                        **({'action_url': expected} if expected else {}),
+                    })
+                    self.assertNotIn('87654', str(message))
+
+
 class NotificationDatabaseBoundaryTests(TestCase):
     def test_counter_database_failure_is_not_swallowed_as_transport_failure(self):
         from types import SimpleNamespace
