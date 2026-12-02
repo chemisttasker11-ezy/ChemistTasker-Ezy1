@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import {
   createRatingService,
   getRepeatWorkPrompt,
@@ -32,6 +33,7 @@ import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
 import PharmacyWorkerBlockControl from '../../../features/ratings/PharmacyWorkerBlockControl';
 import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
+import BookingOutcomes, { historySiteMatches } from '../shiftCenter/BookingOutcomes';
 
 const gradientButtonSx = {
   borderRadius: 999,
@@ -51,14 +53,19 @@ function bookingPharmacyId(shift: Shift): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export default function HistoryShiftsPage() {
+export default function HistoryShiftsPage({ outcomesAdminPharmacyId }: { outcomesAdminPharmacyId?: number } = {}) {
   const { user, activePersona, activeAdminPharmacyId, hasCapability } = useAuth();
-  const { pathname } = useLocation();
+  const { selectedPharmacyId, workspace } = useWorkspace();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
       : null;
+  const outcomesSite = outcomesAdminPharmacyId ?? (workspace === 'internal' ? selectedPharmacyId : null);
+  const outcomesReady = outcomesSite != null && Number.isSafeInteger(outcomesSite) && outcomesSite > 0
+    && (outcomesAdminPharmacyId === undefined ? activePersona !== 'admin' : scopedPharmacyId === outcomesSite)
+    && historySiteMatches(search, outcomesSite) && hasCapability('MANAGE_ROSTER', outcomesSite);
   const session = getSessionGeneration();
   const scope = `${user?.id}:${activePersona}:${scopedPharmacyId}:${session}`;
   const liveScope = useRef(scope);
@@ -213,6 +220,8 @@ export default function HistoryShiftsPage() {
         onViewAssigned={openProfile}
         onRateAssigned={openRateWorker}
       />
+      <BookingOutcomes accountId={user?.id} scope={outcomesReady && outcomesSite != null ? { side: 'pharmacy', pharmacyId: outcomesSite } : null}
+        unavailable={outcomesSite == null ? 'Choose a pharmacy to see its booking outcomes.' : 'Booking outcomes are unavailable in this pharmacy workspace.'} />
 
       <Snackbar
         open={snackbar.open}

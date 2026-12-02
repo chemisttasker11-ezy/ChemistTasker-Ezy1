@@ -80,6 +80,39 @@ test('actual native receipt uses current-self API, paginates, and clears private
   h.unmount();
 });
 
+test('actual native self receipt separates reviews, repeat counts and public-booking reliability', async () => {
+  const h = screen();
+  await h.focus();
+  assert.deepEqual(h.calls[0].params, { page: 1 });
+  const reliability = { completedBookings: 9, qualifyingIncidents: 3, warningActive: true };
+  const summary = { ...page().summary, reliability };
+  h.calls[0].resolve(page(4, { summary }));
+  const rendered = await h.settle();
+  assert.match(text(rendered), /4\.0 out of 5/);
+  assert.match(text(rendered), /Would work together again:\s+2\s+yes ·\s+0\s+no/);
+  const heading = rendered.find(node => node.type === 'Text' && text(node) === 'Public booking reliability');
+  assert.equal(heading?.props.accessibilityRole, 'header');
+  const lines = rendered.filter(node => node.type === 'Text').map(node => text(node).replace(/\s+/g, ' ').trim());
+  assert.ok(lines.includes('9 completed shifts from job posts.'));
+  assert.ok(lines.includes('3 incidents confirmed after review in the past 6 months.'));
+  assert.match(text(rendered), /A reliability warning is active/);
+
+  h.scope.user = { ...h.scope.user, id: 9 };
+  assert.doesNotMatch(text(await h.settle()), /Public booking reliability|Account-specific feedback/);
+  h.calls[1].resolve(page(9));
+  assert.match(text(await h.settle()), /Would work together again:\s+2\s+yes ·\s+0\s+no/);
+  assert.doesNotMatch(text(await h.settle()), /Public booking reliability/);
+
+  h.scope.params = { pharmacy_id: '7' };
+  await h.settle();
+  assert.deepEqual(h.calls[2].params, { pharmacyId: 7, page: 1 });
+  h.calls[2].resolve(page(7, { targetType: 'pharmacy', summary }));
+  const pharmacy = text(await h.settle());
+  assert.match(pharmacy, /Would work together again:\s+2\s+yes ·\s+0\s+no/);
+  assert.doesNotMatch(pharmacy.replace(/\s+/g, ' '), /Public booking reliability|9 completed shifts from job posts/);
+  h.unmount();
+});
+
 test('actual native pharmacy receipt rechecks scope changes and rejects another target or a late old account response', async () => {
   const h = screen(); h.scope.params = { pharmacy_id: '7' }; await h.focus();
   assert.deepEqual(h.calls[0].params, { pharmacyId: 7, page: 1 });

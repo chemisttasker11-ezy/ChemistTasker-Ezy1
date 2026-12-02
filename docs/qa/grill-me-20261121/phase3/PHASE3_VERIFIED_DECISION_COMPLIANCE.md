@@ -647,3 +647,22 @@ Examined exact `966d6571c0047c4a636123a45bd2de164bb8f545` and existing test asse
 | GM02-Q24 | Implemented; installed/provider acceptance open. Answer 38 and lines 707–719 allow the overseas Explorer photo-ID path in place of an Australian mobile number only for the existing eligible subtype. Web and Expo expose the route, verification still checks ID, and the waiver clears on role exit; WhatsApp or wider role eligibility were not authorized. See `users/api_otp.py`, `verification/policy.py`, `services/basic.py` and `test_newcomer_rules.py`. |
 
 59 catalogue records lack first evidence; this is neither a defect count nor a completion percentage.
+
+GM15-37 follow-up: existing recorded cancellation, scoped no-show status and positively attributed offer expiry now reach a separate Web and Expo History section. Historical unaccepted/legacy manager expiry without immutable original-site evidence and older AHPRA cancellations remain open. No “never booked” outcome creates an assignment, changes pay, or discloses a private reason. Exact installed and role-complete rendered acceptance remain open, so the card stays partial.
+
+### Six native entry, offline and Talent traces
+
+Examined exact `40ee3198dc3cb0a7ce0b530fb61cb6561c908e47` and existing assertions. No installed or provider check was run for these dispositions.
+
+| Card | Scope |
+|---|---|
+| GM25-C08 | Implemented; installed acceptance open. Answer 331 and the catalogue lines 742–758 remedy the broken profile path. Current native entry confirms role changes and uses live basic-info screens; the older pharmacist onboarding route redirects. Existing `legacy-onboarding-redirect.test.cjs` checks the real alias and both current role paths. Dead legacy fields are not evidence of active submission. |
+| GM25-C11 | Core implemented; copy incomplete. Answer 334 and handbook lines 781–792 keep the per-site option for new internal cover requests without making it automatic posting, approval or outside exposure. `workforce/roster/team_cover.py`, the Vite/Expo pharmacy settings, and `test_team_cover.py` implement the control. The current Web helper conflates sharing with replacement approval. Treat as copy only, without changing workforce behavior. |
+| GM-25-OD-19 | Owner clarification/physical evidence. Answer 353 asks to keep older-phone support and explain it. The current app config requires iOS 16.4 for its SDK; the handover minimum is an engineering recommendation, not authority for a different supported-device promise. Do not infer physical compatibility or migrate the framework. |
+| GM-27-OD-01 | Implemented; installed behavior open. Answer 364 keeps offline cold-start session, rechecks when connectivity or foreground returns, and signs out only on confirmed rejection. `AuthContext.tsx` and `auth-startup.test.cjs` distinguish transport failure, stale cache and true rejection; offline scope is not expanded. |
+| GM-18-Q10 | Configuration/provider acceptance open. Answer 230 confirms existing in-platform offer and payment, not off-platform hire enforcement or a new conversion fee. `talent/booking_offers.py` calls the existing booking path after applicable scope checks. Existing payment and separate FT/PT posting tests are not provider or deployment proof. |
+| GM-18-Q13 | Implemented server-side; rendered acceptance open. Answer 232 hides names before launch, and current public Talent data stays masked even after sign-in and for grandfathered named drafts; see `post_visibility.py`, `serializers/explorer.py`, and `test_explorer_api.py`. Native “Sign in to contact talent” copy overstates what the masked page does and is a separate text follow-up, not identity authorization. |
+
+53 catalogue records lack first evidence. This is neither a defect count nor a completion percentage.
+
+GM-18-Q13 follow-up: the Expo public CTA now describes the existing sign-in handoff without promising access to candidate contacts. The anonymous display, return destination and data loading are unchanged. GM15-42 follow-up: Expo's existing self ratings page now includes the same already-scoped reliability aggregate as Web, without contact/identity or Talent audience changes. The Talent card stays partially implemented until its intended audience is explicit.

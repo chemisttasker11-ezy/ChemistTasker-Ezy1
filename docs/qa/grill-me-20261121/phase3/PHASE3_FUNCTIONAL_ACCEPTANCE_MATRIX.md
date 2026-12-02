@@ -23,3 +23,7 @@ On exact `4d5fb7a` the [seeded browser job](https://github.com/chemisttasker11-e
 ### Kiosk offline sync feedback
 
 A mounted kiosk test verifies the PIN-to-Settings upload action and distinct receipt outcomes, including mixed and zero-pending responses. Review or rejection no longer reads as attendance applied. Backend and bridge semantics are unchanged. Physical Windows acceptance still needs an offline capture and restart while authorised, reconnect, one canonical attendance sequence, and separate confirmation of the manager's review outcome.
+
+### Read-only booking outcomes
+
+Bookings and expired offers now have their own History section in eligible Web and Expo contexts. Worker History requires the deliberate account-wide context (Web’s bare Platform route exposes an explicit action). Manager and delegated admin views use current authorized site scope; a stale response is discarded after account or site changes. Existing cancel/no-show case authorization still controls details; outcome cards are not invoices or worked shifts. Owner decision GM15-37 remains partial where there is no documented original-site evidence or no existing account-wide History entry for a worker. Pending payment is not treated as expired by a client clock. Installed and complete seeded browser acceptance remain open.

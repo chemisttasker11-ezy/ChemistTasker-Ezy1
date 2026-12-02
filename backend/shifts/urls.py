@@ -36,6 +36,7 @@ from shifts.requirement_views import (
 from shifts.post_lifecycle_views import ShiftPostingStateView
 from shifts.cancellation_views import (BookingCancellationsView, CancellationPreviewView,
                                        CancellationCreateView, CancellationCaseView, CancellationReferralView)
+from shifts.history_outcomes import BookingHistoryOutcomesView
 
 
 discovery_router = DefaultRouter()
@@ -80,6 +81,7 @@ urlpatterns = [
     path('shift-offers/<int:offer_id>/review-requirements/', OfferRequirementsReviewView.as_view(), name='review-offer-requirements'),
     path('shifts/<int:shift_id>/posting-state/', ShiftPostingStateView.as_view(), name='shift-posting-state'),
     path('shifts/<int:shift_id>/copy-seed/', PostingCopySeedView.as_view(), name='shift-posting-copy-seed'),
+    path('booking-history-outcomes/', BookingHistoryOutcomesView.as_view(), name='booking-history-outcomes'),
     path('booking-cancellations/', BookingCancellationsView.as_view(), name='booking-cancellations'),
     path('booking-cancellation-referral/', CancellationReferralView.as_view(), name='booking-cancellation-referral'),
     path('booking-cancellations/<uuid:case_id>/', CancellationCaseView.as_view(), name='booking-cancellation-case'),
