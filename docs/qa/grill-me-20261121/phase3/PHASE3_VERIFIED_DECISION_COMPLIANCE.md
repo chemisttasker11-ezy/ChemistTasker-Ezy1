@@ -552,3 +552,18 @@ Reviewed against source `2c98cd9a46cf0321b068e24efc08ee7833cb4eba` and the scope
 95 catalogue rows lack first evidence. This is not a count of defects or readiness percentage.
 
 GM-23-15 A Expo follow-up: the existing owner, site-admin and organisation History surfaces now open an isolated fresh draft for an explicitly eligible completed source at the exact authorized site. Only projected reusable fields survive; clock hints are not scheduled, pay/audience remain new choices, and draft/review permission is tied to the live session and current exact site. Combined entry, route, wizard and replay checks passed 131 locally with independent review. This is not installed acceptance or support for never-booked History discovery.
+
+### Six payment, administration and account-agreement authority traces
+
+Exact source review baseline: `ef742032c14ca260fcef0b6f4b9398f0dee17819`. Inspected existing source and assertions; no real payment, provider, staging or installed acceptance.
+
+| Card | Scoped evidence and remaining verification |
+|---|---|
+| GM13-Q08 | Implemented; hosted provider and browser acceptance outstanding. Same reviewed attempt and inputs only until the applicable booking deadline; no extension or change to eligibility. The current checkout guard, retry and reconciliation tests distinguish uncertain prior provider outcomes from a new attempt. |
+| GM13-Q13 | Implemented in modern policy; configured card/provider acceptance outstanding. Overlapping unpaid modern attempts are allowed, first exact completed payment gets the work, late loser reconciles once. Different older reservation rule is intentional. Actual card fulfillment and configured provider launch remain separate. |
+| GM-13-W02 | Partially implemented; paid rebooking evidence gate outstanding. Current canonical M8 evidence keeps original occurrence, reason, history and immutable actions, but current paid-hold release historically accepted missing assignment/status without a recorded cancellation. The owner explicitly required evidence even after repair. Separate work is underway; no waiver inferred. |
+| GM-16-OD-11 | Implemented; rendered role acceptance outstanding. Single existing Pills/rewards menu per supported workspace, with balance, referral and history on existing shared adapter. Compatibility aliases are not menus and no fee or reward policy changes. |
+| GM26-Q37 | Implemented; real admin delegation acceptance outstanding. Current supported scope adds tools to existing administration (reasoned financial/cancellation and support actions, separate grants). Existing read-only payment records and role boundaries remain; no two-person or root approval rule inferred. |
+| GM26-Q41 | Partially implemented; proactive current-account review request outstanding. Current canonical versioned terms/privacy receipts and explicit agreement panels preserve old receipts and do not auto-accept. Returning users are not consistently asked via the normal account menu. A later narrow non-blocking ask is separate, without declaring missing legacy receipts a change or assuming a new mandate to block login. |
+
+89 catalogue records still lack first evidence; this is not a defect count or readiness score.
