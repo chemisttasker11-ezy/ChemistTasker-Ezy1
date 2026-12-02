@@ -10,7 +10,7 @@ import { useShiftPricing } from './useShiftPricing';
 import { useShiftTimetable } from './useShiftTimetable';
 import { normalizeWorkloadTags, pharmacySoftwareDefaults, mergeSoftwareDefaults, type SupportEntry } from '@chemisttasker/shared-core';
 import skillsRegistry from '@chemisttasker/shared-core/skills_registry.json';
-import { normalizeShiftRequirements, canNotifyShiftChainMembers, isPrivateShiftBooking, automaticShiftEscalationDates, type ShiftEscalationPlan } from '@chemisttasker/shared-core';
+import { normalizeShiftRequirements, canNotifyShiftChainMembers, isPrivateShiftBooking, automaticShiftEscalationDates, intersectNamedPatternAudience, namedPatternAutomaticIssue, namedPatternAutomaticDates, type ShiftEscalationPlan } from '@chemisttasker/shared-core';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Container,
@@ -56,14 +56,6 @@ import {
   ORG_ROLE_VALUES,
   readPostShiftPrefill,
 } from './helpers';
-
-function namedAutoIssue(tiers: readonly string[], first: string, region: string, publicBlock: string | null) {
-  const start = tiers.indexOf(first), later = start < 0 ? [] : tiers.slice(start + 1);
-  if (!later.length) return 'Choose a current starting audience with another group to open to, or turn automatic widening off.';
-  if (later.includes('REGION') && !region) return 'Choose a current organisation region before automatic widening, or turn it off.';
-  if (later.includes('PLATFORM') && publicBlock) return 'Automatic widening cannot open to the public until the current proprietor is verified. Turn it off or complete verification.';
-  return '';
-}
 
 export type PostShiftFormProps = {
   onCompleted?: () => void;
@@ -548,7 +540,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       ? 'Choose a current organisation region.'
       : pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, visibility)
         || (escalationPlan.mode === 'auto'
-          ? namedAutoIssue(allowedVis, visibility, regionalChoices.includes(escalationRegion) ? escalationRegion : '',
+          ? namedPatternAutomaticIssue(allowedVis, visibility, regionalChoices.includes(escalationRegion) ? escalationRegion : '',
             pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, 'PLATFORM')) : '')) : '';
   const patternAuto = patternSeed && escalationPlan.mode === 'auto';
   const patternScheduleKey = patternAuto && !patternReviewProblem && (!isLocumLike || slots.length > 0)
@@ -562,13 +554,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const onPatternReview = steps[activeStep]?.key === 'review';
   useEffect(() => {
     if (!patternScheduleKey || !onPatternReview || patternScheduleCurrent) return;
-    const start = allowedVis.indexOf(visibility);
-    if (start < 0) return;
-    const from = Date.now();
-    const dates = Object.fromEntries(allowedVis.slice(start + 1).map((tier, index) => [
-      tier, new Date(from + (index + 1) * escalationPlan.everyHours * 3_600_000).toISOString(),
-    ]));
-    setPatternSchedule({ key: patternScheduleKey, dates });
+    setPatternSchedule({ key: patternScheduleKey, dates: namedPatternAutomaticDates(allowedVis, visibility, escalationPlan.everyHours) });
   }, [allowedVis, escalationPlan.everyHours, onPatternReview, patternScheduleCurrent, patternScheduleKey, visibility]);
   const effectiveEscalationDates = patternAuto ? (patternScheduleCurrent && patternSchedule ? patternSchedule.dates : {}) : escalationDates;
   const ensurePatternReview = () => {
@@ -682,9 +668,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         setNiceToHave(normalizeShiftRequirements(skillsRegistry as any, job.niceToHave));
         setSingleUserOnly(job.singleUserOnly);
         setFlexibleTiming(job.flexibleTiming);
-        const eligibleTiers = patternSeed
-          ? allowedVis.filter(tier => seed.eligibleAudience ? seed.eligibleAudience.includes(tier) : tier !== 'PLATFORM')
-          : allowedVis;
+        const eligibleTiers = patternSeed ? intersectNamedPatternAudience(allowedVis, seed.eligibleAudience) : allowedVis;
         if (patternSeed) setPatternEligibleTiers(eligibleTiers);
         if (patternSeed && seed.settings) {
           const { pay, audience, automaticEscalation } = seed.settings;
@@ -730,7 +714,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             if (audience.notifyChainMembers !== undefined) setNotifyChainMembers(canNotifyShiftChainMembers(eligibleTiers, proposed) && audience.notifyChainMembers);
           }
           if (automaticEscalation) {
-            const issue = invalid ? 'Choose a current starting audience first.' : namedAutoIssue(eligibleTiers, proposed, region, publicBlock);
+            const issue = invalid ? 'Choose a current starting audience first.' : namedPatternAutomaticIssue(eligibleTiers, proposed, region, publicBlock);
             if (issue) notices.push(`Automatic widening was not restored. ${issue}`);
             else setEscalationPlan({ mode: 'auto', everyHours: automaticEscalation.everyHours });
           }

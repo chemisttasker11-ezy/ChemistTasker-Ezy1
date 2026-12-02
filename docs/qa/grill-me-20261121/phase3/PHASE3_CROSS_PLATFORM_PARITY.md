@@ -16,3 +16,7 @@ Match business authority, data and outcomes rather than layouts. A test in one s
 | Attendance and kiosk | Manager/worker authorization and acceptance contracts exist, not hardware proof. | No equivalence to a kiosk journey. | Installed device permissions, QR and GPS remain distinct. Physical Windows PIN/QR, signed outbox, prolonged offline and current authority require separate evidence. |
 
 These are reviewed subsets. The full screen inventory, ten-state role acceptance and seven-day staged run remain incomplete.
+
+### Named shift pattern parity input
+
+The reviewed Vite pattern flow now uses framework-independent shared-core projection, current-audience intersection and absolute UTC cadence helpers. Browser acceptance of the Web flow is recorded separately; it does not grant permission to auto-publish or deem the native screen complete. The shared extraction had no intended Web behavior change: 29 mounted Web cases passed, the targeted core cohort passed 51 in Brisbane and the two dedicated helper controls also passed in Sydney. Independent scope review confirmed existing authorization and billing are unchanged. Expo's actual screen and installed journey remain in the Phase 3 parity lane, while physical-device operation belongs to Phase 4.

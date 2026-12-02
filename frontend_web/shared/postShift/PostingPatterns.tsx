@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
-import { shiftPostingPatterns, type PostingPatternInput, type PostingPatternSettings, type PostingPatternSummary, type ShiftPostingDraft } from '@chemisttasker/shared-core';
+import { captureNamedPostingPattern, shiftPostingPatterns, type PostingPatternSettings, type PostingPatternSummary, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 
 type Mode = { kind: 'list' } | { kind: 'save' } | { kind: 'rename' | 'delete'; row: PostingPatternSummary };
 type Props = {
@@ -8,42 +8,6 @@ type Props = {
   hrefFor: (id: string) => string; getDraft: () => ShiftPostingDraft;
   automaticEscalation: PostingPatternSettings['automaticEscalation'];
 };
-const isClock = (value: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
-
-function capturePattern(draft: ShiftPostingDraft, name: string,
-  automaticEscalation: PostingPatternSettings['automaticEscalation']): PostingPatternInput {
-  const { roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, singleUserOnly, flexibleTiming } = draft;
-  const windows = new Map<string, PostingPatternInput['clockWindows'][number]>();
-  for (const { startTime, endTime } of draft.slots) {
-    const start = startTime.slice(0, 5), end = endTime.slice(0, 5);
-    if (isClock(start) && isClock(end) && start !== end) windows.set(`${start}/${end}`, { startTime: start, endTime: end });
-  }
-  const locum = ['LOCUM', 'CASUAL'].includes(employmentType);
-  const locumPay = { paymentPreference: draft.paymentPreference, locumSuperIncluded: draft.locumSuperIncluded };
-  const pay: PostingPatternSettings['pay'] = locum
-    ? roleNeeded === 'PHARMACIST'
-      ? { ...locumPay, rateType: draft.rateType, rateWeekday: draft.rateWeekday, rateSaturday: draft.rateSaturday,
-        rateSunday: draft.rateSunday, ratePublicHoliday: draft.ratePublicHoliday,
-        rateEarlyMorning: draft.rateEarlyMorning, rateLateNight: draft.rateLateNight }
-      : { ...locumPay, ownerBonus: draft.ownerBonus }
-    : draft.ftptPayMode === 'ANNUAL'
-      ? { ftptPayMode: 'ANNUAL', minAnnual: draft.minAnnual, maxAnnual: draft.maxAnnual, superPercent: draft.superPercent }
-      : { ftptPayMode: 'HOURLY', minHourly: draft.minHourly, maxHourly: draft.maxHourly };
-  const audience: PostingPatternSettings['audience'] = {
-    visibility: draft.visibility, escalationRegion: draft.escalationRegion,
-    postAnonymously: draft.canPostAnonymously && draft.postAnonymously,
-    notifyPharmacyStaff: draft.showNotifyPharmacyStaff && draft.notifyPharmacyStaff,
-    notifyFavoriteStaff: draft.showNotifyFavoriteStaff && draft.notifyFavoriteStaff,
-    notifyChainMembers: draft.showNotifyChainMembers && draft.notifyChainMembers,
-  };
-  return {
-    name,
-    settings: { pay, audience, automaticEscalation },
-    job: { roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, singleUserOnly, flexibleTiming },
-    clockWindows: [...windows.values()],
-  };
-}
-
 export default function PostingPatterns(props: Props) {
   const { pharmacyId, pharmacyName, canSave, blocked, hrefFor } = props;
   const title = useId(), hint = useId();
@@ -118,7 +82,7 @@ export default function PostingPatterns(props: Props) {
         if (!live.current.canSave) return;
         const draft = live.current.getDraft();
         if (draft.pharmacyId !== pharmacyId || draft.editingShiftId || draft.dedicatedUserId != null || !current()) return;
-        await shiftPostingPatterns.create(pharmacyId, capturePattern(draft, trimmed, live.current.automaticEscalation));
+        await shiftPostingPatterns.create(pharmacyId, captureNamedPostingPattern(draft, trimmed, live.current.automaticEscalation));
         if (current()) { close(false); setNotice('Shift pattern saved.'); }
       } else if (choice.kind === 'rename') {
         const updated = await shiftPostingPatterns.rename(pharmacyId, choice.row.id, trimmed, choice.row.revision);

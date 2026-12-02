@@ -32,6 +32,7 @@ const publicationPolicy = execute('../../../shared-core/src/domains/organization
 });
 const postingWindow = execute('../../../shared-core/src/domains/shifts/postingWindow.ts', {});
 const commercialRates = execute('../../../shared-core/src/domains/shifts/commercialRates.ts', {});
+const namedPostHelpers = execute('../../../shared-core/src/domains/shifts/namedPatterns.ts', {});
 const shiftContext = execute('../../../shared-core/src/domains/shifts/context.ts', { '../../skills': {} });
 const visibilityDomain = execute('../../../shared-core/src/domains/shifts/visibility.ts', { './context': shiftContext });
 const posting = execute('../../../shared-core/src/domains/shifts/postingDraft.ts', {
@@ -373,7 +374,7 @@ function realPostShiftHost(persona, options = {}) {
   const display = name => ({ __esModule: true, default: name });
   const uiComponents = Object.fromEntries('Container Alert Button Checkbox FormControlLabel Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
   const shared = {
-    ...core, ...posting, ...publicationPolicy, ...commercialRates,
+    ...core, ...posting, ...publicationPolicy, ...commercialRates, ...namedPostHelpers,
     getApiConfig: () => ({ baseURL: 'https://example.test/api/v1', getSessionGeneration: () => generation }),
     createBrowserPostingPurchaseRecoveryStore: scope => ({ load: () => options.copyRecovery(scope) }),
     fetchPostingCopySeed: (source, site) => options.copySeed(source, site),
@@ -847,7 +848,7 @@ function namedPatternHost(actions = {}) {
   };
   const Component = execute('./PostingPatterns.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' }, '@mui/material': mui,
-    '@chemisttasker/shared-core': { shiftPostingPatterns: service },
+    '@chemisttasker/shared-core': { shiftPostingPatterns: service, ...namedPostHelpers },
   }).default;
   const flatten = x => Array.isArray(x) ? x.flatMap(flatten) : x?.props ? [x, ...flatten(x.props.children)] : [];
   const render = () => {
