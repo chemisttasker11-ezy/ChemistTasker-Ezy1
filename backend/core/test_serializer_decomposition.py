@@ -83,12 +83,14 @@ class SerializerDecompositionContracts(SimpleTestCase):
                         "default": "empty",
                     })
                 if qualified == "shifts.ShiftOfferSerializer":
-                    extension = actual["fields"].pop("pay_by_at", None)
-                    self.assertEqual(extension, {
-                        "required": False, "read_only": True, "write_only": False,
-                        "allow_null": True, "type": "DateTimeField", "source": "pay_by_at",
-                        "validators": [], "default": "empty",
-                    })
+                    # D02 adds a separate paid deadline without replacing the
+                    # legacy and fee-waived deadline or accepting either as input.
+                    for name in ("pay_by_at", "payment_due_at"):
+                        self.assertEqual(actual["fields"].pop(name, None), {
+                            "required": False, "read_only": True, "write_only": False,
+                            "allow_null": True, "type": "DateTimeField", "source": name,
+                            "validators": [], "default": "empty",
+                        })
                 # M1 adds read-only booking projections. Pin each exact extension
                 # independently, including the nested shift in an offer, and
                 # retain the original hashes for every legacy field.

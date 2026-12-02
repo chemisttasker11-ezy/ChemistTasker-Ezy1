@@ -1,9 +1,11 @@
 """Collection is fail-closed without blocking settlement of historical provider events."""
 import os
+from datetime import timedelta
 from unittest.mock import Mock, patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
 from billing import tests as fixtures
 from billing import test_checkout_reservations as reservations
@@ -102,12 +104,24 @@ class FulfillmentReleaseContracts(TestCase):
     def test_direct_prepare_and_resume_cannot_bypass_collection_control(self):
         with self.assertRaises(LiveCollectionRestricted):
             prepare_checkout(shift_id=self.shift.pk, actor=self.owner, offer_ids=[self.offer.pk], parameters={})
-        attempt = Mock(state=FulfillmentCheckout.State.OPEN, offer_ids=[self.offer.pk])
-        with self.assertRaises(LiveCollectionRestricted):
-            open_checkout(attempt)
-        attempt.refresh_from_db.assert_called_once()
+        for dated in (False, True):
+            with self.subTest(dated=dated):
+                # The persisted attempt has a dict-valued JSONField. Exercise a
+                # still-payable checkout with a saved URL, not a terminal-code
+                # shortcut that would bypass collection control.
+                parameters = ({'d02_payment_due_at': (timezone.now() + timedelta(hours=1)).isoformat()}
+                              if dated else {})
+                attempt = Mock(state=FulfillmentCheckout.State.OPEN, offer_ids=[self.offer.pk],
+                               parameters=parameters, expected_amount_cents=3000,
+                               checkout_url='https://checkout.example.test/disabled-resume')
+                with self.assertRaises(LiveCollectionRestricted) as rejected:
+                    open_checkout(attempt)
+                self.assertEqual(str(rejected.exception.detail['code']), 'live_collection_disabled')
+                attempt.refresh_from_db.assert_called_once()
         self.checkout.assert_not_called()
         self.assertFalse(FulfillmentCheckout.objects.exists())
+        self.assertFalse(FulfillmentReservation.objects.exists())
+        self.assertFalse(self.shift.slot_assignments.exists())
 
     def test_restricted_resume_preserves_paid_and_expired_state_messages(self):
         response = self.client.post(self.url, {"offer_ids": [self.offer.pk]}, format="json")
