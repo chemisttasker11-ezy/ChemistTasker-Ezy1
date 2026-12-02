@@ -202,7 +202,17 @@ def logout_device_session(raw_token, device_token, *, calendar_device_id=None):
         # Never select an account from a body ID or an unrelated current login.
         # Revocation and session logout commit together; failure remains retryable.
         account_lifecycle_services().revoke_calendar_device(user, device_id)
-    # A rotated-away refresh token can still sign out its original session.
-    _revoke_tokens(user.pk, sid=refresh.get("sid", refresh["jti"]))
-    if isinstance(device_token, str) and device_token:
-        DeviceToken.objects.filter(user=user, token=device_token).delete()
+    # A rotated-away refresh token still identifies its original session.
+    sid = refresh.get("sid", refresh["jti"])
+    legacy_exact_token = (
+        isinstance(device_token, str) and bool(device_token)
+        and not RevokedSession.objects.filter(session_id=sid).exists()
+    )
+    _revoke_tokens(user.pk, sid=sid)
+    registrations = DeviceToken.objects.filter(user=user)
+    if sid:
+        registrations.filter(session_id=sid).delete()
+    if legacy_exact_token:
+        # Older unbound records have no session provenance. Keep the original
+        # explicit exact-token cleanup only on the first logout of this SID.
+        registrations.filter(session_id__isnull=True, token=device_token).delete()

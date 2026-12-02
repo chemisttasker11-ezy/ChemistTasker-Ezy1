@@ -15,3 +15,7 @@ This is an initial acceptance ledger, cross-referenced with the screen inventory
 | Kiosk | Source has separate Windows/Tauri entry. Existing browser acceptance not equivalent. | Installed Windows and physical PIN/QR, peripherals, offline queues and reconnect reconciliation. |
 
 No full screen state matrix, physical device, provider, isolated staging or pilot acceptance is claimed. Source and tests alone do not settle role/UI parity.
+
+### Seeded availability reload evidence (2 December 2026)
+
+On exact `4d5fb7a` the [seeded browser job](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46820866137/job/143253945591) passed nine journeys. Within the failing availability case, the date-off write and acknowledgement succeeded. The trace shows the test selected a GET initiated by the previous page, then lost its body on reload; persistence after that reload remained unverified. The test now consumes only a main-frame GET initiated after reload commit, preserving the same HTTP status, dates/IDs, nonreplacement, reminders and removal assertions. An isolated genuine Chromium control delayed four old-document GETs across reload and in all four cases read only the new document's result. That control validates test synchronization, not the full seeded product journey. The exact new hosted seeded run is still required.
