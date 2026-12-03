@@ -1,0 +1,4 @@
+base 3a20cda85026d9940505b4589e3ba1231c405126
+commit 00c0a2af91fc3a6da46bcbe547c78ad365ed3702
+tree ce22fec269af16f91bcb621869f6f0a004f84ba8
+J12/NA01 recovery locally verified: 10 Shared Core notification contracts pass, real synthetic Chromium settings read retry and uncertain save recovery pass without replaying the PATCH, and Community direct link remains working with exact local Shared Core production artifact. J04 scoped axe checks for real empty-state card are being run via the prepared isolated tool path; no new project dependency or whole-site WCAG claim. Cumulative restore against exact authorized provisional Phase 3 baseline; no merged/deployed changes or intermediate hosted gates. Follow independent Phase 3 suggestions on a separately reconciled scope only. Remaining journey register is open, especially installed Expo and true multi-actor synthetic coverage.

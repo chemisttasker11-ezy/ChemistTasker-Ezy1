@@ -1,0 +1,769 @@
+diff --git a/frontend_mobile/components/ui/ContentState.tsx b/frontend_mobile/components/ui/ContentState.tsx
+index 856e3cb6..a699c353 100644
+--- a/frontend_mobile/components/ui/ContentState.tsx
++++ b/frontend_mobile/components/ui/ContentState.tsx
+@@ -18,6 +18,7 @@ export type ContentStateProps = {
+   /** The next step. Error and offline default to "Try again"; empty and forbidden show a button only when labelled. */
+   actionLabel?: string;
+   onAction?: () => void;
++  secondaryAction?: { label: string; onAction: () => void };
+   /** Lucide element replacing the default glyph. */
+   icon?: ReactNode;
+   compact?: boolean;
+@@ -63,6 +64,7 @@ export function ContentState({
+   description,
+   actionLabel,
+   onAction,
++  secondaryAction,
+   icon,
+   compact = false,
+   style,
+@@ -113,6 +115,9 @@ export function ContentState({
+           style={styles.action}
+         />
+       ) : null}
++      {secondaryAction ? (
++        <Button variant="outlined" label={secondaryAction.label} onPress={secondaryAction.onAction} />
++      ) : null}
+     </Animated.View>
+   );
+ }
+diff --git a/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx b/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx
+index 45219734..c31f2f8a 100644
+--- a/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx
++++ b/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx
+@@ -6,6 +6,7 @@ import { WorkerOfferRequirementsInbox } from '@/features/offers/OfferRequirement
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+ import { useRouter } from 'expo-router';
++import { shiftPersonaFromRole, type ShiftPersona } from './shiftSurface';
+ import { Lock } from 'lucide-react-native';
+ import { Snackbar } from 'react-native-paper';
+ import {
+@@ -104,7 +105,7 @@ export default function CommunityShiftsView(props: CommunityShiftsViewProps = {}
+             />
+         );
+     }
+-    return <CommunityShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} />;
++    return <CommunityShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} workerPersona={surface.persona} />;
+ }
+ 
+ function CommunityShiftsBoard({
+@@ -113,11 +114,16 @@ function CommunityShiftsBoard({
+     hideTabs,
+     onScroll,
+     scopeKey,
+-}: CommunityShiftsViewProps & { scopeKey: string }) {
++    workerPersona,
++}: CommunityShiftsViewProps & { scopeKey: string; workerPersona?: ShiftPersona | null }) {
+     const scrollY = useRef(new Animated.Value(0)).current;
+     const { user } = useAuth();
++    const router = useRouter();
+     const { workspace, selectedPharmacyId } = useWorkspace();
+     const userId = user?.id;
++    const settingsPersona = userId != null && workerPersona === shiftPersonaFromRole(user?.role)
++        && (workerPersona === 'pharmacist' || workerPersona === 'otherstaff' || workerPersona === 'explorer')
++        ? workerPersona : null;
+     // Only the latest request writes state: a slow page or filter response never replaces a newer one.
+     const generation = useRef(0);
+     const offersGeneration = useRef(0);
+@@ -726,6 +732,10 @@ function CommunityShiftsBoard({
+                 <ShiftsBoard
+                     header={boardHeader}
+                     title="Community shifts"
++                    emptyBoardSettings={settingsPersona ? {
++                        availability: () => router.push(`/${settingsPersona}/availability`),
++                        notifications: () => router.push('/alert-settings'),
++                    } : undefined}
+                     shifts={shifts}
+                     loading={loading}
+                     useServerFiltering
+diff --git a/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx b/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx
+index 23e14ff7..ef962ce3 100644
+--- a/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx
++++ b/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx
+@@ -4,6 +4,7 @@
+ import { AwaitingBookingReview } from './AwaitingBookingReview';
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { useRouter } from 'expo-router';
++import { shiftPersonaFromRole, type ShiftPersona } from './shiftSurface';
+ import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+ import { Portal, Snackbar, Text } from 'react-native-paper';
+ import {
+@@ -89,7 +90,7 @@ const coerceVerified = (value: any) => {
+ export default function PublicShiftsView(props: PublicShiftsViewProps = {}) {
+     const surface = useShiftSurface();
+     if (!surface.ready) return <ContentState kind="loading" style={styles.state} />;
+-    return <PublicShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} />;
++    return <PublicShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} workerPersona={surface.persona} />;
+ }
+ 
+ function PublicShiftsBoard({
+@@ -98,7 +99,8 @@ function PublicShiftsBoard({
+     hideTabs,
+     onScroll,
+     scopeKey,
+-}: PublicShiftsViewProps & { scopeKey: string }) {
++    workerPersona,
++}: PublicShiftsViewProps & { scopeKey: string; workerPersona?: ShiftPersona | null }) {
+     const scrollY = useRef(new Animated.Value(0)).current;
+     const { user } = useAuth();
+     const router = useRouter();
+@@ -109,6 +111,9 @@ function PublicShiftsBoard({
+                 ? '/otherstaff/profile-payment'
+                 : null;
+     const userId = user?.id;
++    const settingsPersona = userId != null && workerPersona === shiftPersonaFromRole(user?.role)
++        && (workerPersona === 'pharmacist' || workerPersona === 'otherstaff' || workerPersona === 'explorer')
++        ? workerPersona : null;
+     // Only the latest request writes state: a slow page or filter response never replaces a newer one.
+     const generation = useRef(0);
+     const offersGeneration = useRef(0);
+@@ -853,6 +858,10 @@ function PublicShiftsBoard({
+                 <ShiftsBoard
+                     header={boardHeader}
+                     title="Public shifts"
++                    emptyBoardSettings={settingsPersona ? {
++                        availability: () => router.push(`/${settingsPersona}/availability`),
++                        notifications: () => router.push('/alert-settings'),
++                    } : undefined}
+                     shifts={shifts}
+                     loading={loading}
+                     useServerFiltering
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
+index 88042e3c..511243f4 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
+@@ -39,7 +39,7 @@ export type ShiftListProps = {
+     processedShifts: Shift[];
+     clearAllFilters: () => void;
+     /** Words and next step for an empty list; defaults to "No shifts found" with Reset filters. */
+-    emptyState?: { title: string; description?: string; actionLabel?: string; onAction?: () => void };
++    emptyState?: { title: string; description?: string; actionLabel?: string; onAction?: () => void; secondaryAction?: { label: string; onAction: () => void } };
+     hideCounterOffer?: boolean;
+     onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload, key?: string) => Promise<{ id: number }> | { id: number };
+     onRejectShift?: (shift: Shift) => Promise<void> | void;
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx b/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx
+index b1c84376..2e605848 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx
+@@ -53,6 +53,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
+     header,
+     footer,
+     title,
++    emptyBoardSettings,
+     shifts,
+     loading,
+     onApplyAll,
+@@ -615,12 +616,19 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
+                     ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
+                     : activeFilterCount > 0
+                         ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Clear filters', onAction: clearAllFilters }
+-                        : {
+-                            title: 'No open shifts right now',
+-                            description: 'Set your availability and turn on notifications to hear about new shifts.',
+-                            actionLabel: onRefresh ? 'Refresh' : undefined,
+-                            onAction: onRefresh ? () => void refreshShifts() : undefined,
+-                        };
++                        : emptyBoardSettings && !readOnlyActions && totalCount === 0
++                            ? {
++                                title: 'No open shifts right now',
++                                description: 'Set when you can work and choose which alerts you receive.',
++                                actionLabel: 'Set availability',
++                                onAction: emptyBoardSettings.availability,
++                                secondaryAction: { label: 'Notification settings', onAction: emptyBoardSettings.notifications },
++                            }
++                            : {
++                                title: 'No open shifts right now',
++                                actionLabel: onRefresh ? 'Refresh' : undefined,
++                                onAction: onRefresh ? () => void refreshShifts() : undefined,
++                            };
+ 
+     return (
+         <View style={styles.container}>
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts b/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts
+index de4e89dc..20c982c4 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts
+@@ -55,6 +55,8 @@ export type FilterConfig = {
+ };
+ 
+ export type ShiftsBoardProps = {
++  /** Worker pages opt in with their own authorized settings routes. */
++  emptyBoardSettings?: { availability: () => void; notifications: () => void };
+     title: string;
+     shifts: Shift[];
+     loading?: boolean;
+diff --git a/frontend_mobile/scripts/public-shift-eligibility.test.cjs b/frontend_mobile/scripts/public-shift-eligibility.test.cjs
+index d9390d4f..824fc963 100644
+--- a/frontend_mobile/scripts/public-shift-eligibility.test.cjs
++++ b/frontend_mobile/scripts/public-shift-eligibility.test.cjs
+@@ -74,6 +74,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
+     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+     '@/components/ui/ScalePressable': { triggerHaptic() {} },
+     '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' } }) },
++    './shiftSurface': load(path + 'shiftSurface.ts', {}),
+     './useShiftSurface': { useShiftSurface: () => surface }, '@/roles/shared/shifts/useShiftSurface': { useShiftSurface: () => surface },
+     './cancellation-policy-review': policy, '@/roles/shared/shifts/cancellation-policy-review': policy,
+     './useOfferReviewScope': scope, '@/roles/shared/shifts/useOfferReviewScope': scope,
+diff --git a/frontend_mobile/scripts/shift-board-next24.test.cjs b/frontend_mobile/scripts/shift-board-next24.test.cjs
+index 612469cb..ee9339c1 100644
+--- a/frontend_mobile/scripts/shift-board-next24.test.cjs
++++ b/frontend_mobile/scripts/shift-board-next24.test.cjs
+@@ -59,9 +59,10 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+     const scheduler = createHookScheduler(), requests = [], timers = new Map(), requirementRequests = [];
+     let requirementGuards = 0;
+     let timer = 0;
+-    const auth = { user: anonymous ? null : { id: 17, role: 'PHARMACIST', verified: true } };
++    const auth = { activePersona: 'staff', user: anonymous ? null : { id: 17, role: 'PHARMACIST', verified: true } };
+     const query = new URLSearchParams();
+-    const router = { push() {} }, location = { pathname: '/dashboard/pharmacist/shifts/public', search: '' };
++    const navigated = [];
++    const router = { push: arg => navigated.push(arg) }, location = { pathname: '/dashboard/pharmacist/shifts/public', search: '' };
+     let delayed = null;
+     const response = async params => {
+       requests.push(params);
+@@ -74,7 +75,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+       fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftOffersService: async () => [],
+       getOnboardingDetail: async () => ({ verified: true }),
+     };
+-    const navigation = { useSearchParams: () => [query], useLocation: () => location, useNavigate: () => () => {}, Link: 'Link' };
++    const navigation = { useSearchParams: () => [query], useLocation: () => location, useNavigate: () => arg => navigated.push(arg), Link: 'Link' };
+     const termsLogic = native ? load('roles/shared/shifts/workerShiftDetailLogic.ts', {}) : {};
+     const imports = {
+       react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+@@ -89,7 +90,9 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+       '@/context/AuthContext': { useAuth: () => auth }, '../../../contexts/AuthContext': { useAuth: () => auth },
+       '../contexts/AuthContext': { useAuth: () => auth },
+       '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
+-      './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17' }) },
++      './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17', persona: 'pharmacist' }) },
++      './shiftSurface': load('roles/shared/shifts/shiftSurface.ts', {}),
++      './ShiftsBoard/utils/workerBoardSettings': load('../frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts', {}),
+       './ShiftsBoard': 'ShiftsBoard', './dashboard/sidebar/ShiftsBoard': 'ShiftsBoard',
+       './publicApplicationEligibility': load('roles/shared/shifts/publicApplicationEligibility.ts', {}),
+       './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
+@@ -150,6 +153,13 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+       return (await scheduler.settle(Screen)).find(node => node.type === 'ShiftsBoard').props;
+     };
+     let board = await settle();
++    if (!anonymous) {
++      board.emptyBoardSettings.availability();
++      board.emptyBoardSettings.notifications();
++      assert.deepEqual(navigated, native
++        ? ['/pharmacist/availability', '/alert-settings']
++        : ['/dashboard/pharmacist/availability', '/dashboard/alerts/settings']);
++    } else assert.equal(board.emptyBoardSettings, undefined);
+     board.onPageChange(3); board = await settle();
+     assert.equal(requests.at(-1).page, 3);
+     board.onFiltersChange({ ...board.filters, next24Hours: true }); board = await settle();
+@@ -192,7 +202,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+ }
+ 
+ test('Expo board distinguishes open, filtered and stale-page empty states with working recovery', async () => {
+-  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [];
++  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [], opened = [];
+   const base = 'roles/shared/shifts/ShiftsBoard';
+   const emptyIds = new Set();
+   const shiftUtils = load(base + '/utils/shift.ts', { 'date-fns': {} });
+@@ -226,14 +236,25 @@ test('Expo board distinguishes open, filtered and stale-page empty states with w
+   const button = (nodes, label) => nodes.find(node => node.type === 'Button' && node.props.label === label);
+   let nodes = await scheduler.settle(App);
+   assert.equal(empty(nodes).title, 'No open shifts right now');
+-  assert.equal(empty(nodes).description, 'Set your availability and turn on notifications to hear about new shifts.');
+-  assert.equal(empty(nodes).onAction, undefined);
++  assert.equal(empty(nodes).onAction, undefined, 'a generic board has no worker-only actions');
++  props.emptyBoardSettings = { availability: () => opened.push('availability'), notifications: () => opened.push('notifications') };
++  nodes = await scheduler.settle(App);
++  assert.equal(empty(nodes).actionLabel, 'Set availability');
++  assert.equal(empty(nodes).secondaryAction.label, 'Notification settings');
++  empty(nodes).onAction();
++  empty(nodes).secondaryAction.onAction();
++  assert.deepEqual(opened, ['availability', 'notifications']);
++  props.readOnlyActions = true;
++  nodes = await scheduler.settle(App);
++  assert.equal(empty(nodes).secondaryAction, undefined);
++  props.readOnlyActions = false;
+   assert.equal(button(nodes, 'Next'), undefined);
+   assert.equal(button(nodes, 'Previous'), undefined);
+ 
+   props.filters = { ...defaults, search: 'Unknown suburb' };
+   nodes = await scheduler.settle(App);
+   assert.equal(empty(nodes).title, 'No shifts match your filters');
++  assert.equal(empty(nodes).secondaryAction, undefined);
+   empty(nodes).onAction();
+   assert.equal(filterChanges.at(-1).search, '');
+ 
+diff --git a/frontend_web/e2e/frontend-alerts-recovery.spec.mjs b/frontend_web/e2e/frontend-alerts-recovery.spec.mjs
+new file mode 100644
+index 00000000..bf4f9531
+--- /dev/null
++++ b/frontend_web/e2e/frontend-alerts-recovery.spec.mjs
+@@ -0,0 +1,34 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { reviewApi } from './support/reviewFixture.mjs';
++
++test('alert settings recover from an incomplete read or save without a second write', async ({ page }) => {
++  const fallback = reviewApi();
++  const valid = { categories: { offers: { app_enabled: true, email_enabled: false } }, mandatory: ['money'] };
++  let reads = 0;
++  const writes = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, ctx) => {
++    if (!ctx.path.endsWith('/alert-preferences/')) return fallback(route, ctx);
++    if (ctx.method === 'PATCH') {
++      writes.push(route.request().postDataJSON());
++      return json(route, {});
++    }
++    return json(route, ++reads === 1 ? {} : valid);
++  });
++  await page.goto('/dashboard/alerts/settings');
++  await expect(page.getByRole('heading', { name: 'Alert settings', exact: true })).toBeVisible();
++  await expect(page.getByText('Couldn’t load your alert settings. Try again.')).toBeVisible();
++  await expect(page.getByRole('checkbox')).toHaveCount(0);
++  await page.getByRole('button', { name: 'Retry', exact: true }).click();
++  const email = page.getByRole('checkbox', { name: 'Email', exact: true });
++  await expect(email).toBeEnabled();
++  await expect(email).not.toBeChecked();
++  await email.click();
++  await expect(page.getByText('Couldn’t confirm your change. Reload your settings before trying again.')).toBeVisible();
++  await expect(email).toBeDisabled();
++  await expect(email).not.toBeChecked();
++  await page.getByRole('button', { name: 'Retry', exact: true }).click();
++  await expect(email).toBeEnabled();
++  await expect(email).not.toBeChecked();
++  expect(writes).toEqual([{ category: 'offers', email_enabled: true }]);
++});
+diff --git a/frontend_web/e2e/frontend-shift-tabs.spec.mjs b/frontend_web/e2e/frontend-shift-tabs.spec.mjs
+index c0d0c080..dc356cbc 100644
+--- a/frontend_web/e2e/frontend-shift-tabs.spec.mjs
++++ b/frontend_web/e2e/frontend-shift-tabs.spec.mjs
+@@ -78,21 +78,30 @@ test('public worker reviews a newly detected overlap before accepting without a
+ });
+ 
+ for (const area of ['public', 'community']) {
+-  test(`${area} browse separates an empty board from filtered results at 390px`, async ({ page }) => {
++  test(`${area} browse separates an empty board from filtered results at 390px`, async ({ page }, testInfo) => {
+     await page.setViewportSize({ width: 390, height: 960 });
+     const fallback = reviewApi();
+     // A worker with no internal memberships genuinely stays in the public workspace.
+     const user = area === 'public' ? { ...roleUsers.pharmacist, memberships: [] } : roleUsers.pharmacist;
+-    await installApiFixture(page, user, (route, ctx) =>
+-      /\/(public|community)-shifts\/$/.test(ctx.path)
+-        ? json(route, { results: [], count: 0, next: null, previous: null })
+-        : fallback(route, ctx));
++    await installApiFixture(page, user, (route, ctx) => {
++      if (/\/(public|community)-shifts\/$/.test(ctx.path)) {
++        return json(route, { results: [], count: 0, next: null, previous: null });
++      }
++      if (ctx.method === 'GET' && ctx.path.endsWith('/alert-preferences/')) {
++        return json(route, { categories: { opportunities: { app_enabled: true, email_enabled: false } }, mandatory: ['money'], events: {} });
++      }
++      return fallback(route, ctx);
++    });
+     await page.goto(`/dashboard/pharmacist/shifts/${area}`);
+     await page.getByRole('tab', { name: area === 'public' ? 'Public' : 'Community', exact: true }).click();
+     const empty = page.getByText('No open shifts right now', { exact: true });
+     const clear = page.getByRole('button', { name: 'Reset filters', exact: true });
+     await expect(empty).toBeVisible();
+-    await expect(page.getByText('Set your availability and turn on notifications to hear about new shifts.', { exact: true })).toBeVisible();
++    const availability = page.getByRole('button', { name: 'Set availability', exact: true });
++    const notifications = page.getByRole('button', { name: 'Notification settings', exact: true });
++    await expect(availability).toBeVisible();
++    await expect(notifications).toBeVisible();
++    await page.screenshot({ path: testInfo.outputPath('empty-board-390.png') });
+     await expect(clear).toHaveCount(0);
+     await expect(page.getByRole('navigation', { name: 'pagination navigation' })).toHaveCount(0);
+ 
+@@ -108,9 +117,23 @@ for (const area of ['public', 'community']) {
+     await confirmedSearch;
+     await expect(page.getByText('No shifts match your filters', { exact: true })).toBeVisible();
+     await expect(empty).toHaveCount(0);
++    await expect(availability).toHaveCount(0);
++    await expect(notifications).toHaveCount(0);
+     await clear.click();
+     await expect(empty).toBeVisible();
+     await expect(clear).toHaveCount(0);
++    await availability.focus();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(/dashboard\/pharmacist\/availability(?:[?#]|$)/);
++    await expect(page.getByRole('heading', { name: 'Set Your Availability' })).toBeVisible();
++    await page.goBack();
++    await expect(empty).toBeVisible();
++    await notifications.click();
++    await expect(page).toHaveURL(/dashboard\/alerts\/settings(?:[?#]|$)/);
++    await expect(page.getByRole('heading', { name: 'Alert settings', exact: true })).toBeVisible();
++    await expect(page.getByText('opportunities', { exact: true })).toBeVisible();
++    await page.goBack();
++    await expect(empty).toBeVisible();
+   });
+ }
+ 
+@@ -142,3 +165,45 @@ test('community browse hides single-page controls and preserves recovery when a
+   await expect(shift).toBeVisible();
+   await expect(pagination).toHaveCount(0);
+ });
++
++test('worker browse load failure offers retry instead of opening unrelated settings', async ({ page }) => {
++  const fallback = reviewApi();
++  let unavailable = true;
++  await installApiFixture(page, { ...roleUsers.pharmacist, memberships: [] }, (route, ctx) => {
++    if (ctx.path.endsWith('/public-shifts/')) return unavailable
++      ? json(route, { detail: 'Fixture unavailable' }, 503)
++      : json(route, { results: [], count: 0, next: null, previous: null });
++    return fallback(route, ctx);
++  });
++  await page.goto('/dashboard/pharmacist/shifts/public?workspace=platform');
++  await expect(page.getByRole('heading', { name: 'Shifts did not load', exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Notification settings', exact: true })).toHaveCount(0);
++  unavailable = false;
++  await page.getByRole('button', { name: 'Try again', exact: true }).click();
++  await expect(page.getByRole('heading', { name: 'No open shifts right now', exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Notification settings', exact: true })).toBeVisible();
++});
++
++for (const [mode, width] of [['light', 390], ['dark', 1440]]) {
++  test(`empty worker board has a visible action and no scoped accessibility violations at ${width}px in ${mode}`, async ({ page }, testInfo) => {
++    test.skip(!process.env.CT_P4_AXE_JS, 'Set CT_P4_AXE_JS to the isolated workspace axe-core script for this bounded check.');
++    await page.setViewportSize({ width, height: 960 });
++    await page.addInitScript(theme => localStorage.setItem('ct-theme-mode', theme), mode);
++    const fallback = reviewApi();
++    await installApiFixture(page, { ...roleUsers.pharmacist, memberships: [] }, (route, ctx) =>
++      ctx.path.endsWith('/public-shifts/')
++        ? json(route, { results: [], count: 0, next: null, previous: null })
++        : fallback(route, ctx));
++    await page.goto('/dashboard/pharmacist/shifts/public?workspace=platform');
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
++    const card = page.locator('[data-ct-state="empty"]').filter({ hasText: 'No open shifts right now' });
++    await expect(card.getByRole('button', { name: 'Set availability' })).toBeVisible();
++    await expect(card.getByRole('button', { name: 'Notification settings' })).toBeVisible();
++    await page.addScriptTag({ path: process.env.CT_P4_AXE_JS });
++    const violations = await card.evaluate(async (element) =>
++      (await window.axe.run(element, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } }))
++        .violations.map(({ id, impact }) => ({ id, impact })));
++    expect(violations).toEqual([]);
++    await page.screenshot({ path: testInfo.outputPath(`empty-board-${mode}-${width}.png`) });
++  });
++}
+diff --git a/frontend_web/src/components/dashboard/DashboardContentState.tsx b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+index abddf668..6707de72 100644
+--- a/frontend_web/src/components/dashboard/DashboardContentState.tsx
++++ b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+@@ -20,6 +20,7 @@ export type DashboardContentStateProps = {
+   description?: string;
+   actionLabel?: string;
+   onAction?: () => void;
++  secondaryAction?: { label: string; onAction: () => void };
+   /** Use a different existing MUI icon when appropriate to the state. */
+   icon?: ReactNode;
+   compact?: boolean;
+@@ -37,6 +38,7 @@ export default function DashboardContentState({
+   description,
+   actionLabel,
+   onAction,
++  secondaryAction,
+   icon,
+   compact = false,
+ }: DashboardContentStateProps) {
+@@ -138,6 +140,11 @@ export default function DashboardContentState({
+             {actionLabel}
+           </Button>
+         )}
++        {secondaryAction && (
++          <Button type="button" variant="text" onClick={secondaryAction.onAction} sx={{ minHeight: 44, px: 2.5 }}>
++            {secondaryAction.label}
++          </Button>
++        )}
+       </Stack>
+     </Paper>
+   );
+diff --git a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+index 4389e495..dc52ac0e 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+@@ -5,6 +5,7 @@ import { Alert, Button, Typography, Box, Paper, Stack, alpha, useTheme } from '@
+ import { useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../../../contexts/AuthContext';
+ import ShiftsBoard from './ShiftsBoard';
++import { workerAvailabilityPath } from './ShiftsBoard/utils/workerBoardSettings';
+ import DatedWorkerOffers from './ShiftsBoard/components/DatedWorkerOffers';
+ import { isSameWorkerOfferOccurrence, splitWorkerPendingOffers, type WorkerOfferOccurrence } from './ShiftsBoard/utils/recurringWorkerOffers';
+ import {
+@@ -90,6 +91,7 @@ export default function CommunityShiftsPage({
+   const { workspace, selectedPharmacyId } = useWorkspace();
+   const location = useLocation();
+   const navigate = useNavigate();
++  const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
+   const theme = useTheme();
+   const queryTab = useMemo(() => new URLSearchParams(location.search).get('tab'), [location.search]);
+ 
+@@ -97,6 +99,7 @@ export default function CommunityShiftsPage({
+   const latestResultsRequest = useRef(0);
+   useEffect(() => () => { latestResultsRequest.current += 1; }, []);
+   const [loading, setLoading] = useState(true);
++  const [boardLoadFailed, setBoardLoadFailed] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
+   const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
+@@ -251,6 +254,7 @@ export default function CommunityShiftsPage({
+     async (activeFilters: FilterConfig, activePage: number) => {
+       const requestId = ++latestResultsRequest.current;
+       setLoading(true);
++      setBoardLoadFailed(false);
+       setError(null);
+       try {
+         const apiFilters = {
+@@ -318,6 +322,7 @@ export default function CommunityShiftsPage({
+       } catch (err) {
+         if (requestId !== latestResultsRequest.current) return;
+         console.error('Failed to load community shifts', err);
++        setBoardLoadFailed(true);
+         setError('Failed to load community shifts.');
+       } finally {
+         if (requestId === latestResultsRequest.current) setLoading(false);
+@@ -749,6 +754,11 @@ export default function CommunityShiftsPage({
+               return (
+             <ShiftsBoard
+               title="Community Shifts"
++          boardLoadFailed={boardLoadFailed}
++          emptyBoardSettings={availabilityPath ? {
++            availability: () => navigate(availabilityPath),
++            notifications: () => navigate('/dashboard/alerts/settings'),
++          } : undefined}
+               shifts={shifts}
+               loading={loading}
+               useServerFiltering
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
+index 03e2df35..f0fa8799 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
+@@ -5,6 +5,7 @@ import { Typography, Snackbar, Alert, Box, Button, Chip, Paper, Stack, alpha, us
+ import { useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../../../contexts/AuthContext';
+ import ShiftsBoard from './ShiftsBoard';
++import { workerAvailabilityPath } from './ShiftsBoard/utils/workerBoardSettings';
+ import DatedWorkerOffers from './ShiftsBoard/components/DatedWorkerOffers';
+ import { isSameWorkerOfferOccurrence, splitWorkerPendingOffers, type WorkerOfferOccurrence } from './ShiftsBoard/utils/recurringWorkerOffers';
+ import {
+@@ -83,6 +84,7 @@ export default function PublicShiftsPage({
+   const { workspace, selectedPharmacyId } = useWorkspace();
+   const location = useLocation();
+   const navigate = useNavigate();
++  const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
+   const theme = useTheme();
+   const workerOnboardingPath =
+     user.role === 'PHARMACIST'
+@@ -106,6 +108,7 @@ export default function PublicShiftsPage({
+   const latestResultsRequest = useRef(0);
+   useEffect(() => () => { latestResultsRequest.current += 1; }, []);
+   const [loading, setLoading] = useState(true);
++  const [boardLoadFailed, setBoardLoadFailed] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [errorOpen, setErrorOpen] = useState(false);
+   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
+@@ -215,6 +218,7 @@ export default function PublicShiftsPage({
+     async (activeFilters: FilterConfig, activePage: number) => {
+       const requestId = ++latestResultsRequest.current;
+       setLoading(true);
++      setBoardLoadFailed(false);
+       setError(null);
+       try {
+         const apiFilters = {
+@@ -268,6 +272,7 @@ export default function PublicShiftsPage({
+       } catch (err) {
+         if (requestId !== latestResultsRequest.current) return;
+         console.error('Failed to load public shifts', err);
++        setBoardLoadFailed(true);
+         showError('Failed to load public shifts.');
+       } finally {
+         if (requestId === latestResultsRequest.current) setLoading(false);
+@@ -799,6 +804,11 @@ export default function PublicShiftsPage({
+       return (
+         <ShiftsBoard
+           title="Public Shifts"
++          boardLoadFailed={boardLoadFailed}
++          emptyBoardSettings={availabilityPath ? {
++            availability: () => navigate(availabilityPath),
++            notifications: () => navigate('/dashboard/alerts/settings'),
++          } : undefined}
+           shifts={shifts}
+           loading={loading}
+           useServerFiltering
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
+index 800f7823..6ba0dec5 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
+@@ -78,7 +78,7 @@ const openMapWindow = (address: string) => {
+ type ShiftListProps = {
+   loading?: boolean;
+   processedShifts: Shift[];
+-  emptyState: { title: string; description: string; actionLabel?: string; onAction?: () => void };
++  emptyState: { kind?: "error"; title: string; description?: string; actionLabel?: string; onAction?: () => void; secondaryAction?: { label: string; onAction: () => void } };
+   hideCounterOffer?: boolean;
+   onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload) => Promise<void> | void;
+   onRejectShift?: (shift: Shift) => Promise<void> | void;
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+index 5606d916..92099b16 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+@@ -48,6 +48,8 @@ import { getUpcomingSlotsForDisplay, getShiftPharmacyId } from './utils/shift';
+ 
+ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+   title,
++  emptyBoardSettings,
++  boardLoadFailed,
+   shifts,
+   loading,
+   onApplyAll,
+@@ -570,7 +572,10 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+     ? Math.ceil(totalCount / pageSize)
+     : null;
+   const pageIsOutOfRange = pageCount !== null && currentPage > 1 && currentPage > pageCount;
+-  const emptyState = activeTab === 'saved'
++  const emptyState = boardLoadFailed
++    ? { kind: 'error' as const, title: 'Shifts did not load', description: 'Check your connection, then try again.',
++        actionLabel: 'Try again', onAction: refreshShifts }
++    : activeTab === 'saved'
+     ? savedShiftIds.size > 0 && pageCount !== null && (pageCount > 1 || currentPage > 1)
+       ? { title: 'No saved shifts on this page', description: 'Look on another page for saved shifts.' }
+       : { title: 'No saved shifts', description: 'Tap the heart on a shift to keep it here.' }
+@@ -582,7 +587,15 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+           ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
+           : activeFilterCount > 0 && !hideFiltersAndSort
+             ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Reset filters', onAction: clearAllFilters }
+-            : { title: 'No open shifts right now', description: 'Set your availability and turn on notifications to hear about new shifts.' };
++            : emptyBoardSettings && !readOnlyActions && totalCount === 0
++              ? {
++                title: 'No open shifts right now',
++                description: 'Set when you can work and choose which alerts you receive.',
++                actionLabel: 'Set availability',
++                onAction: emptyBoardSettings.availability,
++                secondaryAction: { label: 'Notification settings', onAction: emptyBoardSettings.notifications },
++              }
++              : { title: 'No open shifts right now' };
+ 
+   return (
+     <Box sx={{ px: { xs: 0, lg: 2 }, py: 2 }}>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
+index 3884ffd8..e8f80fc9 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
+@@ -37,6 +37,9 @@ import type { FilterConfig } from '../../../../../landing_next/shared-ui/shifts/
+ export type { FilterConfig } from '../../../../../landing_next/shared-ui/shifts/model';
+ 
+ export type ShiftsBoardProps = {
++  /** Worker pages opt in with their own authorized settings routes. */
++  emptyBoardSettings?: { availability: () => void; notifications: () => void };
++  boardLoadFailed?: boolean;
+   title: string;
+   shifts: Shift[];
+   loading?: boolean;
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts
+new file mode 100644
+index 00000000..eb8bbc9c
+--- /dev/null
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts
+@@ -0,0 +1,8 @@
++/** Only the signed-in worker's own shift board can offer these settings shortcuts. */
++export function workerAvailabilityPath(role: string | undefined, activePersona: string | undefined, pathname: string) {
++  if (activePersona !== 'staff') return null;
++  const segment = role === 'PHARMACIST' ? 'pharmacist' : role === 'OTHER_STAFF' ? 'otherstaff' : role === 'EXPLORER' ? 'explorer' : null;
++  if (!segment) return null;
++  const root = `/dashboard/${segment}/shifts`;
++  return pathname === root || pathname.startsWith(root + '/') ? `/dashboard/${segment}/availability` : null;
++}
+diff --git a/shared-core/src/domains/notifications/api.ts b/shared-core/src/domains/notifications/api.ts
+index 6e66d56a..a8905bd1 100644
+--- a/shared-core/src/domains/notifications/api.ts
++++ b/shared-core/src/domains/notifications/api.ts
+@@ -90,12 +90,35 @@ export interface AlertPreferences {
+   mandatory: string[];
+   events?: Record<string, { category: string; label: string; channels: Partial<Record<AlertChannel, boolean | null>> }>;
+ }
+-export function getAlertPreferences() { return fetchApi<AlertPreferences>('/alert-preferences/'); }
++const preferenceRecord = (value: unknown): value is Record<string, unknown> =>
++  value !== null && typeof value === 'object' && !Array.isArray(value);
++const preferenceChannel = (value: unknown) => typeof value === 'boolean' || value === null || value === undefined;
++
++function validateAlertPreferences(value: unknown): AlertPreferences {
++  if (!preferenceRecord(value)
++    || !preferenceRecord(value.categories)
++    || !Object.values(value.categories).every(row =>
++      preferenceRecord(row) && typeof row.app_enabled === 'boolean' && typeof row.email_enabled === 'boolean')
++    || !Array.isArray(value.mandatory) || !value.mandatory.every(entry => typeof entry === 'string')
++    || (value.events !== undefined && (!preferenceRecord(value.events) || !Object.values(value.events).every(event =>
++      preferenceRecord(event) && typeof event.category === 'string' && typeof event.label === 'string'
++      && preferenceRecord(event.channels) && preferenceChannel(event.channels.app_enabled)
++      && preferenceChannel(event.channels.email_enabled))))) {
++    throw new Error('Invalid alert preferences response.');
++  }
++  return value as unknown as AlertPreferences;
++}
++
++export function getAlertPreferences() {
++  return fetchApi<unknown>('/alert-preferences/').then(validateAlertPreferences);
++}
+ export function updateAlertPreferences(category: string, values: { app_enabled?: boolean; email_enabled?: boolean }) {
+-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) });
++  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) })
++    .then(validateAlertPreferences);
+ }
+ export function updateAlertEventPreference(kind: string, values: Partial<Record<AlertChannel, boolean | null>>) {
+-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) });
++  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) })
++    .then(validateAlertPreferences);
+ }
+ 
+ export async function fetchAlertsPage(page = 1) {
+diff --git a/shared-core/src/domains/notifications/m4Inbox.test.ts b/shared-core/src/domains/notifications/m4Inbox.test.ts
+index e98906c7..b8d0acf9 100644
+--- a/shared-core/src/domains/notifications/m4Inbox.test.ts
++++ b/shared-core/src/domains/notifications/m4Inbox.test.ts
+@@ -3,7 +3,7 @@ import { configureApi } from '../../transport/application';
+ import {
+   getNotifications, markNotificationsAsRead, fetchNotificationsPage,
+   markNotificationsReadService, getNotificationPushPreferences,
+-  updateNotificationPushPreferences,
++  updateNotificationPushPreferences, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference,
+ } from './api';
+ 
+ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
+@@ -94,3 +94,38 @@ describe('M4-03 real notifications transport contracts', () => {
+     await expect(updateNotificationPushPreferences({ time_zone: 'Invalid/Zone' })).rejects.toThrow();
+   });
+ });
++
++
++describe('alert settings recovery contracts', () => {
++  const valid = {
++    categories: { offers: { app_enabled: true, email_enabled: false } },
++    mandatory: ['money'],
++    events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: { email_enabled: null } } },
++  };
++  it.each([
++    {},
++    { ...valid, categories: [] },
++    { ...valid, categories: { offers: { app_enabled: 'true', email_enabled: false } } },
++    { ...valid, events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: null } } },
++  ])('rejects incomplete settings and allows an explicit load of the actual values', async invalid => {
++    fetchMock.mockImplementationOnce(async () => json(invalid)).mockImplementationOnce(async () => json(valid));
++    await expect(getAlertPreferences()).rejects.toThrow('Invalid alert preferences response');
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++    await expect(getAlertPreferences()).resolves.toEqual(valid);
++  });
++
++  it('does not confirm an update with an incomplete response or replay the write', async () => {
++    fetchMock.mockImplementationOnce(async () => json({})).mockImplementationOnce(async () => json({ categories: valid.categories, mandatory: valid.mandatory }));
++    await expect(updateAlertPreferences('offers', { email_enabled: true })).rejects.toThrow('Invalid alert preferences response');
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ category: 'offers', email_enabled: true });
++    await expect(getAlertPreferences()).resolves.toEqual({ categories: valid.categories, mandatory: valid.mandatory });
++    expect(fetchMock.mock.calls.map(([, options]) => options.method ?? 'GET')).toEqual(['PATCH', 'GET']);
++  });
++
++  it('keeps confirmed individual channel inheritance as returned by the server', async () => {
++    fetchMock.mockImplementationOnce(async () => json(valid));
++    await expect(updateAlertEventPreference('offer_declined', { email_enabled: null })).resolves.toEqual(valid);
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ kind: 'offer_declined', email_enabled: null });
++  });
++});
