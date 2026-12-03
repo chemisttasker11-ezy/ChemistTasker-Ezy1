@@ -1,0 +1,56 @@
+
+Running 1 test using 1 worker
+
+(node:115) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-manager-overview-polish.spec.mjs:66:3 › delegated staffing uses pharmacy counts and puts work first at 390px (2.0s)
+
+  1 passed (3.0s)
+
+Running 1 test using 1 worker
+
+(node:188) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-manager-overview-polish.spec.mjs:66:3 › delegated staffing uses pharmacy counts and puts work first at 1440px (1.8s)
+
+  1 passed (2.3s)
+
+Running 1 test using 1 worker
+
+(node:259) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-manager-overview-polish.spec.mjs:66:3 › delegated staffing uses pharmacy counts and puts work first at 320px (1.7s)
+
+  1 passed (2.2s)
+
+Running 1 test using 1 worker
+
+(node:329) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-manager-overview-polish.spec.mjs:114:1 › delegated dashboard and wallet outages retry their own read without showing fake zeros (1.6s)
+
+  1 passed (2.3s)
+
+Running 1 test using 1 worker
+
+(node:398) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-manager-overview-polish.spec.mjs:157:1 › delegated settled empty staffing uses actual zeros without error recovery (1.3s)
+
+  1 passed (1.8s)
+
+Running 1 test using 1 worker
+
+(node:469) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-manager-overview-polish.spec.mjs:169:1 › communications-only delegated manager does not acquire roster, wallet, or invoice actions (1.2s)
+
+  1 passed (1.7s)
+
+Running 1 test using 1 worker
+
+(node:538) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-manager-overview-polish.spec.mjs:187:1 › a 403 offers invitations rather than repeated denied dashboard reads (1.2s)
+
+  1 passed (1.7s)

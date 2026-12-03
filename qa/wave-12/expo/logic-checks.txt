@@ -1,0 +1,27 @@
+✔ worker 403 uses web-compatible Explorer dashboard fallback and no automatic pharmacy switch (0.847207ms)
+✔ owner and organization dashboard endpoints remain unchanged (0.147818ms)
+✔ tab 3 follows the workspace: internal Roster, platform Invoices (1.33067ms)
+✔ switching workspace on the tab-3 root lands on the new tab; everywhere else stays put (0.301825ms)
+✔ the worker home uses exact assigned recurring dates and known pharmacy instants, not the template or device (27.136965ms)
+✔ a legitimate booking stays discoverable but unverified timing never becomes a Next or Clock-in row (7.831544ms)
+✔ the worker home keeps a direct Confirmed route independent of the pending or time-sensitive hero (0.501288ms)
+✔ roster rows skip drafts and ended slots and carry no address (0.611009ms)
+✔ personal roster excludes colleagues and unknown owners, matching My roster ID forms (0.492946ms)
+✔ clock in opens two hours before the start and closes at the end; the Now card takes 12 hours (0.24444ms)
+✔ worker next step: each trigger beats every later one, and a swap of any neighbours fails (0.336375ms)
+✔ failed sources require retry before any step whose priority depends on them (0.311539ms)
+✔ explorer next step: profile, then interests, then a first Talent Board post, else browse shifts (0.14918ms)
+✔ explorer retries failed sources before dependent steps and keeps known higher-priority steps (0.239743ms)
+✔ requests list only the worker’s own leave, newest first, in plain words (1.472559ms)
+✔ address and roster dates (0.1696ms)
+✔ plain SectionCard consumers keep their existing layout and reading order (300.484089ms)
+✔ opt-in header reserves more title room with ios text scaling without clipping or changing its action (44.70541ms)
+✔ opt-in header reserves more title room with android text scaling without clipping or changing its action (48.878846ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 601.993547
