@@ -1,0 +1,104 @@
+diff --git a/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs b/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs
+index 9e983774..08f6c2ef 100644
+--- a/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs
+@@ -76,6 +76,7 @@ for(const [width,height] of [[390,844],[1440,960]]){
+    expect(count(calls,'GET',dashboard)).toBe(1);
+   }else {
+    await expect(row.getByRole('status')).toHaveText('Photo uploaded.');
++   await expect(row.getByRole('status')).toBeFocused();
+    await expect(input).toHaveValue('');
+    expect(count(calls,'GET',dashboard)).toBe(2);
+    expect((await add.boundingBox()).height).toBeGreaterThanOrEqual(44);
+@@ -88,7 +89,7 @@ for(const [width,height] of [[390,844],[1440,960]]){
+   }
+   if(!process.env.CT_PHOTO_BASELINE&&process.env.CT_PHOTO_AXE){
+    await page.addScriptTag({path:process.env.CT_PHOTO_AXE});
+-   const issues=await page.evaluate(async()=>(await axe.run({include:[['.transfer-list']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(x=>x.id));
++   const issues=await page.evaluate(async()=>(await axe.run({include:[['.transfer-list']]},{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(x=>({id:x.id,nodes:x.nodes.map(node=>node.target)})));
+    expect(issues).toEqual([]);
+   }
+  });
+@@ -119,6 +120,7 @@ for(const variant of ['unknown','invalid-receipt'])test(`uncertain ${variant} us
+  await row.locator('form').first().dispatchEvent('submit');
+  await check.press('Enter');
+  await expect(row.getByRole('status')).toHaveText('Photo received.');
++ await expect(row.getByRole('status')).toBeFocused();
+  await expect(input).toHaveValue('');
+  const operations=calls.filter(call=>call.path.endsWith(imagePath));
+  expect(operations.map(call=>call.method)).toEqual(['POST','GET','GET']);
+diff --git a/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx b/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
+index 78107f6c..26f51651 100644
+--- a/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
++++ b/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
+@@ -48,6 +48,8 @@ function GoodsListingsForAccount(){
+  const mounted=useRef(false);
+  const photoJobs=useRef<Record<string,PhotoState>>({});
+  const photoForms=useRef<Record<string,HTMLFormElement|null>>({});
++ const photoMessages=useRef<Record<string,HTMLParagraphElement|null>>({});
++ const nextPhotoFocus=useRef<string|null>(null);
+  const [photos,setPhotos]=useState<Record<string,PhotoState>>({});
+  function currentAccount(){return mounted.current&&session===getSessionGeneration();}
+  function updatePhoto(listingId:string,next:PhotoState){
+@@ -80,6 +82,15 @@ function GoodsListingsForAccount(){
+   if(document.activeElement===document.body)(outcomeHeading.current??pageHeading.current)?.focus();
+   setRetryFocused(false);
+  },[read.status,retryFocused]);
++ useEffect(()=>{
++  const listingId=nextPhotoFocus.current;
++  if(!listingId||read.status==='loading')return;
++  nextPhotoFocus.current=null;
++  const active=document.activeElement;
++  if(active!==document.body&&!photoForms.current[listingId]?.contains(active))return;
++  if(read.status==='ready')photoMessages.current[listingId]?.focus();
++  else if(read.status==='unavailable')outcomeHeading.current?.focus();
++ },[read]);
+  async function audience(row:Row,current:string,schedule:unknown[]=[]){try{await marketplaceApi.updateAudience(row.id,{expected_version:row.version,current_circle:current,maximum_circle:row.maximum_circle||'PLATFORM',schedule: schedule as Array<{target_circle:string;due_at:string}>});await load()}catch(reason){setError((reason as Error).message)}}
+  async function upload(row:Row,event:FormEvent<HTMLFormElement>){
+   event.preventDefault();
+@@ -107,12 +118,15 @@ function GoodsListingsForAccount(){
+    updatePhoto(row.id,{status:'uncertain',key,message:'We couldn’t confirm the upload. Check its status before adding the photo again.'});
+    return;
+   }
+-  if(form.isConnected)form.reset();
++  if(form.isConnected){
++   if(form.contains(document.activeElement))nextPhotoFocus.current=row.id;
++   form.reset();
++  }
+   updatePhoto(row.id,{status:'received',message});
+   // A failed list read cannot turn a confirmed write into a failed upload.
+   await load();
+  }
+- async function checkPhoto(row:Row){
++ async function checkPhoto(row:Row,trigger:HTMLButtonElement){
+   const previous=photoJobs.current[row.id];
+   if(!currentAccount()||previous?.status!=='uncertain')return;
+   const {key}=previous;
+@@ -123,6 +137,7 @@ function GoodsListingsForAccount(){
+    });
+    if(!currentAccount())return;
+    if(result?.status==='applied'){
++    if(document.activeElement===trigger)nextPhotoFocus.current=row.id;
+     const form=photoForms.current[row.id];
+     if(form?.isConnected)form.reset();
+     updatePhoto(row.id,{status:'received',message:'Photo received.'});
+@@ -144,15 +159,15 @@ function GoodsListingsForAccount(){
+     style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8}}>
+     <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required
+      aria-label={`Photo for ${row.title}`} disabled={working||uncertain}
+-     style={{maxWidth:'100%',minHeight:44}}/>
+-    <button className="button secondary" type="submit" disabled={working||uncertain} style={{minHeight:44}}>
++     style={{maxWidth:'100%',minHeight:44,padding:'9px 0'}}/>
++    <button className="quiet" type="submit" aria-disabled={working||uncertain} style={{minHeight:44}}>
+      <ImagePlus size={16} aria-hidden="true"/> Add photo
+     </button>
+    </form>
+-   {photo&&<p role="status" style={{fontSize:14,lineHeight:1.5,maxWidth:'48ch'}}>
++   {photo&&<p role="status" ref={message=>{photoMessages.current[row.id]=message;}} tabIndex={-1} style={{fontSize:14,lineHeight:1.5,maxWidth:'48ch'}}>
+     {photo.status==='uploading'?'Uploading photo…':photo.status==='checking'?'Checking photo status…':'message' in photo?photo.message:null}
+    </p>}
+-   {uncertain&&<button className="button secondary" type="button" onClick={()=>void checkPhoto(row)} aria-disabled={working} style={{minHeight:44}}>Check photo status</button>}
++   {uncertain&&<button className="quiet" type="button" onClick={event=>void checkPhoto(row,event.currentTarget)} aria-disabled={working} style={{minHeight:44}}>Check photo status</button>}
+   </div>;
+  }
+  function schedule(row: Row, next: string, event: FormEvent<HTMLFormElement>) {
