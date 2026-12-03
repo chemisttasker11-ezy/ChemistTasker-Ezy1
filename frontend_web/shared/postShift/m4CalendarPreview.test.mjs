@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 import moment from 'moment';
@@ -307,7 +308,7 @@ test('R: DST spring-forward and fall-back preserve next calendar day 06:00, not 
 test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract', () => {
   const jsx = (type, props) => ({ type, props });
   const hostImports = {
-    react: { useRef: value => ({ current: value }), useState: value => [value, () => {}] },
+    react: { useCallback: fn => fn, useRef: value => ({ current: value }), useState: value => [value, () => {}] },
     '@chemisttasker/shared-core': { getApiConfig: () => ({ getSessionGeneration: () => 1 }) },
     '@mui/material': { Alert: 'Alert', Button: 'Button' },
     'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -337,6 +338,7 @@ test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShi
 function realPostShiftHost(persona, options = {}) {
   const fibers = new Map(), effects = [], submitted = [], completed = [], scrolled = [], templateKeys = [], navigation = [];
   let active = null, cursor = 0, search = '?context=initial', generation = 1;
+  const pathname = persona === 'admin' ? '/dashboard/admin/4/post-shift' : `/dashboard/${persona}/post-shift`;
   let callback = options.ownerExpiry ? undefined : () => completed.push('original');
   const same = (a,b) => a && b && a.length === b.length && a.every((x,i) => x === b[i]);
   const react = {
@@ -398,6 +400,8 @@ function realPostShiftHost(persona, options = {}) {
     fetchPostingCopySeed: (source, site) => options.copySeed(source, site),
     shiftPostingPatterns: { get: (site, id) => options.pattern?.(site, id) },
     postingPurchaseDraftSignature: value => JSON.stringify(value),
+    isPostingPurchaseId: value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value),
+    privatePostingDrafts: { get: id => options.savedDraft?.(id) },
     buildShiftPostingPayload: posting.buildShiftPostingPayload,
     buildShiftPostingPreview: posting.buildShiftPostingPreview,
     haveShiftPostingSlotRatesChanged: posting.haveShiftPostingSlotRatesChanged,
@@ -453,17 +457,20 @@ function realPostShiftHost(persona, options = {}) {
     },
     './PostingPatterns': display('PostingPatterns'),
     './helpers': helpers,
-  }, { crypto: { randomUUID: () => '20000000-0000-4000-8000-000000000003' },
-    window: options.ownerExpiry ? { location: { pathname: '/dashboard/owner/post-shift', search: '', hash: '' } } : undefined,
+  }, { TextEncoder, crypto: {
+    randomUUID: () => '20000000-0000-4000-8000-000000000003',
+    subtle: { digest: async (_algorithm, bytes) => createHash('sha256').update(bytes).digest() },
+  }, window: options.ownerExpiry ? { location: { pathname, get search() { return search; }, hash: '' } } : undefined,
     document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
-    activePersona: options.ownerExpiry ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 };
+    activePersona: options.ownerExpiry && persona === 'owner' ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 && options.manages !== false };
+  const go = (...args) => navigation.push(args);
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
     react: fullReact,
     '@chemisttasker/shared-core': shared,
     '@mui/material': uiComponents,
     'react/jsx-runtime': { jsx, jsxs:jsx },
-    'react-router-dom': { useNavigate: () => (...args) => navigation.push(args), useLocation: () => ({ search,pathname:persona==='admin'?'/dashboard/admin/4/post-shift':'/dashboard/owner/post-shift' }) },
+    'react-router-dom': { useNavigate: () => go, useLocation: () => ({ search, pathname }) },
     '../../../contexts/AuthContext': { useAuth: () => auth },
     '../../../theme/sleekTheme': { useColorMode: () => ({ mode:'light' }) },
     '../../../utils/apiClient': { __esModule:true, default:{} },
@@ -1931,4 +1938,116 @@ test('a user-driven pharmacy change clears draft outreach, including stale callb
   tree = await host.settle();
   assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.notifyPharmacyStaff, true, 'a fresh choice at the new site is allowed');
   assert.equal(host.submitted.length, 0);
+});
+
+function expiryFixture() {
+  let capture;
+  let snapshot;
+  return {
+    capture(_owner, listener) { capture = listener; return () => {}; },
+    read(_owner, consume = true) {
+      const result = snapshot;
+      if (consume) snapshot = undefined;
+      return result;
+    },
+    save() { const value = capture?.(); assert.ok(value); snapshot = JSON.parse(JSON.stringify(value)); },
+  };
+}
+
+test('GM01-Q08 resumes live edits after an unchanged reload and holds edits when the server changed', async () => {
+  for (const changed of [false, true]) {
+    const expiry = expiryFixture();
+    const live = { id: 75, pharmacy: 4, roleNeeded: 'ASSISTANT', employmentType: 'CASUAL',
+      visibility: 'LOCUM_CASUAL', slots: [], description: 'Published description' };
+    const first = realPostShiftHost('owner', { ownerExpiry: expiry, shiftDetail: () => live });
+    first.changeContext('?edit=75');
+    nodeType(await first.settle(), 'PostShiftDetailsStep').props.setDescription('Unsaved live edit');
+    await first.settle();
+    expiry.save();
+    const reopened = realPostShiftHost('owner', { ownerExpiry: expiry,
+      shiftDetail: () => changed ? { ...live, description: 'Changed on server' } : live });
+    reopened.changeContext('?edit=75');
+    const result = await reopened.settle();
+    assert.equal(nodeType(result, 'PostShiftDetailsStep').props.description, changed ? 'Changed on server' : 'Unsaved live edit');
+    assert.equal(reopened.submitted.length, 0);
+    assert.equal(Boolean(expiry.read('22', false)), changed);
+    if (changed) assert.ok(result.some(row => row.type === 'Alert' && String(row.props.children).includes('source changed')));
+  }
+});
+
+for (const persona of ['admin', 'organization']) test(`GM01-Q08 restores ${persona} posting only with current authority and no retained purchase`, async () => {
+  for (const scenario of ['allowed', 'revoked', 'purchase']) {
+    const expiry = expiryFixture();
+    const seen = [];
+    const first = realPostShiftHost(persona, { ownerExpiry: expiry, copyRecovery: async () => cleanCopyRecord() });
+    const step = nodeType(await first.settle(), 'PostShiftDetailsStep').props;
+    step.setRoleNeeded('PHARMACIST');
+    step.setEmploymentType('LOCUM');
+    step.setDescription('Unsaved delegated edit');
+    await first.settle();
+    expiry.save();
+    const reopened = realPostShiftHost(persona, { ownerExpiry: expiry, manages: scenario !== 'revoked', copyRecovery: async scope => {
+      seen.push(scope.surface);
+      return { ...cleanCopyRecord(), purchaseId: scenario === 'purchase' ? 'issued' : null };
+    } });
+    const result = await reopened.settle();
+    const description = nodeType(result, 'PostShiftDetailsStep').props.description;
+    assert.equal(description === 'Unsaved delegated edit', scenario === 'allowed');
+    assert.equal(reopened.submitted.length, 0);
+    assert.deepEqual(seen, scenario === 'revoked' ? [] : [persona]);
+  }
+});
+
+test('GM01-Q08 resumes an authorized history seed and keeps current seed on conflict', async () => {
+  for (const changed of [false, true]) {
+    const expiry = expiryFixture();
+    const open = async seed => {
+      const host = realPostShiftHost('owner', { ownerExpiry: expiry,
+        copyRecovery: async () => cleanCopyRecord(), copySeed: async () => seed });
+      host.changeContext(copyUrl);
+      return [host, await host.settle()];
+    };
+    const [first, initial] = await open(safeCopySeed);
+    nodeType(initial, 'PostShiftDetailsStep').props.setDescription('Unsaved seeded details');
+    await first.settle();
+    expiry.save();
+    const [reopened, result] = await open(changed
+      ? { ...safeCopySeed, job: { ...safeCopySeed.job, description: 'Changed source' } } : safeCopySeed);
+    assert.equal(nodeType(result, 'PostShiftDetailsStep').props.description, changed ? 'Changed source' : 'Unsaved seeded details');
+    assert.equal(reopened.submitted.length, 0);
+    assert.equal(Boolean(expiry.read('22', false)), changed);
+  }
+});
+
+test('GM01-Q08 resumes a named pattern with the same saved draft revision and rejects a different revision', async () => {
+  for (const actualRevision of [3, 4]) {
+    const expiry = expiryFixture();
+    const patternId = '3e00a4cf-254a-4207-b39c-9d35d2b6dc09';
+    const open = async savedDraft => {
+      const host = realPostShiftHost('owner', { ownerExpiry: expiry, pattern: async () => safeCopySeed,
+        copyRecovery: async () => cleanCopyRecord(), savedDraft });
+      host.changeContext(`?pattern=${patternId}&pattern_pharmacy_id=4`);
+      return [host, await host.settle()];
+    };
+    const [first, initial] = await open();
+    const saved = { id: nodeType(initial, 'PrivatePostingDrafts').props.freshDraftId, pharmacy_id: 4, revision: 3 };
+    nodeType(initial, 'PrivatePostingDrafts').props.onFreshDraftSaved(saved);
+    nodeType(initial, 'PostShiftDetailsStep').props.setDescription('Unsaved edits to saved pattern draft');
+    await first.settle();
+    expiry.save();
+    const [reopened, result] = await open(async id => {
+      assert.equal(id, saved.id);
+      return { ...saved, revision: actualRevision };
+    });
+    assert.equal(nodeType(result, 'PostShiftDetailsStep').props.description,
+      actualRevision === 3 ? 'Unsaved edits to saved pattern draft' : '');
+    assert.equal(nodeType(result, 'PrivatePostingDrafts').props.latestFreshDraft?.revision, actualRevision === 3 ? 3 : undefined);
+    assert.equal(reopened.submitted.length, 0);
+    if (actualRevision !== 3) {
+      const warning = result.find(row => row.type === 'Alert' && String(row.props.children).includes('private draft changed'));
+      assert.ok(warning);
+      warning.props.action.props.onClick();
+      assert.equal(expiry.read('22', false), undefined);
+    }
+  }
 });

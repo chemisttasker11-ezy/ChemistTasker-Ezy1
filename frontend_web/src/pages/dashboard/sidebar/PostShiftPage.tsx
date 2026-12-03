@@ -1,5 +1,5 @@
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentProps } from 'react';
 import { Alert, Button } from '@mui/material';
 import { fetchPostingCopySeed, getApiConfig, shiftPostingPatterns, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -16,6 +16,9 @@ const positiveId = (value: string | null) =>
 export default function PostShiftPage({ onCompleted }: { onCompleted?: () => void }) {
   const { user, activePersona, activeAdminPharmacyId, hasCapability } = useAuth();
   const navigate = useNavigate();
+  const navigateForm: ComponentProps<typeof PostShiftForm>['navigate'] = useCallback(
+    to => typeof to === 'number' ? navigate(to) : navigate(to), [navigate],
+  );
   const { search, pathname } = useLocation();
   const [formGeneration,setFormGeneration]=useState(0);
   const postingSurface:PostingPurchaseSurface|null=/^\/dashboard\/owner(?:\/|$)/.test(pathname)?'owner'
@@ -74,7 +77,7 @@ export default function PostShiftPage({ onCompleted }: { onCompleted?: () => voi
         }
         setFormGeneration(value => value + 1);
       }}
-      navigate={to => (typeof to === 'number' ? navigate(to) : navigate(to))} search={copy ? '' : search} isDarkMode={mode === 'dark'}
+      navigate={navigateForm} search={copy ? '' : search} isDarkMode={mode === 'dark'}
       apiClient={apiClient} renderHeader={(title, subtitle) => <PageHeader title={title} subtitle={subtitle} />}
       renderPreview={draft => <ShiftBoardPreview shift={draft} />} />
   );
