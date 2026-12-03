@@ -2806,7 +2806,7 @@ index c381fcf1..92e1f7bc 100644
      flexDirection: 'row',
      alignItems: 'center',
 diff --git a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
-index f59fe360..5b124c6e 100644
+index f59fe360..2235a8d3 100644
 --- a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 +++ b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 @@ -82,8 +82,13 @@ import {
@@ -2993,7 +2993,7 @@ index f59fe360..5b124c6e 100644
 +                                        {option.reducedDateProposal ? (
 +                                            <>
 +                                                <Text accessibilityRole="header" variant="titleSmall">Pending proposed dates (reduction not applied)</Text>
-+                                                {option.reducedDateProposal.occurrences.map((row) => (
++                                                {option.reducedDateProposal.occurrences?.map((row) => (
 +                                                    <Text key={row.occurrenceId}>{formatAuSlotDateTime(row)}</Text>
 +                                                ))}
 +                                                <Text>The worker still needs to agree to the reduced schedule. This confirmation books the original accepted dates.</Text>
@@ -3054,10 +3054,10 @@ index f59fe360..5b124c6e 100644
                      : reviewedBooking?.gated?.tender === 'pills' ? 'Confirm with Pills'
                      : reviewedBooking?.quote && !reviewedBooking.quote.free ? 'Continue to payment' : 'Confirm booking'}
 diff --git a/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs b/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
-index 6b716dba..326f8bf5 100644
+index 6b716dba..2e89f606 100644
 --- a/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
 +++ b/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
-@@ -178,6 +178,245 @@ test('opening a pattern creates only a fresh form and relative timing requires R
+@@ -178,6 +178,289 @@ test('opening a pattern creates only a fresh form and relative timing requires R
    assert.equal(w.calls[0].payload.escalate_to_locum_casual, '2026-11-13T14:00:00.000Z');
  });
  
@@ -3201,21 +3201,65 @@ index 6b716dba..326f8bf5 100644
 +  }
 +});
 +
-+test('Expo pharmacy move drops touched notices and an earlier site control cannot revive them', async () => {
-+  const { w, screen } = await editNotices({ pharmacies: [noticeSite(staffAndChain), { ...noticeSite(staffAndChain), id: 8 }] });
++const pharmacyMoveNotice = 'Saving this shift at another pharmacy clears its saved notice choices. Edit it again to review choices for the new pharmacy.';
++const twoNoticePharmacies = () => [noticeSite(staffAndChain), { ...noticeSite(staffAndChain), id: 8 }];
++const renderedVisibility = screen => {
++  const { type, props } = screen.current.visibility();
++  return type(props);
++};
++const selectEditPharmacy = async (screen, id) => {
++  screen.current.details().props.setPharmacyId(id);
++  screen.render(); await screen.settle();
++};
++
++test('Expo explains that saving a pharmacy move clears notices and sends no old site choice', async () => {
++  const { w, screen } = await editNotices({ renderNoticeCopy: true, pharmacies: twoNoticePharmacies() });
++  assert.equal(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice), undefined);
 +  const old = screen.current.visibility().props;
 +  old.setNotifyChainMembers(true);
 +  screen.render(); await screen.settle();
-+  screen.current.details().props.setPharmacyId(8);
-+  screen.render(); await screen.settle();
++  await selectEditPharmacy(screen, 8);
 +  assert.equal(screen.current.pharmacyId, 8);
 +  assert.equal(screen.current.visibility().props.showNotifyChainMembers, false);
++  const warning = reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice);
++  assert.equal(warning?.props.accessibilityLiveRegion, 'polite');
++  assert.doesNotMatch(reviewText(renderedVisibility(screen)), /Email and notify/);
 +  old.setNotifyChainMembers(true);
 +  screen.render(); await screen.settle();
 +  await screen.current.handleSubmit();
 +  assert.equal(w.edits.length, 1);
 +  assert.equal(w.edits[0].payload.pharmacy, 8);
 +  assert.equal(Object.hasOwn(w.edits[0].payload, 'notify_chain_members'), false);
++});
++
++test('Expo removes the warning when the move is reversed and restores only saved choices', async () => {
++  const { w, screen } = await editNotices({ renderNoticeCopy: true, pharmacies: twoNoticePharmacies() });
++  screen.current.visibility().props.setNotifyFavoriteStaff(false);
++  screen.render(); await screen.settle();
++  assert.equal(screen.current.visibility().props.notifyFavoriteStaff, false);
++  await selectEditPharmacy(screen, 8);
++  assert.ok(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice));
++  await selectEditPharmacy(screen, 7);
++  assert.equal(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice), undefined);
++  assert.equal(screen.current.visibility().props.showNotifyFavoriteStaff, true);
++  assert.equal(screen.current.visibility().props.notifyFavoriteStaff, true);
++  await screen.current.handleSubmit();
++  assert.equal(w.edits.length, 1);
++  for (const field of ['notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'])
++    assert.equal(Object.hasOwn(w.edits[0].payload, field), false);
++});
++
++test('Expo does not infer saved choices on a site move for an unprojected, dedicated, or unauthorized editor', async () => {
++  for (const overrides of [
++    { shiftForEdit: { ...editableNoticeShift, wideningNoticeChoices: undefined } },
++    { shiftForEdit: { ...editableNoticeShift, dedicatedUser: 22 } },
++    { manageSites: [7] },
++  ]) {
++    const { screen } = await editNotices({ renderNoticeCopy: true, pharmacies: twoNoticePharmacies(), ...overrides });
++    await selectEditPharmacy(screen, 8);
++    assert.equal(screen.current.pharmacyId, 8);
++    assert.equal(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice), undefined);
++  }
 +});
 +
 +test('a session or API origin change cannot submit a prior notice control or its edits', async () => {
@@ -3304,7 +3348,7 @@ index 6b716dba..326f8bf5 100644
    for (const overrides of [{ retainedPurchase: { draftWrite: {} } }, { purchaseReadError: true }, { locator: 'invalid' }]) {
      const { w, screen } = await scenario(overrides);
 diff --git a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
-index 5a481c45..a5f6ad29 100644
+index 5a481c45..55e630ee 100644
 --- a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
 +++ b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
 @@ -1,7 +1,7 @@
@@ -3381,7 +3425,7 @@ index 5a481c45..a5f6ad29 100644
          || (escalationPlan.mode === 'custom' && hasWideningTimes && !retainingPublishedTimes));
      const manualWideningProblem = isPrivateBooking ? ''
          : ordinaryWideningNeedsZone ? manualTimezoneMessage
-@@ -556,30 +575,52 @@ export default function PostShiftScreen() {
+@@ -556,30 +575,54 @@ export default function PostShiftScreen() {
          setNiceToHave(current => mergeSoftwareDefaults(current, mustHave, previous, next));
      }, [selectedPharmacy, roleNeeded, editingId]); // eslint-disable-line react-hooks/exhaustive-deps
  
@@ -3395,6 +3439,8 @@ index 5a481c45..a5f6ad29 100644
 +    const canEditNotices = Boolean(editingId && pharmacyId && hasAccess && surface.ready && hasCapability('MANAGE_ROSTER', pharmacyId));
 +    const editableNotices = canEditNotices && noticeEditor?.scope === currentNoticeAuthorization
 +        && noticeEditor.pharmacyId === pharmacyId ? noticeEditor : undefined;
++    const noticeResetOnPharmacyMove = Boolean(canEditNotices && !isPrivateBooking && selectedPharmacy
++        && noticeEditor?.scope === currentNoticeAuthorization && noticeEditor.pharmacyId !== pharmacyId);
 +    const noticeTiers = !isPrivateBooking && (!editingId || editableNotices)
 +        ? postingNoticeTiers(allowedVis, initialAudience, isEmbedded) : [];
 +    const showNotifyPharmacyStaff = noticeTiers.length > 0;
@@ -3444,7 +3490,7 @@ index 5a481c45..a5f6ad29 100644
  
      useEffect(() => {
          if (!allowedVis.length || !isPrivateBooking) return;
-@@ -594,7 +635,7 @@ export default function PostShiftScreen() {
+@@ -594,7 +637,7 @@ export default function PostShiftScreen() {
  
      // When pharmacy changes, align initial audience to first allowed tier
      useEffect(() => {
@@ -3453,7 +3499,7 @@ index 5a481c45..a5f6ad29 100644
              setInitialAudience((prev) => {
                  if (editingId && loadedVisibilityRef.current && allowedVis.includes(loadedVisibilityRef.current as VisibilityTier)) {
                      return loadedVisibilityRef.current;
-@@ -602,9 +643,9 @@ export default function PostShiftScreen() {
+@@ -602,9 +645,9 @@ export default function PostShiftScreen() {
                  return prev && allowedVis.includes(prev as VisibilityTier) ? prev : allowedVis[0];
              });
          }
@@ -3465,7 +3511,7 @@ index 5a481c45..a5f6ad29 100644
          if (gen !== loadGenRef.current) return;
          const pharmacyValue =
              data.pharmacy_detail?.id ??
-@@ -631,7 +672,23 @@ export default function PostShiftScreen() {
+@@ -631,7 +674,23 @@ export default function PostShiftScreen() {
              });
          }
          if (gen !== loadGenRef.current) return;
@@ -3490,7 +3536,7 @@ index 5a481c45..a5f6ad29 100644
          if (editingId != null && Number(data.id) === editingId && data.roleChangeRequiresNewPost === true) {
              setLockedRoleScope(roleEditScope);
          } else {
-@@ -795,9 +852,11 @@ export default function PostShiftScreen() {
+@@ -795,9 +854,11 @@ export default function PostShiftScreen() {
      const runInitLoad = useCallback(async (preserveDraft = false) => {
          const gen = ++loadGenRef.current;
          const isCurrent = () => gen === loadGenRef.current && roleEditScopeRef.current === roleEditScope;
@@ -3502,7 +3548,7 @@ index 5a481c45..a5f6ad29 100644
          if (!editingId && !preserveDraft) {
              resetForm({ preservePrefills: true });
          }
-@@ -891,7 +950,7 @@ export default function PostShiftScreen() {
+@@ -891,7 +952,7 @@ export default function PostShiftScreen() {
          }
  
          if (result.status === 'success' && result.shift) {
@@ -3511,7 +3557,7 @@ index 5a481c45..a5f6ad29 100644
              setLoading(false);
          }
      }, [applyBookingPrefillFromParams, editingId, hydrateShift, resetForm, roleEditScope, routePharmacyId, surface.scopedPharmacyId, user?.id]);
-@@ -1429,7 +1488,7 @@ export default function PostShiftScreen() {
+@@ -1429,7 +1490,7 @@ export default function PostShiftScreen() {
          pharmacyId, roleNeeded, employmentType, workloadTags, supportOnShift, mustHave, niceToHave, hasTravel, hasAccommodation,
          isUrgent, flexibleTiming, singleUserOnly, hideName, initialAudience, rateType, ownerBonus, slots, selectedDates,
          selectedDateTimes, slotStart, slotEnd, slotRecurring, slotRecurringDays, slotRecurringEnd, escalationRegion, escalationDates, escalationPlan, vacancyCount,
@@ -3520,7 +3566,7 @@ index 5a481c45..a5f6ad29 100644
          superPercent, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode,
          minHourly, maxHourly, minAnnual, maxAnnual, dedicatedUserId,
          // Server-calculated slot rates are not edits; only rates the user typed count.
-@@ -1456,6 +1515,20 @@ export default function PostShiftScreen() {
+@@ -1456,6 +1517,20 @@ export default function PostShiftScreen() {
          markTouched();
          return fn(...args);
      };
@@ -3541,7 +3587,7 @@ index 5a481c45..a5f6ad29 100644
      const chooseDraftPharmacy = (next: React.SetStateAction<number | ''>) => {
          const site = typeof next === 'function' ? next(pharmacyId) : next;
          if (site === pharmacyId || postingBusyRef.current) return;
-@@ -1472,6 +1545,8 @@ export default function PostShiftScreen() {
+@@ -1472,6 +1547,8 @@ export default function PostShiftScreen() {
              setRejectedManualWidening(null);
              setWideningPharmacyReview(true);
          }
@@ -3550,7 +3596,7 @@ index 5a481c45..a5f6ad29 100644
          setPharmacyId(site);
      };
      const editedRate = <T,>(field: string, setter: React.Dispatch<React.SetStateAction<T>>) => (next: React.SetStateAction<T>) => {
-@@ -1484,17 +1559,17 @@ export default function PostShiftScreen() {
+@@ -1484,17 +1561,17 @@ export default function PostShiftScreen() {
          setter(next);
      };
  
@@ -3573,7 +3619,7 @@ index 5a481c45..a5f6ad29 100644
      const patternDates = patternScheduleKey && patternSchedule?.key === patternScheduleKey ? patternSchedule.dates : null;
      const patternTimeZone = selectedPharmacy?.resolvedTimezone ?? selectedPharmacy?.timezone;
      const patternLocalTimes = patternDates ? Object.entries(patternDates).map(([tier, stamp]) =>
-@@ -1517,7 +1592,7 @@ export default function PostShiftScreen() {
+@@ -1517,7 +1594,7 @@ export default function PostShiftScreen() {
      }, [activeStep, patternScheduleKey, patternSchedule, patternDates, allowedVis, initialAudience, escalationPlan.everyHours]);
      const ensurePatternReview = () => {
          if (patternReviewProblem) { setError(patternReviewProblem); return false; }
@@ -3582,7 +3628,7 @@ index 5a481c45..a5f6ad29 100644
          if (patternLocalTimes.length > 0 && !patternTimesReadable) {
              setError(patternTimezoneMessage); return false;
          }
-@@ -1531,14 +1606,14 @@ export default function PostShiftScreen() {
+@@ -1531,14 +1608,14 @@ export default function PostShiftScreen() {
          }
          return true;
      };
@@ -3599,7 +3645,7 @@ index 5a481c45..a5f6ad29 100644
              ? (livePatternApprovalKey.current
                  ? postingPurchaseDraftSignature({ posting: purchasePayload, pharmacyTimeZoneReview: livePatternApprovalKey.current })
                  : 'widening-times-need-review')
-@@ -1760,9 +1835,10 @@ export default function PostShiftScreen() {
+@@ -1760,9 +1837,10 @@ export default function PostShiftScreen() {
              setEscalationRegion(region);
              if (!unavailable) {
                  setHideName(anonymous && audience?.postAnonymously === true);
@@ -3612,7 +3658,7 @@ index 5a481c45..a5f6ad29 100644
              }
              if (auto && !autoIssue) setEscalationPlan({ mode: 'auto', everyHours: auto.everyHours });
              setNamedPattern({ draftId, ownerScope: patternOwnerScope, seed, notice: notices.join(' ') });
-@@ -1801,9 +1877,9 @@ export default function PostShiftScreen() {
+@@ -1801,9 +1879,9 @@ export default function PostShiftScreen() {
              if(!postingSessionIsCurrent()||postingScopeRef.current!==scope||!controller.canAct()||namedWriteBlocked()||(historyKey!==null&&!historyActionIsCurrent()))return;
              if(historyCurrent&&legacy&&legacy.key!==freshDraft?.draftId){setError('Review your earlier shift request before continuing.');return;}
              if(legacy&&!(legacy as typeof legacy & {rejected?:boolean}).rejected){setError('Recover the earlier shift request before reviewing a new posting purchase.');return;}
@@ -3624,7 +3670,7 @@ index 5a481c45..a5f6ad29 100644
              await controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
          } catch(cause) {
              if(postingSessionIsCurrent()&&postingScopeRef.current===scope&&controller.canAct())setError(cause instanceof Error?cause.message:'The saved shift request could not be checked. Keep your form and try again.');
-@@ -1820,22 +1896,30 @@ export default function PostShiftScreen() {
+@@ -1820,22 +1898,30 @@ export default function PostShiftScreen() {
      };
  
      const restoreSavedDraft = async (row: PrivatePostingDraft) => {
@@ -3658,7 +3704,7 @@ index 5a481c45..a5f6ad29 100644
          setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
          latestTemplateAppliedKeyRef.current = `${pharmacyId}:${row.payload.roleNeeded}`;
          previousRateOccurrences.current = expandShiftDraftSlots(row.payload.slots || []);
-@@ -1851,13 +1935,23 @@ export default function PostShiftScreen() {
+@@ -1851,13 +1937,23 @@ export default function PostShiftScreen() {
              slotRateRows: rows => setSlotRateRows(rows.map((item: { rate: string; dirty?: boolean }) => ({ rate: item.rate, dirty: Boolean(item.dirty), status: 'idle' as const }))),
              notifyPharmacyStaff: setNotifyPharmacyStaff, notifyFavoriteStaff: setNotifyFavoriteStaff, notifyChainMembers: setNotifyChainMembers,
              hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
@@ -3686,7 +3732,7 @@ index 5a481c45..a5f6ad29 100644
          setActiveStep('details');
      };
  
-@@ -1976,9 +2070,10 @@ export default function PostShiftScreen() {
+@@ -1976,9 +2072,10 @@ export default function PostShiftScreen() {
              if (liveManualWideningProblem.current && (!pending || pending.resultId)) {
                  setError(liveManualWideningProblem.current); return;
              }
@@ -3699,7 +3745,7 @@ index 5a481c45..a5f6ad29 100644
                      ? 'Widening changed. Review the latest times before continuing.' : '');
              const maySendRecoveredEdit = () => {
                  const problem = recoveredWideningProblem();
-@@ -2026,9 +2121,9 @@ export default function PostShiftScreen() {
+@@ -2026,9 +2123,9 @@ export default function PostShiftScreen() {
                  const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before continuing.');return;}
                  const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
                  if(!stillCurrent()||!controller.canAct())return;
@@ -3711,7 +3757,7 @@ index 5a481c45..a5f6ad29 100644
                  if(!legacy){
                      if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,buildPostingPurchasePayload(draft),formSignature,purchaseDraftRef.current);
                      return;
-@@ -2054,7 +2149,7 @@ export default function PostShiftScreen() {
+@@ -2054,7 +2151,7 @@ export default function PostShiftScreen() {
              } else {
                  if (user?.id == null) throw new Error('Sign in to post a shift.');
                  if (!store) throw new Error('Sign in to post a shift.');
@@ -3720,7 +3766,7 @@ index 5a481c45..a5f6ad29 100644
                  const pendingMatches = (intent: Awaited<ReturnType<typeof store.acquire>>, existing: boolean) =>
                      existing ? pending?.key === intent.key : !pending;
                  const startCreate = (intent: Awaited<ReturnType<typeof store.acquire>>, existing: boolean) => {
-@@ -2068,9 +2163,9 @@ export default function PostShiftScreen() {
+@@ -2068,9 +2165,9 @@ export default function PostShiftScreen() {
                      if ((intent as typeof intent & { rejected?: boolean }).rejected) {
                          setError('Start another post before submitting again.'); return;
                      }
@@ -3732,11 +3778,12 @@ index 5a481c45..a5f6ad29 100644
                      let request: ReturnType<typeof createOwnerShiftService>;
                      try { request = createOwnerShiftService(intent.exactPayload, intent.key); }
                      catch (error) { request = Promise.reject(error); }
-@@ -2203,15 +2298,15 @@ export default function PostShiftScreen() {
+@@ -2203,15 +2300,16 @@ export default function PostShiftScreen() {
                          proprietorMessage={pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, initialAudience)}
                          initialAudience={initialAudience}
                          setInitialAudience={edited(setInitialAudience)}
 -                        notifyPharmacyStaff={notifyPharmacyStaff}
++                        noticeResetOnPharmacyMove={noticeResetOnPharmacyMove}
 +                        notifyPharmacyStaff={noticeValue('notifyPharmacyStaff', notifyPharmacyStaff)}
                          showNotifyPharmacyStaff={showNotifyPharmacyStaff}
 -                        setNotifyPharmacyStaff={edited(setNotifyPharmacyStaff)}
@@ -3754,7 +3801,7 @@ index 5a481c45..a5f6ad29 100644
                          escalationDates={escalationDates}
                          setEscalationDates={edited(setEscalationDates)}
                          pharmacyTimeZone={manualTimeZone}
-@@ -2314,9 +2409,12 @@ export default function PostShiftScreen() {
+@@ -2314,9 +2412,12 @@ export default function PostShiftScreen() {
                              This is how your shift appears on the job board. Go back to change anything.
                          </Text>
                          <NativeShiftBoardPreview shift={buildShiftPostingPreview(postingDraft(), selectedPharmacy) as any} />
@@ -3769,7 +3816,7 @@ index 5a481c45..a5f6ad29 100644
                              <Text variant="titleMedium">Review automatic widening</Text>
                              <Text>Starts with: {reviewAudienceLabel[initialAudience] || initialAudience}</Text>
                              {!!validRegion && (initialAudience === 'REGION' || Boolean(patternDates.REGION))
-@@ -2433,7 +2531,8 @@ export default function PostShiftScreen() {
+@@ -2433,7 +2534,8 @@ export default function PostShiftScreen() {
  
                  {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
                      pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
@@ -3779,7 +3826,7 @@ index 5a481c45..a5f6ad29 100644
                      onFreshDraftSaved={trackNamedDraft} onFreshWriteState={trackNamedWrite} canSaveFresh={canSaveNamedDraft}
                      disabled={loading || hydrating || showingPostSuccess || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none'} />}
                  {canUsePatterns && selectedPharmacy && <PostingPatterns key={patternScope}
-@@ -2513,7 +2612,7 @@ export default function PostShiftScreen() {
+@@ -2513,7 +2615,7 @@ export default function PostShiftScreen() {
                              mode="contained"
                              onPress={handleSubmit}
                              disabled={!canSubmit || loading || showingPostSuccess || purchaseRecovery.view.busy || (!editingId&&purchaseRecovery.view.hasRecovery)
@@ -3789,11 +3836,38 @@ index 5a481c45..a5f6ad29 100644
                              style={[styles.primaryBtn, styles.navBtnPrimary]}
                              contentStyle={styles.navBtnContent}
 diff --git a/frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx b/frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx
-index 9e488ce6..000a8c95 100644
+index 9e488ce6..946c197a 100644
 --- a/frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx
 +++ b/frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx
-@@ -226,9 +226,9 @@ export default function PostShiftVisibilityStep({
+@@ -25,6 +25,7 @@ type Props = {
+   allowedVis: VisibilityTier[];
+   initialAudience: string;
+   setInitialAudience: Setter<string>;
++  noticeResetOnPharmacyMove?: boolean;
+   notifyPharmacyStaff: boolean;
+   showNotifyPharmacyStaff: boolean;
+   setNotifyPharmacyStaff: Setter<boolean>;
+@@ -63,7 +64,7 @@ export default function PostShiftVisibilityStep({
+   isEmbedded, canPostAnonymously, hideName, setHideName, allowedVis, initialAudience, setInitialAudience,
+   notifyPharmacyStaff, showNotifyPharmacyStaff, setNotifyPharmacyStaff, notifyFavoriteStaff, showNotifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers,
+   setNotifyChainMembers, showNotifyChainMembers, escalationDates, setEscalationDates, setEscalationPicker, setEscalationTimePicker,
+-  escalationPlan, setEscalationPlan,
++  escalationPlan, setEscalationPlan, noticeResetOnPharmacyMove = false,
+   regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, namedPattern = false, pharmacyTimeZone,
+ }: Props) {
+   const startIdx = allowedVis.indexOf(initialAudience as VisibilityTier);
+@@ -224,11 +225,19 @@ export default function PostShiftVisibilityStep({
+         </View>
+       ) : null}
  
++      {noticeResetOnPharmacyMove && !isEmbedded ? (
++        <View style={s.section}>
++          <Text accessibilityLiveRegion="polite">
++            Saving this shift at another pharmacy clears its saved notice choices. Edit it again to review choices for the new pharmacy.
++          </Text>
++        </View>
++      ) : null}
++
        {!isEmbedded && (notify.length > 0 || canPostAnonymously) ? (
          <View style={s.section}>
 -          <Text style={s.h2}>When it goes live</Text>
@@ -4226,10 +4300,113 @@ index 4f7e5ea1..9c928b93 100644
 +  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH_EVENT', 'GET', 'PATCH_EVENT', 'GET']);
 +});
 diff --git a/frontend_mobile/scripts/m5-active-shifts.test.cjs b/frontend_mobile/scripts/m5-active-shifts.test.cjs
-index f5d556cf..0d9080c8 100644
+index f5d556cf..28d05484 100644
 --- a/frontend_mobile/scripts/m5-active-shifts.test.cjs
 +++ b/frontend_mobile/scripts/m5-active-shifts.test.cjs
-@@ -1160,6 +1160,8 @@ for (const tender of ['card', 'waived', 'pills']) {
+@@ -49,6 +49,10 @@ function collect(node, predicate, output = []) {
+   return output;
+ }
+ 
++const bookingReviewText = body => typeof body === 'string' ? body : collect(body, node => node.type === 'Text')
++  .map(node => [node.props.children].flat(Infinity).filter(child => typeof child === 'string').join(''))
++  .join('\n\n');
++
+ function mount() {
+   const state = { role: 'EXPLORER', id: 501, pathname: '/explorer/shifts',
+     section: 'confirmed', tab: null, workspace: 'platform' };
+@@ -606,7 +610,7 @@ test('C mounted ActiveShiftsPage keeps rapid payment taps single-flight', async
+   assert.equal(h.calls.checkout.length, 0, 'review does not start a payment');
+   await Promise.all([first, second]);
+   const review = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+-  assert.match(review.props.body, /AUD \$60\.00/);
++  assert.match(bookingReviewText(review.props.body), /AUD \$60\.00/);
+   review.props.onConfirm(); review.props.onConfirm();
+   assert.equal(h.calls.checkout.length, 1, 'rapid confirmation starts one checkout');
+   assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: { 81: ['34:2026-11-20'], 83: ['35:2026-11-21'] }, mixed: false, quotedAmountCents: 6000, platform: 'mobile' }],
+@@ -921,7 +925,7 @@ test('M6 a changed server fee opens another review without automatically chargin
+   h.render();
+   await actions.handlePayWithStripe(shift, [81]);
+   const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+-  assert.match(dialog().props.body, /AUD \$50\.00/);
++  assert.match(bookingReviewText(dialog().props.body), /AUD \$50\.00/);
+   assert.equal(h.calls.checkout.length, 0);
+   h.finishCheckout();
+   dialog().props.onConfirm();
+@@ -929,7 +933,7 @@ test('M6 a changed server fee opens another review without automatically chargin
+   assert.equal(h.calls.checkout.length, 1);
+   assert.equal(h.calls.checkout[0][1].quotedAmountCents, 5000);
+   assert.equal(dialog().props.open, true);
+-  assert.match(dialog().props.body, /AUD \$30\.00/);
++  assert.match(bookingReviewText(dialog().props.body), /AUD \$30\.00/);
+   dialog().props.onConfirm();
+   await new Promise(resolve => setImmediate(resolve));
+   assert.equal(h.calls.checkout.length, 2);
+@@ -975,11 +979,11 @@ test('manager countdown uses the earliest of precisely the reviewed offers, with
+   touchableWith(h.render(), /Offer #83/)[0].props.onPress();
+   await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+   const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+-  assert.match(dialog().props.body, /AUD \$60\.00.*\n\nEarliest selected deadline: 5 min left to confirm\./);
+-  assert.doesNotMatch(dialog().props.body, /1 min left to confirm/);
++  assert.match(bookingReviewText(dialog().props.body), /AUD \$60\.00.*\n\nEarliest selected deadline: 5 min left to confirm\./);
++  assert.doesNotMatch(bookingReviewText(dialog().props.body), /1 min left to confirm/);
+   assert.equal(h.calls.checkout.length, 0, 'countdown and review are read-only');
+   h.displayClock.advance(5 * 60_000);
+-  assert.match(dialog().props.body, /deadline has passed.*Check the booking status/);
++  assert.match(bookingReviewText(dialog().props.body), /deadline has passed.*Check the booking status/);
+   dialog().props.onConfirm();
+   assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: {
+     81: ['34:2026-11-20'], 83: ['35:2026-11-21'],
+@@ -1004,13 +1008,13 @@ test('manager D02 uses a tender-qualified row and the authoritative selected fee
+   assert.equal(action.props.disabled, false);
+   await action.props.onPress();
+   const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+-  assert.match(dialog().props.body, /AUD \$30\.00/);
+-  assert.match(dialog().props.body, /2 min left to pay\./);
+-  assert.doesNotMatch(dialog().props.body, /left to confirm|pay by card or Pills/);
++  assert.match(bookingReviewText(dialog().props.body), /AUD \$30\.00/);
++  assert.match(bookingReviewText(dialog().props.body), /2 min left to pay\./);
++  assert.doesNotMatch(bookingReviewText(dialog().props.body), /left to confirm|pay by card or Pills/);
+   assert.deepEqual(plain(h.calls.previews), [[12, { offerIds: [81], occurrenceIds: { 81: ['34:2026-11-20'] } }]]);
+   assert.equal(h.calls.checkout.length, 0, 'clock and review alone do not submit a charge');
+   h.displayClock.advance(2 * 60_000);
+-  assert.match(dialog().props.body, /payment deadline has passed.*Check the booking options/);
++  assert.match(bookingReviewText(dialog().props.body), /payment deadline has passed.*Check the booking options/);
+   dialog().props.onConfirm();
+   assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81], occurrenceIds: { 81: ['34:2026-11-20'] },
+     mixed: false, quotedAmountCents: 3000, platform: 'mobile' }]);
+@@ -1029,7 +1033,7 @@ test('authoritative explicit-null fee preview suppresses a stale manager countdo
+   await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
+   const dialog = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
+   assert.ok(dialog.props.open);
+-  assert.doesNotMatch(dialog.props.body, /left to confirm|left to pay|deadline has passed/);
++  assert.doesNotMatch(bookingReviewText(dialog.props.body), /left to confirm|left to pay|deadline has passed/);
+   assert.equal(h.calls.checkout.length, 0);
+   dialog.props.onConfirm();
+   assert.equal(h.calls.checkout.length, 1);
+@@ -1051,8 +1055,8 @@ test('manager does not forecast a bundled review deadline if any selected deadli
+   assert.equal(action.props.disabled, false);
+   action.props.onPress();
+   const dialog = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Confirm booking');
+-  assert.match(dialog.props.body, /agreed worker pay/);
+-  assert.doesNotMatch(dialog.props.body, /left to confirm|deadline has passed/);
++  assert.match(bookingReviewText(dialog.props.body), /agreed worker pay/);
++  assert.doesNotMatch(bookingReviewText(dialog.props.body), /left to confirm|deadline has passed/);
+   assert.equal(h.calls.checkout.length, 0);
+   dialog.props.onClose();
+   assert.equal(h.calls.checkout.length, 0);
+@@ -1142,6 +1146,11 @@ for (const tender of ['card', 'waived', 'pills']) {
+       tender === 'pills' ? [12, [81], occurrenceIds] : [12, { offerIds: [81], occurrenceIds }],
+     ]);
+     assert.equal(dialog().props.confirmDisabled, true);
++    const text = bookingReviewText(dialog().props.body);
++    assert.match(text, /Dates this will book/);
++    assert.match(text, /20 Nov 2026/);
++    if (tender === 'pills') assert.match(text, /Use Pills to pay the platform fee.*Worker pay is separate/);
++    if (tender === 'waived') assert.match(text, /agreed worker pay.*no platform fee/);
+     dialog().props.onConfirm();
+     assert.deepEqual([h.calls.checkout.length, h.calls.pills.length], [0, 0]);
+     assert.ok(collect(dialog().props.body, n => n.props?.children === 'At or after start: 19%').length);
+@@ -1160,6 +1169,8 @@ for (const tender of ['card', 'waived', 'pills']) {
        assert.deepEqual(plain(h.calls.checkout[0][1].occurrenceIds), occurrenceIds);
        assert.equal(h.calls.checkout[0][1].cancellationPolicyAccepted, true);
        assert.equal(h.calls.checkout[0][1].cancellationAgreementToken, 'opaque-' + tender);
@@ -4238,7 +4415,7 @@ index f5d556cf..0d9080c8 100644
        assert.deepEqual(h.calls.pills, []);
      }
    });
-@@ -1421,3 +1423,119 @@ test('Expo same card confirmation shows both documents with one checkbox, and ch
+@@ -1421,3 +1432,136 @@ test('Expo same card confirmation shows both documents with one checkbox, and ch
    assert.equal(h.calls.checkout[1][1].bookingAgreementToken, 'unified-2');
    assert.equal(h.calls.checkout[1][1].cancellationAgreementToken, undefined);
  });
@@ -4250,10 +4427,12 @@ index f5d556cf..0d9080c8 100644
 +
 +test('Expo original dates stay reviewable during a pending reduction with both proofs and only one checkbox', async () => {
 +  const original = bookingOption(81, 34, '2026-11-20');
-+  const later = bookingOption(81, 35, '2026-11-21').occurrences[0];
++  original.occurrences[0].agreedRate = '97.25';
++  const later = { ...bookingOption(81, 35, '2026-11-21').occurrences[0], agreedRate: '105' };
 +  const option = { ...original, cancellationAgreementReviewRequired: true, occurrences: [...original.occurrences, later],
 +    reducedDateProposal: { version: 'pending-revision', occurrenceIds: [later.occurrenceId], occurrences: [later] } };
-+  const shift = linkedShift({ paymentOptions: [option] });
++  const notSelected = bookingOption(82, 36, '2026-11-22');
++  const shift = linkedShift({ paymentOptions: [option, notSelected] });
 +  let actions, version = 1;
 +  const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
 +    preview: async () => ({ free: false, amountCents: 5000, currency: 'AUD', confirmationMethod: null,
@@ -4270,6 +4449,17 @@ index f5d556cf..0d9080c8 100644
 +  const choices = () => collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox');
 +  const occurrenceIds = { 81: ['34:2026-11-20', '35:2026-11-21'] };
 +  assert.deepEqual(plain(h.calls.previews), [[12, { offerIds: [81], occurrenceIds }]]);
++  const text = bookingReviewText(dialog().props.body);
++  const [booked, proposed] = text.split('Pending proposed dates (reduction not applied)');
++  assert.match(booked, /Dates this will book/);
++  assert.match(booked, /Worker 81 · Original accepted dates/);
++  assert.match(booked, /20 Nov 2026.*09:00 - 17:00.*Agreed hourly pay: AUD \$97\.25/);
++  assert.match(booked, /21 Nov 2026.*09:00 - 17:00.*Agreed hourly pay: AUD \$105\.00/);
++  assert.match(proposed, /^\s*Sat.*21 Nov 2026/);
++  assert.match(proposed, /worker still needs to agree.*This confirmation books the original accepted dates/);
++  assert.doesNotMatch(text, /Worker 82|22 Nov 2026|owner-fee-1|policy-1/);
++  assert.equal(collect(dialog().props.body, n => n.props?.accessibilityRole === 'header'
++    && n.props.children === 'Dates this will book').length, 1);
 +  assert.match(JSON.stringify(dialog().props.body), /Reviewed owner fee terms 1/);
 +  assert.match(JSON.stringify(dialog().props.body), /Reviewed cancellation document 1/);
 +  assert.ok(collect(dialog().props.body, n => n.props?.children === 'At or after start: 19%').length);
@@ -4311,6 +4501,7 @@ index f5d556cf..0d9080c8 100644
 +
 +test('Expo dual consent cannot be submitted for changed dates or held worker proof; fee-free never uses owner fee assent', async () => {
 +  const opt = { ...bookingOption(81, 34, '2026-11-20'), cancellationAgreementReviewRequired: true };
++  opt.occurrences[0].agreedRate = '97.25';
 +  const shift = linkedShift({ paymentOptions: [opt] });
 +  const shifts = [shift];
 +  const fee = dualBookingAgreement();
@@ -4326,7 +4517,7 @@ index f5d556cf..0d9080c8 100644
 +  choices()[0].props.onPress();
 +  const held = dialog().props.onConfirm;
 +  shifts[0] = { ...shift, paymentOptions: [{
-+    ...opt, occurrences: [{ ...opt.occurrences[0], endTime: '18:00' }],
++    ...opt, occurrences: [{ ...opt.occurrences[0], endTime: '18:00', agreedRate: '110' }],
 +  }] };
 +  assert.equal(dialog(), undefined);
 +  held();
@@ -4337,6 +4528,9 @@ index f5d556cf..0d9080c8 100644
 +  assert.equal(choices().length, 0);
 +  assert.doesNotMatch(JSON.stringify(dialog().props.body), /Reviewed owner fee terms/);
 +  assert.match(JSON.stringify(dialog().props.body), /worker needs to agree/);
++  const refreshed = bookingReviewText(dialog().props.body);
++  assert.match(refreshed, /20 Nov 2026.*09:00 - 18:00.*Agreed hourly pay: AUD \$110\.00/);
++  assert.doesNotMatch(refreshed, /97\.25|17:00|Pending proposed dates/);
 +  dialog().props.onConfirm(); await h.flush();
 +  assert.equal(h.calls.checkout.length, 0);
 +
@@ -4900,7 +5094,7 @@ index 5e062b78..44634d71 100644
                      justifyContent: 'flex-start', gap: 1.25, p: 1.25, minHeight: 60, borderRadius: '14px', textAlign: 'left',
                      border: '1.5px solid', borderColor: on ? 'primary.main' : 'divider', bgcolor: on ? 'action.selected' : 'transparent',
 diff --git a/frontend_web/shared/postShift/PostShiftForm.tsx b/frontend_web/shared/postShift/PostShiftForm.tsx
-index 21097838..c1fa59c7 100644
+index 21097838..92f8e465 100644
 --- a/frontend_web/shared/postShift/PostShiftForm.tsx
 +++ b/frontend_web/shared/postShift/PostShiftForm.tsx
 @@ -1,7 +1,8 @@
@@ -4913,6 +5107,15 @@ index 21097838..c1fa59c7 100644
  import { usePostingPurchase } from './usePostingPurchase';
  import PostingPurchasePanel from './PostingPurchasePanel';
  import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
+@@ -11,7 +12,7 @@ import { useShiftTimetable } from './useShiftTimetable';
+ import { normalizeWorkloadTags, pharmacySoftwareDefaults, mergeSoftwareDefaults, type SupportEntry } from '@chemisttasker/shared-core';
+ import skillsRegistry from '@chemisttasker/shared-core/skills_registry.json';
+ import { normalizeShiftRequirements, canNotifyShiftChainMembers, isPrivateShiftBooking, automaticShiftEscalationDates, intersectNamedPatternAudience, namedPatternAutomaticIssue, namedPatternAutomaticDates, type ShiftEscalationPlan } from '@chemisttasker/shared-core';
+-import React, { useState, useEffect, useMemo, useRef } from 'react';
++import React, { useState, useEffect, useMemo, useRef, type SetStateAction } from 'react';
+ import {
+   Container,
+   Alert,
 @@ -59,7 +60,7 @@ import {
  export type PostShiftFormProps = {
    onCompleted?: () => void;
@@ -5021,16 +5224,18 @@ index 21097838..c1fa59c7 100644
    const [escalationPlan, setEscalationPlan] = useState<ShiftEscalationPlan>({ mode: 'off', everyHours: 24 });
    const [singleUserOnly, setSingleUserOnly] = useState(false);
    const [flexibleTiming, setFlexibleTiming] = useState(false);
-@@ -155,6 +227,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -155,6 +227,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
    const [notifyPharmacyStaff, setNotifyPharmacyStaff] = useState(false);
    const [notifyFavoriteStaff, setNotifyFavoriteStaff] = useState(false);
    const [notifyChainMembers, setNotifyChainMembers] = useState(false);
++  const [draftNoticesReset, setDraftNoticesReset] = useState(false);
++  const draftNoticeGeneration = useRef(0);
 +  const [storedEditNotices, setStoredEditNotices] = useState<{ scope: string; pharmacyId: number; choices: WideningNoticeChoices } | null>(null);
 +  const [editedNotices, setEditedNotices] = useState<{ scope: string; choices: WideningNoticeChoices } | null>(null);
  
    // --- UI State ---
    const [submitting, setSubmitting] = useState(false);
-@@ -200,8 +274,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -200,8 +276,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
          }
        } catch {
          if (!cancelled) {
@@ -5042,7 +5247,7 @@ index 21097838..c1fa59c7 100644
        }
  
        if (!cancelled && copySite !== null) {
-@@ -218,6 +295,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -218,6 +297,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              navigate(-1);
              return;
            }
@@ -5054,7 +5259,7 @@ index 21097838..c1fa59c7 100644
            setLockedRoleScope(Number(detail.id) === Number(editingShiftId)
              && detail.roleChangeRequiresNewPost === true ? roleEditScope : null);
            setPharmacyId(scopedPharmacyId ?? detailPharmacyId ?? '');
-@@ -323,7 +405,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -323,7 +407,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
      return () => {
        cancelled = true;
      };
@@ -5063,7 +5268,7 @@ index 21097838..c1fa59c7 100644
  
    useEffect(() => {
      const prefillSignature = [
-@@ -473,15 +555,21 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -473,15 +557,21 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
    useEffect(() => { setEscalationRegion(current => regionalChoices.includes(current) ? current : ''); }, [pharmacyId, regionalChoiceKey]);
    const escalationTierKey = allowedVis.join(',');
    useEffect(() => {
@@ -5090,7 +5295,7 @@ index 21097838..c1fa59c7 100644
    const canPostAnonymously = !isPrivateBooking && ['ORG_CHAIN', 'PLATFORM'].includes(visibility);
  
    useEffect(() => {
-@@ -541,7 +629,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -541,7 +631,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
    };
  
  
@@ -5099,7 +5304,7 @@ index 21097838..c1fa59c7 100644
      ? 'Choose who sees this shift first.'
      : visibility === 'REGION' && !regionalChoices.includes(escalationRegion)
        ? 'Choose a current organisation region.'
-@@ -549,7 +637,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -549,7 +639,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
          || (escalationPlan.mode === 'auto'
            ? namedPatternAutomaticIssue(allowedVis, visibility, regionalChoices.includes(escalationRegion) ? escalationRegion : '',
              pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, 'PLATFORM')) : '')) : '';
@@ -5108,7 +5313,7 @@ index 21097838..c1fa59c7 100644
    const patternScheduleKey = patternAuto && !patternReviewProblem && (!isLocumLike || slots.length > 0)
      ? JSON.stringify([pharmacyId, roleNeeded, employmentType, visibility, escalationRegion, escalationTierKey, escalationPlan.everyHours, slots]) : '';
    const [patternSchedule, setPatternSchedule] = useState<{ key: string; dates: Record<string, string> } | null>(null);
-@@ -685,7 +773,34 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -685,7 +775,34 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
      return true;
    };
  
@@ -5144,7 +5349,7 @@ index 21097838..c1fa59c7 100644
    const purchaseDraftRef = useRef<PrivatePostingDraft | null>(null);
    const purchaseDraftScope = `${user?.id}:${postingSurface}:${pharmacyId}`;
    const purchaseDraftScopeRef = useRef(purchaseDraftScope);
-@@ -830,8 +945,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -830,8 +947,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
            if (!invalid) {
              if (anonymousAllowed && audience.postAnonymously !== undefined) setPostAnonymously(audience.postAnonymously);
              if (audience.notifyPharmacyStaff !== undefined) setNotifyPharmacyStaff(audience.notifyPharmacyStaff);
@@ -5156,7 +5361,7 @@ index 21097838..c1fa59c7 100644
            }
            if (automaticEscalation) {
              const issue = invalid ? 'Choose a current starting audience first.' : namedPatternAutomaticIssue(eligibleTiers, proposed, region, publicBlock);
-@@ -850,13 +966,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -850,13 +968,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
      })();
    }, [copy, copySite, copySiteStatus, copyState, freshCopyDraftId, lockedPharmacyId, patternSeed, pharmacyId, postingSurface, user?.id, allowedVis, regionalChoiceKey, selectedPharmacy]);
  
@@ -5174,7 +5379,7 @@ index 21097838..c1fa59c7 100644
        roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
        workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
        dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
-@@ -869,16 +982,117 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -869,16 +984,117 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
        hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
        flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, postAnonymously: setPostAnonymously,
      });
@@ -5297,15 +5502,42 @@ index 21097838..c1fa59c7 100644
    const buildPayload = () => buildShiftPostingPayload(postingDraft());
  
    // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
-@@ -980,6 +1194,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -971,6 +1187,23 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+     }
+   }, [steps.length, activeStep]);
+ 
++  const selectPharmacy = (selection: SetStateAction<number | ''>) => {
++    const next = typeof selection === 'function' ? selection(pharmacyId) : selection;
++    if (next === pharmacyId) return;
++    if (!editingShiftId && pharmacyId !== '') {
++      draftNoticeGeneration.current += 1;
++      if (notifyPharmacyStaff || notifyFavoriteStaff || notifyChainMembers) setDraftNoticesReset(true);
++      setNotifyPharmacyStaff(false);
++      setNotifyFavoriteStaff(false);
++      setNotifyChainMembers(false);
++    }
++    setPharmacyId(next);
++  };
++  const noticeGeneration = draftNoticeGeneration.current;
++  const setDraftNotice = (setNotice: (selection: SetStateAction<boolean>) => void) => (selection: SetStateAction<boolean>) => {
++    if (noticeGeneration === draftNoticeGeneration.current) setNotice(selection);
++  };
++
+   const renderStepContent = (step: number) => {
+     const stepKey = steps[step]?.key;
+     switch (stepKey) {
+@@ -980,8 +1213,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              isDarkMode={isDarkMode}
              isEmbedded={isEmbedded}
              pharmacies={pharmacies}
 +            pharmaciesLoading={pharmaciesLoading}
              pharmacyId={pharmacyId}
-             setPharmacyId={setPharmacyId}
+-            setPharmacyId={setPharmacyId}
++            setPharmacyId={selectPharmacy}
              scopedPharmacyId={lockedPharmacyId}
-@@ -1045,12 +1260,15 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+             roleNeeded={roleNeeded}
+             setRoleNeeded={setRoleNeeded}
+@@ -1045,12 +1279,16 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              showNotifyPharmacyStaff={showNotifyPharmacyStaff}
              showNotifyFavoriteStaff={showNotifyFavoriteStaff}
              showNotifyChainMembers={showNotifyChainMembers}
@@ -5316,18 +5548,19 @@ index 21097838..c1fa59c7 100644
 -            notifyChainMembers={notifyChainMembers}
 -            setNotifyChainMembers={setNotifyChainMembers}
 +            notifyPharmacyStaff={editingShiftId ? resolveEditNotice('notifyPharmacyStaff') : notifyPharmacyStaff}
-+            setNotifyPharmacyStaff={editingShiftId ? setEditNotice('notifyPharmacyStaff') : setNotifyPharmacyStaff}
++            setNotifyPharmacyStaff={editingShiftId ? setEditNotice('notifyPharmacyStaff') : setDraftNotice(setNotifyPharmacyStaff)}
 +            notifyFavoriteStaff={editingShiftId ? resolveEditNotice('notifyFavoriteStaff') : notifyFavoriteStaff}
-+            setNotifyFavoriteStaff={editingShiftId ? setEditNotice('notifyFavoriteStaff') : setNotifyFavoriteStaff}
++            setNotifyFavoriteStaff={editingShiftId ? setEditNotice('notifyFavoriteStaff') : setDraftNotice(setNotifyFavoriteStaff)}
 +            notifyChainMembers={editingShiftId ? resolveEditNotice('notifyChainMembers') : notifyChainMembers}
-+            setNotifyChainMembers={editingShiftId ? setEditNotice('notifyChainMembers') : setNotifyChainMembers}
++            setNotifyChainMembers={editingShiftId ? setEditNotice('notifyChainMembers') : setDraftNotice(setNotifyChainMembers)}
 +            editingWideningNotices={canEditWideningNotices}
++            draftNoticesReset={!editingShiftId && draftNoticesReset && !isPrivateBooking}
 +            noticeResetOnPharmacyMove={Boolean(originalEditNotices && postingSurface && !isEmbedded && !isPrivateBooking
 +              && selectedPharmacy && pharmacyId !== originalEditNotices.pharmacyId && patterns?.canManage(Number(pharmacyId)))}
              escalationDates={effectiveEscalationDates}
              wideningTimezone={wideningTimezone}
              manualWallEdits={escalationPlan.mode === 'custom' ? manualWallEdits : {}}
-@@ -1224,7 +1442,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -1224,7 +1462,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              </Stack>}
            </Stack>}
            {copy && copyState === 'applied' && (patternSeed || priorClockWindows.length > 0) && <Alert severity="info" sx={{ mb: 2 }}>
@@ -5337,7 +5570,7 @@ index 21097838..c1fa59c7 100644
            </Alert>}
            {patternSeed && copyState === 'applied' && patternSettingNotice && <Alert severity="warning" sx={{ mb: 2 }}>{patternSettingNotice}</Alert>}
            {patternSeed && copyState === 'applied' && patternReviewProblem && <Alert severity="warning" sx={{ mb: 2 }}>{patternReviewProblem}</Alert>}
-@@ -1232,7 +1451,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -1232,7 +1471,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              key={JSON.stringify([user.id, activePersona, pharmacyId, freshCopyDraftId, getApiConfig().baseURL, getApiConfig().getSessionGeneration?.()])}
              pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
              freshDraftId={freshCopyDraftId}
@@ -5347,30 +5580,34 @@ index 21097838..c1fa59c7 100644
              onFreshDraftSaved={trackFreshDraft}
              onFreshWriteBlocked={trackFreshWrite}
 diff --git a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx b/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
-index 77ec4d72..59f72889 100644
+index 77ec4d72..78157c62 100644
 --- a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
 +++ b/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
-@@ -34,6 +34,8 @@ type Props = {
+@@ -34,6 +34,9 @@ type Props = {
    manualEscalationProblem?: string;
    manualEscalationOutOfOrder?: boolean;
    automaticReviewPending?: boolean;
 +  editingWideningNotices?: boolean;
 +  noticeResetOnPharmacyMove?: boolean;
++  draftNoticesReset?: boolean;
    setEscalationDates: Setter<Record<string, string>>;
    regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
    proprietorMessage?: string | null;
-@@ -83,6 +85,7 @@ export default function PostShiftVisibilityStep({
+@@ -83,6 +86,7 @@ export default function PostShiftVisibilityStep({
    notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates, automaticReviewPending = false,
    regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, wideningTimezone,
    manualWallEdits, onEditManualTime, onDiscardManualEdits, manualEscalationProblem, manualEscalationOutOfOrder,
-+  editingWideningNotices = false, noticeResetOnPharmacyMove = false,
++  editingWideningNotices = false, noticeResetOnPharmacyMove = false, draftNoticesReset = false,
  }: Props) {
    const startIdx = allowedVis.indexOf(visibility);
    const later = !isEmbedded && startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
-@@ -226,11 +229,19 @@ export default function PostShiftVisibilityStep({
+@@ -226,11 +230,22 @@ export default function PostShiftVisibilityStep({
          </StepSection>
        )}
  
++      {draftNoticesReset && <Alert severity="info">
++        Changing pharmacy cleared your notice choices. Review who to notify for this pharmacy below.
++      </Alert>}
 +      {noticeResetOnPharmacyMove && <Alert severity="info">
 +        Saving this shift at another pharmacy clears its saved notice choices. Edit it again to review choices for the new pharmacy.
 +      </Alert>}
@@ -5614,7 +5851,7 @@ index dc2b2a99..9c081d07 100644
      {error && <Alert severity="error">{error}</Alert>}
      <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
 diff --git a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
-index 234db129..a26788e0 100644
+index 234db129..c04f4d64 100644
 --- a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 +++ b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 @@ -405,7 +405,7 @@ function realPostShiftHost(persona, options = {}) {
@@ -5831,6 +6068,41 @@ index 234db129..a26788e0 100644
  test('switching a new post from Brisbane to Sydney requires a deliberate choice for a newly authored widening time', async () => {
    const brisbane = { ...manualSite, id: 4, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
    const sydney = { ...manualSite, id: 5 };
+@@ -1732,3 +1857,34 @@ test('switching a new post from Brisbane to Sydney requires a deliberate choice
+   assert.equal(host.submitted[0].escalate_to_locum_casual, '2027-01-14T23:00:00.000Z');
+   assert.equal(host.submitted[0].escalate_to_owner_chain, null);
+ });
++
++test('a user-driven pharmacy change clears draft outreach, including stale callbacks, without publishing', async () => {
++  const host = realPostShiftHost('owner', { pharmacies: [manualSite, { ...manualSite, id: 5, name: 'Other pharmacy' }], realPricing: true });
++  let tree = await openWizardStep(host, await host.settle(), 'visibility');
++  let props = nodeType(tree, 'PostShiftVisibilityStep').props;
++  assert.equal(props.showNotifyPharmacyStaff, true);
++  props.setNotifyPharmacyStaff(true);
++  props.setNotifyFavoriteStaff(true);
++  props.setNotifyChainMembers(true);
++  tree = await host.settle();
++  props = nodeType(tree, 'PostShiftVisibilityStep').props;
++  assert.equal(props.notifyPharmacyStaff, true);
++  const oldToggle = props.setNotifyPharmacyStaff;
++  tree = await openWizardStep(host, tree, 'details');
++  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(4);
++  tree = await openWizardStep(host, await host.settle(), 'visibility');
++  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.notifyPharmacyStaff, true, 'same-site selection is not a reset');
++  tree = await openWizardStep(host, tree, 'details');
++  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(5);
++  oldToggle(true);
++  tree = await openWizardStep(host, await host.settle(), 'visibility');
++  props = nodeType(tree, 'PostShiftVisibilityStep').props;
++  assert.equal(props.showNotifyPharmacyStaff, true, 'both sites can notify');
++  assert.deepEqual([props.notifyPharmacyStaff, props.notifyFavoriteStaff, props.notifyChainMembers], [false, false, false]);
++  assert.equal(props.draftNoticesReset, true);
++  assert.ok(renderedWidening(tree).some(node => String(node.props?.children).includes('Changing pharmacy cleared your notice choices.')));
++  props.setNotifyPharmacyStaff(true);
++  tree = await host.settle();
++  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.notifyPharmacyStaff, true, 'a fresh choice at the new site is allowed');
++  assert.equal(host.submitted.length, 0);
++});
 diff --git a/frontend_web/src-tauri/src/lib.rs b/frontend_web/src-tauri/src/lib.rs
 index feb4d8c1..3363237d 100644
 --- a/frontend_web/src-tauri/src/lib.rs

@@ -183,3 +183,12 @@ Three independent parallel reviews active against a2c16af/tree 01f1303. This che
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 028
+
+Expo D02 adds selection-bound rendered assertions: only the chosen terms scope shows, original agreed dates and rates remain distinct from the pending proposal, no extra checkbox, inactive/stale reviewed state and missing worker sign-off cannot initiate payment. This completes the booking reviewer handoff source/tests for focused verification. Expo D04 explains that moving an existing authorized shift to a different pharmacy clears saved notice choices and that the user can review new choices after saving. Existing authorization, site return, payload omissions and dispatch logic are untouched; mounted tests cover the relevant views. This is a best-effort real product recovery checkpoint, not evidence its new tests have already passed. Fresh ordinary draft notice reset still next, independent of named-pattern and same-site recovery; hosted acceptance remains off.
+Web ordinary posting now clears the three outreach choices on a deliberate cross-pharmacy picker change even when both sites permit the same tiers, retires prior-site controls and explains where to review new choices. Same-site selection, restored private drafts/named patterns and the existing edit-specific move behavior use their own paths. The mounted scenario is included; its result is pending at this backup. Prior Expo independent source commits passed 57/57 D02 and 104/104 D04 mounted fixture checks without skip on their exact isolated inputs; combined rerun is separate.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
