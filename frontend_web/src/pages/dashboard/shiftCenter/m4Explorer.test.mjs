@@ -188,6 +188,7 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
     '@mui/x-date-pickers/LocalizationProvider': { LocalizationProvider: 'LocalizationProvider' },
     '@mui/x-date-pickers/AdapterDayjs': { AdapterDayjs: 'AdapterDayjs' },
     './config/api': { initSharedCoreApi() {} },
+    './components/ui/RouteLoadingState': { __esModule: true, default: 'RouteLoadingState' },
     './contexts/AuthContext': { AuthProvider: 'AuthProvider' },
     './contexts/WorkspaceContext': { WorkspaceProvider: 'WorkspaceProvider' },
     './contexts/ToastContext': { ToastProvider: 'ToastProvider' },
@@ -211,6 +212,7 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
   assert.ok(registered, 'the real createBrowserRouter must be called');
   const root = registered.find(node => node.children?.some(child => child.path === 'dashboard/explorer'));
   assert.ok(root, 'dashboard routes must remain inside the application root');
+  assert.equal(root.hydrateFallbackElement?.type, 'RouteLoadingState', 'cold lazy routes retain the public loading status');
   const dashboard = root.children.find(node => node.path === 'dashboard/explorer');
   assert.ok(dashboard);
   assert.ok(dashboard.children.find(node => node.path === 'learning'), 'Explorer learning remains an available route');

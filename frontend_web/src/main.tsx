@@ -175,6 +175,7 @@ const router = createBrowserRouter([
   { path: 'dashboard/admin/:pharmacyId/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
   {
     Component: WebRoot,
+    hydrateFallbackElement: <RouteLoadingState />,
     errorElement: <RouteErrorState />,
     children: [
       { index: true, element: <LandingPage /> },
